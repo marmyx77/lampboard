@@ -4,21 +4,24 @@ import SwiftUI
 struct SessionHeader: View {
     let session: LightSession
     let machine: String
+    @Environment(LightsStore.self) private var store
+    private var isDemo: Bool { store.isDemo }
 
     var body: some View {
         HStack(spacing: 10) {
             LampView(status: session.status, size: 11, calm: true, glowScale: 0.5)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.displayName)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.headline)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 Text(meta)
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if isDemo { DemoBadge() }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -52,7 +55,7 @@ struct ReadingView: View {
                 SessionHeader(session: session, machine: store.machineName(for: session.sourceId))
                 if let note = store.terminalAvailability(for: session).explanation, session.status != .ready {
                     Text(note)
-                        .font(.system(size: 13, design: .rounded))
+                        .font(.subheadline)
                         .foregroundStyle(Theme.ink)
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,7 +68,7 @@ struct ReadingView: View {
                             if let slice {
                                 if slice.omitted > 0 {
                                     Text("\(slice.omitted) earlier \(slice.omitted == 1 ? "message" : "messages") not shown")
-                                        .font(.system(size: 12, design: .rounded))
+                                        .font(.footnote)
                                         .foregroundStyle(Theme.muted)
                                         .frame(maxWidth: .infinity)
                                         .accessibilityIdentifier("reading.omitted")
@@ -105,6 +108,7 @@ struct ReadingView: View {
                 .accessibilityIdentifier("reading.terminal")
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.reading")
         .task(id: sessionId) { await load() }
         .onAppear { store.readingAppeared(sessionId, active: scenePhase == .active) }
@@ -131,15 +135,15 @@ struct MessageView: View {
     var body: some View {
         switch message.role {
         case .user:
-            Text(message.text)
-                .font(.system(size: 14))
+            Text(MarkdownSplit.attributed(message.text))
+                .font(.callout)
                 .foregroundStyle(Theme.ink)
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.accentSoft))
         case .tool:
-            Text(message.text)
-                .font(.system(size: 12, design: .monospaced))
+            Label(message.text, systemImage: "wrench.and.screwdriver")
+                .font(.system(.footnote, design: .monospaced))
                 .foregroundStyle(Theme.muted)
                 .lineLimit(3)
         case .assistant:
@@ -159,14 +163,14 @@ struct MarkdownText: View {
                 switch block {
                 case .code(let code):
                     Text(code)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.system(.footnote, design: .monospaced))
                         .foregroundStyle(Theme.ink)
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 6).fill(Theme.panel))
                 case .prose(let prose):
                     Text(MarkdownSplit.attributed(prose))
-                        .font(.system(size: 15))
+                        .font(.body)
                         .foregroundStyle(Theme.ink)
                         .tint(Theme.accent)
                         .textSelection(.enabled)
@@ -208,6 +212,10 @@ enum MarkdownSplit {
     }
 
     static func attributed(_ prose: String) -> AttributedString {
+        // Inline Markdown only; a list item keeps its line and gets a bullet.
+        let prose = prose.components(separatedBy: "\n").map { line in
+            line.hasPrefix("- ") || line.hasPrefix("* ") ? "•  " + String(line.dropFirst(2)) : line
+        }.joined(separator: "\n")
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: prose, options: options)) ?? AttributedString(prose)
     }

@@ -12,7 +12,7 @@ struct CountButton: View {
             store.setOnlyWaiting(!filtering)
         } label: {
             Text(line ?? (filtering ? "nothing waits" : "all quiet"))
-                .font(.system(size: 13, weight: filtering ? .semibold : .regular, design: .rounded))
+                .font(.system(.footnote, design: .rounded).weight(filtering ? .semibold : .regular))
                 .monospacedDigit()
                 .foregroundStyle(filtering ? Color.white.opacity(0.9) : Theme.time)
                 .lineLimit(1)
@@ -35,9 +35,9 @@ struct IssueStrip: View {
                 ForEach(issues) { issue in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: issue.kind == .unreachable ? "wifi.exclamationmark" : "clock.badge.exclamationmark")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.footnote.weight(.semibold))
                         Text(issue.text)
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .font(.system(.footnote, design: .rounded).weight(.medium))
                             .lineLimit(2)
                     }
                     .foregroundStyle(Theme.warning)
@@ -92,6 +92,22 @@ struct UsageStrip: View {
     }
 }
 
+/// The demo, said at the foot of the column while it plays (L.O4).
+struct DemoStrip: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            DemoBadge()
+            Text("Invented sessions on invented machines. Nothing here is real or uses the network.")
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
+    }
+}
+
 /// «Demo», always in view while the demo plays (L.O4).
 struct DemoBadge: View {
     var body: some View {
@@ -121,16 +137,16 @@ struct LegendSheet: View {
                                 .frame(width: 24, height: 22)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(status.label)
-                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                    .font(.system(.body, design: .rounded).weight(.semibold))
                                     .foregroundStyle(Theme.ink)
                                 Text(status.meaning)
-                                    .font(.system(size: 13, design: .rounded))
+                                    .font(.subheadline)
                                     .foregroundStyle(Theme.muted)
                             }
                             Spacer(minLength: 4)
                             let count = store.allSessions.filter { $0.status == status }.count
                             Text("\(count)")
-                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .font(.system(.body, design: .rounded).weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(count == 0 ? Theme.muted.opacity(0.5) : Theme.ink)
                         }
@@ -149,6 +165,7 @@ struct LegendSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.legend")
     }
 }

@@ -139,3 +139,21 @@ final class LaunchAndLinkTests: XCTestCase {
         XCTAssertEqual(MarkdownSplit.blocks("```\nunclosed"), [.code("unclosed")])
     }
 }
+
+final class NewWindowLinkTests: XCTestCase {
+    func testALinkRoundTrips() {
+        for destination in [Destination.reading("demo-docs-0001"), .terminal("demo-api-00002")] {
+            let url = DeepLink.url(for: destination)
+            let back = DeepLink.destination(of: url)
+            XCTAssertEqual(back?.sessionId, destination.sessionId)
+            XCTAssertEqual(back?.view, url.query?.replacingOccurrences(of: "view=", with: ""))
+        }
+    }
+
+    func testAWindowFindsItsSession() {
+        let activity = NSUserActivity(activityType: NewWindow.activityType)
+        activity.userInfo = ["url": "lampboard://session/demo-api-00002?view=terminal"]
+        XCTAssertEqual(NewWindow.url(from: [activity])?.absoluteString, "lampboard://session/demo-api-00002?view=terminal")
+        XCTAssertNil(NewWindow.url(from: [NSUserActivity(activityType: "other")]))
+    }
+}

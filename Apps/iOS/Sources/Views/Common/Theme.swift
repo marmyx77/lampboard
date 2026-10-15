@@ -45,14 +45,15 @@ enum Theme {
 }
 
 /// The panel's measurements, times one scale (the study's proposal: 1.25 on iPhone,
-/// so a row is 45 points, at least the 44 Apple asks for; 1.0 in the iPad column,
-/// like the Hub). Proportions stay those of the Mac, so a screenshot beside the
+/// so a row is 45 points, at least the 44 Apple asks for; 1.1 in the iPad column). Proportions stay those of the Mac, so a screenshot beside the
 /// panel compares at a glance. Dynamic Type multiplies the scale.
 struct RowMetrics: Equatable {
     var scale: CGFloat
 
     static let phone: CGFloat = 1.25
-    static let pad: CGFloat = 1.0
+    /// 1.1 rather than the Hub's 1.0: the second line stays at the 11 pt floor of iOS, and
+    /// the iPad is touched as well as typed on.
+    static let pad: CGFloat = 1.1
 
     var dot: CGFloat { 13 * scale }
     var ring: CGFloat { 16 * scale }

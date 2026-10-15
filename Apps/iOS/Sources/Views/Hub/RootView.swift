@@ -101,7 +101,7 @@ struct RootView: View {
     private var slotShortcuts: some View {
         ZStack {
             ForEach(1...9, id: \.self) { number in
-                Button("") { openSlot(number) }
+                Button("Open row \(number)") { openSlot(number) }
                     .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: .command)
                     .opacity(0)
                     .accessibilityHidden(true)
@@ -130,16 +130,17 @@ private struct Placeholder: View {
                 .font(.system(size: 30))
                 .foregroundStyle(Theme.muted)
             Text("Choose a row")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(.system(.headline, design: .rounded))
                 .foregroundStyle(Theme.ink)
-            Text("Green opens the last answer to read; amber and red open the terminal.")
-                .font(.system(size: 13, design: .rounded))
+            Text("Green opens the last answer to read; amber and red open the terminal. ⌘1–9 open the rows in order.")
+                .font(.subheadline)
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
         }
         .padding(30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.window.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("detail.placeholder")
     }
 }

@@ -36,6 +36,7 @@ struct LightsScreen: View {
             VStack(spacing: 0) {
                 IssueStrip()
                 UsageStrip()
+                if store.isDemo { DemoStrip() }
             }
             .background(Theme.panel.ignoresSafeArea(edges: .bottom))
         }
@@ -44,10 +45,8 @@ struct LightsScreen: View {
         .toolbarBackground(Theme.panel, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbar(removing: .sidebarToggle)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                if store.isDemo { DemoBadge() }
-            }
             ToolbarItem(placement: .principal) {
                 CountButton()
             }
@@ -102,12 +101,12 @@ struct EmptyColumn: View {
     var body: some View {
         VStack(spacing: 10) {
             Text(paired ? "Nothing to show yet." : "No machines paired yet.")
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.system(.headline, design: .rounded))
                 .foregroundStyle(Theme.ink)
             Text(paired
                  ? "This version saves your machines but does not connect to them yet. The demo shows how the lamps behave."
                  : "Pair a Mac or a node to see its sessions here. Until then, the demo shows how the lamps behave.")
-                .font(.system(size: 13, design: .rounded))
+                .font(.subheadline)
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
             Button("Try the demo", action: tryDemo)
@@ -115,7 +114,7 @@ struct EmptyColumn: View {
                 .tint(Theme.accentSoft)
                 .accessibilityIdentifier("empty.tryDemo")
             Button("Machines…", action: settings)
-                .font(.system(size: 13, design: .rounded))
+                .font(.subheadline)
         }
         .padding(28)
         .frame(maxWidth: .infinity)

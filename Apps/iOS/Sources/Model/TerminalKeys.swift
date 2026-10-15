@@ -41,6 +41,20 @@ enum BarKey: String, CaseIterable, Sendable {
         }
     }
 
+    /// The SF Symbol drawn for the key, when the key is not a legend of letters.
+    var symbol: String? {
+        switch self {
+        case .shiftTab: return "arrow.left.to.line"
+        case .tab: return "arrow.right.to.line"
+        case .up: return "arrow.up"
+        case .down: return "arrow.down"
+        case .left: return "arrow.left"
+        case .right: return "arrow.right"
+        case .enter: return "return"
+        default: return nil
+        }
+    }
+
     var accessibilityName: String {
         switch self {
         case .esc: return "Escape"

@@ -38,7 +38,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let store = AppModel.store
-        let url = connectionOptions.urlContexts.first?.url ?? LaunchOptions.current.openURL
+        let url = connectionOptions.urlContexts.first?.url
+            ?? NewWindow.url(from: connectionOptions.userActivities)
+            ?? LaunchOptions.current.openURL
         let root = RootView(router: router, pendingURL: url).environment(store)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: root)

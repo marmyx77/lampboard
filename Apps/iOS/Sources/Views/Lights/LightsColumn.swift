@@ -1,3 +1,4 @@
+import UIKit
 import SwiftUI
 
 /// The column of rows, the panel's and the Hub's first column (D150): the person's
@@ -128,7 +129,10 @@ struct LightsColumn: View {
         let canMoveDown = index.map { $0 < visible.count - 1 } ?? false
         let menu = RowMenu.of(row, muted: flags.muted, calm: flags.calm, focused: flags.focused,
                               canMoveUp: canMoveUp, canMoveDown: canMoveDown)
-        return LightRowView(row: row, now: now, machine: machine, flags: flags)
+        return Button { tap(row) } label: {
+            LightRowView(row: row, now: now, machine: machine, flags: flags)
+        }
+            .buttonStyle(RowPressStyle(cornerRadius: 6 * m.scale))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(RowText.accessibilitySentence(for: row, machine: machine, now: now))
             .accessibilityValue(row.count > 1 ? (flags.expanded ? "expanded" : "collapsed") : "")
@@ -137,7 +141,6 @@ struct LightsColumn: View {
             .accessibilityAction { tap(row) }
             .accessibilityAction(named: "Move up") { store.move(row.id, by: -1) }
             .accessibilityAction(named: "Move down") { store.move(row.id, by: 1) }
-            .onTapGesture { tap(row) }
             .contextMenu {
                 menuItems(menu, row: row)
             } preview: {
@@ -146,12 +149,14 @@ struct LightsColumn: View {
     }
 
     private func subRow(_ session: LightSession, now: Date) -> some View {
-        SubRowView(session: session, now: now, selected: session.id == selectedSessionId)
+        Button { open(store.destination(for: session)) } label: {
+            SubRowView(session: session, now: now, selected: session.id == selectedSessionId)
+        }
+            .buttonStyle(RowPressStyle(cornerRadius: 5 * m.scale))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(session.displayName), \(session.status.label)")
             .accessibilityIdentifier("sub.\(session.id.prefix(8))")
             .accessibilityAddTraits(.isButton)
-            .onTapGesture { open(store.destination(for: session)) }
             .contextMenu {
                 Button("Open this conversation") { open(store.destination(for: session)) }
                 if session.status == .ready {
@@ -173,6 +178,13 @@ struct LightsColumn: View {
     private func menuItems(_ menu: RowMenu, row: LightRow) -> some View {
         ForEach(Array(menu.main.enumerated()), id: \.offset) { _, item in
             button(item, row: row)
+        }
+        if UIApplication.shared.supportsMultipleScenes {
+            Button {
+                NewWindow.open(store.destination(for: row.primary))
+            } label: {
+                Label("Open in New Window", systemImage: "macwindow.badge.plus")
+            }
         }
         Divider()
         Menu("Quiet") {
@@ -315,5 +327,36 @@ struct RowCard: View {
         .frame(width: 300, alignment: .leading)
         .background(Theme.panel)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// A row under the finger: the wash the Mac draws under the pointer, and a light tick.
+struct RowPressStyle: ButtonStyle {
+    let cornerRadius: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color.white.opacity(configuration.isPressed ? 0.12 : 0))
+            )
+            .contentShape(Rectangle())
+    }
+}
+
+/// A session in a window of its own (iPad): a new scene opened on the session's link.
+enum NewWindow {
+    static let activityType = "com.example.lampboard.session"
+
+    static func open(_ destination: Destination) {
+        let activity = NSUserActivity(activityType: activityType)
+        activity.userInfo = ["url": DeepLink.url(for: destination).absoluteString]
+        UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil)
+    }
+
+    static func url(from activities: Set<NSUserActivity>) -> URL? {
+        activities.first { $0.activityType == activityType }
+            .flatMap { $0.userInfo?["url"] as? String }
+            .flatMap(URL.init(string:))
     }
 }

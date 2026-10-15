@@ -11,6 +11,7 @@ final class TerminalSession {
     private(set) var lastSent: [UInt8] = []
     private(set) var controlArmed = false
     private(set) var closedReason: String?
+    private(set) var keyboardShown = true
     @ObservationIgnored weak var view: TerminalView?
 
     init(transport: TerminalTransport) {
@@ -43,6 +44,17 @@ final class TerminalSession {
     /// ⌘. from an iPad keyboard: SwiftTerm drops it, so the escape is sent here (S-J).
     func commandPeriod() {
         deliver(BarKey.commandPeriodBytes)
+    }
+
+    /// Down to read the screen with one hand, up again to answer.
+    func toggleKeyboard() {
+        guard let view else { return }
+        if view.isFirstResponder {
+            _ = view.resignFirstResponder()
+            keyboardShown = false
+        } else {
+            keyboardShown = view.becomeFirstResponder()
+        }
     }
 
     func controlWasReset() {

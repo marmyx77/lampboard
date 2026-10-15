@@ -66,6 +66,8 @@ targets:
             UIWindowSceneSessionRoleApplication:
               - UISceneConfigurationName: Default
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        # A session opened in a window of its own (iPad).
+        NSUserActivityTypes: [com.example.lampboard.session]
         CFBundleURLTypes:
           - CFBundleURLName: lampboard
             CFBundleURLSchemes: [lampboard]

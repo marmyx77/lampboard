@@ -42,11 +42,7 @@ struct TerminalScreen: View {
         .toolbarBackground(Theme.panel, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .toolbar {
-            if store.isDemo {
-                ToolbarItem(placement: .topBarTrailing) { DemoBadge() }
-            }
-        }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.terminal")
         .onAppear(perform: attach)
         .onChange(of: sessionId) { _, _ in
@@ -67,7 +63,7 @@ struct TerminalScreen: View {
                 .foregroundStyle(Theme.muted)
             Text(store.terminalAvailability(for: session).explanation
                  ?? "This session's terminal cannot be opened from here.")
-                .font(.system(size: 15, design: .rounded))
+                .font(.body)
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("terminal.unavailable")
@@ -90,17 +86,22 @@ struct KeyBar: View {
                     Button {
                         session.press(key)
                     } label: {
-                        Text(key.title)
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
-                            .foregroundStyle(key == .ctrl && session.controlArmed ? Color.black : Theme.ink)
-                            .frame(minWidth: 44, minHeight: 36)
-                            .padding(.horizontal, 2)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(key == .ctrl && session.controlArmed ? Theme.accent : Theme.line)
-                            )
+                        Group {
+                            if let symbol = key.symbol {
+                                Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+                            } else {
+                                Text(key.title).font(.system(size: 15, weight: .medium, design: .rounded))
+                            }
+                        }
+                        .foregroundStyle(key == .ctrl && session.controlArmed ? Theme.window : Theme.ink)
+                        .frame(minWidth: 44, minHeight: 40)
+                        .padding(.horizontal, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(key == .ctrl && session.controlArmed ? Theme.accent : Theme.line)
+                        )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(KeyPressStyle())
                     .accessibilityLabel(key.accessibilityName)
                     .accessibilityValue(key == .ctrl ? (session.controlArmed ? "on" : "off") : "")
                     .accessibilityIdentifier("key.\(key.rawValue)")
@@ -109,8 +110,33 @@ struct KeyBar: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
         }
+        .safeAreaInset(edge: .trailing, spacing: 0) {
+            Button {
+                session.toggleKeyboard()
+            } label: {
+                Image(systemName: session.keyboardShown ? "keyboard.chevron.compact.down" : "keyboard")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 48, height: 52)
+                    .background(Theme.panel)
+                    .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: 1) }
+            }
+            .buttonStyle(KeyPressStyle())
+            .accessibilityLabel(session.keyboardShown ? "Hide keyboard" : "Show keyboard")
+            .accessibilityIdentifier("key.keyboard")
+        }
         .background(Theme.panel)
         .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terminal.keyBar")
+    }
+}
+
+/// A key that dims while pressed, as a keyboard key does.
+private struct KeyPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.55 : 1)
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }
 }

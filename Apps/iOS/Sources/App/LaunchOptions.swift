@@ -46,6 +46,18 @@ struct LaunchOptions: Equatable, Sendable {
 enum DeepLink {
     static let scheme = "lampboard"
 
+    static func url(for destination: Destination) -> URL {
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = "session"
+        components.path = "/" + destination.sessionId
+        switch destination {
+        case .reading: components.queryItems = [URLQueryItem(name: "view", value: "reading")]
+        case .terminal: components.queryItems = [URLQueryItem(name: "view", value: "terminal")]
+        }
+        return components.url ?? URL(string: "\(scheme)://session")!
+    }
+
     static func destination(of url: URL) -> (sessionId: String, view: String?)? {
         guard url.scheme == scheme, url.host == "session" else { return nil }
         let id = url.pathComponents.dropFirst().first ?? ""
