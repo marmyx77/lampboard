@@ -116,6 +116,19 @@ enum RowText {
         return totals.map { $0.1 > 1 ? "\($0.0) ×\($0.1)" : $0.0 }.joined(separator: ", ")
     }
 
+    /// The machine as the second line names it, the Mac's `@host`: a host name's first
+    /// label (`build.example.com` → `build`), a name with words kept whole, never long.
+    static func machineShort(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let short: String
+        if !trimmed.contains(" "), trimmed.contains("."), let label = trimmed.split(separator: ".").first, !label.isEmpty {
+            short = String(label)
+        } else {
+            short = trimmed
+        }
+        return short.count > 16 ? String(short.prefix(15)) + "…" : short
+    }
+
     /// The badge that says which machine: the first letter of the name the pairing gave it.
     static func machineInitial(_ name: String) -> String {
         guard let first = name.first(where: { $0.isLetter || $0.isNumber }) else { return "R" }

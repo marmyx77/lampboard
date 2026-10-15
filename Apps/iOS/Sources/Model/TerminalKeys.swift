@@ -20,8 +20,11 @@ enum BarKey: String, CaseIterable, Sendable {
     case ctrlJ
     case enter
 
-    /// The bar, left to right: what Claude Code needs most comes first.
-    static let bar: [BarKey] = [.esc, .shiftTab, .tab, .ctrl, .ctrlC, .up, .down, .left, .right, .slash, .at, .ctrlJ, .enter]
+    /// The bar's scrolling part, left to right: what Claude Code needs most comes first.
+    static let bar: [BarKey] = [.esc, .shiftTab, .tab, .ctrl, .ctrlC, .up, .down, .left, .right, .slash, .at, .ctrlJ]
+
+    /// Pinned at the bar's right end, never scrolled away: Return sends what was typed.
+    static let pinned: [BarKey] = [.enter]
 
     var title: String {
         switch self {

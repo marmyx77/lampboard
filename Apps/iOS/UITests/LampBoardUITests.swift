@@ -30,6 +30,16 @@ final class LampBoardUITests: XCTestCase {
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
+    /// The column is a lazy list: a line at its foot may need a scroll to exist.
+    private func scrolledTo(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let found = element(identifier)
+        for _ in 0..<4 where !(found.exists && found.isHittable) {
+            app.collectionViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(found.waitForExistence(timeout: 5), "\(identifier) did not appear", file: file, line: line)
+        return found
+    }
+
     // MARK: - The list
 
     func testTheLightsAreVisibleInTheirOrder() {
@@ -45,17 +55,17 @@ final class LampBoardUITests: XCTestCase {
         XCTAssertTrue(waitFor("badge.demo").exists, "the demo says it is the demo")
         XCTAssertEqual(waitFor("bar.count").label, "1 needs you · 2 to read · 1 stopped")
         XCTAssertTrue(waitFor("issue.demo-lab").label.contains("lab.example.net unreachable"))
-        XCTAssertTrue(waitFor("column.resting").label.hasPrefix("Resting · 1"))
-        XCTAssertTrue(waitFor("column.hidden").label.hasPrefix("1 hidden"))
+        XCTAssertTrue(scrolledTo("column.resting").label.hasPrefix("Resting · 1"))
+        XCTAssertTrue(scrolledTo("column.hidden").label.hasPrefix("1 hidden"))
     }
 
     func testTheCountFiltersToWhatWaits() {
         waitFor("bar.count").tap()
-        XCTAssertTrue(waitFor("column.filterNote").label.hasPrefix("and "), "it says how many it left out")
+        XCTAssertTrue(scrolledTo("column.filterNote").label.hasPrefix("and "), "it says how many it left out")
         XCTAssertFalse(element("row.demo-bil").exists, "a resting row is filtered out")
         XCTAssertTrue(element("row.demo-api").exists)
-        element("bar.count").tap()
-        XCTAssertTrue(waitFor("row.demo-bil").exists)
+        scrolledTo("column.filterNote").tap()
+        XCTAssertTrue(scrolledTo("row.demo-bil").exists, "«Show all» brings them back")
     }
 
     func testAProjectOfTwoOpensAndCloses() {
@@ -100,19 +110,18 @@ final class LampBoardUITests: XCTestCase {
     func testTheKeyBarSendsTheMeasuredBytes() {
         waitFor("row.demo-api").tap()
         let sent = waitFor("terminal.lastSent")
+        let bar = waitFor("terminal.keyBar")
         let expectations: [(String, String)] = [
             ("key.down", "1b 5b 42"), ("key.up", "1b 5b 41"), ("key.shiftTab", "1b 5b 5a"),
             ("key.tab", "09"), ("key.ctrlC", "03"), ("key.esc", "1b"),
+            ("key.ctrlJ", "0a"), ("key.enter", "0d"), ("key.slash", "2f"), ("key.at", "40"),
         ]
         for (key, hex) in expectations {
-            waitFor(key).tap()
-            XCTAssertEqual(sent.label, "sent " + hex, key)
-        }
-        let bar = waitFor("terminal.keyBar")
-        bar.swipeLeft()
-        for (key, hex) in [("key.ctrlJ", "0a"), ("key.enter", "0d"), ("key.slash", "2f"), ("key.at", "40")] {
+            // The bar scrolls: bring the key into view from whichever side hides it.
             let button = waitFor(key)
-            if !button.isHittable { bar.swipeLeft() }
+            // Read from the frames: a key scrolled out of the bar has no hit point to ask about.
+            if button.frame.minX < bar.frame.minX { bar.swipeRight() }
+            if button.frame.maxX > bar.frame.maxX - 100 { bar.swipeLeft() }
             button.tap()
             XCTAssertEqual(sent.label, "sent " + hex, key)
         }
@@ -125,6 +134,68 @@ final class LampBoardUITests: XCTestCase {
         XCTAssertEqual(control.value as? String, "on")
         waitFor("key.esc").tap()
         XCTAssertEqual(element("key.ctrl").value as? String, "off", "a key from the bar disarms it")
+    }
+
+    // MARK: - The way in
+
+    func testTheJumpOpensTheSessionThatNeedsYou() {
+        // The iPad's way in is its detail, waiting with the same session; the iPhone's is the jump bar.
+        if isPad {
+            waitFor("nextUp.open").tap()
+            XCTAssertTrue(waitFor("terminal.permission").exists)
+            return
+        }
+        let jump = waitFor("jump.next")
+        XCTAssertTrue(jump.label.hasPrefix("Retry policy needs you"), jump.label)
+        jump.tap()
+        XCTAssertTrue(waitFor("terminal.view").exists)
+        XCTAssertTrue(waitFor("terminal.permission").exists, "the question is answered from above the keyboard")
+    }
+
+    func testYesSendsOne() {
+        waitFor("row.demo-api").tap()
+        waitFor("answer.yes").tap()
+        XCTAssertEqual(waitFor("terminal.lastSent").label, "sent 31")
+        XCTAssertFalse(element("terminal.permission").waitForExistence(timeout: 2), "answered: the buttons step aside")
+    }
+
+    func testNoSendsEscape() {
+        waitFor("row.demo-api").tap()
+        waitFor("answer.no").tap()
+        XCTAssertEqual(waitFor("terminal.lastSent").label, "sent 1b")
+    }
+
+    func testAllowFromTheRow() {
+        let api = waitFor("row.demo-api")
+        let docsY = waitFor("row.demo-doc").frame.minY
+        waitFor("ask.allow.demo-api").tap()
+        let working = NSPredicate(format: "label BEGINSWITH %@", "Retry policy, working")
+        expectation(for: working, evaluatedWith: api)
+        waitForExpectations(timeout: 10)
+        XCTAssertEqual(element("row.demo-doc").frame.minY, docsY, "no row moved")
+        XCTAssertFalse(element("jump.next").exists, "nothing needs you any more")
+    }
+
+    func testASwipeOpensARow() {
+        waitFor("row.demo-doc").swipeRight()
+        // The list's own swipe button (the iPad's detail has an «Open» of its own).
+        app.collectionViews.buttons["Open"].firstMatch.tap()
+        XCTAssertTrue(waitFor("reading.terminal").exists)
+    }
+
+    func testRowsMoveOnlyInEditMode() {
+        let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder"))
+        XCTAssertEqual(handles.count, 0, "no grips outside Edit mode")
+        waitFor("bar.edit").tap()
+        XCTAssertTrue(handles.firstMatch.waitForExistence(timeout: 5), "Edit brings the system's handles")
+        XCTAssertFalse(element("jump.next").exists, "nothing else in the way while arranging")
+        let docsY = waitFor("row.demo-doc").frame.minY
+        for _ in 0..<2 where element("row.demo-doc").frame.minY <= docsY {
+            handles.element(boundBy: 0).press(forDuration: 1.0, thenDragTo: handles.element(boundBy: 3))
+        }
+        waitFor("bar.edit").tap()
+        XCTAssertGreaterThan(waitFor("row.demo-doc").frame.minY, waitFor("row.demo-api").frame.minY,
+                             "the dragged row stays where it was dropped")
     }
 
     // MARK: - Settings

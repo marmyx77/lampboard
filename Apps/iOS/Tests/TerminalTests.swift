@@ -13,7 +13,9 @@ final class TerminalKeysTests: XCTestCase {
             XCTAssertEqual(key.bytes().map(HexBytes.string), hex, "\(key)")
         }
         XCTAssertNil(BarKey.ctrl.bytes(), "Control arms the next key, it sends nothing")
-        XCTAssertEqual(Set(BarKey.bar), Set(BarKey.allCases), "every key is on the bar")
+        XCTAssertEqual(Set(BarKey.bar + BarKey.pinned), Set(BarKey.allCases), "every key is on the bar")
+        XCTAssertEqual(BarKey.pinned, [.enter], "Return never scrolls away")
+        XCTAssertTrue(Set(BarKey.bar).isDisjoint(with: BarKey.pinned), "and is not on the bar twice")
     }
 
     func testApplicationCursorArrows() {

@@ -58,6 +58,20 @@ machines.
   only at home or over Tailscale (Q18).
 - Demo mode with example.com data for App Review and screenshots; never personal data in the
   product.
+- A waiting permission can be answered from the list (Allow / Deny), as the Mac panel does under an
+  amber row, wherever the source allows terminal and actions; the answer is the keys Claude Code
+  reads in its dialog (`1` for Yes, Esc for No), sent to the session's terminal. Where actions
+  are off (Q17) the row only opens.
+- Reordering is the person's act, never the app's (D23): on iPhone it lives in an Edit mode, the
+  rows carry no grips otherwise.
+- The count of what waits («1 needs you · 2 to read · 1 stopped») filters the list and can take the
+  person straight to the amber session; it never reorders the rows.
+
+Interview answers (15 Oct 2026, from the maintainer): job #1 is getting in and answering; the look
+is the Mac panel's family, made native for iOS and iPadOS; the iPhone is used one-handed while out,
+the iPad at home with a hardware keyboard. Everything else above comes from the decisions log
+(Q1-Q23) and the Mac product; the three bullets just above are working assumptions of the
+16 Oct design pass, derived from the Mac panel's own behaviour, not separately confirmed.
 
 ## Brand Commitments
 

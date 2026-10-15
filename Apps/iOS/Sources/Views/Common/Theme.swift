@@ -33,6 +33,15 @@ enum Theme {
     static let muted = Color(LightPalette.muted)
     static let accent = Color(LightPalette.accent)
     static let accentSoft = Color(LightPalette.accentSoft)
+    static let action = Color(LightPalette.action)
+    static let actionQuiet = Color(LightPalette.actionQuiet)
+    static let codex = Color(LightPalette.codex)
+    static let codexSoft = Color(LightPalette.codexSoft)
+    /// Text on an accent-filled button: the window's ink-dark, 8:1 on the accent.
+    static let onAccent = Color(LightPalette.window)
+    /// The amber row's frame and wash, as the Mac panel draws a row with a question under it.
+    static let askEdge = Color(LightPalette.lamp(.awaiting)).opacity(0.55)
+    static let askWash = Color(LightPalette.lamp(.awaiting)).opacity(0.07)
 
     static func grip(_ agent: Agent?) -> Color {
         switch agent {
@@ -44,13 +53,14 @@ enum Theme {
     }
 }
 
-/// The panel's measurements, times one scale (the study's proposal: 1.25 on iPhone,
-/// so a row is 45 points, at least the 44 Apple asks for; 1.1 in the iPad column). Proportions stay those of the Mac, so a screenshot beside the
-/// panel compares at a glance. Dynamic Type multiplies the scale.
+/// The panel's measurements, times one scale: 1.3 on iPhone, so a row is 47 points
+/// (above the 44 Apple asks for) and its second line 13 points, read at arm's length
+/// while walking; 1.1 in the iPad column. Proportions stay those of the Mac, so a
+/// screenshot beside the panel compares at a glance. Dynamic Type multiplies the scale.
 struct RowMetrics: Equatable {
     var scale: CGFloat
 
-    static let phone: CGFloat = 1.25
+    static let phone: CGFloat = 1.3
     /// 1.1 rather than the Hub's 1.0: the second line stays at the 11 pt floor of iOS, and
     /// the iPad is touched as well as typed on.
     static let pad: CGFloat = 1.1
@@ -79,6 +89,8 @@ struct RowMetrics: Equatable {
     var recall: CGFloat { 7 * scale }
     var listeningRing: CGFloat { 2.5 * scale }
     var note: CGFloat { 11 * scale }
+    /// At the accessibility sizes a name and its second line may take two lines each.
+    var lineLimit: Int { scale >= 2 ? 2 : 1 }
 }
 
 private struct RowMetricsKey: EnvironmentKey {

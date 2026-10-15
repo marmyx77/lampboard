@@ -1,52 +1,13 @@
 import SwiftUI
 
-/// The Hub's header for a session: its lamp, its name, and «machine · surface · mode · letter».
-struct SessionHeader: View {
-    let session: LightSession
-    let machine: String
-    @Environment(LightsStore.self) private var store
-    private var isDemo: Bool { store.isDemo }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            LampView(status: session.status, size: 11, calm: true, glowScale: 0.5)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session.displayName)
-                    .font(.headline)
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                Text(meta)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.muted)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            if isDemo { DemoBadge() }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(Theme.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("session.header")
-    }
-
-    /// The Hub's «machine · surface · mode · letter», with the letter spelled out and its
-    /// context beside it: a lone «O» at the end of a line read as a stray character.
-    private var meta: String {
-        let model = session.context.map { context in
-            context.percent == nil ? context.familyName : "\(context.familyName) \(context.label)"
-        }
-        return [machine, session.surface ?? session.agent.displayName, session.permissionMode, model]
-            .compactMap { $0 }.joined(separator: " · ")
-    }
-}
-
 /// The last answer to read (decision Q4), and the messages before it: the last twelve,
 /// with how many earlier ones are not shown. Not a chat: nothing is written from here
-/// (D162). While it is on screen with the app active, the answer is read (D172).
+/// (D162). The answer is set as text to be read, the steps before it quieter; the
+/// terminal is one tap away at the thumb. While it is on screen with the app active,
+/// the answer is read (D172).
 struct ReadingView: View {
     @Environment(LightsStore.self) private var store
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let sessionId: String
     let openTerminal: () -> Void
 
@@ -54,62 +15,36 @@ struct ReadingView: View {
     @State private var failure: String?
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
             if let session = store.session(sessionId) {
-                SessionHeader(session: session, machine: store.machineName(for: session.sourceId))
-                if let note = store.terminalAvailability(for: session).explanation, session.status != .ready {
-                    Text(note)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.ink)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.accentSoft)
-                        .accessibilityIdentifier("reading.terminalOff")
+                ScrollView {
+                    content(session)
+                        .frame(maxWidth: 640, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 18)
+                        .frame(maxWidth: .infinity)
                 }
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 14) {
-                            if let slice {
-                                if slice.omitted > 0 {
-                                    Text("\(slice.omitted) earlier \(slice.omitted == 1 ? "message" : "messages") not shown")
-                                        .font(.footnote)
-                                        .foregroundStyle(Theme.muted)
-                                        .frame(maxWidth: .infinity)
-                                        .accessibilityIdentifier("reading.omitted")
-                                }
-                                ForEach(slice.messages) { message in
-                                    MessageView(message: message).id(message.id)
-                                }
-                            } else if let failure {
-                                Text(failure).foregroundStyle(Theme.muted)
-                            } else {
-                                ProgressView().frame(maxWidth: .infinity)
-                            }
-                        }
-                        .padding(16)
-                    }
-                    .onChange(of: slice) { _, slice in
-                        if let last = slice?.messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
-                    }
-                }
+                .safeAreaInset(edge: .bottom, spacing: 0) { terminalBar(session) }
             } else {
                 ContentUnavailableView("This session is gone", systemImage: "circle.dashed",
                                        description: Text("It ended, or its machine no longer reports it."))
             }
         }
         .background(Theme.window.ignoresSafeArea())
-        .navigationTitle("Reading")
+        .navigationTitle(store.session(sessionId)?.displayName ?? "Reading")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.panel, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(action: openTerminal) {
-                    Label("Terminal", systemImage: "terminal")
-                        .labelStyle(.titleAndIcon)
+            if let session = store.session(sessionId) {
+                ToolbarItem(placement: .principal) {
+                    SessionTitle(session: session, machine: store.machineName(for: session.sourceId))
                 }
-                .accessibilityIdentifier("reading.terminal")
+            }
+            // The iPad's column already says it; a phone's pushed screen has no column.
+            if store.isDemo && sizeClass != .regular {
+                DemoToolbarItem()
             }
         }
         .accessibilityElement(children: .contain)
@@ -117,6 +52,77 @@ struct ReadingView: View {
         .task(id: sessionId) { await load() }
         .onAppear { store.readingAppeared(sessionId, active: store.isAppActive) }
         .onDisappear { store.readingDisappeared(sessionId) }
+    }
+
+    /// The answer first, where the eye lands: that is what the green lamp was about.
+    /// What led to it follows, in order, quieter.
+    @ViewBuilder
+    private func content(_ session: LightSession) -> some View {
+        if let slice {
+            let lastAnswer = slice.messages.lastIndex { $0.role == .assistant }
+            let before = Array(slice.messages.prefix(lastAnswer ?? slice.messages.count))
+            let after = lastAnswer.map { Array(slice.messages.suffix(from: $0 + 1)) } ?? []
+            VStack(alignment: .leading, spacing: 14) {
+                if let lastAnswer {
+                    LastAnswer(message: slice.messages[lastAnswer],
+                               age: ShortSpan.label(since: session.updatedAt, now: store.now))
+                }
+                ForEach(after) { MessageView(message: $0) }
+                if !before.isEmpty || slice.omitted > 0 {
+                    Text("Before this answer")
+                        .font(.system(.headline, design: .rounded))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.top, 22)
+                        .accessibilityAddTraits(.isHeader)
+                    if slice.omitted > 0 {
+                        Text("\(slice.omitted) earlier \(slice.omitted == 1 ? "message" : "messages") not shown")
+                            .font(.system(.footnote, design: .rounded))
+                            .foregroundStyle(Theme.muted)
+                            .accessibilityIdentifier("reading.omitted")
+                    }
+                    ForEach(before) { MessageView(message: $0) }
+                }
+            }
+        } else if let failure {
+            Text(failure)
+                .font(.system(.body, design: .rounded))
+                .foregroundStyle(Theme.muted)
+                .accessibilityIdentifier("reading.failure")
+        } else {
+            ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+        }
+    }
+
+    /// At the thumb: the terminal, or why there is none.
+    private func terminalBar(_ session: LightSession) -> some View {
+        let availability = store.terminalAvailability(for: session)
+        return VStack(alignment: .leading, spacing: 8) {
+            if let note = availability.explanation {
+                Label {
+                    Text(note)
+                } icon: {
+                    Image(systemName: availability == .offOnThisMac ? "lock.fill" : "wifi.exclamationmark")
+                }
+                .font(.system(.footnote, design: .rounded))
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("reading.terminalOff")
+            }
+            Button(action: openTerminal) {
+                Label(availability == .available ? "Open Terminal" : "Terminal", systemImage: "terminal")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(AskButtonStyle(prominent: availability == .available))
+            .keyboardShortcut("t", modifiers: .command)
+            .accessibilityIdentifier("reading.terminal")
+        }
+        .frame(maxWidth: 640)
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background(Theme.panel.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
     }
 
     private func load() async {
@@ -129,6 +135,26 @@ struct ReadingView: View {
     }
 }
 
+/// The answer the green lamp was about: set to be read, with how long ago it came.
+struct LastAnswer: View {
+    let message: TranscriptMessage
+    let age: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                LampView(status: .ready, size: 8, calm: true, glowScale: 0.5)
+                Text("Last answer · \(age) ago")
+                    .font(.system(.footnote, design: .rounded).weight(.semibold))
+                    .foregroundStyle(Theme.muted)
+            }
+            .accessibilityElement(children: .combine)
+            MarkdownText(text: message.text, size: .body)
+        }
+        .padding(.bottom, 8)
+    }
+}
+
 /// One message: the person's prompts quiet, the answers in full, tool calls in mono.
 struct MessageView: View {
     let message: TranscriptMessage
@@ -136,19 +162,31 @@ struct MessageView: View {
     var body: some View {
         switch message.role {
         case .user:
-            Text(MarkdownSplit.attributed(message.text))
-                .font(.callout)
-                .foregroundStyle(Theme.ink)
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.accentSoft))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("You")
+                    .font(.system(.caption, design: .rounded).weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                Text(MarkdownSplit.attributed(message.text))
+                    .font(.system(.callout, design: .rounded))
+                    .foregroundStyle(Theme.ink)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.accentSoft))
+            .accessibilityElement(children: .combine)
         case .tool:
-            Label(message.text, systemImage: "wrench.and.screwdriver")
-                .font(.system(.footnote, design: .monospaced))
-                .foregroundStyle(Theme.muted)
-                .lineLimit(3)
+            Label {
+                Text(message.text)
+            } icon: {
+                Image(systemName: "chevron.right.square")
+            }
+            .font(.system(.footnote, design: .monospaced))
+            .foregroundStyle(Theme.muted)
+            .lineLimit(3)
         case .assistant:
-            MarkdownText(text: message.text)
+            MarkdownText(text: message.text, size: .callout)
+                .opacity(0.88)
         }
     }
 }
@@ -157,9 +195,10 @@ struct MessageView: View {
 /// fenced code in mono. Enough for an answer; tables wait for the Core's `MarkdownBlocks`.
 struct MarkdownText: View {
     let text: String
+    var size: Font.TextStyle = .body
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(MarkdownSplit.blocks(text).enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .code(let code):
@@ -171,7 +210,8 @@ struct MarkdownText: View {
                         .background(RoundedRectangle(cornerRadius: 6).fill(Theme.panel))
                 case .prose(let prose):
                     Text(MarkdownSplit.attributed(prose))
-                        .font(.body)
+                        .font(.system(size))
+                        .lineSpacing(size == .body ? 5 : 3)
                         .foregroundStyle(Theme.ink)
                         .tint(Theme.accent)
                         .textSelection(.enabled)

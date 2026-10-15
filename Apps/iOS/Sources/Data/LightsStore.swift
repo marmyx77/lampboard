@@ -56,6 +56,7 @@ final class LightsStore {
         let preferences = PreferenceStore(defaults: defaults)
         if launch.resetState { preferences.reset() }
         if launch.forceDemo { preferences.save(demoEnabled: true) }
+        if launch.forceNoDemo { preferences.save(demoEnabled: false) }
         self.preferences = preferences
         self.demoEnabled = preferences.demoEnabled
         self.machines = preferences.machines
@@ -230,6 +231,37 @@ final class LightsStore {
         RowText.countLine(allSessions.filter { !prefs.hidden.contains($0.projectKey) })
     }
 
+    /// The same count as a headline and the line under it.
+    var summary: WaitingSummary {
+        WaitingSummary.of(allSessions.filter { !prefs.hidden.contains($0.projectKey) })
+    }
+
+    /// What needs the person, in the column's order (the jump's queue; the column never moves).
+    var needingYou: [LightSession] {
+        WaitingQueue.needingYou(rows: rendering.rows,
+                                hidden: allSessions.filter { prefs.hidden.contains($0.projectKey) })
+    }
+
+    /// Whether a waiting permission can be answered from here: the source lets the
+    /// phone into the session's terminal (a Mac with actions off does not, Q17).
+    func canAnswer(_ session: LightSession) -> Bool {
+        session.status == .awaiting && session.pendingAsk != nil && terminalAvailability(for: session) == .available
+    }
+
+    /// Allow or Deny from the list, as the Mac panel's row does: the dialog's own keys,
+    /// sent through the session's terminal, which is then given back.
+    ///
+    /// W8: with NodeLink this is a short tmux attach (or `send-keys`) behind Face ID.
+    func answer(_ sessionId: String, _ answer: PermissionAnswer) {
+        guard let session = session(sessionId), canAnswer(session),
+              let source = source(id: session.sourceId),
+              let transport = source.makeTerminal(for: sessionId) else { return }
+        transport.open(cols: 80, rows: 24)
+        transport.send(answer.bytes)
+        transport.close()
+        Task { [weak self] in await self?.load(source) }
+    }
+
     var allowance: AllowanceLine? {
         guard let world else { return nil }
         return AllowanceLine(account: DemoTimeline.account, percent: DemoTimeline.allowanceUsed,
@@ -342,6 +374,12 @@ final class LightsStore {
         let calm = !prefs.calm.contains(key)
         update { prefs in if calm { prefs.calm.insert(key) } else { prefs.calm.remove(key) } }
         send(.calmBlink(projectKey: key, calm: calm), toSourceOf: key)
+    }
+
+    /// Rows dragged in Edit mode (`onMove` over the column's visible rows).
+    func moveRows(from offsets: IndexSet, to destination: Int) {
+        let visible = rendering.rows.map(\.id)
+        setOrder(RowOrder.moving(offsets: offsets, to: destination, in: prefs.order, visible: visible))
     }
 
     func toggleFocus(_ key: String) {

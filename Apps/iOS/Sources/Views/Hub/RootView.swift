@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// One window's navigation: on iPhone a stack, on iPad the selection beside the column.
 /// Each scene has its own, so two iPad windows can show two sessions.
@@ -72,7 +73,8 @@ struct RootView: View {
                 }
             } else {
                 NavigationSplitView(columnVisibility: $columns) {
-                    LightsScreen(selectedSessionId: router.selection?.sessionId, baseScale: RowMetrics.pad) {
+                    LightsScreen(selectedSessionId: router.selection?.sessionId, baseScale: RowMetrics.pad,
+                                 searchAlwaysShown: true, showsJump: false) {
                         router.open($0, compact: false)
                     }
                     .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 440)
@@ -80,15 +82,27 @@ struct RootView: View {
                     NavigationStack {
                         if let selection = router.selection {
                             detail(selection).id(selection)
+                                .toolbar {
+                                    if UIApplication.shared.supportsMultipleScenes {
+                                        ToolbarItem(placement: .topBarTrailing) {
+                                            Button {
+                                                NewWindow.open(selection)
+                                            } label: {
+                                                Label("Open in New Window", systemImage: "macwindow.badge.plus")
+                                            }
+                                            .accessibilityIdentifier("detail.newWindow")
+                                        }
+                                    }
+                                }
                         } else {
-                            Placeholder()
+                            NextUp { router.open($0, compact: false) }
                         }
                     }
                 }
                 .navigationSplitViewStyle(.balanced)
             }
         }
-        .background(slotShortcuts)
+        .background(shortcuts)
         .tint(Theme.accent)
         .preferredColorScheme(.dark)
         .environment(\.uiTesting, store.launch.uiTesting)
@@ -103,12 +117,15 @@ struct RootView: View {
         case .reading(let id):
             ReadingView(sessionId: id) { router.showTerminal(of: id, compact: compact) }
         case .terminal(let id):
-            TerminalScreen(sessionId: id) { openSlot($0) }
+            TerminalScreen(sessionId: id, onSlot: openSlot, onNext: openNextWaiting) {
+                router.open(.reading(id), compact: compact)
+            }
         }
     }
 
     /// ⌘1–9: the row in that place of the person's order, opened by the tap's rule.
-    private var slotShortcuts: some View {
+    /// ⌘J: the next session that needs you, in the column's order.
+    private var shortcuts: some View {
         ZStack {
             ForEach(1...9, id: \.self) { number in
                 Button("Open row \(number)") { openSlot(number) }
@@ -116,8 +133,18 @@ struct RootView: View {
                     .opacity(0)
                     .accessibilityHidden(true)
             }
+            Button("Next Session That Needs You", action: openNextWaiting)
+                .keyboardShortcut("j", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
         }
         .frame(width: 0, height: 0)
+    }
+
+    private func openNextWaiting() {
+        let current = compact ? router.path.last?.sessionId : router.selection?.sessionId
+        guard let next = WaitingQueue.next(after: current, in: store.needingYou) else { return }
+        router.open(store.destination(for: next), compact: compact)
     }
 
     private func openSlot(_ number: Int) {
@@ -132,25 +159,99 @@ struct RootView: View {
     }
 }
 
-/// The iPad's right side before anything is chosen.
-private struct Placeholder: View {
+/// The iPad's right side before anything is chosen: what needs you, ready to open
+/// or answer, and the keys that get there.
+private struct NextUp: View {
+    @Environment(LightsStore.self) private var store
+    let open: (Destination) -> Void
+
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "circle.grid.2x1")
-                .font(.system(size: 30))
-                .foregroundStyle(Theme.muted)
-            Text("Choose a row")
-                .font(.system(.headline, design: .rounded))
-                .foregroundStyle(Theme.ink)
-            Text("Green opens the last answer to read; amber and red open the terminal. ⌘1–9 open the rows in order.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
+        let queue = store.needingYou
+        VStack(spacing: 26) {
+            if let first = queue.first {
+                waiting(first, more: queue.count - 1)
+            } else {
+                VStack(spacing: 10) {
+                    LampView(status: .idle, size: 22)
+                    Text(store.summary.headline)
+                        .font(.system(.title2, design: .rounded).weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text("Choose a row: green opens the last answer to read, amber and red open the terminal.")
+                        .font(.system(.body, design: .rounded))
+                        .foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            shortcuts
         }
-        .padding(30)
+        .padding(40)
+        .frame(maxWidth: 560)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.window.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("detail.placeholder")
+    }
+
+    private func waiting(_ session: LightSession, more: Int) -> some View {
+        let machine = store.machineName(for: session.sourceId)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                LampView(status: .awaiting, size: 16, glowScale: 1.3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.displayName)
+                        .font(.system(.title2, design: .rounded).weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text(SessionMeta.line(for: session, machine: machine) + (more > 0 ? " · \(more) more waiting" : ""))
+                        .font(.system(.subheadline, design: .rounded))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "hand.raised.fill").foregroundStyle(Theme.lamp(.awaiting))
+                Text(session.pendingAsk ?? "needs you")
+                    .font(.system(.body, design: .monospaced).weight(.medium))
+                    .foregroundStyle(Theme.ink)
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 10) {
+                if store.canAnswer(session) {
+                    Button { store.answer(session.id, .no) } label: { Text("Deny").padding(.horizontal, 18) }
+                        .buttonStyle(AskButtonStyle(prominent: false))
+                        .accessibilityIdentifier("nextUp.deny")
+                    Button { store.answer(session.id, .yes) } label: { Text("Allow").padding(.horizontal, 18) }
+                        .buttonStyle(AskButtonStyle(prominent: false))
+                        .accessibilityIdentifier("nextUp.allow")
+                }
+                Spacer(minLength: 0)
+                Button { open(store.destination(for: session)) } label: {
+                    Label("Open", systemImage: "terminal").padding(.horizontal, 18)
+                }
+                .buttonStyle(AskButtonStyle(prominent: true))
+                .accessibilityIdentifier("nextUp.open")
+            }
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.panel)
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.askEdge, lineWidth: 1))
+        )
+    }
+
+    private var shortcuts: some View {
+        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+            row("⌘J", "next session that needs you")
+            row("⌘1–9", "open the row in that place")
+            row("⌘.", "Esc in a terminal")
+            row("⌘T", "from an answer to its terminal")
+        }
+        .font(.system(.subheadline, design: .rounded))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ keys: String, _ what: String) -> some View {
+        GridRow {
+            Text(keys).font(.system(.subheadline, design: .monospaced).weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(what).foregroundStyle(Theme.muted)
+        }
     }
 }

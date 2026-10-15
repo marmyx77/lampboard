@@ -15,6 +15,10 @@ struct LaunchOptions: Equatable, Sendable {
     var openURL: URL?
     /// `-demo`: turn the demo on whatever was saved.
     var forceDemo = false
+    /// `-no-demo`: turn the demo off, to see the column with nothing paired.
+    var forceNoDemo = false
+    /// `-hardware-keyboard`: behave as if a keyboard were attached (iPad screenshots).
+    var hardwareKeyboard = false
 
     static func parse(_ arguments: [String]) -> LaunchOptions {
         var options = LaunchOptions()
@@ -29,6 +33,8 @@ struct LaunchOptions: Equatable, Sendable {
             case "-reset-state": options.resetState = true
             case "-show-sent-bytes": options.showSentBytes = true
             case "-demo": options.forceDemo = true
+            case "-no-demo": options.forceNoDemo = true
+            case "-hardware-keyboard": options.hardwareKeyboard = true
             case "-open-url":
                 if let next, let url = URL(string: next), url.scheme == DeepLink.scheme { options.openURL = url; index += 1 }
             default: break

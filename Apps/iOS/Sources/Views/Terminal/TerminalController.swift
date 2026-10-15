@@ -47,6 +47,22 @@ final class TerminalSession {
         deliver(BarKey.commandPeriodBytes)
     }
 
+    /// The permission the session is asking for, answered with the dialog's own keys.
+    /// After «No» the keyboard comes up: Claude Code now asks what to do instead.
+    private(set) var answeredAsk: Date?
+
+    func answer(_ answer: PermissionAnswer, askedAt: Date) {
+        answeredAsk = askedAt
+        if controlArmed {
+            controlArmed = false
+            view?.controlModifier = false
+        }
+        deliver(answer.bytes)
+        if answer == .no, let view, !view.isFirstResponder {
+            keyboardShown = view.becomeFirstResponder()
+        }
+    }
+
     /// Down to read the screen with one hand, up again to answer.
     func toggleKeyboard() {
         guard let view else { return }
@@ -83,6 +99,8 @@ final class TerminalSession {
 final class TerminalController: UIViewController, TerminalViewDelegate {
     let session: TerminalSession
     var onSlot: ((Int) -> Void)?
+    /// ⌘J: the next session that needs you.
+    var onNext: (() -> Void)?
     private let terminalView = TerminalView(frame: .zero)
     private var opened = false
     private var resetObserver: NSObjectProtocol?
@@ -114,7 +132,9 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
         terminalView.nativeBackgroundColor = UIColor(LightPalette.terminalBackground)
         terminalView.nativeForegroundColor = UIColor(LightPalette.terminalForeground)
         terminalView.caretColor = UIColor(LightPalette.accent)
-        terminalView.font = UIFont.monospacedSystemFont(ofSize: UIDevice.current.userInterfaceIdiom == .pad ? 14 : 12,
+        // 13 on a phone: 45 columns on a 6.3-inch screen, the least Claude Code's boxes
+        // draw cleanly in; 15 on an iPad, read from further away.
+        terminalView.font = UIFont.monospacedSystemFont(ofSize: UIDevice.current.userInterfaceIdiom == .pad ? 15 : 13,
                                                         weight: .regular)
         terminalView.accessibilityIdentifier = "terminal.view"
         session.view = terminalView
@@ -138,6 +158,9 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // With `-hardware-keyboard` the screenshot shows the iPad as it is with its
+        // keyboard: no software keyboard over the terminal.
+        guard !HardwareKeyboard.shared.forced else { return }
         _ = terminalView.becomeFirstResponder()
     }
 
@@ -155,12 +178,19 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
         let escape = UIKeyCommand(input: ".", modifierFlags: .command, action: #selector(escape(_:)))
         escape.wantsPriorityOverSystemBehavior = true
         escape.discoverabilityTitle = "Escape"
-        return slots + [escape]
+        let next = UIKeyCommand(input: "j", modifierFlags: .command, action: #selector(nextWaiting(_:)))
+        next.wantsPriorityOverSystemBehavior = true
+        next.discoverabilityTitle = "Next Session That Needs You"
+        return slots + [escape, next]
     }
 
     @objc private func slot(_ command: UIKeyCommand) {
         guard let input = command.input, let number = Int(input) else { return }
         onSlot?(number)
+    }
+
+    @objc private func nextWaiting(_ command: UIKeyCommand) {
+        onNext?()
     }
 
     @objc private func escape(_ command: UIKeyCommand) {
@@ -197,14 +227,17 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
 struct TerminalHost: UIViewControllerRepresentable {
     let session: TerminalSession
     let onSlot: (Int) -> Void
+    let onNext: () -> Void
 
     func makeUIViewController(context: Context) -> TerminalController {
         let controller = TerminalController(session: session)
         controller.onSlot = onSlot
+        controller.onNext = onNext
         return controller
     }
 
     func updateUIViewController(_ controller: TerminalController, context: Context) {
         controller.onSlot = onSlot
+        controller.onNext = onNext
     }
 }

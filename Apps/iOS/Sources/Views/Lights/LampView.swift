@@ -106,38 +106,3 @@ struct ContextRingView: View {
         .accessibilityHidden(true)
     }
 }
-
-/// Where a row is grabbed to be moved: dots for a project, bars in the agent's colour for a conversation.
-struct AgentGrip: View {
-    let agent: Agent?
-    let metrics: RowMetrics
-
-    var body: some View {
-        Group {
-            if agent == nil {
-                VStack(spacing: 3 * metrics.scale) {
-                    ForEach(0..<3, id: \.self) { _ in
-                        HStack(spacing: 3 * metrics.scale) {
-                            dot
-                            dot
-                        }
-                    }
-                }
-            } else {
-                VStack(spacing: 2 * metrics.scale) {
-                    ForEach(0..<3, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 0.5 * metrics.scale)
-                            .fill(Theme.grip(agent))
-                            .frame(width: 9 * metrics.scale, height: 1 * metrics.scale)
-                    }
-                }
-            }
-        }
-        .frame(width: metrics.grip)
-        .accessibilityHidden(true)
-    }
-
-    private var dot: some View {
-        Circle().fill(Theme.grip(nil).opacity(0.72)).frame(width: 2 * metrics.scale, height: 2 * metrics.scale)
-    }
-}

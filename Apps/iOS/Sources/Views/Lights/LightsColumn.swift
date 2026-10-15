@@ -1,60 +1,101 @@
 import UIKit
 import SwiftUI
 
-/// The column of rows, the panel's and the Hub's first column (D150): the person's
-/// order, projects of several conversations in a well that opens and closes, the
-/// rows at rest folded at the foot, the hidden ones in one line that still lights up.
+/// The column of rows, the panel's and the Hub's first column (D150), as a native
+/// list: the person's order, projects of several conversations in a well that opens
+/// and closes, the rows at rest folded at the foot, the hidden ones in one line that
+/// still lights up. Above the rows, what waits and which machine is silent; below
+/// them, the usage, a key to the lamps and the demo's note.
+///
+/// A row's own actions: tap opens it (Q4), a swipe from the leading edge opens it too,
+/// a waiting permission has Allow and Deny under it and on its trailing swipe, a long
+/// press shows the card and the Mac's menu. Rows move only in Edit mode (D23).
 struct LightsColumn: View {
     @Environment(LightsStore.self) private var store
     @Environment(\.rowMetrics) private var m
 
     /// The conversation open beside the column (iPad), marked like the Hub's selection.
     var selectedSessionId: String?
+    var query: String = ""
+    var editing = false
     let open: (Destination) -> Void
+    let showLegend: () -> Void
 
     @State private var renaming: LightRow?
     @State private var newName = ""
 
+    private var insets: EdgeInsets { EdgeInsets(top: 1.5, leading: 8, bottom: 1.5, trailing: 8) }
+
     var body: some View {
         let rendering = store.rendering
         let now = store.now
-        LazyVStack(spacing: m.rowSpacing) {
-            if store.prefs.groupByMachine {
-                ForEach(machineGroups(rendering.rows), id: \.0) { group in
-                    Text(store.machineName(for: group.0))
-                        .font(.system(size: m.note, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.time)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, m.horizontalPadding)
-                        .padding(.top, 6 * m.scale)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(group.1) { row in block(row, now: now, visible: rendering.rows) }
+        List {
+            Section {
+                SummaryHeader(filtering: store.prefs.onlyWaiting)
+                    .plainListRow(EdgeInsets(top: 6, leading: 14, bottom: 4, trailing: 12))
+                ForEach(store.issues) { issue in
+                    MachineNotice(issue: issue)
+                        .plainListRow(EdgeInsets(top: 4, leading: 12, bottom: 6, trailing: 12))
                 }
-            } else {
-                ForEach(rendering.rows) { row in block(row, now: now, visible: rendering.rows) }
             }
 
-            if let resting = rendering.resting {
-                RestingLine(summary: resting) { store.setShowsResting(!resting.isOpen) }
-                if resting.isOpen {
-                    ForEach(resting.rows) { row in
-                        rowView(row, now: now, flags: flags(for: row, singleLine: true), visible: rendering.rows)
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                searchResults(rendering, now: now)
+            } else if store.prefs.groupByMachine {
+                ForEach(machineGroups(rendering.rows), id: \.0) { group in
+                    Section {
+                        ForEach(group.1) { row in cell(row, now: now, visible: rendering.rows) }
+                    } header: {
+                        Text(store.machineName(for: group.0))
+                            .font(.system(.footnote, design: .rounded).weight(.semibold))
+                            .foregroundStyle(Theme.time)
                     }
                 }
+            } else {
+                Section {
+                    ForEach(rendering.rows) { row in cell(row, now: now, visible: rendering.rows) }
+                        .onMove(perform: editing ? { (from: IndexSet, to: Int) in store.moveRows(from: from, to: to) } : nil)
+                }
             }
-            if let hidden = rendering.hidden {
-                HiddenLine(summary: hidden) { store.showAllHidden() }
-            }
-            if rendering.filteredOut > 0 {
-                Text("and \(rendering.filteredOut) more with nothing new")
-                    .font(.system(size: m.activity, design: .rounded))
-                    .foregroundStyle(Theme.time)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, m.horizontalPadding)
-                    .frame(minHeight: 16 * m.scale)
+
+            Section {
+                if let resting = rendering.resting, query.isEmpty {
+                    RestingLine(summary: resting) { store.setShowsResting(!resting.isOpen) }
+                        .plainListRow(insets)
+                    if resting.isOpen {
+                        ForEach(resting.rows) { row in
+                            rowButton(row, now: now, flags: flags(for: row, singleLine: true), visible: rendering.rows)
+                                .plainListRow(insets)
+                        }
+                    }
+                }
+                if let hidden = rendering.hidden, query.isEmpty {
+                    HiddenLine(summary: hidden) { store.showAllHidden() }
+                        .plainListRow(insets)
+                }
+                if rendering.filteredOut > 0, query.isEmpty {
+                    Button { store.setOnlyWaiting(false) } label: {
+                        Text("and \(rendering.filteredOut) more with nothing new · Show all")
+                            .font(.system(size: m.activity, design: .rounded))
+                            .foregroundStyle(Theme.time)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, m.horizontalPadding)
+                            .frame(minHeight: 32)
+                    }
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("column.filterNote")
+                    .plainListRow(insets)
+                }
+            }
+
+            Section {
+                ColumnFooter(showLegend: showLegend)
+                    .plainListRow(EdgeInsets(top: 18, leading: 14, bottom: 24, trailing: 14))
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, 0)
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
                 .accessibilityIdentifier("rename.field")
@@ -72,6 +113,24 @@ struct LightsColumn: View {
         }
     }
 
+    @ViewBuilder
+    private func searchResults(_ rendering: LightsRendering, now: Date) -> some View {
+        let all = rendering.rows + (rendering.resting?.rows ?? [])
+        let found = LightsSearch.filter(all, query: query, machine: { store.machineName(for: $0) }, now: now)
+        Section {
+            if found.isEmpty {
+                Text("No session matches «\(query)».")
+                    .font(.system(.subheadline, design: .rounded))
+                    .foregroundStyle(Theme.muted)
+                    .padding(.vertical, 12)
+                    .plainListRow(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .accessibilityIdentifier("search.none")
+            } else {
+                ForEach(found) { row in cell(row, now: now, visible: rendering.rows) }
+            }
+        }
+    }
+
     private func machineGroups(_ rows: [LightRow]) -> [(String, [LightRow])] {
         var order: [String] = []
         var groups: [String: [LightRow]] = [:]
@@ -83,52 +142,91 @@ struct LightsColumn: View {
     }
 
     private func flags(for row: LightRow, singleLine: Bool = false) -> RowFlags {
-        RowFlags(expanded: store.expanded.contains(row.id), calm: store.isCalm(row.id),
+        RowFlags(expanded: store.expanded.contains(row.id) && !editing, calm: store.isCalm(row.id),
                  focused: store.isFocused(row.id), muted: store.isMuted(row.id),
                  dimmed: store.dimmedSources.contains(row.sourceId),
                  selected: row.count == 1 && row.primary.id == selectedSessionId, singleLine: singleLine)
     }
 
-    /// A project of several conversations sits in a well, with its lines under it when open.
-    @ViewBuilder
-    private func block(_ row: LightRow, now: Date, visible: [LightRow]) -> some View {
-        if row.count > 1 {
-            let expanded = store.expanded.contains(row.id)
-            VStack(spacing: 0) {
-                rowView(row, now: now, flags: flags(for: row), visible: visible)
-                if expanded {
-                    ForEach(row.members.prefix(6)) { session in
-                        subRow(session, now: now)
-                    }
-                    if row.members.count > 6 {
-                        Text("and \(row.members.count - 6) more")
-                            .font(.system(size: m.activity, design: .rounded))
-                            .foregroundStyle(Theme.time)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, m.horizontalPadding + m.dot + m.dotToRing + m.ring + m.spacing)
-                            .frame(minHeight: 16 * m.scale)
-                    }
-                }
+    /// One row of the list: the row (or its project's well), Allow and Deny under a
+    /// waiting permission, and the swipes.
+    private func cell(_ row: LightRow, now: Date, visible: [LightRow]) -> some View {
+        let answerable = !editing && store.canAnswer(row.primary)
+        return VStack(spacing: 0) {
+            if row.count > 1 {
+                block(row, now: now, visible: visible, answerable: answerable)
+            } else {
+                rowButton(row, now: now, flags: flags(for: row), visible: visible)
+                if answerable { AskButtons(session: row.primary) { store.answer(row.primary.id, $0) } }
             }
-            .padding(.vertical, m.blockInset)
-            .background(
-                RoundedRectangle(cornerRadius: m.blockRadius, style: .continuous)
-                    .fill(Theme.blockWell)
-                    .overlay(RoundedRectangle(cornerRadius: m.blockRadius, style: .continuous)
-                        .strokeBorder(Theme.blockEdge, lineWidth: 1))
-            )
-        } else {
-            rowView(row, now: now, flags: flags(for: row), visible: visible)
+        }
+        .background {
+            if answerable {
+                RoundedRectangle(cornerRadius: 8 * m.scale, style: .continuous)
+                    .fill(Theme.askWash)
+                    .overlay(RoundedRectangle(cornerRadius: 8 * m.scale, style: .continuous)
+                        .strokeBorder(Theme.askEdge, lineWidth: 1))
+            }
+        }
+        .plainListRow(insets)
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            if !editing {
+                Button { open(store.destination(for: row.primary)) } label: {
+                    Label("Open", systemImage: store.destination(for: row.primary).isTerminal ? "terminal" : "text.alignleft")
+                }
+                .tint(Theme.action)
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if answerable {
+                Button { store.answer(row.primary.id, .yes) } label: { Label("Allow", systemImage: "checkmark") }
+                    .tint(Theme.action)
+                Button { store.answer(row.primary.id, .no) } label: { Label("Deny", systemImage: "xmark") }
+                    .tint(Theme.actionQuiet)
+            } else if !editing {
+                Button { store.setHidden(row.id, true) } label: { Label("Hide", systemImage: "eye.slash") }
+                    .tint(Theme.actionQuiet)
+            }
         }
     }
 
-    private func rowView(_ row: LightRow, now: Date, flags: RowFlags, visible: [LightRow]) -> some View {
+    /// A project of several conversations sits in a well, with its lines under it when open.
+    private func block(_ row: LightRow, now: Date, visible: [LightRow], answerable: Bool) -> some View {
+        let expanded = store.expanded.contains(row.id) && !editing
+        return VStack(spacing: 0) {
+            rowButton(row, now: now, flags: flags(for: row), visible: visible)
+            if answerable { AskButtons(session: row.primary) { store.answer(row.primary.id, $0) } }
+            if expanded {
+                ForEach(row.members.prefix(6)) { session in
+                    subRow(session, now: now)
+                }
+                if row.members.count > 6 {
+                    Text("and \(row.members.count - 6) more")
+                        .font(.system(size: m.activity, design: .rounded))
+                        .foregroundStyle(Theme.time)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, m.horizontalPadding + m.dot + m.dotToRing + m.ring + m.spacing)
+                        .frame(minHeight: 16 * m.scale)
+                }
+            }
+        }
+        .padding(.vertical, m.blockInset)
+        .background(
+            RoundedRectangle(cornerRadius: m.blockRadius, style: .continuous)
+                .fill(Theme.blockWell)
+                .overlay(RoundedRectangle(cornerRadius: m.blockRadius, style: .continuous)
+                    .strokeBorder(Theme.blockEdge, lineWidth: 1))
+        )
+    }
+
+    private func rowButton(_ row: LightRow, now: Date, flags: RowFlags, visible: [LightRow]) -> some View {
         let machine = store.machineName(for: row.sourceId)
         let index = visible.firstIndex { $0.id == row.id }
         let canMoveUp = (index ?? 0) > 0
         let canMoveDown = index.map { $0 < visible.count - 1 } ?? false
         let menu = RowMenu.of(row, muted: flags.muted, calm: flags.calm, focused: flags.focused,
                               canMoveUp: canMoveUp, canMoveDown: canMoveDown)
+        let answerable = !editing && store.canAnswer(row.primary)
         return Button { tap(row) } label: {
             LightRowView(row: row, now: now, machine: machine, flags: flags)
         }
@@ -140,17 +238,23 @@ struct LightsColumn: View {
             .accessibilityIdentifier("row.\(row.primary.id.prefix(8))")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { tap(row) }
-            .accessibilityAction(named: "Move up") { store.move(row.id, by: -1) }
-            .accessibilityAction(named: "Move down") { store.move(row.id, by: 1) }
+            .accessibilityActions {
+                if answerable {
+                    Button("Allow") { store.answer(row.primary.id, .yes) }
+                    Button("Deny") { store.answer(row.primary.id, .no) }
+                }
+                Button("Move up") { store.move(row.id, by: -1) }
+                Button("Move down") { store.move(row.id, by: 1) }
+            }
             .contextMenu {
-                menuItems(menu, row: row)
+                if !editing { menuItems(menu, row: row) }
             } preview: {
                 RowCard(row: row, machine: machine, now: now)
             }
     }
 
     private func subRow(_ session: LightSession, now: Date) -> some View {
-        Button { open(store.destination(for: session)) } label: {
+        Button { if !editing { open(store.destination(for: session)) } } label: {
             SubRowView(session: session, now: now, selected: session.id == selectedSessionId)
         }
             .buttonStyle(RowPressStyle(cornerRadius: 5 * m.scale))
@@ -167,6 +271,7 @@ struct LightsColumn: View {
     }
 
     private func tap(_ row: LightRow) {
+        guard !editing else { return }
         switch store.action(for: row) {
         case .toggleBlock(let key):
             withAnimation(.easeOut(duration: 0.15)) { store.toggleBlock(key) }
@@ -244,6 +349,23 @@ struct LightsColumn: View {
     }
 }
 
+extension View {
+    /// A row of the column's list with none of the list's own chrome: no separator,
+    /// no ground, the insets the panel's rhythm asks for.
+    func plainListRow(_ insets: EdgeInsets) -> some View {
+        listRowInsets(insets)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+}
+
+extension Destination {
+    var isTerminal: Bool {
+        if case .terminal = self { return true }
+        return false
+    }
+}
+
 /// «Resting · 1 — legacy-import»: rows still for half a day, folded at the foot (U2).
 struct RestingLine: View {
     let summary: RestingSummary
@@ -259,12 +381,12 @@ struct RestingLine: View {
             Text(summary.line)
                 .font(.system(size: m.note, design: .rounded))
                 .foregroundStyle(Theme.time)
-                .lineLimit(1)
+                .lineLimit(m.lineLimit)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, m.horizontalPadding)
-        .frame(minHeight: max(m.singleRowHeight, 32))
+        .frame(minHeight: max(m.singleRowHeight, 36))
         .contentShape(Rectangle())
         .onTapGesture(perform: toggle)
         .accessibilityElement(children: .ignore)
@@ -293,11 +415,14 @@ struct HiddenLine: View {
             Text("\(summary.sessionCount) hidden — " + summary.names.joined(separator: ", "))
                 .font(.system(size: m.note, design: .rounded))
                 .foregroundStyle(Theme.time)
-                .lineLimit(1)
+                .lineLimit(m.lineLimit)
             Spacer(minLength: 0)
+            Text("Show")
+                .font(.system(size: m.note, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.accent)
         }
         .padding(.horizontal, m.horizontalPadding)
-        .frame(minHeight: max(m.singleRowHeight, 32))
+        .frame(minHeight: max(m.singleRowHeight, 36))
         .contentShape(Rectangle())
         .onTapGesture(perform: showAll)
         .accessibilityElement(children: .ignore)
@@ -322,7 +447,7 @@ struct RowCard: View {
             }
             ForEach(Array(RowText.card(for: row, machine: machine, now: now).enumerated()), id: \.offset) { _, line in
                 Text(line)
-                    .font(.system(size: 12, design: .rounded))
+                    .font(.system(size: 13, design: .rounded))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(2)
             }

@@ -205,6 +205,23 @@ enum RowOrder {
         return result
     }
 
+    /// A drag in Edit mode: the rows at `offsets` among `visible` dropped before
+    /// `destination` (SwiftUI's `onMove`). Rows off screen keep their places.
+    static func moving(offsets: IndexSet, to destination: Int, in order: [String], visible: [String]) -> [String] {
+        guard !offsets.isEmpty, offsets.allSatisfy(visible.indices.contains) else { return order }
+        var moved = visible
+        let picked = offsets.sorted().map { visible[$0] }
+        let before = offsets.filter { $0 < destination }.count
+        moved.removeAll { picked.contains($0) }
+        moved.insert(contentsOf: picked, at: min(max(0, destination - before), moved.count))
+        // The visible rows take, in their new order, the places they held in the whole order.
+        let full = adopting(visible, into: order)
+        let slots = full.indices.filter { visible.contains(full[$0]) }
+        var result = full
+        for (slot, key) in zip(slots, moved) { result[slot] = key }
+        return result
+    }
+
     /// Moves `key` one place up (`-1`) or down (`+1`) among `visible`, the rows on screen.
     static func moving(_ key: String, by offset: Int, in order: [String], visible: [String]) -> [String] {
         guard let index = visible.firstIndex(of: key) else { return order }

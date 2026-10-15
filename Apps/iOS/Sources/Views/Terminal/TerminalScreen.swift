@@ -1,20 +1,27 @@
 import SwiftUI
 
-/// The terminal of a session: the Hub's header, the terminal in the «Night» theme,
-/// and the key bar above the keyboard. Where the source does not allow a terminal —
-/// a Mac with it off (Q17), a machine that does not answer — the reason, in words.
+/// The terminal of a session: its name in the bar, the terminal in the «Night» theme,
+/// and above the keyboard what answering needs: Yes and No when a permission waits,
+/// then the keys a phone keyboard lacks. Where the source does not allow a terminal —
+/// a Mac with it off (Q17), a machine that does not answer — the reason, in words,
+/// and the way to what can still be read.
 struct TerminalScreen: View {
     @Environment(LightsStore.self) private var store
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let sessionId: String
     /// ⌘1–9 from an iPad keyboard while the terminal has the keys.
     let onSlot: (Int) -> Void
+    /// ⌘J: the next session that needs you.
+    let onNext: () -> Void
+    /// The last answer, when there is no terminal to open.
+    let openReading: () -> Void
 
     @State private var terminal: TerminalSession?
+    private let keyboard = HardwareKeyboard.shared
 
     var body: some View {
         VStack(spacing: 0) {
             if let session = store.session(sessionId) {
-                SessionHeader(session: session, machine: store.machineName(for: session.sourceId))
                 if let terminal {
                     if store.launch.showSentBytes {
                         Text("sent " + HexBytes.string(terminal.lastSent))
@@ -27,12 +34,23 @@ struct TerminalScreen: View {
                     }
                     // One controller per connection: a terminal attached again after
                     // going off screen must not keep the view of the one given back.
-                    TerminalHost(session: terminal, onSlot: onSlot)
+                    TerminalHost(session: terminal, onSlot: onSlot, onNext: onNext)
                         .id(ObjectIdentifier(terminal))
                         .overlay(alignment: .bottom) {
                             if let reason = terminal.closedReason { ClosedNote(reason: reason) }
                         }
-                    KeyBar(session: terminal)
+                    if session.status == .awaiting, let ask = session.pendingAsk,
+                       terminal.answeredAsk != session.statusSince {
+                        PermissionBar(ask: ask, hints: keyboard.isAttached) { answer in
+                            terminal.answer(answer, askedAt: session.statusSince)
+                        }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if keyboard.isAttached {
+                        KeyHints()
+                    } else {
+                        KeyBar(session: terminal)
+                    }
                 } else {
                     unavailable(session)
                 }
@@ -42,11 +60,23 @@ struct TerminalScreen: View {
             }
         }
         .background(Color(LightPalette.terminalBackground).ignoresSafeArea())
-        .navigationTitle("Terminal")
+        .animation(.easeOut(duration: 0.2), value: store.session(sessionId)?.status)
+        .navigationTitle(store.session(sessionId)?.displayName ?? "Terminal")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.panel, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbar {
+            if let session = store.session(sessionId) {
+                ToolbarItem(placement: .principal) {
+                    SessionTitle(session: session, machine: store.machineName(for: session.sourceId))
+                }
+            }
+            // The iPad's column already says it; a phone's pushed screen has no column.
+            if store.isDemo && sizeClass != .regular {
+                DemoToolbarItem()
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.terminal")
         .onAppear(perform: attach)
@@ -70,20 +100,141 @@ struct TerminalScreen: View {
     }
 
     private func unavailable(_ session: LightSession) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "terminal")
-                .font(.system(size: 28))
+        let availability = store.terminalAvailability(for: session)
+        let off = availability == .offOnThisMac
+        return VStack(spacing: 14) {
+            Image(systemName: off ? "lock.laptopcomputer" : "wifi.exclamationmark")
+                .font(.system(size: 34, weight: .regular))
                 .foregroundStyle(Theme.muted)
-            Text(store.terminalAvailability(for: session).explanation
-                 ?? "This session's terminal cannot be opened from here.")
-                .font(.body)
+                .accessibilityHidden(true)
+            Text(off ? "Terminal is off on this Mac" : "Can't reach \(store.machineName(for: session.sourceId))")
+                .font(.system(.title3, design: .rounded).weight(.semibold))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
+            Text(availability.explanation ?? "This session's terminal cannot be opened from here.")
+                .font(.system(.body, design: .rounded))
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("terminal.unavailable")
+            Button(action: openReading) {
+                Text("Read the last answer").padding(.horizontal, 22)
+            }
+            .buttonStyle(AskButtonStyle(prominent: false))
+            .padding(.top, 6)
+            .accessibilityIdentifier("terminal.readInstead")
         }
-        .padding(28)
+        .padding(32)
+        .frame(maxWidth: 480)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.window)
+    }
+}
+
+/// Claude Code is asking for a permission: the answer as two native buttons above the
+/// keyboard, a thumb's reach away, sending the dialog's own keys (`1`, Esc). The
+/// dialog stays in the terminal above for whoever wants to read it whole.
+struct PermissionBar: View {
+    let ask: String
+    /// A hardware keyboard: say which key does the same.
+    let hints: Bool
+    let answer: (PermissionAnswer) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "hand.raised.fill")
+                    .foregroundStyle(Theme.lamp(.awaiting))
+                    .accessibilityHidden(true)
+                Text(ask)
+                    .font(.system(.subheadline, design: .monospaced).weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Claude asks: \(ask)")
+            HStack(spacing: 10) {
+                button(.no, title: "No, tell Claude…", short: "No", prominent: false)
+                button(.yes, title: "Yes", short: "Yes", prominent: true)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .background(Theme.panel)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.askEdge).frame(height: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("terminal.permission")
+    }
+
+    private func button(_ answer: PermissionAnswer, title: String, short: String, prominent: Bool) -> some View {
+        Button { self.answer(answer) } label: {
+            HStack(spacing: 8) {
+                // The whole words when they fit; at the largest text sizes, the one word.
+                ViewThatFits(in: .horizontal) {
+                    Text(title).lineLimit(1)
+                    Text(short).lineLimit(1)
+                }
+                if hints {
+                    Text(answer.keyHint)
+                        .font(.system(.caption, design: .monospaced).weight(.semibold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(RoundedRectangle(cornerRadius: 4).strokeBorder(lineWidth: 1).opacity(0.5))
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(AnswerButtonStyle(prominent: prominent))
+        .accessibilityIdentifier("answer.\(answer.rawValue)")
+        .accessibilityHint(answer == .yes ? "Sends 1: allow it" : "Sends Escape: decline, then type what to do instead")
+    }
+}
+
+/// The permission's buttons: 50 points tall, the system's continuous corners.
+private struct AnswerButtonStyle: ButtonStyle {
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.body, design: .rounded).weight(.semibold))
+            .foregroundStyle(prominent ? Theme.onAccent : Theme.ink)
+            .frame(minHeight: 50)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(prominent ? Theme.accent : Color.white.opacity(0.12)))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .sensoryFeedback(.impact(weight: .medium), trigger: configuration.isPressed) { _, pressed in pressed }
+    }
+}
+
+/// With a hardware keyboard the keys are on the keys: the bar gives way to the
+/// shortcuts a phone keyboard would not have told you.
+private struct KeyHints: View {
+    var body: some View {
+        HStack(spacing: 18) {
+            hint("esc", "⌘.")
+            hint("rows", "⌘1–9")
+            hint("next waiting", "⌘J")
+            hint("mode", "⇧⇥")
+            Spacer(minLength: 0)
+        }
+        .font(.system(.footnote, design: .rounded))
+        .padding(.horizontal, 14)
+        .frame(minHeight: 36)
+        .background(Theme.panel)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("terminal.keyHints")
+    }
+
+    private func hint(_ what: String, _ keys: String) -> some View {
+        HStack(spacing: 5) {
+            Text(keys).font(.system(.footnote, design: .monospaced).weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(what).foregroundStyle(Theme.muted)
+        }
     }
 }
 
@@ -104,59 +255,51 @@ private struct ClosedNote: View {
     }
 }
 
-/// The keys a phone keyboard lacks, in the order Claude Code needs them.
-/// Each is a button the tests find by its key: `key.esc`, `key.shiftTab`, …
+/// The keys a phone keyboard lacks, in the order Claude Code needs them; Return
+/// pinned at the right end with the keyboard's own key. Each is a button the tests
+/// find by its key: `key.esc`, `key.shiftTab`, …
 struct KeyBar: View {
     let session: TerminalSession
+    /// The scrolling part does not end at the screen's edge: a fade and a chevron say so.
+    @State private var moreToTheRight = true
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(BarKey.bar, id: \.self) { key in
-                    Button {
-                        session.press(key)
-                    } label: {
-                        Group {
-                            if let symbol = key.symbol {
-                                Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
-                            } else {
-                                Text(key.title).font(.system(size: 15, weight: .medium, design: .rounded))
-                            }
-                        }
-                        .foregroundStyle(key == .ctrl && session.controlArmed ? Theme.window : Theme.ink)
-                        .frame(minWidth: 44, minHeight: 40)
-                        .padding(.horizontal, 2)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(key == .ctrl && session.controlArmed ? Theme.accent : Theme.line)
-                        )
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(BarKey.bar, id: \.self) { key in keyButton(key) }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            }
+            .modifier(TracksScrollEnd(moreToTheRight: $moreToTheRight))
+            .overlay(alignment: .trailing) {
+                if moreToTheRight {
+                    ZStack(alignment: .trailing) {
+                        LinearGradient(colors: [Theme.panel.opacity(0), Theme.panel], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 40)
+                        Image(systemName: "chevron.compact.right")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.muted)
+                            .padding(.trailing, 2)
                     }
-                    .buttonStyle(KeyPressStyle())
-                    .accessibilityLabel(key.accessibilityName)
-                    .accessibilityValue(key == .ctrl ? (session.controlArmed ? "on" : "off") : "")
-                    .accessibilityIdentifier("key.\(key.rawValue)")
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-        }
-        // The bar is wider than a phone: its right edge fades, so the cut reads as «more this way».
-        .overlay(alignment: .trailing) {
-            LinearGradient(colors: [Theme.panel.opacity(0), Theme.panel], startPoint: .leading, endPoint: .trailing)
-                .frame(width: 28)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .safeAreaInset(edge: .trailing, spacing: 0) {
+            HStack(spacing: 6) {
+                ForEach(BarKey.pinned, id: \.self) { key in keyButton(key) }
+            }
+            .padding(.horizontal, 6)
+            .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: 1) }
             Button {
                 session.toggleKeyboard()
             } label: {
                 Image(systemName: session.keyboardShown ? "keyboard.chevron.compact.down" : "keyboard")
                     .font(.system(size: 16, weight: .regular))
                     .foregroundStyle(Theme.ink)
-                    .frame(width: 48, height: 52)
-                    .background(Theme.panel)
-                    .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: 1) }
+                    .frame(width: 46, height: 52)
             }
             .buttonStyle(KeyPressStyle())
             .accessibilityLabel(session.keyboardShown ? "Hide keyboard" : "Show keyboard")
@@ -166,6 +309,50 @@ struct KeyBar: View {
         .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terminal.keyBar")
+    }
+
+    private func keyButton(_ key: BarKey) -> some View {
+        Button {
+            session.press(key)
+        } label: {
+            Group {
+                if let symbol = key.symbol {
+                    Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+                } else {
+                    Text(key.title).font(.system(size: 15, weight: .medium, design: .rounded))
+                }
+            }
+            .foregroundStyle(key == .ctrl && session.controlArmed ? Theme.onAccent : Theme.ink)
+            .frame(minWidth: 44, minHeight: 40)
+            .padding(.horizontal, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(key == .ctrl && session.controlArmed ? Theme.accent
+                          : key == .enter ? Theme.accentSoft : Theme.line)
+            )
+        }
+        .buttonStyle(KeyPressStyle())
+        .accessibilityLabel(key.accessibilityName)
+        .accessibilityValue(key == .ctrl ? (session.controlArmed ? "on" : "off") : "")
+        .accessibilityIdentifier("key.\(key.rawValue)")
+    }
+}
+
+/// Whether the key bar's scroll has more to its right (iOS 18 reports the geometry;
+/// before that the hint simply stays).
+private struct TracksScrollEnd: ViewModifier {
+    @Binding var moreToTheRight: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.x + geometry.containerSize.width < geometry.contentSize.width - 4
+            } action: { _, more in
+                withAnimation(.easeOut(duration: 0.15)) { moreToTheRight = more }
+            }
+        } else {
+            content
+        }
     }
 }
 

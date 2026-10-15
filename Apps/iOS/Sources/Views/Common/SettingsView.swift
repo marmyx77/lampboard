@@ -38,7 +38,7 @@ struct SettingsView: View {
                            isOn: Binding(get: { store.prefs.groupByMachine }, set: { store.setGroupByMachine($0) }))
                         .accessibilityIdentifier("settings.groupByMachine")
                 } footer: {
-                    Text("Off, the column keeps one order of your own, as on the Mac; each row carries its machine's initial.")
+                    Text("Off, the column keeps one order of your own, as on the Mac; each row names its machine, as in «@build».")
                 }
 
                 Section("About") {

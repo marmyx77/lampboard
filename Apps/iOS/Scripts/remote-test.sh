@@ -150,12 +150,24 @@ if [ "$SCREENSHOTS" = 1 ]; then
             --cellularBars 4 --wifiBars 3 >/dev/null 2>&1
         xcrun simctl install "$udid" "$APP"
     done
+    # A first launch after the install draws late: warm each device up once.
+    for udid in "$IPHONE" "$IPAD"; do
+        xcrun simctl launch "$udid" "$BUNDLE" -demo-frozen-at 30 -ui-testing -reset-state >/dev/null 2>&1
+        sleep 8
+    done
     shoot "$IPHONE" iphone-lights -reset-state
     shoot "$IPHONE" iphone-reading -open-url "lampboard://session/demo-docs-0001?view=reading"
     shoot "$IPHONE" iphone-terminal -open-url "lampboard://session/demo-api-00002?view=terminal"
     shoot "$IPHONE" iphone-terminal-off -open-url "lampboard://session/demo-docs-0001?view=terminal"
-    shoot "$IPAD" ipad-lights -reset-state
-    shoot "$IPAD" ipad-terminal -open-url "lampboard://session/demo-api-00002?view=terminal"
+    shoot "$IPHONE" iphone-empty -reset-state -no-demo
+    # Dynamic Type at an accessibility size: what a fixed layout would cut.
+    xcrun simctl ui "$IPHONE" content_size accessibility-large >/dev/null 2>&1
+    shoot "$IPHONE" iphone-lights-large -reset-state -demo
+    shoot "$IPHONE" iphone-terminal-large -open-url "lampboard://session/demo-api-00002?view=terminal"
+    xcrun simctl ui "$IPHONE" content_size large >/dev/null 2>&1
+    shoot "$IPAD" ipad-lights -reset-state -demo
+    shoot "$IPAD" ipad-terminal -hardware-keyboard -open-url "lampboard://session/demo-api-00002?view=terminal"
+    shoot "$IPAD" ipad-terminal-touch -open-url "lampboard://session/demo-api-00002?view=terminal"
     shoot "$IPAD" ipad-reading -open-url "lampboard://session/demo-docs-0001?view=reading"
 fi
 

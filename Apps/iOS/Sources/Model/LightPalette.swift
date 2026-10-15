@@ -96,6 +96,11 @@ enum LightPalette {
     static let muted = RGBA(hex: 0x9AA5AE)
     static let accent = RGBA(hex: 0x7FB0DE)
     static let accentSoft = RGBA(hex: 0x22364A)
+    /// Swipe actions carry white words: a deeper accent, so they read at 4.5:1.
+    static let action = RGBA(hex: 0x2E6DA4)
+    static let actionQuiet = RGBA(hex: 0x4A545C)
+    static let codex = RGBA(hex: 0x46C4B8)
+    static let codexSoft = RGBA(hex: 0x173A37)
 
     // The terminal's «Night» theme.
     static let terminalBackground = RGBA(hex: 0x13151F)

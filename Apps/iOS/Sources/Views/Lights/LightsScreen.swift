@@ -1,75 +1,122 @@
 import SwiftUI
 
-/// The lights: the column with its bar above and its strips below. The root of the
-/// iPhone, and the left column of the iPad.
+/// The lights: what waits as the headline, the column in the person's order, and at the
+/// thumb the first session that needs you. The root of the iPhone, and the left column
+/// of the iPad.
+///
+/// Direction (16 Oct 2026 design pass): the Mac panel's column held in one hand. Same
+/// lamps, same rows, same order; every row is a door, the amber one carries its own
+/// Allow and Deny, and the way to it sits under the thumb. Refused: an inbox sorted by
+/// urgency, a «Waiting for you» section, status cards.
 struct LightsScreen: View {
     @Environment(LightsStore.self) private var store
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     var selectedSessionId: String?
-    /// The scale of the panel's measurements: 1.25 on iPhone, 1.0 in the iPad's column.
+    /// The scale of the panel's measurements: 1.3 on iPhone, 1.1 in the iPad's column.
     var baseScale: CGFloat
+    /// The search field stays in view (the iPad's column).
+    var searchAlwaysShown = false
+    /// The jump bar at the thumb: the iPhone's. The iPad's detail shows the same
+    /// session with its answers, and ⌘J reaches it.
+    var showsJump = true
     let open: (Destination) -> Void
 
     @State private var sheet: Sheet?
+    @State private var editMode: EditMode = .inactive
+    @State private var query = ""
 
     enum Sheet: String, Identifiable {
-        case legend, settings, reorder
+        case legend, settings
         var id: String { rawValue }
     }
 
+    private var editing: Bool { editMode.isEditing }
+    private var empty: Bool { store.allSessions.isEmpty && !store.isDemo }
+
     var body: some View {
-        ScrollView {
-            if store.allSessions.isEmpty && !store.isDemo {
-                EmptyColumn(paired: !store.machines.isEmpty) { store.setDemoEnabled(true) } settings: { sheet = .settings }
-            } else {
-                LightsColumn(selectedSessionId: selectedSessionId, open: open)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-            }
-        }
-        .environment(\.rowMetrics, RowMetrics(scale: baseScale * min(max(textScale, 0.8), 2.2)))
-        .refreshable { await store.refresh() }
-        .background(Theme.soft.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                IssueStrip()
-                UsageStrip()
-                if store.isDemo { DemoStrip() }
-            }
-            .background(Theme.panel.ignoresSafeArea(edges: .bottom))
-        }
-        .navigationTitle("LampBoard")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.panel, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
-        .toolbar(removing: .sidebarToggle)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                CountButton()
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                moreMenu
-            }
-        }
-        .sheet(item: $sheet) { sheet in
-            Group {
-                switch sheet {
-                case .legend: LegendSheet()
-                case .settings: SettingsView()
-                case .reorder: ReorderSheet()
+        content
+            .environment(\.rowMetrics, RowMetrics(scale: baseScale * min(max(textScale, 0.8), 2.2)))
+            .background(Theme.soft.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) { jump }
+            .navigationTitle("Lights")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.panel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar(removing: .sidebarToggle)
+            .toolbar { toolbar }
+            .sheet(item: $sheet) { sheet in
+                Group {
+                    switch sheet {
+                    case .legend: LegendSheet()
+                    case .settings: SettingsView()
+                    }
                 }
+                .preferredColorScheme(.dark)
             }
-            .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if empty {
+            ScrollView {
+                EmptyColumn(paired: !store.machines.isEmpty) { store.setDemoEnabled(true) } settings: { sheet = .settings }
+            }
+            .refreshable { await store.refresh() }
+        } else {
+            LightsColumn(selectedSessionId: selectedSessionId, query: query, editing: editing, open: open) {
+                sheet = .legend
+            }
+            .environment(\.editMode, $editMode)
+            .refreshable { await store.refresh() }
+            .searchable(text: $query,
+                        placement: .navigationBarDrawer(displayMode: searchAlwaysShown ? .always : .automatic),
+                        prompt: "Find a session")
         }
     }
 
-    /// ⋯: the legend, the filter, the hidden rows, the order, Settings. No Quit on a phone.
+    /// Under the thumb: the first session that needs you, while nothing else is in the way.
+    @ViewBuilder
+    private var jump: some View {
+        let queue = store.needingYou
+        if let first = queue.first, showsJump, !editing, query.isEmpty, !empty {
+            JumpBar(session: first, machine: store.machineName(for: first.sourceId), more: queue.count - 1) {
+                open(store.destination(for: first))
+            }
+            // The rows passing under the bar fade out instead of showing through its margins.
+            .background(alignment: .bottom) {
+                LinearGradient(stops: [.init(color: Theme.soft.opacity(0), location: 0),
+                                       .init(color: Theme.soft, location: 0.45)],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+            }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        if store.isDemo {
+            DemoToolbarItem(placement: .topBarLeading)
+        }
+        if !empty && !store.prefs.groupByMachine {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(editing ? "Done" : "Edit") {
+                    withAnimation(.easeInOut(duration: 0.2)) { editMode = editing ? .inactive : .active }
+                }
+                .fontWeight(editing ? .semibold : .regular)
+                .accessibilityIdentifier("bar.edit")
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) { moreMenu }
+    }
+
+    /// ⋯: the legend, the filter, the hidden rows, Settings. No Quit on a phone.
     private var moreMenu: some View {
         Menu {
-            Button { sheet = .legend } label: { Label("Legend", systemImage: "circle.grid.2x2") }
+            Button { sheet = .legend } label: { Label("Legend", systemImage: "questionmark.circle") }
             Button {
                 store.setOnlyWaiting(!store.prefs.onlyWaiting)
             } label: {
@@ -78,7 +125,6 @@ struct LightsScreen: View {
             if !store.prefs.hidden.isEmpty {
                 Button { store.showAllHidden() } label: { Label("Show hidden", systemImage: "eye") }
             }
-            Button { sheet = .reorder } label: { Label("Reorder…", systemImage: "arrow.up.arrow.down") }
             Divider()
             Button { sheet = .settings } label: { Label("Settings", systemImage: "gearshape") }
         } label: {
@@ -92,32 +138,58 @@ struct LightsScreen: View {
     }
 }
 
-/// A column with nothing in it says what to do (L.D9).
+/// A column with nothing in it says what LampBoard is and what to do (L.D9).
 struct EmptyColumn: View {
     let paired: Bool
     let tryDemo: () -> Void
     let settings: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text(paired ? "Nothing to show yet." : "No machines paired yet.")
-                .font(.system(.headline, design: .rounded))
-                .foregroundStyle(Theme.ink)
-            Text(paired
-                 ? "This version saves your machines but does not connect to them yet. The demo shows how the lamps behave."
-                 : "Pair a Mac or a node to see its sessions here. Until then, the demo shows how the lamps behave.")
-                .font(.subheadline)
+        VStack(spacing: 22) {
+            HStack(spacing: 10) {
+                ForEach(LightStatus.legendOrder, id: \.self) { status in
+                    LampView(status: status, size: 16, calm: true, glowScale: 1.3)
+                }
+            }
+            .accessibilityHidden(true)
+            .padding(.bottom, 4)
+
+            VStack(spacing: 10) {
+                Text(paired ? "Not connected yet" : "No machines yet")
+                    .font(.system(.title2, design: .rounded).weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                Text(paired
+                     ? "Your machines are saved, but this version cannot reach them yet: their lamps arrive with the next one. The demo shows how they will behave."
+                     : "LampBoard shows every Claude Code session on your Mac and your machines as a lamp, and opens its terminal so you can answer it from here.")
+                    .font(.system(.body, design: .rounded))
+                    .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("empty.title")
+
+            VStack(spacing: 10) {
+                Button(action: tryDemo) {
+                    Text("Try the demo").frame(maxWidth: 320)
+                }
+                .buttonStyle(AskButtonStyle(prominent: true))
+                .accessibilityIdentifier("empty.tryDemo")
+                Button(action: settings) {
+                    Text(paired ? "Machines…" : "Add a machine…").frame(maxWidth: 320)
+                }
+                .buttonStyle(AskButtonStyle(prominent: false))
+                .accessibilityIdentifier("empty.machines")
+            }
+            Text("The demo plays invented sessions on this device, with no network.")
+                .font(.system(.footnote, design: .rounded))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
-            Button("Try the demo", action: tryDemo)
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.accentSoft)
-                .accessibilityIdentifier("empty.tryDemo")
-            Button("Machines…", action: settings)
-                .font(.subheadline)
         }
-        .padding(28)
+        .padding(.horizontal, 28)
+        .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
-        .padding(.top, 80)
+        .padding(.top, 72)
+        .padding(.bottom, 40)
     }
 }
