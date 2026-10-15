@@ -199,7 +199,11 @@ final class LightsStore {
 
     var dimmedSources: Set<String> { Set(issues.map(\.sourceId)) }
 
-    var countLine: String? { RowText.countLine(allSessions) }
+    /// What waits, counted on the rows the filter can show: a hidden row lights its
+    /// own line, and is not counted twice.
+    var countLine: String? {
+        RowText.countLine(allSessions.filter { !prefs.hidden.contains($0.projectKey) })
+    }
 
     var allowance: AllowanceLine? {
         guard let world else { return nil }

@@ -1,0 +1,158 @@
+#!/bin/bash
+#
+# The Mac half of build.sh: generate, check, build, test on simulators, take
+# screenshots. Runs inside the copy build.sh sends over; also usable by hand on
+# a Mac from the Apps/iOS folder.
+#
+#   Scripts/remote-test.sh [--build-only] [--unit-only] [--screenshots] [--keep]
+#
+# Simulators are headless (simctl boot): no simulator window is ever opened.
+# They are named $LAMPBOARD_IOS_SIM_PREFIX-iphone and -ipad, and deleted at the
+# end unless --keep. The last line is the verdict: RESULT: PASS, FAIL or DEFERRED.
+
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$HERE" || exit 2
+export PATH="$HOME/bin:$PATH"
+
+DERIVED="${LAMPBOARD_IOS_DERIVED:-/tmp/lbprobe-app-dd}"
+PREFIX="${LAMPBOARD_IOS_SIM_PREFIX:-lbprobe-app}"
+RESULTS="$HERE/build/results"
+SHOTS="$HERE/build/screenshots"
+IPHONE_TYPE="${LAMPBOARD_IOS_IPHONE:-com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro}"
+IPAD_TYPE="${LAMPBOARD_IOS_IPAD:-com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB}"
+SCHEME="LampBoardMobile"
+BUNDLE="com.example.lampboard.dev"
+
+BUILD_ONLY=0 UNIT_ONLY=0 SCREENSHOTS=0 KEEP=0
+for argument in "$@"; do
+    case "$argument" in
+        --build-only) BUILD_ONLY=1 ;;
+        --unit-only) UNIT_ONLY=1 ;;
+        --screenshots) SCREENSHOTS=1 ;;
+        --keep) KEEP=1 ;;
+        *) echo "remote-test: unknown option $argument"; exit 2 ;;
+    esac
+done
+
+# Every wait is bounded: a hung xcodebuild must end as a failure, not as a night.
+bounded() { local seconds=$1; shift; perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$seconds" "$@"; }
+
+mkdir -p "$RESULTS" "$SHOTS"
+FAILED=0
+
+echo "== generate"
+bounded 300 xcodegen generate --spec project.yml --quiet || { echo "RESULT: FAIL (xcodegen)"; exit 1; }
+
+echo "== gate: the project in use is project.yml's (Q12)"
+Scripts/check-project.sh || { echo "RESULT: FAIL (project gate)"; exit 1; }
+Scripts/check-project.sh --bite || { echo "RESULT: FAIL (project gate does not bite)"; exit 1; }
+
+echo "== gate: the demo does not use the network"
+if grep -nE 'URLSession|NWConnection|NWBrowser|URLRequest|import Network|SSHClient|CFStream' \
+        Sources/Data/Demo*.swift Sources/Data/LightsStore.swift; then
+    echo "RESULT: FAIL (a network call in the demo)"; exit 1
+fi
+echo "  no network API in the demo's files"
+
+echo "== build for testing"
+bounded 2400 xcodebuild -project "$SCHEME.xcodeproj" -scheme "$SCHEME" -configuration Debug \
+    -destination "generic/platform=iOS Simulator" -derivedDataPath "$DERIVED" \
+    -skipPackagePluginValidation -skipMacroValidation build-for-testing > "$RESULTS/build.log" 2>&1
+if [ $? -ne 0 ]; then
+    grep -E "error:" "$RESULTS/build.log" | grep -v '^ *|' | sort -u | head -30
+    echo "RESULT: FAIL (build)"; exit 1
+fi
+echo "  build ok · SwiftTerm $(git -C "$DERIVED/SourcePackages/checkouts/SwiftTerm" rev-parse --short HEAD 2>/dev/null)"
+[ "$BUILD_ONLY" = 1 ] && { echo "RESULT: PASS (build only)"; exit 0; }
+
+# The Mac's own gate clicks real windows on this account; simulators wait for it.
+if ps -axo command | grep -E 'Scripts/test\.sh|LampBoardE2E' | grep -v grep >/dev/null; then
+    echo "  the Mac's gate (Scripts/test.sh) is running on this account: simulator tests deferred"
+    echo "RESULT: DEFERRED (built, not tested)"
+    exit 3
+fi
+
+simulator() { # name type -> udid, created if missing, booted headless
+    local name="$1" type="$2" udid
+    udid="$(xcrun simctl list devices | grep -F "$name (" | grep -oE '[0-9A-F-]{36}' | head -1)"
+    [ -n "$udid" ] || udid="$(xcrun simctl create "$name" "$type" com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+    xcrun simctl boot "$udid" >/dev/null 2>&1
+    bounded 300 xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1
+    echo "$udid"
+}
+
+summary() { # result bundle -> "passed failed skipped total"
+    xcrun xcresulttool get test-results summary --path "$1" --format json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    print(d.get("passedTests", 0), d.get("failedTests", 0), d.get("skippedTests", 0), d.get("totalTestCount", 0))
+except Exception:
+    print("0 0 0 0")'
+}
+
+run_tests() { # label udid only-testing
+    local label="$1" udid="$2" only="$3" bundle="$RESULTS/$1.xcresult"
+    rm -rf "$bundle"
+    bounded 2400 xcodebuild test-without-building -project "$SCHEME.xcodeproj" -scheme "$SCHEME" \
+        -destination "id=$udid" -derivedDataPath "$DERIVED" -only-testing:"$only" \
+        -collect-test-diagnostics never -resultBundlePath "$bundle" > "$RESULTS/$label.log" 2>&1
+    local status=$?
+    read -r passed failed skipped total < <(summary "$bundle")
+    echo "  $label: $passed passed, $failed failed, $skipped skipped of $total"
+    grep -E "error: -\[" "$RESULTS/$label.log" | sed 's/^.*error: /    /' | head -12
+    if [ $status -ne 0 ] || [ "${failed:-1}" != 0 ] || [ "${total:-0}" = 0 ]; then FAILED=1; fi
+}
+
+shoot() { # udid name [args...]
+    local udid="$1" name="$2"; shift 2
+    xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1
+    xcrun simctl launch "$udid" "$BUNDLE" -demo-frozen-at 30 -ui-testing "$@" >/dev/null
+    sleep 4
+    xcrun simctl io "$udid" screenshot "$SHOTS/$name.png" >/dev/null 2>&1 && echo "  $name.png"
+}
+
+echo "== simulators"
+IPHONE="$(simulator "$PREFIX-iphone" "$IPHONE_TYPE")"
+IPAD="$(simulator "$PREFIX-ipad" "$IPAD_TYPE")"
+echo "  $PREFIX-iphone $IPHONE · $PREFIX-ipad $IPAD"
+
+echo "== unit tests"
+run_tests unit-iphone "$IPHONE" LampBoardMobileTests
+if [ "$UNIT_ONLY" = 0 ]; then
+    echo "== UI tests"
+    run_tests ui-iphone "$IPHONE" LampBoardMobileUITests
+    run_tests ui-ipad "$IPAD" LampBoardMobileUITests
+fi
+
+if [ "$SCREENSHOTS" = 1 ]; then
+    echo "== screenshots (simctl io)"
+    rm -f "$SHOTS"/*.png
+    APP="$DERIVED/Build/Products/Debug-iphonesimulator/$SCHEME.app"
+    for udid in "$IPHONE" "$IPAD"; do
+        xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 \
+            --cellularBars 4 --wifiBars 3 >/dev/null 2>&1
+        xcrun simctl install "$udid" "$APP"
+    done
+    shoot "$IPHONE" iphone-lights -reset-state
+    shoot "$IPHONE" iphone-reading -open-url "lampboard://session/demo-docs-0001?view=reading"
+    shoot "$IPHONE" iphone-terminal -open-url "lampboard://session/demo-api-00002?view=terminal"
+    shoot "$IPHONE" iphone-terminal-off -open-url "lampboard://session/demo-docs-0001?view=terminal"
+    shoot "$IPAD" ipad-lights -reset-state
+    shoot "$IPAD" ipad-terminal -open-url "lampboard://session/demo-api-00002?view=terminal"
+    shoot "$IPAD" ipad-reading -open-url "lampboard://session/demo-docs-0001?view=reading"
+fi
+
+if [ "$KEEP" = 0 ]; then
+    for udid in "$IPHONE" "$IPAD"; do
+        xcrun simctl shutdown "$udid" >/dev/null 2>&1
+        xcrun simctl delete "$udid" >/dev/null 2>&1
+    done
+    echo "  simulators shut down and deleted"
+fi
+
+[ "$FAILED" = 0 ] && { echo "RESULT: PASS"; exit 0; }
+echo "RESULT: FAIL"
+exit 1

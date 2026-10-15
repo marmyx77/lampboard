@@ -204,9 +204,12 @@ enum DemoTimeline {
         let since = session.statusSince.timeIntervalSince(start)
         let seenAt = marks.seen[session.id]
         let unreadAt = marks.unread[session.id]
-        if let unreadAt, unreadAt <= elapsed, unreadAt > (seenAt ?? -.infinity), session.status == .idle, session.lastMessage != nil {
-            session.status = .ready
-            session.unreadAnswers = max(1, session.unreadAnswers)
+        if let unreadAt, unreadAt <= elapsed, unreadAt > (seenAt ?? -.infinity) {
+            // Marked unread after it was read: the answer is waiting again.
+            if session.status == .idle, session.lastMessage != nil {
+                session.status = .ready
+                session.unreadAnswers = max(1, session.unreadAnswers)
+            }
             return session
         }
         if let seenAt, session.status.clearsOnFocus, since <= seenAt {

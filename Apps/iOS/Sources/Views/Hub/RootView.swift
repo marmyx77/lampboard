@@ -46,6 +46,8 @@ struct RootView: View {
     var pendingURL: URL?
 
     @State private var handledPending = false
+    /// Both columns, in portrait too: the column is the way in (the Hub's layout).
+    @State private var columns: NavigationSplitViewVisibility = .all
 
     private var compact: Bool { sizeClass != .regular }
 
@@ -59,7 +61,7 @@ struct RootView: View {
                         }
                 }
             } else {
-                NavigationSplitView {
+                NavigationSplitView(columnVisibility: $columns) {
                     LightsScreen(selectedSessionId: router.selection?.sessionId, baseScale: RowMetrics.pad) {
                         router.open($0, compact: false)
                     }
