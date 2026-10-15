@@ -10,10 +10,18 @@
 #
 # Runs on a Mac with XcodeGen (2.46.0 is the version the project was written for).
 #
-#   Scripts/check-project.sh            compare the project next to project.yml
-#   Scripts/check-project.sh --bite     edit a copy of the project by hand and
-#                                       show that the comparison turns red
+#   Scripts/check-project.sh              compare the project next to project.yml
+#   Scripts/check-project.sh --stamp      record what XcodeGen just generated
+#   Scripts/check-project.sh --untouched  red if the project was changed since the
+#                                         last --stamp (run it BEFORE generating:
+#                                         generating first would erase the evidence)
+#   Scripts/check-project.sh --bite       edit copies of the project by hand and
+#                                         show that both checks turn red
 #
+# Why two checks: right after `xcodegen generate` the comparison is green by
+# construction, so in a pipeline that generates first it can never fail. The
+# stamp catches the real accident, a setting changed in Xcode on the generated
+# project, before the next generation silently throws it away.
 # Exit: 0 green, 1 red, 2 cannot check (no XcodeGen, no project).
 
 set -uo pipefail
@@ -66,7 +74,63 @@ compare() {
     return $status
 }
 
+STAMP="$HERE/build/project.stamp"
+
+# The fingerprint of the generated files of a folder: one line per file.
+fingerprint() {
+    local file
+    while IFS= read -r file; do
+        printf '%s  %s\n' "$(shasum -a 256 < "$1/$file" | cut -d' ' -f1)" "$file"
+    done < <(outputs "$1")
+}
+
+# Red when the folder's project differs from the fingerprint in the stamp file $2.
+untouched() {
+    local folder="$1" stamp="$2"
+    [ -f "$folder/$PROJECT_NAME.xcodeproj/project.pbxproj" ] || return 0
+    [ -f "$stamp" ] || return 0
+    if [ "$(fingerprint "$folder")" != "$(cat "$stamp")" ]; then
+        diff <(cat "$stamp") <(fingerprint "$folder") | sed 's/^/    /'
+        return 1
+    fi
+}
+
+case "${1:-}" in
+    --stamp)
+        mkdir -p "$(dirname "$STAMP")"
+        fingerprint "$HERE" > "$STAMP"
+        echo "check-project: stamped the generated project ($(wc -l < "$STAMP" | tr -d ' ') files)"
+        exit 0 ;;
+    --untouched)
+        if [ ! -f "$HERE/$PROJECT_NAME.xcodeproj/project.pbxproj" ] || [ ! -f "$STAMP" ]; then
+            echo "check-project: no generated project with a stamp yet - nothing to compare"
+            exit 0
+        fi
+        if untouched "$HERE" "$STAMP"; then
+            echo "check-project: the project is as XcodeGen left it"
+            exit 0
+        fi
+        echo "check-project: the project was changed after XcodeGen generated it (above)."
+        echo "  Move the change into project.yml: the next generation would throw it away."
+        exit 1 ;;
+esac
+
 if [ "${1:-}" = "--bite" ]; then
+    # The stamp's bite: generated, stamped, then edited the way Xcode saves a setting.
+    stamped="$(fresh)" || exit 2
+    fingerprint "$stamped" > "$stamped.stamp"
+    if ! untouched "$stamped" "$stamped.stamp" >/dev/null; then
+        echo "check-project --bite: a project fresh from XcodeGen is red against its own stamp"
+        rm -rf "$stamped" "$stamped.stamp"; exit 1
+    fi
+    perl -0pi -e 's/SWIFT_VERSION = 5\.0;/SWIFT_VERSION = 6.0;/' "$stamped/$PROJECT_NAME.xcodeproj/project.pbxproj"
+    if untouched "$stamped" "$stamped.stamp" >/dev/null; then
+        echo "check-project --bite: a project edited after its stamp passed - THE STAMP DOES NOT BITE"
+        rm -rf "$stamped" "$stamped.stamp"; exit 1
+    fi
+    rm -rf "$stamped" "$stamped.stamp"
+    echo "check-project --bite: a project edited after XcodeGen is red against its stamp, as it must be"
+
     # The bite: a project edited by hand, the way Xcode would save a changed setting.
     expected="$(fresh)" || exit 2
     edited="$(mktemp -d /tmp/lbprobe-app-bite.XXXXXX)"

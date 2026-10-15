@@ -42,8 +42,12 @@ bounded() { local seconds=$1; shift; perl -e 'alarm shift; exec @ARGV or die "ex
 mkdir -p "$RESULTS" "$SHOTS"
 FAILED=0
 
+echo "== gate: nobody edited the generated project since XcodeGen made it (Q12)"
+Scripts/check-project.sh --untouched || { echo "RESULT: FAIL (project gate: edited by hand)"; exit 1; }
+
 echo "== generate"
 bounded 300 xcodegen generate --spec project.yml --quiet || { echo "RESULT: FAIL (xcodegen)"; exit 1; }
+Scripts/check-project.sh --stamp
 
 echo "== gate: the project in use is project.yml's (Q12)"
 Scripts/check-project.sh || { echo "RESULT: FAIL (project gate)"; exit 1; }
@@ -77,7 +81,17 @@ fi
 simulator() { # name type -> udid, created if missing, booted headless
     local name="$1" type="$2" udid
     udid="$(xcrun simctl list devices | grep -F "$name (" | grep -oE '[0-9A-F-]{36}' | head -1)"
-    [ -n "$udid" ] || udid="$(xcrun simctl create "$name" "$type" com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+    if [ -z "$udid" ]; then
+        udid="$(xcrun simctl create "$name" "$type" com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+        # English and a US keyboard, whatever the Mac's own region (Q13): the
+        # screenshots show the status bar's date and the keyboard's language.
+        xcrun simctl boot "$udid" >/dev/null 2>&1
+        bounded 300 xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1
+        xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array en-US
+        xcrun simctl spawn "$udid" defaults write -g AppleLocale en_US
+        xcrun simctl spawn "$udid" defaults write -g AppleKeyboards -array "en_US@sw=QWERTY;hw=Automatic"
+        xcrun simctl shutdown "$udid" >/dev/null 2>&1
+    fi
     xcrun simctl boot "$udid" >/dev/null 2>&1
     bounded 300 xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1
     echo "$udid"
