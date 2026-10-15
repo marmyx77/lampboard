@@ -1,0 +1,130 @@
+// W1: replace with LampBoardCore (RowActivity, the row's time slot, RowSummary, WaitingQueue.countLine)
+import Foundation
+
+/// The words a row carries: its second line, its right-hand slot, the sentence
+/// VoiceOver reads and the card a long press shows.
+enum RowText {
+
+    /// Past this the second line is cut with an ellipsis.
+    static let maxActivity = 80
+
+    /// What the session is doing now, in the fewest words that say it.
+    ///
+    /// The Mac prefixes `@host` on a remote row. On the phone every row is
+    /// remote, so the machine travels in the badge instead and the line keeps its words.
+    static func activity(for row: LightRow, now: Date) -> String {
+        let session = row.primary
+        let doing: String?
+        switch row.status {
+        case .awaiting:
+            doing = session.pendingAsk ?? LightStatus.awaiting.label
+        case .failed:
+            doing = session.failureReason?.detailedLabel ?? "the turn failed"
+        case .working:
+            if let stuck = session.stuckTool(at: now) {
+                doing = "stuck \(ShortSpan.label(seconds: now.timeIntervalSince(stuck.since))) on " + (stuck.detail ?? stuck.tool)
+            } else if let tool = session.runningTool {
+                doing = tool.detail.map { "\(tool.tool) \($0)" } ?? tool.tool
+            } else {
+                doing = "working"
+            }
+        case .ready:
+            doing = session.lastMessage.flatMap(firstLine) ?? "an answer to read"
+        case .waiting:
+            let holding = counted(session.waitingOn)
+            doing = holding.isEmpty ? LightStatus.waiting.label : "waiting on " + holding
+        case .idle:
+            doing = nil
+        }
+        var parts = [doing ?? session.agent.displayName]
+        if row.count > 1 { parts.append("+\(row.count - 1)") }
+        return clean(parts.joined(separator: " · "))
+    }
+
+    /// The right-hand slot: how long while it works, why when it stopped, how long ago otherwise.
+    static func timeLabel(for session: LightSession, updatedAt: Date, now: Date) -> String {
+        switch session.status {
+        case .working, .waiting:
+            if let stuck = session.stuckTool(at: now) {
+                return "⌛ " + ShortSpan.label(seconds: now.timeIntervalSince(stuck.since))
+            }
+            return ShortSpan.label(seconds: now.timeIntervalSince(session.statusSince))
+        case .failed:
+            return (session.failureReason ?? .unknown).shortLabel
+        case .idle, .awaiting, .ready:
+            return ShortSpan.label(since: updatedAt, now: now)
+        }
+    }
+
+    static func timeLabel(for row: LightRow, now: Date) -> String {
+        timeLabel(for: row.primary, updatedAt: row.updatedAt, now: now)
+    }
+
+    /// One sentence for VoiceOver: the name, how many, the state, what it does, the context.
+    static func accessibilitySentence(for row: LightRow, machine: String?, now: Date) -> String {
+        var parts = [row.displayName, row.status.label, activity(for: row, now: now)]
+        if row.count > 1 { parts.insert("\(row.count) conversations", at: 1) }
+        if let machine { parts.append("on " + machine) }
+        if let context = row.context { parts.append("context " + context.label) }
+        return parts.joined(separator: ", ")
+    }
+
+    /// The card's lines, the long-press preview.
+    static func card(for row: LightRow, machine: String?, now: Date) -> [String] {
+        var lines: [String] = []
+        let session = row.primary
+        lines.append("\(row.status.label.capitalized) · \(timeLabel(for: row, now: now))")
+        if let machine { lines.append("on \(machine)") }
+        lines.append(session.project)
+        if row.count > 1 {
+            for member in row.members {
+                lines.append("\(member.status.label) — \(member.displayName)")
+            }
+        } else {
+            lines.append(activity(for: row, now: now))
+        }
+        if let context = row.context { lines.append("Context \(context.label) · \(session.agent.displayName)") }
+        if let conflict = session.fileConflict { lines.append("⚠ " + conflict) }
+        return lines
+    }
+
+    /// The bar's count: «1 needs you · 2 to read · 1 stopped». Nil when nothing waits.
+    static func countLine(_ sessions: [LightSession]) -> String? {
+        let needs = sessions.filter { $0.status == .awaiting }.count
+        let toRead = sessions.filter { $0.status == .ready && $0.agent != .command }.count
+        let stopped = sessions.filter { $0.status == .failed }.count
+        var parts: [String] = []
+        if needs > 0 { parts.append("\(needs) \(needs == 1 ? "needs" : "need") you") }
+        if toRead > 0 { parts.append("\(toRead) to read") }
+        if stopped > 0 { parts.append("\(stopped) stopped") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// `shell, monitor ×2`.
+    static func counted(_ types: [String]) -> String {
+        var totals: [(String, Int)] = []
+        for type in types {
+            if let index = totals.firstIndex(where: { $0.0 == type }) { totals[index].1 += 1 } else { totals.append((type, 1)) }
+        }
+        return totals.map { $0.1 > 1 ? "\($0.0) ×\($0.1)" : $0.0 }.joined(separator: ", ")
+    }
+
+    /// The badge that says which machine: the first letter of the name the pairing gave it.
+    static func machineInitial(_ name: String) -> String {
+        guard let first = name.first(where: { $0.isLetter || $0.isNumber }) else { return "R" }
+        return String(first).uppercased()
+    }
+
+    private static func firstLine(_ message: String) -> String? {
+        message.prefix(2_000).split(whereSeparator: \.isNewline).map(String.init)
+            .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    /// One line: control characters become spaces, so a tab does not glue two words.
+    private static func clean(_ text: String) -> String {
+        let flat = String(String.UnicodeScalarView(text.unicodeScalars.map {
+            CharacterSet.controlCharacters.contains($0) ? " " : $0
+        })).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return flat.count > maxActivity ? String(flat.prefix(maxActivity - 1)) + "…" : flat
+    }
+}

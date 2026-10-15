@@ -1,0 +1,58 @@
+import Foundation
+
+/// What the app was launched with: the demo's frozen second, and the switches the
+/// UI tests and the screenshots use.
+struct LaunchOptions: Equatable, Sendable {
+    /// `-demo-frozen-at <seconds>`: the demo stands still there.
+    var frozenAt: TimeInterval?
+    /// `-ui-testing`: no blinking and no animation, so the tests never wait on them.
+    var uiTesting = false
+    /// `-reset-state`: forget the saved order, names and machines first.
+    var resetState = false
+    /// `-show-sent-bytes`: the terminal says what it last sent, for the tests.
+    var showSentBytes = false
+    /// `-open-url <lampboard://…>`: open there on launch, for screenshots.
+    var openURL: URL?
+    /// `-demo`: turn the demo on whatever was saved.
+    var forceDemo = false
+
+    static func parse(_ arguments: [String]) -> LaunchOptions {
+        var options = LaunchOptions()
+        var index = 1
+        while index < arguments.count {
+            let argument = arguments[index]
+            let next = index + 1 < arguments.count ? arguments[index + 1] : nil
+            switch argument {
+            case "-demo-frozen-at":
+                if let next, let value = TimeInterval(next), value >= 0 { options.frozenAt = value; index += 1 }
+            case "-ui-testing": options.uiTesting = true
+            case "-reset-state": options.resetState = true
+            case "-show-sent-bytes": options.showSentBytes = true
+            case "-demo": options.forceDemo = true
+            case "-open-url":
+                if let next, let url = URL(string: next), url.scheme == DeepLink.scheme { options.openURL = url; index += 1 }
+            default: break
+            }
+            index += 1
+        }
+        return options
+    }
+
+    static let current = LaunchOptions.parse(ProcessInfo.processInfo.arguments)
+}
+
+/// `lampboard://session/<id>` and `lampboard://session/<id>?view=reading|terminal`:
+/// the link notifications and widgets will open (W7), handled from the first version.
+enum DeepLink {
+    static let scheme = "lampboard"
+
+    static func destination(of url: URL) -> (sessionId: String, view: String?)? {
+        guard url.scheme == scheme, url.host == "session" else { return nil }
+        let id = url.pathComponents.dropFirst().first ?? ""
+        guard !id.isEmpty, id.count <= 128,
+              id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "." }) else { return nil }
+        let view = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "view" }?.value
+        return (id, view == "reading" || view == "terminal" ? view : nil)
+    }
+}

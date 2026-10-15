@@ -1,0 +1,58 @@
+import Foundation
+
+/// What a source lets the phone do with a session's terminal.
+enum TerminalAvailability: String, Sendable, Equatable {
+    /// The phone may attach.
+    case available
+    /// A Mac with «Terminal and actions» off (decision Q17: off until turned on).
+    case offOnThisMac
+    /// Not reachable right now.
+    case unavailable
+
+    /// What the phone says instead of a terminal.
+    var explanation: String? {
+        switch self {
+        case .available: return nil
+        case .offOnThisMac:
+            return "Terminal and actions from iPhone & iPad are off on this Mac. Turn them on in LampBoard › Settings › iPhone & iPad."
+        case .unavailable:
+            return "This machine cannot be reached right now, so its terminal cannot be opened. The rows show its last state."
+        }
+    }
+}
+
+/// Where a tap leads.
+enum Destination: Hashable, Sendable {
+    /// The last answer, to read (decision Q4).
+    case reading(String)
+    /// The session's terminal.
+    case terminal(String)
+
+    var sessionId: String {
+        switch self {
+        case .reading(let id), .terminal(let id): return id
+        }
+    }
+}
+
+enum TapAction: Equatable, Sendable {
+    /// A project of several conversations opens and closes, as on the Mac.
+    case toggleBlock(String)
+    case open(Destination)
+}
+
+/// The primary gesture (decision Q4): green opens the last answer to read; amber
+/// and red open the terminal; the quiet colours open the terminal when the source
+/// allows it and the reading otherwise. A Mac whose terminal is off (Q17) is read.
+enum TapRoute {
+
+    static func action(for row: LightRow, terminal: TerminalAvailability) -> TapAction {
+        if row.count > 1 { return .toggleBlock(row.id) }
+        return .open(destination(for: row.primary, terminal: terminal))
+    }
+
+    static func destination(for session: LightSession, terminal: TerminalAvailability) -> Destination {
+        if session.status == .ready { return .reading(session.id) }
+        return terminal == .available ? .terminal(session.id) : .reading(session.id)
+    }
+}

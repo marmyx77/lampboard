@@ -1,0 +1,388 @@
+import Foundation
+import Observation
+
+/// What the store holds for one source.
+struct SourceState: Equatable, Sendable {
+    var sessions: [LightSession] = []
+    var seq: UInt64 = 0
+    var stateAt: Date?
+    var reachable = true
+    var unreachableSince: Date?
+    var error: String?
+}
+
+/// The usage strip's line (L.M1): how much of a limit is used, and when it resets.
+struct AllowanceLine: Equatable, Sendable {
+    let account: String
+    let percent: Int
+    let resetsAt: Date
+}
+
+/// Every source's rows in one column, with the person's arrangement on top.
+///
+/// The phone does not reduce: sources send states already reduced, the store merges
+/// them and lays them out (`LightLayout`), and keeps a silent source's rows with
+/// their age rather than an empty list (D21).
+@MainActor
+@Observable
+final class LightsStore {
+    private(set) var sources: [any LightsSource] = []
+    private(set) var states: [String: SourceState] = [:]
+    private(set) var prefs = RowPrefs()
+    private(set) var now = Date()
+    private(set) var demoEnabled: Bool
+    private(set) var machines: [Machine]
+    /// The projects whose conversations are shown under them.
+    var expanded: Set<String> = []
+    /// The reading views open right now: an answer read on screen is consumed (D172).
+    private var reading: [String: Int] = [:]
+
+    let launch: LaunchOptions
+    @ObservationIgnored private let preferences: PreferenceStore
+    @ObservationIgnored private var world: DemoWorld?
+    @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var started = false
+
+    init(defaults: UserDefaults = .standard, launch: LaunchOptions = .current) {
+        self.launch = launch
+        let preferences = PreferenceStore(defaults: defaults)
+        if launch.resetState { preferences.reset() }
+        if launch.forceDemo { preferences.save(demoEnabled: true) }
+        self.preferences = preferences
+        self.demoEnabled = preferences.demoEnabled
+        self.machines = preferences.machines
+    }
+
+    // MARK: - Lifecycle
+
+    func start() {
+        guard !started else { return }
+        started = true
+        rebuildSources()
+    }
+
+    /// The demo's machines when the demo is on, then one source per saved machine.
+    func rebuildSources() {
+        tasks.forEach { $0.cancel() }
+        tasks.removeAll()
+        states.removeAll()
+        expanded.removeAll()
+        prefs = preferences.prefs(demo: demoEnabled)
+
+        var sources: [any LightsSource] = []
+        if demoEnabled {
+            let world = launch.frozenAt.map { DemoWorld.frozen(at: $0) } ?? DemoWorld()
+            self.world = world
+            sources += DemoMachine.allCases.map { DemoLightsSource(machine: $0, world: world) }
+        } else {
+            world = nil
+        }
+        sources += machines.map { V1LightsSource(machine: $0) }
+        self.sources = sources
+        now = clock()
+
+        for source in sources {
+            tasks.append(Task { [weak self] in await self?.follow(source) })
+        }
+        if world?.isFrozen != true {
+            tasks.append(Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard let self else { return }
+                    self.tick()
+                }
+            })
+        }
+    }
+
+    private func clock() -> Date { world?.now() ?? Date() }
+
+    private func tick() {
+        now = clock()
+    }
+
+    /// A snapshot, then the events after it; a broken stream is a source to try again.
+    private func follow(_ source: any LightsSource) async {
+        await load(source)
+        let since = states[source.id]?.seq ?? 0
+        do {
+            for try await event in source.events(since: since) {
+                apply(event, from: source.id)
+            }
+        } catch {
+            states[source.id, default: SourceState()].error = error.localizedDescription
+        }
+    }
+
+    private func load(_ source: any LightsSource) async {
+        do {
+            let snapshot = try await source.snapshot()
+            var state = states[source.id] ?? SourceState()
+            state.sessions = snapshot.sessions
+            state.seq = snapshot.seq
+            state.stateAt = snapshot.stateAt
+            state.reachable = snapshot.reachable
+            state.unreachableSince = snapshot.unreachableSince
+            state.error = nil
+            states[source.id] = state
+            adoptNewRows()
+            consumeWhatIsRead()
+        } catch {
+            var state = states[source.id] ?? SourceState()
+            state.reachable = false
+            state.unreachableSince = state.unreachableSince ?? clock()
+            state.error = error.localizedDescription
+            states[source.id] = state
+        }
+    }
+
+    private func apply(_ event: LightsEvent, from sourceId: String) {
+        var state = states[sourceId] ?? SourceState()
+        switch event {
+        case .ping(let seq, let at):
+            state.seq = seq
+            state.stateAt = at
+        case .upsert(let seq, let sessions, let at):
+            var byId = Dictionary(uniqueKeysWithValues: state.sessions.map { ($0.id, $0) })
+            for session in sessions { byId[session.id] = session }
+            let known = state.sessions.map(\.id)
+            state.sessions = known.compactMap { byId[$0] } + sessions.filter { !known.contains($0.id) }
+            state.seq = seq
+            state.stateAt = at
+        case .remove(let seq, let ids, let at):
+            state.sessions.removeAll { ids.contains($0.id) }
+            state.seq = seq
+            state.stateAt = at
+        }
+        state.reachable = true
+        state.unreachableSince = nil
+        states[sourceId] = state
+        now = clock()
+        adoptNewRows()
+        consumeWhatIsRead()
+    }
+
+    /// New projects go to the end of the person's order, in the order they appear (D23).
+    private func adoptNewRows() {
+        let keys = sources.flatMap { states[$0.id]?.sessions ?? [] }.map(\.projectKey)
+        var unique: [String] = []
+        for key in keys where !unique.contains(key) { unique.append(key) }
+        let adopted = RowOrder.adopting(unique, into: prefs.order)
+        if adopted != prefs.order { update { $0.order = adopted } }
+    }
+
+    /// Pull to refresh: every source again.
+    func refresh() async {
+        for source in sources { await load(source) }
+        now = clock()
+    }
+
+    // MARK: - What the views read
+
+    var allSessions: [LightSession] {
+        sources.flatMap { states[$0.id]?.sessions ?? [] }
+    }
+
+    var rendering: LightsRendering {
+        LightLayout.render(allSessions, options: prefs.layoutOptions, now: now)
+    }
+
+    var sourceStatuses: [SourceStatus] {
+        sources.map { source in
+            let state = states[source.id] ?? SourceState()
+            return SourceStatus(sourceId: source.id, name: source.displayName, stateAt: state.stateAt,
+                                reachable: state.reachable, unreachableSince: state.unreachableSince)
+        }
+    }
+
+    var issues: [SourceIssue] { SourceHealth.issues(sourceStatuses, now: now) }
+
+    var dimmedSources: Set<String> { Set(issues.map(\.sourceId)) }
+
+    var countLine: String? { RowText.countLine(allSessions) }
+
+    var allowance: AllowanceLine? {
+        guard let world else { return nil }
+        return AllowanceLine(account: DemoTimeline.account, percent: DemoTimeline.allowanceUsed,
+                             resetsAt: world.start.addingTimeInterval(Double(DemoTimeline.allowanceResetMinutes) * 60))
+    }
+
+    var isDemo: Bool { demoEnabled }
+
+    func source(id: String) -> (any LightsSource)? { sources.first { $0.id == id } }
+
+    func session(_ id: String) -> LightSession? { allSessions.first { $0.id == id } }
+
+    func row(containing sessionId: String) -> LightRow? {
+        let rendering = rendering
+        return (rendering.rows + (rendering.resting?.rows ?? [])).first { row in row.sessions.contains { $0.id == sessionId } }
+    }
+
+    func machineName(for sourceId: String) -> String {
+        source(id: sourceId)?.displayName ?? sourceId
+    }
+
+    func terminalAvailability(for session: LightSession) -> TerminalAvailability {
+        if dimmedSources.contains(session.sourceId) { return .unavailable }
+        return source(id: session.sourceId)?.terminal ?? .unavailable
+    }
+
+    func action(for row: LightRow) -> TapAction {
+        TapRoute.action(for: row, terminal: source(id: row.sourceId)?.terminal ?? .unavailable)
+    }
+
+    func destination(for session: LightSession) -> Destination {
+        TapRoute.destination(for: session, terminal: terminalAvailability(for: session))
+    }
+
+    func isMuted(_ key: String) -> Bool { prefs.muted.contains(key) }
+    func isCalm(_ key: String) -> Bool { prefs.calm.contains(key) }
+    func isFocused(_ key: String) -> Bool { prefs.focus == key }
+
+    // MARK: - What the person does
+
+    func toggleBlock(_ key: String) {
+        if expanded.contains(key) { expanded.remove(key) } else { expanded.insert(key) }
+    }
+
+    /// A reading view appeared or went away; while one is open with the app active,
+    /// what it shows is read (D172).
+    func readingAppeared(_ sessionId: String, active: Bool) {
+        reading[sessionId, default: 0] += 1
+        if active, session(sessionId)?.status == .ready { markSeen([sessionId]) }
+    }
+
+    func readingDisappeared(_ sessionId: String) {
+        let count = (reading[sessionId] ?? 1) - 1
+        reading[sessionId] = count > 0 ? count : nil
+    }
+
+    func appBecameActive() {
+        consumeWhatIsRead()
+    }
+
+    private func consumeWhatIsRead() {
+        let open = reading.keys.filter { id in session(id)?.status == .ready }
+        if !open.isEmpty { markSeen(Array(open)) }
+    }
+
+    func markSeen(_ ids: [String]) {
+        command(.markSeen(ids), for: ids)
+    }
+
+    func markUnread(_ id: String) {
+        command(.markUnread(id), for: [id])
+    }
+
+    func rename(_ key: String, to name: String?) {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        update { prefs in
+            if let trimmed, !trimmed.isEmpty { prefs.names[key] = String(trimmed.prefix(80)) } else { prefs.names[key] = nil }
+        }
+        send(.rename(projectKey: key, name: prefs.names[key]), toSourceOf: key)
+    }
+
+    func setHidden(_ key: String, _ hidden: Bool) {
+        update { prefs in if hidden { prefs.hidden.insert(key) } else { prefs.hidden.remove(key) } }
+        send(.hide(projectKey: key, hidden: hidden), toSourceOf: key)
+    }
+
+    func showAllHidden() {
+        let keys = prefs.hidden
+        update { $0.hidden.removeAll() }
+        for key in keys { send(.hide(projectKey: key, hidden: false), toSourceOf: key) }
+    }
+
+    func toggleMuted(_ key: String) {
+        let muted = !prefs.muted.contains(key)
+        update { prefs in if muted { prefs.muted.insert(key) } else { prefs.muted.remove(key) } }
+        send(.mute(projectKey: key, muted: muted), toSourceOf: key)
+    }
+
+    func toggleCalm(_ key: String) {
+        let calm = !prefs.calm.contains(key)
+        update { prefs in if calm { prefs.calm.insert(key) } else { prefs.calm.remove(key) } }
+        send(.calmBlink(projectKey: key, calm: calm), toSourceOf: key)
+    }
+
+    func toggleFocus(_ key: String) {
+        let focus: String? = prefs.focus == key ? nil : key
+        update { $0.focus = focus }
+        for source in sources { Task { try? await source.send(.focus(projectKey: focus)) } }
+    }
+
+    func move(_ key: String, by offset: Int) {
+        let visible = rendering.rows.map(\.id)
+        setOrder(RowOrder.moving(key, by: offset, in: prefs.order, visible: visible))
+    }
+
+    func setOrder(_ order: [String]) {
+        update { $0.order = order }
+        for source in sources {
+            let mine = order.filter { $0.hasPrefix(source.id + ":") }
+            Task { try? await source.send(.order(mine)) }
+        }
+    }
+
+    func setOnlyWaiting(_ on: Bool) { update { $0.onlyWaiting = on } }
+    func setShowsResting(_ on: Bool) { update { $0.showsResting = on } }
+    func setGroupByMachine(_ on: Bool) { update { $0.groupByMachine = on } }
+
+    func setDemoEnabled(_ on: Bool) {
+        guard on != demoEnabled else { return }
+        demoEnabled = on
+        preferences.save(demoEnabled: on)
+        rebuildSources()
+    }
+
+    func addMachine(_ machine: Machine) {
+        machines.append(machine)
+        preferences.save(machines: machines)
+        rebuildSources()
+    }
+
+    func removeMachines(at offsets: IndexSet) {
+        machines = machines.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+        preferences.save(machines: machines)
+        rebuildSources()
+    }
+
+    func transcript(_ sessionId: String, last: Int = 12) async throws -> TranscriptSlice {
+        guard let session = session(sessionId), let source = source(id: session.sourceId) else {
+            throw LightsSourceError.unknownSession(sessionId)
+        }
+        return try await source.transcript(sessionId, last: last)
+    }
+
+    func makeTerminal(for sessionId: String) -> TerminalTransport? {
+        guard let session = session(sessionId), terminalAvailability(for: session) == .available else { return nil }
+        return source(id: session.sourceId)?.makeTerminal(for: sessionId)
+    }
+
+    // MARK: - Plumbing
+
+    private func update(_ change: (inout RowPrefs) -> Void) {
+        var copy = prefs
+        change(&copy)
+        guard copy != prefs else { return }
+        prefs = copy
+        preferences.save(copy, demo: demoEnabled)
+    }
+
+    private func send(_ command: LightsCommand, toSourceOf key: String) {
+        guard let source = sources.first(where: { key.hasPrefix($0.id + ":") }) else { return }
+        Task { try? await source.send(command) }
+    }
+
+    /// A command that changes a session's state: sent, then that source read again,
+    /// so the row changes at once rather than at the next event.
+    private func command(_ command: LightsCommand, for ids: [String]) {
+        let sourceIds = Set(ids.compactMap { session($0)?.sourceId })
+        for source in sources where sourceIds.contains(source.id) {
+            Task { [weak self] in
+                try? await source.send(command)
+                await self?.load(source)
+            }
+        }
+    }
+}

@@ -1,0 +1,319 @@
+import SwiftUI
+
+/// The column of rows, the panel's and the Hub's first column (D150): the person's
+/// order, projects of several conversations in a well that opens and closes, the
+/// rows at rest folded at the foot, the hidden ones in one line that still lights up.
+struct LightsColumn: View {
+    @Environment(LightsStore.self) private var store
+    @Environment(\.rowMetrics) private var m
+
+    /// The conversation open beside the column (iPad), marked like the Hub's selection.
+    var selectedSessionId: String?
+    let open: (Destination) -> Void
+
+    @State private var renaming: LightRow?
+    @State private var newName = ""
+
+    var body: some View {
+        let rendering = store.rendering
+        let now = store.now
+        LazyVStack(spacing: m.rowSpacing) {
+            if store.prefs.groupByMachine {
+                ForEach(machineGroups(rendering.rows), id: \.0) { group in
+                    Text(store.machineName(for: group.0))
+                        .font(.system(size: m.note, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.time)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, m.horizontalPadding)
+                        .padding(.top, 6 * m.scale)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(group.1) { row in block(row, now: now, visible: rendering.rows) }
+                }
+            } else {
+                ForEach(rendering.rows) { row in block(row, now: now, visible: rendering.rows) }
+            }
+
+            if let resting = rendering.resting {
+                RestingLine(summary: resting) { store.setShowsResting(!resting.isOpen) }
+                if resting.isOpen {
+                    ForEach(resting.rows) { row in
+                        rowView(row, now: now, flags: flags(for: row, singleLine: true), visible: rendering.rows)
+                    }
+                }
+            }
+            if let hidden = rendering.hidden {
+                HiddenLine(summary: hidden) { store.showAllHidden() }
+            }
+            if rendering.filteredOut > 0 {
+                Text("and \(rendering.filteredOut) more with nothing new")
+                    .font(.system(size: m.activity, design: .rounded))
+                    .foregroundStyle(Theme.time)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, m.horizontalPadding)
+                    .frame(minHeight: 16 * m.scale)
+                    .accessibilityIdentifier("column.filterNote")
+            }
+        }
+        .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+                .accessibilityIdentifier("rename.field")
+            Button("Save") {
+                if let row = renaming { store.rename(row.id, to: newName) }
+                renaming = nil
+            }
+            Button("Use the folder's name") {
+                if let row = renaming { store.rename(row.id, to: nil) }
+                renaming = nil
+            }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        } message: {
+            Text("The name this row shows on this device.")
+        }
+    }
+
+    private func machineGroups(_ rows: [LightRow]) -> [(String, [LightRow])] {
+        var order: [String] = []
+        var groups: [String: [LightRow]] = [:]
+        for row in rows {
+            if groups[row.sourceId] == nil { order.append(row.sourceId) }
+            groups[row.sourceId, default: []].append(row)
+        }
+        return order.map { ($0, groups[$0] ?? []) }
+    }
+
+    private func flags(for row: LightRow, singleLine: Bool = false) -> RowFlags {
+        RowFlags(expanded: store.expanded.contains(row.id), calm: store.isCalm(row.id),
+                 focused: store.isFocused(row.id), muted: store.isMuted(row.id),
+                 dimmed: store.dimmedSources.contains(row.sourceId),
+                 selected: row.count == 1 && row.primary.id == selectedSessionId, singleLine: singleLine)
+    }
+
+    /// A project of several conversations sits in a well, with its lines under it when open.
+    @ViewBuilder
+    private func block(_ row: LightRow, now: Date, visible: [LightRow]) -> some View {
+        if row.count > 1 {
+            let expanded = store.expanded.contains(row.id)
+            VStack(spacing: 0) {
+                rowView(row, now: now, flags: flags(for: row), visible: visible)
+                if expanded {
+                    ForEach(row.members.prefix(6)) { session in
+                        subRow(session, now: now)
+                    }
+                    if row.members.count > 6 {
+                        Text("and \(row.members.count - 6) more")
+                            .font(.system(size: m.activity, design: .rounded))
+                            .foregroundStyle(Theme.time)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, m.horizontalPadding + m.dot + m.dotToRing + m.ring + m.spacing)
+                            .frame(minHeight: 16 * m.scale)
+                    }
+                }
+            }
+            .padding(.vertical, m.blockInset)
+            .background(
+                RoundedRectangle(cornerRadius: m.blockRadius, style: .continuous)
+                    .fill(Theme.blockWell)
+                    .overlay(RoundedRectangle(cornerRadius: m.blockRadius, style: .continuous)
+                        .strokeBorder(Theme.blockEdge, lineWidth: 1))
+            )
+        } else {
+            rowView(row, now: now, flags: flags(for: row), visible: visible)
+        }
+    }
+
+    private func rowView(_ row: LightRow, now: Date, flags: RowFlags, visible: [LightRow]) -> some View {
+        let machine = store.machineName(for: row.sourceId)
+        let index = visible.firstIndex { $0.id == row.id }
+        let canMoveUp = (index ?? 0) > 0
+        let canMoveDown = index.map { $0 < visible.count - 1 } ?? false
+        let menu = RowMenu.of(row, muted: flags.muted, calm: flags.calm, focused: flags.focused,
+                              canMoveUp: canMoveUp, canMoveDown: canMoveDown)
+        return LightRowView(row: row, now: now, machine: machine, flags: flags)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(RowText.accessibilitySentence(for: row, machine: machine, now: now))
+            .accessibilityValue(row.count > 1 ? (flags.expanded ? "expanded" : "collapsed") : "")
+            .accessibilityIdentifier("row.\(row.primary.id.prefix(8))")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { tap(row) }
+            .accessibilityAction(named: "Move up") { store.move(row.id, by: -1) }
+            .accessibilityAction(named: "Move down") { store.move(row.id, by: 1) }
+            .onTapGesture { tap(row) }
+            .contextMenu {
+                menuItems(menu, row: row)
+            } preview: {
+                RowCard(row: row, machine: machine, now: now)
+            }
+    }
+
+    private func subRow(_ session: LightSession, now: Date) -> some View {
+        SubRowView(session: session, now: now, selected: session.id == selectedSessionId)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(session.displayName), \(session.status.label)")
+            .accessibilityIdentifier("sub.\(session.id.prefix(8))")
+            .accessibilityAddTraits(.isButton)
+            .onTapGesture { open(store.destination(for: session)) }
+            .contextMenu {
+                Button("Open this conversation") { open(store.destination(for: session)) }
+                if session.status == .ready {
+                    Button("Open without marking as read") { open(.reading(session.id)) }
+                }
+            }
+    }
+
+    private func tap(_ row: LightRow) {
+        switch store.action(for: row) {
+        case .toggleBlock(let key):
+            withAnimation(.easeOut(duration: 0.15)) { store.toggleBlock(key) }
+        case .open(let destination):
+            open(destination)
+        }
+    }
+
+    @ViewBuilder
+    private func menuItems(_ menu: RowMenu, row: LightRow) -> some View {
+        ForEach(Array(menu.main.enumerated()), id: \.offset) { _, item in
+            button(item, row: row)
+        }
+        Divider()
+        Menu("Quiet") {
+            ForEach(Array(menu.quiet.enumerated()), id: \.offset) { _, item in button(item, row: row) }
+        }
+        if !menu.more.isEmpty {
+            Menu("More") {
+                ForEach(Array(menu.more.enumerated()), id: \.offset) { _, item in button(item, row: row) }
+            }
+        }
+    }
+
+    private func button(_ item: RowMenuItem, row: LightRow) -> some View {
+        Button {
+            perform(item, row: row)
+        } label: {
+            if item.isChecked {
+                Label(item.title, systemImage: "checkmark")
+            } else {
+                Text(item.title)
+            }
+        }
+    }
+
+    private func perform(_ item: RowMenuItem, row: LightRow) {
+        switch item {
+        case .open:
+            if row.count > 1 {
+                open(store.destination(for: row.primary))
+            } else {
+                tap(row)
+            }
+        case .openWithoutMarkingRead:
+            open(.reading(row.primary.id))
+        case .rename:
+            newName = row.displayName
+            renaming = row
+        case .hide:
+            store.setHidden(row.id, true)
+        case .dontAlert:
+            store.toggleMuted(row.id)
+        case .dontBlink:
+            store.toggleCalm(row.id)
+        case .focus:
+            store.toggleFocus(row.id)
+        case .markUnread:
+            store.markUnread(row.primary.id)
+        case .moveUp:
+            store.move(row.id, by: -1)
+        case .moveDown:
+            store.move(row.id, by: 1)
+        }
+    }
+}
+
+/// «Resting · 1 — legacy-import»: rows still for half a day, folded at the foot (U2).
+struct RestingLine: View {
+    let summary: RestingSummary
+    let toggle: () -> Void
+    @Environment(\.rowMetrics) private var m
+
+    var body: some View {
+        HStack(spacing: m.spacing) {
+            LampView(status: .idle, size: m.dot)
+            Image(systemName: summary.isOpen ? "chevron.down" : "chevron.right")
+                .font(.system(size: 8 * m.scale, weight: .bold))
+                .foregroundStyle(Theme.time)
+            Text(summary.line)
+                .font(.system(size: m.note, design: .rounded))
+                .foregroundStyle(Theme.time)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, m.horizontalPadding)
+        .frame(minHeight: max(m.singleRowHeight, 32))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(summary.line)
+        .accessibilityValue(summary.isOpen ? "expanded" : "collapsed")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { toggle() }
+        .accessibilityIdentifier("column.resting")
+    }
+}
+
+/// «N hidden»: an empty circle, or the lamp of the most urgent hidden row when one
+/// asks for attention. A tap shows them all again.
+struct HiddenLine: View {
+    let summary: HiddenSummary
+    let showAll: () -> Void
+    @Environment(\.rowMetrics) private var m
+
+    var body: some View {
+        HStack(spacing: m.spacing) {
+            if summary.needsAttention {
+                LampView(status: summary.status, size: m.dot, calm: true)
+            } else {
+                Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1).frame(width: m.dot, height: m.dot)
+            }
+            Text("\(summary.sessionCount) hidden — " + summary.names.joined(separator: ", "))
+                .font(.system(size: m.note, design: .rounded))
+                .foregroundStyle(Theme.time)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, m.horizontalPadding)
+        .frame(minHeight: max(m.singleRowHeight, 32))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: showAll)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(summary.sessionCount) hidden, \(summary.status.label). Show them")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { showAll() }
+        .accessibilityIdentifier("column.hidden")
+    }
+}
+
+/// The card a long press shows: the row's whole story, in lines.
+struct RowCard: View {
+    let row: LightRow
+    let machine: String
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                LampView(status: row.status, size: 13, calm: true)
+                Text(row.displayName).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
+            }
+            ForEach(Array(RowText.card(for: row, machine: machine, now: now).enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(.system(size: 12, design: .rounded))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(2)
+            }
+        }
+        .padding(14)
+        .frame(width: 300, alignment: .leading)
+        .background(Theme.panel)
+        .environment(\.colorScheme, .dark)
+    }
+}

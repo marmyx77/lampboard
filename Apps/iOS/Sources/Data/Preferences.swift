@@ -1,0 +1,70 @@
+import Foundation
+
+/// How the person arranged the column: kept on the device.
+///
+/// W1: the v1 sources keep `order`, `hidden`, names and the quiet settings too
+/// (`cmd order`, `hide`, `rename`, `mute`, `calmBlink`, `focus`); the store sends
+/// each change to the source as well, and the merge between the two is W6's to decide.
+struct RowPrefs: Codable, Equatable, Sendable {
+    var order: [String] = []
+    var names: [String: String] = [:]
+    var hidden: Set<String> = []
+    var muted: Set<String> = []
+    var calm: Set<String> = []
+    var focus: String?
+    var conversationOrder: [String: [String]] = [:]
+    var onlyWaiting = false
+    var showsResting = false
+    var groupByMachine = false
+
+    static let demo = RowPrefs(order: DemoTimeline.initialOrder, hidden: DemoTimeline.initiallyHidden)
+
+    var layoutOptions: LayoutOptions {
+        LayoutOptions(onlyWaiting: onlyWaiting, order: order, hidden: hidden, names: names,
+                      conversationOrder: conversationOrder, showsResting: showsResting)
+    }
+}
+
+/// Where the preferences and the machines are saved. Every read survives a missing
+/// or broken value: the app then starts from the defaults, never from a crash.
+struct PreferenceStore {
+    let defaults: UserDefaults
+
+    static let prefsKey = "lampboard.prefs.v1"
+    static let demoPrefsKey = "lampboard.prefs.demo.v1"
+    static let machinesKey = "lampboard.machines.v1"
+    static let demoKey = "lampboard.demo.v1"
+
+    func prefs(demo: Bool) -> RowPrefs {
+        read(RowPrefs.self, demo ? Self.demoPrefsKey : Self.prefsKey) ?? (demo ? .demo : RowPrefs())
+    }
+
+    func save(_ prefs: RowPrefs, demo: Bool) {
+        write(prefs, demo ? Self.demoPrefsKey : Self.prefsKey)
+    }
+
+    var machines: [Machine] { read([Machine].self, Self.machinesKey) ?? [] }
+
+    func save(machines: [Machine]) { write(machines, Self.machinesKey) }
+
+    /// The demo is on until the person turns it off: this version has nothing else to show.
+    var demoEnabled: Bool { defaults.object(forKey: Self.demoKey) as? Bool ?? true }
+
+    func save(demoEnabled: Bool) { defaults.set(demoEnabled, forKey: Self.demoKey) }
+
+    func reset() {
+        for key in [Self.prefsKey, Self.demoPrefsKey, Self.machinesKey, Self.demoKey] {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    private func read<Value: Decodable>(_ type: Value.Type, _ key: String) -> Value? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    private func write<Value: Encodable>(_ value: Value, _ key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        defaults.set(data, forKey: key)
+    }
+}

@@ -1,0 +1,56 @@
+import SwiftUI
+import UIKit
+
+/// The app's one store, shared by every window.
+@MainActor
+enum AppModel {
+    static let store: LightsStore = {
+        let store = LightsStore()
+        store.start()
+        return store
+    }()
+}
+
+/// The UIKit entry point. The iOS 27 SDK refuses an app without the scene life cycle
+/// (measured in probe S-L), so the app has a delegate and a scene delegate, and the
+/// Info.plist declares the scene manifest.
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        if LaunchOptions.current.uiTesting { UIView.setAnimationsEnabled(false) }
+        return true
+    }
+
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: "Default", sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
+    }
+}
+
+/// One window: its own navigation over the shared store. On iPad there can be several.
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private let router = SceneRouter()
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let store = AppModel.store
+        let url = connectionOptions.urlContexts.first?.url ?? LaunchOptions.current.openURL
+        let root = RootView(router: router, pendingURL: url).environment(store)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: root)
+        window.overrideUserInterfaceStyle = .dark
+        window.backgroundColor = UIColor(LightPalette.window)
+        window.makeKeyAndVisible()
+        self.window = window
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        guard let url = URLContexts.first?.url else { return }
+        let compact = (scene as? UIWindowScene)?.traitCollection.horizontalSizeClass != .regular
+        router.handle(url, store: AppModel.store, compact: compact)
+    }
+}

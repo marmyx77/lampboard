@@ -1,0 +1,143 @@
+import SwiftUI
+
+/// One window's navigation: on iPhone a stack, on iPad the selection beside the column.
+/// Each scene has its own, so two iPad windows can show two sessions.
+@MainActor
+@Observable
+final class SceneRouter {
+    var path: [Destination] = []
+    var selection: Destination?
+
+    func open(_ destination: Destination, compact: Bool) {
+        if compact {
+            if path.last != destination { path.append(destination) }
+        } else {
+            selection = destination
+        }
+    }
+
+    /// From a reading to its terminal: on iPhone the terminal goes on top, on iPad it replaces the reading.
+    func showTerminal(of sessionId: String, compact: Bool) {
+        open(.terminal(sessionId), compact: compact)
+    }
+
+    /// A link (notification, widget, screenshot): the session, in the view it asks for or by the tap's rule.
+    func handle(_ url: URL, store: LightsStore, compact: Bool) {
+        guard let link = DeepLink.destination(of: url) else { return }
+        let destination: Destination
+        switch link.view {
+        case "reading": destination = .reading(link.sessionId)
+        case "terminal": destination = .terminal(link.sessionId)
+        default:
+            guard let session = store.session(link.sessionId) else { return }
+            destination = store.destination(for: session)
+        }
+        if compact { path = [destination] } else { selection = destination }
+    }
+}
+
+/// The root: an iPhone stack, or the iPad's two columns (the Hub's layout).
+struct RootView: View {
+    @Environment(LightsStore.self) private var store
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
+    @Bindable var router: SceneRouter
+    /// A link the scene was opened with, handled once the rows are in.
+    var pendingURL: URL?
+
+    @State private var handledPending = false
+
+    private var compact: Bool { sizeClass != .regular }
+
+    var body: some View {
+        Group {
+            if compact {
+                NavigationStack(path: $router.path) {
+                    LightsScreen(baseScale: RowMetrics.phone) { router.open($0, compact: true) }
+                        .navigationDestination(for: Destination.self) { destination in
+                            detail(destination)
+                        }
+                }
+            } else {
+                NavigationSplitView {
+                    LightsScreen(selectedSessionId: router.selection?.sessionId, baseScale: RowMetrics.pad) {
+                        router.open($0, compact: false)
+                    }
+                    .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 440)
+                } detail: {
+                    NavigationStack {
+                        if let selection = router.selection {
+                            detail(selection).id(selection)
+                        } else {
+                            Placeholder()
+                        }
+                    }
+                }
+                .navigationSplitViewStyle(.balanced)
+            }
+        }
+        .background(slotShortcuts)
+        .tint(Theme.accent)
+        .preferredColorScheme(.dark)
+        .environment(\.uiTesting, store.launch.uiTesting)
+        .onChange(of: store.allSessions.isEmpty) { _, empty in handlePending(empty: empty) }
+        .onAppear { handlePending(empty: store.allSessions.isEmpty) }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { store.appBecameActive() } }
+    }
+
+    @ViewBuilder
+    private func detail(_ destination: Destination) -> some View {
+        switch destination {
+        case .reading(let id):
+            ReadingView(sessionId: id) { router.showTerminal(of: id, compact: compact) }
+        case .terminal(let id):
+            TerminalScreen(sessionId: id) { openSlot($0) }
+        }
+    }
+
+    /// ⌘1–9: the row in that place of the person's order, opened by the tap's rule.
+    private var slotShortcuts: some View {
+        ZStack {
+            ForEach(1...9, id: \.self) { number in
+                Button("") { openSlot(number) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: .command)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(width: 0, height: 0)
+    }
+
+    private func openSlot(_ number: Int) {
+        guard let row = store.rendering.row(inSlot: number) else { return }
+        router.open(store.destination(for: row.primary), compact: compact)
+    }
+
+    private func handlePending(empty: Bool) {
+        guard !handledPending, !empty, let pendingURL else { return }
+        handledPending = true
+        router.handle(pendingURL, store: store, compact: compact)
+    }
+}
+
+/// The iPad's right side before anything is chosen.
+private struct Placeholder: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "circle.grid.2x1")
+                .font(.system(size: 30))
+                .foregroundStyle(Theme.muted)
+            Text("Choose a row")
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.ink)
+            Text("Green opens the last answer to read; amber and red open the terminal.")
+                .font(.system(size: 13, design: .rounded))
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+        }
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.window.ignoresSafeArea())
+        .accessibilityIdentifier("detail.placeholder")
+    }
+}
