@@ -16,6 +16,17 @@ final class SceneRouter {
         }
     }
 
+    /// The window changed width (iPad split view, Slide Over, a rotation): what was open
+    /// stays open, moved between the iPhone's stack and the iPad's selection.
+    func carry(compact: Bool) {
+        if compact {
+            if let selection, path.last != selection { path = [selection] }
+        } else if let last = path.last {
+            selection = last
+            path = []
+        }
+    }
+
     /// From a reading to its terminal: on iPhone the terminal goes on top, on iPad it replaces the reading.
     func showTerminal(of sessionId: String, compact: Bool) {
         open(.terminal(sessionId), compact: compact)
@@ -40,7 +51,6 @@ final class SceneRouter {
 struct RootView: View {
     @Environment(LightsStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.scenePhase) private var scenePhase
     @Bindable var router: SceneRouter
     /// A link the scene was opened with, handled once the rows are in.
     var pendingURL: URL?
@@ -84,7 +94,7 @@ struct RootView: View {
         .environment(\.uiTesting, store.launch.uiTesting)
         .onChange(of: store.allSessions.isEmpty) { _, empty in handlePending(empty: empty) }
         .onAppear { handlePending(empty: store.allSessions.isEmpty) }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { store.appBecameActive() } }
+        .onChange(of: compact) { _, compact in router.carry(compact: compact) }
     }
 
     @ViewBuilder

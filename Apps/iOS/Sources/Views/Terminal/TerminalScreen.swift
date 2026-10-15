@@ -25,8 +25,13 @@ struct TerminalScreen: View {
                             .padding(.vertical, 2)
                             .accessibilityIdentifier("terminal.lastSent")
                     }
+                    // One controller per connection: a terminal attached again after
+                    // going off screen must not keep the view of the one given back.
                     TerminalHost(session: terminal, onSlot: onSlot)
-                        .id(sessionId)
+                        .id(ObjectIdentifier(terminal))
+                        .overlay(alignment: .bottom) {
+                            if let reason = terminal.closedReason { ClosedNote(reason: reason) }
+                        }
                     KeyBar(session: terminal)
                 } else {
                     unavailable(session)
@@ -45,10 +50,18 @@ struct TerminalScreen: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.terminal")
         .onAppear(perform: attach)
+        // A terminal off screen is a connection given back: with NodeLink it is an
+        // ssh channel and a tmux client, not only a view.
+        .onDisappear(perform: detach)
         .onChange(of: sessionId) { _, _ in
-            terminal = nil
+            detach()
             attach()
         }
+    }
+
+    private func detach() {
+        terminal?.close()
+        terminal = nil
     }
 
     private func attach() {
@@ -71,6 +84,23 @@ struct TerminalScreen: View {
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.window)
+    }
+}
+
+/// The session ended under the terminal: said, not left as a frozen screen.
+private struct ClosedNote: View {
+    let reason: String
+
+    var body: some View {
+        Label(reason, systemImage: "bolt.horizontal.circle")
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(Theme.panel))
+            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+            .padding(10)
+            .accessibilityIdentifier("terminal.closed")
     }
 }
 
@@ -109,6 +139,13 @@ struct KeyBar: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
+        }
+        // The bar is wider than a phone: its right edge fades, so the cut reads as «more this way».
+        .overlay(alignment: .trailing) {
+            LinearGradient(colors: [Theme.panel.opacity(0), Theme.panel], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 28)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
         .safeAreaInset(edge: .trailing, spacing: 0) {
             Button {

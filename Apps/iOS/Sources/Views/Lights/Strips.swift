@@ -79,7 +79,8 @@ struct UsageStrip: View {
                 Text(ShortSpan.label(seconds: line.resetsAt.timeIntervalSince(store.now)))
                     .font(.system(size: 12, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(Color.white.opacity(0.42))
+                    // The Mac's 0.42 is 4.0:1 on this ground: below WCAG AA for 12 pt text.
+                    .foregroundStyle(Theme.time)
                     .frame(width: 44, alignment: .trailing)
             }
             .frame(height: 22)

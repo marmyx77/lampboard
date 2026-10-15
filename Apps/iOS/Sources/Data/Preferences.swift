@@ -19,6 +19,41 @@ struct RowPrefs: Codable, Equatable, Sendable {
 
     static let demo = RowPrefs(order: DemoTimeline.initialOrder, hidden: DemoTimeline.initiallyHidden)
 
+    init(order: [String] = [], names: [String: String] = [:], hidden: Set<String> = [], muted: Set<String> = [],
+         calm: Set<String> = [], focus: String? = nil, conversationOrder: [String: [String]] = [:],
+         onlyWaiting: Bool = false, showsResting: Bool = false, groupByMachine: Bool = false) {
+        self.order = order
+        self.names = names
+        self.hidden = hidden
+        self.muted = muted
+        self.calm = calm
+        self.focus = focus
+        self.conversationOrder = conversationOrder
+        self.onlyWaiting = onlyWaiting
+        self.showsResting = showsResting
+        self.groupByMachine = groupByMachine
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case order, names, hidden, muted, calm, focus, conversationOrder, onlyWaiting, showsResting, groupByMachine
+    }
+
+    /// Every field optional on the way in: a version that adds a setting must not
+    /// throw away the order and the names a person saved with the version before.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        order = (try? c.decodeIfPresent([String].self, forKey: .order)) ?? []
+        names = (try? c.decodeIfPresent([String: String].self, forKey: .names)) ?? [:]
+        hidden = (try? c.decodeIfPresent(Set<String>.self, forKey: .hidden)) ?? []
+        muted = (try? c.decodeIfPresent(Set<String>.self, forKey: .muted)) ?? []
+        calm = (try? c.decodeIfPresent(Set<String>.self, forKey: .calm)) ?? []
+        focus = try? c.decodeIfPresent(String.self, forKey: .focus)
+        conversationOrder = (try? c.decodeIfPresent([String: [String]].self, forKey: .conversationOrder)) ?? [:]
+        onlyWaiting = (try? c.decodeIfPresent(Bool.self, forKey: .onlyWaiting)) ?? false
+        showsResting = (try? c.decodeIfPresent(Bool.self, forKey: .showsResting)) ?? false
+        groupByMachine = (try? c.decodeIfPresent(Bool.self, forKey: .groupByMachine)) ?? false
+    }
+
     var layoutOptions: LayoutOptions {
         LayoutOptions(onlyWaiting: onlyWaiting, order: order, hidden: hidden, names: names,
                       conversationOrder: conversationOrder, showsResting: showsResting)

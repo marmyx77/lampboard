@@ -12,6 +12,7 @@ final class TerminalSession {
     private(set) var controlArmed = false
     private(set) var closedReason: String?
     private(set) var keyboardShown = true
+    @ObservationIgnored private var closedByUs = false
     @ObservationIgnored weak var view: TerminalView?
 
     init(transport: TerminalTransport) {
@@ -55,6 +56,15 @@ final class TerminalSession {
         } else {
             keyboardShown = view.becomeFirstResponder()
         }
+    }
+
+    /// Gives the connection back. The transport's own close is not a «session ended».
+    func close() {
+        guard !closedByUs else { return }
+        closedByUs = true
+        transport.onClose = nil
+        transport.onOutput = nil
+        transport.close()
     }
 
     func controlWasReset() {

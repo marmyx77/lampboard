@@ -134,7 +134,8 @@ struct LightsColumn: View {
         }
             .buttonStyle(RowPressStyle(cornerRadius: 6 * m.scale))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(RowText.accessibilitySentence(for: row, machine: machine, now: now))
+            .accessibilityLabel(RowText.accessibilitySentence(for: row, machine: machine, now: now,
+                                                                expanded: flags.expanded, focused: flags.focused))
             .accessibilityValue(row.count > 1 ? (flags.expanded ? "expanded" : "collapsed") : "")
             .accessibilityIdentifier("row.\(row.primary.id.prefix(8))")
             .accessibilityAddTraits(.isButton)
@@ -176,7 +177,7 @@ struct LightsColumn: View {
 
     @ViewBuilder
     private func menuItems(_ menu: RowMenu, row: LightRow) -> some View {
-        ForEach(Array(menu.main.enumerated()), id: \.offset) { _, item in
+        ForEach(Array(menu.open.enumerated()), id: \.offset) { _, item in
             button(item, row: row)
         }
         if UIApplication.shared.supportsMultipleScenes {
@@ -187,6 +188,9 @@ struct LightsColumn: View {
             }
         }
         Divider()
+        ForEach(Array(menu.main.enumerated()), id: \.offset) { _, item in
+            button(item, row: row)
+        }
         Menu("Quiet") {
             ForEach(Array(menu.quiet.enumerated()), id: \.offset) { _, item in button(item, row: row) }
         }

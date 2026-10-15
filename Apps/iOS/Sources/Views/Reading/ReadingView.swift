@@ -31,8 +31,13 @@ struct SessionHeader: View {
         .accessibilityIdentifier("session.header")
     }
 
+    /// The Hub's «machine · surface · mode · letter», with the letter spelled out and its
+    /// context beside it: a lone «O» at the end of a line read as a stray character.
     private var meta: String {
-        [machine, session.surface ?? session.agent.displayName, session.permissionMode, session.context?.modelInitial]
+        let model = session.context.map { context in
+            context.percent == nil ? context.familyName : "\(context.familyName) \(context.label)"
+        }
+        return [machine, session.surface ?? session.agent.displayName, session.permissionMode, model]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }
@@ -42,7 +47,6 @@ struct SessionHeader: View {
 /// (D162). While it is on screen with the app active, the answer is read (D172).
 struct ReadingView: View {
     @Environment(LightsStore.self) private var store
-    @Environment(\.scenePhase) private var scenePhase
     let sessionId: String
     let openTerminal: () -> Void
 
@@ -111,11 +115,8 @@ struct ReadingView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.reading")
         .task(id: sessionId) { await load() }
-        .onAppear { store.readingAppeared(sessionId, active: scenePhase == .active) }
+        .onAppear { store.readingAppeared(sessionId, active: store.isAppActive) }
         .onDisappear { store.readingDisappeared(sessionId) }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { store.appBecameActive() }
-        }
     }
 
     private func load() async {

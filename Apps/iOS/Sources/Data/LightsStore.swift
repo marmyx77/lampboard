@@ -36,6 +36,9 @@ final class LightsStore {
     var expanded: Set<String> = []
     /// The reading views open right now: an answer read on screen is consumed (D172).
     private var reading: [String: Int] = [:]
+    /// The windows in the foreground. An answer on screen is read only while one of
+    /// them is (D172): a reading left open in a backgrounded app consumes nothing.
+    private var activeScenes: Set<ObjectIdentifier> = []
 
     let launch: LaunchOptions
     @ObservationIgnored private let preferences: PreferenceStore
@@ -43,8 +46,13 @@ final class LightsStore {
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var started = false
 
-    init(defaults: UserDefaults = .standard, launch: LaunchOptions = .current) {
+    /// Sources besides the demo and the saved machines: the tests' fakes today, and the
+    /// shape the v1 sources found by pairing (Bonjour, QR) will take in W6.
+    @ObservationIgnored private let extraSources: [any LightsSource]
+
+    init(defaults: UserDefaults = .standard, launch: LaunchOptions = .current, extraSources: [any LightsSource] = []) {
         self.launch = launch
+        self.extraSources = extraSources
         let preferences = PreferenceStore(defaults: defaults)
         if launch.resetState { preferences.reset() }
         if launch.forceDemo { preferences.save(demoEnabled: true) }
@@ -77,7 +85,9 @@ final class LightsStore {
         } else {
             world = nil
         }
+        // W1: V1LightsSource becomes the v1 client over NodeLink; one per paired machine.
         sources += machines.map { V1LightsSource(machine: $0) }
+        sources += extraSources
         self.sources = sources
         now = clock()
 
@@ -118,7 +128,7 @@ final class LightsStore {
         do {
             let snapshot = try await source.snapshot()
             var state = states[source.id] ?? SourceState()
-            state.sessions = snapshot.sessions
+            state.sessions = Self.unique(snapshot.sessions)
             state.seq = snapshot.seq
             state.stateAt = snapshot.stateAt
             state.reachable = snapshot.reachable
@@ -143,10 +153,14 @@ final class LightsStore {
             state.seq = seq
             state.stateAt = at
         case .upsert(let seq, let sessions, let at):
-            var byId = Dictionary(uniqueKeysWithValues: state.sessions.map { ($0.id, $0) })
-            for session in sessions { byId[session.id] = session }
-            let known = state.sessions.map(\.id)
-            state.sessions = known.compactMap { byId[$0] } + sessions.filter { !known.contains($0.id) }
+            // A source's word is data from the network: a session id sent twice must
+            // not trap the app (a dictionary built from unique keys would).
+            let incoming = Self.unique(sessions)
+            var byId = Dictionary(state.sessions.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            for session in incoming { byId[session.id] = session }
+            let known = Self.unique(state.sessions).map(\.id)
+            let knownSet = Set(known)
+            state.sessions = known.compactMap { byId[$0] } + incoming.filter { !knownSet.contains($0.id) }
             state.seq = seq
             state.stateAt = at
         case .remove(let seq, let ids, let at):
@@ -160,6 +174,17 @@ final class LightsStore {
         now = clock()
         adoptNewRows()
         consumeWhatIsRead()
+    }
+
+    /// One session per id, the last word winning, in the order of first appearance.
+    nonisolated static func unique(_ sessions: [LightSession]) -> [LightSession] {
+        var last: [String: LightSession] = [:]
+        var order: [String] = []
+        for session in sessions {
+            if last[session.id] == nil { order.append(session.id) }
+            last[session.id] = session
+        }
+        return order.compactMap { last[$0] }
     }
 
     /// New projects go to the end of the person's order, in the order they appear (D23).
@@ -261,11 +286,21 @@ final class LightsStore {
         reading[sessionId] = count > 0 ? count : nil
     }
 
-    func appBecameActive() {
-        consumeWhatIsRead()
+    /// Whether any window is in the foreground, as the scene delegates last said.
+    var isAppActive: Bool { !activeScenes.isEmpty }
+
+    /// A window came to the foreground or left it.
+    func scene(_ id: ObjectIdentifier, isActive: Bool) {
+        if isActive {
+            activeScenes.insert(id)
+            consumeWhatIsRead()
+        } else {
+            activeScenes.remove(id)
+        }
     }
 
     private func consumeWhatIsRead() {
+        guard isAppActive else { return }
         let open = reading.keys.filter { id in session(id)?.status == .ready }
         if !open.isEmpty { markSeen(Array(open)) }
     }

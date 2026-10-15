@@ -103,6 +103,12 @@ final class ContextGaugeTests: XCTestCase {
         XCTAssertEqual(ContextGauge.initial(of: "mystery-1"), "n")
     }
 
+    func testTheHeaderSpellsTheLetter() {
+        XCTAssertEqual(ContextGauge(tokens: 1, model: "claude-opus-5-5", window: 10, confidence: .exact).familyName, "Opus")
+        XCTAssertEqual(ContextGauge(tokens: 1, model: "gpt-5.6-sol", window: 10, confidence: .exact).familyName, "GPT")
+        XCTAssertEqual(ContextGauge(tokens: 1, model: "mystery-1", window: 10, confidence: .exact).familyName, "mystery-1")
+    }
+
     func testLabelSaysHowFarToTrustIt() {
         XCTAssertEqual(ContextGauge(tokens: 640_000, model: "opus", window: 1_000_000, confidence: .exact).label, "64%")
         XCTAssertEqual(ContextGauge(tokens: 640_000, model: "opus", window: 1_000_000, confidence: .floor).label, "≥64%")

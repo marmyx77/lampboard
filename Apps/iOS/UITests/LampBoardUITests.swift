@@ -13,6 +13,11 @@ final class LampBoardUITests: XCTestCase {
         app.launch()
     }
 
+    override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
+        super.tearDown()
+    }
+
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
@@ -36,6 +41,7 @@ final class LampBoardUITests: XCTestCase {
         XCTAssertTrue(docs.label.hasPrefix("Docs site build, done"), docs.label)
         XCTAssertTrue(api.label.hasPrefix("Retry policy, needs you, Bash: npm publish"), api.label)
         XCTAssertTrue(events.label.contains("2 conversations"), events.label)
+        XCTAssertTrue(events.label.contains("one also working"), "the covered dot, said: \(events.label)")
         XCTAssertTrue(waitFor("badge.demo").exists, "the demo says it is the demo")
         XCTAssertEqual(waitFor("bar.count").label, "1 needs you · 2 to read · 1 stopped")
         XCTAssertTrue(waitFor("issue.demo-lab").label.contains("lab.example.net unreachable"))
@@ -137,6 +143,43 @@ final class LampBoardUITests: XCTestCase {
         XCTAssertTrue(save.isEnabled)
         save.tap()
         XCTAssertTrue(app.staticTexts["dev@build.example.com"].waitForExistence(timeout: 5))
+    }
+
+    // MARK: - Starts, turns, windows
+
+    /// A cold start on what the last run saved (no reset): the app comes up on its rows.
+    func testAColdStartOnSavedStateComesUp() {
+        waitFor("row.demo-api").tap()
+        XCTAssertTrue(waitFor("terminal.view").exists)
+        app.terminate()
+        app.launchArguments = ["-demo-frozen-at", "30", "-ui-testing"]
+        app.launch()
+        XCTAssertTrue(waitFor("row.demo-doc").exists)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    /// Turning the device with a terminal open keeps the terminal, its keys and the rows.
+    func testTurningTheDeviceKeepsTheTerminal() {
+        waitFor("row.demo-api").tap()
+        XCTAssertTrue(waitFor("terminal.view").exists)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(waitFor("terminal.keyBar").exists)
+        waitFor("key.esc").tap()
+        XCTAssertEqual(waitFor("terminal.lastSent").label, "sent 1b")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(waitFor("terminal.view").exists)
+        XCTAssertEqual(app.state, .runningForeground)
+        if isPad { XCTAssertTrue(element("row.demo-doc").exists, "the column is still beside it") }
+    }
+
+    /// Going to the background and back with a reading open: nothing breaks, the reading is there.
+    func testBackgroundAndBackKeepsTheReading() {
+        waitFor("row.demo-doc").tap()
+        XCTAssertTrue(waitFor("reading.terminal").exists)
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(waitFor("reading.terminal").exists)
     }
 
     // MARK: - iPad

@@ -5,7 +5,8 @@ import Foundation
 enum RowMenuItem: Equatable, Sendable {
     case open
     case openWithoutMarkingRead
-    case rename
+    /// With the folder's name underneath when the person renamed the row, as on the Mac.
+    case rename(folder: String?)
     case hide
     case dontAlert(on: Bool)
     case dontBlink(on: Bool)
@@ -18,7 +19,7 @@ enum RowMenuItem: Equatable, Sendable {
         switch self {
         case .open: return "Open"
         case .openWithoutMarkingRead: return "Open without marking as read"
-        case .rename: return "Rename…"
+        case .rename(let folder): return folder.map { "Rename… (“\($0)” underneath)" } ?? "Rename…"
         case .hide: return "Hide"
         case .dontAlert: return "Don't alert me"
         case .dontBlink: return "Don't blink"
@@ -38,25 +39,28 @@ enum RowMenuItem: Equatable, Sendable {
 }
 
 /// The row's menu for the phone's first version: the Mac's entries that make sense
-/// here, in the Mac's words and order. Finder, VS Code and new sessions stay on the Mac.
+/// here, in the Mac's words and order (`Menus.row`): where it leads, a divider, then
+/// Rename and Hide, then Quiet and More. Finder, VS Code, new sessions and project
+/// rules stay on the Mac; «Open in the Hub» is «Open», since the app is the Hub.
 struct RowMenu: Equatable, Sendable {
+    /// Where the row leads; the view draws a divider after these.
+    let open: [RowMenuItem]
     let main: [RowMenuItem]
     let quiet: [RowMenuItem]
     let more: [RowMenuItem]
 
     static func of(_ row: LightRow, muted: Bool, calm: Bool, focused: Bool, canMoveUp: Bool, canMoveDown: Bool) -> RowMenu {
-        var main: [RowMenuItem] = [.open]
-        if row.status == .ready { main.append(.openWithoutMarkingRead) }
-        main += [.rename, .hide]
+        let main: [RowMenuItem] = [.rename(folder: row.alias == nil ? nil : row.primary.folderName), .hide]
 
         var quiet: [RowMenuItem] = [.dontAlert(on: muted)]
+        // The Mac offers it on amber only; here also while it is on, so it can be turned off.
         if row.status == .awaiting || calm { quiet.append(.dontBlink(on: calm)) }
         quiet.append(.focus(on: focused))
 
-        var more: [RowMenuItem] = []
-        if row.status == .idle && row.count == 1 { more.append(.markUnread) }
+        var more: [RowMenuItem] = [.openWithoutMarkingRead]
+        if row.status == .idle { more.append(.markUnread) }
         if canMoveUp { more.append(.moveUp) }
         if canMoveDown { more.append(.moveDown) }
-        return RowMenu(main: main, quiet: quiet, more: more)
+        return RowMenu(open: [.open], main: main, quiet: quiet, more: more)
     }
 }

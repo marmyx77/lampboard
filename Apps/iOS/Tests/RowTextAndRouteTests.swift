@@ -68,6 +68,9 @@ final class RowTextTests: XCTestCase {
         let sentence = RowText.accessibilitySentence(for: block, machine: "build.example.com", now: t0)
         XCTAssertTrue(sentence.hasPrefix("api, 2 conversations, done, "), sentence)
         XCTAssertTrue(sentence.contains("on build.example.com"))
+        XCTAssertTrue(sentence.contains("one also working"), "the covered dot is colour only: say it")
+        XCTAssertFalse(RowText.accessibilitySentence(for: block, machine: nil, now: t0, expanded: true)
+            .contains("one also"), "open, the conversations say it themselves")
         block = row([session("c", .awaiting, title: "Retry policy")])
         XCTAssertTrue(RowText.accessibilitySentence(for: block, machine: nil, now: t0).hasPrefix("Retry policy, needs you"))
     }
@@ -142,10 +145,19 @@ final class RowMenuTests: XCTestCase {
     func testTheMacsWordsInTheMacsOrder() {
         let menu = RowMenu.of(row([session("a", .ready)]), muted: false, calm: false, focused: true,
                               canMoveUp: true, canMoveDown: false)
-        XCTAssertEqual(menu.main.map(\.title), ["Open", "Open without marking as read", "Rename…", "Hide"])
+        // `Menus.row` on the Mac: Open in the Hub ─ Rename… · Hide · Quiet › · More ›,
+        // and «Open without marking as read» first under More, for every state.
+        XCTAssertEqual(menu.open.map(\.title), ["Open"])
+        XCTAssertEqual(menu.main.map(\.title), ["Rename…", "Hide"])
         XCTAssertEqual(menu.quiet.map(\.title), ["Don't alert me", "Focus on this session"])
         XCTAssertEqual(menu.quiet.map(\.isChecked), [false, true])
-        XCTAssertEqual(menu.more.map(\.title), ["Move up"])
+        XCTAssertEqual(menu.more.map(\.title), ["Open without marking as read", "Move up"])
+    }
+
+    func testARenamedRowSaysTheFolderUnderneath() {
+        let renamed = LightRow(id: "mac:~/work/api", sessions: [session("a", .working)], alias: "Payments")
+        let menu = RowMenu.of(renamed, muted: false, calm: false, focused: false, canMoveUp: false, canMoveDown: false)
+        XCTAssertEqual(menu.main.first?.title, "Rename… (“api” underneath)")
     }
 
     func testDontBlinkOnlyForAmber() {
@@ -155,6 +167,6 @@ final class RowMenuTests: XCTestCase {
         let resting = RowMenu.of(row([session("a", .idle)]), muted: false, calm: false, focused: false,
                                  canMoveUp: false, canMoveDown: true)
         XCTAssertFalse(resting.quiet.contains { $0.title == "Don't blink" })
-        XCTAssertEqual(resting.more.map(\.title), ["Mark as unread", "Move down"])
+        XCTAssertEqual(resting.more.map(\.title), ["Open without marking as read", "Mark as unread", "Move down"])
     }
 }

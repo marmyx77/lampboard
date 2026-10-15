@@ -49,6 +49,19 @@ struct ContextGauge: Codable, Sendable, Equatable {
         ("gpt", "G"), ("codex", "G"), ("o3", "G"), ("o4", "G"),
     ]
 
+    /// The family in a word, for a header with room for one: the ring's letter spelled out.
+    var familyName: String {
+        switch modelInitial {
+        case "O": return "Opus"
+        case "S": return "Sonnet"
+        case "H": return "Haiku"
+        case "F": return "Fable"
+        case "M": return "Mythos"
+        case "G": return "GPT"
+        default: return model.isEmpty ? "model" : model
+        }
+    }
+
     /// `62%`, `≥62%` or `—`: the `≥` and the dash are the feature.
     var label: String {
         guard let percent else { return "—" }

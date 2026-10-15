@@ -50,6 +50,20 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
     }
 
+    // The foreground, from UIKit itself: an answer on screen is read only while
+    // its app is in front (D172).
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        AppModel.store.scene(ObjectIdentifier(scene), isActive: true)
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        AppModel.store.scene(ObjectIdentifier(scene), isActive: false)
+    }
+
+    func sceneDidDisconnect(_ scene: UIScene) {
+        AppModel.store.scene(ObjectIdentifier(scene), isActive: false)
+    }
+
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         guard let url = URLContexts.first?.url else { return }
         let compact = (scene as? UIWindowScene)?.traitCollection.horizontalSizeClass != .regular

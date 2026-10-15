@@ -61,9 +61,16 @@ enum RowText {
     }
 
     /// One sentence for VoiceOver: the name, how many, the state, what it does, the context.
-    static func accessibilitySentence(for row: LightRow, machine: String?, now: Date) -> String {
+    /// The Mac's sentence, plus what the row's small marks say with colour or a glyph
+    /// alone (the covered state's dot, `⚠`, `✉N`, the pin), which VoiceOver cannot see.
+    static func accessibilitySentence(for row: LightRow, machine: String?, now: Date,
+                                      expanded: Bool = false, focused: Bool = false) -> String {
         var parts = [row.displayName, row.status.label, activity(for: row, now: now)]
         if row.count > 1 { parts.insert("\(row.count) conversations", at: 1) }
+        if !expanded, let covered = row.recalledStatus { parts.append("one also " + covered.label) }
+        if let unread = row.unreadBadge { parts.append("\(unread.dropFirst()) unread answers") }
+        if let conflict = row.sessions.compactMap(\.fileConflict).first { parts.append("file conflict on " + conflict) }
+        if focused { parts.append("in focus") }
         if let machine { parts.append("on " + machine) }
         if let context = row.context { parts.append("context " + context.label) }
         return parts.joined(separator: ", ")

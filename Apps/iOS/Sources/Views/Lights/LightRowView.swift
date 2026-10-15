@@ -34,13 +34,15 @@ struct LightRowView: View {
                 ContextRingView(gauge: row.context, metrics: m)
                     .opacity(row.primary.agent == .command ? 0 : 1)
             }
+            .opacity(flags.dimmed ? Self.dimmedOpacity : 1)
             MachineMark(machine: machine, metrics: m)
+                .opacity(flags.dimmed ? Self.dimmedOpacity : 1)
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: m.spacing) {
                     Text(row.displayName)
                         .font(.system(size: m.name, weight: .medium, design: .rounded))
-                        .foregroundStyle(row.status == .idle ? Theme.restingName : Color.white)
+                        .foregroundStyle(flags.dimmed ? Theme.time : row.status == .idle ? Theme.restingName : Color.white)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     badges
@@ -69,9 +71,12 @@ struct LightRowView: View {
             RoundedRectangle(cornerRadius: 6 * m.scale, style: .continuous)
                 .fill(Color.white.opacity(flags.selected ? 0.14 : 0))
         )
-        .opacity(flags.dimmed ? 0.45 : 1)
         .contentShape(Rectangle())
     }
+
+    /// A silent machine's lamps are faded: what they show may no longer be true. Its
+    /// words are not, so «last heard 3m ago» stays readable (WCAG AA on the column's ground).
+    static let dimmedOpacity = 0.45
 
     private var activity: String {
         let line = RowText.activity(for: row, now: now)
