@@ -68,6 +68,11 @@ if strings "$BINARY" | grep -q "LAMPBOARD_TEST_ACTION_KEY"; then
     echo "RESULT: FAIL (the archive carries the simulator's test key path)"; exit 1
 fi
 
+# The privacy manifest travels in the app (App Store Connect checks the reasons
+# for the APIs the binary links: UserDefaults, stat/lstat/fstat).
+[ -f "$OUT/LampBoard.xcarchive/Products/Applications/LampBoardMobile.app/PrivacyInfo.xcprivacy" ] \
+    || { echo "RESULT: FAIL (the archive has no PrivacyInfo.xcprivacy)"; exit 1; }
+
 cat > "$OUT/ExportOptions.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

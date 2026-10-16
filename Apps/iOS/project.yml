@@ -56,6 +56,14 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
+        # Export compliance: the app implements standard, published algorithms
+        # (ssh: SwiftNIO SSH, Citadel, swift-crypto/BoringSSL) beside Apple's own,
+        # nothing proprietary. Apple's table (App Store Connect help, "Export
+        # compliance documentation for encryption") asks no documentation for that
+        # case unless the app is on the App Store in France (a French declaration),
+        # and says an app that needs no documentation sets this key to NO. Before
+        # an App Store release that includes France: the French declaration, then
+        # this key becomes YES with the code App Store Connect gives.
         ITSAppUsesNonExemptEncryption: false
         # The action key lives in the Secure Enclave behind Face ID (decision Q6).
         NSFaceIDUsageDescription: LampBoard asks for Face ID before its key opens a terminal or acts on your machines.
