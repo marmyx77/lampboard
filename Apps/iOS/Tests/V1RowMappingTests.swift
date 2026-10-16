@@ -133,10 +133,13 @@ final class UnheardSummaryTests: XCTestCase {
         XCTAssertEqual(rendering.rows.first.map { RowText.timeLabel(for: $0, now: t0) }, "20m")
     }
 
-    /// Reported from the first build: a session blue on the Mac, its turn ended and
-    /// its agents at work, stayed yellow on the phone because Claude Code's file
-    /// still said busy. A turn that ended leaves the row neutral, and says why.
-    func testBusyInTheFileWithItsTurnEndedIsANeutralRowThatSaysSo() throws {
+    /// Reported from builds 1 and 2: a session blue on the Mac, its turn ended and
+    /// its agents at work, was yellow on the phone (build 1: Claude Code's file
+    /// still said busy) and then neutral (build 2 read the turn and threw the
+    /// answer away). Busy in the file with the turn closed is background work
+    /// registered: blue, paused, as the Mac draws it, and a tap opens its terminal.
+    @MainActor
+    func testBusyInTheFileWithItsTurnEndedIsABlueRowAsOnTheMac() throws {
         let tail = #"{"type": "assistant", "timestamp": "2026-10-16T06:49:04Z", "message": {"model": "claude-opus-5-5", "stop_reason": "end_turn", "usage": {"input_tokens": 1}}}"#
             + "\n" + #"{"type": "system", "subtype": "turn_duration", "timestamp": "2026-10-16T06:49:04Z"}"#
             + "\n" + #"{"type": "queue-operation", "timestamp": "2026-10-16T06:51:03Z"}"#
@@ -147,7 +150,13 @@ final class UnheardSummaryTests: XCTestCase {
         let report = try RemoteSessionsDecoder.report(from: data, host: "build", at: t0)
         let session = try XCTUnwrap(V1ProbeSource.rows(from: report, identity: V1SourceIdentity(kind: .node, name: "build"), at: t0)
             .map { LightSession(row: $0, sourceId: "machine-1") }.first)
-        XCTAssertEqual(session.status, .idle, "never yellow on the file's word alone")
-        XCTAssertEqual(RowText.activity(for: LightRow(id: session.projectKey, sessions: [session]), now: t0), RowText.idleFromFile)
+        XCTAssertEqual(session.status, .waiting, "blue, as on the Mac: never yellow, never resting")
+        XCTAssertEqual(LightPalette.lamp(session.status), RGBA(red: 0.42, green: 0.66, blue: 0.98), "the Mac's soft blue")
+        let row = LightRow(id: session.projectKey, sessions: [session])
+        XCTAssertEqual(RowText.activity(for: row, now: t0), LightStatus.waiting.label, "the Mac's word for it: paused")
+        XCTAssertTrue(RowText.accessibilitySentence(for: row, machine: "build", now: t0).contains(", paused,"))
+        let terminal = MachineSource.terminalAvailability(for: session, machine: .available)
+        XCTAssertEqual(TapRoute.action(for: row, terminal: terminal), .open(.terminal("coordinator")),
+                       "a paused session in tmux opens its terminal, as a working one does")
     }
 }
