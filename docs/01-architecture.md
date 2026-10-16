@@ -107,6 +107,22 @@ It is pure not for elegance but because it is the only part that can be verified
 in milliseconds and without opening any windows. Every time a decision slipped
 out of here, it became invisible to the tests.
 
+It builds in three places (D173): the Mac, iOS (for the iPhone and iPad app) and
+Linux (for a service on a machine that runs sessions). The few lines that differ
+are `#if`s on what a platform has, never on its name where a capability will do:
+CryptoKit or swift-crypto, `F_SETNOSIGPIPE` or an ignored `SIGPIPE`, a `Process`
+to run tools only where tools can be run. `Scripts/test-ios.sh` and
+`Scripts/test-linux.sh` keep it that way.
+
+`V1/` is the protocol the phone reads, written once (D174): the messages, the
+frame they travel in on an ssh channel's byte stream, `V1Service` for the
+side that serves and `V1Client` for the side that reads. Neither the Mac nor
+the Linux service will write a protocol of its own: each provides a
+`V1Source` and a transport, and the service does the rest the same way for
+both. `Node/` holds the rules a machine applies to its own sessions without a
+panel — today, adopting the sessions nobody announced (`LiveAdoption`), taken
+out of the Mac's store so that both apply the same ones.
+
 ### `LampBoardApp` — the shell
 
 AppKit, SwiftUI, Network.framework, AppleScript, `UserNotifications`.
@@ -118,7 +134,27 @@ The practical rule: if a function contains an `if` answering a domain question
 
 ### `LampBoardTests` — domain
 
-1350 cases, instantaneous. They verify Core.
+1481 cases, instantaneous. They verify Core, on the Mac and on Linux
+(`Scripts/test-linux.sh`). Among them, the `v1` conformance battery from
+`ProtocolConformance`: a library rather than suites of the runner's own,
+because it is meant to be pointed at any source a byte stream reaches — the
+reference source in memory today, the Linux service and the Mac over ssh
+next — and to hold each of them to the same written contract. The same battery
+already runs over a real ssh, through NodeLink, against the reference node in a
+container (`Scripts/test-nodelink.sh`).
+
+### `LampBoardNodeLink` — the phone's way into a machine
+
+The app's ssh client (D175), on Citadel and a fork of swift-nio-ssh pinned to a
+commit that was read: one connection per machine, the host key pinned before
+anything is sent, a read key that can only open `v1` and an action key that can
+also run a command — two types, so the difference is the compiler's to keep —
+and a deadline on every operation. `V1Link` carries `V1Client` over its channels
+and resumes with `since` when one ends. The iPhone and iPad app and the Linux
+checks use it; the Mac app does not link it, and `Scripts/check-app-links.sh`
+is the gate that says so. Its checks live in two more targets, `V1ReferenceNode`
+(the reference source as a node will serve it: a daemon and a thin `stdio`
+command for sshd) and `NodeLinkCheck`.
 
 ### `LampBoardE2E` — the real chain
 

@@ -1,6 +1,7 @@
 #!/bin/bash
 #
-# Runs both suites.
+# Runs both suites, builds the Core and NodeLink for iOS, and checks what the
+# Mac app links and that every package it fetches is pinned.
 #
 # There are two because they cover different things: the first verifies pure
 # functions and is instantaneous, the second launches the real binary and talks
@@ -41,6 +42,29 @@ echo "▸ Domain tests"
 echo
 echo "▸ End-to-end tests (port $PORT)"
 .build/debug/LampBoardE2E --port "$PORT" "$@"
+
+# The Core as the iPhone and iPad app will take it: built for the simulator, with
+# warnings as errors. A Mac-only API reaching the Core compiles here without a
+# word, and this is where it is heard. Its Linux counterpart needs a container
+# engine the test Mac does not have, and runs on its own: Scripts/test-linux.sh.
+echo
+echo "▸ The Core on iOS"
+"$ROOT/Scripts/test-ios.sh"
+
+# What the Mac app links. The package declares an ssh stack for NodeLink (D175);
+# the app must reach none of it, nor anything else from another package.
+echo
+echo "▸ What the Mac app links"
+"$ROOT/Scripts/check-app-links.sh"
+
+# What the build fetches: every package the graph reaches, pinned in the
+# committed Package.resolved. SwiftPM itself says nothing when a pin is missing.
+echo
+echo "▸ Every package is pinned"
+"$ROOT/Scripts/check-pins.sh"
+
+# NodeLink over a real ssh needs a container engine the test Mac does not have,
+# like the Linux build: Scripts/test-nodelink.sh runs it where there is one.
 
 # The companion mod as Claude Code reads it: a module that breaks one of its rules
 # is dropped whole, silently, from every session.

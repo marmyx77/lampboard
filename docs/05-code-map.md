@@ -1,15 +1,19 @@
 # Code map
 
-~80,100 lines of Swift across five targets. For each file: what it contains, why
+~88,000 lines of Swift across nine targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  25,590 lines · 196 files  pure logic, zero AppKit
-  LampBoardApp/    30,119 lines · 164 files   shell: AppKit, network, windows
-  LampBoardTests/  18,866 lines · 133 files   1350 cases, instantaneous
+  LampBoardCore/  28,341 lines · 212 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    30,069 lines · 164 files   shell: AppKit, network, windows
+  LampBoardTests/  20,826 lines · 145 files   1481 cases, instantaneous
   LampBoardE2E/    5,395 lines · 23 files   186 cases, the real binary
-  TestKit/            369 lines · 4 files   minimal assertions
+  ProtocolConformance/  626 lines · 3 files   the v1 battery, any source
+  LampBoardNodeLink/  1,460 lines · 8 files   ssh to a machine: v1, commands, terminal
+  V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
+  NodeLinkCheck/      773 lines · 4 files   NodeLink against a real ssh
+  TestKit/            410 lines · 5 files   minimal assertions
 ```
 
 No file exceeds 798 lines. The limit the project sets itself is 800.
@@ -1558,6 +1562,15 @@ caller the process id, so an app quitting mid-run can stop what it started.
 
 ## `Live/`
 
+### `TmuxSizeRule.swift` · 235
+Q7 as commands (D176), as S-D measured them on tmux 3.4 and 3.7c: the phone
+attaches with a new client that prints its pid in an OSC and `exec`s tmux, so the
+pid is the client's; in the background that client gets `ignore-size` **and**
+`detach-client`; the watching iPad attaches with `-f ignore-size`. `TmuxClientMark`
+takes the pid out of the bytes. **What you would break**: `ignore-size` without the
+detach leaves the Mac as narrow as the phone when a third client is attached;
+`resize-window` puts the window in `manual` for good.
+
 ### `LiveLaunch.swift` · 247
 What the live view runs (D130), decided where a test reads it. `LiveLaunch`
 builds the two commands it ever runs, `claude attach <id>` and `claude --bg
@@ -1698,9 +1711,10 @@ contains the hook's `cwd`, resolved by the same function as a local row; failing
 that the session file's folder, written once; failing that the `cwd` itself. Born
 from a row called "experiment" whose window was called `simlab` (D51).
 
-### `RemoteAdoption.swift` · 26
+### `RemoteAdoption.swift` · 36
 Which sessions another machine's probe reports become rows before they speak
-(D137): a terminal's, with a conversation, while terminal sessions are shown.
+(D137): a terminal's, with a conversation, while terminal sessions are shown; and
+the row each starts as.
 
 ### `RemoteSessionsDecoder.swift` · 140
 The other machine's answer, entering the domain. Validates like
@@ -1759,6 +1773,126 @@ paragraphs, lists with their depth, quotes, fenced code (a longer fence holds a
 shorter one), tables and rules, with inline marks left in the text for the drawing
 to read. Pure and quick, so a README of a hundred kilobytes is parsed off the main
 thread once per file.
+
+## `V1/`
+
+The protocol the iPhone and iPad read, written once (D174): every source serves
+it with this code and every client reads it with this code. A source provides
+its state and a transport; nothing else in it is its own.
+
+### `V1Protocol.swift` · 87
+The numbers both ends agree on: the version and `minClient`, the ping interval
+and its range, and when a client calls what it shows old — two intervals **and
+five seconds** (E13), because one lost ping at a 15-second interval leaves exactly
+30.00 s of silence and the threshold without the margin raised a false alarm on
+that line. Also the kinds of source, the identity a source gives itself (a name,
+never a host name), and what a connection's key may do.
+
+### `V1Frame.swift` · 115
+The frame on a byte stream: the length, a space, the JSON, a newline. The reader
+refuses a header that is not a length and a frame over 4 MiB before buffering it,
+and once out of step stays failed. `pieces` cuts writes at 32 KiB: swift-nio-ssh
+does not split a write larger than the channel's window (S-R, 9.5 MB sent nothing
+in 30 s).
+
+### `V1Requests.swift` · 172
+What a client asks — `hello`, `state`, `events since`, `transcript`, `cmd`,
+`push.register`, `devices` — and what each must hold. The commands are only the
+low-power actions (R4): nothing a read key sends can start, stop or answer
+anything, and anything else does not even decode.
+
+### `V1Replies.swift` · 315
+What a source says: `hello` with **the age of its state** (the failure this
+project's Linux machine is known for is a service alive on a state nobody
+refreshed), the state with its journal and `null` rows for "never known" (D21),
+the numbered events, pings carrying the last number sent, the transcript that
+always says how much it left out, and the refusal codes.
+
+### `V1Row.swift` · 221
+A row: the read endpoint's `SessionSnapshot`, the fields the phone needs beyond
+it, its source and its owner — flat in one JSON object, so the snapshot stays the
+one place its fields are defined. `stateBasis` says when the state was read
+rather than heard (D176), and `V1StateBasis.unknowns` words what such a row
+cannot show.
+
+### `V1Codec.swift` · 264
+The JSON of every message, both ways, with `op` or `type` beside the fields and
+the request's `id` repeated as `re`. Tells a malformed request from an unknown op
+from a known op with the wrong fields, and keeps the id for the refusal. On the
+client's side, `readReply` tells what a newer source added — a kind of reply, an
+event or a refusal code this build does not know — from bytes that are no reply:
+the first is passed over (an event's number still counts), only the second ends
+the connection. Otherwise an app one version behind reconnects for ever.
+
+### `V1Source.swift` · 74
+What a machine provides to be served: identity and status, a snapshot, the events
+after a number, a transcript, and the actions — already validated.
+
+### `V1Service.swift` · 194
+The source's side of one connection, bytes in and bytes out, no transport:
+`hello` first, a client below `minClient` told and closed, an event stream that
+starts with no gap (the journal after what the client holds, or a whole state when
+the journal cannot say), a ping every interval, the devices only for the action
+key, a goodbye on an orderly stop.
+
+> **Touching the stream's start** is where a hole or a double appears. The choice
+> between replay and state is made in one step on purpose: a client that asked
+> for the state and then the events separately could miss what happened between.
+
+### `V1Client.swift` · 204
+The phone's side: what it holds, and when to start again. A network that
+disappears does not close an ssh stream (S-H v2: six cuts, none closed by TCP or
+ssh), so the client declares its state old by itself and comes back with `since`.
+A message that ends a silence longer than the threshold — pings held back by a
+suspension, up to 45.7 s late — is not used; bytes on a dropped connection are
+thrown away; a hole in the numbers starts the connection again.
+
+### `V1MemorySource.swift` · 182
+The reference source: rows and a journal in memory, the actions carried out on
+them. What the conformance battery is first run against, what the client is
+tested with, and what the demo mode will serve.
+
+### `V1ProbeReading.swift` · 85
+One look at a machine that does not serve `v1` yet, over the phone's ssh (D176):
+the Mac's own probe and `tmux list-sessions` in one read-only command, read back
+by `RemoteSessionsDecoder`. An answer that is not one — no Python, a cut — is
+`nil`, never an empty machine; a machine without tmux has `nil` sessions, not none.
+
+### `V1ProbeSource.swift` · 187
+The `V1Source` made from those readings, by the Mac's rules for a remote session
+nobody announced: working when Claude Code's file says busy, idle otherwise, the
+context of the transcript's tail, `tmux:<session>` when tmux holds it, and
+`stateBasis: sessionFile` on every row. A change is one event; a silent machine
+keeps its rows, unreachable, with the time of its last answer; the person's
+choices survive every reading. **What you would break**: a guessed amber from a
+transcript is a light that lies (D1).
+
+### `PushEnvelope.swift` · 145
+What a notification really says, sealed for the relay to carry without reading
+(§2.8 of the mobile plan): X25519 between the phone and each source, HKDF bound
+to the pair, ChaCha20-Poly1305. `PushReplayGuard` is the extension's memory: an
+envelope shows once, never late, never from the future. It is keyed on the pair
+whose key opened the envelope, never on what the content says of itself, and a
+source's new journal is a new count: a restart with nothing kept must not turn
+every notification after it into a "replay".
+
+### `RelayRequest.swift` · 80
+The client side of the push relay: the capability a token was given, the three
+kinds of push, and the request a source hands over — refused before it leaves
+when it is too large, when a background push asks for priority 10, or when its
+bytes contain what the envelope was meant to hide.
+
+## `Node/`
+
+What a machine applies to its own sessions without a panel, taken out of the
+Mac's store so that the Mac and the Linux service apply the same rules.
+
+### `LiveAdoption.swift` · 71
+Where a session nobody announced belongs, and the row it starts as: the editor
+window containing its folder, its own folder in tmux or LampBoard's terminal or
+in the background, its own folder when terminal sessions are shown, or nothing;
+`idle` unless Claude Code says `busy` (D141). The process-tree walk is handed in
+as a closure, asked only when the answer matters.
 
 ---
 
@@ -2055,7 +2189,7 @@ palette is one for the whole app, so the Hub sets it when its window comes forwa
 | File | Lines | What |
 |---|---|---|
 | `StateStore.swift` | 800 | `@MainActor`, `@Published`, periodic realignment; the Codex probe is started here and awaited nowhere |
-| `StateStoreAdoption.swift` | 341 | where a remote conversation sits in tmux, preferring that process when another holds it too, and every place that holds it (D166); where an unclaimed hook belongs — a terminal tab's file, or a background session's, admitted with terminal sessions off and never an editor's (D103) — and the rows nobody announced: the Claude Code sessions already running, Codex from an open rollout, Claude Desktop from its index and transcript. All obey the same two rules — what a probe could not see is never read as gone, and a state nobody reported is never dressed up as one that was |
+| `StateStoreAdoption.swift` | 296 | where a remote conversation sits in tmux, preferring that process when another holds it too, and every place that holds it (D166); where an unclaimed hook belongs — a terminal tab's file, or a background session's, admitted with terminal sessions off and never an editor's (D103) — and the rows nobody announced: the Claude Code sessions already running, Codex from an open rollout, Claude Desktop from its index and transcript. All obey the same two rules — what a probe could not see is never read as gone, and a state nobody reported is never dressed up as one that was |
 | `BackgroundJobReader.swift` | 46 | a background row's job file, the one its live file names, read on each poll while a background row exists — never the whole folder, which keeps every job ever run; a file past 256 KB or naming another session is no job, and a job gone clears the row's (D104) |
 | `DesktopCodeSessionFinder.swift` | 45 | the Code tab id of a row's conversation, found at the click (D107): every index under `claude-code-sessions`, the folder resolved first because a listing does not follow a link, a file parsed only when its bytes hold the session's id |
 | `ClaudeDesktopScanner.swift` | 242 | finds the Claude Desktop conversations running here. Presence is the index and the transcript, never the agent process: that process lives one turn, so a row built on it vanished at the moment there was an answer to read |
@@ -2310,7 +2444,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1350 cases
+## `LampBoardTests/` — 1481 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -2426,6 +2560,102 @@ the vocabulary they are testing. A blunt instrument ends the process with 70
 rather than the 1 of an ordinary failure, because the two mean different things.
 `Scripts/bite.sh` attacks it from the outside as well.
 
+## `ProtocolConformance/` — the `v1` battery
+
+A library, run by the domain runner and meant for any other: the same cases
+against any source a byte stream reaches (D174). Its requests are written by hand
+and its replies read as plain JSON with a frame reader of its own, so a defect
+shared by both ends of the Core cannot hide from it. The Mac app does not link it.
+
+### `V1WireContract.swift` · 175
+The wire, written down apart from the code that writes it: every reply type, every
+row field, their JSON kinds, which are required. A key renamed in a source's
+encoder is a required key missing **and** an unknown key present; adding a field
+means adding it here, on purpose.
+
+### `V1Conformance.swift` · 306
+The battery: hello first and its age, the state's rows, a stream with no hole and
+no double across a reconnection with `since`, another journal's numbers, pings,
+the low-power actions and nothing else, the devices refused to the read key, a
+transcript's `notSent` and a path refused, a client too old, bytes out of step.
+Every reply on the way is checked against the contract.
+
+### `V1ByteStream.swift` · 144
+What a source looks like to the battery — write, read with a timeout, close — and
+the loopback over a `V1Service` with a clock of its own, so half-second pings cost
+no time. The reference source in memory is the first target.
+
+## `LampBoardNodeLink/` — the phone's way into a machine
+
+The app's ssh client (D175), with the terminal since D176: Citadel on swift-nio-ssh,
+both pinned to the commit read in W0 of the mobile plan. The iPhone and iPad app
+and the Linux checks use it; **the Mac app does not link it**, and
+`Scripts/check-app-links.sh` fails the gate if it ever does. Built for the iOS
+simulator by `Scripts/test-ios.sh`, tested on the Mac and on Linux by the domain
+suite, and over a real OpenSSH by `Scripts/test-nodelink.sh`.
+
+### `NodeKeys.swift`
+`NodeEndpoint`; `NodeHostKey`, an OpenSSH key line without its comment, and its
+`ssh-keygen -l` fingerprint; `HostKeyTrust` — `.pinned` or `.firstUse`, asked
+for by name, never "accept anything" — and `HostKeyVerdict`, the pure judgement
+the tests make without a network. `ReadKey` and `ActionKey` are two types on
+purpose. **What you would break**: a single key type with a role flag lets a read
+key reach for a command, and nothing would refuse it before the machine does.
+
+### `NodeConnection.swift`
+`NodeLink.read` and `NodeLink.act`, which give a `ReadConnection` (only `v1`) or
+an `ActionConnection` (`v1` and `run`). Opened with `SSHClient.connect(host:port:)`;
+a refused host key is told apart from a network failure by the verdict the hook
+remembered. `ExecChannel` keeps Citadel's `withExec`, which lends a channel for
+the length of a closure, open for as long as its user wants. Citadel's streaming
+exec needs macOS 15, so this file says so; iOS 17 and Linux have it.
+
+### `NodeDeadline.swift`
+`NodeLinkError`, the per-operation `NodeDeadlines`, and the race that answers the
+caller when the clock wins and closes whatever arrives late. **What you would
+break**: an `await` on Citadel with no deadline hangs for ever on a forced
+command (E12), and cancelling the task does not stop it.
+
+### `NodeChannel.swift`
+`NodeByteChannel`, what a channel is to the link, and the 32 KiB cut every write
+goes through: swift-nio-ssh never sends a single write larger than the window.
+
+### `V1Link.swift`
+The Core's `V1Client` carried over channels that come and go: connect, write,
+receive, tick, and a new channel when the client asks for one, which resumes with
+`since`. Backs off when a channel ends at once.
+
+### `NodeTerminal.swift`
+The terminal (D176): `pty-req` and `exec` on a channel of its own connection,
+opened on a bare `NIOSSHHandler` (Citadel's `withPTY` sends `shell`, its
+`connect(on:)` crashes in Debug) and held to the host key the action connection
+accepted. Pieces of at most 32 KiB both ways, `window-change`, the machine's end as
+a normal one with the exit status, a deadline for every step. **What you would
+break**: a write past the window is never sent; a channel without a deadline hangs.
+
+### `NodeTmux.swift`
+`ActionConnection.attachTmux` (a `TmuxTerminal`: the bytes without the pid's mark,
+and the pid), `releaseTmuxSize` and `takeTmuxSize`, the rule of Q7 over the
+connection; `probeLights` and `probeRunner` for the lights read over ssh.
+
+### `ProbeLink.swift`
+The lights of a machine without `v1` on a clock: a look every 20 seconds through
+the action connection into a `V1ProbeSource`, and `LocalV1Channel`, a `V1Service`
+over that source in memory, so a `V1Link` reads those rows as any source's.
+
+## `V1ReferenceNode/` and `NodeLinkCheck/` — NodeLink against a real ssh
+
+`V1ReferenceNode` is the reference source as a node serves it, in the shape
+`lampd` will have: `serve` holds `V1ReferenceFixture` behind a Unix socket, and
+`stdio` is the thin process sshd runs for the read key, carrying bytes and the
+command the client asked for, which is logged and never run. `NodeLinkCheck`
+runs the conformance battery through NodeLink against it, and the key bites: a
+changed host key, an unknown key, a read key asking for a command, a silent
+machine, a channel the machine ends, the link over ssh. `TerminalChecks` runs on a
+second node with the Linux machine's versions: the terminal byte for byte, the read
+key's PTY refused, tmux through the terminal, Q7 with three clients, and the
+lights read over ssh (D176). Only `Scripts/test-nodelink.sh` runs them.
+
 ## `LampBoardE2E/` — 186 cases
 
 | Suite | Covers |
@@ -2536,10 +2766,15 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/embed-mod.py` | writes the files under `mod/` into the `ModFiles*.swift` sources the app installs the mod from (D66), and the version and the list in `ModFiles.swift`; run after editing the mod, or `ModFilesSuite` fails |
 | `Scripts/check-mod.sh` | the companion mod as Claude Code reads it, through `claude plugin validate`: a module that breaks one rule is dropped whole and silently from every session (D112); part of `test.sh`, attacked by `bite.sh` |
 | `Scripts/make-pkg.sh` | the installer package a fleet manager deploys, wrapped around the bundle `release.sh` already stapled: a disk image has no version field and an MDM needs one to read. Refuses to produce an unsigned package, and needs a Developer ID **Installer** certificate, which is not the one that signs the app |
-| `Scripts/test.sh` | both suites, then the documentation check |
+| `Scripts/test.sh` | both suites, the Core and NodeLink built for iOS, what the Mac app links, the pins, then the documentation check |
+| `Scripts/test-ios.sh` | builds the Core, then NodeLink, for the iOS simulator with warnings as errors (D173, D175); the packages' clones are kept between runs. Exits 3 where there is no iOS SDK. Part of `test.sh`, attacked by `bite.sh` with an `import AppKit` |
+| `Scripts/check-app-links.sh` | reads the manifest as a Mac does and fails if the Mac app reaches a product of another package: the ssh stack is NodeLink's alone (D175). Exits 3 off a Mac. Part of `test.sh`, attacked by `bite.sh --links` with the app naming NodeLink |
+| `Scripts/check-pins.sh` | every package the dependency graph reaches has a pin in the committed `Package.resolved`, at the version the graph uses, and the build did not move one. SwiftPM itself says nothing when a pin is missing (measured). Exits 3 where there is no swift. Part of `test.sh`, attacked by `bite.sh --pins` with BigInt's pin removed |
+| `Scripts/test-nodelink.sh` | NodeLink over a real OpenSSH (D175): builds NodeLink and `V1ReferenceNode` in the pinned `swift` image, starts a node in a second container with the read key forced to the reference node's `stdio`, and runs `NodeLinkCheck` — the conformance battery and the key bites — on a network of its own. Needs docker, so not on the test Mac: exits 3 there. Attacked by `bite.sh --nodelink`: the forced command dropped, any host key let in, a row's field renamed |
+| `Scripts/test-linux.sh` | builds the Core and runs the domain suite on Linux, in the `swift` image pinned by digest, on a copy of the working tree (D173). Needs docker, so not on the test Mac: exits 3 there. `Command`'s suite first with `SIGPIPE` at its default, then everything with it ignored. Attacked by `bite.sh --linux` with an unconditional `import Darwin` |
 | `Scripts/run-remote.sh` | the same gate on the test Mac: pushes the branch to a bare repository there, runs `test.sh` in a worktree of its own under a lock and a time limit; where that Mac is lives in the git-ignored `.env.machines` |
 | `Scripts/check-contract.sh` | the assumptions about Claude Code, static or `--live`; `--record` re-records the golden baseline |
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, and the WORKLOG's status table against the repository |
-| `Scripts/bite.sh` | commits twenty-nine violations and demands twenty-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits forty-one violations and demands forty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

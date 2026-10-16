@@ -33,6 +33,11 @@
 #   ./Scripts/bite.sh            everything
 #   ./Scripts/bite.sh --docs     only the documentation gates (a few seconds)
 #   ./Scripts/bite.sh --swift    only the test instrument (needs a build)
+#   ./Scripts/bite.sh --ios      only the Core's iOS build (needs Xcode)
+#   ./Scripts/bite.sh --linux    only the Core's Linux build (needs docker)
+#   ./Scripts/bite.sh --nodelink only NodeLink over ssh (needs docker)
+#   ./Scripts/bite.sh --links    only what the Mac app links (needs a Mac)
+#   ./Scripts/bite.sh --pins     only the pins of the packages (needs swift)
 
 set -uo pipefail   # deliberately not -e: half of what runs here is meant to fail
 
@@ -193,6 +198,34 @@ attack_swift() {
         blunt "$description" "the suite exited $status, expected $wanted"
     elif ! grep -Fq -- "$expected" "$log"; then
         blunt "$description" "it exited $status, but never said “${expected}”"
+    else
+        bit "$description"
+    fi
+}
+
+# The same, for a gate that lives in a script of its own because it needs
+# something a machine may not have: a container engine, the iOS SDK. Such a gate
+# exits 3 where it cannot look, and then the attack is skipped and said, like
+# the mod's where there is no claude.
+#   attack_platform <gate script> <description> <expected fragment>
+attack_platform() {
+    local gate="$1" description="$2" expected="$3" before status log="$WORK/platform.log"
+    before="$(fingerprint)"
+    if ! python3 - ; then blunt "$description" "the mutation itself failed to run"; restore; return; fi
+    if [ "$before" = "$(fingerprint)" ]; then
+        blunt "$description" "the mutation no longer applies — this bite is stale, and has been proving nothing"
+        restore
+        return
+    fi
+    "$gate" > "$log" 2>&1
+    status=$?
+    restore
+    if [ "$status" -eq 3 ]; then
+        printf '  %s cannot look on this machine: "%s" is not attacked here\n' "$gate" "$description"
+    elif [ "$status" -eq 0 ]; then
+        blunt "$description" "$gate stayed green with the violation in place"
+    elif ! grep -Fq -- "$expected" "$log"; then
+        blunt "$description" "it went red, but never said “${expected}”"
     else
         bit "$description"
     fi
@@ -513,12 +546,175 @@ s = open(p).read().replace(
 open(p, "w").write(s)
 PY
 
+chapter "One protocol, every source"
+
+# The conformance battery holds every source of the `v1` protocol to a contract
+# written by hand. A field renamed in what a source writes must turn it red, and
+# say which field. The client in the same Core would rename it too and keep
+# reading, so only a contract written apart can notice (D174).
+protect Sources/LampBoardCore/V1/V1Row.swift
+attack_swift "a field of a row renamed in what a source writes" 'missing "owner"' 1 <<'PY'
+p = "Sources/LampBoardCore/V1/V1Row.swift"
+s = open(p).read().replace("        case source, owner\n", "        case source, owner = \"ownedBy\"\n", 1)
+open(p, "w").write(s)
+PY
+
 # Whatever happened above, the binaries must match the sources again.
 swift build > /dev/null 2>&1
 
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
+if [ "$WHAT" = "all" ] || [ "$WHAT" = "--ios" ]; then
+
+chapter "The Core builds for iOS"
+
+# The Core is the iPhone and iPad app's as it is. A framework only the Mac has,
+# imported where the Core can see it, must stop the build for the simulator.
+protect Sources/LampBoardCore/Update/ReleaseVersion.swift
+attack_platform Scripts/test-ios.sh "a Mac-only framework imported into the Core" "'AppKit'" <<'PY'
+p = "Sources/LampBoardCore/Update/ReleaseVersion.swift"
+s = open(p).read()
+open(p, "w").write("import AppKit\n" + s)
+PY
+
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
+if [ "$WHAT" = "all" ] || [ "$WHAT" = "--linux" ]; then
+
+chapter "The Core builds and tests on Linux"
+
+# The Core is also the Linux service's. Darwin, imported with no condition,
+# compiles on every Mac and on no Linux machine: the Linux gate must say so.
+# Where there is no container engine (the test Mac) this one is not attacked;
+# `Scripts/bite.sh --linux` runs it on a machine that has one.
+protect Sources/LampBoardCore/Update/ReleaseVersion.swift
+attack_platform Scripts/test-linux.sh "Darwin imported into the Core with no condition" "'Darwin'" <<'PY'
+p = "Sources/LampBoardCore/Update/ReleaseVersion.swift"
+s = open(p).read()
+open(p, "w").write("import Darwin\n" + s)
+PY
+
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
+if [ "$WHAT" = "all" ] || [ "$WHAT" = "--links" ]; then
+
+chapter "The Mac app links only its own"
+
+# NodeLink's ssh stack is declared in the same manifest as the app (D175). The
+# app naming NodeLink must turn the check red, and say through what.
+protect Package.swift
+attack_platform Scripts/check-app-links.sh "the Mac app made to link NodeLink" "LampBoardNodeLink → Citadel" <<'PY'
+p = "Package.swift"
+s = open(p).read()
+old = 'dependencies: ["LampBoardCore", "SwiftTerm", "ClarcChatKit"],'
+open(p, "w").write(s.replace(old, 'dependencies: ["LampBoardCore", "SwiftTerm", "ClarcChatKit", "LampBoardNodeLink"],', 1))
+PY
+
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
+if [ "$WHAT" = "all" ] || [ "$WHAT" = "--pins" ]; then
+
+chapter "Every package the build reaches is pinned"
+
+# A package of the ssh stack that no pin names: SwiftPM resolves it to whatever
+# is newest and says nothing (measured), so the check has to.
+protect Package.resolved
+attack_platform Scripts/check-pins.sh "a package of the ssh stack with no pin" "bigint is in the build with no pin" <<'PY'
+import json
+p = "Package.resolved"
+d = json.load(open(p))
+d["pins"] = [pin for pin in d["pins"] if pin["identity"] != "bigint"]
+open(p, "w").write(json.dumps(d, indent=2) + "\n")
+PY
+
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
+if [ "$WHAT" = "all" ] || [ "$WHAT" = "--nodelink" ]; then
+
+chapter "NodeLink over ssh"
+
+# The read key's line in the node's authorized_keys without its forced command:
+# the key can run anything, and the check must see the command run.
+protect Scripts/test-nodelink.sh
+attack_platform Scripts/test-nodelink.sh "a read key whose line lost its forced command" "the command's own output never came" <<'PY'
+p = "Scripts/test-nodelink.sh"
+s = open(p).read()
+old = 'READ_LINE="restrict,command=\\"/opt/ref/V1ReferenceNode stdio --socket /tmp/v1ref/v1.sock --device check-phone --role read\\" '
+open(p, "w").write(s.replace(old, 'READ_LINE="restrict ', 1))
+PY
+
+# A host key verdict that lets any key in: the changed key must be noticed by
+# the check over ssh, not only by the domain suite.
+protect Sources/LampBoardNodeLink/NodeKeys.swift
+attack_platform Scripts/test-nodelink.sh "a pinned host key that lets any other in" "a connection was made to a machine with another key" <<'PY'
+p = "Sources/LampBoardNodeLink/NodeKeys.swift"
+s = open(p).read()
+old = "self = presented == expected ? .accepted(presented) : .refused(presented: presented, expected: expected)"
+open(p, "w").write(s.replace(old, "_ = expected; self = .accepted(presented)", 1))
+PY
+
+# One protocol, every source: a field renamed in what a source writes, seen
+# through ssh as it is seen through a buffer (D174).
+protect Sources/LampBoardCore/V1/V1Row.swift
+attack_platform Scripts/test-nodelink.sh "a field of a row renamed, seen over ssh" 'missing "owner"' <<'PY'
+p = "Sources/LampBoardCore/V1/V1Row.swift"
+s = open(p).read().replace("        case source, owner\n", "        case source, owner = \"ownedBy\"\n", 1)
+open(p, "w").write(s)
+PY
+
+# The terminal (D176): a byte lost on the way in must show in the 10 MiB
+# compared byte for byte on the raw channel.
+protect Sources/LampBoardNodeLink/NodeTerminal.swift
+attack_platform Scripts/test-nodelink.sh "the terminal losing a byte of every piece on the way in" "the raw channel did not carry the bytes unchanged" <<'PY'
+p = "Sources/LampBoardNodeLink/NodeTerminal.swift"
+s = open(p).read()
+old = "for piece in V1Frame.pieces(Array(buffer.readableBytesView))"
+open(p, "w").write(s.replace(old, "for piece in V1Frame.pieces(Array(buffer.readableBytesView.dropLast()))", 1))
+PY
+
+# The read key's line on the Linux machine allowing a PTY: the check must see
+# the terminal open where it has to be refused.
+protect Scripts/test-nodelink.sh
+attack_platform Scripts/test-nodelink.sh "a read key whose line lets a terminal open" "the read key's terminal was not refused" <<'PY'
+p = "Scripts/test-nodelink.sh"
+s = open(p).read()
+old = "printf 'restrict,command=\"echo no-v1-here\" %s"
+open(p, "w").write(s.replace(old, "printf 'restrict,pty,command=\"echo no-v1-here\" %s", 1))
+PY
+
+# Q7 (D176): the background rule with `ignore-size` and no detach. With three
+# clients the Mac stays as narrow as the phone (S-D, B2), and the check on
+# tmux 3.4 must say so.
+protect Sources/LampBoardCore/Live/TmuxSizeRule.swift
+attack_platform Scripts/test-nodelink.sh "the background rule without its detach" "the Mac stayed narrow after the phone went to the background" <<'PY'
+p = "Sources/LampBoardCore/Live/TmuxSizeRule.swift"
+s = open(p).read()
+old = ' -f ignore-size \\\\; detach-client -t \\"$c\\" "'
+open(p, "w").write(s.replace(old, ' -f ignore-size "', 1))
+PY
+
+# The lights read over ssh write nothing (D176): a look that leaves a file in
+# the machine's home must be seen doing it.
+protect Sources/LampBoardCore/V1/V1ProbeReading.swift
+attack_platform Scripts/test-nodelink.sh "a look at the lights that writes in the home" "the look wrote nothing in the home" <<'PY'
+p = "Sources/LampBoardCore/V1/V1ProbeReading.swift"
+s = open(p).read()
+old = 'let probe = "python3 -B -c "'
+open(p, "w").write(s.replace(old, 'let probe = "touch $HOME/.probe-was-here; python3 -B -c "', 1))
+PY
+
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Everywhere but the platform runs, as before they existed.
+if [ "$WHAT" != "--ios" ] && [ "$WHAT" != "--linux" ] && [ "$WHAT" != "--nodelink" ] && [ "$WHAT" != "--links" ] \
+    && [ "$WHAT" != "--pins" ]; then
+
 chapter "The mod loads"
 
 # A streaming hook written as an ordinary function: Claude Code drops the whole
@@ -529,6 +725,8 @@ p = "mod/hooks/register.js"
 s = open(p).read().replace("on('turn.step', async function* ($, e, next)", "on('turn.step', async ($, e, next)", 1)
 open(p, "w").write(s)
 PY
+
+fi
 
 # ═════════════════════════════════════════════════════════════════════════════
 printf '\n%s\n' "────────────────────────────────────────────────────────"

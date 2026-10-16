@@ -6318,3 +6318,224 @@ person's eyes. Before, both stayed green after the person had read them.
 Found on the way: a LampBoard running against another home (the tests') now registers the sessions' server
 with that home, as LampMaster's own server does (D170). The `-e` goes after the server's name, because before
 the name `claude mcp add` read the name as a second variable.
+
+## D173 · The Core builds for the Mac, iOS and Linux
+
+**Decided** (15 October 2026), as the first step towards LampBoard on the iPhone and iPad, and a service
+that keeps the lights of a Linux machine's sessions.
+
+**What.** `Package.swift` declares iOS 17 next to macOS 14, and the Core and its domain suite build on
+Linux. The Core is a library product, so that a build can name it on its own. What differs is a handful
+of `#if`s on what a platform has:
+- CryptoKit where it exists; elsewhere the same API from swift-crypto. The dependency is declared only
+  when the manifest is read on Linux, so on a Mac nothing is fetched, resolved or linked for the app;
+- `Command` exists where a tool can be run (macOS, Linux). A write into a tool that never reads is
+  `F_SETNOSIGPIPE` on the Mac and an ignored `SIGPIPE` on Linux, which has no such flag;
+- `TerminalTitle` names the C library's `write` by its module: Darwin, glibc or musl;
+- a JSON boolean is told from a number by its class, the one `NSNumber(value: true)` has, instead of
+  CoreFoundation's type ids, which only the Mac has. `is Bool` would not do: 0 and 1 bridge to `Bool`;
+- on iOS the home folder is the app's container;
+- the geometry files import CoreGraphics where it exists; Linux's Foundation has the same types.
+
+One case stays on the Mac: writing a title to a real pty, whose path (`/dev/ttys…`) and terminal
+(Ghostty) only a Mac has. The peer box fixture writes the process start time Linux checks, read from
+`/proc`, and stops at a refusal instead of waiting for a connection that will not come.
+
+**Why.** The iPhone and iPad app and the Linux service reuse the Core as it is: models, reducer, parsers,
+remote scripts, signed envelopes. Measured before this change: 189 of 196 Core files compiled on Linux and
+195 for iOS, and the exceptions were these.
+
+**Proved by** two gates (docs/08-gates.md): `Scripts/test-ios.sh` in `test.sh`, and `Scripts/test-linux.sh`
+where docker is, each with its bite. On Linux every domain case passes but the pty one.
+
+**Discarded:** moving the geometry files out of the Core (they compile everywhere as they are); a
+swift-crypto dependency on every platform with a condition on the product (the Mac would still resolve and
+fetch it); ignoring `SIGPIPE` only in the test runner (the service needs it as much as the tests do).
+
+**Signal to revisit:** a Core file that needs an `#if` on the platform's name rather than on what it has,
+or a Linux build that needs a second package.
+
+## D174 · The protocol the phone reads, written once
+
+**Decided** (16 October 2026), as the second step towards LampBoard on the iPhone and iPad (§2.2 of the
+plan): the Mac and the Linux service serve the same protocol, and whoever has only a Mac can use the app.
+
+**What.** `Sources/LampBoardCore/V1/` holds the whole `v1` protocol, both sides of it:
+- the messages: `hello` (protocol, `minClient`, version, start, **the age of the state**), `state` (a
+  journal name, a number, the rows, `null` for rows never known), numbered events (a whole row, or a row
+  gone), `events since <seq>` with pings, `transcript` (always saying how much it left out), the
+  low-power `cmd` actions and nothing else, `push.register`, `devices` (action key only);
+- the frame on a byte stream: decimal length, space, JSON, newline; 4 MiB at most; writes cut at 32 KiB;
+- `V1Service`, the serving side of one connection, bytes in and bytes out, over a `V1Source` the Mac
+  and the Linux service each provide; `V1MemorySource`, the reference source;
+- `V1Client`, the reading side: it declares its state old after **2 × the ping interval + 5 s** without a
+  message (E13), does not use a message that ends a longer silence, throws away what arrives on a dropped
+  connection, and comes back with `since`. A hole in the numbers starts the connection again;
+- the push envelope and the relay request (§2.8), client side only: X25519, HKDF bound to the source and
+  the device, ChaCha20-Poly1305; a replay guard for the extension; a request refused before it leaves
+  when its bytes contain what the envelope hides.
+
+A row is the read endpoint's `SessionSnapshot` plus the phone's fields, its source and its owner, flat in
+one object. The rules for adopting the sessions nobody announced moved out of the Mac's store into
+`Node/LiveAdoption` and `RemoteAdoption.adopted`, unchanged, so the Linux service applies the same ones.
+
+`ProtocolConformance`, a library run by the domain runner, holds every source to a contract written by
+hand (`V1WireContract`) over a byte stream, with a frame reader of its own and requests written as plain
+JSON: nothing in it goes through the Core's codec. Today it runs against the reference source in memory.
+
+**Why.** A protocol written twice is two protocols. With one service over two sources, a rule — no gap at
+the start of a stream, `hello` first, no action beyond the low-power ones — is true on both because it is
+the same code, and the battery says so for each source over its own transport.
+
+**Measured** in W0, not chosen: an ssh stream over a network that disappears is closed by neither TCP nor
+ssh (S-H v2, six cuts in two hours); a 30.00 s silence at a 15 s interval is one lost ping, and a threshold
+of two intervals raised false alarms on it; after a suspension the kernel hands over pings up to 45.7 s
+late; a write larger than the channel's window is never sent (S-R).
+
+**Proved by** the conformance battery and its bite: a field renamed in what a source writes turns the
+domain suite red, named as missing and as unknown (`Scripts/bite.sh`). The domain cases run on the Mac and
+on Linux.
+
+**Discarded:** HTTP routes (the plan's first version: no LAN without Tailscale); a newline-only frame (a
+writer that forgets to escape one desynchronises the stream silently); asking for the state and the events
+in two requests (an event between the two answers is lost); a conformance suite built on the Core's own
+types (a renamed key would rename itself on both ends and pass).
+
+**Signal to revisit:** a source that needs a message the other does not, or a field that only one source
+can fill.
+
+## D175 · NodeLink: the phone's way into a machine, without a terminal yet
+
+**Decided** (16 October 2026), as the third step towards LampBoard on the iPhone and iPad (§2.4 of the
+plan): the app reaches a node, and later the Mac, through ssh, with two keys and a pinned host key.
+
+**What.** `Sources/LampBoardNodeLink/`, a target of its own that the Mac app does not link:
+- one ssh connection per machine, opened with Citadel's `SSHClient.connect(host:port:)` (the variant that
+  takes a channel crashes in Debug, S-C);
+- the host key judged before anything of ours is sent: `.pinned(key)`, or `.firstUse`, which a caller has
+  to ask for by name and which hands back the key to pin. There is no "accept anything";
+- the read key and the action key are two types, `ReadKey` and `ActionKey`, and so are the connections
+  they open: a `ReadConnection` can only open `v1`; an `ActionConnection` can also run a command. A read
+  key reaching for a command does not compile;
+- the `v1` channel is an exec channel named `v1`: a node's `authorized_keys` forces `lampd v1-stdio` for
+  the read key whatever it asks, and the Mac's server answers that name;
+- every operation has a deadline of its own, raced against a timer, because cancelling a task does not
+  stop a future deep in NIO (Citadel's `openSFTP` waits for ever against a forced command, E12). A
+  connection that arrives after its deadline is closed, not leaked. No SFTP and no PTY yet (W8);
+- every write is cut at 32 KiB: swift-nio-ssh does not split a write larger than the channel's window;
+- `ChannelError.alreadyClosed` is the normal end of a channel the machine closed first;
+- `V1Link` carries the Core's `V1Client` over channels that come and go: it writes what `connect` returns,
+  feeds what arrives to `receive`, ticks the client, and opens a new channel when the client asks, which
+  then resumes with `since`.
+
+The package declares Citadel at the commit of 0.12.1 and the fork it depends on, `Wellz26/swift-nio-ssh`,
+at `d88989f3d3bb` (its 0.3.7): 78 commits over Apple's 2022 tree from Citadel's authors and contributors,
+the last two from the fork's owner (a NIO product for Mac Catalyst; no window adjust after a local close).
+Read at that commit: no process, network or environment calls in the library; one known shortcut, a key
+offered without a signature always gets `PK_OK`, the refusal coming at the signed request (S-R). swift-nio
+is pinned to 2.104.0. swift-crypto is now declared on every platform, because Citadel needs it everywhere;
+the Core still takes it on Linux only, and the Mac app reaches none of these packages.
+
+**Why.** One client for every way in (§2.4): `v1`, commands, and later the terminal and files, over the
+ssh the nodes already have, with `authorized_keys` doing the restricting. The rules are the ones measured
+in W0, not chosen: S-C, S-R, S-H v2, S-C v2.
+
+**Proved by** three gates (docs/08-gates.md): the domain suite's NodeLink cases on the Mac and on Linux;
+`Scripts/test-nodelink.sh`, where docker is, which runs the `v1` conformance battery and the key bites
+over a real OpenSSH in a container, against `V1ReferenceNode` (the reference source as a daemon on a Unix
+socket and a thin `stdio` command, the shape `lampd` will have); `Scripts/check-app-links.sh`, which reads
+the manifest as a Mac does and fails if the app reaches another package's product. NodeLink is also built
+for the iOS simulator by `Scripts/test-ios.sh`.
+
+**Discarded:** Citadel's `withPTY` for `v1` (it sends `shell`, then the command typed); vendoring the fork
+now (pinning a read commit gives the same guarantee and keeps its history readable; to be revisited when it
+needs a patch); trusting on first use by default; a read key and an action key of the same type with a
+flag; Citadel's own reconnection (it reconnects without asking the `v1` client what it holds).
+
+**Signal to revisit:** the fork moving away from what was read, a channel that needs a window larger than
+128 KiB on a mobile network (S-C2), or a need for the terminal (W8).
+
+**Amended at the end of W1 (review).** Pinning Citadel and the fork in the manifest left seven packages
+under them — BigInt, swift-asn1, swift-atomics, swift-collections, swift-log, swift-system, swift-crypto —
+pinned by nothing, because `Package.resolved` was still ignored as a build product from the days the
+package had no dependencies. It is now committed, and `Scripts/check-pins.sh` (part of `test.sh`, bitten
+by `bite.sh --pins`) compares it with the graph SwiftPM builds: measured on Swift 6.4, a pin removed from
+the file is resolved to the newest version without a word, even with `--only-use-versions-from-resolved-file`.
+The same review found that a `V1Link` stopped while a channel was opening, or while an attempt was
+failing, came back to `live` or `waiting` and kept the late channel open, and that its clock could start
+after `stop`: a stopped link now stays stopped, and closes what arrives late. The client of D174 passes
+over what a newer source adds — a kind of reply, an event kind, a refusal code — instead of dropping the
+connection, which a source one version ahead would have turned into a reconnection every few seconds for
+as long as the app was not updated; an unknown event's number still counts. And the push envelope's
+replay guard is keyed on the pair whose key opened it and on the source's journal: keyed on the content's
+own `source` and number, one paired source could silence another by naming it with a large number, and a
+source restarted with nothing kept would have had every notification after it dropped as a replay.
+The service now also bounds what it does not trust a source with: a transcript is cut to what was asked
+whatever the source hands over, a name is bounded in bytes as well as in characters (one character can
+be four kilobytes), and an id never starts with a dot, so `..` is not one.
+
+## D176 · The terminal over ssh, the size rule of Q7, and the lights of a machine without `v1`
+
+**Decided** (16 October 2026), as the fourth step towards LampBoard on the iPhone and iPad (§2.4, §2.7 and
+W8 of the plan, brought forward for the first TestFlight build): the app opens a terminal on a machine,
+shares tmux's window size with the Mac by the rule Q7 chose, and shows the lights of a machine that does
+not serve `v1` yet.
+
+**What.**
+- `NodeTerminal`, in NodeLink: `pty-req` (`xterm-256color`, columns and rows) and `exec` of a command on a
+  channel of its own connection, opened on a bare `NIOSSHHandler` and held to the host key the action
+  connection accepted. `ActionConnection.openTerminal` is the only way to one; a `ReadConnection` has
+  none. Bytes in and out in pieces of at most 32 KiB, `window-change` for a new size, the machine ending
+  the channel first as the normal end with the command's exit status, a deadline for every step.
+- `TmuxSizeRule`, in the Core, pure: the exact tmux commands. The phone attaches with a new client
+  (`sh -c` printing its own pid in an invisible OSC, then `exec tmux -u attach-session -t '=<name>'`), which
+  tmux makes `latest`, so the window takes the phone's size at once. In the background its own client,
+  found by that pid, gets `refresh-client -f ignore-size` **and** `detach-client` in one call. The iPad that
+  watches attaches with `-f ignore-size`, and takes the size by dropping it. Never `resize-window`, never a
+  change to `window-size`. `TmuxClientMark` takes the pid out of the bytes; `ActionConnection.attachTmux`,
+  `releaseTmuxSize` and `takeTmuxSize` put the two together.
+- `V1ProbeReading` and `V1ProbeSource`, in the Core: one read-only command that runs the Mac's own probe
+  (`RemoteProbeScript`, read back by `RemoteSessionsDecoder`) and `tmux list-sessions`, and a `V1Source`
+  that makes rows from it by the Mac's rules for a remote session nobody announced (`RemoteAdoption`,
+  D137, D141): working when Claude Code's file says busy, idle otherwise, the context of the transcript's
+  tail, `tmux:<session>` when tmux holds it. Each row carries `stateBasis: sessionFile`, the one new field
+  of the row: amber, an answer to read and red come only from hooks, so a row read this way never shows
+  them, and says so. A machine that stops answering keeps its rows, unreachable, with the time of its last
+  answer. `ProbeLink`, in NodeLink, looks every 20 seconds through the action connection and serves the
+  source to a `V1Link` from memory (`LocalV1Channel`), so the app reads these rows through the same code as
+  any other source's.
+
+**Why.** The first build on a phone needs the terminal and the Linux machine's lights before `lampd`
+exists (W4). The terminal cannot use Citadel's `withPTY`, which sends `shell` and types the command into
+it, nor its `connect(on:)`, which crashes in Debug (S-C). Q7's commands are the ones S-D measured on tmux
+3.4 and 3.7c: with three clients `ignore-size` alone leaves the Mac as narrow as the phone (B2), and only
+the detach gives the window back. The probe is the one the Mac already runs on its nodes; a second reading
+of the same files would be a second rule.
+
+**Measured** on Linux, over a real OpenSSH 9.6p1 and tmux 3.4 (Ubuntu 24.04, the Linux machine's
+versions): 10 MiB byte for byte on the raw channel, 1 MiB written whole, the read key's PTY refused, `exit 3`
+as a normal end with its status; through tmux the pane's text with `❯` intact, a key reaching the pane,
+`window-change` resizing the window, no client left after a close; with a Mac at 200 columns, an iPad at 120
+and the phone at 45, the phone wins on attaching, `ignore-size` alone leaves the window at 45, the rule
+gives it back to 200, the watching iPad's keys change nothing until it takes the size. The same eight cases
+passed against the W0 fake node (`lbprobe-nodo`) as against the gate's own node. On the test Mac the look
+first failed its own promise: Apple's `python3` wrote its library's bytecode into `~/Library/Caches`, so the
+probe runs with `-B`. Through tmux the screen is
+tmux's (E7): the comparison of a whole screen with `capture-pane` stays the W0 probes' (S-C, S-S, with
+SwiftTerm on Linux), because the vendored SwiftTerm does not build there.
+
+**Proved by** the domain suite (the rule's scripts run under `/bin/sh` against a stand-in `tmux`, the
+probe command run against a made-up home that it must leave untouched, the source's rows, events and
+silences, the link over it) and `Scripts/test-nodelink.sh`, which now starts a second node with the Linux
+machine's versions. Four more bites in `bite.sh --nodelink`: a byte lost from every piece of the terminal,
+a read key's line that lets a PTY open, the background rule without its detach, a look at the lights that
+writes in the home.
+
+**Discarded:** `resize-window` (the window stays `manual`); `ignore-size` without the detach (B2); the
+phone's client found by its tty name (it is not known before tmux starts; the pid is); a terminal on the
+action connection's own Citadel session (its handler is not reachable without `connect(on:)`); reading
+the transcripts to guess amber (the miniature carries no content, and a guessed amber is the lie D1
+forbids); a field per unknown on the row (one basis says it, and the app words it).
+
+**Signal to revisit:** `lampd` serving `v1` on the Linux machine (the probe source then gives way to it),
+a tmux release where `ignore-size` alone gives the window back, or Citadel exposing PTY with `exec`.
