@@ -8,6 +8,12 @@
 #   Apps/iOS/Scripts/build.sh --unit-only         build and unit tests
 #   Apps/iOS/Scripts/build.sh --screenshots DIR   also take screenshots with simctl io, copied to DIR
 #   Apps/iOS/Scripts/build.sh --keep              leave the simulators booted
+#   Apps/iOS/Scripts/build.sh --fake-node-only    build, then only the UI tests against the fake node
+#
+# The UI tests that connect (FakeNodeUITests) run against the fake node of the
+# mobile plan when LAMPBOARD_FAKE_NODE_HOST, _PORT, _USER, _KEY (a raw P-256
+# key in base64, authorised on the node) and _FINGERPRINT are set; they skip
+# otherwise. Never a machine with a person's own sessions.
 #
 # Where the Mac is never appears in this public repository: it comes from the
 # environment or from .env.machines at the repository root, which git ignores.
@@ -39,7 +45,7 @@ case "$REMOTE$DERIVED$PREFIX" in *[!A-Za-z0-9/._-]*) echo "build: invalid path o
 ARGS=() SHOTS_TO=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --build-only|--unit-only|--keep) ARGS+=("$1") ;;
+        --build-only|--unit-only|--keep|--fake-node-only) ARGS+=("$1") ;;
         --screenshots) ARGS+=("$1"); SHOTS_TO="${2:?--screenshots needs a folder}"; shift ;;
         *) echo "build: unknown option $1"; exit 2 ;;
     esac
@@ -71,7 +77,7 @@ bounded 600 rsync -az --delete --exclude '.git' --exclude '.build/' --exclude '.
 # through when set; those tests are skipped without it.
 FAKE=""
 for name in LAMPBOARD_FAKE_NODE_HOST LAMPBOARD_FAKE_NODE_PORT LAMPBOARD_FAKE_NODE_USER LAMPBOARD_FAKE_NODE_KEY \
-            LAMPBOARD_FAKE_NODE_SESSION; do
+            LAMPBOARD_FAKE_NODE_FINGERPRINT; do
     value="${!name:-}"
     case "$value" in *[!A-Za-z0-9@._:/+=-]*) echo "build: invalid $name"; exit 2 ;; esac
     [ -n "$value" ] && FAKE="$FAKE $name='$value'"

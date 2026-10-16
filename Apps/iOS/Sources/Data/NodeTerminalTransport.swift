@@ -174,10 +174,19 @@ final class NodeTerminalTransport: TerminalTransport {
             task = .invalid
         }
         enqueue { [weak self] in
-            if !pids.isEmpty, let released = try? await link.releaseTmuxSize(clients: pids) {
-                self?.forget(Array(released.detached.keys) + released.absent)
+            var note = "no client to release"
+            if !pids.isEmpty {
+                if let released = try? await link.releaseTmuxSize(clients: pids) {
+                    self?.forget(Array(released.detached.keys) + released.absent)
+                    note = "released \(released.detached.count) of \(pids.count) clients"
+                } else {
+                    note = "release failed"
+                }
             }
             await terminal?.close()
+            if let self {
+                NotificationCenter.default.post(name: .tmuxSizeRule, object: self, userInfo: ["text": note])
+            }
             if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
         }
     }

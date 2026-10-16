@@ -66,7 +66,7 @@ struct SettingsView: View {
         }
     }
 
-    /// `marco@build · connected`.
+    /// `dev@build · connected`.
     static func line(_ machine: Machine, _ condition: MachineCondition?) -> String {
         let state: String
         switch condition {

@@ -34,6 +34,17 @@ struct TerminalScreen: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 2)
                             .accessibilityIdentifier("terminal.lastSent")
+                        // The screen's words and the size rule's last step, for the UI tests.
+                        Text(terminal.screenText)
+                            .font(.system(size: 1))
+                            .frame(height: 1)
+                            .opacity(0.01)
+                            .accessibilityIdentifier("terminal.screen")
+                        Text(terminal.sizeNote.isEmpty ? "-" : terminal.sizeNote)
+                            .font(.system(size: 1))
+                            .frame(height: 1)
+                            .opacity(0.01)
+                            .accessibilityIdentifier("terminal.sizeRule")
                     }
                     // One controller per connection: a terminal attached again after
                     // going off screen must not keep the view of the one given back.
@@ -120,7 +131,9 @@ struct TerminalScreen: View {
 
     private func attach() {
         guard terminal == nil, let transport = store.makeTerminal(for: sessionId) else { return }
-        terminal = TerminalSession(transport: transport)
+        let session = TerminalSession(transport: transport)
+        session.recordsScreen = store.launch.showSentBytes
+        terminal = session
     }
 
     private func unavailable(_ session: LightSession) -> some View {

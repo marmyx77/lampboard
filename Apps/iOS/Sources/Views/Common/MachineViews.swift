@@ -248,7 +248,7 @@ struct MachineDetailView: View {
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(Theme.ink)
                     .textSelection(.enabled)
-                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("machineDetail.publicKey")
                 Button {
                     UIPasteboard.general.string = publicKey

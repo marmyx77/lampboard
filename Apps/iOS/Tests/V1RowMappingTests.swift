@@ -93,3 +93,16 @@ final class V1RowMappingTests: XCTestCase {
         XCTAssertEqual(menu.more, [.openWithoutMarkingRead, .moveDown])
     }
 }
+
+/// The headline never claims what a row read from a file cannot know.
+final class UnheardSummaryTests: XCTestCase {
+    func testNothingSeenWaitingIsNotNothingNeedsYou() {
+        var fromFile = session("f", .idle, project: "/a", source: "m")
+        fromFile.stateBasis = .sessionFile
+        let heard = session("h", .idle, project: "/b", source: "n")
+        XCTAssertEqual(WaitingSummary.of([heard]).headline, "Nothing needs you")
+        let summary = WaitingSummary.of([heard, fromFile])
+        XCTAssertEqual(summary.headline, "Nothing seen waiting")
+        XCTAssertEqual(summary.detail, "1 read from session files, where a question would not show")
+    }
+}

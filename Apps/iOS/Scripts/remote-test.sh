@@ -25,21 +25,30 @@ IPAD_TYPE="${LAMPBOARD_IOS_IPAD:-com.apple.CoreSimulator.SimDeviceType.iPad-Pro-
 SCHEME="LampBoardMobile"
 BUNDLE="com.lampboard.ios"
 
-BUILD_ONLY=0 UNIT_ONLY=0 SCREENSHOTS=0 KEEP=0
+BUILD_ONLY=0 UNIT_ONLY=0 SCREENSHOTS=0 KEEP=0 ONLY_UI=""
 for argument in "$@"; do
     case "$argument" in
         --build-only) BUILD_ONLY=1 ;;
         --unit-only) UNIT_ONLY=1 ;;
         --screenshots) SCREENSHOTS=1 ;;
         --keep) KEEP=1 ;;
+        --fake-node-only) ONLY_UI="/FakeNodeUITests" ;;
         *) echo "remote-test: unknown option $argument"; exit 2 ;;
     esac
+done
+
+# The fake node, for FakeNodeUITests: xcodebuild hands TEST_RUNNER_<name> to the
+# test runner as <name>. Without it those tests skip.
+for name in HOST PORT USER KEY FINGERPRINT; do
+    value="$(eval "printf '%s' \"\${LAMPBOARD_FAKE_NODE_$name:-}\"")"
+    [ -n "$value" ] && export "TEST_RUNNER_LAMPBOARD_FAKE_NODE_$name=$value"
 done
 
 # Every wait is bounded: a hung xcodebuild must end as a failure, not as a night.
 bounded() { local seconds=$1; shift; perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$seconds" "$@"; }
 
 mkdir -p "$RESULTS" "$SHOTS"
+rm -f "$SHOTS"/*.png
 FAILED=0
 
 echo "== gate: nobody edited the generated project since XcodeGen made it (Q12)"
@@ -140,17 +149,41 @@ IPHONE="$(simulator "$PREFIX-iphone" "$IPHONE_TYPE")"
 IPAD="$(simulator "$PREFIX-ipad" "$IPAD_TYPE")"
 echo "  $PREFIX-iphone $IPHONE · $PREFIX-ipad $IPAD"
 
-echo "== unit tests"
-run_tests unit-iphone "$IPHONE" LampBoardMobileTests
+if [ -z "$ONLY_UI" ]; then
+    echo "== unit tests"
+    run_tests unit-iphone "$IPHONE" LampBoardMobileTests
+fi
 if [ "$UNIT_ONLY" = 0 ]; then
     echo "== UI tests"
-    run_tests ui-iphone "$IPHONE" LampBoardMobileUITests
-    run_tests ui-ipad "$IPAD" LampBoardMobileUITests
+    run_tests ui-iphone "$IPHONE" "LampBoardMobileUITests$ONLY_UI"
+    run_tests ui-ipad "$IPAD" "LampBoardMobileUITests$ONLY_UI"
+    # The screenshots the UI tests took of a real machine (FakeNodeUITests).
+    for label in ui-iphone ui-ipad; do
+        [ -d "$RESULTS/$label.xcresult" ] || continue
+        rm -rf "$RESULTS/$label-attachments"
+        xcrun xcresulttool export attachments --path "$RESULTS/$label.xcresult" \
+            --output-path "$RESULTS/$label-attachments" >/dev/null 2>&1 || continue
+        python3 - "$RESULTS/$label-attachments" "$SHOTS" <<'PY'
+import json, os, shutil, sys
+folder, shots = sys.argv[1], sys.argv[2]
+try:
+    manifest = json.load(open(os.path.join(folder, "manifest.json")))
+except Exception:
+    sys.exit(0)
+for test in manifest:
+    for attachment in test.get("attachments", []):
+        name = attachment.get("suggestedHumanReadableName", "")
+        exported = attachment.get("exportedFileName")
+        base = name.split("_")[0] if name else ""
+        if exported and base.startswith(("iphone-", "ipad-")):
+            shutil.copy(os.path.join(folder, exported), os.path.join(shots, base + ".png"))
+            print("  " + base + ".png (from the UI test)")
+PY
+    done
 fi
 
 if [ "$SCREENSHOTS" = 1 ]; then
     echo "== screenshots (simctl io)"
-    rm -f "$SHOTS"/*.png
     APP="$DERIVED/Build/Products/Debug-iphonesimulator/$SCHEME.app"
     for udid in "$IPHONE" "$IPAD"; do
         xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 \

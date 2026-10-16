@@ -13,6 +13,12 @@ final class TerminalSession {
     private(set) var closedReason: String?
     /// «Connecting to build…» while the terminal is on its way.
     private(set) var notice: String?
+    /// The screen's last lines, kept only for the UI tests (`-show-sent-bytes`).
+    private(set) var screenText = ""
+    /// What the background rule of Q7 last did, for the UI tests.
+    private(set) var sizeNote = ""
+    @ObservationIgnored var recordsScreen = false
+    @ObservationIgnored private var sizeObserver: NSObjectProtocol?
     private(set) var keyboardShown = true
     @ObservationIgnored private var closedByUs = false
     @ObservationIgnored weak var view: TerminalView?
@@ -21,6 +27,16 @@ final class TerminalSession {
         self.transport = transport
         transport.onClose = { [weak self] reason in self?.closedReason = reason ?? "The session ended." }
         transport.onNotice = { [weak self] text in self?.notice = text }
+        sizeObserver = NotificationCenter.default.addObserver(forName: .tmuxSizeRule, object: transport, queue: .main) { [weak self] note in
+            let text = note.userInfo?["text"] as? String ?? ""
+            MainActor.assumeIsolated { self?.sizeNote = text }
+        }
+    }
+
+    /// The view drew new bytes: keep the tail of the screen, for the UI tests.
+    func screenChanged(_ text: @autoclosure () -> String) {
+        guard recordsScreen else { return }
+        screenText = String(text().suffix(1_200))
     }
 
     /// What the keyboard typed: SwiftTerm already applied Control when it was armed.
@@ -97,6 +113,11 @@ final class TerminalSession {
     }
 }
 
+extension Notification.Name {
+    /// A terminal's transport applied the background rule of Q7; `userInfo["text"]` says what.
+    static let tmuxSizeRule = Notification.Name("LampBoardTmuxSizeRule")
+}
+
 /// The SwiftTerm view in a controller that owns the keyboard's shortcuts: ⌘. as Esc
 /// and ⌘1–9 for the rows, with priority over the system (measured in S-J: the
 /// container receives them; the terminal view does not translate ⌘.).
@@ -143,7 +164,10 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
         terminalView.accessibilityIdentifier = "terminal.view"
         session.view = terminalView
         session.transport.onOutput = { [weak self] bytes in
-            self?.terminalView.feed(byteArray: bytes[...])
+            guard let self else { return }
+            self.terminalView.feed(byteArray: bytes[...])
+            self.session.screenChanged(String(decoding: self.terminalView.getBufferAsData(kind: .active, encoding: .utf8),
+                                              as: UTF8.self))
         }
         resetObserver = NotificationCenter.default.addObserver(
             forName: .terminalViewControlModifierReset, object: terminalView, queue: .main

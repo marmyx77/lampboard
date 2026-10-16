@@ -230,7 +230,10 @@ final class LampBoardUITests: XCTestCase {
         app.typeText("dev")
         XCTAssertTrue(save.isEnabled)
         save.tap()
-        XCTAssertTrue(app.staticTexts["dev@build.example.com"].waitForExistence(timeout: 5))
+        // Nothing is saved before the machine has shown its host key: a name that
+        // does not answer is said, and the entry stays to be corrected.
+        XCTAssertTrue(waitFor("machine.failed", timeout: 30).label.contains("did not show its key"))
+        XCTAssertEqual(waitFor("machine.save").label, "Try Again")
     }
 
     // MARK: - Starts, turns, windows
