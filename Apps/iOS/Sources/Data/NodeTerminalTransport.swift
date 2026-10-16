@@ -120,6 +120,7 @@ final class NodeTerminalTransport: TerminalTransport {
         attaching = false
         guard current == generation, !suspended else {
             Task { await terminal.close() }
+            attachIfStillWanted()
             return
         }
         self.terminal = terminal
@@ -145,7 +146,10 @@ final class NodeTerminalTransport: TerminalTransport {
 
     private func failed(_ error: Error, generation current: Int) {
         attaching = false
-        guard current == generation, !closeRequested, !suspended else { return }
+        guard current == generation, !closeRequested, !suspended else {
+            attachIfStillWanted()
+            return
+        }
         onNotice?(nil)
         onClose?(Self.words(attaching: error, session: session, machine: machineName))
     }
@@ -156,6 +160,15 @@ final class NodeTerminalTransport: TerminalTransport {
         if let pid = terminal.clientPid { forget([pid]) }
         guard !closeRequested, !suspended else { return }
         onClose?(Self.words(ended: terminal.terminal.exitStatus, session: session))
+    }
+
+    /// An attach that landed (or failed) after the app went away and came back
+    /// belongs to the old generation; the attach asked on the way back found it
+    /// still on its way and did nothing. Without this the terminal would stay on
+    /// «Connecting…» for good.
+    private func attachIfStillWanted() {
+        guard !suspended, !closeRequested, terminal == nil, !attaching else { return }
+        attach()
     }
 
     // MARK: - Q7: the background gives the size back
@@ -225,7 +238,8 @@ final class NodeTerminalTransport: TerminalTransport {
         switch MachineFailure.condition(of: error) {
         case .hostKeyChanged: return "\(machine) presented another host key: nothing was sent. Check it in Settings."
         case .keyRefused: return "\(machine) refused this phone's key. Its public key is in Settings › Machines."
-        case .unreachable(let why): return "Could not open the terminal: \(why)."
+        case .unreachable(let why):
+            return "Could not open the terminal: \(why.hasSuffix(".") ? String(why.dropLast()) : why)."
         default: return "Could not open the terminal."
         }
     }

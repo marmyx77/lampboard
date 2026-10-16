@@ -124,8 +124,16 @@ final class FakeNodeUITests: XCTestCase {
         sleep(15)  // long enough for the node's own `tmux list-clients` to see it gone
         app.activate()
         waitFor("terminal.sizeRule", toSay: "released 1 of 1", timeout: 15)
-        // Back in front: attached again, the prompt on screen.
-        waitFor("terminal.screen", toSay: "❯", timeout: 30)
+        // Back in front: attached again. The screen still holds what it drew before
+        // the background, so only a new word's echo proves the new client is there.
+        let connecting = element("terminal.connecting")
+        if connecting.exists {
+            XCTAssertTrue(connecting.waitForNonExistence(timeout: 30), "the terminal never attached again")
+        }
         XCTAssertFalse(element("terminal.closed").exists, "coming back is not «the session ended»")
+        let again = "back\(Int.random(in: 1000...9999))"
+        app.typeText(again)
+        waitFor("terminal.screen", toSay: again, timeout: 20)
+        XCTAssertFalse(element("terminal.closed").exists, "the terminal is still open after the echo")
     }
 }

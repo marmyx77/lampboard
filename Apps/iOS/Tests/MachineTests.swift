@@ -242,4 +242,82 @@ final class PairedMachineTests: XCTestCase {
             XCTFail("a failure is unreachable")
         }
     }
+
+    // MARK: - Asking the person only when it can help
+
+    func testOnlyWhatThePersonCanClearStopsTheRetries() {
+        XCTAssertTrue(MachineSource.waitsForThePerson(ActionKeyStore.KeyError.cancelled), "Face ID cancelled: no prompt on a clock")
+        XCTAssertTrue(MachineSource.waitsForThePerson(ActionKeyStore.KeyError.failed("the phone is locked")))
+        XCTAssertTrue(MachineSource.waitsForThePerson(NodeLinkError.refused("the machine refused the key")),
+                      "a refused key is not signed again and again")
+        XCTAssertFalse(MachineSource.waitsForThePerson(NodeLinkError.timedOut("connecting", seconds: 10)),
+                       "a machine asleep is tried again")
+        XCTAssertFalse(MachineSource.waitsForThePerson(NodeLinkError.failed("connection refused")))
+    }
+
+    func testOnlyALinkThatDiedIsTriedAgain() {
+        XCTAssertTrue(MachineLink.isLinkFailure(NodeLinkError.closed))
+        XCTAssertTrue(MachineLink.isLinkFailure(NodeLinkError.timedOut("opening a channel", seconds: 10)))
+        XCTAssertTrue(MachineLink.isLinkFailure(NodeLinkError.failed("broken pipe")))
+        XCTAssertFalse(MachineLink.isLinkFailure(NodeLinkError.refused("no such session")), "the machine's no is an answer")
+        XCTAssertFalse(MachineLink.isLinkFailure(NodeLinkError.hostKeyMismatch(presented: "a", expected: "b")))
+    }
+
+    /// A machine nobody answers for is not worth a Face ID: the link looks at it
+    /// first, and the key is never asked for.
+    func testAnUnreachableMachineNeverAsksForTheKey() async throws {
+        let pinned = try NodeHostKey(openSSH: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl")
+        let closedPort = NodeEndpoint(host: "127.0.0.1", port: 1, user: "dev")
+        let asked = Counter()
+        let careful = MachineLink(endpoint: closedPort, hostKey: pinned, unlock: {
+            asked.count += 1
+            return ActionKey.generate()
+        }, wouldAsk: { true })
+        do {
+            _ = try await careful.current()
+            XCTFail("nothing listens on port 1")
+        } catch {}
+        XCTAssertEqual(asked.count, 0, "no prompt for a machine that does not answer")
+
+        // The bite: without the look first, the key is asked for before the connection fails.
+        let eager = MachineLink(endpoint: closedPort, hostKey: pinned, unlock: {
+            asked.count += 1
+            return ActionKey.generate()
+        }, wouldAsk: { false })
+        _ = try? await eager.current()
+        XCTAssertEqual(asked.count, 1)
+    }
+
+    func testOnlyAMachineThatCanAnswerOffersTryAgain() {
+        XCTAssertTrue(MachineDetailView.canRetry(.keyRefused))
+        XCTAssertTrue(MachineDetailView.canRetry(.unreachable("Face ID was cancelled")))
+        XCTAssertFalse(MachineDetailView.canRetry(.live))
+        XCTAssertFalse(MachineDetailView.canRetry(.hostKeyChanged(presented: "x")), "another host key is removed, not retried")
+    }
+
+    /// Launching with a machine that does not answer: no crash, the rows' source
+    /// says why, and the store keeps going.
+    func testAMachineThatDoesNotAnswerAtLaunchIsSaidNotFatal() async {
+        var machine = Machine(name: "asleep", host: "127.0.0.1", port: 1, user: "dev")
+        machine.hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+        PreferenceStore(defaults: defaults).save(machines: [machine])
+        let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30))
+        XCTAssertFalse(store.isDemo, "a saved machine: no demo")
+        store.start()
+        for _ in 0..<250 {
+            if case .unreachable? = store.condition(of: machine) { break }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        guard case .unreachable(let why)? = store.condition(of: machine) else {
+            return XCTFail("still \(String(describing: store.condition(of: machine)))")
+        }
+        XCTAssertEqual(why, "nothing listens on that port")
+        XCTAssertTrue(store.issues.contains { $0.kind == .unreachable })
+        store.removeMachine(machine.id)
+    }
+}
+
+@MainActor
+private final class Counter {
+    var count = 0
 }

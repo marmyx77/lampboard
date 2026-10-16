@@ -238,6 +238,10 @@ struct MachineDetailView: View {
                                value: store.stateAt(of: machine).map { ShortSpan.label(since: $0, now: context.date) + " ago" } ?? "none yet")
             }
             LabeledContent("Sessions", value: "\(store.sessionCount(of: machine))")
+            if Self.canRetry(store.condition(of: machine)) {
+                Button("Try Again") { store.retry(machine) }
+                    .accessibilityIdentifier("machineDetail.retry")
+            }
         }
     }
 
@@ -276,6 +280,14 @@ struct MachineDetailView: View {
             publicKey = try ActionKeyStore.shared.publicKey()
         } catch {
             keyProblem = error.localizedDescription
+        }
+    }
+
+    /// A machine that is not answering, or not taking the key, can be asked again by hand.
+    static func canRetry(_ condition: MachineCondition?) -> Bool {
+        switch condition {
+        case .unreachable?, .keyRefused?: return true
+        default: return false
         }
     }
 

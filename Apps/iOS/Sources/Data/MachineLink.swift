@@ -8,25 +8,38 @@ import LampBoardNodeLink
 /// Q7 and a terminal's attach all go through it.
 actor MachineLink {
     typealias Unlock = @MainActor @Sendable () async throws -> ActionKey
+    typealias WouldAsk = @MainActor @Sendable () -> Bool
 
     let endpoint: NodeEndpoint
     let hostKey: NodeHostKey
     private let unlock: Unlock
+    private let wouldAsk: WouldAsk
     private var connection: ActionConnection?
     private var opening: Task<ActionConnection, Error>?
 
-    init(endpoint: NodeEndpoint, hostKey: NodeHostKey, unlock: @escaping Unlock) {
+    /// - Parameter wouldAsk: whether `unlock` would ask for Face ID now. When it
+    ///   would, the machine is looked at first, with no key offered: one that
+    ///   cannot be reached, or presents another host key, is never worth a prompt.
+    init(endpoint: NodeEndpoint, hostKey: NodeHostKey, unlock: @escaping Unlock,
+         wouldAsk: @escaping WouldAsk = { false }) {
         self.endpoint = endpoint
         self.hostKey = hostKey
         self.unlock = unlock
+        self.wouldAsk = wouldAsk
     }
 
     /// The connection, opened now if there is none.
     func current() async throws -> ActionConnection {
         if let connection { return connection }
         if let opening { return try await opening.value }
-        let endpoint = endpoint, hostKey = hostKey, unlock = unlock
+        let endpoint = endpoint, hostKey = hostKey, unlock = unlock, wouldAsk = wouldAsk
         let task = Task { () throws -> ActionConnection in
+            if await wouldAsk() {
+                let presented = try await NodeLink.presentedHostKey(endpoint, deadlines: NodeDeadlines(connect: 10))
+                guard presented == hostKey else {
+                    throw NodeLinkError.hostKeyMismatch(presented: presented.openSSH, expected: hostKey.openSSH)
+                }
+            }
             let key = try await unlock()
             return try await NodeLink.act(endpoint, trust: .pinned(hostKey), key: key)
         }
@@ -39,46 +52,61 @@ actor MachineLink {
 
     /// Runs a command; a failure drops the connection, so the next call starts over.
     func run(_ command: String, limit: Int = 8 << 20) async throws -> NodeCommandResult {
-        let connection = try await current()
-        do {
-            return try await connection.run(command, limit: limit)
-        } catch {
-            await drop()
-            throw error
-        }
+        try await using(keepOnRefusal: false) { try await $0.run(command, limit: limit) }
     }
 
     /// The `v1` channel, on the current connection.
     func openV1() async throws -> NodeByteChannel {
-        let connection = try await current()
-        do {
-            return try await connection.openV1()
-        } catch {
-            if case NodeLinkError.refused = error {} else { await drop() }
-            throw error
-        }
+        try await using(keepOnRefusal: true) { try await $0.openV1() }
     }
 
     /// The background rule of Q7 for these clients (`releaseTmuxSize`).
     func releaseTmuxSize(clients pids: [Int]) async throws -> TmuxSizeRule.Background {
-        let connection = try await current()
-        do {
-            return try await connection.releaseTmuxSize(clients: pids)
-        } catch {
-            await drop()
-            throw error
-        }
+        try await using(keepOnRefusal: false) { try await $0.releaseTmuxSize(clients: pids) }
     }
 
     /// A terminal on a tmux session, by the rule of Q7.
     func attachTmux(session: String, role: TmuxSizeRule.Role, size: TerminalSize) async throws -> TmuxTerminal {
-        let connection = try await current()
+        try await using(keepOnRefusal: true) { try await $0.attachTmux(session: session, role: role, size: size) }
+    }
+
+    /// One piece of work on the connection. A connection that was already open may
+    /// have died while the phone slept, with nothing said: when the work fails on
+    /// the link itself, it is dropped and the work tried once more on a fresh one.
+    /// A refusal is the machine's answer, not a dead link (`keepOnRefusal`).
+    private func using<T>(keepOnRefusal: Bool, _ work: (ActionConnection) async throws -> T) async throws -> T {
+        let wasOpen = connection != nil
+        let first = try await current()
         do {
-            return try await connection.attachTmux(session: session, role: role, size: size)
+            return try await work(first)
         } catch {
-            if case NodeLinkError.refused = error {} else { await drop() }
+            if case NodeLinkError.refused = error, keepOnRefusal { throw error }
+            await drop(first)
+            guard wasOpen, Self.isLinkFailure(error) else { throw error }
+        }
+        let fresh = try await current()
+        do {
+            return try await work(fresh)
+        } catch {
+            if case NodeLinkError.refused = error, keepOnRefusal { throw error }
+            await drop(fresh)
             throw error
         }
+    }
+
+    /// The link failed under the work, rather than the machine answering no.
+    static func isLinkFailure(_ error: Error) -> Bool {
+        switch error {
+        case NodeLinkError.closed, NodeLinkError.timedOut, NodeLinkError.failed: return true
+        default: return false
+        }
+    }
+
+    /// Drops `stale` only if it is still the connection: a fresh one opened by
+    /// another caller meanwhile is kept.
+    private func drop(_ stale: ActionConnection) async {
+        guard connection === stale else { return }
+        await drop()
     }
 
     func drop() async {
@@ -96,6 +124,9 @@ enum MachineFailure {
             return .hostKeyChanged(presented: presented)
         case NodeLinkError.refused(let what) where what.contains("key"):
             return .keyRefused
+        case ActionKeyStore.KeyError.cancelled:
+            // The machine waits for the person (`MachineSource.waitsForThePerson`): say when it asks again.
+            return .unreachable("Face ID was cancelled; it is asked again when you come back to the app")
         case let error as ActionKeyStore.KeyError:
             return .unreachable(error.localizedDescription)
         default:

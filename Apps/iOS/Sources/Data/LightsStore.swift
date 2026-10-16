@@ -483,6 +483,12 @@ final class LightsStore {
         states[MachineSource.sourceId(for: machine)]?.sessions.count ?? 0
     }
 
+    /// Try Again on a machine's screen: it looks now, and starts over if it was
+    /// waiting for the person (Face ID refused, its key not authorised yet).
+    func retry(_ machine: Machine) {
+        source(id: MachineSource.sourceId(for: machine))?.wake()
+    }
+
     /// Back in front: every machine looks now, rather than at its next tick.
     func cameToForeground() {
         for source in sources { source.wake() }

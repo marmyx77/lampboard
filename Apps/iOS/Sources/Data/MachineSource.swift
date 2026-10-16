@@ -26,6 +26,10 @@ final class MachineSource: LightsSource {
     private var runner: Task<Void, Never>?
     private var v1: V1Link?
     private var probe: ProbeLink?
+    /// Stopped trying until the person is back: Face ID was refused, or the
+    /// machine refused the key. Trying again on a clock would raise a prompt, or
+    /// sign a refused key, over and over.
+    private(set) var parked = false
     /// Transcripts asked for and not yet arrived, by session.
     private var transcripts: [String: [(token: UUID, continuation: CheckedContinuation<V1Transcript, Error>)]] = [:]
 
@@ -35,9 +39,9 @@ final class MachineSource: LightsSource {
     init(machine: Machine) {
         self.machine = machine
         if let pinned = machine.hostKey.flatMap({ try? NodeHostKey(openSSH: $0) }) {
-            link = MachineLink(endpoint: machine.endpoint, hostKey: pinned) {
+            link = MachineLink(endpoint: machine.endpoint, hostKey: pinned, unlock: {
                 try await ActionKeyStore.shared.unlocked(reason: "Use this phone's key to reach your machines")
-            }
+            }, wouldAsk: { ActionKeyStore.shared.wouldAsk })
         } else {
             link = nil
         }
@@ -82,6 +86,10 @@ final class MachineSource: LightsSource {
     func stop() {
         runner?.cancel()
         runner = nil
+        parked = false
+        for (sessionId, waiting) in transcripts {
+            for one in waiting { failTranscript(sessionId, token: one.token, LightsSourceError.unreachable(displayName)) }
+        }
         let v1 = v1, probe = probe, link = link
         self.v1 = nil
         self.probe = nil
@@ -93,8 +101,15 @@ final class MachineSource: LightsSource {
         feed?.finish()
     }
 
-    /// Back from the background: look now rather than at the next tick.
+    /// Back from the background, or Try Again: look now rather than at the next
+    /// tick, and start over where the person was waited for.
     func wake() {
+        if parked {
+            parked = false
+            setCondition(.connecting)
+            start()
+            return
+        }
         let probe = probe
         Task { await probe?.look() }
     }
@@ -108,6 +123,12 @@ final class MachineSource: LightsSource {
             } catch {
                 setCondition(MachineFailure.condition(of: error))
                 if case .hostKeyChanged = condition { return }
+                if Self.waitsForThePerson(error) {
+                    guard !Task.isCancelled else { return }
+                    parked = true
+                    runner = nil
+                    return
+                }
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 wait = min(wait * 2, 30)
             }
@@ -122,6 +143,7 @@ final class MachineSource: LightsSource {
             v1 = direct
             setCondition(.live)
             await follow(direct)
+            await direct.stop()
             return
         }
         await direct.stop()
@@ -143,7 +165,18 @@ final class MachineSource: LightsSource {
             }
         }
         await follow(local)
+        // Cancelled, wherever it was: what this run made stops with it, even what
+        // `stop()` came too early to see.
         watcher.cancel()
+        await local.stop()
+        await probe.stop()
+    }
+
+    /// A failure only the person can clear: no retry until they are back.
+    static func waitsForThePerson(_ error: Error) -> Bool {
+        if error is ActionKeyStore.KeyError { return true }
+        if case .keyRefused = MachineFailure.condition(of: error) { return true }
+        return false
     }
 
     /// `true` once the machine says `hello`; `false` when its channel fails or

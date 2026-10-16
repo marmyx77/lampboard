@@ -42,6 +42,9 @@ final class ActionKeyStore {
     private let service = "com.lampboard.ios.action-key"
     private var unlockedKey: ActionKey?
     private var unlockedAt: Date?
+    /// The Face ID on its way: every machine that asks meanwhile waits for it,
+    /// so that two machines never raise two prompts.
+    private var unlocking: Task<ActionKey, Error>?
 
     private init() {}
 
@@ -60,11 +63,33 @@ final class ActionKeyStore {
         #endif
     }
 
+    /// Whether `unlocked` would ask for Face ID now. A machine that cannot be
+    /// reached is not worth a prompt: its link looks at it first when this is true.
+    var wouldAsk: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        guard unlockedKey != nil, let at = unlockedAt else { return true }
+        return Date().timeIntervalSince(at) >= Self.reuseWindow
+        #endif
+    }
+
     /// The key, ready to sign: after Face ID, unless one was given within `reuseWindow`.
     func unlocked(reason: String) async throws -> ActionKey {
         if let key = unlockedKey, let at = unlockedAt, Date().timeIntervalSince(at) < Self.reuseWindow {
             return key
         }
+        if let unlocking { return try await unlocking.value }
+        let task = Task { @MainActor in try await self.unlockNow(reason: reason) }
+        unlocking = task
+        defer { unlocking = nil }
+        let key = try await task.value
+        unlockedKey = key
+        unlockedAt = Date()
+        return key
+    }
+
+    private func unlockNow(reason: String) async throws -> ActionKey {
         #if targetEnvironment(simulator)
         let key = try load(context: nil)
         #else
@@ -83,8 +108,6 @@ final class ActionKeyStore {
         }
         let key = try load(context: context)
         #endif
-        unlockedKey = key
-        unlockedAt = Date()
         return key
     }
 
@@ -99,12 +122,12 @@ final class ActionKeyStore {
     private func load(context: LAContext?) throws -> ActionKey {
         #if targetEnvironment(simulator)
         if let injected = Self.testKey() { return injected }
-        if let raw = read() { return try ActionKey(rawRepresentation: raw) }
+        if let raw = try read() { return try ActionKey(rawRepresentation: raw) }
         let key = ActionKey.generate()
         guard let raw = key.rawRepresentation, write(raw) else { throw KeyError.failed("the Keychain refused it") }
         return key
         #else
-        if let handle = read() {
+        if let handle = try read() {
             do {
                 return ActionKey(secureEnclave: try SecureEnclave.P256.Signing.PrivateKey(
                     dataRepresentation: handle, authenticationContext: context))
@@ -143,13 +166,26 @@ final class ActionKeyStore {
          kSecAttrAccount as String: "action"]
     }
 
-    private func read() -> Data? {
+    /// The saved key, `nil` only when there is none. Any other answer (the
+    /// device locked, the Keychain busy) is an error: making a new key then would
+    /// throw away the one every machine trusts.
+    private func read() throws -> Data? {
         var request = query
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess else { return nil }
-        return result as? Data
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        switch status {
+        case errSecSuccess:
+            guard let data = result as? Data else { throw KeyError.failed("the Keychain gave back something else") }
+            return data
+        case errSecItemNotFound:
+            return nil
+        case errSecInteractionNotAllowed:
+            throw KeyError.failed("the phone is locked")
+        default:
+            throw KeyError.failed("the Keychain answered \(status)")
+        }
     }
 
     private func write(_ data: Data) -> Bool {
