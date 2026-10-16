@@ -41,6 +41,8 @@ final class TerminalSession {
 
     /// What the keyboard typed: SwiftTerm already applied Control when it was armed.
     func typed(_ bytes: [UInt8]) {
+        // The view's answers to tmux's questions are not the person typing.
+        if TerminalReports.isOnlyReports(bytes) { return }
         if controlArmed { controlArmed = false }
         deliver(bytes)
     }
