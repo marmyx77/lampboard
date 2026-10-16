@@ -194,9 +194,15 @@ final class LampBoardUITests: XCTestCase {
     }
 
     func testASwipeOpensARow() {
-        waitFor("row.demo-doc").swipeRight()
         // The list's own swipe button (the iPad's detail has an «Open» of its own).
-        app.collectionViews.buttons["Open"].firstMatch.tap()
+        // Waited for, and the swipe made again if the first did not take: tapped at
+        // once, it was missed on a loaded iPhone simulator while the button slid in.
+        let open = app.collectionViews.buttons["Open"].firstMatch
+        for _ in 0..<2 where !open.exists {
+            waitFor("row.demo-doc").swipeRight()
+            _ = open.waitForExistence(timeout: 5)
+        }
+        open.tap()
         XCTAssertTrue(waitFor("reading.terminal").exists)
     }
 

@@ -125,6 +125,8 @@ protocol LightsSource: AnyObject {
     func stop()
     /// The app came back to the front: look now.
     func wake()
+    /// Pull-to-refresh: look now, and return once the answer is in.
+    func lookNow() async
 }
 
 extension LightsSource {
@@ -132,4 +134,5 @@ extension LightsSource {
     func canAnswerFromList(_ session: LightSession) -> Bool { true }
     func stop() {}
     func wake() {}
+    func lookNow() async {}
 }

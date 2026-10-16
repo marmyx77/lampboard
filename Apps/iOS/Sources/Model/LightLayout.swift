@@ -104,7 +104,8 @@ struct RestingSummary: Sendable, Equatable {
     let rows: [LightRow]
     let isOpen: Bool
 
-    static let after: TimeInterval = 12 * 3_600
+    /// The Mac's own figure, not a copy of it: the two columns fold the same rows.
+    static let after: TimeInterval = LampBoardCore.RestingSummary.after
 
     var line: String {
         "Resting · \(rows.count) — " + rows.map(\.displayName).joined(separator: ", ")

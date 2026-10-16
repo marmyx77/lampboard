@@ -62,7 +62,13 @@ final class MachineSource: LightsSource {
     }
 
     func terminalAvailability(for session: LightSession) -> TerminalAvailability {
-        guard terminal == .available else { return .unavailable }
+        Self.terminalAvailability(for: session, machine: terminal)
+    }
+
+    /// A session in a tmux pane opens in its terminal, whatever its lamp; one
+    /// outside tmux says why; a machine that cannot be reached opens nothing.
+    static func terminalAvailability(for session: LightSession, machine: TerminalAvailability) -> TerminalAvailability {
+        guard machine == .available else { return .unavailable }
         if session.heldByMac { return .unavailable }
         return session.terminalTarget == nil ? .notInTmux : .available
     }
@@ -114,6 +120,14 @@ final class MachineSource: LightsSource {
         Task { await probe?.look() }
     }
 
+    /// Pull-to-refresh: a machine read over ssh looks now, and the store hears the
+    /// answer and its age before the gesture lets go.
+    func lookNow() async {
+        guard let probe else { return }
+        await probe.look()
+        await checkProbe(probe, source: probe.source)
+    }
+
     private func run(_ link: MachineLink) async {
         var wait: TimeInterval = 2
         while !Task.isCancelled {
@@ -152,7 +166,7 @@ final class MachineSource: LightsSource {
         // No `v1` here: the lights read over ssh.
         let source = V1ProbeSource(identity: V1SourceIdentity(kind: .node, name: machine.name), startedAt: Date(),
                                    journal: UUID().uuidString)
-        let probe = ProbeLink(source: source) { command in try await link.run(command) }
+        let probe = ProbeLink(source: source, interval: ProbeTiming.interval) { command in try await link.run(command) }
         self.probe = probe
         await probe.start()
         let local = V1Link(name: device) { probe.channel(device: device) }
@@ -222,14 +236,30 @@ final class MachineSource: LightsSource {
 
     /// The probe's verdict on the machine: answered, or why not.
     private func checkProbe(_ probe: ProbeLink, source: V1ProbeSource) async {
-        let error = await probe.lastError
-        let looks = await probe.looks
+        let verdict = Self.probeVerdict(error: await probe.lastError, looks: await probe.looks,
+                                        answeredAt: source.answeredAt, condition: condition, told: stateAt)
         stateAt = source.answeredAt
+        guard verdict.tells else { return }
+        condition = verdict.condition
+        feed?.yield(.condition(condition, stateAt: stateAt))
+    }
+
+    /// What one check of the probe says, and whether the store must hear it.
+    ///
+    /// Every new answer is told, even when the condition stays `limited` and no
+    /// row changed: the store dates the machine's state by what it is told, and
+    /// a quiet machine (sessions at rest, so the same rows at every look) was
+    /// otherwise told nothing, read as a minute stale, faded, and its terminals
+    /// refused: the yellow rows of the first build that would not open.
+    static func probeVerdict(error: String?, looks: Int, answeredAt: Date?, condition: MachineCondition,
+                             told: Date?) -> (condition: MachineCondition, tells: Bool) {
+        var next = condition
         if let error, looks > 0 {
-            setCondition(.unreachable(Self.reason(error)))
-        } else if source.answeredAt != nil {
-            setCondition(.limited)
+            next = .unreachable(reason(error))
+        } else if answeredAt != nil {
+            next = .limited
         }
+        return (next, next != condition || answeredAt != told)
     }
 
     private static func reason(_ text: String) -> String {

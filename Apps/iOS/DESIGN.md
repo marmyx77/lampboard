@@ -175,7 +175,8 @@ Restrained: slate neutrals, one cool accent for controls, and the six lamp colou
 
 iPhone: one `NavigationStack`. The column is a plain `List` on Column slate with 8-point side insets and
 3 points between rows; from top: the headline, machine notices, the rows, Resting / hidden / filter
-lines, then a footer (session limit, lamp key, demo note). A floating jump bar sits in the bottom safe
+lines, then a footer (while no Mac is among the sources, one muted line saying why its sessions are not
+there yet; session limit, lamp key, demo note). A floating jump bar sits in the bottom safe
 area whenever a session that needs you is out of sight: it points at the first waiting row, in the
 person's order, that is not on screen, and steps aside while every waiting row is in view (that row
 already carries Allow and Deny), in Edit mode and while searching. The reading puts the

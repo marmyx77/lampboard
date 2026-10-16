@@ -11,13 +11,19 @@ private final class MachineLikeSource: LightsSource {
     var terminal: TerminalAvailability { .available }
     var events: [LightsEvent]
     var basisRows = false
+    /// The rule a paired machine applies to each session, instead of one answer for all.
+    var perSession = false
+    /// What the store asked, in order: «look» for `lookNow`, «snapshot» for a read.
+    private(set) var calls: [String] = []
 
     init(events: [LightsEvent]) { self.events = events }
 
     func hello() async throws -> SourceHello { SourceHello(protocolVersion: 1, minClient: 1, serverVersion: "test", stateAge: 0) }
     func snapshot() async throws -> LightsSnapshot {
-        LightsSnapshot(seq: 0, sessions: [], stateAt: t0, reachable: true, unreachableSince: nil)
+        calls.append("snapshot")
+        return LightsSnapshot(seq: 0, sessions: [], stateAt: t0, reachable: true, unreachableSince: nil)
     }
+    func lookNow() async { calls.append("look") }
     func events(since seq: UInt64) -> AsyncThrowingStream<LightsEvent, Error> {
         let events = events
         return AsyncThrowingStream { continuation in
@@ -32,6 +38,9 @@ private final class MachineLikeSource: LightsSource {
         return nil
     }
     func canAnswerFromList(_ session: LightSession) -> Bool { session.stateBasis == nil }
+    func terminalAvailability(for session: LightSession) -> TerminalAvailability {
+        perSession ? MachineSource.terminalAvailability(for: session, machine: terminal) : terminal
+    }
 }
 
 @MainActor
@@ -155,6 +164,58 @@ final class PairedMachineTests: XCTestCase {
         XCTAssertEqual(store.rendering.rows.first?.lampStyle(now: now), .hollow, "base data: the Mac's hollow lamp")
     }
 
+    // MARK: - A machine read over ssh stays fresh while it answers
+
+    /// Reported from the first build: the yellow rows of the machine read over ssh
+    /// would not open. Its sessions were resting, so every look brought the same
+    /// rows and the store was told nothing new; a minute later it read the state as
+    /// stale, faded the machine and refused its terminals.
+    func testEveryNewAnswerOfAQuietMachineIsTold() {
+        let first = MachineSource.probeVerdict(error: nil, looks: 1, answeredAt: t0, condition: .connecting, told: nil)
+        XCTAssertEqual(first.condition, .limited)
+        XCTAssertTrue(first.tells, "the first answer")
+        let same = MachineSource.probeVerdict(error: nil, looks: 2, answeredAt: t0, condition: .limited, told: t0)
+        XCTAssertFalse(same.tells, "nothing new between two looks: nothing told")
+        let newer = MachineSource.probeVerdict(error: nil, looks: 3, answeredAt: t0.addingTimeInterval(20),
+                                               condition: .limited, told: t0)
+        XCTAssertEqual(newer.condition, .limited)
+        XCTAssertTrue(newer.tells, "a new answer is told though the condition and the rows stay the same")
+        let failed = MachineSource.probeVerdict(error: "it took longer than 10 s", looks: 4, answeredAt: t0.addingTimeInterval(20),
+                                                condition: .limited, told: t0.addingTimeInterval(20))
+        XCTAssertEqual(failed.condition, .unreachable("it did not answer in time"))
+        XCTAssertTrue(failed.tells)
+    }
+
+    /// Every session in a tmux pane opens in its terminal, yellow included; one
+    /// outside tmux opens the reading, which says why there is no terminal.
+    func testAQuietMachineToldEveryAnswerOpensEveryTmuxSessionInItsTerminal() async {
+        let now = Date()
+        var working = session("w1", .working, project: "/home/dev/api", source: "machine-test", since: fresh - 300)
+        working.stateBasis = .sessionFile
+        working.terminalTarget = "lampboard"
+        var resting = session("i1", .idle, project: "/home/dev/web", source: "machine-test", since: fresh - 300)
+        resting.stateBasis = .sessionFile
+        resting.terminalTarget = "web"
+        var outside = session("o1", .idle, project: "/home/dev/notes", source: "machine-test", since: fresh - 300)
+        outside.stateBasis = .sessionFile
+        let source = MachineLikeSource(events: [
+            .replace(sessions: [working, resting, outside], at: now.addingTimeInterval(-120)),
+            .condition(.limited, stateAt: now.addingTimeInterval(-120)),
+            .condition(.limited, stateAt: now),
+        ])
+        source.perSession = true
+        let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
+                                extraSources: [source])
+        store.start()
+        await settle(store) { store.allSessions.count == 3 && store.states["machine-test"]?.stateAt == now }
+        XCTAssertEqual(store.dimmedSources, [], "answered just now: not faded")
+        XCTAssertEqual(store.destination(for: working), .terminal("w1"), "yellow opens its terminal")
+        XCTAssertEqual(store.destination(for: resting), .terminal("i1"))
+        XCTAssertEqual(store.destination(for: outside), .reading("o1"))
+        XCTAssertEqual(store.terminalAvailability(for: outside), .notInTmux)
+        XCTAssertNotNil(store.terminalAvailability(for: outside).explanation, "and the reading says why")
+    }
+
     func testAnUnreachableMachineKeepsItsRowsFaded() async {
         let row = session("r1", .working, project: "/home/dev/web", source: "machine-test")
         let source = MachineLikeSource(events: [
@@ -168,6 +229,54 @@ final class PairedMachineTests: XCTestCase {
         XCTAssertEqual(store.allSessions.map(\.id), ["r1"], "D21: never an empty list for a silent machine")
         XCTAssertEqual(store.dimmedSources, ["machine-test"])
         XCTAssertEqual(store.terminalAvailability(for: row), .unavailable)
+    }
+
+    // MARK: - How often the column is read
+
+    /// Reported from the first build: «the lights do not seem to update». A machine
+    /// read over ssh was looked at every 20 s, and pull-to-refresh only re-read the
+    /// rows the phone already held.
+    func testPullToRefreshLooksAtTheMachineBeforeReadingItsRows() async {
+        let source = MachineLikeSource(events: [])
+        let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
+                                extraSources: [source])
+        store.start()
+        await settle(store) { source.calls.contains("snapshot") }
+        let before = source.calls.count
+        await store.refresh()
+        XCTAssertEqual(Array(source.calls.dropFirst(before)), ["look", "snapshot"], "a look first, then the rows it brought")
+    }
+
+    func testAMachineReadOverSshIsLookedAtEveryTenSecondsAndGoesStaleWithinAMinute() {
+        XCTAssertEqual(ProbeTiming.interval, 10, "alive in front: a look every ten seconds")
+        let fresh = SourceStatus(sourceId: "m", name: "build", stateAt: t0.addingTimeInterval(-40), reachable: true,
+                                 unreachableSince: nil, condition: .limited)
+        XCTAssertEqual(SourceHealth.issues([fresh], now: t0).map(\.kind), [.limited], "four looks missed is not yet stale")
+        let stale = SourceStatus(sourceId: "m", name: "build", stateAt: t0.addingTimeInterval(-50), reachable: true,
+                                 unreachableSince: nil, condition: .limited)
+        XCTAssertEqual(SourceHealth.issues([stale], now: t0).map(\.kind), [.stale], "past 45 s it says its true age")
+    }
+
+    // MARK: - Why a Mac's sessions are missing
+
+    func testMachinesReadOverSshSayWhyTheMacsSessionsAreMissing() async {
+        let source = MachineLikeSource(events: [.condition(.limited, stateAt: Date())])
+        let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
+                                extraSources: [source])
+        store.start()
+        await settle(store) { store.states["machine-test"]?.condition == .limited }
+        XCTAssertEqual(store.macNote, LightsStore.macNoteText, "no Mac among the sources: said once, at the foot")
+        XCTAssertTrue(LightsStore.macNoteText.contains("2.4"))
+
+        let connecting = MachineLikeSource(events: [.condition(.connecting, stateAt: nil)])
+        let waiting = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
+                                  extraSources: [connecting])
+        waiting.start()
+        await settle(waiting) { waiting.states["machine-test"]?.condition == .connecting }
+        XCTAssertNil(waiting.macNote, "not before the machine has answered: it may be a Mac")
+
+        let demo = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceDemo: true))
+        XCTAssertNil(demo.macNote, "never in the demo")
     }
 
     // MARK: - What can be answered from the list

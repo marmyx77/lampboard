@@ -226,8 +226,13 @@ final class LightsStore {
     }
 
     /// Pull to refresh: every source again.
+    /// Pull-to-refresh: every machine looks now, then the column is read again.
+    /// Reading the rows already held would end the gesture on what was there.
     func refresh() async {
-        for source in sources { await load(source) }
+        for source in sources {
+            await source.lookNow()
+            await load(source)
+        }
         now = clock()
     }
 
@@ -305,6 +310,19 @@ final class LightsStore {
     }
 
     var isDemo: Bool { demoEnabled }
+
+    /// Why a Mac's own sessions are missing from the column: until LampBoard for
+    /// Mac 2.4 (W5) a Mac serves nothing to the phone, so a person whose machines
+    /// are all read over ssh sees none of them and should be told, once, at the
+    /// foot. Never in the demo, never before the first answer, never once a Mac answers.
+    var macNote: String? {
+        guard !demoEnabled, !sources.isEmpty, !sources.contains(where: { $0.kind == .mac }),
+              !states.values.contains(where: { $0.condition == .connecting })
+        else { return nil }
+        return Self.macNoteText
+    }
+
+    static let macNoteText = "Sessions on your Mac are not here yet: LampBoard for Mac 2.4 will serve them to this phone."
 
     func source(id: String) -> (any LightsSource)? { sources.first { $0.id == id } }
 

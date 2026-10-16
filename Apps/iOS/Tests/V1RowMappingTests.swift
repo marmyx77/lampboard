@@ -105,4 +105,49 @@ final class UnheardSummaryTests: XCTestCase {
         XCTAssertEqual(summary.headline, "Nothing seen waiting")
         XCTAssertEqual(summary.detail, "1 read from session files, where a question would not show")
     }
+
+    // MARK: - The time of a row read over ssh
+
+    /// Reported from the first build on an iPhone: the Mac showed sixteen sessions
+    /// resting for over twelve hours, the phone showed them «13m», «27m», and three
+    /// in Resting. The probe's file dates move with every conversation in a folder;
+    /// when a session last spoke is in its own tail, and that is the Mac's time.
+    func testASessionQuietForHalfADayRestsAsOnTheMacAndSaysTheMacsTime() throws {
+        let iso = ISO8601DateFormatter()
+        func record(_ id: String, cwd: String, spoke: Date) -> [String: Any] {
+            let tail = #"{"type": "assistant", "timestamp": "\#(iso.string(from: spoke))"}"# + "\n" + #"{"type": "last-prompt", "timestamp": null}"#
+            return ["pid": 10, "sessionId": id, "cwd": cwd, "entrypoint": "cli", "kind": "interactive", "status": "idle",
+                    "activityEpoch": t0.addingTimeInterval(-60).timeIntervalSince1970, "contextTail": tail,
+                    "tmux": ["session": "api", "window": 0, "pane": 0, "launch": ""]]
+        }
+        let answer = ["sessions": [record("quiet", cwd: "/home/dev/api", spoke: t0.addingTimeInterval(-14 * 3_600)),
+                                   record("recent", cwd: "/home/dev/web", spoke: t0.addingTimeInterval(-20 * 60))],
+                      "windows": [] as [Any]] as [String: Any]
+        let report = try RemoteSessionsDecoder.report(from: JSONSerialization.data(withJSONObject: answer), host: "build", at: t0)
+        let sessions = V1ProbeSource.rows(from: report, identity: V1SourceIdentity(kind: .node, name: "build"), at: t0).map { LightSession(row: $0, sourceId: "machine-1") }
+        let rendering = LightLayout.render(sessions, options: LayoutOptions(), now: t0)
+
+        XCTAssertEqual(rendering.resting?.rows.map(\.primary.id), ["quiet"], "half a day quiet folds, as on the Mac")
+        XCTAssertEqual(rendering.rows.map(\.primary.id), ["recent"])
+        XCTAssertEqual(rendering.resting.map { RowText.timeLabel(for: $0.rows[0], now: t0) }, "14h", "the Mac's time, not the folder's")
+        XCTAssertEqual(rendering.rows.first.map { RowText.timeLabel(for: $0, now: t0) }, "20m")
+    }
+
+    /// Reported from the first build: a session blue on the Mac, its turn ended and
+    /// its agents at work, stayed yellow on the phone because Claude Code's file
+    /// still said busy. A turn that ended leaves the row neutral, and says why.
+    func testBusyInTheFileWithItsTurnEndedIsANeutralRowThatSaysSo() throws {
+        let tail = #"{"type": "assistant", "timestamp": "2026-10-16T06:49:04Z", "message": {"model": "claude-opus-5-5", "stop_reason": "end_turn", "usage": {"input_tokens": 1}}}"#
+            + "\n" + #"{"type": "system", "subtype": "turn_duration", "timestamp": "2026-10-16T06:49:04Z"}"#
+            + "\n" + #"{"type": "queue-operation", "timestamp": "2026-10-16T06:51:03Z"}"#
+        let record: [String: Any] = ["pid": 10, "sessionId": "coordinator", "cwd": "/home/dev/api", "entrypoint": "cli",
+                                     "kind": "interactive", "status": "busy", "activityEpoch": 1, "contextTail": tail,
+                                     "tmux": ["session": "api", "window": 0, "pane": 0, "launch": ""]]
+        let data = try JSONSerialization.data(withJSONObject: ["sessions": [record], "windows": [] as [Any]])
+        let report = try RemoteSessionsDecoder.report(from: data, host: "build", at: t0)
+        let session = try XCTUnwrap(V1ProbeSource.rows(from: report, identity: V1SourceIdentity(kind: .node, name: "build"), at: t0)
+            .map { LightSession(row: $0, sourceId: "machine-1") }.first)
+        XCTAssertEqual(session.status, .idle, "never yellow on the file's word alone")
+        XCTAssertEqual(RowText.activity(for: LightRow(id: session.projectKey, sessions: [session]), now: t0), RowText.idleFromFile)
+    }
 }

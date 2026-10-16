@@ -234,6 +234,18 @@ struct ColumnFooter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            if let note = store.macNote {
+                Label {
+                    Text(note)
+                } icon: {
+                    Image(systemName: "laptopcomputer")
+                }
+                .font(.system(.footnote, design: .rounded))
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("footer.macNote")
+            }
             if let line = store.allowance { usage(line) }
             key
             if store.isDemo {

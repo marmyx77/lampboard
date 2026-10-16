@@ -42,9 +42,16 @@ struct SourceIssue: Identifiable, Sendable, Equatable {
     }
 }
 
-/// How often a machine without `v1` is read over ssh (`ProbeLink`, the Mac's own pace).
+/// How often a machine without `v1` is read over ssh while the app is in front.
+///
+/// Ten seconds, not the Mac's twenty (`AppConfig.remotePollInterval`): on a phone
+/// the column is looked at, not glanced at beside other work, and a row that
+/// changes twenty seconds late reads as a column that does not update. A look
+/// costs little: measured from the test Mac to the always-on machine over a held
+/// connection, 0.08-0.09 s for 25.7 KB with sixteen live sessions. Back in front
+/// and on pull-to-refresh it looks at once (`LightsStore`).
 enum ProbeTiming {
-    static let interval: TimeInterval = AppConfig.remotePollInterval
+    static let interval: TimeInterval = 10
 }
 
 /// The problem strip (L.F10): a source that cannot be reached, or a state too old
