@@ -101,13 +101,14 @@ struct WaitingSummary: Equatable, Sendable {
         if stopped > 0 { parts.append((.failed, "\(stopped) stopped")) }
 
         guard let first = parts.first else {
-            // Rows read from the sessions' own files cannot show a question
-            // waiting: «nothing needs you» would claim what nobody heard (D176).
+            // Rows read from the sessions' own files show a wait for the person
+            // but not an answer to read: «nothing needs you» would claim what
+            // nobody heard (D176).
             let unheard = sessions.filter { $0.stateBasis != nil }.count
             var details: [String] = []
             if working > 0 { details.append("\(working) working") }
             if unheard > 0 {
-                details.append("\(unheard) read from session files, where a question would not show")
+                details.append("\(unheard) read from session files, where an answer to read would not show")
                 return WaitingSummary(headline: "Nothing seen waiting", detail: details.joined(separator: " · "), status: nil)
             }
             return WaitingSummary(headline: "Nothing needs you", detail: details.first, status: nil)

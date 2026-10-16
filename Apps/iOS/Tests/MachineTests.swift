@@ -1,4 +1,5 @@
 import XCTest
+import LampBoardCore
 import LampBoardNodeLink
 @testable import LampBoardMobile
 
@@ -324,6 +325,34 @@ final class PairedMachineTests: XCTestCase {
         XCTAssertEqual(source.terminalsMade, 1)
         store.answer("a1", .yes, confirmed: true)
         XCTAssertEqual(source.terminalsMade, 2, "after the second yes, the keys go")
+    }
+
+    /// An amber row read from Claude Code's file has no question: nothing offers Allow
+    /// or Deny, nothing is typed into its terminal, and opening it is the way to answer.
+    func testAnAmberReadFromTheFileOffersNoAllowAndOpensItsTerminal() async throws {
+        let onTool = #"{"type": "assistant", "timestamp": "2026-10-16T09:50:20Z", "message": {"model": "claude-opus-5-5", "stop_reason": "tool_use", "usage": {"input_tokens": 1}}}"#
+        let record: [String: Any] = ["pid": 10, "sessionId": "waiting-1", "cwd": "/home/dev/api", "entrypoint": "cli",
+                                     "kind": "interactive", "status": "waiting", "activityEpoch": 1, "contextTail": onTool,
+                                     "tmux": ["session": "api", "window": 0, "pane": 0, "launch": ""]]
+        let data = try JSONSerialization.data(withJSONObject: ["sessions": [record], "windows": [] as [Any]])
+        let report = try RemoteSessionsDecoder.report(from: data, host: "build", at: t0)
+        let rows = V1ProbeSource.rows(from: report, identity: V1SourceIdentity(kind: .node, name: "build"), at: t0)
+        let sessions = rows.map { LightSession(row: $0, sourceId: "machine-test") }
+        let source = MachineLikeSource(events: [.replace(sessions: sessions, at: Date()), .condition(.limited, stateAt: Date())])
+        source.perSession = true
+        let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
+                                extraSources: [source])
+        store.start()
+        await settle(store) { store.session("waiting-1") != nil && store.states["machine-test"]?.condition == .limited }
+        let amber = try XCTUnwrap(store.session("waiting-1"))
+        XCTAssertEqual(amber.status, .awaiting)
+        XCTAssertFalse(store.canAnswer(amber), "no question, no Allow or Deny")
+        store.answer("waiting-1", .yes)
+        XCTAssertNil(store.pendingAllow)
+        XCTAssertEqual(source.terminalsMade, 0, "nothing is typed into a dialog nobody has read")
+        XCTAssertEqual(store.destination(for: amber), .terminal("waiting-1"), "opening it is the way to answer")
+        XCTAssertEqual(store.needingYou.map(\.id), ["waiting-1"], "the jump bar points at it")
+        XCTAssertEqual(store.summary.headline, "1 needs you")
     }
 
     // MARK: - The terminal's words

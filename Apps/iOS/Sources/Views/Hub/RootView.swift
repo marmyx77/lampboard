@@ -221,7 +221,7 @@ private struct NextUp: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "hand.raised.fill").foregroundStyle(Theme.lamp(.awaiting))
-                Text(session.pendingAsk ?? "needs you")
+                Text(RowText.ask(for: session))
                     .font(.system(.body, design: .monospaced).weight(.medium))
                     .foregroundStyle(Theme.ink)
             }

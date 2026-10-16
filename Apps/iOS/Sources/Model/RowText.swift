@@ -23,7 +23,7 @@ enum RowText {
         let doing: String?
         switch row.status {
         case .awaiting:
-            doing = session.pendingAsk ?? LightStatus.awaiting.label
+            doing = ask(for: session)
         case .failed:
             doing = session.failureReason?.detailedLabel ?? "the turn failed"
         case .working:
@@ -50,7 +50,20 @@ enum RowText {
     }
 
     /// The second line of an idle row read from the session's own file (D176).
-    static let idleFromFile = "idle by its file · a question for you would not show"
+    /// A wait for the person shows from the file (amber); an answer to read does not.
+    static let idleFromFile = "idle by its file · an answer to read would not show"
+
+    /// The second line of an amber row read from the session's own file: Claude
+    /// Code's file says something waits for the person, never what. Nothing to
+    /// Allow or Deny from here; opening the session is the way to answer.
+    static let awaitingFromFile = "open it to answer"
+
+    /// What a waiting session asks, in the words the row can honestly give: the
+    /// question when its source carries one, otherwise that it waits.
+    static func ask(for session: LightSession) -> String {
+        if let ask = session.pendingAsk { return ask }
+        return session.stateBasis == .sessionFile ? awaitingFromFile : LightStatus.awaiting.label
+    }
 
     /// The right-hand slot: how long while it works, why when it stopped, how long ago otherwise.
     static func timeLabel(for session: LightSession, updatedAt: Date, now: Date) -> String {
@@ -84,7 +97,7 @@ enum RowText {
         if focused { parts.append("in focus") }
         if let machine { parts.append("on " + machine) }
         if row.primary.stateBasis == .sessionFile {
-            parts.append("read from the session's file: a question for you, an answer to read or a failure would not show")
+            parts.append("read from the session's file: an answer to read or a failure would not show")
         }
         // The ring's letter, spelled: VoiceOver cannot read a letter drawn in a ring.
         if let context = row.context { parts.append("context \(context.familyName) \(context.label)") }

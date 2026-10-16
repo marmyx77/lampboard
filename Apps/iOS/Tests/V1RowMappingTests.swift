@@ -103,7 +103,7 @@ final class UnheardSummaryTests: XCTestCase {
         XCTAssertEqual(WaitingSummary.of([heard]).headline, "Nothing needs you")
         let summary = WaitingSummary.of([heard, fromFile])
         XCTAssertEqual(summary.headline, "Nothing seen waiting")
-        XCTAssertEqual(summary.detail, "1 read from session files, where a question would not show")
+        XCTAssertEqual(summary.detail, "1 read from session files, where an answer to read would not show")
     }
 
     // MARK: - The time of a row read over ssh
@@ -158,5 +158,55 @@ final class UnheardSummaryTests: XCTestCase {
         let terminal = MachineSource.terminalAvailability(for: session, machine: .available)
         XCTAssertEqual(TapRoute.action(for: row, terminal: terminal), .open(.terminal("coordinator")),
                        "a paused session in tmux opens its terminal, as a working one does")
+    }
+
+    /// A row made the way the probe makes it: Claude Code's file word and a tail.
+    private func probed(_ status: String, tail: String) throws -> LightSession {
+        let record: [String: Any] = ["pid": 10, "sessionId": "coordinator", "cwd": "/home/dev/api", "entrypoint": "cli",
+                                     "kind": "interactive", "status": status, "activityEpoch": 1, "contextTail": tail,
+                                     "tmux": ["session": "api", "window": 0, "pane": 0, "launch": ""]]
+        let data = try JSONSerialization.data(withJSONObject: ["sessions": [record], "windows": [] as [Any]])
+        let report = try RemoteSessionsDecoder.report(from: data, host: "build", at: t0)
+        return try XCTUnwrap(V1ProbeSource.rows(from: report, identity: V1SourceIdentity(kind: .node, name: "build"), at: t0)
+            .map { LightSession(row: $0, sourceId: "machine-1") }.first)
+    }
+
+    /// Measured with build 3: a session whose turn ended with only a background shell
+    /// running read `shell` in Claude Code's file for five minutes; blue on the Mac,
+    /// it was resting on the phone, which knew only `busy`.
+    @MainActor
+    func testShellInTheFileIsABlueRowAsOnTheMac() throws {
+        let ended = #"{"type": "assistant", "timestamp": "2026-10-16T09:46:20Z", "message": {"model": "claude-opus-5-5", "stop_reason": "end_turn", "usage": {"input_tokens": 1}}}"#
+            + "\n" + #"{"type": "system", "subtype": "turn_duration", "timestamp": "2026-10-16T09:46:21Z"}"#
+        let session = try probed("shell", tail: ended)
+        XCTAssertEqual(session.status, .waiting, "a background shell after the turn: blue, never resting")
+        XCTAssertEqual(LightPalette.lamp(session.status), RGBA(red: 0.42, green: 0.66, blue: 0.98), "the Mac's soft blue")
+        let row = LightRow(id: session.projectKey, sessions: [session])
+        XCTAssertEqual(RowText.activity(for: row, now: t0), LightStatus.waiting.label, "paused, as the Mac says it")
+        XCTAssertEqual(TapRoute.action(for: row, terminal: MachineSource.terminalAvailability(for: session, machine: .available)),
+                       .open(.terminal("coordinator")), "a tap opens its terminal")
+    }
+
+    /// `waiting` in Claude Code's file: something waits for the person (a permission
+    /// prompt, a question, a dialog). The row is amber, says it was read from the file,
+    /// carries no question, and a tap opens the terminal where the person answers.
+    @MainActor
+    func testWaitingInTheFileIsAnAmberRowThatOpensItsTerminalAndAsksNothingItCannotShow() throws {
+        let onTool = #"{"type": "assistant", "timestamp": "2026-10-16T09:50:20Z", "message": {"model": "claude-opus-5-5", "stop_reason": "tool_use", "usage": {"input_tokens": 1}}}"#
+        let session = try probed("waiting", tail: onTool)
+        XCTAssertEqual(session.status, .awaiting, "something waits for the person: amber")
+        XCTAssertEqual(LightPalette.lamp(session.status), RGBA(red: 1.00, green: 0.45, blue: 0.10), "the Mac's amber")
+        XCTAssertNil(session.pendingAsk, "the file says one waits, never the question")
+        XCTAssertEqual(session.stateBasis, .sessionFile)
+        let row = LightRow(id: session.projectKey, sessions: [session])
+        XCTAssertEqual(RowText.activity(for: row, now: t0), RowText.awaitingFromFile, "how to answer it: the lamp says it needs you")
+        XCTAssertEqual(RowText.ask(for: session), RowText.awaitingFromFile, "the jump bar and the card say the same")
+        let sentence = RowText.accessibilitySentence(for: row, machine: "build", now: t0)
+        XCTAssertTrue(sentence.contains(", needs you, open it to answer"), sentence)
+        XCTAssertFalse(sentence.contains("a question for you"), "amber shows from the file now: \(sentence)")
+        XCTAssertFalse(RowText.card(for: row, machine: "build", now: t0).contains { $0.contains("a question waiting for you") },
+                       "nor does the card deny it")
+        XCTAssertEqual(TapRoute.action(for: row, terminal: MachineSource.terminalAvailability(for: session, machine: .available)),
+                       .open(.terminal("coordinator")), "a tap opens its terminal, where the person answers")
     }
 }

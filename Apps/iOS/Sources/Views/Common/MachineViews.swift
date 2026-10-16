@@ -297,7 +297,7 @@ struct MachineDetailView: View {
             return ("Connected", "It serves LampBoard's protocol: every light is heard.", "checkmark.circle")
         case .limited?:
             return ("Connected · lights from session files",
-                    "LampBoard's service does not run there yet. Working and idle show; a question waiting for you, an answer to read and a failure do not, until it does.",
+                    "LampBoard's service does not run there yet. A wait for you, working, paused and idle show; an answer to read and a failure do not, until it does.",
                     "eye.slash")
         case .connecting?, nil:
             return ("Connecting…", nil, "ellipsis.circle")

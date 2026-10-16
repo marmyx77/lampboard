@@ -8,9 +8,10 @@ import UIKit
 /// One ssh connection with the phone's action key, held to the pinned host key.
 /// First it asks for `v1`: a machine that serves it (`lampd`, a Mac) is heard
 /// whole. A machine that does not (the Linux machine until W4) is read over the
-/// same connection every 20 seconds by the Core's own probe (`V1ProbeSource`,
-/// `ProbeLink`), and its rows say what that cannot see: a question waiting, an
-/// answer to read and a failure do not show (`V1StateBasis.sessionFile`).
+/// same connection every 10 seconds by the Core's own probe (`V1ProbeSource`,
+/// `ProbeLink`), and its rows say what that cannot see: an answer to read and a
+/// failure do not show, and a wait for the person comes without its question
+/// (`V1StateBasis.sessionFile`).
 ///
 /// Either way the rows reach the screen through the same `V1Link` and the same
 /// mapping. A machine that stops answering keeps its rows with their age (D21).

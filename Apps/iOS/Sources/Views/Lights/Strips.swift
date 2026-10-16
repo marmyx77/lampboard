@@ -129,7 +129,7 @@ struct MachineNotice: View {
             return "What its rows say may have changed since."
         case .limited:
             let age = parts.count > 1 ? Self.sentence(parts[1]) + " " : ""
-            return "\(age)LampBoard's service does not run there yet, so its lights come from Claude Code's own files: a question waiting for you, an answer to read and a failure do not show. Working and idle do."
+            return "\(age)LampBoard's service does not run there yet, so its lights come from Claude Code's own files: an answer to read and a failure do not show. A wait for you, working, paused and idle do."
         case .keyRefused:
             return "Add this phone's key to its authorized_keys: Settings › Machines shows it."
         case .hostKeyChanged:
@@ -165,7 +165,7 @@ struct JumpBar: View {
                         .font(.system(.headline, design: .rounded))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                    Text("@" + RowText.machineShort(machine) + " · " + (session.pendingAsk ?? "needs you"))
+                    Text("@" + RowText.machineShort(machine) + " · " + RowText.ask(for: session))
                         .font(.system(.subheadline, design: .rounded))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
@@ -209,7 +209,8 @@ struct JumpBar: View {
         .padding(.top, 6)
         .padding(.bottom, 8)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(session.displayName) needs you on \(machine): \(session.pendingAsk ?? "a question")"
+        .accessibilityLabel("\(session.displayName) needs you on \(machine): "
+                            + (session.pendingAsk ?? (session.stateBasis == .sessionFile ? "open it to answer" : "a question"))
                             + (more > 0 ? ", and \(more) more" : ""))
         .accessibilityHint("Opens it to answer")
         .accessibilityAddTraits(.isButton)
