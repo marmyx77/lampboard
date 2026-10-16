@@ -41,11 +41,16 @@ final class FakeNodeUITests: XCTestCase {
         return found
     }
 
-    /// Waits until the element's label contains `text`.
+    /// Waits until the element's label contains `text`. The screen's text has one
+    /// line per row: a word the terminal wrapped at its width is split across two,
+    /// so the rows are joined before looking (a long prompt line wraps on any device).
     private func waitFor(_ identifier: String, toSay text: String, timeout: TimeInterval,
                          file: StaticString = #filePath, line: UInt = #line) {
         let found = element(identifier)
-        let predicate = NSPredicate(format: "label CONTAINS %@", text)
+        let predicate = NSPredicate { object, _ in
+            guard let element = object as? XCUIElement, element.exists else { return false }
+            return element.label.replacingOccurrences(of: "\n", with: "").contains(text)
+        }
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: found)
         let result = XCTWaiter.wait(for: [expectation], timeout: timeout)
         XCTAssertEqual(result, .completed, "\(identifier) never said «\(text)»: «\(found.exists ? found.label.suffix(300) : "absent")»",
