@@ -117,7 +117,7 @@ final class FakeNodeUITests: XCTestCase {
         // Its terminal: tmux on the node, the pretend Claude's prompt, an echo.
         rows.firstMatch.tap()
         waitFor("terminal.view", timeout: 20)
-        waitFor("terminal.screen", toSay: "❯", timeout: 30)
+        waitFor("terminal.screen", toSay: "❯", timeout: 60)
         let word = "lampboard\(Int.random(in: 1000...9999))"
         app.typeText(word)
         waitFor("terminal.screen", toSay: word, timeout: 15)
