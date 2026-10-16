@@ -73,7 +73,7 @@ public final class NodeTerminal: NodeByteChannel, @unchecked Sendable {
 
     // MARK: - Opening
 
-    static func open(_ endpoint: NodeEndpoint, hostKey: NodeHostKey, key: P256.Signing.PrivateKey, command: String,
+    static func open(_ endpoint: NodeEndpoint, hostKey: NodeHostKey, key: NIOSSHPrivateKey, command: String,
                      size: TerminalSize, term: String, deadlines: NodeDeadlines) async throws -> NodeTerminal {
         let terminal = NodeTerminal(size: size, deadlines: deadlines)
         let judge = HostKeyJudge(trust: .pinned(hostKey))
@@ -221,12 +221,12 @@ public final class NodeTerminal: NodeByteChannel, @unchecked Sendable {
 /// same `HostKeyJudge` as every other connection, the action key offered once.
 enum TerminalConnection {
 
-    static func connect(_ endpoint: NodeEndpoint, judge: HostKeyJudge, key: P256.Signing.PrivateKey,
+    static func connect(_ endpoint: NodeEndpoint, judge: HostKeyJudge, key: NIOSSHPrivateKey,
                         timeout: TimeInterval) async throws -> Channel {
         let loop = MultiThreadedEventLoopGroup.singleton.next()
         let authenticated = loop.makePromise(of: Void.self)
         let config = SSHClientConfiguration(
-            userAuthDelegate: OneKeyOffer(user: endpoint.user, key: NIOSSHPrivateKey(p256Key: key)),
+            userAuthDelegate: OneKeyOffer(user: endpoint.user, key: key),
             serverAuthDelegate: judge
         )
         let channel = try await ClientBootstrap(group: loop)
@@ -263,8 +263,14 @@ final class OneKeyOffer: NIOSSHClientUserAuthenticationDelegate, @unchecked Send
 
     func nextAuthenticationType(availableMethods: NIOSSHAvailableUserAuthenticationMethods,
                                 nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>) {
-        guard !offered, availableMethods.contains(.publicKey) else {
-            nextChallengePromise.succeed(nil)
+        // Nothing else to try: said as the refusal it is, the same words for
+        // every connection (`NodeLinkError.refused`).
+        guard availableMethods.contains(.publicKey) else {
+            nextChallengePromise.fail(NodeLinkError.refused("the machine does not take keys"))
+            return
+        }
+        guard !offered else {
+            nextChallengePromise.fail(NodeLinkError.refused("the machine refused the key"))
             return
         }
         offered = true

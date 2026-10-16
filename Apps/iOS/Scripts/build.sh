@@ -17,7 +17,8 @@
 #   LAMPBOARD_IOS_DERIVED=/tmp/lbprobe-app-dd
 #   LAMPBOARD_IOS_SIM_PREFIX=lbprobe-app the simulators' names
 #
-# What it sends is the working tree of Apps/iOS, not a commit. The last line is
+# What it sends is the working tree of the repository (the app needs the Core and
+# NodeLink beside it, D173), not a commit. The last line is
 # the verdict of the Mac half: RESULT: PASS, FAIL or DEFERRED (the Mac's own gate
 # was running, so only the build ran).
 
@@ -61,15 +62,27 @@ for attempt in $(seq 1 30); do
     sleep 60
 done
 
-bounded 300 rsync -az --delete --exclude 'LampBoardMobile.xcodeproj' --exclude 'Support/Info.plist' \
-    --exclude 'build/' "$HERE/" "$HOST:$REMOTE/" || { echo "build: rsync failed"; echo "RESULT: FAIL"; exit 1; }
+bounded 600 rsync -az --delete --exclude '.git' --exclude '.build/' --exclude '.swiftpm/' --exclude 'dist/' \
+    --exclude 'docs/plans/' --exclude '.env.machines' --exclude 'LampBoardMobile.xcodeproj' \
+    --exclude 'Apps/iOS/Support/Info.plist' --exclude 'Apps/iOS/build/' \
+    "$ROOT/" "$HOST:$REMOTE/" || { echo "build: rsync failed"; echo "RESULT: FAIL"; exit 1; }
+
+# The fake node for the UI tests that connect (LAMPBOARD_FAKE_NODE_*), passed
+# through when set; those tests are skipped without it.
+FAKE=""
+for name in LAMPBOARD_FAKE_NODE_HOST LAMPBOARD_FAKE_NODE_PORT LAMPBOARD_FAKE_NODE_USER LAMPBOARD_FAKE_NODE_KEY \
+            LAMPBOARD_FAKE_NODE_SESSION; do
+    value="${!name:-}"
+    case "$value" in *[!A-Za-z0-9@._:/+=-]*) echo "build: invalid $name"; exit 2 ;; esac
+    [ -n "$value" ] && FAKE="$FAKE $name='$value'"
+done
 
 bounded 7200 ssh -o BatchMode=yes "$HOST" \
-    "LAMPBOARD_IOS_DERIVED='$DERIVED' LAMPBOARD_IOS_SIM_PREFIX='$PREFIX' bash '$REMOTE/Scripts/remote-test.sh' ${ARGS[*]:-}"
+    "$FAKE LAMPBOARD_IOS_DERIVED='$DERIVED' LAMPBOARD_IOS_SIM_PREFIX='$PREFIX' bash '$REMOTE/Apps/iOS/Scripts/remote-test.sh' ${ARGS[*]:-}"
 STATUS=$?
 
 if [ -n "$SHOTS_TO" ]; then
     mkdir -p "$SHOTS_TO"
-    bounded 300 rsync -az "$HOST:$REMOTE/build/screenshots/" "$SHOTS_TO/" && echo "screenshots in $SHOTS_TO"
+    bounded 300 rsync -az "$HOST:$REMOTE/Apps/iOS/build/screenshots/" "$SHOTS_TO/" && echo "screenshots in $SHOTS_TO"
 fi
 exit $STATUS

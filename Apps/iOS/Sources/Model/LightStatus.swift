@@ -1,63 +1,13 @@
-// W1: replace with LampBoardCore (SessionStatus)
 import Foundation
+import LampBoardCore
 
-/// The six states of a lamp, as the Mac's `SessionStatus` defines them.
-///
-/// A copy, kept word for word where it matters (labels, ranks, which one
-/// blinks), because the phone shows the same lamps and must never disagree
-/// with the panel about what a colour means. Green does not mean "all good":
-/// it means there is an answer nobody has read yet.
-enum LightStatus: String, CaseIterable, Codable, Sendable, Equatable {
-    case idle
-    case working
-    case waiting
-    case awaiting
-    case ready
-    case failed
+/// The six states of a lamp: the Mac's own `SessionStatus`, from the Core (D173),
+/// so the phone can never disagree with the panel about what a colour means.
+/// Green does not mean "all good": it means there is an answer nobody has read yet.
+typealias LightStatus = SessionStatus
 
-    /// The words a person reads (the 1.1 glossary, D128).
-    var label: String {
-        switch self {
-        case .idle: return "resting"
-        case .working: return "working"
-        case .waiting: return "paused"
-        case .awaiting: return "needs you"
-        case .ready: return "done"
-        case .failed: return "stopped"
-        }
-    }
-
-    /// Lower is more urgent. Used to pick a project's lamp, never to order rows (D23).
-    var urgencyRank: Int {
-        switch self {
-        case .awaiting: return 0
-        case .ready: return 1
-        case .failed: return 2
-        case .working: return 3
-        case .waiting: return 4
-        case .idle: return 5
-        }
-    }
-
-    /// Only the state that blocks the work blinks.
-    var shouldBlink: Bool { self == .awaiting }
-
-    /// The turn is over and the next move is the person's.
-    var isWaitingOnPerson: Bool {
-        switch self {
-        case .ready, .awaiting, .failed, .idle: return true
-        case .working, .waiting: return false
-        }
-    }
-
-    /// Something the person has not seen yet, which opening the session consumes.
-    var clearsOnFocus: Bool {
-        switch self {
-        case .ready, .awaiting, .failed: return true
-        case .idle, .working, .waiting: return false
-        }
-    }
-
+/// What the phone's legend adds to the Core's states.
+extension SessionStatus {
     /// The legend's order: what needs you, then what is busy, then what is quiet.
     static let legendOrder: [LightStatus] = [.ready, .awaiting, .working, .waiting, .idle, .failed]
 

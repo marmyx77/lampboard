@@ -495,7 +495,7 @@ struct RowPressStyle: ButtonStyle {
 
 /// A session in a window of its own (iPad): a new scene opened on the session's link.
 enum NewWindow {
-    static let activityType = "com.example.lampboard.session"
+    static let activityType = "com.lampboard.ios.session"
 
     static func open(_ destination: Destination) {
         let activity = NSUserActivity(activityType: activityType)

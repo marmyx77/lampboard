@@ -1,4 +1,5 @@
 import XCTest
+import LampBoardCore
 @testable import LampBoardMobile
 
 /// The six states and their colours: the phone must say what the panel says.

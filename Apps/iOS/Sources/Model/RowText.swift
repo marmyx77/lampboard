@@ -1,8 +1,14 @@
-// W1: replace with LampBoardCore (RowActivity, the row's time slot, RowSummary, WaitingQueue.countLine)
 import Foundation
+import LampBoardCore
 
 /// The words a row carries: its second line, its right-hand slot, the sentence
 /// VoiceOver reads and the card a long press shows.
+///
+/// The phone's own, beside the Core's `RowActivity` and `RowSummary`, which work
+/// on the Mac's reducer state (`SessionState`, `Workspace`): a phone receives rows
+/// already reduced, and its machine travels in the row's badge, not as `@host`.
+/// The words themselves are the Mac's: the states' labels and the failure
+/// reasons come from the Core.
 enum RowText {
 
     /// Past this the second line is cut with an ellipsis.
@@ -34,12 +40,17 @@ enum RowText {
             let holding = counted(session.waitingOn)
             doing = holding.isEmpty ? LightStatus.waiting.label : "waiting on " + holding
         case .idle:
-            doing = nil
+            // Read from the session's file, idle is all it can say: a question
+            // waiting for the person would look the same. Never passed off as calm.
+            doing = session.stateBasis == .sessionFile ? Self.idleFromFile : nil
         }
         var parts = [doing ?? session.agent.displayName]
         if row.count > 1 { parts.append("+\(row.count - 1)") }
         return clean(parts.joined(separator: " · "))
     }
+
+    /// The second line of an idle row read from the session's own file (D176).
+    static let idleFromFile = "idle by its file · a question for you would not show"
 
     /// The right-hand slot: how long while it works, why when it stopped, how long ago otherwise.
     static func timeLabel(for session: LightSession, updatedAt: Date, now: Date) -> String {
@@ -72,6 +83,9 @@ enum RowText {
         if let conflict = row.sessions.compactMap(\.fileConflict).first { parts.append("file conflict on " + conflict) }
         if focused { parts.append("in focus") }
         if let machine { parts.append("on " + machine) }
+        if row.primary.stateBasis == .sessionFile {
+            parts.append("read from the session's file: a question for you, an answer to read or a failure would not show")
+        }
         // The ring's letter, spelled: VoiceOver cannot read a letter drawn in a ring.
         if let context = row.context { parts.append("context \(context.familyName) \(context.label)") }
         return parts.joined(separator: ", ")
@@ -95,6 +109,9 @@ enum RowText {
             lines.append("Context \(context.label) · \(context.familyName) · \(session.agent.displayName)")
         }
         if let conflict = session.fileConflict { lines.append("⚠ " + conflict) }
+        if let basis = session.stateBasis {
+            lines.append(contentsOf: basis.unknowns.map { $0.prefix(1).uppercased() + $0.dropFirst() })
+        }
         return lines
     }
 

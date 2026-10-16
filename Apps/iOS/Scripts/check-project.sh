@@ -38,15 +38,29 @@ outputs() {
         Support/Info.plist -type f 2>/dev/null | LC_ALL=C sort)
 }
 
+# The repository's own package is referenced as `../..` and named after the
+# repository's folder: the scratch copy keeps that layout, so that the reference
+# XcodeGen writes is the same one it writes here.
+REPO_NAME="$(basename "$(cd "$HERE/../.." && pwd)")"
+
+# Removes a scratch copy made by `fresh`, from the app folder it printed.
+discard() {
+    local top
+    for top in "$@"; do
+        case "$top" in /tmp/lbprobe-app-check.*/*/Apps/iOS) rm -rf "${top%/*/Apps/iOS}" ;; *) rm -rf "$top" ;; esac
+    done
+}
+
 # Generates the project afresh in a scratch copy of the folder and prints its path.
 fresh() {
     local scratch
-    scratch="$(mktemp -d /tmp/lbprobe-app-check.XXXXXX)"
+    scratch="$(mktemp -d /tmp/lbprobe-app-check.XXXXXX)/$REPO_NAME/Apps/iOS"
+    mkdir -p "$scratch"
     (cd "$HERE" && tar --exclude "./$PROJECT_NAME.xcodeproj" --exclude ./Support/Info.plist --exclude ./build \
         -cf - .) | (cd "$scratch" && tar -xf -)
     (cd "$scratch" && xcodegen generate --spec project.yml --quiet >/dev/null 2>&1) || {
         echo "check-project: xcodegen failed on project.yml" >&2
-        rm -rf "$scratch"
+        discard "$scratch"
         return 1
     }
     echo "$scratch"
@@ -121,34 +135,35 @@ if [ "${1:-}" = "--bite" ]; then
     fingerprint "$stamped" > "$stamped.stamp"
     if ! untouched "$stamped" "$stamped.stamp" >/dev/null; then
         echo "check-project --bite: a project fresh from XcodeGen is red against its own stamp"
-        rm -rf "$stamped" "$stamped.stamp"; exit 1
+        discard "$stamped"; rm -f "$stamped.stamp"; exit 1
     fi
     perl -0pi -e 's/SWIFT_VERSION = 5\.0;/SWIFT_VERSION = 6.0;/' "$stamped/$PROJECT_NAME.xcodeproj/project.pbxproj"
     if untouched "$stamped" "$stamped.stamp" >/dev/null; then
         echo "check-project --bite: a project edited after its stamp passed - THE STAMP DOES NOT BITE"
-        rm -rf "$stamped" "$stamped.stamp"; exit 1
+        discard "$stamped"; rm -f "$stamped.stamp"; exit 1
     fi
-    rm -rf "$stamped" "$stamped.stamp"
+    discard "$stamped"; rm -f "$stamped.stamp"
     echo "check-project --bite: a project edited after XcodeGen is red against its stamp, as it must be"
 
     # The bite: a project edited by hand, the way Xcode would save a changed setting.
     expected="$(fresh)" || exit 2
-    edited="$(mktemp -d /tmp/lbprobe-app-bite.XXXXXX)"
+    edited="$(mktemp -d /tmp/lbprobe-app-check.XXXXXX)/$REPO_NAME/Apps/iOS"
+    mkdir -p "$edited"
     cp -R "$expected/." "$edited/"
     pbx="$edited/$PROJECT_NAME.xcodeproj/project.pbxproj"
     perl -0pi -e 's/SWIFT_VERSION = 5\.0;/SWIFT_VERSION = 6.0;/' "$pbx"
     if cmp -s "$pbx" "$expected/$PROJECT_NAME.xcodeproj/project.pbxproj"; then
         echo "check-project --bite: the hand edit did not change the file - the bite proves nothing"
-        rm -rf "$expected" "$edited"
+        discard "$expected" "$edited"
         exit 1
     fi
     if compare "$expected" "$edited" >/dev/null; then
         echo "check-project --bite: a project edited by hand passed - THE GATE DOES NOT BITE"
-        rm -rf "$expected" "$edited"
+        discard "$expected" "$edited"
         exit 1
     fi
     echo "check-project --bite: a project edited by hand is red, as it must be"
-    rm -rf "$expected" "$edited"
+    discard "$expected" "$edited"
     exit 0
 fi
 
@@ -157,16 +172,16 @@ expected="$(fresh)" || exit 2
 again="$(fresh)" || exit 2
 if ! compare "$expected" "$again" >/dev/null; then
     echo "check-project: XcodeGen does not generate the same project twice - cannot check"
-    rm -rf "$expected" "$again"
+    discard "$expected" "$again"
     exit 2
 fi
-rm -rf "$again"
+discard "$again"
 
 if compare "$expected" "$HERE"; then
     echo "check-project: the project in use is the one project.yml generates"
-    rm -rf "$expected"
+    discard "$expected"
     exit 0
 fi
 echo "check-project: the project in use is NOT the one project.yml generates (edited by hand, or stale)"
-rm -rf "$expected"
+discard "$expected"
 exit 1

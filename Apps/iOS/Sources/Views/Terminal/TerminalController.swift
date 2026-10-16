@@ -11,6 +11,8 @@ final class TerminalSession {
     private(set) var lastSent: [UInt8] = []
     private(set) var controlArmed = false
     private(set) var closedReason: String?
+    /// «Connecting to build…» while the terminal is on its way.
+    private(set) var notice: String?
     private(set) var keyboardShown = true
     @ObservationIgnored private var closedByUs = false
     @ObservationIgnored weak var view: TerminalView?
@@ -18,6 +20,7 @@ final class TerminalSession {
     init(transport: TerminalTransport) {
         self.transport = transport
         transport.onClose = { [weak self] reason in self?.closedReason = reason ?? "The session ended." }
+        transport.onNotice = { [weak self] text in self?.notice = text }
     }
 
     /// What the keyboard typed: SwiftTerm already applied Control when it was armed.
@@ -80,6 +83,7 @@ final class TerminalSession {
         closedByUs = true
         transport.onClose = nil
         transport.onOutput = nil
+        transport.onNotice = nil
         transport.close()
     }
 

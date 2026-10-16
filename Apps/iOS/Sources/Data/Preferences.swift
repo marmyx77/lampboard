@@ -82,8 +82,8 @@ struct PreferenceStore {
 
     func save(machines: [Machine]) { write(machines, Self.machinesKey) }
 
-    /// The demo is on until the person turns it off: this version has nothing else to show.
-    var demoEnabled: Bool { defaults.object(forKey: Self.demoKey) as? Bool ?? true }
+    /// The demo is on until the person turns it off or adds a machine.
+    var demoEnabled: Bool { defaults.object(forKey: Self.demoKey) as? Bool ?? machines.isEmpty }
 
     func save(demoEnabled: Bool) { defaults.set(demoEnabled, forKey: Self.demoKey) }
 

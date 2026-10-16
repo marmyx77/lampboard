@@ -1,13 +1,22 @@
 import Foundation
+import LampBoardNodeLink
 
-/// A machine the person added in Settings: where to reach it over ssh.
-/// Saved on the device; the connection itself arrives with the v1 client.
+/// A machine the person added in Settings: where to reach it over ssh, and the
+/// host key they confirmed the first time (TOFU, made explicit). Saved on the
+/// device. The key decides who the machine is, never the address.
 struct Machine: Identifiable, Codable, Sendable, Equatable {
     var id: UUID = UUID()
     var name: String
     var host: String
     var port: Int = 22
     var user: String
+    /// The pinned host key, `<algorithm> <base64>`; `nil` until confirmed.
+    var hostKey: String?
+
+    var endpoint: NodeEndpoint { NodeEndpoint(host: host, port: port, user: user) }
+
+    /// `SHA256:…`, as `ssh-keygen -l` prints it.
+    var fingerprint: String? { hostKey.flatMap { try? NodeHostKey(openSSH: $0) }?.fingerprint }
 
     /// What is wrong with the entry, in words, or an empty list.
     static func problems(name: String, host: String, port: String, user: String) -> [String] {

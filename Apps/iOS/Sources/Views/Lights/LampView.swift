@@ -1,4 +1,5 @@
 import SwiftUI
+import LampBoardCore
 
 /// One lamp, as the panel draws it: filled; a grey ring at rest; a dashed ring when
 /// stuck on a tool; a blue ring inside when something listens. Only amber blinks.

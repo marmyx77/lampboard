@@ -40,7 +40,8 @@ case "keys":
     guard arguments.count == 2 else { fail("keys <dir>") }
     let dir = arguments[1]
     let read = ReadKey.generate(), action = ActionKey.generate()
-    for (name, raw, pub) in [("read", read.rawRepresentation, read.publicKey), ("action", action.rawRepresentation, action.publicKey)] {
+    // Both made in software here: a key in the Secure Enclave has no bytes to write.
+    for (name, raw, pub) in [("read", read.rawRepresentation, read.publicKey), ("action", action.rawRepresentation ?? Data(), action.publicKey)] {
         _ = FileManager.default.createFile(atPath: "\(dir)/\(name).key", contents: Data(raw.base64EncodedString().utf8),
                                            attributes: [.posixPermissions: 0o600])
         _ = FileManager.default.createFile(atPath: "\(dir)/\(name).pub", contents: Data((pub + "\n").utf8))

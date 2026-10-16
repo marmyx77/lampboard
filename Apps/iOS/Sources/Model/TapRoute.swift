@@ -8,6 +8,8 @@ enum TerminalAvailability: String, Sendable, Equatable {
     case offOnThisMac
     /// Not reachable right now.
     case unavailable
+    /// The session runs outside tmux: there is nothing to attach to from here.
+    case notInTmux
 
     /// What the phone says instead of a terminal.
     var explanation: String? {
@@ -17,6 +19,8 @@ enum TerminalAvailability: String, Sendable, Equatable {
             return "Terminal and actions from iPhone & iPad are off on this Mac. Turn them on in LampBoard › Settings › iPhone & iPad."
         case .unavailable:
             return "This machine cannot be reached right now, so its terminal cannot be opened. The rows show its last state."
+        case .notInTmux:
+            return "This session does not run inside tmux on its machine, so there is no terminal to attach to from here. Start sessions in tmux to answer them from the phone."
         }
     }
 }

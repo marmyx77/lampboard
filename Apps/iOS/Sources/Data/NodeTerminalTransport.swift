@@ -1,0 +1,230 @@
+import Foundation
+import LampBoardCore
+import LampBoardNodeLink
+import UIKit
+
+/// A session's real terminal: tmux on the machine, over ssh, by the rule of Q7
+/// (D176).
+///
+/// - It attaches as the device in front (`.takesSize`): a new client, which tmux
+///   makes the latest at once, so the window takes this screen's size.
+/// - When the app goes to the background, inside `beginBackgroundTask`, its
+///   client lets go of the size and detaches (`releaseTmuxSize`): the window goes
+///   back to the device used last, the Mac. Back in front it attaches again, after
+///   releasing any client of this phone still there.
+/// - Bytes leave in the order they were typed, through one chain of writes;
+///   what is typed while the attach is still on its way waits for it.
+/// - The terminal ending under the phone is said in words, never left frozen.
+@MainActor
+final class NodeTerminalTransport: TerminalTransport {
+    var onOutput: (([UInt8]) -> Void)?
+    var onClose: ((String?) -> Void)?
+    var onNotice: ((String?) -> Void)?
+    private(set) var sentLog: [[UInt8]] = []
+
+    let session: String
+    private let link: MachineLink
+    private let machineName: String
+    private var terminal: TmuxTerminal?
+    private var size: TerminalSize?
+    /// This device's tmux clients, the current one and any left from before.
+    private var clients: [Int] = []
+    private var pending: [[UInt8]] = []
+    private var chain: Task<Void, Never>?
+    private var attaching = false
+    private var suspended = false
+    private var closeRequested = false
+    private var observers: [NSObjectProtocol] = []
+    /// Bumped at each attach: the end of an older terminal says nothing.
+    private var generation = 0
+
+    init(link: MachineLink, session: String, name: String) {
+        self.link = link
+        self.session = session
+        self.machineName = name
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil,
+                                            queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.wentToBackground() }
+        })
+        observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil,
+                                            queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cameBack() }
+        })
+    }
+
+    deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    // MARK: - TerminalTransport
+
+    func open(cols: Int, rows: Int) {
+        size = TerminalSize(columns: cols, rows: rows) ?? TerminalSize(columns: 80, rows: 24)
+        attach()
+    }
+
+    func send(_ bytes: [UInt8]) {
+        guard !bytes.isEmpty, !closeRequested else { return }
+        sentLog.append(bytes)
+        if sentLog.count > 200 { sentLog.removeFirst(sentLog.count - 200) }
+        guard let terminal else {
+            pending.append(bytes)
+            return
+        }
+        write(bytes, to: terminal)
+    }
+
+    func resize(cols: Int, rows: Int) {
+        guard let next = TerminalSize(columns: cols, rows: rows), next != size else { return }
+        size = next
+        guard let terminal else { return }
+        enqueue { try? await terminal.resize(next) }
+    }
+
+    func close() {
+        guard !closeRequested else { return }
+        closeRequested = true
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
+        guard let terminal else { return }      // an attach on its way closes when it lands
+        self.terminal = nil
+        enqueue { await terminal.close() }
+    }
+
+    // MARK: - Attaching
+
+    private func attach() {
+        guard !attaching, terminal == nil, !closeRequested, let size else { return }
+        attaching = true
+        generation += 1
+        let current = generation
+        let link = link, session = session, before = clients
+        onNotice?("Connecting to \(machineName)…")
+        Task { [weak self] in
+            do {
+                // A client of this phone left from before would hold the size: let it go first.
+                if !before.isEmpty {
+                    let released = try? await link.releaseTmuxSize(clients: before)
+                    if let released { self?.forget(Array(released.detached.keys) + released.absent) }
+                }
+                let terminal = try await link.attachTmux(session: session, role: .takesSize, size: size)
+                self?.attached(terminal, generation: current)
+            } catch {
+                self?.failed(error, generation: current)
+            }
+        }
+    }
+
+    private func attached(_ terminal: TmuxTerminal, generation current: Int) {
+        attaching = false
+        guard current == generation, !suspended else {
+            Task { await terminal.close() }
+            return
+        }
+        self.terminal = terminal
+        onNotice?(nil)
+        Task { [weak self] in
+            if let pid = await terminal.clientPid(within: 5) { self?.remember(pid) }
+        }
+        Task { [weak self] in
+            for await chunk in terminal.inbound {
+                guard let self else { return }
+                self.onOutput?(chunk)
+            }
+            self?.ended(terminal, generation: current)
+        }
+        let waiting = pending
+        pending = []
+        for bytes in waiting { write(bytes, to: terminal) }
+        if closeRequested {
+            self.terminal = nil
+            enqueue { await terminal.close() }
+        }
+    }
+
+    private func failed(_ error: Error, generation current: Int) {
+        attaching = false
+        guard current == generation, !closeRequested, !suspended else { return }
+        onNotice?(nil)
+        onClose?(Self.words(attaching: error, session: session, machine: machineName))
+    }
+
+    private func ended(_ terminal: TmuxTerminal, generation current: Int) {
+        guard current == generation, self.terminal === terminal else { return }
+        self.terminal = nil
+        if let pid = terminal.clientPid { forget([pid]) }
+        guard !closeRequested, !suspended else { return }
+        onClose?(Self.words(ended: terminal.terminal.exitStatus, session: session))
+    }
+
+    // MARK: - Q7: the background gives the size back
+
+    private func wentToBackground() {
+        guard !closeRequested, !suspended else { return }
+        suspended = true
+        let terminal = self.terminal
+        self.terminal = nil
+        generation += 1
+        let pids = clients
+        let link = link
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask(withName: "Give tmux's size back") {
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+        enqueue { [weak self] in
+            if !pids.isEmpty, let released = try? await link.releaseTmuxSize(clients: pids) {
+                self?.forget(Array(released.detached.keys) + released.absent)
+            }
+            await terminal?.close()
+            if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
+        }
+    }
+
+    private func cameBack() {
+        guard suspended, !closeRequested else { return }
+        suspended = false
+        // After the release above, so that the new client is the latest one.
+        enqueue { [weak self] in self?.attach() }
+    }
+
+    // MARK: - Inside
+
+    private func remember(_ pid: Int) {
+        if !clients.contains(pid) { clients.append(pid) }
+    }
+
+    private func forget(_ pids: [Int]) {
+        clients.removeAll { pids.contains($0) }
+    }
+
+    private func write(_ bytes: [UInt8], to terminal: TmuxTerminal) {
+        enqueue { try? await terminal.write(bytes) }
+    }
+
+    /// One thing after another, in the order asked.
+    private func enqueue(_ work: @escaping @MainActor () async -> Void) {
+        let previous = chain
+        chain = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+    }
+
+    static func words(attaching error: Error, session: String, machine: String) -> String {
+        switch MachineFailure.condition(of: error) {
+        case .hostKeyChanged: return "\(machine) presented another host key: nothing was sent. Check it in Settings."
+        case .keyRefused: return "\(machine) refused this phone's key. Its public key is in Settings › Machines."
+        case .unreachable(let why): return "Could not open the terminal: \(why)."
+        default: return "Could not open the terminal."
+        }
+    }
+
+    static func words(ended status: Int?, session: String) -> String {
+        if let status, status != 0 {
+            return "tmux has no session “\(session)” any more: it ended on its machine."
+        }
+        return "The terminal closed: the tmux session “\(session)” ended, or was detached elsewhere."
+    }
+}

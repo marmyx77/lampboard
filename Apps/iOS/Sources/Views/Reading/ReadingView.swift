@@ -1,4 +1,5 @@
 import SwiftUI
+import LampBoardCore
 
 /// The last answer to read (decision Q4), and the messages before it: the last twelve,
 /// with how many earlier ones are not shown. Not a chat: nothing is written from here

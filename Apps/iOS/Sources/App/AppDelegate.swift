@@ -56,6 +56,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         AppModel.store.scene(ObjectIdentifier(scene), isActive: true)
     }
 
+    // Back in front: the machines look now, and a terminal attaches again (Q7,
+    // `NodeTerminalTransport` follows the app's own notifications).
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        AppModel.store.cameToForeground()
+    }
+
     func sceneWillResignActive(_ scene: UIScene) {
         AppModel.store.scene(ObjectIdentifier(scene), isActive: false)
     }

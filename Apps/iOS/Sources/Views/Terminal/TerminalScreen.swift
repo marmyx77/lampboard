@@ -18,6 +18,8 @@ struct TerminalScreen: View {
     let openReading: () -> Void
 
     @State private var terminal: TerminalSession?
+    /// A Yes on a command that destroys, waiting for the second yes.
+    @State private var confirming: PendingAllow?
     private let keyboard = HardwareKeyboard.shared
 
     var body: some View {
@@ -38,12 +40,20 @@ struct TerminalScreen: View {
                     TerminalHost(session: terminal, onSlot: onSlot, onNext: onNext)
                         .id(ObjectIdentifier(terminal))
                         .overlay(alignment: .bottom) {
-                            if let reason = terminal.closedReason { ClosedNote(reason: reason) }
+                            if let reason = terminal.closedReason {
+                                ClosedNote(reason: reason)
+                            } else if let notice = terminal.notice {
+                                ConnectingNote(text: notice)
+                            }
                         }
                     if session.status == .awaiting, let ask = session.pendingAsk,
                        terminal.answeredAsk != session.statusSince {
                         PermissionBar(ask: ask, hints: keyboard.isAttached) { answer in
-                            terminal.answer(answer, askedAt: session.statusSince)
+                            if answer == .yes, let impact = AskImpact.warning(for: ask) {
+                                confirming = PendingAllow(sessionId: session.id, ask: ask, impact: impact)
+                            } else {
+                                terminal.answer(answer, askedAt: session.statusSince)
+                            }
                         }
                         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     }
@@ -80,6 +90,19 @@ struct TerminalScreen: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.terminal")
+        .confirmationDialog(confirming.map { "This command \($0.impact)" } ?? "",
+                            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+                            titleVisibility: .visible, presenting: confirming) { pending in
+            Button("Yes, Allow It", role: .destructive) {
+                confirming = nil
+                if let session = store.session(pending.sessionId) {
+                    terminal?.answer(.yes, askedAt: session.statusSince)
+                }
+            }
+            Button("Cancel", role: .cancel) { confirming = nil }
+        } message: { pending in
+            Text(pending.ask)
+        }
         .onAppear(perform: attach)
         // A terminal off screen is a connection given back: with NodeLink it is an
         // ssh channel and a tmux client, not only a view.
@@ -253,6 +276,27 @@ private struct ClosedNote: View {
             .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
             .padding(10)
             .accessibilityIdentifier("terminal.closed")
+    }
+}
+
+/// The terminal is on its way: said where the session-ended note would be.
+private struct ConnectingNote: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small).tint(Theme.muted)
+            Text(text)
+        }
+        .font(.footnote.weight(.medium))
+        .foregroundStyle(Theme.ink)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Capsule().fill(Theme.panel))
+        .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+        .padding(10)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("terminal.connecting")
     }
 }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import LampBoardCore
 
 /// The column's head: what waits, as a headline. A tap shows only those rows, another
 /// shows them all (L.D6, L.D7); the rows keep their order either way (D23).
@@ -67,22 +68,34 @@ struct SummaryHeader: View {
 
 /// A machine that does not answer, or a state too old to trust (L.F10): said once,
 /// above the rows it concerns, which stay in place, faded, with their age (D21).
+/// Also what a machine's lights cannot show when they are read from the sessions'
+/// files (D176), and the two refusals that need the person: a key, a host key.
 struct MachineNotice: View {
     let issue: SourceIssue
 
     var body: some View {
         let parts = issue.text.components(separatedBy: " · ")
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: issue.kind == .unreachable ? "wifi.exclamationmark" : "clock.badge.exclamationmark")
-                .font(.system(.subheadline).weight(.semibold))
-                .foregroundStyle(Theme.warning)
+            Group {
+                if issue.kind == .connecting {
+                    ProgressView().controlSize(.small).tint(Theme.muted)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(.subheadline).weight(.semibold))
+                        .foregroundStyle(issue.kind == .limited ? Theme.muted : Theme.warning)
+                }
+            }
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(parts.first ?? issue.text)
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     .foregroundStyle(Theme.ink)
-                Text(detail(parts))
-                    .font(.system(.footnote, design: .rounded))
-                    .foregroundStyle(Theme.muted)
+                if let detail = detail(parts) {
+                    Text(detail)
+                        .font(.system(.footnote, design: .rounded))
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -90,18 +103,46 @@ struct MachineNotice: View {
         .padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.panel))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(issue.text)
+        .accessibilityLabel([parts.first ?? issue.text, detail(parts)].compactMap { $0 }.joined(separator: ". "))
         .accessibilityIdentifier("issue.\(issue.sourceId)")
     }
 
-    private func detail(_ parts: [String]) -> String {
+    private var symbol: String {
+        switch issue.kind {
+        case .unreachable: return "wifi.exclamationmark"
+        case .stale: return "clock.badge.exclamationmark"
+        case .limited: return "eye.slash"
+        case .keyRefused: return "key.slash"
+        case .hostKeyChanged: return "exclamationmark.shield"
+        case .connecting: return "ellipsis"
+        }
+    }
+
+    private func detail(_ parts: [String]) -> String? {
         switch issue.kind {
         case .unreachable:
-            let from = parts.dropFirst().first.map { " (" + $0 + ")" } ?? ""
-            return "Its rows show the last state it sent\(from), faded. Its terminals open when it answers again."
+            let rest = parts.dropFirst()
+            let from = rest.first { $0.hasPrefix("rows from") }.map { " (" + $0 + ")" } ?? ""
+            let why = rest.first { !$0.hasPrefix("rows from") }.map { Self.sentence($0) + " " } ?? ""
+            return "\(why)Its rows show the last state it sent\(from), faded. Its terminals open when it answers again."
         case .stale:
             return "What its rows say may have changed since."
+        case .limited:
+            let age = parts.count > 1 ? Self.sentence(parts[1]) + " " : ""
+            return "\(age)LampBoard's service does not run there yet, so its lights come from Claude Code's own files: a question waiting for you, an answer to read and a failure do not show. Working and idle do."
+        case .keyRefused:
+            return "Add this phone's key to its authorized_keys: Settings › Machines shows it."
+        case .hostKeyChanged:
+            return "It may be another machine at that address. Nothing was sent; check it in Settings › Machines."
+        case .connecting:
+            return nil
         }
+    }
+
+    /// `read 3s ago` → `Read 3s ago.`
+    private static func sentence(_ text: String) -> String {
+        guard let first = text.first else { return text }
+        return first.uppercased() + text.dropFirst() + (text.hasSuffix(".") ? "" : ".")
     }
 }
 

@@ -9,6 +9,8 @@ struct SourceState: Equatable, Sendable {
     var reachable = true
     var unreachableSince: Date?
     var error: String?
+    /// A paired machine's condition, as its source last said; `nil` for the demo.
+    var condition: MachineCondition?
 }
 
 /// The usage strip's line (L.M1): how much of a limit is used, and when it resets.
@@ -34,6 +36,8 @@ final class LightsStore {
     private(set) var machines: [Machine]
     /// The projects whose conversations are shown under them.
     var expanded: Set<String> = []
+    /// An Allow on a command that destroys, waiting for the second yes.
+    var pendingAllow: PendingAllow?
     /// The reading views open right now: an answer read on screen is consumed (D172).
     private var reading: [String: Int] = [:]
     /// The windows in the foreground. An answer on screen is read only while one of
@@ -73,6 +77,7 @@ final class LightsStore {
     /// The demo's machines when the demo is on, then one source per saved machine.
     func rebuildSources() {
         tasks.forEach { $0.cancel() }
+        sources.forEach { $0.stop() }
         tasks.removeAll()
         states.removeAll()
         expanded.removeAll()
@@ -86,8 +91,9 @@ final class LightsStore {
         } else {
             world = nil
         }
-        // W1: V1LightsSource becomes the v1 client over NodeLink; one per paired machine.
-        sources += machines.map { V1LightsSource(machine: $0) }
+        // One source per paired machine: `v1` where it is served, the lights read
+        // over ssh where it is not (D176).
+        sources += machines.map { MachineSource(machine: $0) }
         sources += extraSources
         self.sources = sources
         now = clock()
@@ -168,6 +174,28 @@ final class LightsStore {
             state.sessions.removeAll { ids.contains($0.id) }
             state.seq = seq
             state.stateAt = at
+        case .replace(let sessions, let at):
+            state.sessions = Self.unique(sessions)
+            if let at { state.stateAt = at }
+            states[sourceId] = state
+            now = clock()
+            adoptNewRows()
+            consumeWhatIsRead()
+            return
+        case .condition(let condition, let at):
+            state.condition = condition
+            if let at { state.stateAt = at }
+            switch condition {
+            case .live, .limited, .connecting:
+                state.reachable = true
+                state.unreachableSince = nil
+            case .unreachable, .keyRefused, .hostKeyChanged:
+                if state.reachable { state.unreachableSince = clock() }
+                state.reachable = false
+            }
+            states[sourceId] = state
+            now = clock()
+            return
         }
         state.reachable = true
         state.unreachableSince = nil
@@ -217,13 +245,14 @@ final class LightsStore {
         sources.map { source in
             let state = states[source.id] ?? SourceState()
             return SourceStatus(sourceId: source.id, name: source.displayName, stateAt: state.stateAt,
-                                reachable: state.reachable, unreachableSince: state.unreachableSince)
+                                reachable: state.reachable, unreachableSince: state.unreachableSince,
+                                condition: state.condition)
         }
     }
 
     var issues: [SourceIssue] { SourceHealth.issues(sourceStatuses, now: now) }
 
-    var dimmedSources: Set<String> { Set(issues.map(\.sourceId)) }
+    var dimmedSources: Set<String> { SourceHealth.dimmed(sourceStatuses, now: now) }
 
     /// What waits, counted on the rows the filter can show: a hidden row lights its
     /// own line, and is not counted twice.
@@ -246,16 +275,23 @@ final class LightsStore {
     /// phone into the session's terminal (a Mac with actions off does not, Q17).
     func canAnswer(_ session: LightSession) -> Bool {
         session.status == .awaiting && session.pendingAsk != nil && terminalAvailability(for: session) == .available
+            && source(id: session.sourceId)?.canAnswerFromList(session) != false
     }
 
     /// Allow or Deny from the list, as the Mac panel's row does: the dialog's own keys,
     /// sent through the session's terminal, which is then given back.
     ///
-    /// W8: with NodeLink this is a short tmux attach (or `send-keys`) behind Face ID.
-    func answer(_ sessionId: String, _ answer: PermissionAnswer) {
+    /// On a machine this is a short tmux attach behind Face ID: the keys, then the
+    /// terminal given back, in that order (`NodeTerminalTransport` keeps it).
+    func answer(_ sessionId: String, _ answer: PermissionAnswer, confirmed: Bool = false) {
         guard let session = session(sessionId), canAnswer(session),
-              let source = source(id: session.sourceId),
-              let transport = source.makeTerminal(for: sessionId) else { return }
+              let source = source(id: session.sourceId) else { return }
+        // A command that destroys asks twice, wherever its Allow was pressed.
+        if answer == .yes, !confirmed, let ask = session.pendingAsk, let impact = AskImpact.warning(for: ask) {
+            pendingAllow = PendingAllow(sessionId: sessionId, ask: ask, impact: impact)
+            return
+        }
+        guard let transport = source.makeTerminal(for: sessionId) else { return }
         transport.open(cols: 80, rows: 24)
         transport.send(answer.bytes)
         transport.close()
@@ -285,11 +321,11 @@ final class LightsStore {
 
     func terminalAvailability(for session: LightSession) -> TerminalAvailability {
         if dimmedSources.contains(session.sourceId) { return .unavailable }
-        return source(id: session.sourceId)?.terminal ?? .unavailable
+        return source(id: session.sourceId)?.terminalAvailability(for: session) ?? .unavailable
     }
 
     func action(for row: LightRow) -> TapAction {
-        TapRoute.action(for: row, terminal: source(id: row.sourceId)?.terminal ?? .unavailable)
+        TapRoute.action(for: row, terminal: row.count > 1 ? .unavailable : terminalAvailability(for: row.primary))
     }
 
     func destination(for session: LightSession) -> Destination {
@@ -412,9 +448,14 @@ final class LightsStore {
         rebuildSources()
     }
 
+    /// A machine with its confirmed host key. The demo gives way to the first real one.
     func addMachine(_ machine: Machine) {
         machines.append(machine)
         preferences.save(machines: machines)
+        if demoEnabled {
+            demoEnabled = false
+            preferences.save(demoEnabled: false)
+        }
         rebuildSources()
     }
 
@@ -422,6 +463,30 @@ final class LightsStore {
         machines = machines.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
         preferences.save(machines: machines)
         rebuildSources()
+    }
+
+    func removeMachine(_ id: UUID) {
+        guard let index = machines.firstIndex(where: { $0.id == id }) else { return }
+        removeMachines(at: IndexSet(integer: index))
+    }
+
+    /// How a paired machine stands, for its screen in Settings.
+    func condition(of machine: Machine) -> MachineCondition? {
+        states[MachineSource.sourceId(for: machine)]?.condition
+    }
+
+    func stateAt(of machine: Machine) -> Date? {
+        states[MachineSource.sourceId(for: machine)]?.stateAt
+    }
+
+    func sessionCount(of machine: Machine) -> Int {
+        states[MachineSource.sourceId(for: machine)]?.sessions.count ?? 0
+    }
+
+    /// Back in front: every machine looks now, rather than at its next tick.
+    func cameToForeground() {
+        for source in sources { source.wake() }
+        now = clock()
     }
 
     func transcript(_ sessionId: String, last: Int = 12) async throws -> TranscriptSlice {

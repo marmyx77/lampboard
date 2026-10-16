@@ -1,5 +1,5 @@
-// W1: replace with LampBoardCore (Menus.row): same words and same order as the Mac's row menu
 import Foundation
+import LampBoardCore
 
 /// One entry of a row's menu.
 enum RowMenuItem: Equatable, Sendable {
@@ -38,10 +38,10 @@ enum RowMenuItem: Equatable, Sendable {
     }
 }
 
-/// The row's menu for the phone's first version: the Mac's entries that make sense
-/// here, in the Mac's words and order (`Menus.row`): where it leads, a divider, then
-/// Rename and Hide, then Quiet and More. Finder, VS Code, new sessions and project
-/// rules stay on the Mac; «Open in the Hub» is «Open», since the app is the Hub.
+/// The row's menu: the Mac's own (`Menus.row` of the Core), in its words and
+/// order — where it leads, a divider, Rename and Hide, then Quiet and More — kept
+/// to the entries a phone can do. Finder, VS Code, new sessions and project rules
+/// stay on the Mac; «Open in the Hub» is «Open», since the app is the Hub.
 struct RowMenu: Equatable, Sendable {
     /// Where the row leads; the view draws a divider after these.
     let open: [RowMenuItem]
@@ -50,17 +50,47 @@ struct RowMenu: Equatable, Sendable {
     let more: [RowMenuItem]
 
     static func of(_ row: LightRow, muted: Bool, calm: Bool, focused: Bool, canMoveUp: Bool, canMoveDown: Bool) -> RowMenu {
-        let main: [RowMenuItem] = [.rename(folder: row.alias == nil ? nil : row.primary.folderName), .hide]
-
-        var quiet: [RowMenuItem] = [.dontAlert(on: muted)]
-        // The Mac offers it on amber only; here also while it is on, so it can be turned off.
-        if row.status == .awaiting || calm { quiet.append(.dontBlink(on: calm)) }
-        quiet.append(.focus(on: focused))
-
-        var more: [RowMenuItem] = [.openWithoutMarkingRead]
-        if row.status == .idle { more.append(.markUnread) }
-        if canMoveUp { more.append(.moveUp) }
-        if canMoveDown { more.append(.moveDown) }
-        return RowMenu(open: [.open], main: main, quiet: quiet, more: more)
+        let state = RowMenuState(
+            isRemote: true, compact: false, alias: row.alias, folder: row.primary.folderName, status: row.status,
+            isHidden: false, isCalm: calm, isMuted: muted, isFocused: focused, notificationsEnabled: true,
+            hostsNewConversation: false, repository: nil, pinned: [], attachCommand: nil, modelOffer: nil
+        )
+        var open: [RowMenuItem] = [], main: [RowMenuItem] = [], quiet: [RowMenuItem] = [], more: [RowMenuItem] = []
+        for entry in Menus.row(state) {
+            switch entry {
+            case .item(.sessionView, _, _, _, _):
+                open.append(.open)
+            case .item(.rename, _, _, _, _):
+                main.append(.rename(folder: row.alias == nil ? nil : row.primary.folderName))
+            case .item(.hide, _, _, _, _):
+                main.append(.hide)
+            case .submenu("Quiet", let entries):
+                for inner in entries {
+                    switch inner {
+                    case .item(.dontAlert, _, let checked, _, _): quiet.append(.dontAlert(on: checked))
+                    case .item(.dontBlink, _, let checked, _, _): quiet.append(.dontBlink(on: checked))
+                    case .item(.focus, _, let checked, _, _): quiet.append(.focus(on: checked))
+                    default: break
+                    }
+                }
+                // The Mac offers it on amber only; here also while it is on, so it can be turned off.
+                if calm, !quiet.contains(.dontBlink(on: true)) {
+                    quiet.insert(.dontBlink(on: true), at: min(1, quiet.count))
+                }
+            case .submenu("More", let entries):
+                for inner in entries {
+                    switch inner {
+                    case .item(.peek, _, _, _, _): more.append(.openWithoutMarkingRead)
+                    case .item(.markUnread, _, _, _, _): more.append(.markUnread)
+                    case .item(.moveUp, _, _, _, _) where canMoveUp: more.append(.moveUp)
+                    case .item(.moveDown, _, _, _, _) where canMoveDown: more.append(.moveDown)
+                    default: break
+                    }
+                }
+            default:
+                break
+            }
+        }
+        return RowMenu(open: open, main: main, quiet: quiet, more: more)
     }
 }

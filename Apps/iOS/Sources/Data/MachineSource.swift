@@ -1,0 +1,314 @@
+import Foundation
+import LampBoardCore
+import LampBoardNodeLink
+import UIKit
+
+/// A machine the person added, as a source of lights (D175, D176).
+///
+/// One ssh connection with the phone's action key, held to the pinned host key.
+/// First it asks for `v1`: a machine that serves it (`lampd`, a Mac) is heard
+/// whole. A machine that does not (the Linux machine until W4) is read over the
+/// same connection every 20 seconds by the Core's own probe (`V1ProbeSource`,
+/// `ProbeLink`), and its rows say what that cannot see: a question waiting, an
+/// answer to read and a failure do not show (`V1StateBasis.sessionFile`).
+///
+/// Either way the rows reach the screen through the same `V1Link` and the same
+/// mapping. A machine that stops answering keeps its rows with their age (D21).
+@MainActor
+final class MachineSource: LightsSource {
+    let machine: Machine
+    let link: MachineLink?
+
+    private(set) var condition: MachineCondition = .connecting
+    private(set) var rows: [V1Row] = []
+    private var stateAt: Date?
+    private var feed: AsyncThrowingStream<LightsEvent, Error>.Continuation?
+    private var runner: Task<Void, Never>?
+    private var v1: V1Link?
+    private var probe: ProbeLink?
+    /// Transcripts asked for and not yet arrived, by session.
+    private var transcripts: [String: [(token: UUID, continuation: CheckedContinuation<V1Transcript, Error>)]] = [:]
+
+    /// How long a machine has to say `hello` before it is read over ssh instead.
+    static let helloWait: TimeInterval = 6
+
+    init(machine: Machine) {
+        self.machine = machine
+        if let pinned = machine.hostKey.flatMap({ try? NodeHostKey(openSSH: $0) }) {
+            link = MachineLink(endpoint: machine.endpoint, hostKey: pinned) {
+                try await ActionKeyStore.shared.unlocked(reason: "Use this phone's key to reach your machines")
+            }
+        } else {
+            link = nil
+        }
+    }
+
+    var id: String { Self.sourceId(for: machine) }
+    var displayName: String { machine.name }
+    var kind: SourceKind { hello?.source.kind == .mac ? .mac : .node }
+    private(set) var hello: V1Hello?
+
+    static func sourceId(for machine: Machine) -> String { "machine-" + machine.id.uuidString.lowercased() }
+
+    var terminal: TerminalAvailability {
+        switch condition {
+        case .live, .limited: return .available
+        default: return .unavailable
+        }
+    }
+
+    func terminalAvailability(for session: LightSession) -> TerminalAvailability {
+        guard terminal == .available else { return .unavailable }
+        if session.heldByMac { return .unavailable }
+        return session.terminalTarget == nil ? .notInTmux : .available
+    }
+
+    /// A row read over ssh carries no question to answer; one the Mac holds is answered there.
+    func canAnswerFromList(_ session: LightSession) -> Bool {
+        session.stateBasis == nil && !session.heldByMac && session.terminalTarget != nil
+    }
+
+    // MARK: - Running
+
+    func start() {
+        guard runner == nil else { return }
+        guard let link else {
+            condition = .unreachable("its host key was never confirmed: remove it and add it again")
+            return
+        }
+        runner = Task { [weak self] in await self?.run(link) }
+    }
+
+    func stop() {
+        runner?.cancel()
+        runner = nil
+        let v1 = v1, probe = probe, link = link
+        self.v1 = nil
+        self.probe = nil
+        Task {
+            await v1?.stop()
+            await probe?.stop()
+            await link?.drop()
+        }
+        feed?.finish()
+    }
+
+    /// Back from the background: look now rather than at the next tick.
+    func wake() {
+        let probe = probe
+        Task { await probe?.look() }
+    }
+
+    private func run(_ link: MachineLink) async {
+        var wait: TimeInterval = 2
+        while !Task.isCancelled {
+            do {
+                _ = try await link.current()
+                break
+            } catch {
+                setCondition(MachineFailure.condition(of: error))
+                if case .hostKeyChanged = condition { return }
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                wait = min(wait * 2, 30)
+            }
+        }
+        guard !Task.isCancelled else { return }
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+
+        // `v1` first.
+        let direct = V1Link(name: device) { try await link.openV1() }
+        await direct.start()
+        if await heardHello(direct) {
+            v1 = direct
+            setCondition(.live)
+            await follow(direct)
+            return
+        }
+        await direct.stop()
+        guard !Task.isCancelled else { return }
+
+        // No `v1` here: the lights read over ssh.
+        let source = V1ProbeSource(identity: V1SourceIdentity(kind: .node, name: machine.name), startedAt: Date(),
+                                   journal: UUID().uuidString)
+        let probe = ProbeLink(source: source) { command in try await link.run(command) }
+        self.probe = probe
+        await probe.start()
+        let local = V1Link(name: device) { probe.channel(device: device) }
+        v1 = local
+        await local.start()
+        let watcher = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                await self?.checkProbe(probe, source: source)
+            }
+        }
+        await follow(local)
+        watcher.cancel()
+    }
+
+    /// `true` once the machine says `hello`; `false` when its channel fails or
+    /// stays silent for `helloWait`.
+    private func heardHello(_ link: V1Link) async -> Bool {
+        let deadline = Date().addingTimeInterval(Self.helloWait)
+        while Date() < deadline, !Task.isCancelled {
+            if let hello = await link.hello {
+                self.hello = hello
+                return true
+            }
+            if case .waiting = await link.status { return false }
+            if case .incompatible(let why) = await link.status {
+                setCondition(.unreachable("it needs another version of this app: \(why)"))
+                return false
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return false
+    }
+
+    private func follow(_ link: V1Link) async {
+        for await event in link.events {
+            switch event {
+            case .changed:
+                rows = await link.rows
+                if probe == nil { stateAt = Date() }
+                publishRows()
+            case .hello(let hello):
+                self.hello = hello
+            case .transcript(let transcript):
+                finishTranscripts(with: transcript)
+            case .stale:
+                if probe == nil { setCondition(.unreachable("it stopped answering")) }
+            case .bye, .reconnect, .incompatible, .refused, .done:
+                break
+            }
+            if probe == nil, await link.status == .live, condition != .live, !(await link.isStale) {
+                setCondition(.live)
+            }
+        }
+    }
+
+    /// The probe's verdict on the machine: answered, or why not.
+    private func checkProbe(_ probe: ProbeLink, source: V1ProbeSource) async {
+        let error = await probe.lastError
+        let looks = await probe.looks
+        stateAt = source.answeredAt
+        if let error, looks > 0 {
+            setCondition(.unreachable(Self.reason(error)))
+        } else if source.answeredAt != nil {
+            setCondition(.limited)
+        }
+    }
+
+    private static func reason(_ text: String) -> String {
+        if text.contains("hostKeyMismatch") || text.contains("host key mismatch") { return "its host key changed" }
+        if text.contains("could not be read") { return "its answer could not be read (is python3 there?)" }
+        if text.contains("took longer") { return "it did not answer in time" }
+        return "the connection failed"
+    }
+
+    private func setCondition(_ new: MachineCondition) {
+        guard new != condition else { return }
+        condition = new
+        feed?.yield(.condition(new, stateAt: stateAt))
+    }
+
+    private func publishRows() {
+        feed?.yield(.replace(sessions: rows.map { LightSession(row: $0, sourceId: id) }, at: stateAt))
+        feed?.yield(.condition(condition, stateAt: stateAt))
+    }
+
+    // MARK: - LightsSource
+
+    func hello() async throws -> SourceHello {
+        guard let hello else { throw LightsSourceError.unreachable(displayName) }
+        return SourceHello(protocolVersion: hello.protocol, minClient: hello.minClient,
+                           serverVersion: hello.version, stateAge: hello.stateAge.seconds ?? 0)
+    }
+
+    func snapshot() async throws -> LightsSnapshot {
+        start()
+        let reachable: Bool
+        switch condition {
+        case .live, .limited, .connecting: reachable = true
+        default: reachable = false
+        }
+        return LightsSnapshot(seq: 0, sessions: rows.map { LightSession(row: $0, sourceId: id) },
+                              stateAt: stateAt ?? Date(), reachable: reachable,
+                              unreachableSince: reachable ? nil : stateAt)
+    }
+
+    func events(since seq: UInt64) -> AsyncThrowingStream<LightsEvent, Error> {
+        feed?.finish()
+        let (stream, continuation) = AsyncThrowingStream.makeStream(of: LightsEvent.self)
+        feed = continuation
+        continuation.yield(.condition(condition, stateAt: stateAt))
+        return stream
+    }
+
+    func transcript(_ sessionId: String, last: Int) async throws -> TranscriptSlice {
+        guard let v1, probe == nil else {
+            throw TranscriptUnavailable.readOverSSH
+        }
+        let token = UUID()
+        let transcript = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<V1Transcript, Error>) in
+            transcripts[sessionId, default: []].append((token, continuation))
+            Task { [weak self] in
+                do {
+                    _ = try await v1.send(.transcript(session: sessionId, limit: last))
+                } catch {
+                    self?.failTranscript(sessionId, token: token, error)
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                self?.failTranscript(sessionId, token: token, LightsSourceError.unreachable(self?.displayName ?? "The machine"))
+            }
+        }
+        let messages = transcript.messages.enumerated().map { index, message in
+            TranscriptMessage(id: index, role: message.role == "user" ? .user : .assistant, text: message.text, at: message.at)
+        }
+        return TranscriptSlice(messages: messages, omitted: transcript.notSent)
+    }
+
+    /// A transcript names its session: every request for it is answered.
+    private func finishTranscripts(with transcript: V1Transcript) {
+        for waiting in transcripts.removeValue(forKey: transcript.session) ?? [] {
+            waiting.continuation.resume(returning: transcript)
+        }
+    }
+
+    private func failTranscript(_ sessionId: String, token: UUID, _ error: Error) {
+        guard var waiting = transcripts[sessionId], let index = waiting.firstIndex(where: { $0.token == token }) else { return }
+        let gone = waiting.remove(at: index)
+        transcripts[sessionId] = waiting.isEmpty ? nil : waiting
+        gone.continuation.resume(throwing: error)
+    }
+
+    func send(_ command: LightsCommand) async throws {
+        // The person's order, names, hidden rows and quiet live on this device for
+        // now (W6 decides who wins); only what the machine's own state holds goes there.
+        guard let v1, probe == nil else { return }
+        switch command {
+        case .markSeen(let ids):
+            for id in ids { _ = try? await v1.send(.command(V1Command(action: .markSeen, session: id))) }
+        case .markUnread(let id):
+            _ = try? await v1.send(.command(V1Command(action: .markUnread, session: id)))
+        case .rename, .hide, .mute, .calmBlink, .focus, .order:
+            break
+        }
+    }
+
+    func makeTerminal(for sessionId: String) -> TerminalTransport? {
+        guard let link, let session = rows.first(where: { $0.id == sessionId }).map({ LightSession(row: $0, sourceId: id) }),
+              let target = session.terminalTarget, terminalAvailability(for: session) == .available else { return nil }
+        return NodeTerminalTransport(link: link, session: target, name: machine.name)
+    }
+}
+
+/// Why a row read over ssh has no transcript to show.
+enum TranscriptUnavailable: LocalizedError {
+    case readOverSSH
+
+    var errorDescription: String? {
+        "This machine is read over ssh until LampBoard's service runs there: its conversations cannot be read from the phone yet. Open the terminal instead."
+    }
+}

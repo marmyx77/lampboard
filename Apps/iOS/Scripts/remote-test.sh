@@ -23,7 +23,7 @@ SHOTS="$HERE/build/screenshots"
 IPHONE_TYPE="${LAMPBOARD_IOS_IPHONE:-com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro}"
 IPAD_TYPE="${LAMPBOARD_IOS_IPAD:-com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB}"
 SCHEME="LampBoardMobile"
-BUNDLE="com.example.lampboard.dev"
+BUNDLE="com.lampboard.ios"
 
 BUILD_ONLY=0 UNIT_ONLY=0 SCREENSHOTS=0 KEEP=0
 for argument in "$@"; do
@@ -53,6 +53,13 @@ echo "== gate: the project in use is project.yml's (Q12)"
 Scripts/check-project.sh || { echo "RESULT: FAIL (project gate)"; exit 1; }
 Scripts/check-project.sh --bite || { echo "RESULT: FAIL (project gate does not bite)"; exit 1; }
 
+echo "== gate: the Core and NodeLink are the repository's, at its pins"
+Scripts/check-core-package.sh || { echo "RESULT: FAIL (core package gate)"; exit 1; }
+Scripts/check-core-package.sh --bite || { echo "RESULT: FAIL (core package gate does not bite)"; exit 1; }
+# The project's packages resolve to the committed pins, never to whatever is newest.
+mkdir -p "$SCHEME.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"
+cp Package.resolved "$SCHEME.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+
 echo "== gate: the demo does not use the network"
 if grep -nE 'URLSession|NWConnection|NWBrowser|URLRequest|import Network|SSHClient|CFStream' \
         Sources/Data/Demo*.swift Sources/Data/LightsStore.swift; then
@@ -63,7 +70,7 @@ echo "  no network API in the demo's files"
 echo "== build for testing"
 bounded 2400 xcodebuild -project "$SCHEME.xcodeproj" -scheme "$SCHEME" -configuration Debug \
     -destination "generic/platform=iOS Simulator" -derivedDataPath "$DERIVED" \
-    -skipPackagePluginValidation -skipMacroValidation build-for-testing > "$RESULTS/build.log" 2>&1
+    -skipPackagePluginValidation -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing > "$RESULTS/build.log" 2>&1
 if [ $? -ne 0 ]; then
     grep -E "error:" "$RESULTS/build.log" | grep -v '^ *|' | sort -u | head -30
     echo "RESULT: FAIL (build)"; exit 1

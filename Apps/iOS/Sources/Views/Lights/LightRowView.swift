@@ -1,4 +1,5 @@
 import SwiftUI
+import LampBoardCore
 
 /// What a row needs to know beyond its sessions.
 struct RowFlags: Equatable {

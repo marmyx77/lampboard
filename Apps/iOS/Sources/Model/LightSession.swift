@@ -1,5 +1,5 @@
-// W1: replace with LampBoardCore (the v1 `state` contract: SessionSnapshot and its v1 fields)
 import Foundation
+import LampBoardCore
 
 /// Which agent a conversation belongs to: it tints the grip, never the lamp.
 enum Agent: String, Codable, Sendable, Equatable {
@@ -26,9 +26,12 @@ struct RunningTool: Codable, Sendable, Equatable {
     static let stuckAfter: TimeInterval = 15 * 60
 }
 
-/// One conversation as a source sends it: already reduced (the phone receives
-/// the state, it does not compute it), plus the fields the row draws.
-struct LightSession: Identifiable, Codable, Sendable, Equatable {
+/// One conversation as the row draws it: the phone's view of a `V1Row` of the
+/// Core (`init(row:sourceId:)`), already reduced by its source (the phone
+/// receives the state, it does not compute it). Kept as a view rather than the
+/// row itself: the row's machine is a pairing id here, its folder the key the
+/// person's order is kept by, and the demo makes them without any protocol.
+struct LightSession: Identifiable, Sendable, Equatable {
     let id: String
     /// The machine that reported it (a pairing id, never a host name).
     let sourceId: String
@@ -60,6 +63,14 @@ struct LightSession: Identifiable, Codable, Sendable, Equatable {
     var permissionMode: String?
     /// Registered listeners (monitors) that only listen.
     var listeners: Int = 0
+    /// How the state was learned when no hook of the session reached its source
+    /// (`V1StateBasis`): a row read from the session's own file cannot show amber,
+    /// green or red, and says so.
+    var stateBasis: V1StateBasis?
+    /// The tmux session a terminal attaches to, when the source names one.
+    var terminalTarget: String?
+    /// A permission question the Mac holds in process: answered there, not here.
+    var heldByMac = false
 
     /// The project's identity across sources: the same folder on two machines is two rows.
     var projectKey: String { sourceId + ":" + project }

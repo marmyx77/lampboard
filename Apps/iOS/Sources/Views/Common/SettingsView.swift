@@ -13,24 +13,29 @@ struct SettingsView: View {
                     Toggle("Show the demo", isOn: Binding(get: { store.demoEnabled }, set: { store.setDemoEnabled($0) }))
                         .accessibilityIdentifier("settings.demo")
                 } footer: {
-                    Text("Invented sessions on invented machines, played on this device with no network.")
+                    Text("Invented sessions on invented machines, played on this device with no network. It turns off when you add a machine.")
                 }
 
                 Section {
                     ForEach(store.machines) { machine in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(machine.name).foregroundStyle(Theme.ink)
-                            Text(machine.address).font(.footnote.monospaced()).foregroundStyle(Theme.muted)
+                        NavigationLink {
+                            MachineDetailView(machineId: machine.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(machine.name).foregroundStyle(Theme.ink)
+                                Text(Self.line(machine, store.condition(of: machine)))
+                                    .font(.footnote).foregroundStyle(Theme.muted)
+                            }
                         }
-                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("settings.machine.\(machine.name)")
                     }
                     .onDelete { store.removeMachines(at: $0) }
-                    Button("Add a machine…") { adding = true }
+                    Button("Add a Machine…") { adding = true }
                         .accessibilityIdentifier("settings.addMachine")
                 } header: {
                     Text("Machines")
                 } footer: {
-                    Text("Saved on this device. This version does not connect to them yet: their rows arrive with the next version.")
+                    Text("Reached over ssh with this phone's own key; each one's host key is confirmed once and kept.")
                 }
 
                 Section {
@@ -61,6 +66,20 @@ struct SettingsView: View {
         }
     }
 
+    /// `marco@build · connected`.
+    static func line(_ machine: Machine, _ condition: MachineCondition?) -> String {
+        let state: String
+        switch condition {
+        case .live?: state = "connected"
+        case .limited?: state = "connected · session files"
+        case .connecting?, nil: state = "connecting…"
+        case .unreachable?: state = "unreachable"
+        case .keyRefused?: state = "key refused"
+        case .hostKeyChanged?: state = "host key changed"
+        }
+        return machine.address + " · " + state
+    }
+
     static var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "?"
@@ -69,58 +88,3 @@ struct SettingsView: View {
     }
 }
 
-/// A machine: a name to show, where to reach it, as whom.
-struct AddMachineView: View {
-    let add: (Machine) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var host = ""
-    @State private var port = "22"
-    @State private var user = ""
-
-    private var problems: [String] { Machine.problems(name: name, host: host, port: port, user: user) }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name (optional)", text: $name)
-                        .accessibilityIdentifier("machine.name")
-                    TextField("Host", text: $host)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .accessibilityIdentifier("machine.host")
-                    TextField("Port", text: $port)
-                        .keyboardType(.numberPad)
-                        .accessibilityIdentifier("machine.port")
-                    TextField("User", text: $user)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier("machine.user")
-                } footer: {
-                    if !host.isEmpty || !user.isEmpty, let first = problems.first {
-                        Text(first).foregroundStyle(Theme.warning)
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.window)
-            .navigationTitle("Add a machine")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if let machine = Machine.make(name: name, host: host, port: port, user: user) {
-                            add(machine)
-                            dismiss()
-                        }
-                    }
-                    .disabled(!problems.isEmpty)
-                    .accessibilityIdentifier("machine.save")
-                }
-            }
-        }
-    }
-}

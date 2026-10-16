@@ -1,12 +1,12 @@
-// W1: replace with LampBoardCore (ColumnRow, ColumnOptions, ColumnLayout, RestingSummary, HiddenSummary, LampStyle)
 import Foundation
+import LampBoardCore
 
-/// How a row's lamp is drawn: solid, dashed while stuck on a tool, hollow without the mod.
-enum LampStyle: Sendable, Equatable {
-    case solid
-    case stalled
-    case hollow
-}
+// The phone's column: the Mac's rules (the person's order, D23; one row per
+// project; Resting after twelve hours; hidden rows counted) over rows that arrive
+// already reduced. The Core's `ColumnLayout` lays out the Mac's reducer state
+// (`SessionState` in a `Workspace`), which a phone never holds: here a row is a
+// folder on one paired machine. What is shared is shared: the lamp's styles
+// (`LampStyle`) and the states' order and words come from the Core.
 
 /// One row of the column: a project on one machine, with its conversations inside.
 struct LightRow: Identifiable, Sendable, Equatable {
@@ -67,8 +67,11 @@ struct LightRow: Identifiable, Sendable, Equatable {
     var listeners: Int { sessions.reduce(0) { $0 + $1.listeners } }
     var updatedAt: Date { sessions.map(\.updatedAt).max() ?? primary.updatedAt }
 
+    /// Solid; dashed while stuck on a tool; hollow when the state was read from the
+    /// session's own file rather than heard (D176), the Mac's own sign for «base data».
     func lampStyle(now: Date) -> LampStyle {
-        status == .working && primary.stuckTool(at: now) != nil ? .stalled : .solid
+        if status == .working && primary.stuckTool(at: now) != nil { return .stalled }
+        return primary.stateBasis != nil ? .hollow : .solid
     }
 
     /// Only the sessions in the most urgent state: opening must not consume an answer behind it.

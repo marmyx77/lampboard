@@ -109,6 +109,19 @@ struct RootView: View {
         .onChange(of: store.allSessions.isEmpty) { _, empty in handlePending(empty: empty) }
         .onAppear { handlePending(empty: store.allSessions.isEmpty) }
         .onChange(of: compact) { _, compact in router.carry(compact: compact) }
+        .confirmationDialog(store.pendingAllow.map { "This command \($0.impact)" } ?? "",
+                            isPresented: Binding(get: { store.pendingAllow != nil },
+                                                 set: { if !$0 { store.pendingAllow = nil } }),
+                            titleVisibility: .visible, presenting: store.pendingAllow) { pending in
+            Button("Allow", role: .destructive) {
+                store.pendingAllow = nil
+                store.answer(pending.sessionId, .yes, confirmed: true)
+            }
+            .accessibilityIdentifier("confirm.allow")
+            Button("Cancel", role: .cancel) { store.pendingAllow = nil }
+        } message: { pending in
+            Text(pending.ask)
+        }
     }
 
     @ViewBuilder

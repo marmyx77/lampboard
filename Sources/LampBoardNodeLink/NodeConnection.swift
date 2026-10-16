@@ -23,13 +23,67 @@ public enum NodeLink {
     /// A connection that only reads.
     public static func read(_ endpoint: NodeEndpoint, trust: HostKeyTrust, key: ReadKey,
                             deadlines: NodeDeadlines = .standard) async throws -> ReadConnection {
-        ReadConnection(try await SSHLink.open(endpoint, trust: trust, key: key.key, deadlines: deadlines))
+        ReadConnection(try await SSHLink.open(endpoint, trust: trust, key: NIOSSHPrivateKey(p256Key: key.key), deadlines: deadlines))
     }
 
     /// A connection that can act.
     public static func act(_ endpoint: NodeEndpoint, trust: HostKeyTrust, key: ActionKey,
                            deadlines: NodeDeadlines = .standard) async throws -> ActionConnection {
-        ActionConnection(try await SSHLink.open(endpoint, trust: trust, key: key.key, deadlines: deadlines))
+        ActionConnection(try await SSHLink.open(endpoint, trust: trust, key: key.signer, deadlines: deadlines))
+    }
+
+    /// The host key a machine presents, and nothing else: the connection stops
+    /// at the host key's verdict, before any key of ours is offered, so nothing
+    /// is signed and no Face ID is asked. What the app shows the person to
+    /// confirm before pinning (TOFU, made explicit).
+    public static func presentedHostKey(_ endpoint: NodeEndpoint, deadlines: NodeDeadlines = .standard) async throws -> NodeHostKey {
+        let scout = HostKeyScout()
+        do {
+            let client = try await NodeDeadline.run(
+                deadlines.connect, "connecting to \(endpoint)",
+                late: { (late: SSHClient) in Task { try? await late.close() } }
+            ) {
+                try await SSHClient.connect(
+                    host: endpoint.host, port: endpoint.port,
+                    authenticationMethod: .custom(NoKeyOffer()),
+                    hostKeyValidator: .custom(scout), reconnect: .never,
+                    connectTimeout: .milliseconds(Int64(deadlines.connect * 1000))
+                )
+            }
+            try? await client.close()
+        } catch {
+            if let seen = scout.seen { return seen }
+            throw SSHLink.describe(error, "connecting to \(endpoint)")
+        }
+        if let seen = scout.seen { return seen }
+        throw NodeLinkError.failed("connected to \(endpoint) without seeing a host key")
+    }
+}
+
+/// Records the presented host key and refuses it, so that the handshake stops there.
+final class HostKeyScout: NIOSSHClientServerAuthenticationDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var key: NodeHostKey?
+
+    var seen: NodeHostKey? {
+        lock.lock()
+        defer { lock.unlock() }
+        return key
+    }
+
+    func validateHostKey(hostKey: NIOSSHPublicKey, validationCompletePromise: EventLoopPromise<Void>) {
+        lock.lock()
+        key = NodeHostKey(hostKey)
+        lock.unlock()
+        validationCompletePromise.fail(NodeLinkError.refused("host key only looked at"))
+    }
+}
+
+/// Offers nothing: never reached, the scout stops the handshake before.
+final class NoKeyOffer: NIOSSHClientUserAuthenticationDelegate, @unchecked Sendable {
+    func nextAuthenticationType(availableMethods: NIOSSHAvailableUserAuthenticationMethods,
+                                nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>) {
+        nextChallengePromise.succeed(nil)
     }
 }
 
@@ -111,10 +165,10 @@ final class SSHLink: @unchecked Sendable {
     let hostKey: NodeHostKey
     let deadlines: NodeDeadlines
     let endpoint: NodeEndpoint
-    let key: P256.Signing.PrivateKey
+    let key: NIOSSHPrivateKey
 
     private init(client: SSHClient, hostKey: NodeHostKey, deadlines: NodeDeadlines,
-                 endpoint: NodeEndpoint, key: P256.Signing.PrivateKey) {
+                 endpoint: NodeEndpoint, key: NIOSSHPrivateKey) {
         self.client = client
         self.hostKey = hostKey
         self.deadlines = deadlines
@@ -122,7 +176,7 @@ final class SSHLink: @unchecked Sendable {
         self.key = key
     }
 
-    static func open(_ endpoint: NodeEndpoint, trust: HostKeyTrust, key: P256.Signing.PrivateKey,
+    static func open(_ endpoint: NodeEndpoint, trust: HostKeyTrust, key: NIOSSHPrivateKey,
                      deadlines: NodeDeadlines) async throws -> SSHLink {
         let judge = HostKeyJudge(trust: trust)
         do {
@@ -132,7 +186,9 @@ final class SSHLink: @unchecked Sendable {
             ) {
                 try await SSHClient.connect(
                     host: endpoint.host, port: endpoint.port,
-                    authenticationMethod: .p256(username: endpoint.user, privateKey: key),
+                    // One key, offered once, whether it is in software or in the
+                    // Secure Enclave: Citadel's `.p256` takes only the former.
+                    authenticationMethod: .custom(OneKeyOffer(user: endpoint.user, key: key)),
                     hostKeyValidator: .custom(judge), reconnect: .never,
                     connectTimeout: .milliseconds(Int64(deadlines.connect * 1000))
                 )

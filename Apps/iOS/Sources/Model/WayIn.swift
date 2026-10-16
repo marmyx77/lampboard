@@ -1,4 +1,5 @@
 import Foundation
+import LampBoardCore
 
 /// The phone's way in: from «something is amber» to «I answered it» in the fewest
 /// steps. Pure functions, so every rule here is tested without drawing.
@@ -26,6 +27,28 @@ enum PermissionAnswer: String, CaseIterable, Sendable, Equatable {
         case .no: return "esc"
         }
     }
+}
+
+/// What an Allow would let run, when it destroys: the Core's own reading of the
+/// command (`PermissionImpact`, D87), the same words the Mac's card shows. A
+/// command it does not know is not said to be safe; it is said nothing about.
+enum AskImpact {
+    /// `deletes recursively` for `Bash: rm -rf build`, or `nil`.
+    static func warning(for ask: String?) -> String? {
+        guard let ask else { return nil }
+        let parts = ask.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        let (tool, line) = parts.count == 2 ? (parts[0], parts[1]) : ("Bash", ask)
+        guard let impact = PermissionImpact.of(tool: tool, line: line), PermissionImpact.warns(impact) else { return nil }
+        return impact
+    }
+}
+
+/// An Allow that waits for a second yes: the command destroys.
+struct PendingAllow: Identifiable, Equatable, Sendable {
+    let sessionId: String
+    let ask: String
+    let impact: String
+    var id: String { sessionId }
 }
 
 /// The sessions that need the person, in the person's order: the column's rows from

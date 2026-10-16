@@ -31,11 +31,32 @@ struct LightsSnapshot: Sendable, Equatable {
     let unreachableSince: Date?
 }
 
+/// How a paired machine stands, beyond its rows: what the problem strip says.
+enum MachineCondition: Sendable, Equatable {
+    /// The first connection has not answered yet.
+    case connecting
+    /// It serves `v1`: every state is heard.
+    case live
+    /// It does not serve `v1`: the lights are read over ssh from the sessions'
+    /// own files (D176), and amber, green and red cannot show.
+    case limited
+    /// It does not answer, with the reason.
+    case unreachable(String)
+    /// It answered, but not to this phone's key.
+    case keyRefused
+    /// It presented another host key than the one pinned: nothing was sent.
+    case hostKeyChanged(presented: String)
+}
+
 /// What changes after a snapshot.
 enum LightsEvent: Sendable, Equatable {
     case ping(seq: UInt64, at: Date)
     case upsert(seq: UInt64, sessions: [LightSession], at: Date)
     case remove(seq: UInt64, ids: [String], at: Date)
+    /// Every row the source has now, in its order; `at` is when they were true.
+    case replace(sessions: [LightSession], at: Date?)
+    /// The machine's condition changed; `stateAt` is the age of what it last said.
+    case condition(MachineCondition, stateAt: Date?)
 }
 
 /// The commands a phone may send: the v1 `cmd` list, nothing else.
@@ -67,20 +88,18 @@ struct TranscriptSlice: Sendable, Equatable {
 
 enum LightsSourceError: Error, Equatable, LocalizedError {
     case unreachable(String)
-    case notConnected(String)
     case unknownSession(String)
 
     var errorDescription: String? {
         switch self {
         case .unreachable(let name): return "\(name) cannot be reached."
-        case .notConnected(let name): return "\(name) is not connected yet: this version plays the demo only."
         case .unknownSession(let id): return "No session \(id) on this machine."
         }
     }
 }
 
-/// The seam the v1 client fills (NodeLink over ssh, after W1): one source per
-/// paired machine. The demo implements it with no network at all.
+/// One source per paired machine (`MachineSource`: `v1` over NodeLink, or the
+/// lights read over ssh), and the demo, with no network at all.
 @MainActor
 protocol LightsSource: AnyObject {
     /// Stable: the pairing id, never a host name.
@@ -97,4 +116,20 @@ protocol LightsSource: AnyObject {
     func send(_ command: LightsCommand) async throws
     /// A terminal for one of its sessions, when `terminal` is `.available`.
     func makeTerminal(for sessionId: String) -> TerminalTransport?
+    /// Whether this session's terminal can be opened: by default the source's word.
+    func terminalAvailability(for session: LightSession) -> TerminalAvailability
+    /// Whether Allow and Deny can be answered from the list: only where the source
+    /// knows what is being asked (a `v1` row), never on a row read over ssh.
+    func canAnswerFromList(_ session: LightSession) -> Bool
+    /// The store lets go of the source: its connections close.
+    func stop()
+    /// The app came back to the front: look now.
+    func wake()
+}
+
+extension LightsSource {
+    func terminalAvailability(for session: LightSession) -> TerminalAvailability { terminal }
+    func canAnswerFromList(_ session: LightSession) -> Bool { true }
+    func stop() {}
+    func wake() {}
 }

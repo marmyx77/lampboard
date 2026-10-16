@@ -1,4 +1,5 @@
 import Foundation
+import LampBoardCore
 
 /// How one source stands, as the store last heard it.
 struct SourceStatus: Sendable, Equatable {
@@ -9,15 +10,41 @@ struct SourceStatus: Sendable, Equatable {
     let reachable: Bool
     /// Since when it has not answered, when it does not.
     let unreachableSince: Date?
+    /// A paired machine's condition; `nil` for the demo.
+    var condition: MachineCondition? = nil
 }
 
 /// One line of the problem strip.
 struct SourceIssue: Identifiable, Sendable, Equatable {
-    enum Kind: Sendable, Equatable { case unreachable, stale }
+    enum Kind: String, Sendable, Equatable {
+        case unreachable, stale
+        /// The first connection is on its way.
+        case connecting
+        /// Lights read from the sessions' own files: what they cannot show, said.
+        case limited
+        /// The machine does not take this phone's key.
+        case keyRefused
+        /// The machine presented another host key: nothing was sent.
+        case hostKeyChanged
+    }
     let sourceId: String
     let kind: Kind
     let text: String
-    var id: String { sourceId + ":" + (kind == .unreachable ? "u" : "s") }
+    var id: String { sourceId + ":" + kind.rawValue }
+
+    /// A notice that says something about trust in the rows, not that they are
+    /// old: the rows stay at full strength under it.
+    var dims: Bool {
+        switch kind {
+        case .connecting, .limited: return false
+        default: return true
+        }
+    }
+}
+
+/// How often a machine without `v1` is read over ssh (`ProbeLink`, the Mac's own pace).
+enum ProbeTiming {
+    static let interval: TimeInterval = AppConfig.remotePollInterval
 }
 
 /// The problem strip (L.F10): a source that cannot be reached, or a state too old
@@ -30,6 +57,33 @@ enum SourceHealth {
 
     static func issues(_ sources: [SourceStatus], now: Date, calendar: Calendar = .current) -> [SourceIssue] {
         sources.compactMap { source in
+            switch source.condition {
+            case .hostKeyChanged?:
+                return SourceIssue(sourceId: source.sourceId, kind: .hostKeyChanged,
+                                   text: "\(source.name) presented another host key · nothing was sent")
+            case .keyRefused?:
+                return SourceIssue(sourceId: source.sourceId, kind: .keyRefused,
+                                   text: "\(source.name) refused this phone's key")
+            case .connecting?:
+                return SourceIssue(sourceId: source.sourceId, kind: .connecting,
+                                   text: "Connecting to \(source.name)…")
+            case .unreachable(let why)?:
+                let since = source.unreachableSince ?? now
+                var text = "\(source.name) unreachable for \(ShortSpan.label(since: since, now: now))"
+                if let at = source.stateAt { text += " · rows from \(clock(at, calendar: calendar))" }
+                text += " · " + why
+                return SourceIssue(sourceId: source.sourceId, kind: .unreachable, text: text)
+            case .limited?:
+                if let at = source.stateAt, now.timeIntervalSince(at) > staleAfter + ProbeTiming.interval {
+                    return SourceIssue(sourceId: source.sourceId, kind: .stale,
+                                       text: "\(source.name): state is \(ShortSpan.label(since: at, now: now)) old")
+                }
+                let age = source.stateAt.map { " · read \(ShortSpan.label(since: $0, now: now)) ago" } ?? ""
+                return SourceIssue(sourceId: source.sourceId, kind: .limited,
+                                   text: "\(source.name): state from session files\(age)")
+            case .live?, nil:
+                break
+            }
             if !source.reachable {
                 let since = source.unreachableSince ?? source.stateAt ?? now
                 var text = "\(source.name) unreachable for \(ShortSpan.label(since: since, now: now))"
@@ -46,7 +100,7 @@ enum SourceHealth {
 
     /// Sources whose rows are drawn grey: what they show may no longer be true.
     static func dimmed(_ sources: [SourceStatus], now: Date) -> Set<String> {
-        Set(issues(sources, now: now).map(\.sourceId))
+        Set(issues(sources, now: now).filter(\.dims).map(\.sourceId))
     }
 
     private static func clock(_ date: Date, calendar: Calendar) -> String {

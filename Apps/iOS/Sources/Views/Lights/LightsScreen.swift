@@ -65,6 +65,12 @@ struct LightsScreen: View {
     private var content: some View {
         if empty {
             ScrollView {
+                // What the machines say comes first: connecting, a key refused, unreachable.
+                VStack(spacing: 8) {
+                    ForEach(store.issues) { issue in MachineNotice(issue: issue) }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, store.issues.isEmpty ? 0 : 12)
                 EmptyColumn(paired: !store.machines.isEmpty) { store.setDemoEnabled(true) } settings: { sheet = .settings }
             }
             .refreshable { await store.refresh() }
@@ -179,11 +185,11 @@ struct EmptyColumn: View {
             .padding(.bottom, 4)
 
             VStack(spacing: 10) {
-                Text(paired ? "Not connected yet" : "No machines yet")
+                Text(paired ? "No sessions right now" : "No machines yet")
                     .font(.system(.title2, design: .rounded).weight(.semibold))
                     .foregroundStyle(Theme.ink)
                 Text(paired
-                     ? "Your machines are saved, but this version cannot reach them yet: their lamps arrive with the next one. The demo shows how they will behave."
+                     ? "No Claude Code session runs on your machines, or they have not answered yet. Each one that starts appears here as a lamp."
                      : "LampBoard shows every Claude Code session on your Mac and your machines as a lamp, and opens its terminal so you can answer it from here.")
                     .font(.system(.body, design: .rounded))
                     .foregroundStyle(Theme.muted)

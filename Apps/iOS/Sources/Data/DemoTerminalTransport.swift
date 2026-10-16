@@ -15,6 +15,8 @@ final class DemoTerminalTransport: TerminalTransport {
 
     var onOutput: (([UInt8]) -> Void)?
     var onClose: ((String?) -> Void)?
+    /// The demo connects to nothing: no note to pass.
+    var onNotice: ((String?) -> Void)?
     private(set) var sentLog: [[UInt8]] = []
     private(set) var mode: Mode
     private(set) var input = ""
