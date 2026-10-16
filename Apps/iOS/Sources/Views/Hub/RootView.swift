@@ -213,20 +213,23 @@ private struct NextUp: View {
                     .foregroundStyle(Theme.ink)
             }
             .accessibilityElement(children: .combine)
+            // The same answer looks the same everywhere: Allow filled, as under the amber
+            // row and as Yes above the keyboard; Open is the way in when no answer is possible here.
+            let answerable = store.canAnswer(session)
             HStack(spacing: 10) {
-                if store.canAnswer(session) {
+                if answerable {
                     Button { store.answer(session.id, .no) } label: { Text("Deny").padding(.horizontal, 18) }
                         .buttonStyle(AskButtonStyle(prominent: false))
                         .accessibilityIdentifier("nextUp.deny")
                     Button { store.answer(session.id, .yes) } label: { Text("Allow").padding(.horizontal, 18) }
-                        .buttonStyle(AskButtonStyle(prominent: false))
+                        .buttonStyle(AskButtonStyle(prominent: true))
                         .accessibilityIdentifier("nextUp.allow")
                 }
                 Spacer(minLength: 0)
                 Button { open(store.destination(for: session)) } label: {
                     Label("Open", systemImage: "terminal").padding(.horizontal, 18)
                 }
-                .buttonStyle(AskButtonStyle(prominent: true))
+                .buttonStyle(AskButtonStyle(prominent: !answerable))
                 .accessibilityIdentifier("nextUp.open")
             }
         }

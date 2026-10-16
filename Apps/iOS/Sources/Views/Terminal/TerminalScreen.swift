@@ -8,6 +8,7 @@ import SwiftUI
 struct TerminalScreen: View {
     @Environment(LightsStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let sessionId: String
     /// ⌘1–9 from an iPad keyboard while the terminal has the keys.
     let onSlot: (Int) -> Void
@@ -44,7 +45,7 @@ struct TerminalScreen: View {
                         PermissionBar(ask: ask, hints: keyboard.isAttached) { answer in
                             terminal.answer(answer, askedAt: session.statusSince)
                         }
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     }
                     if keyboard.isAttached {
                         KeyHints()
@@ -275,9 +276,12 @@ struct KeyBar: View {
             .modifier(TracksScrollEnd(moreToTheRight: $moreToTheRight))
             .overlay(alignment: .trailing) {
                 if moreToTheRight {
+                    // Solid under the chevron, so it never sits on top of a key's own glyph.
                     ZStack(alignment: .trailing) {
-                        LinearGradient(colors: [Theme.panel.opacity(0), Theme.panel], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: 40)
+                        LinearGradient(stops: [.init(color: Theme.panel.opacity(0), location: 0),
+                                               .init(color: Theme.panel, location: 0.55)],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 48)
                         Image(systemName: "chevron.compact.right")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Theme.muted)
@@ -323,7 +327,7 @@ struct KeyBar: View {
                 }
             }
             .foregroundStyle(key == .ctrl && session.controlArmed ? Theme.onAccent : Theme.ink)
-            .frame(minWidth: 44, minHeight: 40)
+            .frame(minWidth: 44, minHeight: RowMetrics.minimumTarget)
             .padding(.horizontal, 2)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)

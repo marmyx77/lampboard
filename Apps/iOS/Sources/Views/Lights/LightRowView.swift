@@ -72,7 +72,7 @@ struct LightRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 6 * m.scale, style: .continuous)
-                .fill(Color.white.opacity(flags.selected ? 0.14 : 0))
+                .fill(flags.selected ? Theme.selection : Color.clear)
         )
         .contentShape(Rectangle())
     }
@@ -227,7 +227,7 @@ struct SubRowView: View {
         .frame(minHeight: m.subRowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 5 * m.scale, style: .continuous)
-            .fill(Color.white.opacity(selected ? 0.14 : 0)))
+            .fill(selected ? Theme.selection : Color.clear))
         .contentShape(Rectangle())
     }
 }

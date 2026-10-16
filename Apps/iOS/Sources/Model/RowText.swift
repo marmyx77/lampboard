@@ -72,7 +72,8 @@ enum RowText {
         if let conflict = row.sessions.compactMap(\.fileConflict).first { parts.append("file conflict on " + conflict) }
         if focused { parts.append("in focus") }
         if let machine { parts.append("on " + machine) }
-        if let context = row.context { parts.append("context " + context.label) }
+        // The ring's letter, spelled: VoiceOver cannot read a letter drawn in a ring.
+        if let context = row.context { parts.append("context \(context.familyName) \(context.label)") }
         return parts.joined(separator: ", ")
     }
 
@@ -90,7 +91,9 @@ enum RowText {
         } else {
             lines.append(activity(for: row, now: now))
         }
-        if let context = row.context { lines.append("Context \(context.label) · \(session.agent.displayName)") }
+        if let context = row.context {
+            lines.append("Context \(context.label) · \(context.familyName) · \(session.agent.displayName)")
+        }
         if let conflict = session.fileConflict { lines.append("⚠ " + conflict) }
         return lines
     }

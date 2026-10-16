@@ -99,7 +99,7 @@ struct ContextRingView: View {
             if let gauge {
                 Text(gauge.modelInitial)
                     .font(.system(size: metrics.ringLetter, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(gauge.fraction == nil ? 0.38 : 0.85))
+                    .foregroundStyle(gauge.fraction == nil ? Color(LightPalette.unknownLetter) : Color.white.opacity(0.85))
             }
         }
         .frame(width: metrics.ring, height: metrics.ring)

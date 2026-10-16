@@ -48,6 +48,19 @@ final class WayInTests: XCTestCase {
         XCTAssertNil(WaitingQueue.next(after: nil, in: []))
     }
 
+    func testTheJumpPointsPastWhatIsOnScreen() {
+        let a = session("a", .awaiting), b = session("b", .awaiting, project: "~/work/b")
+        let c = session("c", .awaiting, project: "~/work/c")
+        let queue = [a, b, c]
+        XCTAssertEqual(WaitingQueue.jumpTarget(in: queue, onScreen: []), JumpTarget(session: a, more: 2))
+        XCTAssertEqual(WaitingQueue.jumpTarget(in: queue, onScreen: ["a"]), JumpTarget(session: b, more: 1),
+                       "the row in view carries its own Allow and Deny: the bar points past it")
+        XCTAssertEqual(WaitingQueue.jumpTarget(in: queue, onScreen: ["b"]), JumpTarget(session: a, more: 1),
+                       "still the person's order, not the scroll's")
+        XCTAssertNil(WaitingQueue.jumpTarget(in: queue, onScreen: ["a", "b", "c"]), "nothing to repeat")
+        XCTAssertNil(WaitingQueue.jumpTarget(in: [], onScreen: []))
+    }
+
     // MARK: - The headline
 
     func testTheHeadlineIsTheMostPressingCount() {
@@ -60,6 +73,16 @@ final class WayInTests: XCTestCase {
         XCTAssertEqual(WaitingSummary.of([session("a", .awaiting), session("b", .awaiting)]).headline, "2 need you")
         XCTAssertEqual(WaitingSummary.of([session("e", .working), session("f", .idle)]),
                        WaitingSummary(headline: "Nothing needs you", detail: "1 working", status: nil))
+    }
+
+    /// The ring's letter is drawn, not written: VoiceOver and the long-press card spell it.
+    func testTheRingsLetterIsSpelledForVoiceOverAndTheCard() {
+        var api = session("api", .awaiting)
+        api.context = ContextGauge(tokens: 640_000, model: "claude-opus-5-5", window: 1_000_000, confidence: .exact)
+        let sentence = RowText.accessibilitySentence(for: row([api]), machine: "build.example.com", now: Date())
+        XCTAssertTrue(sentence.contains("context Opus 64%"), sentence)
+        let card = RowText.card(for: row([api]), machine: "build.example.com", now: Date())
+        XCTAssertTrue(card.contains { $0.hasPrefix("Context 64% · Opus") }, "\(card)")
     }
 
     // MARK: - The line under a session's name

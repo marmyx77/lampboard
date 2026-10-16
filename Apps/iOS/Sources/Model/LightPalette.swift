@@ -85,6 +85,10 @@ enum LightPalette {
     static let badgeBackground = RGBA(white: 1, alpha: 0.14)
     static let restingName = RGBA(white: 1, alpha: 0.72)
     static let blockWell = RGBA(white: 0, alpha: 0.39)
+    /// The selected row's wash (iPad), drawn over the column or the amber row's wash.
+    static let selectionAlpha = 0.10
+    /// The ring's letter when the figure is not known: dimmer than a known one, still 4.5:1.
+    static let unknownLetter = RGBA(white: 1, alpha: 0.55)
     static let blockEdge = RGBA(white: 1, alpha: 0.08)
 
     // The Hub's grounds: iOS has no `.hudWindow` material to put the panel on.

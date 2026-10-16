@@ -41,6 +41,16 @@ enum WaitingQueue {
         return inRows + inHidden
     }
 
+    /// What the jump bar points at: the first session of the queue whose row is not on
+    /// screen, and how many more wait out of sight. A row in view already carries its
+    /// own way in (Allow, Deny, a tap), so the bar never repeats it; nil when every
+    /// waiting session is in view.
+    static func jumpTarget(in queue: [LightSession], onScreen: Set<String>) -> JumpTarget? {
+        let outOfSight = queue.filter { !onScreen.contains($0.id) }
+        guard let first = outOfSight.first else { return nil }
+        return JumpTarget(session: first, more: outOfSight.count - 1)
+    }
+
     /// The next one after `current`, wrapping; the first when `current` is not in the list.
     static func next(after current: String?, in queue: [LightSession]) -> LightSession? {
         guard !queue.isEmpty else { return nil }
@@ -118,4 +128,10 @@ enum LightsSearch {
             return words.allSatisfy { haystack.contains($0) }
         }
     }
+}
+
+/// The session the jump bar offers, and how many others wait out of sight.
+struct JumpTarget: Equatable {
+    let session: LightSession
+    let more: Int
 }

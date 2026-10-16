@@ -90,7 +90,7 @@ components:
     backgroundColor: "{colors.line}"
     textColor: "{colors.ink}"
     rounded: "8pt"
-    height: "40pt"
+    height: "44pt"
 ---
 
 # Design System: LampBoard for iPhone and iPad
@@ -176,7 +176,9 @@ Restrained: slate neutrals, one cool accent for controls, and the six lamp colou
 iPhone: one `NavigationStack`. The column is a plain `List` on Column slate with 8-point side insets and
 3 points between rows; from top: the headline, machine notices, the rows, Resting / hidden / filter
 lines, then a footer (session limit, lamp key, demo note). A floating jump bar sits in the bottom safe
-area whenever something needs you, and leaves in Edit mode and while searching. The reading puts the
+area whenever a session that needs you is out of sight: it points at the first waiting row, in the
+person's order, that is not on screen, and steps aside while every waiting row is in view (that row
+already carries Allow and Deny), in Edit mode and while searching. The reading puts the
 last answer first, in Body with generous leading, then «Before this answer» in Callout, quieter; the
 terminal button sits in a bottom bar at the thumb.
 
@@ -213,18 +215,28 @@ aligned with the name. Only where the source allows terminal and actions.
 
 ### Jump bar
 Panel ground, amber edge, floating shadow; blinking lamp, session name (Headline), `@machine · ask`
-(Subheadline muted), `+N` when more wait, and an accent «Answer» capsule.
+(Subheadline muted), `+N` when more wait out of sight, and an accent «Answer» capsule. It rises
+from the bottom, or fades in and out with Reduce Motion.
 
 ### Chips
 - **Filter chip:** Deep Sky ground, Hub Sky text and icon, 32 pt, «Only these» / «Show all».
 - **Badges on a row:** white 0.14 capsules with white 0.80 text (`×2`, `2 ›`); SF Symbols for cache, conflict, pin, unread.
+
+### Selection (iPad)
+The row open in the detail carries white at 10% over its whole cell, Allow and Deny included, so the
+second line keeps 4.5:1 even on the amber wash. The next-up card answers as the row does: Allow filled,
+Deny quiet, Open quiet beside them (filled only where no answer is possible from here).
+
+### Targets
+Every row, resting line, conversation line, legend link and key is at least 44 points tall at every
+scale; marks on the iPad's rows never go under 11 points at the default text size.
 
 ### Navigation
 System bars on Panel, inline titles. On session screens the title is the lamp, the name and
 `machine · Model NN%`; the Demo badge sits at the bar's trailing edge while the demo plays.
 
 ### Key bar
-Line-coloured keys 40 pt tall, SF Symbols for arrows and tabs; the scrolling part fades into a chevron
+Line-coloured keys 44 pt tall, SF Symbols for arrows and tabs; the scrolling part fades into a chevron
 while more keys wait to the right; Return (Deep Sky) and the keyboard toggle are pinned at the right.
 
 ## Do's and Don'ts
@@ -234,6 +246,7 @@ while more keys wait to the right; Return (Deep Sky) and the keyboard toggle are
 - **Do** put the way to the amber session within a thumb's reach: jump bar, row buttons, permission bar.
 - **Do** write the machine as the Mac does, `@build`, at the start of the second line.
 - **Do** keep every tappable control at 44 points or more and every text at 4.5:1 or more on its ground.
+- **Do** dim a button that cannot work here (the reading's Terminal on a Mac that keeps it off) and say why above it, instead of opening a screen that only says no.
 - **Do** say «Demo» on every screen while the demo plays.
 
 ### Don't:

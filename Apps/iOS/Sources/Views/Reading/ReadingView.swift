@@ -93,7 +93,9 @@ struct ReadingView: View {
         }
     }
 
-    /// At the thumb: the terminal, or why there is none.
+    /// At the thumb: the terminal, or why there is none. Where the terminal cannot open
+    /// (off on that Mac, a machine that does not answer) the button stays in its place,
+    /// dimmed, under the reason: a door that only leads to «it's off» is not a door.
     private func terminalBar(_ session: LightSession) -> some View {
         let availability = store.terminalAvailability(for: session)
         return VStack(alignment: .leading, spacing: 8) {
@@ -113,6 +115,8 @@ struct ReadingView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(AskButtonStyle(prominent: availability == .available))
+            .disabled(availability != .available)
+            .opacity(availability == .available ? 1 : 0.45)
             .keyboardShortcut("t", modifiers: .command)
             .accessibilityIdentifier("reading.terminal")
         }

@@ -10,6 +10,7 @@ import SwiftUI
 /// urgency, a «Waiting for you» section, status cards.
 struct LightsScreen: View {
     @Environment(LightsStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     var selectedSessionId: String?
@@ -25,6 +26,8 @@ struct LightsScreen: View {
     @State private var sheet: Sheet?
     @State private var editMode: EditMode = .inactive
     @State private var query = ""
+    /// The column's rows now on screen: a waiting row in view carries its own way in.
+    @State private var rowsOnScreen: Set<String> = []
 
     enum Sheet: String, Identifiable {
         case legend, settings
@@ -39,6 +42,7 @@ struct LightsScreen: View {
             .environment(\.rowMetrics, RowMetrics(scale: baseScale * min(max(textScale, 0.8), 2.2)))
             .background(Theme.soft.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) { jump }
+            .animation(.easeOut(duration: 0.22), value: jumpTarget?.session.id)
             .navigationTitle("Lights")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.panel, for: .navigationBar)
@@ -65,9 +69,13 @@ struct LightsScreen: View {
             }
             .refreshable { await store.refresh() }
         } else {
-            LightsColumn(selectedSessionId: selectedSessionId, query: query, editing: editing, open: open) {
-                sheet = .legend
-            }
+            LightsColumn(selectedSessionId: selectedSessionId, query: query, editing: editing, open: open,
+                         showLegend: { sheet = .legend },
+                         onScreen: { id, shown in
+                             // Only real changes: a write per cell would redraw the screen as it scrolls.
+                             if shown, !rowsOnScreen.contains(id) { rowsOnScreen.insert(id) }
+                             if !shown, rowsOnScreen.contains(id) { rowsOnScreen.remove(id) }
+                         })
             .environment(\.editMode, $editMode)
             .refreshable { await store.refresh() }
             .searchable(text: $query,
@@ -76,12 +84,28 @@ struct LightsScreen: View {
         }
     }
 
-    /// Under the thumb: the first session that needs you, while nothing else is in the way.
+    /// The sessions whose rows are on screen, whatever their state is now.
+    private var sessionsOnScreen: Set<String> {
+        let rendering = store.rendering
+        let rows = rendering.rows + (rendering.resting?.rows ?? [])
+        return Set(rows.filter { rowsOnScreen.contains($0.id) }.flatMap { $0.members.map(\.id) })
+    }
+
+    private var jumpTarget: JumpTarget? {
+        // Until the list has said which rows it shows, nothing is known to be out of sight:
+        // the bar does not flash in at launch over a waiting row that is in view.
+        guard showsJump, !editing, query.isEmpty, !empty, !rowsOnScreen.isEmpty else { return nil }
+        return WaitingQueue.jumpTarget(in: store.needingYou, onScreen: sessionsOnScreen)
+    }
+
+    /// Under the thumb: the first session that needs you and is out of sight, in the
+    /// column's order. A waiting row in view has its own Allow and Deny; the bar would
+    /// only repeat it, so it steps aside until that row scrolls away.
     @ViewBuilder
     private var jump: some View {
-        let queue = store.needingYou
-        if let first = queue.first, showsJump, !editing, query.isEmpty, !empty {
-            JumpBar(session: first, machine: store.machineName(for: first.sourceId), more: queue.count - 1) {
+        if let target = jumpTarget {
+            let first = target.session
+            JumpBar(session: first, machine: store.machineName(for: first.sourceId), more: target.more) {
                 open(store.destination(for: first))
             }
             // The rows passing under the bar fade out instead of showing through its margins.
@@ -92,7 +116,7 @@ struct LightsScreen: View {
                     .ignoresSafeArea(edges: .bottom)
                     .allowsHitTesting(false)
             }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
     }
 

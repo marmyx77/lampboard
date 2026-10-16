@@ -42,6 +42,9 @@ enum Theme {
     /// The amber row's frame and wash, as the Mac panel draws a row with a question under it.
     static let askEdge = Color(LightPalette.lamp(.awaiting)).opacity(0.55)
     static let askWash = Color(LightPalette.lamp(.awaiting)).opacity(0.07)
+    /// The row open beside the column (iPad): white at 10%, so the second line keeps
+    /// 4.5:1 even on the amber row's wash (at 14% it fell to 4.35:1).
+    static let selection = Color.white.opacity(LightPalette.selectionAlpha)
 
     static func grip(_ agent: Agent?) -> Color {
         switch agent {
@@ -68,18 +71,23 @@ struct RowMetrics: Equatable {
     var dot: CGFloat { 13 * scale }
     var ring: CGFloat { 16 * scale }
     var ringWidth: CGFloat { 3 * scale }
-    var ringLetter: CGFloat { 8.5 * scale }
+    /// Never under iOS's 11-point floor at the default text size (the iPad column's
+    /// scale gave 9.4); smaller only when the person chose smaller text.
+    var ringLetter: CGFloat { max(8.5 * scale, min(11, 10 * scale)) }
     var dotToRing: CGFloat { 4 * scale }
     var spacing: CGFloat { 7 * scale }
     var name: CGFloat { 12 * scale }
-    var badge: CGFloat { 9 * scale }
+    var badge: CGFloat { max(9 * scale, min(11, 10 * scale)) }
     var chevron: CGFloat { 7 * scale }
     var time: CGFloat { 12 * scale }
     var activity: CGFloat { 10 * scale }
     var place: CGFloat { 8.5 * scale }
-    var rowHeight: CGFloat { 36 * scale }
-    var singleRowHeight: CGFloat { 24 * scale }
-    var subRowHeight: CGFloat { max(22 * scale, 36) }
+    /// Every row is a target: 44 points at least (the iPad column's scale gave 39.6).
+    var rowHeight: CGFloat { max(36 * scale, Self.minimumTarget) }
+    var singleRowHeight: CGFloat { max(24 * scale, Self.minimumTarget) }
+    var subRowHeight: CGFloat { max(22 * scale, Self.minimumTarget) }
+    /// Apple's minimum for anything a finger taps.
+    static let minimumTarget: CGFloat = 44
     var subName: CGFloat { 11 * scale }
     var horizontalPadding: CGFloat { 6 * scale }
     var rowSpacing: CGFloat { 2 * scale }

@@ -88,7 +88,12 @@ final class LampBoardUITests: XCTestCase {
 
     func testTerminalOfAMacThatKeepsItOffSaysSo() {
         waitFor("row.demo-doc").tap()
-        waitFor("reading.terminal").tap()
+        XCTAssertFalse(waitFor("reading.terminal").isEnabled, "no door that only leads to «it's off»")
+        XCTAssertTrue(waitFor("reading.terminalOff").label.contains("off on this Mac"))
+        // A link straight to that terminal (a notification, a widget) still says why.
+        app.terminate()
+        app.launchArguments += ["-open-url", "lampboard://session/demo-docs-0001?view=terminal"]
+        app.launch()
         let note = waitFor("terminal.unavailable")
         XCTAssertTrue(note.label.contains("off on this Mac"), note.label)
     }
@@ -145,7 +150,19 @@ final class LampBoardUITests: XCTestCase {
             XCTAssertTrue(waitFor("terminal.permission").exists)
             return
         }
-        let jump = waitFor("jump.next")
+        // The amber row is in view with its own Allow and Deny: the bar does not repeat it.
+        XCTAssertTrue(waitFor("ask.allow.demo-api").exists)
+        XCTAssertFalse(element("jump.next").waitForExistence(timeout: 2), "the bar never repeats a row in view")
+        // At a large text size the column is long: once the amber row has scrolled away, the bar is the way back.
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        _ = waitFor("row.demo-doc")
+        let jump = element("jump.next")
+        for _ in 0..<5 where !jump.exists {
+            app.collectionViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(jump.waitForExistence(timeout: 5), "out of sight, the waiting row comes back as the bar")
         XCTAssertTrue(jump.label.hasPrefix("Retry policy needs you"), jump.label)
         jump.tap()
         XCTAssertTrue(waitFor("terminal.view").exists)

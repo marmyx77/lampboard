@@ -256,7 +256,8 @@ struct ColumnFooter: View {
                 Label("What the lamps and marks mean", systemImage: "questionmark.circle")
                     .font(.system(.footnote, design: .rounded).weight(.semibold))
                     .foregroundStyle(Theme.accent)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: RowMetrics.minimumTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("footer.legend")
@@ -286,7 +287,7 @@ struct LegendSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private let marks: [(String, String, String)] = [
-        ("circle.dashed", "The ring beside a lamp", "How full that conversation's context is. Its letter is the model: O Opus, S Sonnet, H Haiku, G GPT or Codex, n unknown. Dashed: nothing read yet."),
+        ("circle.dashed", "The ring beside a lamp", "How full that conversation's context is. Its letter is the model: O Opus, S Sonnet, H Haiku, F Fable, M Mythos, G GPT or Codex, n unknown. Dashed: nothing read yet. A long press on the row spells it out."),
         ("at", "@build", "The machine the session runs on, as the Mac writes it on a remote row."),
         ("clock.arrow.circlepath", "59m", "Minutes the prompt cache stays warm: answering before then is cheaper."),
         ("envelope.fill", "2", "Answers in this row you have not read yet."),

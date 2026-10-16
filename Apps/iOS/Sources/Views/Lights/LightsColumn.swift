@@ -20,6 +20,9 @@ struct LightsColumn: View {
     var editing = false
     let open: (Destination) -> Void
     let showLegend: () -> Void
+    /// A row of the column came on screen (true) or left it (false): the jump bar
+    /// never repeats a waiting row the person can already see.
+    var onScreen: (String, Bool) -> Void = { _, _ in }
 
     @State private var renaming: LightRow?
     @State private var newName = ""
@@ -80,7 +83,7 @@ struct LightsColumn: View {
                             .foregroundStyle(Theme.time)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, m.horizontalPadding)
-                            .frame(minHeight: 32)
+                            .frame(minHeight: RowMetrics.minimumTarget)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("column.filterNote")
@@ -141,33 +144,46 @@ struct LightsColumn: View {
         return order.map { ($0, groups[$0] ?? []) }
     }
 
-    private func flags(for row: LightRow, singleLine: Bool = false) -> RowFlags {
+    private func flags(for row: LightRow, singleLine: Bool = false, drawsSelection: Bool = true) -> RowFlags {
         RowFlags(expanded: store.expanded.contains(row.id) && !editing, calm: store.isCalm(row.id),
                  focused: store.isFocused(row.id), muted: store.isMuted(row.id),
                  dimmed: store.dimmedSources.contains(row.sourceId),
-                 selected: row.count == 1 && row.primary.id == selectedSessionId, singleLine: singleLine)
+                 selected: drawsSelection && isSelected(row), singleLine: singleLine)
+    }
+
+    private func isSelected(_ row: LightRow) -> Bool {
+        row.count == 1 && row.primary.id == selectedSessionId
     }
 
     /// One row of the list: the row (or its project's well), Allow and Deny under a
     /// waiting permission, and the swipes.
     private func cell(_ row: LightRow, now: Date, visible: [LightRow]) -> some View {
         let answerable = !editing && store.canAnswer(row.primary)
+        let radius = (answerable ? 8 : 6) * m.scale
         return VStack(spacing: 0) {
             if row.count > 1 {
                 block(row, now: now, visible: visible, answerable: answerable)
             } else {
-                rowButton(row, now: now, flags: flags(for: row), visible: visible)
+                // The selection is the cell's, so it covers Allow and Deny too.
+                rowButton(row, now: now, flags: flags(for: row, drawsSelection: false), visible: visible)
                 if answerable { AskButtons(session: row.primary) { store.answer(row.primary.id, $0) } }
             }
         }
         .background {
-            if answerable {
-                RoundedRectangle(cornerRadius: 8 * m.scale, style: .continuous)
-                    .fill(Theme.askWash)
-                    .overlay(RoundedRectangle(cornerRadius: 8 * m.scale, style: .continuous)
-                        .strokeBorder(Theme.askEdge, lineWidth: 1))
+            ZStack {
+                if answerable {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.askWash)
+                }
+                if isSelected(row) {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.selection)
+                }
+                if answerable {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.askEdge, lineWidth: 1)
+                }
             }
         }
+        .onAppear { onScreen(row.id, true) }
+        .onDisappear { onScreen(row.id, false) }
         .plainListRow(insets)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !editing {
@@ -243,8 +259,8 @@ struct LightsColumn: View {
                     Button("Allow") { store.answer(row.primary.id, .yes) }
                     Button("Deny") { store.answer(row.primary.id, .no) }
                 }
-                Button("Move up") { store.move(row.id, by: -1) }
-                Button("Move down") { store.move(row.id, by: 1) }
+                if canMoveUp { Button("Move up") { store.move(row.id, by: -1) } }
+                if canMoveDown { Button("Move down") { store.move(row.id, by: 1) } }
             }
             .contextMenu {
                 if !editing { menuItems(menu, row: row) }
@@ -373,22 +389,24 @@ struct RestingLine: View {
     @Environment(\.rowMetrics) private var m
 
     var body: some View {
-        HStack(spacing: m.spacing) {
-            LampView(status: .idle, size: m.dot)
-            Image(systemName: summary.isOpen ? "chevron.down" : "chevron.right")
-                .font(.system(size: 8 * m.scale, weight: .bold))
-                .foregroundStyle(Theme.time)
-            Text(summary.line)
-                .font(.system(size: m.note, design: .rounded))
-                .foregroundStyle(Theme.time)
-                .lineLimit(m.lineLimit)
-                .truncationMode(.tail)
-            Spacer(minLength: 0)
+        Button(action: toggle) {
+            HStack(spacing: m.spacing) {
+                LampView(status: .idle, size: m.dot)
+                Image(systemName: summary.isOpen ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 8 * m.scale, weight: .bold))
+                    .foregroundStyle(Theme.time)
+                Text(summary.line)
+                    .font(.system(size: m.note, design: .rounded))
+                    .foregroundStyle(Theme.time)
+                    .lineLimit(m.lineLimit)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, m.horizontalPadding)
+            .frame(minHeight: m.singleRowHeight)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, m.horizontalPadding)
-        .frame(minHeight: max(m.singleRowHeight, 36))
-        .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
+        .buttonStyle(RowPressStyle(cornerRadius: 6 * m.scale))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary.line)
         .accessibilityValue(summary.isOpen ? "expanded" : "collapsed")
@@ -406,25 +424,27 @@ struct HiddenLine: View {
     @Environment(\.rowMetrics) private var m
 
     var body: some View {
-        HStack(spacing: m.spacing) {
-            if summary.needsAttention {
-                LampView(status: summary.status, size: m.dot, calm: true)
-            } else {
-                Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1).frame(width: m.dot, height: m.dot)
+        Button(action: showAll) {
+            HStack(spacing: m.spacing) {
+                if summary.needsAttention {
+                    LampView(status: summary.status, size: m.dot, calm: true)
+                } else {
+                    Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1).frame(width: m.dot, height: m.dot)
+                }
+                Text("\(summary.sessionCount) hidden — " + summary.names.joined(separator: ", "))
+                    .font(.system(size: m.note, design: .rounded))
+                    .foregroundStyle(Theme.time)
+                    .lineLimit(m.lineLimit)
+                Spacer(minLength: 0)
+                Text("Show")
+                    .font(.system(size: m.note, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.accent)
             }
-            Text("\(summary.sessionCount) hidden — " + summary.names.joined(separator: ", "))
-                .font(.system(size: m.note, design: .rounded))
-                .foregroundStyle(Theme.time)
-                .lineLimit(m.lineLimit)
-            Spacer(minLength: 0)
-            Text("Show")
-                .font(.system(size: m.note, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.accent)
+            .padding(.horizontal, m.horizontalPadding)
+            .frame(minHeight: m.singleRowHeight)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, m.horizontalPadding)
-        .frame(minHeight: max(m.singleRowHeight, 36))
-        .contentShape(Rectangle())
-        .onTapGesture(perform: showAll)
+        .buttonStyle(RowPressStyle(cornerRadius: 6 * m.scale))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(summary.sessionCount) hidden, \(summary.status.label). Show them")
         .accessibilityAddTraits(.isButton)

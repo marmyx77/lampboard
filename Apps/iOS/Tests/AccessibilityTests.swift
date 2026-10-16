@@ -42,6 +42,27 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(contrast(LightPalette.accent, on: LightPalette.accentSoft), 4.5, "Demo badge")
     }
 
+    /// The iPad's selected row, amber or not: its second line stays at 4.5:1 (14% gave 4.35:1).
+    func testASelectedRowKeepsItsSecondLine() {
+        let selection = RGBA(white: 1, alpha: LightPalette.selectionAlpha)
+        let askWash = over(RGBA(red: 1, green: 0.45, blue: 0.10, alpha: 0.07), LightPalette.soft)
+        XCTAssertGreaterThanOrEqual(contrast(LightPalette.timeColor, on: over(selection, LightPalette.soft)), 4.5)
+        XCTAssertGreaterThanOrEqual(contrast(LightPalette.timeColor, on: over(selection, askWash)), 4.5, "amber and selected")
+        XCTAssertGreaterThanOrEqual(contrast(LightPalette.unknownLetter, on: LightPalette.soft), 4.5, "the ring's dim letter")
+    }
+
+    /// Nothing a finger taps is under 44 points, at any scale the rows use.
+    func testRowsAreTargets() {
+        for scale in [0.88, 1.0, 1.1, 1.3, 2.0] {
+            let metrics = RowMetrics(scale: scale)
+            XCTAssertGreaterThanOrEqual(metrics.rowHeight, 44, "row at \(scale)")
+            XCTAssertGreaterThanOrEqual(metrics.singleRowHeight, 44, "resting row at \(scale)")
+            XCTAssertGreaterThanOrEqual(metrics.subRowHeight, 44, "conversation at \(scale)")
+        }
+        XCTAssertGreaterThanOrEqual(RowMetrics(scale: RowMetrics.pad).badge, 11, "iOS's 11-point floor on the iPad")
+        XCTAssertGreaterThanOrEqual(RowMetrics(scale: RowMetrics.pad).ringLetter, 11)
+    }
+
     /// A silent machine fades its lamps, not its words: a whole row at 0.45 was 2.5:1.
     func testAFadedRowKeepsItsWords() {
         XCTAssertLessThan(LightRowView.dimmedOpacity, 1)
