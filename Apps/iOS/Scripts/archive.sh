@@ -24,7 +24,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$HERE" || exit 2
-export PATH="$HOME/bin:$PATH"
+# The signing account has XcodeGen from Homebrew, not in ~/bin as the simulators'
+# account does, and a shell from ssh does not have Homebrew on its PATH.
+export PATH="$HOME/bin:/opt/homebrew/bin:$PATH"
 
 BUILD="${1:?the build number, always higher than the last one uploaded}"
 case "$BUILD" in *[!0-9]*) echo "archive: the build number is a whole number"; exit 2 ;; esac
@@ -41,6 +43,10 @@ bounded() { local seconds=$1; shift; perl -e 'alarm shift; exec @ARGV or die "ex
 
 security unlock-keychain -p "$(cat "$HOME/.config/lampboard-release/keychain-password")" "$KC" \
     || { echo "RESULT: FAIL (keychain)"; exit 1; }
+
+# The project is XcodeGen 2.46.0's (Q12): another version makes another project.
+XCODEGEN_VERSION="$(xcodegen --version 2>/dev/null | awk '{print $2}')"
+[ "$XCODEGEN_VERSION" = "2.46.0" ] || { echo "archive: XcodeGen 2.46.0 needed, found '${XCODEGEN_VERSION:-none}'"; echo "RESULT: FAIL (xcodegen)"; exit 1; }
 
 rm -rf "$OUT" && mkdir -p "$OUT"
 bounded 300 xcodegen generate --spec project.yml --quiet || { echo "RESULT: FAIL (xcodegen)"; exit 1; }
