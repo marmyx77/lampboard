@@ -122,6 +122,8 @@ final class LaunchAndLinkTests: XCTestCase {
         XCTAssertEqual(options.openURL?.absoluteString, "lampboard://session/demo-api-00002")
         XCTAssertNil(LaunchOptions.parse(["app", "-open-url", "https://example.com"]).openURL)
         XCTAssertNil(LaunchOptions.parse(["app", "-demo-frozen-at", "-1"]).frozenAt)
+        XCTAssertEqual(LaunchOptions.parse(["app", "-demo-look-takes", "0.3"]).demoLookTakes, 0.3)
+        XCTAssertEqual(LaunchOptions.parse(["app", "-demo-look-takes", "99"]).demoLookTakes, 0, "a test's wait, never a hang")
     }
 
     func testDeepLinks() {

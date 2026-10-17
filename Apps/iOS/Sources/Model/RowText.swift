@@ -51,7 +51,8 @@ enum RowText {
 
     /// The second line of an idle row read from the session's own file (D176).
     /// A wait for the person shows from the file (amber); an answer to read does not.
-    static let idleFromFile = "idle by its file · an answer to read would not show"
+    /// Short enough to stay whole on a phone; VoiceOver says it in full.
+    static let idleFromFile = "idle by its file · unread answers don't show"
 
     /// The second line of an amber row read from the session's own file: Claude
     /// Code's file says something waits for the person, never what. Nothing to

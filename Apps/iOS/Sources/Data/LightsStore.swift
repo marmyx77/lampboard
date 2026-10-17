@@ -86,6 +86,7 @@ final class LightsStore {
         var sources: [any LightsSource] = []
         if demoEnabled {
             let world = launch.frozenAt.map { DemoWorld.frozen(at: $0) } ?? DemoWorld()
+            world.lookTakes = launch.demoLookTakes
             self.world = world
             sources += DemoMachine.allCases.map { DemoLightsSource(machine: $0, world: world) }
         } else {

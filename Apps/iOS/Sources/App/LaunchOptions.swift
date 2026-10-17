@@ -19,6 +19,9 @@ struct LaunchOptions: Equatable, Sendable {
     var forceNoDemo = false
     /// `-hardware-keyboard`: behave as if a keyboard were attached (iPad screenshots).
     var hardwareKeyboard = false
+    /// `-demo-look-takes <seconds>`: pull-to-refresh on the demo waits this long, as a
+    /// look over ssh does, so the tests see the list while its refresh is out.
+    var demoLookTakes: TimeInterval = 0
 
     static func parse(_ arguments: [String]) -> LaunchOptions {
         var options = LaunchOptions()
@@ -35,6 +38,8 @@ struct LaunchOptions: Equatable, Sendable {
             case "-demo": options.forceDemo = true
             case "-no-demo": options.forceNoDemo = true
             case "-hardware-keyboard": options.hardwareKeyboard = true
+            case "-demo-look-takes":
+                if let next, let value = TimeInterval(next), (0...10).contains(value) { options.demoLookTakes = value; index += 1 }
             case "-open-url":
                 if let next, let url = URL(string: next), url.scheme == DeepLink.scheme { options.openURL = url; index += 1 }
             default: break

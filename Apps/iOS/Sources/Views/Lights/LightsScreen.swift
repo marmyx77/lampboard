@@ -61,33 +61,38 @@ struct LightsScreen: View {
             }
     }
 
-    @ViewBuilder
+    /// The search and the pull to refresh belong to the screen, not to one of its two
+    /// scroll views. Attached only to the rows, the search arrived after the bar was built
+    /// (a machine shows the empty column while it connects): iOS put the field at the foot
+    /// and left the bar's drawer following the pull, so a pull held past the end of the
+    /// look left the bar stretched over the top of the column (build 4, 17/10).
     private var content: some View {
-        if empty {
-            ScrollView {
-                // What the machines say comes first: connecting, a key refused, unreachable.
-                VStack(spacing: 8) {
-                    ForEach(store.issues) { issue in MachineNotice(issue: issue) }
+        Group {
+            if empty {
+                ScrollView {
+                    // What the machines say comes first: connecting, a key refused, unreachable.
+                    VStack(spacing: 8) {
+                        ForEach(store.issues) { issue in MachineNotice(issue: issue) }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, store.issues.isEmpty ? 0 : 12)
+                    EmptyColumn(paired: !store.machines.isEmpty) { store.setDemoEnabled(true) } settings: { sheet = .settings }
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, store.issues.isEmpty ? 0 : 12)
-                EmptyColumn(paired: !store.machines.isEmpty) { store.setDemoEnabled(true) } settings: { sheet = .settings }
+            } else {
+                LightsColumn(selectedSessionId: selectedSessionId, query: query, editing: editing, open: open,
+                             showLegend: { sheet = .legend },
+                             onScreen: { id, shown in
+                                 // Only real changes: a write per cell would redraw the screen as it scrolls.
+                                 if shown, !rowsOnScreen.contains(id) { rowsOnScreen.insert(id) }
+                                 if !shown, rowsOnScreen.contains(id) { rowsOnScreen.remove(id) }
+                             })
+                .environment(\.editMode, $editMode)
             }
-            .refreshable { await store.refresh() }
-        } else {
-            LightsColumn(selectedSessionId: selectedSessionId, query: query, editing: editing, open: open,
-                         showLegend: { sheet = .legend },
-                         onScreen: { id, shown in
-                             // Only real changes: a write per cell would redraw the screen as it scrolls.
-                             if shown, !rowsOnScreen.contains(id) { rowsOnScreen.insert(id) }
-                             if !shown, rowsOnScreen.contains(id) { rowsOnScreen.remove(id) }
-                         })
-            .environment(\.editMode, $editMode)
-            .refreshable { await store.refresh() }
-            .searchable(text: $query,
-                        placement: .navigationBarDrawer(displayMode: searchAlwaysShown ? .always : .automatic),
-                        prompt: "Find a session")
         }
+        .refreshable { await store.refresh() }
+        .searchable(text: $query,
+                    placement: .navigationBarDrawer(displayMode: searchAlwaysShown ? .always : .automatic),
+                    prompt: "Find a session")
     }
 
     /// The sessions whose rows are on screen, whatever their state is now.

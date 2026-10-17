@@ -59,6 +59,39 @@ final class LampBoardUITests: XCTestCase {
         XCTAssertTrue(scrolledTo("column.hidden").label.hasPrefix("1 hidden"))
     }
 
+    /// Pull to refresh and the bar stays the bar. A paired machine shows the empty column
+    /// while it connects, then its rows; a pull held past the end of the look (a look over
+    /// ssh takes a fraction of a second) left the navigation bar stretched over the top of
+    /// the column, a dark band with the first row cut at its edge (build 4 on an iPhone, 17/10).
+    func testPullToRefreshLeavesTheBarAsItWas() {
+        app.terminate()
+        app.launchArguments = ["-demo-frozen-at", "30", "-ui-testing", "-reset-state", "-no-demo",
+                               "-demo-look-takes", "0.3"]
+        app.launch()
+        // The rows arrive after the empty column, as a machine's do once it answers.
+        waitFor("empty.tryDemo").tap()
+        let head = waitFor("bar.count")
+        let docs = waitFor("row.demo-doc")
+        let bar = app.navigationBars.firstMatch
+        let restingBar = bar.frame, restingHead = head.frame.minY, restingDocs = docs.frame.minY
+        let list = app.collectionViews.firstMatch
+        list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+            .press(forDuration: 0.1, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)),
+                   withVelocity: .slow, thenHoldForDuration: 1.5)
+        let settled = NSPredicate { _, _ in abs(bar.frame.height - restingBar.height) < 1 }
+        expectation(for: settled, evaluatedWith: nil)
+        waitForExpectations(timeout: 5) { _ in
+            let shot = XCTAttachment(screenshot: self.app.screenshot())
+            shot.name = (self.isPad ? "ipad" : "iphone") + "-after-refresh"
+            shot.lifetime = .keepAlways
+            self.add(shot)
+        }
+        XCTAssertEqual(bar.frame.maxY, restingBar.maxY, accuracy: 1, "the bar is as tall as before the pull")
+        XCTAssertEqual(head.frame.minY, restingHead, accuracy: 1, "the headline is back where it rests")
+        XCTAssertEqual(docs.frame.minY, restingDocs, accuracy: 1, "and the rows with it")
+        XCTAssertTrue(head.isHittable, "nothing covers the top of the column")
+    }
+
     func testTheCountFiltersToWhatWaits() {
         waitFor("bar.count").tap()
         XCTAssertTrue(scrolledTo("column.filterNote").label.hasPrefix("and "), "it says how many it left out")

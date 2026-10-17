@@ -10,6 +10,8 @@ final class DemoWorld {
     /// When set, the demo stands still at this second: screenshots and UI tests repeat.
     let frozenElapsed: TimeInterval?
     private(set) var marks = DemoMarks()
+    /// How long a pull-to-refresh takes (`-demo-look-takes`): none, unless a test asks.
+    var lookTakes: TimeInterval = 0
     private var seq: UInt64 = 0
 
     init(start: Date = Date(), frozenElapsed: TimeInterval? = nil) {
@@ -124,6 +126,12 @@ final class DemoLightsSource: LightsSource {
         // phone's own preferences; a real source keeps them too (v1 `cmd`).
         case .rename, .hide, .mute, .calmBlink, .focus, .order: break
         }
+    }
+
+    /// Pull-to-refresh: nothing to fetch, only the wait a test asked for.
+    func lookNow() async {
+        guard world.lookTakes > 0 else { return }
+        try? await Task.sleep(nanoseconds: UInt64(world.lookTakes * 1_000_000_000))
     }
 
     func makeTerminal(for sessionId: String) -> TerminalTransport? {

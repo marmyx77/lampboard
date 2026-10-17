@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 import LampBoardCore
 @testable import LampBoardMobile
 
@@ -55,6 +56,26 @@ final class V1RowMappingTests: XCTestCase {
                        "idle from a file is never passed off as calm")
         XCTAssertTrue(RowText.card(for: drawn, machine: "build", now: t0).contains { $0.hasPrefix("Read from the session's own file") })
         XCTAssertTrue(RowText.accessibilitySentence(for: drawn, machine: "build", now: t0).contains("would not show"))
+    }
+
+    /// On an iPhone at the default text size, the second line of an idle row read from its
+    /// file is whole: «@Bestia · idle by its file · an answer to read would not sh…» was cut
+    /// on an iPhone 15 Pro Max (17/10). Measured at 393 points (an iPhone 15 or 16) with the
+    /// column's own fonts and margins; the old line did not fit even the Pro Max's 430.
+    func testTheIdleLineFromAFileFitsOnAPhone() {
+        let m = RowMetrics(scale: RowMetrics.phone)
+        let width = 393 - 16 - 2 * m.horizontalPadding - m.dot - m.dotToRing - m.ring - m.spacing
+        func rounded(_ weight: UIFont.Weight) -> UIFont {
+            let font = UIFont.systemFont(ofSize: m.activity, weight: weight)
+            return font.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: m.activity) } ?? font
+        }
+        func measured(_ activity: String) -> CGFloat {
+            let line = NSMutableAttributedString(string: "@" + RowText.machineShort("Bestia"),
+                                                 attributes: [.font: rounded(.semibold)])
+            line.append(NSAttributedString(string: " · " + activity, attributes: [.font: rounded(.regular)]))
+            return ceil(line.size().width)
+        }
+        XCTAssertLessThanOrEqual(measured(RowText.idleFromFile), width, RowText.idleFromFile)
     }
 
     func testWhatTheSourceDoesNotSayStaysUnsaid() {
