@@ -28,6 +28,9 @@ final class NodeTerminalTransport: TerminalTransport {
     private let machineName: String
     private var terminal: (any AttachedTmux)?
     private var size: TerminalSize?
+    /// The size the terminal on its way, or attached, was last given: the attach's
+    /// own, then each window change. A resize while attaching changes `size` only.
+    private var toldSize: TerminalSize?
     /// This device's tmux clients, the current one and any left from before.
     private var clients: [Int] = []
     private var pending: [[UInt8]] = []
@@ -80,6 +83,7 @@ final class NodeTerminalTransport: TerminalTransport {
         guard let next = TerminalSize(columns: cols, rows: rows), next != size else { return }
         size = next
         guard let terminal else { return }
+        toldSize = next
         enqueue { try? await terminal.resize(next) }
         reportTmuxSize()
     }
@@ -99,6 +103,7 @@ final class NodeTerminalTransport: TerminalTransport {
     private func attach() {
         guard !attaching, terminal == nil, !closeRequested, let size else { return }
         attaching = true
+        toldSize = size
         generation += 1
         let current = generation
         let link = link, session = session, before = clients
@@ -136,6 +141,12 @@ final class NodeTerminalTransport: TerminalTransport {
                 self.onOutput?(chunk)
             }
             self?.ended(terminal, generation: current)
+        }
+        // The view resized while the attach was on its way (its first layout, the
+        // keyboard, a rotation, behind ssh and Face ID): tmux takes the last size now.
+        if let size, size != toldSize {
+            toldSize = size
+            enqueue { try? await terminal.resize(size) }
         }
         let waiting = pending
         pending = []
