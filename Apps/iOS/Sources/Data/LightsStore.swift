@@ -38,6 +38,12 @@ final class LightsStore {
     var expanded: Set<String> = []
     /// An Allow on a command that destroys, waiting for the second yes.
     var pendingAllow: PendingAllow?
+    /// What the last action said, for the alert every window shows (W3).
+    var actionNote: ActionNote?
+    /// The action under way, said over the screen while the machine answers.
+    var actionBusy: String?
+    /// Text waiting for a session's terminal to open (Mention in…), handed over once.
+    var pendingPastes: [String: String] = [:]
     /// The reading views open right now: an answer read on screen is consumed (D172).
     private var reading: [String: Int] = [:]
     /// The windows in the foreground. An answer on screen is read only while one of
@@ -130,6 +136,13 @@ final class LightsStore {
         } catch {
             states[source.id, default: SourceState()].error = error.localizedDescription
         }
+    }
+
+    /// One source read again now, after an action changed it.
+    func refreshSource(_ id: String) async {
+        guard let source = source(id: id) else { return }
+        await source.lookNow()
+        await load(source)
     }
 
     private func load(_ source: any LightsSource) async {

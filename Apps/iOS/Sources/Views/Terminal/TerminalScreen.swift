@@ -1,4 +1,7 @@
+import LampBoardCore
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The terminal of a session: its name in the bar, the terminal in the «Night» theme,
 /// and above the keyboard what answering needs: Yes and No when a permission waits,
@@ -16,10 +19,17 @@ struct TerminalScreen: View {
     let onNext: () -> Void
     /// The last answer, when there is no terminal to open.
     let openReading: () -> Void
+    /// Somewhere else: the project's shell (W3).
+    var openElsewhere: (Destination) -> Void = { _ in }
 
     @State private var terminal: TerminalSession?
     /// A Yes on a command that destroys, waiting for the second yes.
     @State private var confirming: PendingAllow?
+    /// The project's files beside the session, citing into its terminal (H1.7-1).
+    @State private var showingFiles = false
+    @State private var importing = false
+    @State private var photo: PhotosPickerItem?
+    @State private var pickingPhoto = false
     private let keyboard = HardwareKeyboard.shared
 
     var body: some View {
@@ -103,7 +113,7 @@ struct TerminalScreen: View {
             if store.session(sessionId) != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: openReading) {
-                        Label("Read", systemImage: "doc.text")
+                        Label("Read", systemImage: "text.bubble")
                     }
                     .accessibilityLabel("Read the last answer")
                     .accessibilityHint("Opens the session's last answer to read; back returns to the terminal")
@@ -113,6 +123,38 @@ struct TerminalScreen: View {
             // The iPad's column already says it; a phone's pushed screen has no column.
             if store.isDemo && sizeClass != .regular {
                 DemoToolbarItem()
+            }
+            if let session = store.session(sessionId), store.actions(for: session) != nil {
+                ToolbarItem(placement: .topBarTrailing) { projectMenu(session) }
+            }
+        }
+        .sheet(isPresented: $showingFiles) {
+            if let session = store.session(sessionId) {
+                NavigationStack {
+                    FilesView(sourceId: session.sourceId, root: session.project, relative: nil) { citation in
+                        terminal?.paste(citation)
+                        showingFiles = false
+                    }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingFiles = false } } }
+                }
+                .preferredColorScheme(.dark)
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
+            guard case .success(let url) = result else { return }
+            let reading = url.startAccessingSecurityScopedResource()
+            defer { if reading { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else { return }
+            attach(data, named: url.lastPathComponent)
+        }
+        .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            photo = nil
+            Task {
+                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+                let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                attach(data, named: "photo." + ext)
             }
         }
         .accessibilityElement(children: .contain)
@@ -150,6 +192,50 @@ struct TerminalScreen: View {
         let session = TerminalSession(transport: transport)
         session.recordsScreen = store.launch.showSentBytes
         terminal = session
+        // «Mention in…» waits here for this terminal: put in once, never sent.
+        if let text = store.takePaste(for: sessionId) { session.paste(text) }
+    }
+
+    /// The project beside the session (W3): its files, an attachment, its shell.
+    private func projectMenu(_ session: LightSession) -> some View {
+        Menu {
+            Button { showingFiles = true } label: { Label("Files", systemImage: "doc.text") }
+                .accessibilityIdentifier("terminal.files")
+            Button { pickingPhoto = true } label: { Label("Attach a Photo…", systemImage: "photo") }
+            Button { importing = true } label: { Label("Attach a File…", systemImage: "paperclip") }
+                .accessibilityIdentifier("terminal.attachFile")
+            if store.launch.uiTesting {
+                // The tests cannot drive the system's pickers: a small file of their own.
+                Button("Attach a Test File") { attach(Data("Example attachment\n".utf8), named: "example note.txt") }
+                    .accessibilityIdentifier("terminal.attachTest")
+            }
+            Button {
+                openElsewhere(.live(LiveTerminal(sourceId: session.sourceId, kind: .shell(root: session.project),
+                                                 title: "Shell · \(session.folderName)")))
+            } label: {
+                Label("Shell in This Folder", systemImage: "terminal")
+            }
+            .accessibilityIdentifier("terminal.shell")
+        } label: {
+            Image(systemName: "paperclip")
+                .font(.system(size: 16, weight: .regular))
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityLabel("Project")
+        .accessibilityIdentifier("terminal.project")
+    }
+
+    /// A file copied into the project's attachments on its machine by SFTP, then
+    /// cited in the prompt as Claude Code's Read takes it, without Enter (H1.2-9).
+    private func attach(_ data: Data, named name: String) {
+        guard let session = store.session(sessionId), let actions = store.actions(for: session) else { return }
+        let root = session.project
+        Task {
+            guard let citation = await store.perform("Copying \(name)…", title: "Attach", {
+                try await actions.attach(Array(data), named: name, into: root)
+            }) else { return }
+            terminal?.paste(citation + " ")
+        }
     }
 
     private func unavailable(_ session: LightSession) -> some View {
@@ -265,7 +351,7 @@ private struct AnswerButtonStyle: ButtonStyle {
 
 /// With a hardware keyboard the keys are on the keys: the bar gives way to the
 /// shortcuts a phone keyboard would not have told you.
-private struct KeyHints: View {
+struct KeyHints: View {
     var body: some View {
         HStack(spacing: 18) {
             hint("esc", "⌘.")
@@ -292,7 +378,7 @@ private struct KeyHints: View {
 }
 
 /// The session ended under the terminal: said, not left as a frozen screen.
-private struct ClosedNote: View {
+struct ClosedNote: View {
     let reason: String
 
     var body: some View {
@@ -309,7 +395,7 @@ private struct ClosedNote: View {
 }
 
 /// The terminal is on its way: said where the session-ended note would be.
-private struct ConnectingNote: View {
+struct ConnectingNote: View {
     let text: String
 
     var body: some View {

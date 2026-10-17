@@ -193,8 +193,19 @@ final class ReadPathTests: XCTestCase {
     /// read key alone each time it comes back to the front.
     func testARefusedReadKeyCanBeTriedAgain() {
         XCTAssertTrue(MachineDetailView.canRetry(.limited(.readKeyRefused)))
-        XCTAssertFalse(MachineDetailView.canRetry(.limited(.noService(tailscaleSSH: false))), "nothing to authorise")
+        XCTAssertTrue(MachineDetailView.canRetry(.limited(.noService(tailscaleSSH: false))), "its service may have started")
         XCTAssertFalse(MachineDetailView.canRetry(.readingFiles))
+    }
+
+    /// W3b's gap: a machine in the fallback because no service answered never
+    /// tried the read key again by itself, so a lampd started later was never
+    /// seen until the app was restarted. Now it is asked on a clock, and at every
+    /// return; a refused key only at a return.
+    func testAMachineWithNoServiceTriesTheReadKeyAgainByItself() {
+        XCTAssertEqual(MachineSource.readRetry(after: .noService(tailscaleSSH: false)), .onWakeAndEvery(60))
+        XCTAssertEqual(MachineSource.readRetry(after: .noService(tailscaleSSH: true)), .onWakeAndEvery(60))
+        XCTAssertEqual(MachineSource.readRetry(after: .readKeyRefused), .onWake, "a refused key is not signed on a clock")
+        XCTAssertEqual(MachineSource.readRetry(after: nil), .never)
     }
 
     func testTheProbesVerdictCarriesTheFallback() {

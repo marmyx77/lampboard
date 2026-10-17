@@ -63,6 +63,36 @@ actor MachineLink {
         try await using(keepOnRefusal: false) { try await $0.run(command, limit: limit) }
     }
 
+    /// Runs an action's command once: never again on a fresh connection, even
+    /// when the link failed under it. An action may have been done before the
+    /// link went (a message delivered, a process ended), and doing it twice is
+    /// worse than saying it may not have happened (W3: `@name` arrives once).
+    func runOnce(_ command: String, limit: Int = 8 << 20) async throws -> NodeCommandResult {
+        let connection = try await current()
+        do {
+            return try await connection.run(command, limit: limit)
+        } catch {
+            if Self.isLinkFailure(error) { await drop(connection) }
+            throw error
+        }
+    }
+
+    /// A new file by SFTP (attachments), once.
+    func upload(_ bytes: [UInt8], toNewFile path: String) async throws {
+        let connection = try await current()
+        do {
+            try await connection.upload(bytes, toNewFile: path)
+        } catch {
+            if Self.isLinkFailure(error) { await drop(connection) }
+            throw error
+        }
+    }
+
+    /// A terminal running `command` (a background session's attach, a project's shell).
+    func openTerminal(command: String, size: TerminalSize) async throws -> NodeTerminal {
+        try await using(keepOnRefusal: true) { try await $0.openTerminal(command: command, size: size) }
+    }
+
     /// The `v1` channel, on the current connection.
     func openV1() async throws -> NodeByteChannel {
         try await using(keepOnRefusal: true) { try await $0.openV1() }

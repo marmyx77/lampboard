@@ -1,0 +1,217 @@
+import Foundation
+import LampBoardCore
+import LampBoardNodeLink
+
+/// What the actions need of a machine's link: a command run once, a new file.
+/// `MachineLink` in the app, a fake in the unit tests.
+protocol ActionLink: Sendable {
+    func runOnce(_ command: String, limit: Int) async throws -> NodeCommandResult
+    func upload(_ bytes: [UInt8], toNewFile path: String) async throws
+}
+
+extension MachineLink: ActionLink {}
+
+/// An action that did not happen, in words for the person.
+struct ActionFailure: LocalizedError, Equatable {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+/// A machine's actions (W3, D179), asked with the phone's action key: each
+/// command is the Core's (`NodeAction`), run once, its answer read by the Core.
+/// Nothing here builds a command or decides what an answer means: the app says
+/// it, and draws it.
+@MainActor
+final class MachineActions {
+    let machineName: String
+    private let link: ActionLink
+
+    init(machineName: String, link: ActionLink) {
+        self.machineName = machineName
+        self.link = link
+    }
+
+    // MARK: - Running
+
+    /// The command of `action`, run once. A refusal of the Core (an argument that
+    /// is not one, Bypass while it is off) never reaches the machine.
+    func run(_ action: NodeAction) async throws -> NodeCommandResult {
+        let command: String
+        switch action.command() {
+        case .success(let built): command = built
+        case .failure(.bypassOff):
+            throw ActionFailure("Starting in Bypass is turned on from the Mac (LampBoard 2.4). Until then, start in Ask or Allow Bypass.")
+        case .failure(.invalid(let why)):
+            throw ActionFailure("LampBoard cannot ask that of \(machineName): \(why).")
+        }
+        do {
+            return try await link.runOnce(command, limit: 8 << 20)
+        } catch let failure as ActionFailure {
+            throw failure
+        } catch {
+            throw ActionFailure(Self.words(error, machine: machineName))
+        }
+    }
+
+    // MARK: - Sessions
+
+    /// A new conversation, or a past one taken up, in tmux in `folder`: the tmux
+    /// session's name, which a terminal attaches to.
+    func start(folder: String, name: String?, start: NewSession.Start) async throws -> String {
+        let base = name?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? (folder as NSString).lastPathComponent
+        let tmux = NewSession.tmuxName(for: "/" + base, taken: [])
+        let result = try await run(.start(folder: folder, name: tmux, launch: NewSession.newLaunchTag(), start: start))
+        switch NodeAction.started(output: result.output, exitCode: result.exitCode) {
+        case .started(let session): return session
+        case .held:
+            throw ActionFailure("This conversation is running on \(machineName) now: open it from its row. Taking it up a second time would give it two writers.")
+        case .failed(let why):
+            throw ActionFailure("\(machineName) did not start it: \(why)")
+        }
+    }
+
+    /// «End session…»: the words to say afterwards.
+    func end(_ session: LightSession) async throws -> String {
+        let result = try await run(.end(session: session.id, tmux: session.terminalTarget))
+        switch RemoteEnd.outcome(result.output) {
+        case .ended?:
+            return session.terminalTarget.map { "Ended: its tmux session “\($0)” on \(machineName) closed." } ?? "Ended on \(machineName)."
+        case .notIt?:
+            throw ActionFailure("Nothing was ended: on \(machineName) no process holds this conversation as its file says, or its process id now belongs to another program.")
+        case .stillRunning?:
+            throw ActionFailure("Asked to end, it is still running on \(machineName) after ten seconds.")
+        case nil:
+            throw ActionFailure("\(machineName) did not say whether it ended.")
+        }
+    }
+
+    /// «Move to LampBoard…» (L.H3, H1.5-3): the editor's process found by a look,
+    /// ended under the lock, the conversation taken up in tmux, the lock let go.
+    /// The tmux session it goes on in.
+    func move(_ session: LightSession, name: String?) async throws -> String {
+        let look = try await run(.look)
+        guard let reading = V1ProbeReading.parse(look.output, host: machineName, at: Date()),
+              let record = reading.report.sessions.first(where: {
+                  $0.sessionId == session.id && $0.entrypoint == MoveHere.editorEntrypoint
+              }),
+              let start = record.procStart else {
+            throw ActionFailure("Nothing to move: LampBoard cannot find the VS Code process of this conversation on \(machineName), or cannot be sure it is the same one.")
+        }
+        let ended = try await run(.move(session: session.id, pid: Int32(record.pid), procStart: start))
+        switch RemoteMove.outcome(ended.output) {
+        case .ended?:
+            break
+        case .locked?:
+            throw ActionFailure("Another device is moving this conversation on \(machineName) now. Nothing was moved.")
+        case .notIt?:
+            throw ActionFailure("The VS Code process on \(machineName) had already ended, or is another one now. Nothing was moved.")
+        case .stillRunning?:
+            throw ActionFailure("The VS Code process on \(machineName) is still running after ten seconds. Nothing was started, so the conversation has one writer.")
+        case nil:
+            throw ActionFailure("\(machineName) did not say whether the VS Code process ended. Look for the conversation before resuming it anywhere.")
+        }
+        defer { Task { _ = try? await self.run(.moveDone(session: session.id)) } }
+        do {
+            return try await self.start(folder: record.cwd, name: name, start: .resume(sessionId: session.id))
+        } catch let failure as ActionFailure {
+            throw ActionFailure("The VS Code process ended, but the conversation did not start again: \(failure.message) "
+                                + "To go on in a terminal: \(MoveHere.fallback(sessionId: session.id, folder: record.cwd))")
+        }
+    }
+
+    /// `@name message` (H1.6-4): into the conversation's box there, once.
+    func message(_ text: String, to session: LightSession) async throws {
+        let result: NodeCommandResult
+        do {
+            result = try await run(.message(session: session.id, text: text))
+        } catch let failure as ActionFailure where failure.message.contains("did not answer") || failure.message.contains("closed") {
+            // Cut off after it was asked: it may have arrived, and a second one would be read twice.
+            throw ActionFailure("The connection to \(machineName) was cut while sending: the message may have arrived. "
+                                + "Look in \(session.displayName)'s conversation before sending it again.")
+        }
+        if let why = NodeAction.notSent(result.output) {
+            throw ActionFailure("Not sent to \(session.displayName): \(why).")
+        }
+    }
+
+    // MARK: - Projects and folders
+
+    func browse(_ path: String?) async throws -> RemoteFolders.Listing {
+        let result = try await run(.browse(path: path))
+        guard let listing = RemoteFolders.parse(result.output) else {
+            throw ActionFailure("That folder is not there on \(machineName), or cannot be read.")
+        }
+        return listing
+    }
+
+    /// The machine's projects kept by `lampd`.
+    func projects(_ change: NodeAction.ProjectsChange = .list) async throws -> [AttachedProject] {
+        let result = try await run(.projects(change))
+        guard result.exitCode == 0 else {
+            throw ActionFailure(result.exitCode == 127
+                                ? "\(machineName) has no LampBoard service (lampd) to keep its projects."
+                                : "\(machineName) did not keep it: \(result.output.trimmingCharacters(in: .whitespacesAndNewlines))")
+        }
+        return ProjectList.decode(Data(result.output.utf8))
+    }
+
+    /// A project's past conversations, the ones a process holds first (H1.4-7).
+    func conversations(in folder: String, live: Set<String>) async throws -> [PastConversations.Item] {
+        let result = try await run(.conversations(folder: folder))
+        return PastConversations.pick(PastConversations.remote(RemoteTranscripts.parse(result.output), folder: folder), live: live)
+    }
+
+    // MARK: - Files
+
+    struct Entry: Identifiable, Hashable, Sendable {
+        let name: String
+        let isFolder: Bool
+        var id: String { name }
+    }
+
+    func files(root: String, relative: String?) async throws -> [Entry] {
+        let result = try await run(.files(root: root, relative: relative))
+        guard result.exitCode == 0 else { throw ActionFailure("That folder cannot be read, or it leads out of the project.") }
+        return ProjectFiles.sorted(RemoteProject.entries(result.output)).map { Entry(name: $0.name, isFolder: $0.isFolder) }
+    }
+
+    func read(root: String, relative: String) async throws -> Data {
+        let result = try await run(.read(root: root, relative: relative))
+        guard result.exitCode == 0 else { throw ActionFailure("That file cannot be read, or it leads out of the project.") }
+        return Data(result.output.utf8)
+    }
+
+    /// A file put into the project's attachments by SFTP (H1.2-9): the citation
+    /// the session's Read takes, `@.lampboard/allegati/<name>`.
+    func attach(_ bytes: [UInt8], named original: String, into root: String) async throws -> String {
+        guard bytes.count <= Self.mostAttached else {
+            throw ActionFailure("That file is larger than \(Self.mostAttached / 1_048_576) MB: attach a smaller one.")
+        }
+        let prepared = try await run(.attachments(root: root))
+        guard prepared.exitCode == 0, let listing = RemoteProject.attachmentsListing(prepared.output) else {
+            throw ActionFailure("The project's attachments folder cannot be made on \(machineName), or it leads out of the project.")
+        }
+        let name = ProjectAttachments.attachmentName(original, taken: listing.taken)
+        do {
+            try await link.upload(bytes, toNewFile: listing.folder + "/" + name)
+        } catch {
+            throw ActionFailure("Not copied to \(machineName): \(Self.words(error, machine: machineName)).")
+        }
+        return ProjectAttachments.citation(of: name)
+    }
+
+    /// The largest file attached, as on the Mac: a picture or a log, not a disk image.
+    static let mostAttached = 20 * 1024 * 1024
+
+    // MARK: - Words
+
+    static func words(_ error: Error, machine: String) -> String {
+        switch MachineFailure.condition(of: error) {
+        case .hostKeyChanged: return "\(machine) presented another host key: nothing was sent"
+        case .keyRefused: return "\(machine) refused this phone's key"
+        case .unreachable(let why): return why
+        default: return "the connection failed"
+        }
+    }
+}

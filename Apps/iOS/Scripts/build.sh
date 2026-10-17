@@ -10,6 +10,8 @@
 #   Apps/iOS/Scripts/build.sh --keep              leave the simulators booted
 #   Apps/iOS/Scripts/build.sh --fake-node-only    build, then only the UI tests against the fake node
 #   Apps/iOS/Scripts/build.sh --lampd-node-only   build, then only the UI tests against lampd's nodes
+#   Apps/iOS/Scripts/build.sh --actions-only      build, then only the actions' UI tests (lampd's live node,
+#                                                 fresh from `lampd-node.sh up`: a Move uses up its conversation)
 #
 # The UI tests that connect (FakeNodeUITests) run against the fake node of the
 # mobile plan when LAMPBOARD_FAKE_NODE_HOST, _PORT, _USER, _KEY (a raw P-256
@@ -50,7 +52,7 @@ case "$REMOTE$DERIVED$PREFIX" in *[!A-Za-z0-9/._-]*) echo "build: invalid path o
 ARGS=() SHOTS_TO=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --build-only|--unit-only|--keep|--fake-node-only|--lampd-node-only) ARGS+=("$1") ;;
+        --build-only|--unit-only|--keep|--fake-node-only|--lampd-node-only|--actions-only) ARGS+=("$1") ;;
         --screenshots) ARGS+=("$1"); SHOTS_TO="${2:?--screenshots needs a folder}"; shift ;;
         *) echo "build: unknown option $1"; exit 2 ;;
     esac

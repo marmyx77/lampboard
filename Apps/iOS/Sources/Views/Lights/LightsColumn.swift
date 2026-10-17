@@ -26,6 +26,8 @@ struct LightsColumn: View {
 
     @State private var renaming: LightRow?
     @State private var newName = ""
+    /// A row's action on its machine, waiting for its confirmation or its sheet (W3).
+    @State private var rowAction: RowAction?
 
     private var insets: EdgeInsets { EdgeInsets(top: 1.5, leading: 8, bottom: 1.5, trailing: 8) }
 
@@ -112,13 +114,35 @@ struct LightsColumn: View {
             }
             Button("Cancel", role: .cancel) { renaming = nil }
         } message: {
-            Text("The name this row shows on this device.")
+            Text("The name this row shows on this device and on its machine.")
         }
+        .modifier(RowActionsModifier(action: $rowAction, open: open))
     }
 
     @ViewBuilder
     private func searchResults(_ rendering: LightsRendering, now: Date) -> some View {
         let all = rendering.rows + (rendering.resting?.rows ?? [])
+        if let mention = LightsSearch.mention(all, query: query) {
+            Section {
+                ForEach(mention.sessions.filter { store.actions(for: $0) != nil }) { session in
+                    Button {
+                        send(mention.message, to: session)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Send to \(session.displayName): \(mention.message)")
+                                .foregroundStyle(Theme.ink).lineLimit(2)
+                            Text("into its conversation on \(store.machineName(for: session.sourceId)), as you")
+                                .font(.footnote).foregroundStyle(Theme.muted)
+                        }
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .plainListRow(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .accessibilityIdentifier("search.send.\(session.id.prefix(8))")
+                }
+            }
+        }
         let found = LightsSearch.filter(all, query: query, machine: { store.machineName(for: $0) }, now: now)
         Section {
             if found.isEmpty {
@@ -131,6 +155,15 @@ struct LightsColumn: View {
             } else {
                 ForEach(found) { row in cell(row, now: now, visible: rendering.rows) }
             }
+        }
+    }
+
+    /// `@name message` from the search: sent once, and said (H1.6-4).
+    private func send(_ message: String, to session: LightSession) {
+        guard let actions = store.actions(for: session) else { return }
+        Task {
+            await store.perform("Sending…", title: "Message", { try await actions.message(message, to: session) },
+                                said: { "Sent to \(session.displayName): it answers in its own terminal." })
         }
     }
 
@@ -241,7 +274,10 @@ struct LightsColumn: View {
         let canMoveUp = (index ?? 0) > 0
         let canMoveDown = index.map { $0 < visible.count - 1 } ?? false
         let menu = RowMenu.of(row, muted: flags.muted, calm: flags.calm, focused: flags.focused,
-                              canMoveUp: canMoveUp, canMoveDown: canMoveDown)
+                              canMoveUp: canMoveUp, canMoveDown: canMoveDown,
+                              acting: store.actions(forSource: row.sourceId).map { _ in
+                                  RowMenu.Acting(canDismiss: store.canDismiss(row))
+                              })
         let answerable = !editing && store.canAnswer(row.primary)
         return Button { tap(row) } label: {
             LightRowView(row: row, now: now, machine: machine, flags: flags)
@@ -307,7 +343,7 @@ struct LightsColumn: View {
         Button {
             open(.reading(row.primary.id))
         } label: {
-            Label("Read the last answer", systemImage: "doc.text")
+            Label("Read the last answer", systemImage: "text.bubble")
         }
         if UIApplication.shared.supportsMultipleScenes {
             Button {
@@ -369,6 +405,20 @@ struct LightsColumn: View {
             store.move(row.id, by: -1)
         case .moveDown:
             store.move(row.id, by: 1)
+        case .moveHere:
+            rowAction = .move(row.primary, name: row.alias ?? row.primary.displayName)
+        case .startHere:
+            rowAction = .start(sourceId: row.sourceId, folder: row.primary.project)
+        case .endSession:
+            rowAction = .end(row.primary)
+        case .dismiss:
+            store.dismiss(row.id)
+        case .message:
+            rowAction = .message(row.primary)
+        case .mention:
+            rowAction = .mention(row.primary)
+        case .files:
+            rowAction = .files(sourceId: row.sourceId, root: row.primary.project)
         }
     }
 }

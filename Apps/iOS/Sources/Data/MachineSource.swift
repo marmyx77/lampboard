@@ -40,6 +40,8 @@ final class MachineSource: LightsSource {
     /// machine refused the key. Trying again on a clock would raise a prompt, or
     /// sign a refused key, over and over.
     private(set) var parked = false
+    /// The read key asked again on a clock while the fallback lasts (`ReadRetry`).
+    private var readRetryTask: Task<Void, Never>?
     /// Transcripts asked for and not yet arrived, by session.
     private var transcripts: [String: [(token: UUID, continuation: CheckedContinuation<V1Transcript, Error>)]] = [:]
 
@@ -85,7 +87,8 @@ final class MachineSource: LightsSource {
     static func terminalAvailability(for session: LightSession, machine: TerminalAvailability) -> TerminalAvailability {
         guard machine == .available else { return .unavailable }
         if session.heldByMac { return .unavailable }
-        return session.terminalTarget == nil ? .notInTmux : .available
+        // In tmux, or in the background: `claude attach` opens it (L.A8).
+        return session.terminalTarget == nil && session.jobId == nil ? .notInTmux : .available
     }
 
     /// A row read over ssh carries no question to answer; one the Mac holds is answered there.
@@ -107,6 +110,8 @@ final class MachineSource: LightsSource {
     func stop() {
         runner?.cancel()
         runner = nil
+        readRetryTask?.cancel()
+        readRetryTask = nil
         parked = false
         for (sessionId, waiting) in transcripts {
             for one in waiting { failTranscript(sessionId, token: one.token, LightsSourceError.unreachable(displayName)) }
@@ -134,15 +139,60 @@ final class MachineSource: LightsSource {
         }
         let probe = probe
         Task { await probe?.look() }
-        if readFallback == .readKeyRefused { Task { await self.tryTheReadKeyAgain() } }
+        if Self.readRetry(after: readFallback) != .never { Task { await self.tryTheReadKeyAgain() } }
     }
 
-    /// A machine read with the action key because it refused the read key: has
-    /// it been authorised since (gesture 17)? Asked with the read key alone, so
-    /// never a Face ID; if it is let in now, the lights go back to it.
+    /// When a machine read in the fallback tries the read key again by itself.
+    enum ReadRetry: Equatable {
+        case never
+        /// Each time the app comes back to the front, and with Try Again.
+        case onWake
+        /// Those, and on a clock while the app is in front.
+        case onWakeAndEvery(TimeInterval)
+    }
+
+    /// A refused key is tried again when the person may have authorised it
+    /// (gesture 17): at each return, never on a clock, which would sign a refused
+    /// key over and over. A machine that let the key in and served nothing (no
+    /// service yet, or stopped and not reading the files) is tried on a clock
+    /// too: the service may start at any time, and nobody has anything to do for
+    /// it, so nobody would think of coming back (W3b's gap, closed in W3c).
+    static func readRetry(after fallback: ReadFallback?) -> ReadRetry {
+        switch fallback {
+        case nil: return .never
+        case .readKeyRefused?: return .onWake
+        case .noService?: return .onWakeAndEvery(noServiceRetry)
+        }
+    }
+
+    /// How often a machine with no service answering the read key is asked again.
+    static let noServiceRetry: TimeInterval = 60
+
+    /// A machine read with the action key because the read key did not serve:
+    /// has it been authorised since (gesture 17), or has its service started?
+    /// Asked with the read key alone, so never a Face ID; if it serves now, the
+    /// lights go back to it.
     private func tryTheReadKeyAgain() async {
-        guard readFallback == .readKeyRefused, let readLink, let link else { return }
-        guard (try? await readLink.current()) != nil, readFallback == .readKeyRefused else { return }
+        guard let why = readFallback, Self.readRetry(after: why) != .never, let readLink, let link else { return }
+        guard (try? await readLink.current()) != nil, readFallback == why else { return }
+        if case .noService = why {
+            // In is not enough: something must answer `v1` there now.
+            let trial = V1Link(name: device) { try await readLink.openV1() }
+            await trial.start()
+            var heard = false
+            let deadline = Date().addingTimeInterval(Self.helloWait)
+            while Date() < deadline, !Task.isCancelled {
+                if await trial.hello != nil { heard = true; break }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            await trial.stop()
+            guard heard, readFallback == why else {
+                await readLink.drop()
+                return
+            }
+        }
+        readRetryTask?.cancel()
+        readRetryTask = nil
         runner?.cancel()
         let v1 = v1, probe = probe
         self.v1 = nil
@@ -172,6 +222,16 @@ final class MachineSource: LightsSource {
         case .fallback(let why):
             readFallback = why
             guard !Task.isCancelled else { return }
+            if case .onWakeAndEvery(let seconds) = Self.readRetry(after: why) {
+                readRetryTask?.cancel()
+                readRetryTask = Task { [weak self] in
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                        guard !Task.isCancelled, UIApplication.shared.applicationState != .background else { continue }
+                        await self?.tryTheReadKeyAgain()
+                    }
+                }
+            }
             await runWithActionKey(act)
         }
     }
@@ -491,24 +551,74 @@ final class MachineSource: LightsSource {
     }
 
     func send(_ command: LightsCommand) async throws {
-        // The person's order, names, hidden rows and quiet live on this device for
-        // now (W6 decides who wins); only what the machine's own state holds goes there.
-        guard let v1, probe == nil else { return }
+        // The low-power actions (§2.2) go to the machine as `cmd`, through whatever
+        // key reads the lights: `lampd` keeps them for every device, with their
+        // dates for the Mac 2.4's merge (§2.12). The phone keeps its own copy too,
+        // so the column is arranged at once and on a machine read over ssh, which
+        // keeps nothing.
+        guard let v1, probe == nil else {
+            if case .dismiss = command {
+                throw LightsSourceError.unreachable("\(displayName) keeps no list from here: its LampBoard service does not answer")
+            }
+            return
+        }
+        for one in Self.commands(command, rows: rows, sourceId: id) {
+            _ = try? await v1.send(.command(one))
+        }
+    }
+
+    /// A phone's command as the machine's `cmd`s: the row is a project here, a
+    /// session there, so a choice about a row is sent for each of its sessions.
+    static func commands(_ command: LightsCommand, rows: [V1Row], sourceId: String) -> [V1Command] {
+        func sessions(_ key: String) -> [String] {
+            rows.filter { sourceId + ":" + $0.session.path == key }.map(\.id)
+        }
         switch command {
         case .markSeen(let ids):
-            for id in ids { _ = try? await v1.send(.command(V1Command(action: .markSeen, session: id))) }
+            return ids.map { V1Command(action: .markSeen, session: $0) }
         case .markUnread(let id):
-            _ = try? await v1.send(.command(V1Command(action: .markUnread, session: id)))
-        case .rename, .hide, .mute, .calmBlink, .focus, .order:
-            break
+            return [V1Command(action: .markUnread, session: id)]
+        case .rename(let key, let name):
+            return sessions(key).map { V1Command(action: .rename, session: $0, name: name ?? "") }
+        case .hide(let key, let hidden):
+            return sessions(key).map { V1Command(action: .hide, session: $0, on: hidden) }
+        case .mute(let key, let muted):
+            return sessions(key).map { V1Command(action: .mute, session: $0, on: muted) }
+        case .calmBlink(let key, let calm):
+            return sessions(key).map { V1Command(action: .calmBlink, session: $0, on: calm) }
+        case .dismiss(let key):
+            return sessions(key).map { V1Command(action: .dismiss, session: $0) }
+        case .focus:
+            return [V1Command(action: .focus)]
+        case .order(let keys):
+            let ids = keys.flatMap(sessions)
+            return ids.isEmpty ? [] : [V1Command(action: .order, ids: Array(ids.prefix(V1Command.maxIds)))]
         }
     }
 
     func makeTerminal(for sessionId: String) -> TerminalTransport? {
         guard let link, let session = rows.first(where: { $0.id == sessionId }).map({ LightSession(row: $0, sourceId: id) }),
-              let target = session.terminalTarget, terminalAvailability(for: session) == .available else { return nil }
-        return NodeTerminalTransport(link: link, session: target, name: machine.name)
+              terminalAvailability(for: session) == .available else { return nil }
+        if let target = session.terminalTarget {
+            return NodeTerminalTransport(link: link, session: target, name: machine.name)
+        }
+        // A background session: `claude attach`, one at a time (D130, L.A8).
+        guard let job = session.jobId else { return nil }
+        return CommandTerminalTransport(link: link, kind: .background(job: job), machineName: machine.name)
     }
+
+    func makeTerminal(_ target: LiveTerminal.Kind) -> TerminalTransport? {
+        guard let link, terminal == .available else { return nil }
+        switch target {
+        case .tmux(let name):
+            return NodeTerminalTransport(link: link, session: name, name: machine.name)
+        case .shell(let root):
+            return CommandTerminalTransport(link: link, kind: .shell(root: root), machineName: machine.name)
+        }
+    }
+
+    /// The actions on this machine, with the action key (W3): what its link can do.
+    private(set) lazy var actions: MachineActions? = link.map { MachineActions(machineName: machine.name, link: $0) }
 }
 
 /// Why a row read over ssh has no transcript to show.

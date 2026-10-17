@@ -71,6 +71,10 @@ struct LightSession: Identifiable, Sendable, Equatable {
     var terminalTarget: String?
     /// A permission question the Mac holds in process: answered there, not here.
     var heldByMac = false
+    /// A background session's job (`claude --bg`): its terminal is `claude attach <job>` (L.A8).
+    var jobId: String?
+    /// How it was started, as Claude Code says: `claude-vscode` for a session VS Code hosts.
+    var entrypoint: String?
 
     /// The project's identity across sources: the same folder on two machines is two rows.
     var projectKey: String { sourceId + ":" + project }

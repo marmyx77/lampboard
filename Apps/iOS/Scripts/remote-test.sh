@@ -34,6 +34,7 @@ for argument in "$@"; do
         --keep) KEEP=1 ;;
         --fake-node-only) ONLY_UI="/FakeNodeUITests" ;;
         --lampd-node-only) ONLY_UI="/LampDNodeUITests" ;;
+        --actions-only) ONLY_UI="/ActionsUITests" ;;
         *) echo "remote-test: unknown option $argument"; exit 2 ;;
     esac
 done

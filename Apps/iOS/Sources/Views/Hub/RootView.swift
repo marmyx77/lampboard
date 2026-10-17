@@ -89,7 +89,7 @@ struct RootView: View {
                         if let selection = router.selection {
                             detail(selection).id(selection)
                                 .toolbar {
-                                    if UIApplication.shared.supportsMultipleScenes {
+                                    if UIApplication.shared.supportsMultipleScenes, selection.sessionId != nil {
                                         ToolbarItem(placement: .topBarTrailing) {
                                             Button {
                                                 NewWindow.open(selection)
@@ -115,6 +115,9 @@ struct RootView: View {
         .onChange(of: store.allSessions.isEmpty) { _, empty in handlePending(empty: empty) }
         .onAppear { handlePending(empty: store.allSessions.isEmpty) }
         .onChange(of: compact) { _, compact in router.carry(compact: compact) }
+        // What an action on a machine said (W3), and the one under way.
+        .actionNoteAlert()
+        .overlay(alignment: .bottom) { BusyNote().padding(.bottom, 90) }
         .confirmationDialog(store.pendingAllow.map { "This command \($0.impact)" } ?? "",
                             isPresented: Binding(get: { store.pendingAllow != nil },
                                                  set: { if !$0 { store.pendingAllow = nil } }),
@@ -136,9 +139,13 @@ struct RootView: View {
         case .reading(let id):
             ReadingView(sessionId: id) { router.showTerminal(of: id, compact: compact) }
         case .terminal(let id):
-            TerminalScreen(sessionId: id, onSlot: openSlot, onNext: openNextWaiting) {
+            TerminalScreen(sessionId: id, onSlot: openSlot, onNext: openNextWaiting, openReading: {
                 router.open(.reading(id), compact: compact)
-            }
+            }, openElsewhere: { router.open($0, compact: compact) })
+        case .live(let terminal):
+            LiveTerminalScreen(terminal: terminal, onSlot: openSlot, onNext: openNextWaiting)
+        case .project(let place):
+            ProjectScreen(place: place) { router.open($0, compact: compact) }
         }
     }
 

@@ -39,7 +39,9 @@ extension LightSession {
             listeners: snapshot.waitingOn.filter { AppConfig.backgroundTaskTypesThatOnlyListen.contains($0.lowercased()) }.count,
             stateBasis: extras.stateBasis,
             terminalTarget: Self.tmuxSession(extras.terminal),
-            heldByMac: extras.heldByMac
+            heldByMac: extras.heldByMac,
+            jobId: snapshot.jobId.flatMap { BackgroundJobParser.isSafe(id: $0) ? $0 : nil },
+            entrypoint: snapshot.entrypoint
         )
     }
 

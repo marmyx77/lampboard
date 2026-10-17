@@ -160,6 +160,20 @@ enum LightsSearch {
             return words.allSatisfy { haystack.contains($0) }
         }
     }
+
+    /// `@name message` (H1.6-4), read by the Mac bar's own rule (`CommandBar`):
+    /// the sessions the name finds, by their names, and what to say. `nil` for
+    /// any other query, and for a name with nothing to say yet.
+    static func mention(_ rows: [LightRow], query: String) -> (sessions: [LightSession], message: String)? {
+        guard case .mention(let name, let message) = CommandBar.parse(query), !name.isEmpty, !message.isEmpty else { return nil }
+        let wanted = name.lowercased()
+        let found = rows.flatMap(\.sessions).filter { session in
+            session.displayName.lowercased().contains(wanted) || session.folderName.lowercased().contains(wanted)
+        }
+        // The one called exactly so, when there is one, as the Mac's bar does.
+        let exact = found.filter { $0.displayName.lowercased() == wanted || $0.folderName.lowercased() == wanted }
+        return (exact.count == 1 ? exact : found, message)
+    }
 }
 
 /// The session the jump bar offers, and how many others wait out of sight.

@@ -1,3 +1,4 @@
+import LampBoardCore
 import SwiftTerm
 import SwiftUI
 import UIKit
@@ -121,6 +122,14 @@ final class TerminalSession {
         transport.onOutput = nil
         transport.onNotice = nil
         transport.close()
+    }
+
+    /// Text put into the prompt as a paste, never sent (H1.2-10): a citation, a
+    /// mention. Claude Code asks for bracketed paste; before the screen has said
+    /// so, it is assumed, as it is the session's own prompt that will read it.
+    func paste(_ text: String) {
+        let bracketed = view?.terminalStateSnapshot().bracketedPasteMode ?? true
+        deliver(LiveSurfaceText.bytes(text, bracketed: bracketed))
     }
 
     func controlWasReset() {
