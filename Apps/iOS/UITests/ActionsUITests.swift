@@ -18,6 +18,12 @@ final class ActionsUITests: LampDNodeCase {
         waitFor("machineDetail.status", toSay: "Connected · live", timeout: 60)
         backToLights()
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 30), "the node's sessions as rows")
+        // Settings' sheet sometimes outlives its Done on a loaded simulator: the column's bar is the sign it went.
+        if !element("bar.more").waitForExistence(timeout: 10) {
+            let done = app.navigationBars.buttons["Done"].firstMatch
+            if done.exists { done.tap() }
+            XCTAssertTrue(element("bar.more").waitForExistence(timeout: 15), "back on the column")
+        }
     }
 
     private func row(containing text: String, timeout: TimeInterval = 30) -> XCUIElement {
