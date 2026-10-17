@@ -280,6 +280,7 @@ struct LightsColumn: View {
             .accessibilityAddTraits(.isButton)
             .contextMenu {
                 Button("Open this conversation") { open(store.destination(for: session)) }
+                Button("Read the last answer") { open(.reading(session.id)) }
                 if session.status == .ready {
                     Button("Open without marking as read") { open(.reading(session.id)) }
                 }
@@ -300,6 +301,13 @@ struct LightsColumn: View {
     private func menuItems(_ menu: RowMenu, row: LightRow) -> some View {
         ForEach(Array(menu.open.enumerated()), id: \.offset) { _, item in
             button(item, row: row)
+        }
+        // Whatever the lamp: a tap on amber or red opens the terminal (Q4), and the
+        // answer before the question is still there to read.
+        Button {
+            open(.reading(row.primary.id))
+        } label: {
+            Label("Read the last answer", systemImage: "doc.text")
         }
         if UIApplication.shared.supportsMultipleScenes {
             Button {

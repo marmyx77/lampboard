@@ -9,9 +9,15 @@ final class SceneRouter {
     var path: [Destination] = []
     var selection: Destination?
 
+    /// On iPhone a screen already in the stack is gone back to, not pushed again:
+    /// the terminal's «Read», then the reading's «Terminal», is the same terminal.
     func open(_ destination: Destination, compact: Bool) {
         if compact {
-            if path.last != destination { path.append(destination) }
+            if let index = path.lastIndex(of: destination) {
+                path = Array(path.prefix(through: index))
+            } else {
+                path.append(destination)
+            }
         } else {
             selection = destination
         }

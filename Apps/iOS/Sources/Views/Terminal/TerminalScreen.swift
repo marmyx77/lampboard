@@ -99,6 +99,17 @@ struct TerminalScreen: View {
                     SessionTitle(session: session, machine: store.machineName(for: session.sourceId))
                 }
             }
+            // The last answer, to read at any time, whatever the lamp; back is the terminal.
+            if store.session(sessionId) != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: openReading) {
+                        Label("Read", systemImage: "doc.text")
+                    }
+                    .accessibilityLabel("Read the last answer")
+                    .accessibilityHint("Opens the session's last answer to read; back returns to the terminal")
+                    .accessibilityIdentifier("terminal.read")
+                }
+            }
             // The iPad's column already says it; a phone's pushed screen has no column.
             if store.isDemo && sizeClass != .regular {
                 DemoToolbarItem()
