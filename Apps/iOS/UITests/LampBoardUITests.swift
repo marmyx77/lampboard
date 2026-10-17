@@ -143,6 +143,49 @@ final class LampBoardUITests: XCTestCase {
         XCTAssertTrue(waitFor("terminal.view").exists)
     }
 
+    // MARK: - The last answer, from anywhere
+
+    /// Back one screen: the iPhone's back button. The iPad's column stays beside.
+    private func back() {
+        guard !isPad else { return }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+    }
+
+    /// The terminal's bar has «Read»: the last answer at any time, whatever the lamp,
+    /// and back to the terminal, by the back button or by the reading's Terminal.
+    func testTheTerminalReadsTheLastAnswerAndComesBack() {
+        waitFor("row.demo-api").tap()
+        XCTAssertTrue(waitFor("terminal.view").exists)
+        let read = waitFor("terminal.read")
+        XCTAssertEqual(read.label, "Read the last answer", "VoiceOver says where it leads")
+        read.tap()
+        XCTAssertTrue(waitFor("screen.reading").exists)
+        if !isPad {
+            back()
+            XCTAssertTrue(waitFor("terminal.view").exists, "back is the terminal")
+            waitFor("terminal.read").tap()
+            XCTAssertTrue(waitFor("screen.reading").exists)
+        }
+        waitFor("reading.terminal").tap()
+        XCTAssertTrue(waitFor("terminal.view").exists)
+        if !isPad {
+            back()
+            XCTAssertTrue(waitFor("row.demo-doc").isHittable, "the terminal it came back to is the first one: back is the lights")
+        }
+    }
+
+    /// Every row's long press offers the last answer, whatever its lamp.
+    func testEveryRowsMenuReadsTheLastAnswer() {
+        for id in ["row.demo-api", "row.demo-mob", "row.demo-doc"] {
+            waitFor(id).press(forDuration: 1.2)
+            let item = app.buttons["Read the last answer"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "\(id): no «Read the last answer» in its menu")
+            item.tap()
+            XCTAssertTrue(waitFor("screen.reading").exists, id)
+            back()
+        }
+    }
+
     // MARK: - The key bar
 
     func testTheKeyBarSendsTheMeasuredBytes() {

@@ -15,6 +15,10 @@ protocol TerminalTransport: AnyObject {
     var onNotice: ((String?) -> Void)? { get set }
     /// Every byte the keyboard and the key bar sent, oldest first.
     var sentLog: [[UInt8]] { get }
+    /// For the UI tests (`-show-sent-bytes`): say, as `.tmuxClientSize`, the size
+    /// tmux gives this terminal after each attach and resize. Only a terminal on a
+    /// machine's tmux has one.
+    var reportsTmuxSize: Bool { get set }
 
     func open(cols: Int, rows: Int)
     func send(_ bytes: [UInt8])

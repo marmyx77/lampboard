@@ -21,11 +21,12 @@ final class NodeTerminalTransport: TerminalTransport {
     var onClose: ((String?) -> Void)?
     var onNotice: ((String?) -> Void)?
     private(set) var sentLog: [[UInt8]] = []
+    var reportsTmuxSize = false
 
     let session: String
-    private let link: MachineLink
+    private let link: TmuxLink
     private let machineName: String
-    private var terminal: TmuxTerminal?
+    private var terminal: (any AttachedTmux)?
     private var size: TerminalSize?
     /// This device's tmux clients, the current one and any left from before.
     private var clients: [Int] = []
@@ -38,7 +39,7 @@ final class NodeTerminalTransport: TerminalTransport {
     /// Bumped at each attach: the end of an older terminal says nothing.
     private var generation = 0
 
-    init(link: MachineLink, session: String, name: String) {
+    init(link: TmuxLink, session: String, name: String) {
         self.link = link
         self.session = session
         self.machineName = name
@@ -80,6 +81,7 @@ final class NodeTerminalTransport: TerminalTransport {
         size = next
         guard let terminal else { return }
         enqueue { try? await terminal.resize(next) }
+        reportTmuxSize()
     }
 
     func close() {
@@ -108,7 +110,7 @@ final class NodeTerminalTransport: TerminalTransport {
                     let released = try? await link.releaseTmuxSize(clients: before)
                     if let released { self?.forget(Array(released.detached.keys) + released.absent) }
                 }
-                let terminal = try await link.attachTmux(session: session, role: .takesSize, size: size)
+                let terminal = try await link.attachTerminal(session: session, size: size)
                 self?.attached(terminal, generation: current)
             } catch {
                 self?.failed(error, generation: current)
@@ -116,7 +118,7 @@ final class NodeTerminalTransport: TerminalTransport {
         }
     }
 
-    private func attached(_ terminal: TmuxTerminal, generation current: Int) {
+    private func attached(_ terminal: any AttachedTmux, generation current: Int) {
         attaching = false
         guard current == generation, !suspended else {
             Task { await terminal.close() }
@@ -138,6 +140,7 @@ final class NodeTerminalTransport: TerminalTransport {
         let waiting = pending
         pending = []
         for bytes in waiting { write(bytes, to: terminal) }
+        reportTmuxSize()
         if closeRequested {
             self.terminal = nil
             enqueue { await terminal.close() }
@@ -154,12 +157,12 @@ final class NodeTerminalTransport: TerminalTransport {
         onClose?(Self.words(attaching: error, session: session, machine: machineName))
     }
 
-    private func ended(_ terminal: TmuxTerminal, generation current: Int) {
+    private func ended(_ terminal: any AttachedTmux, generation current: Int) {
         guard current == generation, self.terminal === terminal else { return }
         self.terminal = nil
         if let pid = terminal.clientPid { forget([pid]) }
         guard !closeRequested, !suspended else { return }
-        onClose?(Self.words(ended: terminal.terminal.exitStatus, session: session))
+        onClose?(Self.words(ended: terminal.exitStatus, session: session))
     }
 
     /// An attach that landed (or failed) after the app went away and came back
@@ -213,6 +216,25 @@ final class NodeTerminalTransport: TerminalTransport {
 
     // MARK: - Inside
 
+    /// The size tmux gives this terminal's client, a moment after an attach or a
+    /// resize, for the UI tests (`reportsTmuxSize`).
+    private func reportTmuxSize() {
+        guard reportsTmuxSize else { return }
+        let link = link
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            var pid = self?.terminal?.clientPid
+            for _ in 0..<20 where pid == nil {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                pid = self?.terminal?.clientPid
+            }
+            guard let pid, let clients = try? await link.tmuxClients(),
+                  let mine = clients.first(where: { $0.pid == pid }), let self else { return }
+            NotificationCenter.default.post(name: .tmuxClientSize, object: self,
+                                            userInfo: ["text": "\(mine.width)x\(mine.height)"])
+        }
+    }
+
     private func remember(_ pid: Int) {
         if !clients.contains(pid) { clients.append(pid) }
     }
@@ -221,7 +243,7 @@ final class NodeTerminalTransport: TerminalTransport {
         clients.removeAll { pids.contains($0) }
     }
 
-    private func write(_ bytes: [UInt8], to terminal: TmuxTerminal) {
+    private func write(_ bytes: [UInt8], to terminal: any AttachedTmux) {
         enqueue { try? await terminal.write(bytes) }
     }
 

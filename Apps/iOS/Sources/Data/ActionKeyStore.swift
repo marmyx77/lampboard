@@ -102,6 +102,7 @@ final class ActionKeyStore {
     private func unlockNow(reason: String) async throws -> ActionKey {
         asks += 1
         #if targetEnvironment(simulator)
+        if let seconds = Self.testFaceIDSeconds() { try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9)) }
         let key = try load(context: nil)
         #else
         let context = LAContext()
@@ -168,6 +169,15 @@ final class ActionKeyStore {
         guard let text = ProcessInfo.processInfo.environment["LAMPBOARD_TEST_ACTION_KEY"],
               let raw = Data(base64Encoded: text) else { return nil }
         return try? ActionKey(rawRepresentation: raw)
+    }
+
+    /// How long the UI tests' Face ID takes: `LAMPBOARD_TEST_FACE_ID_SECONDS`. On a
+    /// phone the prompt holds the attach for seconds, while the view lays itself
+    /// out and the keyboard comes up. Simulator builds only.
+    private static func testFaceIDSeconds() -> Double? {
+        guard let text = ProcessInfo.processInfo.environment["LAMPBOARD_TEST_FACE_ID_SECONDS"],
+              let seconds = Double(text), seconds > 0, seconds <= 30 else { return nil }
+        return seconds
     }
     #endif
 

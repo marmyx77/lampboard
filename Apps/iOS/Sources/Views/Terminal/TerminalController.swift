@@ -17,8 +17,15 @@ final class TerminalSession {
     private(set) var screenText = ""
     /// What the background rule of Q7 last did, for the UI tests.
     private(set) var sizeNote = ""
-    @ObservationIgnored var recordsScreen = false
+    /// The terminal's columns and rows as the view draws them, and as tmux gives
+    /// them to this terminal's client: the same, or the screen is garbled. For the UI tests.
+    private(set) var viewSize = ""
+    private(set) var tmuxSize = ""
+    @ObservationIgnored var recordsScreen = false {
+        didSet { transport.reportsTmuxSize = recordsScreen }
+    }
     @ObservationIgnored private var sizeObserver: NSObjectProtocol?
+    @ObservationIgnored private var tmuxSizeObserver: NSObjectProtocol?
     private(set) var keyboardShown = true
     @ObservationIgnored private var closedByUs = false
     @ObservationIgnored weak var view: TerminalView?
@@ -31,6 +38,17 @@ final class TerminalSession {
             let text = note.userInfo?["text"] as? String ?? ""
             MainActor.assumeIsolated { self?.sizeNote = text }
         }
+        tmuxSizeObserver = NotificationCenter.default.addObserver(forName: .tmuxClientSize, object: transport,
+                                                                  queue: .main) { [weak self] note in
+            let text = note.userInfo?["text"] as? String ?? ""
+            MainActor.assumeIsolated { self?.tmuxSize = text }
+        }
+    }
+
+    /// The view's columns and rows, as SwiftTerm last laid them out.
+    func viewSized(cols: Int, rows: Int) {
+        guard recordsScreen else { return }
+        viewSize = "\(cols)x\(rows)"
     }
 
     /// The view drew new bytes: keep the tail of the screen, for the UI tests.
@@ -118,6 +136,8 @@ final class TerminalSession {
 extension Notification.Name {
     /// A terminal's transport applied the background rule of Q7; `userInfo["text"]` says what.
     static let tmuxSizeRule = Notification.Name("LampBoardTmuxSizeRule")
+    /// A terminal's transport read the size tmux gives its client; `userInfo["text"]` is `<cols>x<rows>`.
+    static let tmuxClientSize = Notification.Name("LampBoardTmuxClientSize")
 }
 
 /// The SwiftTerm view in a controller that owns the keyboard's shortcuts: ⌘. as Esc
@@ -178,11 +198,15 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
         }
     }
 
+    /// The columns and rows SwiftTerm draws now.
+    var drawnSize: TerminalDimensions { terminalView.terminalDimensions }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard !opened, terminalView.bounds.width > 0 else { return }
         opened = true
         let size = terminalView.terminalDimensions
+        session.viewSized(cols: size.cols, rows: size.rows)
         session.transport.open(cols: size.cols, rows: size.rows)
     }
 
@@ -235,6 +259,7 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
 
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
         guard opened else { return }
+        session.viewSized(cols: newCols, rows: newRows)
         session.transport.resize(cols: newCols, rows: newRows)
     }
 

@@ -18,6 +18,7 @@ final class DemoTerminalTransport: TerminalTransport {
     /// The demo connects to nothing: no note to pass.
     var onNotice: ((String?) -> Void)?
     private(set) var sentLog: [[UInt8]] = []
+    var reportsTmuxSize = false
     private(set) var mode: Mode
     private(set) var input = ""
     private(set) var permissionMode = 0

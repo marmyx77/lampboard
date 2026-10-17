@@ -36,7 +36,11 @@ CACHE="${LAMPBOARD_LAMPD_NODE_CACHE:-$HOME/.cache/lampboard/lampd-ui-node}"
 NODE_BASE="ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55"
 LIVE_PORT="${LAMPBOARD_LAMPD_NODE_LIVE_PORT:-42224}"
 FILES_PORT="${LAMPBOARD_LAMPD_NODE_FILES_PORT:-42225}"
-PREFIX="lampboard-lampd-ui"
+# Another pair beside these (another worktree's run): LAMPBOARD_LAMPD_NODE_PREFIX,
+# with its own ports and LAMPBOARD_LAMPD_NODE_CACHE.
+PREFIX="${LAMPBOARD_LAMPD_NODE_PREFIX:-lampboard-lampd-ui}"
+case "$PREFIX" in lampboard-lampd-*) ;; *) echo "lampd-node: the prefix must start with lampboard-lampd-" >&2; exit 2 ;; esac
+case "$PREFIX" in *[!a-z0-9-]*) echo "lampd-node: bad prefix $PREFIX" >&2; exit 2 ;; esac
 
 failed() { echo "lampd-node: $1" >&2; exit 1; }
 command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 || { echo "lampd-node: no container engine here"; exit 3; }

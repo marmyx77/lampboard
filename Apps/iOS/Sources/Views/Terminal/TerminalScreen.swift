@@ -45,6 +45,11 @@ struct TerminalScreen: View {
                             .frame(height: 1)
                             .opacity(0.01)
                             .accessibilityIdentifier("terminal.sizeRule")
+                        Text("view \(terminal.viewSize) · tmux \(terminal.tmuxSize)")
+                            .font(.system(size: 1))
+                            .frame(height: 1)
+                            .opacity(0.01)
+                            .accessibilityIdentifier("terminal.sizes")
                     }
                     // One controller per connection: a terminal attached again after
                     // going off screen must not keep the view of the one given back.

@@ -47,6 +47,7 @@ private final class RecordingTransport: TerminalTransport {
     var onClose: ((String?) -> Void)?
     var onNotice: ((String?) -> Void)?
     var sentLog: [[UInt8]] { sent }
+    var reportsTmuxSize = false
     private(set) var sent: [[UInt8]] = []
     func open(cols: Int, rows: Int) {}
     func send(_ bytes: [UInt8]) { sent.append(bytes) }

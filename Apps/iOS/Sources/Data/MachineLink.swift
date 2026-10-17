@@ -73,6 +73,11 @@ actor MachineLink {
         try await using(keepOnRefusal: false) { try await $0.releaseTmuxSize(clients: pids) }
     }
 
+    /// The server's clients and the size tmux gives each (`tmux list-clients`).
+    func tmuxClients() async throws -> [TmuxClient] {
+        try await using(keepOnRefusal: false) { try await $0.tmuxClients() }
+    }
+
     /// A terminal on a tmux session, by the rule of Q7.
     func attachTmux(session: String, role: TmuxSizeRule.Role, size: TerminalSize) async throws -> TmuxTerminal {
         try await using(keepOnRefusal: true) { try await $0.attachTmux(session: session, role: role, size: size) }

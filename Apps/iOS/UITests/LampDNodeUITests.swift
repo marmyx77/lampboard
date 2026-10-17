@@ -34,9 +34,10 @@ final class LampDNodeUITests: XCTestCase {
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
-    private func launch(readKey: String? = nil) {
+    private func launch(readKey: String? = nil, showSentBytes: Bool = false, faceIDSeconds: Int? = nil) {
         app = XCUIApplication()
-        app.launchArguments = ["-ui-testing", "-reset-state", "-no-demo"]
+        app.launchArguments = ["-ui-testing", "-reset-state", "-no-demo"] + (showSentBytes ? ["-show-sent-bytes"] : [])
+        if let faceIDSeconds { app.launchEnvironment["LAMPBOARD_TEST_FACE_ID_SECONDS"] = String(faceIDSeconds) }
         app.launchEnvironment["LAMPBOARD_TEST_READ_KEY"] = readKey ?? node["READ_KEY"]
         app.launchEnvironment["LAMPBOARD_TEST_ACTION_KEY"] = node["ACTION_KEY"]
         app.launch()
@@ -129,7 +130,71 @@ final class LampDNodeUITests: XCTestCase {
         return row.exists ? row.label : "absent"
     }
 
+    /// The terminal's size as the view draws it and as tmux gives it to this
+    /// phone's client agree (`terminal.sizes`: «view 52x40 · tmux 52x40»).
+    private func waitForSizesToAgree(_ moment: String, timeout: TimeInterval = 25,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        let found = element("terminal.sizes")
+        let predicate = NSPredicate { object, _ in
+            guard let element = object as? XCUIElement, element.exists else { return false }
+            return Self.sizesAgree(element.label)
+        }
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: found)], timeout: timeout)
+        XCTAssertEqual(result, .completed, "\(moment): tmux draws for another size than the view's: «\(found.exists ? found.label : "absent")»",
+                       file: file, line: line)
+    }
+
+    static func sizesAgree(_ label: String) -> Bool {
+        let parts = label.components(separatedBy: " · ")
+        guard parts.count == 2, parts[0].hasPrefix("view "), parts[1].hasPrefix("tmux ") else { return false }
+        let view = parts[0].dropFirst(5), tmux = parts[1].dropFirst(5)
+        return !view.isEmpty && view.contains("x") && view == tmux
+    }
+
+    /// The terminal of the session in tmux «api»: its row leads there unless its
+    /// lamp is green (Q4), and the node flips it every six seconds.
+    private func openApiTerminal() {
+        for _ in 0..<6 {
+            let row = rows.matching(NSPredicate(format: "label CONTAINS 'api'")).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 30), "the session in tmux «api» as a row")
+            row.tap()
+            if element("screen.terminal").waitForExistence(timeout: 5) { return }
+            let back = app.navigationBars.buttons.element(boundBy: 0)
+            if back.exists { back.tap() }
+            sleep(6)
+        }
+        XCTFail("the row of «api» never led to its terminal")
+    }
+
     // MARK: -
+
+    /// Build 6 on a real iPhone: tmux drew for 80 columns on a 52-column screen, so
+    /// every line spilled into the next («the first characters do not scroll»).
+    /// tmux gives this phone's client the terminal's own size from the attach on,
+    /// and after the keyboard goes down and up, and after a rotation. Seen red on
+    /// build 6's code: «view 52x26 · tmux 80x25».
+    func testTmuxDrawsForTheTerminalOnScreen() throws {
+        // Face ID holds the attach as on a phone: the view lays itself out and the
+        // keyboard comes up before the terminal is there.
+        launch(showSentBytes: true, faceIDSeconds: 3)
+        addMachine("Live node", port: node["LIVE_PORT"]!)
+        waitFor("machineDetail.status", toSay: "Connected · live", timeout: 60)
+        backToLights()
+        openApiTerminal()
+        waitFor("terminal.view", timeout: 20)
+        waitForSizesToAgree("attached")
+        shot("terminal-sizes")
+        if !isPad {
+            waitFor("key.keyboard").tap()
+            waitForSizesToAgree("keyboard down")
+            waitFor("key.keyboard").tap()
+            waitForSizesToAgree("keyboard up again")
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        waitForSizesToAgree("landscape")
+        XCUIDevice.shared.orientation = .portrait
+        waitForSizesToAgree("portrait again")
+    }
 
     /// lampd's service runs: the machine is live through the read key, it is heard
     /// as it changes with no pull, and Face ID is never asked.
