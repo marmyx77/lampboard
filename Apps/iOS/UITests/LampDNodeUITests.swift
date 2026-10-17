@@ -65,8 +65,9 @@ final class LampDNodeUITests: LampDNodeCase {
     /// Build 6 on a real iPhone: tmux drew for 80 columns on a 52-column screen, so
     /// every line spilled into the next («the first characters do not scroll»).
     /// tmux gives this phone's client the terminal's own size from the attach on,
-    /// and after the keyboard goes down and up, and after a rotation. Seen red on
-    /// build 6's code: «view 52x26 · tmux 80x25».
+    /// and after the keyboard goes down and up, and after a rotation. On the
+    /// simulator build 6's code passed this too, Face ID delay and all: the red is
+    /// TerminalSizeTests'; this is the end-to-end guard.
     func testTmuxDrawsForTheTerminalOnScreen() throws {
         // Face ID holds the attach as on a phone: the view lays itself out and the
         // keyboard comes up before the terminal is there.
