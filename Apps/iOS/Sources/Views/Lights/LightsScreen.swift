@@ -30,7 +30,7 @@ struct LightsScreen: View {
     @State private var rowsOnScreen: Set<String> = []
 
     enum Sheet: String, Identifiable {
-        case legend, settings
+        case legend, settings, newSession, projects
         var id: String { rawValue }
     }
 
@@ -55,6 +55,8 @@ struct LightsScreen: View {
                     switch sheet {
                     case .legend: LegendSheet()
                     case .settings: SettingsView()
+                    case .newSession: NewSessionView(open: open)
+                    case .projects: ProjectsView(open: open)
                     }
                 }
                 .preferredColorScheme(.dark)
@@ -151,6 +153,14 @@ struct LightsScreen: View {
     /// ⋯: the legend, the filter, the hidden rows, Settings. No Quit on a phone.
     private var moreMenu: some View {
         Menu {
+            // The machines' own actions (W3): a session started there, their projects.
+            if !store.actionSources.isEmpty {
+                Button { sheet = .newSession } label: { Label("New Session…", systemImage: "plus.circle") }
+                    .accessibilityIdentifier("bar.newSession")
+                Button { sheet = .projects } label: { Label("Projects", systemImage: "folder") }
+                    .accessibilityIdentifier("bar.projects")
+                Divider()
+            }
             Button { sheet = .legend } label: { Label("Legend", systemImage: "questionmark.circle") }
             Button {
                 store.setOnlyWaiting(!store.prefs.onlyWaiting)

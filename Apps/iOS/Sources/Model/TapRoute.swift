@@ -31,10 +31,16 @@ enum Destination: Hashable, Sendable {
     case reading(String)
     /// The session's terminal.
     case terminal(String)
+    /// A terminal that is not a row's yet: a session just started, a project's shell (W3).
+    case live(LiveTerminal)
+    /// A project of a machine: its sessions, its files, its shell (H1.1-4).
+    case project(ProjectPlace)
 
-    var sessionId: String {
+    var sessionId: String? {
         switch self {
         case .reading(let id), .terminal(let id): return id
+        case .live(let terminal): return terminal.sessionId
+        case .project: return nil
         }
     }
 }

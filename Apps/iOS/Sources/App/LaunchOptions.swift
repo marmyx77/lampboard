@@ -61,10 +61,11 @@ enum DeepLink {
         var components = URLComponents()
         components.scheme = scheme
         components.host = "session"
-        components.path = "/" + destination.sessionId
+        components.path = "/" + (destination.sessionId ?? "")
         switch destination {
         case .reading: components.queryItems = [URLQueryItem(name: "view", value: "reading")]
-        case .terminal: components.queryItems = [URLQueryItem(name: "view", value: "terminal")]
+        case .terminal, .live: components.queryItems = [URLQueryItem(name: "view", value: "terminal")]
+        case .project: break
         }
         return components.url ?? URL(string: "\(scheme)://session")!
     }

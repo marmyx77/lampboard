@@ -14,6 +14,14 @@ enum RowMenuItem: Equatable, Sendable {
     case markUnread
     case moveUp
     case moveDown
+    // The actions on the row's machine (W3, D179), with the action key.
+    case moveHere
+    case startHere
+    case endSession
+    case dismiss
+    case message
+    case mention
+    case files
 
     var title: String {
         switch self {
@@ -27,6 +35,13 @@ enum RowMenuItem: Equatable, Sendable {
         case .markUnread: return "Mark as unread"
         case .moveUp: return "Move up"
         case .moveDown: return "Move down"
+        case .moveHere: return "Move to LampBoard…"
+        case .startHere: return "Start a new session in this folder"
+        case .endSession: return "End session…"
+        case .dismiss: return "Remove from the list"
+        case .message: return "Send a message…"
+        case .mention: return "Mention in…"
+        case .files: return "Files"
         }
     }
 
@@ -49,17 +64,37 @@ struct RowMenu: Equatable, Sendable {
     let quiet: [RowMenuItem]
     let more: [RowMenuItem]
 
-    static func of(_ row: LightRow, muted: Bool, calm: Bool, focused: Bool, canMoveUp: Bool, canMoveDown: Bool) -> RowMenu {
+    /// What the row's machine lets the phone do there (W3): `nil` for a source that
+    /// takes no actions (the demo), as before.
+    struct Acting: Equatable, Sendable {
+        /// The machine keeps the person's choices (`lampd`): a row can be taken off.
+        var canDismiss: Bool
+    }
+
+    static func of(_ row: LightRow, muted: Bool, calm: Bool, focused: Bool, canMoveUp: Bool, canMoveDown: Bool,
+                   acting: Acting? = nil) -> RowMenu {
+        let primary = row.primary
+        // The Mac's own conditions (D135, D168): a conversation in VS Code can move;
+        // a session with a process can end.
+        let movable = acting != nil && row.count == 1 && primary.entrypoint == MoveHere.editorEntrypoint
+            && primary.surface != "background"
         let state = RowMenuState(
             isRemote: true, compact: false, alias: row.alias, folder: row.primary.folderName, status: row.status,
             isHidden: false, isCalm: calm, isMuted: muted, isFocused: focused, notificationsEnabled: true,
-            hostsNewConversation: false, repository: nil, pinned: [], attachCommand: nil, modelOffer: nil
+            hostsNewConversation: false, repository: nil, pinned: [], attachCommand: nil, modelOffer: nil,
+            canMoveHere: movable, canEnd: acting != nil && row.count == 1
         )
         var open: [RowMenuItem] = [], main: [RowMenuItem] = [], quiet: [RowMenuItem] = [], more: [RowMenuItem] = []
         for entry in Menus.row(state) {
             switch entry {
             case .item(.sessionView, _, _, _, _):
                 open.append(.open)
+            case .item(.moveHere, _, _, _, _):
+                open.append(.moveHere)
+            case .item(.startHere, _, _, _, _) where acting != nil:
+                open.append(.startHere)
+            case .item(.endSession, _, _, _, _):
+                open.append(.endSession)
             case .item(.rename, _, _, _, _):
                 main.append(.rename(folder: row.alias == nil ? nil : row.primary.folderName))
             case .item(.hide, _, _, _, _):
@@ -87,6 +122,14 @@ struct RowMenu: Equatable, Sendable {
                     default: break
                     }
                 }
+                // What the phone adds, on a machine that acts: the files beside the
+                // session, a message into its box, its name into another's terminal,
+                // and the row taken off where the machine keeps it (L.B13, H1.6-4, H1.6-7, H1.7-1).
+                if acting != nil {
+                    more.append(.files)
+                    if row.count == 1 { more += [.message, .mention] }
+                }
+                if acting?.canDismiss == true { more.append(.dismiss) }
             default:
                 break
             }

@@ -78,6 +78,8 @@ enum LightsEvent: Sendable, Equatable {
 
 /// The commands a phone may send: the v1 `cmd` list, nothing else.
 enum LightsCommand: Sendable, Equatable {
+    /// «Remove from the list» (L.B13): the row goes until its session speaks again.
+    case dismiss(projectKey: String)
     case markSeen([String])
     case markUnread(String)
     case rename(projectKey: String, name: String?)
@@ -144,6 +146,10 @@ protocol LightsSource: AnyObject {
     func wake()
     /// Pull-to-refresh: look now, and return once the answer is in.
     func lookNow() async
+    /// What can be asked of the machine with the action key (W3), where there is a machine.
+    var actions: MachineActions? { get }
+    /// A terminal that is not a row's: a tmux session just started, a project's shell.
+    func makeTerminal(_ target: LiveTerminal.Kind) -> TerminalTransport?
 }
 
 extension LightsSource {
@@ -152,4 +158,6 @@ extension LightsSource {
     func stop() {}
     func wake() {}
     func lookNow() async {}
+    var actions: MachineActions? { nil }
+    func makeTerminal(_ target: LiveTerminal.Kind) -> TerminalTransport? { nil }
 }

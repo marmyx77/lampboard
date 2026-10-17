@@ -4,7 +4,9 @@
 # (LampDNodeUITests): the node of Scripts/test-lampd.sh, published where the
 # test Mac's simulators can reach it.
 #
-#   live   lampd's service running, a session that changes every few seconds
+#   live   lampd's service running, a session that changes every few seconds,
+#          and what the actions need (fixture.py actions): run `up` again before
+#          a second run, since a Move ends a conversation's editor for good
 #   files  lampd installed and its service stopped: `lampd v1-stdio` reads the
 #          files itself and says `mode: files`
 #
@@ -94,7 +96,7 @@ start_node() { # role port
             install -m 600 /keys/host /etc/ssh/ssh_host_ed25519_key
             install -m 644 /keys/host.pub /etc/ssh/ssh_host_ed25519_key.pub
             mkdir -p /run/sshd
-            printf "Port 2222\nHostKey /etc/ssh/ssh_host_ed25519_key\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPubkeyAuthentication yes\nPermitRootLogin no\nUsePAM no\nAllowUsers dev\nClientAliveInterval 15\nClientAliveCountMax 3\n" > /etc/ssh/sshd_config
+            printf "Port 2222\nHostKey /etc/ssh/ssh_host_ed25519_key\nSubsystem sftp /usr/lib/openssh/sftp-server\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPubkeyAuthentication yes\nPermitRootLogin no\nUsePAM no\nAllowUsers dev\nClientAliveInterval 15\nClientAliveCountMax 3\n" > /etc/ssh/sshd_config
             exec /usr/sbin/sshd -D -e
         ' > /dev/null || failed "the $role node did not start"
     for _ in $(seq 1 100); do
@@ -155,6 +157,9 @@ EOF
                 || failed "lampd devices add failed on the $role node"
             as_dev "$role" "python3 /opt/fixture/fixture.py frame 0 > /dev/null" || failed "the fixture did not play on the $role node"
         done
+        # What the actions need (W3c): the sessions' folders, a project with files,
+        # a fake `claude`, a message box, a conversation in VS Code for each device.
+        as_dev live "python3 /opt/fixture/fixture.py actions" >&2 || failed "the actions' fixture did not play"
         as_dev live "setsid nohup lampd serve >> /tmp/lampd.log 2>&1 < /dev/null &"
         for _ in $(seq 1 100); do as_dev live "lampd status > /dev/null 2>&1" && break; sleep 0.2; done
         as_dev live "lampd status" >&2 || failed "lampd never answered on the live node"

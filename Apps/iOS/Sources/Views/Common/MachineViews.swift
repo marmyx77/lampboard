@@ -381,7 +381,7 @@ struct MachineDetailView: View {
     /// A machine that is not answering, or not taking the key, can be asked again by hand.
     static func canRetry(_ condition: MachineCondition?) -> Bool {
         switch condition {
-        case .unreachable?, .keyRefused?, .limited(.readKeyRefused)?: return true
+        case .unreachable?, .keyRefused?, .limited(.readKeyRefused)?, .limited(.noService)?: return true
         default: return false
         }
     }
