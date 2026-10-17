@@ -35,7 +35,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Machines")
                 } footer: {
-                    Text("Reached over ssh with this phone's own key; each one's host key is confirmed once and kept.")
+                    Text("Reached over ssh with this phone's two keys: one that only reads the lights, never behind Face ID, and one that opens terminals, behind Face ID. Each machine's host key is confirmed once and kept.")
                 }
 
                 Section {
@@ -71,6 +71,7 @@ struct SettingsView: View {
         let state: String
         switch condition {
         case .live?: state = "connected"
+        case .readingFiles?: state = "connected · reading files"
         case .limited?: state = "connected · session files"
         case .connecting?, nil: state = "connecting…"
         case .unreachable?: state = "unreachable"

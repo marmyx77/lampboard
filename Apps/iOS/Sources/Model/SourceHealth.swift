@@ -22,6 +22,8 @@ struct SourceIssue: Identifiable, Sendable, Equatable {
         case connecting
         /// Lights read from the sessions' own files: what they cannot show, said.
         case limited
+        /// `lampd` answers with its service stopped: it reads the files itself.
+        case readingFiles
         /// The machine does not take this phone's key.
         case keyRefused
         /// The machine presented another host key: nothing was sent.
@@ -30,13 +32,15 @@ struct SourceIssue: Identifiable, Sendable, Equatable {
     let sourceId: String
     let kind: Kind
     let text: String
+    /// Why a machine is read with the action key, for `.limited`.
+    var fallback: ReadFallback? = nil
     var id: String { sourceId + ":" + kind.rawValue }
 
     /// A notice that says something about trust in the rows, not that they are
     /// old: the rows stay at full strength under it.
     var dims: Bool {
         switch kind {
-        case .connecting, .limited: return false
+        case .connecting, .limited, .readingFiles: return false
         default: return true
         }
     }
@@ -80,14 +84,22 @@ enum SourceHealth {
                 if let at = source.stateAt { text += " · rows from \(clock(at, calendar: calendar))" }
                 text += " · " + why
                 return SourceIssue(sourceId: source.sourceId, kind: .unreachable, text: text)
-            case .limited?:
+            case .limited(let why)?:
                 if let at = source.stateAt, now.timeIntervalSince(at) > staleAfter + ProbeTiming.interval {
                     return SourceIssue(sourceId: source.sourceId, kind: .stale,
                                        text: "\(source.name): state is \(ShortSpan.label(since: at, now: now)) old")
                 }
                 let age = source.stateAt.map { " · read \(ShortSpan.label(since: $0, now: now)) ago" } ?? ""
                 return SourceIssue(sourceId: source.sourceId, kind: .limited,
-                                   text: "\(source.name): state from session files\(age)")
+                                   text: "\(source.name): state from session files\(age)\(Self.fallbackWords(why))",
+                                   fallback: why)
+            case .readingFiles?:
+                if let at = source.stateAt, now.timeIntervalSince(at) > staleAfter {
+                    return SourceIssue(sourceId: source.sourceId, kind: .stale,
+                                       text: "\(source.name): state is \(ShortSpan.label(since: at, now: now)) old")
+                }
+                return SourceIssue(sourceId: source.sourceId, kind: .readingFiles,
+                                   text: "\(source.name): reading files · its LampBoard service is stopped")
             case .live?, nil:
                 break
             }
@@ -102,6 +114,16 @@ enum SourceHealth {
                                    text: "\(source.name): state is \(ShortSpan.label(since: at, now: now)) old")
             }
             return nil
+        }
+    }
+
+    /// The part of the strip's line that says why the read key did not serve the lights.
+    static func fallbackWords(_ why: ReadFallback?) -> String {
+        switch why {
+        case .readKeyRefused?: return " · read key not authorised there"
+        case .noService(tailscaleSSH: true)?: return " · port 22 on the tailnet is Tailscale SSH"
+        case .noService(tailscaleSSH: false)?: return " · no LampBoard service answered"
+        case nil: return ""
         }
     }
 

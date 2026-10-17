@@ -10,7 +10,7 @@ actor MachineLink {
     typealias Unlock = @MainActor @Sendable () async throws -> ActionKey
     typealias WouldAsk = @MainActor @Sendable () -> Bool
 
-    let endpoint: NodeEndpoint
+    let route: MachineRoute
     let hostKey: NodeHostKey
     private let unlock: Unlock
     private let wouldAsk: WouldAsk
@@ -20,28 +20,36 @@ actor MachineLink {
     /// - Parameter wouldAsk: whether `unlock` would ask for Face ID now. When it
     ///   would, the machine is looked at first, with no key offered: one that
     ///   cannot be reached, or presents another host key, is never worth a prompt.
-    init(endpoint: NodeEndpoint, hostKey: NodeHostKey, unlock: @escaping Unlock,
+    init(route: MachineRoute, hostKey: NodeHostKey, unlock: @escaping Unlock,
          wouldAsk: @escaping WouldAsk = { false }) {
-        self.endpoint = endpoint
+        self.route = route
         self.hostKey = hostKey
         self.unlock = unlock
         self.wouldAsk = wouldAsk
+    }
+
+    /// One address only.
+    init(endpoint: NodeEndpoint, hostKey: NodeHostKey, unlock: @escaping Unlock,
+         wouldAsk: @escaping WouldAsk = { false }) {
+        self.init(route: MachineRoute(endpoints: [endpoint]), hostKey: hostKey, unlock: unlock, wouldAsk: wouldAsk)
     }
 
     /// The connection, opened now if there is none.
     func current() async throws -> ActionConnection {
         if let connection { return connection }
         if let opening { return try await opening.value }
-        let endpoint = endpoint, hostKey = hostKey, unlock = unlock, wouldAsk = wouldAsk
+        let route = route, hostKey = hostKey, unlock = unlock, wouldAsk = wouldAsk
         let task = Task { () throws -> ActionConnection in
-            if await wouldAsk() {
-                let presented = try await NodeLink.presentedHostKey(endpoint, deadlines: NodeDeadlines(connect: 10))
-                guard presented == hostKey else {
-                    throw NodeLinkError.hostKeyMismatch(presented: presented.openSSH, expected: hostKey.openSSH)
+            try await route.connect { endpoint, deadlines in
+                if await wouldAsk() {
+                    let presented = try await NodeLink.presentedHostKey(endpoint, deadlines: deadlines)
+                    guard presented == hostKey else {
+                        throw NodeLinkError.hostKeyMismatch(presented: presented.openSSH, expected: hostKey.openSSH)
+                    }
                 }
+                let key = try await unlock()
+                return try await NodeLink.act(endpoint, trust: .pinned(hostKey), key: key, deadlines: deadlines)
             }
-            let key = try await unlock()
-            return try await NodeLink.act(endpoint, trust: .pinned(hostKey), key: key)
         }
         opening = task
         defer { opening = nil }
@@ -128,6 +136,8 @@ enum MachineFailure {
             // The machine waits for the person (`MachineSource.waitsForThePerson`): say when it asks again.
             return .unreachable("Face ID was cancelled; it is asked again when you come back to the app")
         case let error as ActionKeyStore.KeyError:
+            return .unreachable(error.localizedDescription)
+        case let error as ReadKeyStore.KeyError:
             return .unreachable(error.localizedDescription)
         default:
             return .unreachable(words(error))

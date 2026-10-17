@@ -33,15 +33,18 @@ for argument in "$@"; do
         --screenshots) SCREENSHOTS=1 ;;
         --keep) KEEP=1 ;;
         --fake-node-only) ONLY_UI="/FakeNodeUITests" ;;
+        --lampd-node-only) ONLY_UI="/LampDNodeUITests" ;;
         *) echo "remote-test: unknown option $argument"; exit 2 ;;
     esac
 done
 
 # The fake node, for FakeNodeUITests: xcodebuild hands TEST_RUNNER_<name> to the
 # test runner as <name>. Without it those tests skip.
-for name in HOST PORT USER KEY FINGERPRINT; do
-    value="$(eval "printf '%s' \"\${LAMPBOARD_FAKE_NODE_$name:-}\"")"
-    [ -n "$value" ] && export "TEST_RUNNER_LAMPBOARD_FAKE_NODE_$name=$value"
+for name in FAKE_NODE_HOST FAKE_NODE_PORT FAKE_NODE_USER FAKE_NODE_KEY FAKE_NODE_FINGERPRINT \
+            LAMPD_NODE_HOST LAMPD_NODE_LIVE_PORT LAMPD_NODE_FILES_PORT LAMPD_NODE_USER LAMPD_NODE_READ_KEY \
+            LAMPD_NODE_ACTION_KEY LAMPD_NODE_FINGERPRINT; do
+    value="$(eval "printf '%s' \"\${LAMPBOARD_$name:-}\"")"
+    [ -n "$value" ] && export "TEST_RUNNER_LAMPBOARD_$name=$value"
 done
 
 # Every wait is bounded: a hung xcodebuild must end as a failure, not as a night.

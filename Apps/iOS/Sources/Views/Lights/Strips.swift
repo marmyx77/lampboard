@@ -82,7 +82,7 @@ struct MachineNotice: View {
                 } else {
                     Image(systemName: symbol)
                         .font(.system(.subheadline).weight(.semibold))
-                        .foregroundStyle(issue.kind == .limited ? Theme.muted : Theme.warning)
+                        .foregroundStyle(issue.kind == .limited || issue.kind == .readingFiles ? Theme.muted : Theme.warning)
                 }
             }
             .accessibilityHidden(true)
@@ -112,9 +112,23 @@ struct MachineNotice: View {
         case .unreachable: return "wifi.exclamationmark"
         case .stale: return "clock.badge.exclamationmark"
         case .limited: return "eye.slash"
+        case .readingFiles: return "doc.text.magnifyingglass"
         case .keyRefused: return "key.slash"
         case .hostKeyChanged: return "exclamationmark.shield"
         case .connecting: return "ellipsis"
+        }
+    }
+
+    /// What a machine read with the action key cannot show, and why it is read that way.
+    static func limitedDetail(_ why: ReadFallback?) -> String {
+        let cannot = "its lights come from Claude Code's own files, read over ssh with this phone's action key: an answer to read and a failure do not show. A wait for you, working, paused and idle do."
+        switch why {
+        case .readKeyRefused?:
+            return "It does not take this phone's read key yet, so \(cannot) Settings › Machines has the line that authorises this phone there."
+        case .noService(tailscaleSSH: true)?:
+            return "Port 22 over the tailnet is Tailscale SSH, which runs no LampBoard service for the read key, so \(cannot) Add its tailnet address with port 2222 in Settings › Machines."
+        case .noService(tailscaleSSH: false)?, nil:
+            return "LampBoard's service does not run there yet, so \(cannot)"
         }
     }
 
@@ -128,8 +142,10 @@ struct MachineNotice: View {
         case .stale:
             return "What its rows say may have changed since."
         case .limited:
-            let age = parts.count > 1 ? Self.sentence(parts[1]) + " " : ""
-            return "\(age)LampBoard's service does not run there yet, so its lights come from Claude Code's own files: an answer to read and a failure do not show. A wait for you, working, paused and idle do."
+            let age = parts.count > 1 && parts[1].hasPrefix("read ") ? Self.sentence(parts[1]) + " " : ""
+            return age + Self.limitedDetail(issue.fallback)
+        case .readingFiles:
+            return "LampBoard's service is stopped there, so lampd reads Claude Code's own files itself, through this phone's read key: no Face ID. An answer to read and a failure do not show; a wait for you, working, paused and idle do."
         case .keyRefused:
             return "Add this phone's key to its authorized_keys: Settings › Machines shows it."
         case .hostKeyChanged:

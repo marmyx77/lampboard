@@ -64,7 +64,8 @@ bounded 3600 xcodebuild -project LampBoardMobile.xcodeproj -scheme LampBoardMobi
 
 # A device build must hold no software key: the simulator's branch is compiled out.
 BINARY="$OUT/LampBoard.xcarchive/Products/Applications/LampBoardMobile.app/LampBoardMobile"
-if strings "$BINARY" | grep -q "LAMPBOARD_TEST_ACTION_KEY"; then
+# Nor the read key's test path: on a device the read key is the Keychain's alone.
+if strings "$BINARY" | grep -qE "LAMPBOARD_TEST_(ACTION|READ)_KEY"; then
     echo "RESULT: FAIL (the archive carries the simulator's test key path)"; exit 1
 fi
 

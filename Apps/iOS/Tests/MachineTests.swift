@@ -105,7 +105,7 @@ final class PairedMachineTests: XCTestCase {
 
     func testAMachineReadFromFilesSaysWhatItCannotShowWithoutFadingItsRows() {
         let status = SourceStatus(sourceId: "m", name: "build", stateAt: t0.addingTimeInterval(-5), reachable: true,
-                                  unreachableSince: nil, condition: .limited)
+                                  unreachableSince: nil, condition: .limited(nil))
         let issues = SourceHealth.issues([status], now: t0)
         XCTAssertEqual(issues.map(\.kind), [.limited])
         XCTAssertEqual(issues.first?.text, "build: state from session files · read 5s ago")
@@ -114,7 +114,7 @@ final class PairedMachineTests: XCTestCase {
 
     func testALimitedMachineThatStopsBeingReadGoesStale() {
         let status = SourceStatus(sourceId: "m", name: "build", stateAt: t0.addingTimeInterval(-120), reachable: true,
-                                  unreachableSince: nil, condition: .limited)
+                                  unreachableSince: nil, condition: .limited(nil))
         XCTAssertEqual(SourceHealth.issues([status], now: t0).map(\.kind), [.stale])
         XCTAssertEqual(SourceHealth.dimmed([status], now: t0), ["m"])
     }
@@ -153,14 +153,14 @@ final class PairedMachineTests: XCTestCase {
         let source = MachineLikeSource(events: [
             .condition(.connecting, stateAt: nil),
             .replace(sessions: [probe], at: now),
-            .condition(.limited, stateAt: now),
+            .condition(.limited(nil), stateAt: now),
         ])
         let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
                                 extraSources: [source])
         store.start()
-        await settle(store) { store.allSessions.count == 1 && store.states["machine-test"]?.condition == .limited }
+        await settle(store) { store.allSessions.count == 1 && store.states["machine-test"]?.condition == .limited(nil) }
         XCTAssertEqual(store.allSessions.map(\.id), ["p1"])
-        XCTAssertEqual(store.states["machine-test"]?.condition, .limited)
+        XCTAssertEqual(store.states["machine-test"]?.condition, .limited(nil))
         XCTAssertEqual(store.issues.map(\.kind), [.limited])
         XCTAssertEqual(store.rendering.rows.first?.lampStyle(now: now), .hollow, "base data: the Mac's hollow lamp")
     }
@@ -173,16 +173,16 @@ final class PairedMachineTests: XCTestCase {
     /// stale, faded the machine and refused its terminals.
     func testEveryNewAnswerOfAQuietMachineIsTold() {
         let first = MachineSource.probeVerdict(error: nil, looks: 1, answeredAt: t0, condition: .connecting, told: nil)
-        XCTAssertEqual(first.condition, .limited)
+        XCTAssertEqual(first.condition, .limited(nil))
         XCTAssertTrue(first.tells, "the first answer")
-        let same = MachineSource.probeVerdict(error: nil, looks: 2, answeredAt: t0, condition: .limited, told: t0)
+        let same = MachineSource.probeVerdict(error: nil, looks: 2, answeredAt: t0, condition: .limited(nil), told: t0)
         XCTAssertFalse(same.tells, "nothing new between two looks: nothing told")
         let newer = MachineSource.probeVerdict(error: nil, looks: 3, answeredAt: t0.addingTimeInterval(20),
-                                               condition: .limited, told: t0)
-        XCTAssertEqual(newer.condition, .limited)
+                                               condition: .limited(nil), told: t0)
+        XCTAssertEqual(newer.condition, .limited(nil))
         XCTAssertTrue(newer.tells, "a new answer is told though the condition and the rows stay the same")
         let failed = MachineSource.probeVerdict(error: "it took longer than 10 s", looks: 4, answeredAt: t0.addingTimeInterval(20),
-                                                condition: .limited, told: t0.addingTimeInterval(20))
+                                                condition: .limited(nil), told: t0.addingTimeInterval(20))
         XCTAssertEqual(failed.condition, .unreachable("it did not answer in time"))
         XCTAssertTrue(failed.tells)
     }
@@ -201,8 +201,8 @@ final class PairedMachineTests: XCTestCase {
         outside.stateBasis = .sessionFile
         let source = MachineLikeSource(events: [
             .replace(sessions: [working, resting, outside], at: now.addingTimeInterval(-120)),
-            .condition(.limited, stateAt: now.addingTimeInterval(-120)),
-            .condition(.limited, stateAt: now),
+            .condition(.limited(nil), stateAt: now.addingTimeInterval(-120)),
+            .condition(.limited(nil), stateAt: now),
         ])
         source.perSession = true
         let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
@@ -251,21 +251,21 @@ final class PairedMachineTests: XCTestCase {
     func testAMachineReadOverSshIsLookedAtEveryTenSecondsAndGoesStaleWithinAMinute() {
         XCTAssertEqual(ProbeTiming.interval, 10, "alive in front: a look every ten seconds")
         let fresh = SourceStatus(sourceId: "m", name: "build", stateAt: t0.addingTimeInterval(-40), reachable: true,
-                                 unreachableSince: nil, condition: .limited)
+                                 unreachableSince: nil, condition: .limited(nil))
         XCTAssertEqual(SourceHealth.issues([fresh], now: t0).map(\.kind), [.limited], "four looks missed is not yet stale")
         let stale = SourceStatus(sourceId: "m", name: "build", stateAt: t0.addingTimeInterval(-50), reachable: true,
-                                 unreachableSince: nil, condition: .limited)
+                                 unreachableSince: nil, condition: .limited(nil))
         XCTAssertEqual(SourceHealth.issues([stale], now: t0).map(\.kind), [.stale], "past 45 s it says its true age")
     }
 
     // MARK: - Why a Mac's sessions are missing
 
     func testMachinesReadOverSshSayWhyTheMacsSessionsAreMissing() async {
-        let source = MachineLikeSource(events: [.condition(.limited, stateAt: Date())])
+        let source = MachineLikeSource(events: [.condition(.limited(nil), stateAt: Date())])
         let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
                                 extraSources: [source])
         store.start()
-        await settle(store) { store.states["machine-test"]?.condition == .limited }
+        await settle(store) { store.states["machine-test"]?.condition == .limited(nil) }
         XCTAssertEqual(store.macNote, LightsStore.macNoteText, "no Mac among the sources: said once, at the foot")
         XCTAssertTrue(LightsStore.macNoteText.contains("2.4"))
 
@@ -338,12 +338,12 @@ final class PairedMachineTests: XCTestCase {
         let report = try RemoteSessionsDecoder.report(from: data, host: "build", at: t0)
         let rows = V1ProbeSource.rows(from: report, identity: V1SourceIdentity(kind: .node, name: "build"), at: t0)
         let sessions = rows.map { LightSession(row: $0, sourceId: "machine-test") }
-        let source = MachineLikeSource(events: [.replace(sessions: sessions, at: Date()), .condition(.limited, stateAt: Date())])
+        let source = MachineLikeSource(events: [.replace(sessions: sessions, at: Date()), .condition(.limited(nil), stateAt: Date())])
         source.perSession = true
         let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
                                 extraSources: [source])
         store.start()
-        await settle(store) { store.session("waiting-1") != nil && store.states["machine-test"]?.condition == .limited }
+        await settle(store) { store.session("waiting-1") != nil && store.states["machine-test"]?.condition == .limited(nil) }
         let amber = try XCTUnwrap(store.session("waiting-1"))
         XCTAssertEqual(amber.status, .awaiting)
         XCTAssertFalse(store.canAnswer(amber), "no question, no Allow or Deny")

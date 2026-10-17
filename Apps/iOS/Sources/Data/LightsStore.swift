@@ -187,7 +187,7 @@ final class LightsStore {
             state.condition = condition
             if let at { state.stateAt = at }
             switch condition {
-            case .live, .limited, .connecting:
+            case .live, .readingFiles, .limited, .connecting:
                 state.reachable = true
                 state.unreachableSince = nil
             case .unreachable, .keyRefused, .hostKeyChanged:
@@ -475,6 +475,14 @@ final class LightsStore {
             demoEnabled = false
             preferences.save(demoEnabled: false)
         }
+        rebuildSources()
+    }
+
+    /// The same machine with other addresses (Settings › Machines › Edit Addresses).
+    func updateMachine(_ machine: Machine) {
+        guard let index = machines.firstIndex(where: { $0.id == machine.id }) else { return }
+        machines[index] = machine
+        preferences.save(machines: machines)
         rebuildSources()
     }
 

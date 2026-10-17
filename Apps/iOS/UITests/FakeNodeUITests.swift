@@ -57,6 +57,16 @@ final class FakeNodeUITests: XCTestCase {
                        file: file, line: line)
     }
 
+    /// An element further down a form: scrolled to, since a row off screen does not exist yet.
+    private func reveal(_ identifier: String) -> XCUIElement {
+        let found = element(identifier)
+        for _ in 0..<8 where !(found.exists && found.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(found.waitForExistence(timeout: 5), "\(identifier) is not on the screen")
+        return found
+    }
+
     private func shot(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -90,13 +100,13 @@ final class FakeNodeUITests: XCTestCase {
         let fingerprint = waitFor("machine.fingerprint", timeout: 30)
         XCTAssertEqual(fingerprint.label, node["FINGERPRINT"], "the key the machine presents")
         shot(isPad ? "ipad-add-machine-fingerprint" : "iphone-add-machine-fingerprint")
-        waitFor("machine.trust").tap()
+        reveal("machine.trust").tap()
 
         // Its screen: the condition, the phone's key.
         let entry = waitFor("settings.machine.Fake node")
         entry.tap()
         waitFor("machineDetail.status", toSay: "session files", timeout: 60)
-        XCTAssertTrue(waitFor("machineDetail.publicKey").label.hasPrefix("ecdsa-sha2-nistp256 "))
+        XCTAssertTrue(reveal("machineDetail.actionKey").label.hasPrefix("ecdsa-sha2-nistp256 "))
         shot(isPad ? "ipad-machine" : "iphone-machine")
         let back = app.navigationBars.buttons["Settings"].firstMatch
         if back.waitForExistence(timeout: 3) { back.tap() } else { app.navigationBars.buttons.element(boundBy: 0).tap() }

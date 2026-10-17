@@ -37,15 +37,32 @@ enum MachineCondition: Sendable, Equatable {
     case connecting
     /// It serves `v1`: every state is heard.
     case live
-    /// It does not serve `v1`: the lights are read over ssh from the sessions'
-    /// own files (D176), and amber, green and red cannot show.
-    case limited
+    /// `lampd` answers the read key with its service stopped (`hello.mode ==
+    /// files`): the lights are read from the files by `lampd v1-stdio` itself, for
+    /// as long as the connection lasts. Still the read key, still no Face ID (§2.2).
+    case readingFiles
+    /// It does not serve `v1` to the read key: the lights are read over ssh with
+    /// the action key from the sessions' own files (D176), and green and red
+    /// cannot show. Why the read key did not serve them, when it is known.
+    case limited(ReadFallback?)
     /// It does not answer, with the reason.
     case unreachable(String)
     /// It answered, but not to this phone's key.
     case keyRefused
     /// It presented another host key than the one pinned: nothing was sent.
     case hostKeyChanged(presented: String)
+}
+
+/// Why a machine is read over ssh with the action key instead of through `lampd`
+/// with the read key: said in the strip, never silent.
+enum ReadFallback: Sendable, Equatable {
+    /// The machine refused the read key: `lampd devices add` was not run there
+    /// for this device (gesture 17), or not with this key.
+    case readKeyRefused
+    /// The read key got in, but nothing answered `v1`: no `lampd` there, or the
+    /// address is Tailscale SSH (port 22 over the tailnet), which runs whatever
+    /// is asked instead of `lampd`.
+    case noService(tailscaleSSH: Bool)
 }
 
 /// What changes after a snapshot.

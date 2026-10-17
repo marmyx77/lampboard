@@ -3,15 +3,21 @@ import LampBoardCore
 import LampBoardNodeLink
 import UIKit
 
-/// A machine the person added, as a source of lights (D175, D176).
+/// A machine the person added, as a source of lights (D175, D176, §2.4 of the mobile plan).
 ///
-/// One ssh connection with the phone's action key, held to the pinned host key.
-/// First it asks for `v1`: a machine that serves it (`lampd`, a Mac) is heard
-/// whole. A machine that does not (the Linux machine until W4) is read over the
-/// same connection every 10 seconds by the Core's own probe (`V1ProbeSource`,
-/// `ProbeLink`), and its rows say what that cannot see: an answer to read and a
-/// failure do not show, and a wait for the person comes without its question
-/// (`V1StateBasis.sessionFile`).
+/// **The read key first.** A connection with the phone's read key (Keychain,
+/// no biometry) asks for `v1`. On a machine with `lampd`, where `lampd devices
+/// add` forced that key to `lampd v1-stdio`, the machine is heard as it changes,
+/// with no clock and no Face ID; when its service is stopped `lampd` reads the
+/// files itself and says so (`hello.mode == files`, the strip says «reading
+/// files»), still without Face ID.
+///
+/// **The action key as the fallback, said.** Where the read key is refused, or
+/// gets in and nothing answers `v1` (no `lampd`, or Tailscale SSH on the
+/// tailnet's port 22), the machine is read as before W3: one connection with the
+/// action key (Secure Enclave, Face ID), `v1` if it serves it, else the Core's
+/// own probe every 10 seconds (`V1ProbeSource`, `ProbeLink`). The strip says why
+/// (`MachineCondition.limited(ReadFallback)`).
 ///
 /// Either way the rows reach the screen through the same `V1Link` and the same
 /// mapping. A machine that stops answering keeps its rows with their age (D21).
@@ -19,6 +25,7 @@ import UIKit
 final class MachineSource: LightsSource {
     let machine: Machine
     let link: MachineLink?
+    let readLink: ReadLink?
 
     private(set) var condition: MachineCondition = .connecting
     private(set) var rows: [V1Row] = []
@@ -27,6 +34,8 @@ final class MachineSource: LightsSource {
     private var runner: Task<Void, Never>?
     private var v1: V1Link?
     private var probe: ProbeLink?
+    /// Why the read key did not serve the lights, once known.
+    private(set) var readFallback: ReadFallback?
     /// Stopped trying until the person is back: Face ID was refused, or the
     /// machine refused the key. Trying again on a clock would raise a prompt, or
     /// sign a refused key, over and over.
@@ -36,15 +45,20 @@ final class MachineSource: LightsSource {
 
     /// How long a machine has to say `hello` before it is read over ssh instead.
     static let helloWait: TimeInterval = 6
+    /// How often a live `v1` connection tells the store its state is current.
+    static let freshEvery: TimeInterval = 5
 
     init(machine: Machine) {
         self.machine = machine
         if let pinned = machine.hostKey.flatMap({ try? NodeHostKey(openSSH: $0) }) {
-            link = MachineLink(endpoint: machine.endpoint, hostKey: pinned, unlock: {
+            let route = MachineRoute(endpoints: machine.endpoints)
+            link = MachineLink(route: route, hostKey: pinned, unlock: {
                 try await ActionKeyStore.shared.unlocked(reason: "Use this phone's key to reach your machines")
             }, wouldAsk: { ActionKeyStore.shared.wouldAsk })
+            readLink = ReadLink(route: route, hostKey: pinned, key: { try ReadKeyStore.shared.key() })
         } else {
             link = nil
+            readLink = nil
         }
     }
 
@@ -57,7 +71,7 @@ final class MachineSource: LightsSource {
 
     var terminal: TerminalAvailability {
         switch condition {
-        case .live, .limited: return .available
+        case .live, .readingFiles, .limited: return .available
         default: return .unavailable
         }
     }
@@ -83,11 +97,11 @@ final class MachineSource: LightsSource {
 
     func start() {
         guard runner == nil else { return }
-        guard let link else {
+        guard let link, let readLink else {
             condition = .unreachable("its host key was never confirmed: remove it and add it again")
             return
         }
-        runner = Task { [weak self] in await self?.run(link) }
+        runner = Task { [weak self] in await self?.run(read: readLink, act: link) }
     }
 
     func stop() {
@@ -97,13 +111,14 @@ final class MachineSource: LightsSource {
         for (sessionId, waiting) in transcripts {
             for one in waiting { failTranscript(sessionId, token: one.token, LightsSourceError.unreachable(displayName)) }
         }
-        let v1 = v1, probe = probe, link = link
+        let v1 = v1, probe = probe, link = link, readLink = readLink
         self.v1 = nil
         self.probe = nil
         Task {
             await v1?.stop()
             await probe?.stop()
             await link?.drop()
+            await readLink?.drop()
         }
         feed?.finish()
     }
@@ -119,6 +134,25 @@ final class MachineSource: LightsSource {
         }
         let probe = probe
         Task { await probe?.look() }
+        if readFallback == .readKeyRefused { Task { await self.tryTheReadKeyAgain() } }
+    }
+
+    /// A machine read with the action key because it refused the read key: has
+    /// it been authorised since (gesture 17)? Asked with the read key alone, so
+    /// never a Face ID; if it is let in now, the lights go back to it.
+    private func tryTheReadKeyAgain() async {
+        guard readFallback == .readKeyRefused, let readLink, let link else { return }
+        guard (try? await readLink.current()) != nil, readFallback == .readKeyRefused else { return }
+        runner?.cancel()
+        let v1 = v1, probe = probe
+        self.v1 = nil
+        self.probe = nil
+        await v1?.stop()
+        await probe?.stop()
+        readFallback = nil
+        parked = false
+        setCondition(.connecting)
+        runner = Task { [weak self] in await self?.run(read: readLink, act: link) }
     }
 
     /// Pull-to-refresh: a machine read over ssh looks now, and the store hears the
@@ -129,7 +163,112 @@ final class MachineSource: LightsSource {
         await checkProbe(probe, source: probe.source)
     }
 
-    private func run(_ link: MachineLink) async {
+    private var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone" }
+
+    private func run(read: ReadLink, act: MachineLink) async {
+        switch await runWithReadKey(read) {
+        case .done:
+            return
+        case .fallback(let why):
+            readFallback = why
+            guard !Task.isCancelled else { return }
+            await runWithActionKey(act)
+        }
+    }
+
+    enum ReadOutcome: Equatable {
+        /// Served and followed until the source stopped, or nothing more to try.
+        case done
+        /// The read key does not serve the lights here: read with the action key.
+        case fallback(ReadFallback)
+    }
+
+    /// The lights through the read key: never Face ID, whatever happens.
+    private func runWithReadKey(_ read: ReadLink) async -> ReadOutcome {
+        var wait: TimeInterval = 2
+        while !Task.isCancelled {
+            do {
+                _ = try await read.current()
+                break
+            } catch {
+                switch Self.readFailure(error) {
+                case .stop(let condition):
+                    setCondition(condition)
+                    return .done
+                case .fallback(let why):
+                    return .fallback(why)
+                case .retry(let condition):
+                    setCondition(condition)
+                    try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                    wait = min(wait * 2, 30)
+                }
+            }
+        }
+        guard !Task.isCancelled else { return .done }
+
+        let served = V1Link(name: device) { try await read.openV1() }
+        await served.start()
+        if await heardHello(served) {
+            v1 = served
+            setCondition(Self.condition(for: hello))
+            let fresh = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: UInt64(Self.freshEvery * 1_000_000_000))
+                    await self?.tellFresh(served)
+                }
+            }
+            await follow(served)
+            fresh.cancel()
+            await served.stop()
+            return .done
+        }
+        let incompatible: Bool
+        if case .incompatible = await served.status { incompatible = true } else { incompatible = false }
+        await served.stop()
+        await read.drop()
+        if incompatible || Task.isCancelled { return .done }
+        let used = await read.route.lastGood
+        let tailscale = used.map { MachineAddressing.isTailscaleSSH(host: $0.host, port: $0.port) } ?? false
+        return .fallback(.noService(tailscaleSSH: tailscale))
+    }
+
+    /// What a failure to open the read connection means.
+    enum ReadFailure: Equatable {
+        /// Nothing more to try: said, and left there.
+        case stop(MachineCondition)
+        /// The read key will not do here: the action key's way.
+        case fallback(ReadFallback)
+        /// The machine did not answer: try again later, saying so.
+        case retry(MachineCondition)
+    }
+
+    static func readFailure(_ error: Error) -> ReadFailure {
+        switch MachineFailure.condition(of: error) {
+        case .hostKeyChanged(let presented):
+            return .stop(.hostKeyChanged(presented: presented))
+        case .keyRefused:
+            return .fallback(.readKeyRefused)
+        case let other:
+            return .retry(other)
+        }
+    }
+
+    /// The condition a `hello` says: `lampd` with its service, or reading the files itself.
+    static func condition(for hello: V1Hello?) -> MachineCondition {
+        hello?.mode == .files ? .readingFiles : .live
+    }
+
+    /// A live connection that has not gone quiet: its state is current now, even
+    /// when no row changed (a machine at rest sends pings, not rows).
+    private func tellFresh(_ link: V1Link) async {
+        guard probe == nil, await link.status == .live, !(await link.isStale), condition == Self.condition(for: hello) else { return }
+        stateAt = Date()
+        feed?.yield(.condition(condition, stateAt: stateAt))
+    }
+
+    /// The lights through the action key, as before W3: `v1` if the machine serves
+    /// it to that key, else the probe. Reached only when the read key did not serve.
+    private func runWithActionKey(_ link: MachineLink) async {
         var wait: TimeInterval = 2
         while !Task.isCancelled {
             do {
@@ -149,7 +288,7 @@ final class MachineSource: LightsSource {
             }
         }
         guard !Task.isCancelled else { return }
-        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let device = self.device
 
         // `v1` first.
         let direct = V1Link(name: device) { try await link.openV1() }
@@ -222,6 +361,9 @@ final class MachineSource: LightsSource {
                 publishRows()
             case .hello(let hello):
                 self.hello = hello
+                if probe == nil, condition == .live || condition == .readingFiles {
+                    setCondition(Self.condition(for: hello))
+                }
             case .transcript(let transcript):
                 finishTranscripts(with: transcript)
             case .stale:
@@ -229,8 +371,8 @@ final class MachineSource: LightsSource {
             case .bye, .reconnect, .incompatible, .refused, .done:
                 break
             }
-            if probe == nil, await link.status == .live, condition != .live, !(await link.isStale) {
-                setCondition(.live)
+            if probe == nil, await link.status == .live, condition != Self.condition(for: hello), !(await link.isStale) {
+                setCondition(Self.condition(for: hello))
             }
         }
     }
@@ -238,7 +380,8 @@ final class MachineSource: LightsSource {
     /// The probe's verdict on the machine: answered, or why not.
     private func checkProbe(_ probe: ProbeLink, source: V1ProbeSource) async {
         let verdict = Self.probeVerdict(error: await probe.lastError, looks: await probe.looks,
-                                        answeredAt: source.answeredAt, condition: condition, told: stateAt)
+                                        answeredAt: source.answeredAt, condition: condition, told: stateAt,
+                                        limited: .limited(readFallback))
         stateAt = source.answeredAt
         guard verdict.tells else { return }
         condition = verdict.condition
@@ -253,12 +396,12 @@ final class MachineSource: LightsSource {
     /// otherwise told nothing, read as a minute stale, faded, and its terminals
     /// refused: the yellow rows of the first build that would not open.
     static func probeVerdict(error: String?, looks: Int, answeredAt: Date?, condition: MachineCondition,
-                             told: Date?) -> (condition: MachineCondition, tells: Bool) {
+                             told: Date?, limited: MachineCondition = .limited(nil)) -> (condition: MachineCondition, tells: Bool) {
         var next = condition
         if let error, looks > 0 {
             next = .unreachable(reason(error))
         } else if answeredAt != nil {
-            next = .limited
+            next = limited
         }
         return (next, next != condition || answeredAt != told)
     }
@@ -293,7 +436,7 @@ final class MachineSource: LightsSource {
         start()
         let reachable: Bool
         switch condition {
-        case .live, .limited, .connecting: reachable = true
+        case .live, .readingFiles, .limited, .connecting: reachable = true
         default: reachable = false
         }
         return LightsSnapshot(seq: 0, sessions: rows.map { LightSession(row: $0, sourceId: id) },

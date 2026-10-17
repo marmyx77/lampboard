@@ -46,6 +46,15 @@ final class ActionKeyStore {
     /// so that two machines never raise two prompts.
     private var unlocking: Task<ActionKey, Error>?
 
+    /// How many times the key was unlocked: on a device, each one is a Face ID
+    /// prompt. Reading the lights never adds to it (the read key does that,
+    /// `ReadKeyStore`); the UI tests read it to prove so on the simulator.
+    private(set) var asks = 0
+    /// How many times the key was asked for, a Face ID or not: within
+    /// `reuseWindow` an unlock is reused without a prompt, so this is what proves
+    /// that reading never reaches for the action key at all.
+    private(set) var uses = 0
+
     private init() {}
 
     /// The public half, for `authorized_keys`: made now if there is no key yet.
@@ -76,6 +85,7 @@ final class ActionKeyStore {
 
     /// The key, ready to sign: after Face ID, unless one was given within `reuseWindow`.
     func unlocked(reason: String) async throws -> ActionKey {
+        uses += 1
         if let key = unlockedKey, let at = unlockedAt, Date().timeIntervalSince(at) < Self.reuseWindow {
             return key
         }
@@ -90,6 +100,7 @@ final class ActionKeyStore {
     }
 
     private func unlockNow(reason: String) async throws -> ActionKey {
+        asks += 1
         #if targetEnvironment(simulator)
         let key = try load(context: nil)
         #else
