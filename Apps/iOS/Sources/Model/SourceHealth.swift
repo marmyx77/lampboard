@@ -28,6 +28,11 @@ struct SourceIssue: Identifiable, Sendable, Equatable {
         case keyRefused
         /// The machine presented another host key: nothing was sent.
         case hostKeyChanged
+        /// The relay refused, is out of reach, or asked this machine to wait:
+        /// its notifications are not arriving (§2.8: «mai silenzio»).
+        case notifications
+        /// «While you were away», as the machine counted it (§5.8).
+        case away
     }
     let sourceId: String
     let kind: Kind
@@ -40,7 +45,7 @@ struct SourceIssue: Identifiable, Sendable, Equatable {
     /// old: the rows stay at full strength under it.
     var dims: Bool {
         switch kind {
-        case .connecting, .limited, .readingFiles: return false
+        case .connecting, .limited, .readingFiles, .notifications, .away: return false
         default: return true
         }
     }
@@ -115,6 +120,24 @@ enum SourceHealth {
             }
             return nil
         }
+    }
+
+    /// A machine's notifications, from the relay's last answer in its `hello`:
+    /// nothing when they work, or when this phone has them off.
+    static func pushIssue(sourceId: String, name: String, relay: V1RelayHealth?, enabled: Bool,
+                          now: Date, calendar: Calendar = .current) -> SourceIssue? {
+        guard enabled, let relay, relay.outcome != "ok" else { return nil }
+        let text: String
+        if let until = relay.holdUntil, until > now {
+            text = "Notifications from \(name) paused by the relay until \(clock(until, calendar: calendar)) · it asked to wait \(ShortSpan.label(seconds: until.timeIntervalSince(now)))"
+        } else if relay.outcome == "quota" {
+            return nil
+        } else if relay.outcome == "unreachable" {
+            text = "Notifications from \(name) are not arriving · the relay cannot be reached since \(clock(relay.at, calendar: calendar))"
+        } else {
+            text = "Notifications from \(name) are not arriving · the relay refused\(relay.reason.map { " (\($0))" } ?? "")"
+        }
+        return SourceIssue(sourceId: sourceId, kind: .notifications, text: text)
     }
 
     /// The part of the strip's line that says why the read key did not serve the lights.

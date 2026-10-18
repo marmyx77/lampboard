@@ -82,7 +82,7 @@ struct MachineNotice: View {
                 } else {
                     Image(systemName: symbol)
                         .font(.system(.subheadline).weight(.semibold))
-                        .foregroundStyle(issue.kind == .limited || issue.kind == .readingFiles ? Theme.muted : Theme.warning)
+                        .foregroundStyle(issue.kind == .limited || issue.kind == .readingFiles || issue.kind == .away ? Theme.muted : Theme.warning)
                 }
             }
             .accessibilityHidden(true)
@@ -116,6 +116,8 @@ struct MachineNotice: View {
         case .keyRefused: return "key.slash"
         case .hostKeyChanged: return "exclamationmark.shield"
         case .connecting: return "ellipsis"
+        case .notifications: return "bell.slash"
+        case .away: return "clock.arrow.circlepath"
         }
     }
 
@@ -150,8 +152,10 @@ struct MachineNotice: View {
             return "Add this phone's key to its authorized_keys: Settings › Machines shows it."
         case .hostKeyChanged:
             return "It may be another machine at that address. Nothing was sent; check it in Settings › Machines."
-        case .connecting:
+        case .connecting, .away:
             return nil
+        case .notifications:
+            return parts.count > 1 ? Self.sentence(parts[1]) + " The lights here stay live; only the alerts are held." : nil
         }
     }
 

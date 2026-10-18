@@ -124,7 +124,7 @@ final class DemoLightsSource: LightsSource {
         case .markUnread(let id): world.markUnread(id)
         // The demo's names, order, hidden rows and quiet settings live in the
         // phone's own preferences; a real source keeps them too (v1 `cmd`).
-        case .rename, .hide, .mute, .calmBlink, .focus, .order, .dismiss: break
+        case .rename, .hide, .mute, .calmBlink, .focus, .presence, .order, .dismiss: break
         }
     }
 

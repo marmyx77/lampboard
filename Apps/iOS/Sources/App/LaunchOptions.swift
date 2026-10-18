@@ -22,6 +22,12 @@ struct LaunchOptions: Equatable, Sendable {
     /// `-demo-look-takes <seconds>`: pull-to-refresh on the demo waits this long, as a
     /// look over ssh does, so the tests see the list while its refresh is out.
     var demoLookTakes: TimeInterval = 0
+    /// `-push-relay <http://…>`: a check's own relay instead of the public one.
+    /// Debug builds only: a TestFlight build always talks to push.lampboard.site.
+    var pushRelay: URL?
+    /// `-push-token <hex>`: the APNs token a simulator without APNs would have
+    /// had, for a check that delivers with `simctl push`. Simulator only.
+    var pushToken: String?
 
     static func parse(_ arguments: [String]) -> LaunchOptions {
         var options = LaunchOptions()
@@ -40,6 +46,14 @@ struct LaunchOptions: Equatable, Sendable {
             case "-hardware-keyboard": options.hardwareKeyboard = true
             case "-demo-look-takes":
                 if let next, let value = TimeInterval(next), (0...10).contains(value) { options.demoLookTakes = value; index += 1 }
+            case "-push-relay":
+                #if DEBUG
+                if let next, let url = URL(string: next), url.scheme == "http" || url.scheme == "https" { options.pushRelay = url; index += 1 }
+                #endif
+            case "-push-token":
+                #if targetEnvironment(simulator)
+                if let next, next.count >= 64, next.count <= 200, next.allSatisfy(\.isHexDigit) { options.pushToken = next.lowercased(); index += 1 }
+                #endif
             case "-open-url":
                 if let next, let url = URL(string: next), url.scheme == DeepLink.scheme { options.openURL = url; index += 1 }
             default: break

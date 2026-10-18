@@ -282,7 +282,31 @@ final class LightsStore {
         }
     }
 
-    var issues: [SourceIssue] { SourceHealth.issues(sourceStatuses, now: now) }
+    var issues: [SourceIssue] { SourceHealth.issues(sourceStatuses, now: now) + pushIssues }
+
+    /// What the strip says about notifications and about time away: never
+    /// silence when the relay fails (§2.8), and «While you were away» once.
+    var pushIssues: [SourceIssue] {
+        let enabled = PushRegistrar.shared.settings.enabled
+        var out: [SourceIssue] = []
+        for source in sources {
+            guard let machine = source as? MachineSource else { continue }
+            if let issue = SourceHealth.pushIssue(sourceId: machine.id, name: machine.displayName, relay: machine.relayHealth,
+                                                  enabled: enabled, now: now) { out.append(issue) }
+            if let line = awayLines[machine.id], now.timeIntervalSince(line.at) < Self.awayShownFor {
+                out.append(SourceIssue(sourceId: machine.id, kind: .away, text: "\(machine.displayName) · \(line.text)"))
+            }
+        }
+        return out
+    }
+
+    /// How long «While you were away» stays in the strip.
+    static let awayShownFor: TimeInterval = 120
+    @ObservationIgnored private var awayLines: [String: (text: String, at: Date)] = [:]
+    /// How often the app in front tells its machines so (presence, Q5): well
+    /// inside `PushPlanner.presenceWindow`.
+    static let presenceEvery: TimeInterval = 20
+    @ObservationIgnored private var presenceTask: Task<Void, Never>?
 
     var dimmedSources: Set<String> { SourceHealth.dimmed(sourceStatuses, now: now) }
 
@@ -410,6 +434,51 @@ final class LightsStore {
         } else {
             activeScenes.remove(id)
         }
+        presenceChanged()
+    }
+
+    /// While a window is in front, every machine hears so every
+    /// `presenceEvery` seconds, with the session being read when there is one;
+    /// when none is, the beats stop and the machines' alerts flow again.
+    private func presenceChanged() {
+        guard isAppActive, !demoEnabled else {
+            presenceTask?.cancel()
+            presenceTask = nil
+            return
+        }
+        guard presenceTask == nil else { return }
+        presenceTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.isAppActive else { return }
+                self.beat()
+                try? await Task.sleep(nanoseconds: UInt64(Self.presenceEvery * 1_000_000_000))
+            }
+        }
+    }
+
+    private func beat() {
+        let session = reading.keys.sorted().first
+        for source in sources where source is MachineSource {
+            Task { try? await source.send(.presence(sessionId: session)) }
+        }
+        for case let machine as MachineSource in sources {
+            if let line = machine.takeAway() { awayLines[machine.id] = (line, now) }
+        }
+        PushRegistrar.shared.registerEverywhere()
+        var rows: [String: [String]] = [:]
+        for case let machine as MachineSource in sources {
+            rows[machine.id] = (states[machine.id]?.sessions ?? []).map(\.status.rawValue)
+        }
+        LiveActivityKeeper.shared.record(rows: rows, names: [:], at: Date())
+    }
+
+    /// «Don't alert me» from a notification: that row, on its machine.
+    func silence(session sessionId: String, sourceId: String) {
+        if let key = session(sessionId)?.projectKey, !prefs.muted.contains(key) {
+            update { $0.muted.insert(key) }
+        }
+        guard let machine = source(id: sourceId) as? MachineSource else { return }
+        Task { await machine.silence(session: sessionId) }
     }
 
     private func consumeWhatIsRead() {
@@ -513,6 +582,9 @@ final class LightsStore {
     }
 
     func removeMachines(at offsets: IndexSet) {
+        for index in offsets where machines.indices.contains(index) {
+            PushRegistrar.shared.forget(sourceId: MachineSource.sourceId(for: machines[index]))
+        }
         machines = machines.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
         preferences.save(machines: machines)
         rebuildSources()

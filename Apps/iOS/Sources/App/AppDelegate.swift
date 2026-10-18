@@ -19,7 +19,26 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         if LaunchOptions.current.uiTesting { UIView.setAnimationsEnabled(false) }
+        // Notifications (W4): the delegate must be in place before launch ends,
+        // or a tap that launched the app is lost.
+        NotificationRouter.shared.install()
+        PushRegistrar.shared.store = AppModel.store
+        PushRegistrar.shared.launched()
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        PushRegistrar.shared.didRegister(deviceToken: deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        PushRegistrar.shared.didFailToRegister(error)
+    }
+
+    /// The relay's challenge, or a machine's counts for the widgets.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any])
+        async -> UIBackgroundFetchResult {
+        await PushRegistrar.shared.didReceiveRemote(userInfo) ? .newData : .noData
     }
 
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,

@@ -42,6 +42,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      - path: Shared
       - path: Resources
     dependencies:
       - package: SwiftTerm
@@ -49,6 +50,18 @@ targets:
         product: LampBoardCore
       - package: LampBoard
         product: LampBoardNodeLink
+      # The extensions (W4): the notifications' service and the widgets with the
+      # Live Activity, embedded in the app.
+      - target: LampBoardNotifications
+      - target: LampBoardWidgets
+    entitlements:
+      path: Support/LampBoardMobile.entitlements
+      properties:
+        # development for Debug (and every simulator), production for Release
+        # (w0/apple-fatto.md: the App Store profile says production).
+        aps-environment: $(APS_ENVIRONMENT)
+        com.apple.developer.usernotifications.time-sensitive: true
+        com.apple.security.application-groups: [group.com.lampboard.ios]
     info:
       path: Support/Info.plist
       properties:
@@ -95,10 +108,15 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: lampboard
             CFBundleURLSchemes: [lampboard]
+        # The relay's challenge and a machine's counts arrive as silent pushes.
+        UIBackgroundModes: [remote-notification]
+        # One traffic light on the Lock Screen (Q3, §2.9).
+        NSSupportsLiveActivities: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lampboard.ios
         PRODUCT_NAME: LampBoardMobile
+        APS_ENVIRONMENT: development
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         ENABLE_PREVIEWS: NO
@@ -112,6 +130,87 @@ targets:
           CODE_SIGN_IDENTITY: "Apple Distribution"
           "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Distribution"
           PROVISIONING_PROFILE_SPECIFIER: "LampBoard iOS App Store"
+          APS_ENVIRONMENT: production
+  # The Notification Service Extension: opens the envelope in `lb.e` with the
+  # pair's key from the App Group, drops what is old or already shown, writes the
+  # real text and the category, sums the badge (§2.8, point 3).
+  LampBoardNotifications:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Notifications
+      - path: Shared
+      - path: Resources/PrivacyInfo.xcprivacy
+    dependencies:
+      - package: LampBoard
+        product: LampBoardCore
+    entitlements:
+      path: Support/LampBoardNotifications.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.lampboard.ios]
+    info:
+      path: Support/Notifications-Info.plist
+      properties:
+        CFBundleDisplayName: LampBoard Notifications
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lampboard.ios.notifications
+        PRODUCT_NAME: LampBoardNotifications
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+      configs:
+        Release:
+          DEVELOPMENT_TEAM: 33Z4MPR4FF
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+          "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Distribution"
+          PROVISIONING_PROFILE_SPECIFIER: "LampBoard iOS Notifications App Store"
+  # The widgets: the traffic light on the Home and Lock Screens, and the Live
+  # Activity whose state is an envelope it opens itself.
+  LampBoardWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared
+      - path: Resources/PrivacyInfo.xcprivacy
+    dependencies:
+      - package: LampBoard
+        product: LampBoardCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: Support/LampBoardWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.lampboard.ios]
+    info:
+      path: Support/Widgets-Info.plist
+      properties:
+        CFBundleDisplayName: LampBoard
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lampboard.ios.widgets
+        PRODUCT_NAME: LampBoardWidgets
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+      configs:
+        Release:
+          DEVELOPMENT_TEAM: 33Z4MPR4FF
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+          "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Distribution"
+          PROVISIONING_PROFILE_SPECIFIER: "LampBoard iOS Widgets App Store"
   LampBoardMobileTests:
     type: bundle.unit-test
     platform: iOS

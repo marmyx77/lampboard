@@ -39,6 +39,17 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        NotificationsSettingsView()
+                    } label: {
+                        LabeledContent("Notifications", value: PushRegistrar.shared.stage.sentence)
+                    }
+                    .accessibilityIdentifier("settings.notifications")
+                } footer: {
+                    Text("Alerts from your machines' sessions, sealed so that only this phone reads them.")
+                }
+
+                Section {
                     Toggle("Group rows by machine",
                            isOn: Binding(get: { store.prefs.groupByMachine }, set: { store.setGroupByMachine($0) }))
                         .accessibilityIdentifier("settings.groupByMachine")

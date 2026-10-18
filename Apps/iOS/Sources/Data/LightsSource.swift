@@ -87,6 +87,9 @@ enum LightsCommand: Sendable, Equatable {
     case mute(projectKey: String, muted: Bool)
     case calmBlink(projectKey: String, calm: Bool)
     case focus(projectKey: String?)
+    /// The app is in front, in that session when one is open (presence, Q5):
+    /// sent every so often while it is.
+    case presence(sessionId: String?)
     case order([String])
 }
 

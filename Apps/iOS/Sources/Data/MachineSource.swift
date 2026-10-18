@@ -42,6 +42,12 @@ final class MachineSource: LightsSource {
     private(set) var parked = false
     /// The read key asked again on a clock while the fallback lasts (`ReadRetry`).
     private var readRetryTask: Task<Void, Never>?
+    /// `push.register` answers waited for, by request id; one that arrives
+    /// before its waiter is kept for it.
+    private var pushWaiters: [Int: CheckedContinuation<V1PushAccepted, Error>] = [:]
+    private var pushAnswers: [Int: Result<V1PushAccepted, Error>] = [:]
+    /// «While you were away», as the machine said it once in `hello`.
+    private(set) var away: String?
     /// Transcripts asked for and not yet arrived, by session.
     private var transcripts: [String: [(token: UUID, continuation: CheckedContinuation<V1Transcript, Error>)]] = [:]
 
@@ -421,11 +427,16 @@ final class MachineSource: LightsSource {
                 publishRows()
             case .hello(let hello):
                 self.hello = hello
+                if let line = hello.away { away = line }
                 if probe == nil, condition == .live || condition == .readingFiles {
                     setCondition(Self.condition(for: hello))
                 }
             case .transcript(let transcript):
                 finishTranscripts(with: transcript)
+            case .pushAccepted(let re, let accepted):
+                if let re { answerPush(re, .success(accepted)) }
+            case .refused(let re?, let failure) where pushWaiters[re] != nil:
+                answerPush(re, .failure(PushRefused(message: failure.message)))
             case .stale:
                 if probe == nil { setCondition(.unreachable("it stopped answering")) }
             case .bye, .reconnect, .incompatible, .refused, .done:
@@ -590,10 +601,69 @@ final class MachineSource: LightsSource {
             return sessions(key).map { V1Command(action: .dismiss, session: $0) }
         case .focus:
             return [V1Command(action: .focus)]
+        case .presence(let session):
+            // The app in front (Q5), in this machine's session when one is open.
+            let mine = session.flatMap { id in rows.contains { $0.id == id } ? id : nil }
+            return [V1Command(action: .focus, session: mine)]
         case .order(let keys):
             let ids = keys.flatMap(sessions)
             return ids.isEmpty ? [] : [V1Command(action: .order, ids: Array(ids.prefix(V1Command.maxIds)))]
         }
+    }
+
+    // MARK: - Notifications (W4)
+
+    /// A machine whose `v1` answers here takes a push registration (`lampd`; the
+    /// Mac from 2.4). One read over ssh does not: nothing there would send.
+    var servesPush: Bool { v1 != nil && probe == nil && hello != nil }
+
+    /// What the relay last said to this machine, from its `hello`.
+    var relayHealth: V1RelayHealth? { hello?.relay }
+
+    /// «While you were away» is said once.
+    func takeAway() -> String? {
+        defer { away = nil }
+        return away
+    }
+
+    struct PushRefused: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    /// `push.register` on the live channel; the machine's half of the envelope
+    /// key, or why not.
+    func registerPush(_ registration: V1PushRegistration) async -> Result<V1PushAccepted, Error> {
+        guard let v1, probe == nil else { return .failure(LightsSourceError.unreachable(displayName)) }
+        do {
+            let id = try await v1.send(.pushRegister(registration))
+            if let early = pushAnswers.removeValue(forKey: id) { return early }
+            let accepted = try await withCheckedThrowingContinuation { continuation in
+                pushWaiters[id] = continuation
+                Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
+                    self?.answerPush(id, .failure(LightsSourceError.unreachable(self?.displayName ?? "the machine")))
+                }
+            }
+            return .success(accepted)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func answerPush(_ id: Int, _ result: Result<V1PushAccepted, Error>) {
+        if let waiter = pushWaiters.removeValue(forKey: id) {
+            waiter.resume(with: result)
+        } else if pushAnswers.count < 16 {
+            pushAnswers[id] = result
+        }
+    }
+
+    /// «Don't alert me» from a notification: the row's mute, by its session id,
+    /// even before the rows are read again.
+    func silence(session: String) async {
+        guard let v1, probe == nil else { return }
+        _ = try? await v1.send(.command(V1Command(action: .mute, session: session, on: true)))
     }
 
     func makeTerminal(for sessionId: String) -> TerminalTransport? {
