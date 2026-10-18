@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # W4's notifications from a fake node to the simulators, end to end except for
-# Apple's own servers (which only a real device token reaches: the «giornata
-# della sveglia»).
+# Apple's own servers (which only a real device token reaches: the day of the
+# notifications on the real phone).
 #
 #   lampd (fake node, its service running)
 #     → the relay's own code, here (relay/scripts/local-relay.mjs: APNs replaced

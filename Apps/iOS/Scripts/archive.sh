@@ -77,7 +77,7 @@ fi
 # for the APIs the binary links: UserDefaults, stat/lstat/fstat).
 APP="$OUT/LampBoard.xcarchive/Products/Applications/LampBoardMobile.app"
 [ -f "$APP/PrivacyInfo.xcprivacy" ] || { echo "RESULT: FAIL (the archive has no PrivacyInfo.xcprivacy)"; exit 1; }
-# And each extension carries its own (§6.2, «Manifesto della privacy»).
+# And each extension carries its own (§6.2, the privacy manifest gate).
 for extension in LampBoardNotifications LampBoardWidgets; do
     [ -f "$APP/PlugIns/$extension.appex/PrivacyInfo.xcprivacy" ] \
         || { echo "RESULT: FAIL ($extension has no PrivacyInfo.xcprivacy)"; exit 1; }

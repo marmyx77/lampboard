@@ -4,7 +4,7 @@ import SwiftUI
 import WidgetKit
 
 /// The widgets extension: the traffic light on the Home and Lock Screens, and
-/// the Live Activity (Q3: «semaforo sempre visibile»).
+/// the Live Activity (Q3: the traffic light always in sight).
 @main
 struct LampWidgets: WidgetBundle {
     var body: some Widget {
