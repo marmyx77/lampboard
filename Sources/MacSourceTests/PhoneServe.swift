@@ -56,7 +56,11 @@ enum PhoneServe {
         // pairing closed is opened again (a check's server only, on loopback).
         while true {
             sleep(1)
-            if !pairing.isOpen(at: Date()) { _ = pairing.open(at: Date(), code: code) }
+            if !pairing.isOpen(at: Date()) {
+                _ = pairing.open(at: Date(), code: code)
+                // A new device paired: its check starts from a green row to read.
+                column.reset()
+            }
         }
     }
 
@@ -70,6 +74,11 @@ enum PhoneServe {
         func perform(_ command: V1Command) {
             guard command.action == .markSeen, command.session == MacFixtures.sid(1) else { return }
             lock.lock(); readAt = Date(); lock.unlock()
+            publish()
+        }
+
+        func reset() {
+            lock.lock(); readAt = nil; lock.unlock()
             publish()
         }
 

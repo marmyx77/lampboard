@@ -96,11 +96,23 @@ final class MacOnlyUITests: XCTestCase {
         let off = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'off on this Mac' OR label CONTAINS 'iPhone & iPad are off'")).firstMatch
         XCTAssertTrue(off.waitForExistence(timeout: 40), "the Mac's refusal said in words")
         shot("w5-mac-off")
+
+        // Settings › Machines: the Mac among the machines, and the way to pair another.
+        if !isPad {
+            let back = app.navigationBars.buttons.element(boundBy: 0)
+            if back.waitForExistence(timeout: 5) { back.tap() }
+        }
+        waitFor("bar.more").tap()
+        app.buttons["Settings"].firstMatch.tap()
+        waitFor("settings.machine.Example Mac")
+        waitFor("settings.pairMac")
+        shot("w5-settings-machines")
     }
 
-    /// The Machines screen with the Mac in it, and the welcome's found Mac (the
-    /// list Bonjour fills, given at launch here: the simulator browses nothing).
-    func testTheMacIsAmongTheMachinesAndTheWelcomeFindsOne() {
+    /// The welcome's found Mac (the list Bonjour fills, given at launch here: the
+    /// simulator browses nothing) opens the pairing with the code to type; the
+    /// scanner says what to do where there is no camera.
+    func testTheWelcomeFindsAMacAndPairsWithItsCode() {
         app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-reset-state", "-no-demo", "-found-mac", "Example Mac||52022|Ab3+/x9Z"]
         app.launch()
@@ -114,18 +126,6 @@ final class MacOnlyUITests: XCTestCase {
         waitFor("pair.noScanner")
         shot("w5-scanner")
         app.navigationBars.buttons["Cancel"].firstMatch.tap()
-
-        app.terminate()
-        app.launchArguments = ["-ui-testing", "-reset-state", "-no-demo", "-open-url", invite]
-        app.launch()
-        waitFor("pair.paired", timeout: 60)
-        waitFor("pair.done").tap()
-        waitForRow("Example 2", toSay: "needs you")
-        let more = waitFor("bar.more")
-        more.tap()
-        app.buttons["Settings"].firstMatch.tap()
-        waitFor("settings.machine.Example Mac")
-        waitFor("settings.pairMac")
-        shot("w5-settings-machines")
+        waitFor("pair.code")
     }
 }

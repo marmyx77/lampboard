@@ -35,7 +35,9 @@ struct TerminalScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             if let session = store.session(sessionId) {
-                if let terminal {
+                // A Mac that said its switch is off (Q17): the reason, never a dead terminal
+                // with answer buttons that cannot reach it.
+                if let terminal, store.terminalAvailability(for: session) != .offOnThisMac {
                     if store.launch.showSentBytes {
                         Text("sent " + HexBytes.string(terminal.lastSent))
                             .font(.system(size: 11, design: .monospaced))
