@@ -76,8 +76,18 @@ struct LightSession: Identifiable, Sendable, Equatable {
     /// How it was started, as Claude Code says: `claude-vscode` for a session VS Code hosts.
     var entrypoint: String?
 
+    /// The machine a Mac relays this row for (its tunnel, D24), when the row is
+    /// not the Mac's own: the node's name as the Mac knows it. `nil` for a row
+    /// of the source itself (§2.2 «Righe doppie»).
+    var relayedFrom: String?
+
     /// The project's identity across sources: the same folder on two machines is two rows.
-    var projectKey: String { sourceId + ":" + project }
+    var projectKey: String { Self.key(sourceId: sourceId, relayedFrom: relayedFrom, project: project) }
+
+    /// A row's key: its source, the machine it is relayed for if any, its folder.
+    static func key(sourceId: String, relayedFrom: String?, project: String) -> String {
+        sourceId + ":" + (relayedFrom.map { "@" + $0 + ":" } ?? "") + project
+    }
 
     /// The folder's last component.
     var folderName: String {

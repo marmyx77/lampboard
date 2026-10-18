@@ -28,6 +28,8 @@ struct LightsScreen: View {
     @State private var query = ""
     /// The column's rows now on screen: a waiting row in view carries its own way in.
     @State private var rowsOnScreen: Set<String> = []
+    /// The pairing sheet, and how it starts (W5).
+    @State private var pairing: PairMacView.Start?
 
     enum Sheet: String, Identifiable {
         case legend, settings, newSession, projects
@@ -61,6 +63,9 @@ struct LightsScreen: View {
                 }
                 .preferredColorScheme(.dark)
             }
+            .sheet(isPresented: Binding(get: { pairing != nil }, set: { if !$0 { pairing = nil } })) {
+                PairMacView(start: pairing ?? .scan).preferredColorScheme(.dark)
+            }
     }
 
     /// The search and the pull to refresh belong to the screen, not to one of its two
@@ -78,7 +83,7 @@ struct LightsScreen: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, store.issues.isEmpty ? 0 : 12)
-                    EmptyColumn(paired: !store.machines.isEmpty) { store.setDemoEnabled(true) } settings: { sheet = .settings }
+                    EmptyColumn(paired: !store.machines.isEmpty, pair: { pairing = $0 }) { store.setDemoEnabled(true) } settings: { sheet = .settings }
                 }
             } else {
                 LightsColumn(selectedSessionId: selectedSessionId, query: query, editing: editing, open: open,
@@ -118,7 +123,7 @@ struct LightsScreen: View {
     private var jump: some View {
         if let target = jumpTarget {
             let first = target.session
-            JumpBar(session: first, machine: store.machineName(for: first.sourceId), more: target.more) {
+            JumpBar(session: first, machine: store.machineName(for: first), more: target.more) {
                 open(store.destination(for: first))
             }
             // The rows passing under the bar fade out instead of showing through its margins.
@@ -186,6 +191,8 @@ struct LightsScreen: View {
 /// A column with nothing in it says what LampBoard is and what to do (L.D9).
 struct EmptyColumn: View {
     let paired: Bool
+    /// Pair a Mac: found on this network, or from its QR code (W5).
+    var pair: (PairMacView.Start) -> Void = { _ in }
     let tryDemo: () -> Void
     let settings: () -> Void
 
@@ -214,11 +221,20 @@ struct EmptyColumn: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("empty.title")
 
+            if !paired { NearbyMacs(pair: pair) }
+
             VStack(spacing: 10) {
+                if !paired {
+                    Button { pair(.scan) } label: {
+                        Label("Pair a Mac", systemImage: "qrcode.viewfinder").frame(maxWidth: 320)
+                    }
+                    .buttonStyle(AskButtonStyle(prominent: true))
+                    .accessibilityIdentifier("empty.pairMac")
+                }
                 Button(action: tryDemo) {
                     Text("Try the demo").frame(maxWidth: 320)
                 }
-                .buttonStyle(AskButtonStyle(prominent: true))
+                .buttonStyle(AskButtonStyle(prominent: paired))
                 .accessibilityIdentifier("empty.tryDemo")
                 Button(action: settings) {
                     Text(paired ? "Machines…" : "Add a machine…").frame(maxWidth: 320)
@@ -236,5 +252,47 @@ struct EmptyColumn: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 72)
         .padding(.bottom, 40)
+    }
+}
+
+/// The welcome's Macs on this network (§2.5): each one a button that pairs.
+/// Looking says so; a denied Local Network says why, never an empty space.
+private struct NearbyMacs: View {
+    let pair: (PairMacView.Start) -> Void
+
+    var body: some View {
+        let browser = MacBrowser.shared
+        VStack(spacing: 8) {
+            if browser.permission == .denied {
+                LocalNetworkDenied()
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.panel))
+            } else if browser.found.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small).tint(Theme.muted)
+                    Text("Looking for a Mac with LampBoard on this network…")
+                        .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.muted)
+                }
+                .accessibilityIdentifier("empty.looking")
+            } else {
+                ForEach(browser.found) { mac in
+                    Button { pair(.found(mac)) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "laptopcomputer").foregroundStyle(Theme.accent)
+                            Text(mac.name).foregroundStyle(Theme.ink).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text("Pair").fontWeight(.semibold).foregroundStyle(Theme.accent)
+                        }
+                        .font(.system(.body, design: .rounded))
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .frame(maxWidth: 320)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.panel))
+                    }
+                    .accessibilityIdentifier("empty.found.\(mac.name)")
+                }
+            }
+        }
+        .onAppear { browser.watch() }
+        .onDisappear { browser.unwatch() }
     }
 }

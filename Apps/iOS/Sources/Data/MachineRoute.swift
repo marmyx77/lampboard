@@ -11,22 +11,30 @@ import LampBoardNodeLink
 actor MachineRoute {
     typealias Networks = @Sendable () -> [IPv4Network]
 
+    typealias Extra = @Sendable () async -> [NodeEndpoint]
+
     let endpoints: [NodeEndpoint]
     private let networks: Networks
+    /// Addresses found now rather than saved: a Mac's, as Bonjour resolves it
+    /// (§2.5). Tried after the last good one, before the rest.
+    private let extra: Extra?
     private let quickConnect: TimeInterval
     /// The address the last connection was made on.
     private(set) var lastGood: NodeEndpoint?
 
     init(endpoints: [NodeEndpoint], quickConnect: TimeInterval = 4,
-         networks: @escaping Networks = { PhoneNetworks.current() }) {
+         networks: @escaping Networks = { PhoneNetworks.current() }, extra: Extra? = nil) {
         self.endpoints = endpoints
+        self.extra = extra
         self.quickConnect = quickConnect
         self.networks = networks
     }
 
     /// `open` on each address in turn until one connects.
     func connect<T: Sendable>(_ open: @Sendable (NodeEndpoint, NodeDeadlines) async throws -> T) async throws -> T {
-        let ordered = MachineAddressing.order(endpoints, phone: networks(), lastGood: lastGood)
+        let found = await extra?() ?? []
+        let ordered = Self.withFound(MachineAddressing.order(endpoints, phone: networks(), lastGood: lastGood),
+                                     found: found, lastGood: lastGood)
         var failures: [Error] = []
         for (index, endpoint) in ordered.enumerated() {
             let deadlines = index < ordered.count - 1 ? NodeDeadlines(connect: quickConnect) : .standard
@@ -41,6 +49,16 @@ actor MachineRoute {
             }
         }
         throw Self.mostTelling(failures)
+    }
+
+    /// The saved order with the addresses found now: after the last good one
+    /// (which keeps its place first), before the others; no address twice.
+    static func withFound(_ ordered: [NodeEndpoint], found: [NodeEndpoint], lastGood: NodeEndpoint?) -> [NodeEndpoint] {
+        guard !found.isEmpty else { return ordered }
+        let head = ordered.first.flatMap { $0 == lastGood ? [$0] : nil } ?? []
+        var out = head
+        for one in found + ordered where !out.contains(one) { out.append(one) }
+        return out
     }
 
     /// Of the reasons no address worked, the one that says most: a key refused

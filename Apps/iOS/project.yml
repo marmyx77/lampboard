@@ -80,8 +80,12 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # The action key lives in the Secure Enclave behind Face ID (decision Q6).
         NSFaceIDUsageDescription: LampBoard asks for Face ID before its key opens a terminal or acts on your machines.
-        # Machines are reached on the local network as well as over Tailscale.
-        NSLocalNetworkUsageDescription: LampBoard connects over ssh to the machines you add, on your network.
+        # Machines are reached on the local network as well as over Tailscale; a
+        # Mac with LampBoard is found there by Bonjour (W5, §2.5).
+        NSLocalNetworkUsageDescription: LampBoard finds your Mac on this network and connects over ssh to the machines you pair, at home.
+        NSBonjourServices: [_lampboard._tcp]
+        # The Mac's pairing QR code (W5, §2.4), read on the device only.
+        NSCameraUsageDescription: LampBoard reads the QR code your Mac shows to pair with it. Nothing is recorded.
         UILaunchScreen: {}
         # Always dark (D43, decision Q11).
         UIUserInterfaceStyle: Dark

@@ -8,10 +8,14 @@ extension LightSession {
     ///
     /// Everything the source does not say stays unsaid: no context ring without a
     /// count, no tool without a name, no failure reason on a row that did not fail.
-    init(row: V1Row, sourceId: String) {
+    ///
+    /// `servedBy`: the source that sent the row. A row naming another machine
+    /// (a Mac's tunnel row for a node) is relayed, and says for which.
+    init(row: V1Row, sourceId: String, servedBy: V1SourceIdentity? = nil) {
         let snapshot = row.session
         let extras = row.extras
-        let status = SessionStatus(rawValue: snapshot.status) ?? .idle
+        let read = Self.isRead(row)
+        let status: SessionStatus = read ? .idle : (SessionStatus(rawValue: snapshot.status) ?? .idle)
         self.init(
             id: row.id,
             sourceId: sourceId,
@@ -29,7 +33,7 @@ extension LightSession {
             } : nil,
             waitingOn: snapshot.waitingOn,
             activeSubagents: max(0, snapshot.activeSubagents),
-            unreadAnswers: max(0, snapshot.unreadAnswers ?? 0),
+            unreadAnswers: read ? 0 : max(0, snapshot.unreadAnswers ?? 0),
             context: Self.context(of: snapshot),
             agent: Agent(rawValue: snapshot.harness) ?? .claudeCode,
             cacheMinutes: extras.cacheMinutes,
@@ -43,6 +47,21 @@ extension LightSession {
             jobId: snapshot.jobId.flatMap { BackgroundJobParser.isSafe(id: $0) ? $0 : nil },
             entrypoint: snapshot.entrypoint
         )
+        self.relayedFrom = Self.relayed(row, servedBy: servedBy)
+    }
+
+    /// A green row read elsewhere (the Mac's panel, another device): its source
+    /// wrote when, and that is after the answer came. Read both ways (W5): the
+    /// phone shows it read even before the source repaints the row.
+    static func isRead(_ row: V1Row) -> Bool {
+        guard row.session.status == SessionStatus.ready.rawValue, let readAt = row.extras.readAt else { return false }
+        return readAt >= row.session.statusSince
+    }
+
+    /// The machine a row is relayed for, or `nil` for the source's own row.
+    static func relayed(_ row: V1Row, servedBy: V1SourceIdentity?) -> String? {
+        guard let servedBy, servedBy.kind == .mac, row.source != servedBy else { return nil }
+        return row.source.name
     }
 
     /// `tmux:<name>` → `<name>`, when tmux would take the name back.

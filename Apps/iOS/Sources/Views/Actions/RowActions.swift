@@ -89,14 +89,14 @@ struct RowActionsModifier: ViewModifier {
     private func confirmMessage(_ action: RowAction) -> String {
         switch action {
         case .end(let session):
-            let machine = store.machineName(for: session.sourceId)
+            let machine = store.machineName(for: session)
             let place = session.terminalTarget.map { "Claude Code stops, and its tmux session “\($0)” on \(machine) closes with it." }
                 ?? "Its process on \(machine) is asked to stop and gets to save what it holds."
             let working = session.status == .working || session.status == .awaiting
             return place + (working ? "\n\nIt is in the middle of a turn: the turn is cut where it stands." : "")
                 + "\n\nThe conversation is kept: Resume a conversation… in its project takes it up again."
         case .move(let session, _):
-            let machine = store.machineName(for: session.sourceId)
+            let machine = store.machineName(for: session)
             return "Its VS Code tab on \(machine) stops, and the conversation goes on in tmux on \(machine) with everything it remembers. "
                 + "Close its tab in VS Code afterwards: a message typed there would be refused."
         default:
@@ -147,7 +147,7 @@ struct MessageSheet: View {
                         .lineLimit(3...8)
                         .accessibilityIdentifier("message.field")
                 } footer: {
-                    Text("Into \(session.displayName)'s conversation on \(store.machineName(for: session.sourceId)), as you: it answers in its own terminal.")
+                    Text("Into \(session.displayName)'s conversation on \(store.machineName(for: session)), as you: it answers in its own terminal.")
                 }
             }
             .scrollContentBackground(.hidden)

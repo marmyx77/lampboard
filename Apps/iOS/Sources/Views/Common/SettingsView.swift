@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(LightsStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var adding = false
+    @State private var pairing: PairMacView.Start?
 
     var body: some View {
         NavigationStack {
@@ -22,7 +23,8 @@ struct SettingsView: View {
                             MachineDetailView(machineId: machine.id)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(machine.name).foregroundStyle(Theme.ink)
+                                Label(machine.name, systemImage: machine.isMac ? "laptopcomputer" : "server.rack")
+                                    .foregroundStyle(Theme.ink)
                                 Text(Self.line(machine, store.condition(of: machine)))
                                     .font(.footnote).foregroundStyle(Theme.muted)
                             }
@@ -30,13 +32,17 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.machine.\(machine.name)")
                     }
                     .onDelete { store.removeMachines(at: $0) }
-                    Button("Add a Machine…") { adding = true }
+                    Button("Pair a Mac…") { pairing = .scan }
+                        .accessibilityIdentifier("settings.pairMac")
+                    Button("Add a Machine by Address…") { adding = true }
                         .accessibilityIdentifier("settings.addMachine")
                 } header: {
                     Text("Machines")
                 } footer: {
-                    Text("Reached over ssh with this phone's two keys: one that only reads the lights, never behind Face ID, and one that opens terminals, behind Face ID. Each machine's host key is confirmed once and kept.")
+                    Text("A Mac pairs from the QR code in its LampBoard › Settings › iPhone & iPad. Other machines are reached over ssh with this phone's two keys: one that only reads the lights, never behind Face ID, and one that opens terminals, behind Face ID. Each machine's host key is confirmed once and kept.")
                 }
+
+                FoundMacsSection { pairing = .found($0) }
 
                 Section {
                     NavigationLink {
@@ -80,6 +86,9 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .sheet(isPresented: Binding(get: { pairing != nil }, set: { if !$0 { pairing = nil } })) {
+                PairMacView(start: pairing ?? .scan).preferredColorScheme(.dark)
             }
             .sheet(isPresented: $adding) {
                 AddMachineView { store.addMachine($0) }

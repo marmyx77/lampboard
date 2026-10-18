@@ -80,6 +80,13 @@ final class SceneRouter {
 
     /// A link (notification, widget, screenshot): the session, in the view it asks for or by the tap's rule.
     func handle(_ url: URL, store: LightsStore, compact: Bool) {
+        if url.scheme == DeepLink.scheme, url.host == "pair" {
+            // A Mac's QR code, read by the Camera app or pasted: the pairing sheet.
+            if case .success(let invitation) = MacPairingPlan.invitation(from: url.absoluteString) {
+                store.pendingPairing = invitation
+            }
+            return
+        }
         guard let link = DeepLink.destination(of: url) else { return }
         let destination: Destination
         switch link.view {
@@ -158,6 +165,11 @@ struct RootView: View {
         .onAppear { handlePending(empty: store.allSessions.isEmpty) }
         .onChange(of: compact) { _, compact in router.carry(compact: compact) }
         .onChange(of: store.needingYou.map(\.id), initial: true) { _, ids in router.keys.update(ids, now: Date()) }
+        // A Mac's QR code opened as a link: pair with it (W5).
+        .sheet(isPresented: Binding(get: { store.pendingPairing != nil }, set: { if !$0 { store.pendingPairing = nil } })) {
+            PairMacView(start: store.pendingPairing.map { .invitation($0) } ?? .scan)
+                .preferredColorScheme(.dark)
+        }
         // What an action on a machine said (W3), and the one under way.
         .actionNoteAlert()
         .overlay(alignment: .bottom) { BusyNote().padding(.bottom, 90) }
@@ -222,7 +234,7 @@ struct RootView: View {
     }
 
     private func handlePending(empty: Bool) {
-        guard !handledPending, !empty, let pendingURL else { return }
+        guard !handledPending, let pendingURL, !empty || pendingURL.host == "pair" else { return }
         handledPending = true
         router.handle(pendingURL, store: store, compact: compact)
     }
@@ -265,7 +277,7 @@ private struct NextUp: View {
     }
 
     private func waiting(_ session: LightSession, more: Int) -> some View {
-        let machine = store.machineName(for: session.sourceId)
+        let machine = store.machineName(for: session)
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 LampView(status: .awaiting, size: 16, glowScale: 1.3)

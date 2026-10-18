@@ -132,7 +132,9 @@ enum RemoteCommands {
     static func keys(_ directory: String) -> Int32 {
         let read = ReadKey.generate(), action = ActionKey.generate()
         for (name, raw, pub) in [("read", read.rawRepresentation, read.publicKey), ("action", action.rawRepresentation, action.publicKey)] {
-            _ = FileManager.default.createFile(atPath: "\(directory)/\(name).key", contents: Data(raw.base64EncodedString().utf8),
+            // Optional on a Mac (the action key may live in the Secure Enclave), plain on Linux.
+            let bytes: Data? = raw
+            _ = FileManager.default.createFile(atPath: "\(directory)/\(name).key", contents: Data((bytes?.base64EncodedString() ?? "").utf8),
                                                attributes: [.posixPermissions: 0o600])
             _ = FileManager.default.createFile(atPath: "\(directory)/\(name).pub", contents: Data((pub + "\n").utf8))
         }

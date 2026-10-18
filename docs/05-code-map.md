@@ -12,7 +12,7 @@ Sources/
   ProtocolConformance/  659 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,353 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
-  MacSourceTests/   1,492 lines · 8 files   the server reached by a phone made of NodeLink
+  MacSourceTests/   1,600 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
   LampDKit/         4,140 lines · 29 files   lampd: the Linux machine's service
@@ -2880,7 +2880,11 @@ client (W5, D182): `PushPlanner` over the rows it owns only, every device as in
 hand while the person is at the Mac, registrations and the envelope key 0600,
 and before sleep one alert when something waits and the Live Activity grey.
 `MacSourceTests` reaches the server in the same process with a phone made of
-NodeLink (`Scripts/test-mac-source.sh`).
+NodeLink (`Scripts/test-mac-source.sh`);
+its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
+(`PhoneServe`: the pairing window open with the run's code, the person's yes
+given at once, a green row the device's `markSeen` reads, a row relayed for a
+node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
 ## `LampBoardE2E/` — 196 cases
 

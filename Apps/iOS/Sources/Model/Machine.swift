@@ -17,14 +17,39 @@ struct Machine: Identifiable, Codable, Sendable, Equatable {
     /// machine saved before there were two.
     var tailnetHost: String?
     var tailnetPort: Int?
+    /// A Mac paired from its QR code (W5, §2.4): its own ssh server inside
+    /// LampBoard, on the port the code gave, as `MacBridge.user`. `nil` for a
+    /// machine added by address (a node, or a machine saved before W5).
+    var kind: Kind?
+    /// A Mac's other addresses from its QR code (LAN, tailnet), on the same port.
+    var extraHosts: [String]?
+    /// The id the Mac gave this device when it said yes: what Forget names there.
+    var device: String?
+
+    enum Kind: String, Codable, Sendable, Equatable {
+        case mac
+    }
+
+    var isMac: Bool { kind == .mac }
 
     /// The address as added: at home, usually.
     var endpoint: NodeEndpoint { NodeEndpoint(host: host, port: port, user: user) }
+
+    /// The first eight characters of the host key's fingerprint, as a Mac's
+    /// Bonjour TXT record carries them (`fp=`): enough to know which found Mac
+    /// this is, never enough to trust it.
+    var shortFingerprint: String? {
+        fingerprint.map { String($0.dropFirst("SHA256:".count).prefix(8)) }
+    }
 
     /// Every address it answers on, as saved; `MachineAddressing.order` picks
     /// which comes first. The same host key on each: the key decides who answers.
     var endpoints: [NodeEndpoint] {
         var all = [endpoint]
+        for other in extraHosts ?? [] where !other.isEmpty {
+            let more = NodeEndpoint(host: other, port: port, user: user)
+            if !all.contains(more) { all.append(more) }
+        }
         if let tailnetHost, !tailnetHost.isEmpty {
             let other = NodeEndpoint(host: tailnetHost, port: tailnetPort ?? MachineAddressing.tailnetPort, user: user)
             if other != endpoint { all.append(other) }
@@ -109,5 +134,8 @@ struct Machine: Identifiable, Codable, Sendable, Equatable {
                        port: number, user: user.trimmingCharacters(in: .whitespaces))
     }
 
-    var address: String { port == 22 ? "\(user)@\(host)" : "\(user)@\(host):\(port)" }
+    var address: String {
+        if isMac { return "\(host):\(port)" }
+        return port == 22 ? "\(user)@\(host)" : "\(user)@\(host):\(port)"
+    }
 }
