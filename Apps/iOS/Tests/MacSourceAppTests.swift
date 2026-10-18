@@ -14,7 +14,7 @@ final class MacSourceAppTests: XCTestCase {
     // A real public key line, so the host key parses as one.
     static let hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
     static let invitation = MacPairingInvitation(name: "Example Mac", hostKey: hostKey,
-                                                 addresses: ["192.168.1.20", "100.100.1.20"], port: 52_022,
+                                                 addresses: ["192.168.1.20", "198.51.100.20"], port: 52_022,
                                                  code: "abcdefghjkmn")
     let sid = "33333333-0000-4000-8000-000000000001"
 
@@ -52,16 +52,16 @@ final class MacSourceAppTests: XCTestCase {
 
     func testTheMacsYesIsAMachineOfItsOwnKind() throws {
         let reply = MacPairingReply(ok: true, device: "iphone-abc123", mac: "Example Mac")
-        guard case .success(let machine) = MacPairingPlan.machine(Self.invitation, reply: reply, answeredAt: "100.100.1.20", existing: []) else {
+        guard case .success(let machine) = MacPairingPlan.machine(Self.invitation, reply: reply, answeredAt: "198.51.100.20", existing: []) else {
             return XCTFail("paired")
         }
         XCTAssertTrue(machine.isMac)
         XCTAssertEqual(machine.user, MacBridge.user)
         XCTAssertEqual(machine.port, 52_022)
-        XCTAssertEqual(machine.host, "100.100.1.20", "the address that answered first")
+        XCTAssertEqual(machine.host, "198.51.100.20", "the address that answered first")
         XCTAssertEqual(machine.extraHosts, ["192.168.1.20"])
         XCTAssertEqual(machine.device, "iphone-abc123")
-        XCTAssertEqual(machine.endpoints.map(\.host), ["100.100.1.20", "192.168.1.20"])
+        XCTAssertEqual(machine.endpoints.map(\.host), ["198.51.100.20", "192.168.1.20"])
         XCTAssertTrue(machine.endpoints.allSatisfy { $0.port == 52_022 && $0.user == MacBridge.user })
 
         guard case .success(let again) = MacPairingPlan.machine(Self.invitation, reply: reply, answeredAt: "192.168.1.20",
@@ -94,7 +94,7 @@ final class MacSourceAppTests: XCTestCase {
 
     func testAnAddressFoundNowComesAfterTheLastGoodOne() {
         let lan = NodeEndpoint(host: "192.168.1.20", port: 52_022, user: "lampboard")
-        let tail = NodeEndpoint(host: "100.100.1.20", port: 52_022, user: "lampboard")
+        let tail = NodeEndpoint(host: "198.51.100.20", port: 52_022, user: "lampboard")
         let found = NodeEndpoint(host: "192.168.1.77", port: 52_022, user: "lampboard")
         XCTAssertEqual(MachineRoute.withFound([lan, tail], found: [found], lastGood: nil), [found, lan, tail])
         XCTAssertEqual(MachineRoute.withFound([tail, lan], found: [found], lastGood: tail), [tail, found, lan])
