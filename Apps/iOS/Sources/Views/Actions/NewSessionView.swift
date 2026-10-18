@@ -70,7 +70,10 @@ struct NewSessionView: View {
                 Section {
                     mode(.ask, "Ask", "Claude Code asks before it acts: its own default.")
                     mode(.allowBypass, "Bypass on ⇧⇥", "Starts asking; Shift+Tab in the session turns Bypass on.")
-                    mode(.bypass, "Bypass", "Turned on from the Mac (LampBoard 2.4), and asks for Face ID.", disabled: true)
+                    mode(.bypass, "Bypass", bypassAllowed
+                         ? "No prompt at all: the Mac's own mode for new sessions. Asks for Face ID."
+                         : "Turned on from the Mac: LampBoard › Settings, the permission mode of new sessions.",
+                         disabled: !bypassAllowed)
                 } header: {
                     Text("Permissions")
                 }
@@ -101,6 +104,9 @@ struct NewSessionView: View {
     }
 
     private var machineName: String { store.machineName(for: chosenSource) }
+
+    /// Bypass from the start, where the Mac wrote that its own mode is Bypass (W5).
+    private var bypassAllowed: Bool { store.actions(forSource: chosenSource)?.bypassAllowed ?? false }
 
     /// The machine's projects: the ones kept, then the folders its sessions are in (the Core's list).
     private var suggestions: [String] {

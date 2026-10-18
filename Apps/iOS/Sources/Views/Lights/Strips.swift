@@ -105,6 +105,12 @@ struct MachineNotice: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([parts.first ?? issue.text, detail(parts)].compactMap { $0 }.joined(separator: ". "))
         .accessibilityIdentifier("issue.\(issue.sourceId)")
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard issue.kind == .localNetwork, let url = URL(string: UIApplication.openSettingsURLString) else { return }
+            UIApplication.shared.open(url)
+        }
+        .accessibilityAddTraits(issue.kind == .localNetwork ? .isButton : [])
     }
 
     private var symbol: String {
@@ -118,6 +124,7 @@ struct MachineNotice: View {
         case .connecting: return "ellipsis"
         case .notifications: return "bell.slash"
         case .away: return "clock.arrow.circlepath"
+        case .localNetwork: return "wifi.slash"
         }
     }
 
@@ -156,6 +163,8 @@ struct MachineNotice: View {
             return nil
         case .notifications:
             return parts.count > 1 ? Self.sentence(parts[1]) + " The lights here stay live; only the alerts are held." : nil
+        case .localNetwork:
+            return parts.count > 1 ? Self.sentence(parts[1]) : nil
         }
     }
 

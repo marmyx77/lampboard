@@ -271,14 +271,14 @@ struct LightsColumn: View {
     }
 
     private func rowButton(_ row: LightRow, now: Date, flags: RowFlags, visible: [LightRow]) -> some View {
-        let machine = store.machineName(for: row.sourceId)
+        let machine = store.machineName(for: row.primary)
         let index = visible.firstIndex { $0.id == row.id }
         let canMoveUp = (index ?? 0) > 0
         let canMoveDown = index.map { $0 < visible.count - 1 } ?? false
         let menu = RowMenu.of(row, muted: flags.muted, calm: flags.calm, focused: flags.focused,
                               canMoveUp: canMoveUp, canMoveDown: canMoveDown,
-                              acting: store.actions(forSource: row.sourceId).map { _ in
-                                  RowMenu.Acting(canDismiss: store.canDismiss(row))
+                              acting: store.actions(forSource: row.sourceId).map { actions in
+                                  RowMenu.Acting(canDismiss: store.canDismiss(row), sendsMessages: actions.sendsMessages)
                               })
         let answerable = !editing && store.canAnswer(row.primary)
         return Button { tap(row) } label: {

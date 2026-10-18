@@ -122,7 +122,7 @@ struct TerminalScreen: View {
         .toolbar {
             if let session = store.session(sessionId) {
                 ToolbarItem(placement: .principal) {
-                    SessionTitle(session: session, machine: store.machineName(for: session.sourceId))
+                    SessionTitle(session: session, machine: store.machineName(for: session))
                 }
             }
             // The last answer, to read at any time, whatever the lamp; back is the terminal.
@@ -284,7 +284,7 @@ struct TerminalScreen: View {
                 .font(.system(size: 34, weight: .regular))
                 .foregroundStyle(Theme.muted)
                 .accessibilityHidden(true)
-            Text(off ? "Terminal is off on this Mac" : "Can't reach \(store.machineName(for: session.sourceId))")
+            Text(off ? "Terminal is off on this Mac" : "Can't reach \(store.machineName(for: session))")
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)

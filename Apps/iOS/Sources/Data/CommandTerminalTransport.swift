@@ -22,6 +22,11 @@ final class CommandTerminalTransport: TerminalTransport {
     var reportsTmuxSize = false
 
     let kind: NodeTerminalCommand
+    /// On a Mac (W5, §2.6): what its PTY bridge opens, by name. The bridge runs
+    /// the Hub's own command for it; the phone sends no command.
+    let macTarget: MacTerminalTarget?
+    /// Told when a Mac refused the terminal because its switch is off (Q17).
+    var onMacOff: (@MainActor () -> Void)?
     private let link: MachineLink
     private let machineName: String
     private var terminal: NodeTerminal?
@@ -37,9 +42,26 @@ final class CommandTerminalTransport: TerminalTransport {
     private var generation = 0
     private var observers: [NSObjectProtocol] = []
 
-    init(link: MachineLink, kind: NodeTerminalCommand, machineName: String) {
+    convenience init(link: MachineLink, kind: NodeTerminalCommand, machineName: String) {
+        self.init(link: link, kind: kind, macTarget: nil, machineName: machineName)
+    }
+
+    /// A terminal on a Mac's session, through its bridge.
+    convenience init(link: MachineLink, mac target: MacTerminalTarget, machineName: String) {
+        let kind: NodeTerminalCommand
+        switch target {
+        case .shell(let root): kind = .shell(root: root)
+        case .job(let job): kind = .background(job: job)
+        case .tmux: kind = .background(job: "")
+        }
+        self.init(link: link, kind: kind, macTarget: target, machineName: machineName)
+        reportsTmuxSize = false
+    }
+
+    private init(link: MachineLink, kind: NodeTerminalCommand, macTarget: MacTerminalTarget?, machineName: String) {
         self.link = link
         self.kind = kind
+        self.macTarget = macTarget
         self.machineName = machineName
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil,
@@ -94,7 +116,7 @@ final class CommandTerminalTransport: TerminalTransport {
 
     private func start() {
         guard !opening, terminal == nil, !closeRequested, let size else { return }
-        guard let command = kind.command else {
+        guard let command = macTarget.flatMap({ MacRequest.attach($0).line }) ?? kind.command else {
             onClose?("LampBoard cannot open that here.")
             return
         }
@@ -143,6 +165,11 @@ final class CommandTerminalTransport: TerminalTransport {
         opening = false
         guard current == generation, !closeRequested, !suspended else { return }
         onNotice?(nil)
+        if macTarget != nil, MachineActions.isMacSwitchOff(error) {
+            onMacOff?()
+            onClose?(TerminalAvailability.offOnThisMac.explanation)
+            return
+        }
         onClose?(NodeTerminalTransport.words(attaching: error, session: "", machine: machineName))
     }
 
@@ -150,7 +177,16 @@ final class CommandTerminalTransport: TerminalTransport {
         guard current == generation, self.terminal === terminal else { return }
         self.terminal = nil
         guard !closeRequested, !suspended else { return }
-        onClose?(Self.words(ended: terminal.exitStatus, kind: kind))
+        onClose?(macTarget.map(Self.words(ended:)) ?? Self.words(ended: terminal.exitStatus, kind: kind))
+    }
+
+    /// A Mac's terminal ended: its session goes on in the Mac's tmux.
+    static func words(ended target: MacTerminalTarget) -> String {
+        switch target {
+        case .tmux: return "Detached: the session keeps running in tmux on the Mac."
+        case .job: return "Detached: the background session keeps running on the Mac."
+        case .shell: return "The shell ended."
+        }
     }
 
     static func words(ended status: Int?, kind: NodeTerminalCommand) -> String {

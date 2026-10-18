@@ -33,6 +33,9 @@ struct SourceIssue: Identifiable, Sendable, Equatable {
         case notifications
         /// «While you were away», as the machine counted it (§5.8).
         case away
+        /// iOS refused Local Network to LampBoard: Bonjour finds no Mac at home
+        /// (§2.5). Tapped, it opens Settings.
+        case localNetwork
     }
     let sourceId: String
     let kind: Kind
@@ -45,7 +48,7 @@ struct SourceIssue: Identifiable, Sendable, Equatable {
     /// old: the rows stay at full strength under it.
     var dims: Bool {
         switch kind {
-        case .connecting, .limited, .readingFiles, .notifications, .away: return false
+        case .connecting, .limited, .readingFiles, .notifications, .away, .localNetwork: return false
         default: return true
         }
     }
@@ -66,6 +69,14 @@ enum ProbeTiming {
 /// The problem strip (L.F10): a source that cannot be reached, or a state too old
 /// to trust. A silent machine keeps its rows, grey with their age, never an empty list (D21).
 enum SourceHealth {
+
+    /// The strip's line for a denied Local Network, when it matters: a Mac is
+    /// paired, or nothing is (the welcome looks for one).
+    static func localNetworkIssue(denied: Bool, macPaired: Bool, nothingPaired: Bool) -> SourceIssue? {
+        guard denied, macPaired || nothingPaired else { return nil }
+        return SourceIssue(sourceId: "bonjour", kind: .localNetwork,
+                           text: "Local Network is off for LampBoard · it cannot find your Mac at home. Tap to open Settings.")
+    }
 
     /// A ping every 15 s; one lost ping lights nothing, two do (E13: 2 × interval + 5 s).
     static let pingInterval: TimeInterval = 15

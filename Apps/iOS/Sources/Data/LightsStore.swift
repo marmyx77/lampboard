@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import LampBoardCore
 
 /// What the store holds for one source.
 struct SourceState: Equatable, Sendable {
@@ -266,7 +267,21 @@ final class LightsStore {
     // MARK: - What the views read
 
     var allSessions: [LightSession] {
-        sources.flatMap { states[$0.id]?.sessions ?? [] }
+        let all = sources.flatMap { states[$0.id]?.sessions ?? [] }
+        guard all.contains(where: { $0.relayedFrom != nil }) else { return all }
+        var nodes: Set<String> = []
+        var names: Set<String> = []
+        for case let machine as MachineSource in sources where machine.kind == .node {
+            nodes.insert(machine.id)
+            names.formUnion(RelayedRows.names(machineName: machine.machine.name, sourceName: machine.helloName,
+                                              host: machine.machine.host))
+        }
+        return RelayedRows.visible(all, directNodeSources: nodes, directNodeNames: names)
+    }
+
+    /// The machine a row is on, by name: the node's for a row a Mac relays.
+    func machineName(for session: LightSession) -> String {
+        session.relayedFrom ?? machineName(for: session.sourceId)
     }
 
     var rendering: LightsRendering {
@@ -282,7 +297,11 @@ final class LightsStore {
         }
     }
 
-    var issues: [SourceIssue] { SourceHealth.issues(sourceStatuses, now: now) + pushIssues }
+    var issues: [SourceIssue] {
+        let bonjour = SourceHealth.localNetworkIssue(denied: MacBrowser.shared.permission == .denied,
+                                                     macPaired: machines.contains(where: \.isMac), nothingPaired: machines.isEmpty)
+        return SourceHealth.issues(sourceStatuses, now: now) + pushIssues + (bonjour.map { [$0] } ?? [])
+    }
 
     /// What the strip says about notifications and about time away: never
     /// silence when the relay fails (§2.8), and «While you were away» once.
@@ -362,10 +381,10 @@ final class LightsStore {
 
     var isDemo: Bool { demoEnabled }
 
-    /// Why a Mac's own sessions are missing from the column: until LampBoard for
-    /// Mac 2.4 (W5) a Mac serves nothing to the phone, so a person whose machines
-    /// are all read over ssh sees none of them and should be told, once, at the
-    /// foot. Never in the demo, never before the first answer, never once a Mac answers.
+    /// Why a Mac's own sessions are missing from the column: a Mac serves the
+    /// phone once it is paired from LampBoard for Mac 2.4 (W5), so a person whose
+    /// machines are all nodes sees none of the Mac's and should be told, once, at
+    /// the foot. Never in the demo, never before the first answer, never once a Mac answers.
     var macNote: String? {
         guard !demoEnabled, !sources.isEmpty, !sources.contains(where: { $0.kind == .mac }),
               !states.values.contains(where: { $0.condition == .connecting })
@@ -373,7 +392,7 @@ final class LightsStore {
         return Self.macNoteText
     }
 
-    static let macNoteText = "Sessions on your Mac are not here yet: LampBoard for Mac 2.4 will serve them to this phone."
+    static let macNoteText = "Sessions on your Mac are not here: pair it with LampBoard for Mac 2.4 or later, in Settings › Machines › Pair a Mac."
 
     func source(id: String) -> (any LightsSource)? { sources.first { $0.id == id } }
 
@@ -572,6 +591,20 @@ final class LightsStore {
         }
         rebuildSources()
     }
+
+    /// A Mac paired from its QR code: a new machine, or the same Mac (by its
+    /// host key) at its new addresses and with its new device id.
+    func addOrReplaceMachine(_ machine: Machine) {
+        if machines.contains(where: { $0.id == machine.id }) {
+            updateMachine(machine)
+        } else {
+            addMachine(machine)
+        }
+    }
+
+    /// A `lampboard://pair?…` link opened (the Camera app reading the Mac's QR
+    /// code, or a scan): the pairing sheet shows it.
+    var pendingPairing: MacPairingInvitation?
 
     /// The same machine with other addresses (Settings › Machines › Edit Addresses).
     func updateMachine(_ machine: Machine) {

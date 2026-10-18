@@ -69,6 +69,8 @@ struct RowMenu: Equatable, Sendable {
     struct Acting: Equatable, Sendable {
         /// The machine keeps the person's choices (`lampd`): a row can be taken off.
         var canDismiss: Bool
+        /// *Send messages* is on where the Mac keeps it (W5; on where nothing says).
+        var sendsMessages = true
     }
 
     static func of(_ row: LightRow, muted: Bool, calm: Bool, focused: Bool, canMoveUp: Bool, canMoveDown: Bool,
@@ -127,7 +129,7 @@ struct RowMenu: Equatable, Sendable {
                 // and the row taken off where the machine keeps it (L.B13, H1.6-4, H1.6-7, H1.7-1).
                 if acting != nil {
                     more.append(.files)
-                    if row.count == 1 { more += [.message, .mention] }
+                    if row.count == 1, acting?.sendsMessages != false { more += [.message, .mention] }
                 }
                 if acting?.canDismiss == true { more.append(.dismiss) }
             default:

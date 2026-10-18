@@ -32,6 +32,10 @@ case "serve" where commandLine.count == 2:
         while true { sleep(3600) }
     }
     exit(2)
+case "serve-phone" where commandLine.count == 3:
+    // The Mac's server for the iOS app's own checks: pairing, then rows.
+    if #available(macOS 15.0, *) { exit(PhoneServe.run(commandLine[1], code: commandLine[2])) }
+    exit(2)
 case "remote":
     if #available(macOS 15.0, *) { exit(RemoteCommands.remote(commandLine)) }
     exit(2)

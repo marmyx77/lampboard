@@ -28,6 +28,9 @@ struct LaunchOptions: Equatable, Sendable {
     /// `-push-token <hex>`: the APNs token a simulator without APNs would have
     /// had, for a check that delivers with `simctl push`. Simulator only.
     var pushToken: String?
+    /// `-found-mac <name>|<host>|<port>|<fp>`: a Mac Bonjour would have found,
+    /// for the checks and the screenshots (no browse runs under `-ui-testing`).
+    var foundMac: FoundMac?
 
     static func parse(_ arguments: [String]) -> LaunchOptions {
         var options = LaunchOptions()
@@ -54,6 +57,15 @@ struct LaunchOptions: Equatable, Sendable {
                 #if targetEnvironment(simulator)
                 if let next, next.count >= 64, next.count <= 200, next.allSatisfy(\.isHexDigit) { options.pushToken = next.lowercased(); index += 1 }
                 #endif
+            case "-found-mac":
+                if let next {
+                    let parts = next.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                    if parts.count == 4, !parts[0].isEmpty, let port = Int(parts[2]), (1...65535).contains(port) {
+                        options.foundMac = FoundMac(name: String(parts[0].prefix(60)), fingerprint: MacBonjourTXT.parse(["fp": parts[3]]).fingerprint,
+                                                    protocolVersion: 1, host: parts[1].isEmpty ? nil : parts[1], port: port)
+                    }
+                    index += 1
+                }
             case "-open-url":
                 if let next, let url = URL(string: next), url.scheme == DeepLink.scheme { options.openURL = url; index += 1 }
             default: break

@@ -26,32 +26,72 @@ struct ActionFailure: LocalizedError, Equatable {
 final class MachineActions {
     let machineName: String
     private let link: ActionLink
+    /// A Mac (W5, §2.6): the action goes as its name and arguments
+    /// (`MacRequest.action`) and the Mac builds the command from the same
+    /// `NodeAction`; no command string of the phone's reaches it.
+    let isMac: Bool
+    /// The Mac's settings for this source (`hello.settings`): Bypass from the
+    /// start, *Send messages*. Read when asked, so a change on the Mac counts.
+    private let settings: @MainActor () -> MacNodeSettings?
+    /// Told when a Mac refused because its switch is off (Q17).
+    var onMacOff: (@MainActor () -> Void)?
 
-    init(machineName: String, link: ActionLink) {
+    init(machineName: String, link: ActionLink, isMac: Bool = false,
+         settings: @escaping @MainActor () -> MacNodeSettings? = { nil }) {
         self.machineName = machineName
         self.link = link
+        self.isMac = isMac
+        self.settings = settings
     }
+
+    /// Whether a session may start in Bypass here: only where the Mac's own mode
+    /// is Bypass, as it wrote it (W5); unwritten is off, as before W5.
+    var bypassAllowed: Bool { settings()?.bypassAllowed ?? false }
+
+    /// Whether `@name` and «Mention in…» are offered: off only where the Mac
+    /// turned *Send messages* off; a source that says nothing keeps W3's way.
+    var sendsMessages: Bool { settings()?.sendMessages ?? true }
 
     // MARK: - Running
 
     /// The command of `action`, run once. A refusal of the Core (an argument that
     /// is not one, Bypass while it is off) never reaches the machine.
     func run(_ action: NodeAction) async throws -> NodeCommandResult {
-        let command: String
-        switch action.command() {
+        var command: String
+        switch action.command(bypassAllowed: bypassAllowed) {
         case .success(let built): command = built
         case .failure(.bypassOff):
-            throw ActionFailure("Starting in Bypass is turned on from the Mac (LampBoard 2.4). Until then, start in Ask or Allow Bypass.")
+            throw ActionFailure("Starting in Bypass is turned on from the Mac: LampBoard › Settings, the permission mode of new sessions. Until then, start in Ask or Allow Bypass.")
         case .failure(.invalid(let why)):
             throw ActionFailure("LampBoard cannot ask that of \(machineName): \(why).")
+        }
+        if isMac {
+            guard let line = MacRequest.action(action).line else {
+                throw ActionFailure("\(machineName) does not take that from a phone.")
+            }
+            command = line
+        }
+        if case .message = action, !sendsMessages {
+            throw ActionFailure("Sending messages to sessions is turned off on the Mac: LampBoard › Settings › Send messages.")
         }
         do {
             return try await link.runOnce(command, limit: 8 << 20)
         } catch let failure as ActionFailure {
             throw failure
         } catch {
+            if isMac, Self.isMacSwitchOff(error) {
+                onMacOff?()
+                throw ActionFailure(TerminalAvailability.offOnThisMac.explanation ?? "Terminal and actions are off on this Mac.")
+            }
             throw ActionFailure(Self.words(error, machine: machineName))
         }
+    }
+
+    /// A Mac's server refusing a channel the key may otherwise open: the switch
+    /// of Q17 is off (`MacPolicy`: the action key gets `v1` only).
+    static func isMacSwitchOff(_ error: Error) -> Bool {
+        guard case NodeLinkError.refused(let what) = error else { return false }
+        return what.contains("refused the terminal") || what.contains("refused the command") || what.contains("refused the channel")
     }
 
     // MARK: - Sessions
@@ -147,6 +187,7 @@ final class MachineActions {
 
     /// The machine's projects kept by `lampd`.
     func projects(_ change: NodeAction.ProjectsChange = .list) async throws -> [AttachedProject] {
+        if isMac { throw ActionFailure("A Mac keeps its projects in its own panel: open them on the Mac.") }
         let result = try await run(.projects(change))
         guard result.exitCode == 0 else {
             throw ActionFailure(result.exitCode == 127
@@ -185,6 +226,7 @@ final class MachineActions {
     /// A file put into the project's attachments by SFTP (H1.2-9): the citation
     /// the session's Read takes, `@.lampboard/allegati/<name>`.
     func attach(_ bytes: [UInt8], named original: String, into root: String) async throws -> String {
+        if isMac { throw ActionFailure("Files are attached to sessions on your machines; a Mac's sessions take them on the Mac.") }
         guard bytes.count <= Self.mostAttached else {
             throw ActionFailure("That file is larger than \(Self.mostAttached / 1_048_576) MB: attach a smaller one.")
         }

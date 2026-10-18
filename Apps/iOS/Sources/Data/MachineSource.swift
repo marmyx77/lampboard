@@ -59,7 +59,9 @@ final class MachineSource: LightsSource {
     init(machine: Machine) {
         self.machine = machine
         if let pinned = machine.hostKey.flatMap({ try? NodeHostKey(openSSH: $0) }) {
-            let route = MachineRoute(endpoints: machine.endpoints)
+            // A Mac moves on the LAN (DHCP): Bonjour says where it is now (§2.5).
+            let extra: MachineRoute.Extra? = machine.isMac ? Self.bonjourAddress(fingerprint: machine.shortFingerprint, user: machine.user) : nil
+            let route = MachineRoute(endpoints: machine.endpoints, extra: extra)
             link = MachineLink(route: route, hostKey: pinned, unlock: {
                 try await ActionKeyStore.shared.unlocked(reason: "Use this phone's key to reach your machines")
             }, wouldAsk: { ActionKeyStore.shared.wouldAsk })
@@ -70,10 +72,28 @@ final class MachineSource: LightsSource {
         }
     }
 
+    /// Where Bonjour says a paired Mac is now, as an address to try.
+    nonisolated static func bonjourAddress(fingerprint: String?, user: String) -> MachineRoute.Extra {
+        return { @Sendable () async -> [NodeEndpoint] in
+            let found: (host: String, port: Int)? = await MacBrowser.shared.address(forFingerprint: fingerprint)
+            guard let found else { return [] }
+            return [NodeEndpoint(host: found.host, port: found.port, user: user)]
+        }
+    }
+
     var id: String { Self.sourceId(for: machine) }
     var displayName: String { machine.name }
-    var kind: SourceKind { hello?.source.kind == .mac ? .mac : .node }
+    var kind: SourceKind { machine.isMac || hello?.source.kind == .mac ? .mac : .node }
     private(set) var hello: V1Hello?
+    /// The name the source gives itself in `hello`.
+    var helloName: String? { hello?.source.name }
+    /// The Mac's settings the phone needs for this source (W5): its own for a
+    /// Mac, the copy it wrote into a node's `lampd`. `nil` until written.
+    var settings: MacNodeSettings? { hello?.settings }
+    /// A Mac that refused a terminal or an action because «Terminal and actions
+    /// from iPhone & iPad» is off (Q17): said on its rows until the next try.
+    private(set) var macActionsOff = false
+    private var watchingBonjour = false
 
     static func sourceId(for machine: Machine) -> String { "machine-" + machine.id.uuidString.lowercased() }
 
@@ -85,7 +105,30 @@ final class MachineSource: LightsSource {
     }
 
     func terminalAvailability(for session: LightSession) -> TerminalAvailability {
-        Self.terminalAvailability(for: session, machine: terminal)
+        if machine.isMac {
+            return Self.macTerminalAvailability(for: session, machine: terminal, switchOff: macActionsOff)
+        }
+        return Self.terminalAvailability(for: session, machine: terminal)
+    }
+
+    /// A Mac's rows (W5): its own sessions open through its bridge, unless its
+    /// switch said no (Q17); a row it relays for a node opens nowhere from here
+    /// — the phone reaches that node only through the Mac, which takes no
+    /// terminal for another machine.
+    static func macTerminalAvailability(for session: LightSession, machine: TerminalAvailability,
+                                        switchOff: Bool) -> TerminalAvailability {
+        guard machine == .available else { return .unavailable }
+        if session.relayedFrom != nil { return .elsewhere }
+        if switchOff { return .offOnThisMac }
+        return terminalAvailability(for: session, machine: machine)
+    }
+
+    /// The Mac's switch was found off by a refusal; Try Again, or the app's
+    /// return, asks again.
+    func macSaidOff() {
+        guard machine.isMac, !macActionsOff else { return }
+        macActionsOff = true
+        publishRows()
     }
 
     /// A session in a tmux pane opens in its terminal, whatever its lamp; one
@@ -106,6 +149,10 @@ final class MachineSource: LightsSource {
 
     func start() {
         guard runner == nil else { return }
+        if machine.isMac, !watchingBonjour {
+            watchingBonjour = true
+            MacBrowser.shared.watch()
+        }
         guard let link, let readLink else {
             condition = .unreachable("its host key was never confirmed: remove it and add it again")
             return
@@ -114,6 +161,10 @@ final class MachineSource: LightsSource {
     }
 
     func stop() {
+        if watchingBonjour {
+            watchingBonjour = false
+            MacBrowser.shared.unwatch()
+        }
         runner?.cancel()
         runner = nil
         readRetryTask?.cancel()
@@ -137,6 +188,10 @@ final class MachineSource: LightsSource {
     /// Back from the background, or Try Again: look now rather than at the next
     /// tick, and start over where the person was waited for.
     func wake() {
+        if macActionsOff {
+            macActionsOff = false
+            publishRows()
+        }
         if parked {
             parked = false
             setCondition(.connecting)
@@ -491,8 +546,13 @@ final class MachineSource: LightsSource {
     }
 
     private func publishRows() {
-        feed?.yield(.replace(sessions: rows.map { LightSession(row: $0, sourceId: id) }, at: stateAt))
+        feed?.yield(.replace(sessions: sessions, at: stateAt))
         feed?.yield(.condition(condition, stateAt: stateAt))
+    }
+
+    /// The rows as the column draws them, relayed rows said as such.
+    private var sessions: [LightSession] {
+        rows.map { LightSession(row: $0, sourceId: id, servedBy: hello?.source) }
     }
 
     // MARK: - LightsSource
@@ -510,7 +570,7 @@ final class MachineSource: LightsSource {
         case .live, .readingFiles, .limited, .connecting: reachable = true
         default: reachable = false
         }
-        return LightsSnapshot(seq: 0, sessions: rows.map { LightSession(row: $0, sourceId: id) },
+        return LightsSnapshot(seq: 0, sessions: sessions,
                               stateAt: stateAt ?? Date(), reachable: reachable,
                               unreachableSince: reachable ? nil : stateAt)
     }
@@ -573,16 +633,20 @@ final class MachineSource: LightsSource {
             }
             return
         }
-        for one in Self.commands(command, rows: rows, sourceId: id) {
+        for one in Self.commands(command, rows: rows, sourceId: id, servedBy: hello?.source) {
             _ = try? await v1.send(.command(one))
         }
     }
 
     /// A phone's command as the machine's `cmd`s: the row is a project here, a
     /// session there, so a choice about a row is sent for each of its sessions.
-    static func commands(_ command: LightsCommand, rows: [V1Row], sourceId: String) -> [V1Command] {
+    static func commands(_ command: LightsCommand, rows: [V1Row], sourceId: String,
+                         servedBy: V1SourceIdentity? = nil) -> [V1Command] {
         func sessions(_ key: String) -> [String] {
-            rows.filter { sourceId + ":" + $0.session.path == key }.map(\.id)
+            rows.filter {
+                LightSession.key(sourceId: sourceId, relayedFrom: LightSession.relayed($0, servedBy: servedBy),
+                                 project: $0.session.path) == key
+            }.map(\.id)
         }
         switch command {
         case .markSeen(let ids):
@@ -667,8 +731,13 @@ final class MachineSource: LightsSource {
     }
 
     func makeTerminal(for sessionId: String) -> TerminalTransport? {
-        guard let link, let session = rows.first(where: { $0.id == sessionId }).map({ LightSession(row: $0, sourceId: id) }),
+        guard let link, let session = sessions.first(where: { $0.id == sessionId }),
               terminalAvailability(for: session) == .available else { return nil }
+        if machine.isMac {
+            let target: MacTerminalTarget
+            if let tmux = session.terminalTarget { target = .tmux(session: tmux) } else if let job = session.jobId { target = .job(job) } else { return nil }
+            return macTerminal(link: link, target: target)
+        }
         if let target = session.terminalTarget {
             return NodeTerminalTransport(link: link, session: target, name: machine.name)
         }
@@ -679,6 +748,13 @@ final class MachineSource: LightsSource {
 
     func makeTerminal(_ target: LiveTerminal.Kind) -> TerminalTransport? {
         guard let link, terminal == .available else { return nil }
+        if machine.isMac {
+            guard !macActionsOff else { return nil }
+            switch target {
+            case .tmux(let name): return macTerminal(link: link, target: .tmux(session: name))
+            case .shell(let root): return macTerminal(link: link, target: .shell(root: root))
+            }
+        }
         switch target {
         case .tmux(let name):
             return NodeTerminalTransport(link: link, session: name, name: machine.name)
@@ -688,7 +764,19 @@ final class MachineSource: LightsSource {
     }
 
     /// The actions on this machine, with the action key (W3): what its link can do.
-    private(set) lazy var actions: MachineActions? = link.map { MachineActions(machineName: machine.name, link: $0) }
+    private(set) lazy var actions: MachineActions? = link.map { link in
+        let actions = MachineActions(machineName: machine.name, link: link, isMac: machine.isMac,
+                                     settings: { [weak self] in self?.settings })
+        actions.onMacOff = { [weak self] in self?.macSaidOff() }
+        return actions
+    }
+
+    /// A terminal through a Mac's bridge (§2.6), with the action key: Face ID.
+    private func macTerminal(link: MachineLink, target: MacTerminalTarget) -> TerminalTransport {
+        let transport = CommandTerminalTransport(link: link, mac: target, machineName: machine.name)
+        transport.onMacOff = { [weak self] in self?.macSaidOff() }
+        return transport
+    }
 }
 
 /// Why a row read over ssh has no transcript to show.
