@@ -1,3 +1,4 @@
+import LampBoardCore
 import UIKit
 import SwiftUI
 
@@ -13,6 +14,7 @@ import SwiftUI
 struct LightsColumn: View {
     @Environment(LightsStore.self) private var store
     @Environment(\.rowMetrics) private var m
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// The conversation open beside the column (iPad), marked like the Hub's selection.
     var selectedSessionId: String?
@@ -303,6 +305,10 @@ struct LightsColumn: View {
             } preview: {
                 RowCard(row: row, machine: machine, now: now)
             }
+            // iPad: a row dragged onto a terminal is its mention there, as on the
+            // Mac (D172, patch 4); the iPhone has «Mention in…».
+            .modifier(DragsText(enabled: sizeClass == .regular && !editing,
+                                text: SessionMention.text(name: row.primary.displayName, sessionId: row.primary.id)))
     }
 
     private func subRow(_ session: LightSession, now: Date) -> some View {
@@ -565,5 +571,20 @@ enum NewWindow {
         activities.first { $0.activityType == activityType }
             .flatMap { $0.userInfo?["url"] as? String }
             .flatMap(URL.init(string:))
+    }
+}
+
+/// Text dragged from a row or a file onto a terminal (iPad, the vendored
+/// SwiftTerm's patch 4): nothing is attached to the view where it does not apply.
+struct DragsText: ViewModifier {
+    let enabled: Bool
+    let text: String
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.onDrag { NSItemProvider(object: text as NSString) }
+        } else {
+            content
+        }
     }
 }

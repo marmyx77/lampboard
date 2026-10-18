@@ -355,6 +355,83 @@ final class LampBoardUITests: XCTestCase {
         XCTAssertTrue(waitFor("reading.terminal").exists)
     }
 
+    // MARK: - W3d: the last four, the looks, the iPad's keys
+
+    /// The last four terminals are kept (H1.1-5): one left and opened again is the
+    /// same terminal, with what was typed in it, not a new one.
+    func testAKeptTerminalComesBackAsItWasLeft() {
+        waitFor("row.demo-api").tap()
+        XCTAssertTrue(waitFor("terminal.view").exists)
+        waitFor("key.esc").tap()
+        XCTAssertEqual(waitFor("terminal.lastSent").label, "sent 1b")
+        if isPad {
+            waitFor("row.demo-doc").tap()
+            XCTAssertTrue(waitFor("screen.reading").exists)
+        } else {
+            back()
+            XCTAssertTrue(waitFor("row.demo-doc").exists)
+        }
+        waitFor("row.demo-api").tap()
+        XCTAssertTrue(waitFor("terminal.view").exists)
+        XCTAssertEqual(waitFor("terminal.lastSent").label, "sent 1b", "the same terminal came back, not a new one")
+    }
+
+    /// Settings › Terminal: a look of the Mac's and tighter letters reach the terminal.
+    func testTheLookChosenIsTheTerminals() {
+        waitFor("row.demo-api").tap()
+        XCTAssertEqual(waitFor("terminal.look").label, "night #13151f")
+        let before = columns(waitFor("terminal.sizes").label)
+        back()
+        if isPad { XCTAssertTrue(waitFor("bar.more").exists) }
+        waitFor("bar.more").tap()
+        app.buttons["Settings"].firstMatch.tap()
+        waitFor("settings.terminal").tap()
+        app.buttons["Lagoon"].firstMatch.tap()
+        let letters = scrolledTo("look.letterSpacing")
+        letters.adjust(toNormalizedSliderPosition: 0)
+        app.navigationBars.buttons["Settings"].firstMatch.tap()
+        app.navigationBars.buttons["Done"].firstMatch.tap()
+        waitFor("row.demo-api").tap()
+        XCTAssertEqual(waitFor("terminal.look").label, "lagoon #0f1a1f", "the look chosen")
+        let after = columns(waitFor("terminal.sizes").label)
+        XCTAssertGreaterThan(after, before, "tighter letters fit more columns (patch 2): \(before) then \(after)")
+    }
+
+    /// «view 52x40 · tmux …» → 52.
+    private func columns(_ sizes: String) -> Int {
+        Int(sizes.dropFirst(5).prefix { $0.isNumber }) ?? -1
+    }
+
+    /// On an iPad's keyboard, with no terminal on the right, O opens what needs you;
+    /// in the terminal the same letter is typed into the session, never taken.
+    func testOnIPadTheQueueKeysOpenAndStayOutOfTheTerminal() throws {
+        guard isPad else { throw XCTSkip("iPad only") }
+        XCTAssertTrue(waitFor("detail.placeholder").exists)
+        XCTAssertTrue(waitFor("nextUp.session").label.contains("Retry policy"), waitFor("nextUp.session").label)
+        sleep(1)
+        app.typeKey("o", modifierFlags: [])
+        XCTAssertTrue(waitFor("terminal.view").exists, "O opened the session that needs you")
+        app.typeKey("o", modifierFlags: [])
+        XCTAssertEqual(waitFor("terminal.lastSent").label, "sent 6f", "in the terminal O is a letter for the session")
+        XCTAssertTrue(element("terminal.view").exists)
+    }
+
+    /// The Mac's text keys from an iPad's keyboard (the vendored SwiftTerm's patch 3).
+    func testOnIPadTheMacsTextKeysReachTheSession() throws {
+        guard isPad else { throw XCTSkip("iPad only") }
+        waitFor("row.demo-api").tap()
+        XCTAssertTrue(waitFor("terminal.view").exists)
+        let sent = waitFor("terminal.lastSent")
+        app.typeKey(XCUIKeyboardKey.leftArrow.rawValue, modifierFlags: .command)
+        XCTAssertEqual(sent.label, "sent 01", "⌘← to the start of the line")
+        app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, modifierFlags: .command)
+        XCTAssertEqual(sent.label, "sent 05", "⌘→ to its end")
+        // ⌘⌫ and ⌥⌫ are not here: from XCUITest on the simulator neither reaches the
+        // app at all (no press, no key command, measured three ways on 18/10), so
+        // what they send is held by the unit test of the mapping, and the keys
+        // themselves wait for an iPad's real keyboard (S-J2).
+    }
+
     // MARK: - iPad
 
     func testOnIPadTheColumnStaysBesideTheSession() throws {

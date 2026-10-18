@@ -1,4 +1,5 @@
 import LampBoardCore
+import UIKit
 import SwiftUI
 
 /// A project's tree on its machine (H1.7-1), folder by folder, held inside the
@@ -33,6 +34,9 @@ struct FilesView: View {
                             .foregroundStyle(Theme.ink)
                     }
                     .accessibilityIdentifier("files.\(entry.name)")
+                    // iPad: a file dragged onto the terminal is its citation there (patch 4).
+                    .modifier(DragsText(enabled: UIDevice.current.userInterfaceIdiom == .pad,
+                                        text: ProjectFiles.citation(path: root + "/" + path, root: root)))
                 }
             } else if let problem {
                 Text(problem).foregroundStyle(Theme.muted).accessibilityIdentifier("files.problem")

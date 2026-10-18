@@ -12,6 +12,9 @@ import UIKit
 ///   client lets go of the size and detaches (`releaseTmuxSize`): the window goes
 ///   back to the device used last, the Mac. Back in front it attaches again, after
 ///   releasing any client of this phone still there.
+/// - A terminal kept off screen (`TerminalPool`, the last four) is parked: its
+///   client gives the size back and detaches as in the background, and it
+///   attaches again, a new client at the screen's size, when it is shown.
 /// - Bytes leave in the order they were typed, through one chain of writes;
 ///   what is typed while the attach is still on its way waits for it.
 /// - The terminal ending under the phone is said in words, never left frozen.
@@ -37,6 +40,8 @@ final class NodeTerminalTransport: TerminalTransport {
     private var chain: Task<Void, Never>?
     private var attaching = false
     private var suspended = false
+    /// Off screen but kept (`TerminalPool`): its client given back like the background's.
+    private var parked = false
     private var closeRequested = false
     private var observers: [NSObjectProtocol] = []
     /// Bumped at each attach: the end of an older terminal says nothing.
@@ -88,6 +93,20 @@ final class NodeTerminalTransport: TerminalTransport {
         reportTmuxSize()
     }
 
+    func park() {
+        guard !closeRequested, !parked else { return }
+        parked = true
+        giveBack(reason: "parked")
+    }
+
+    func unpark() {
+        guard parked, !closeRequested else { return }
+        parked = false
+        guard !suspended else { return }
+        // After the release above, so that the new client is the latest one.
+        enqueue { [weak self] in self?.attachIfStillWanted() }
+    }
+
     func close() {
         guard !closeRequested else { return }
         closeRequested = true
@@ -101,7 +120,7 @@ final class NodeTerminalTransport: TerminalTransport {
     // MARK: - Attaching
 
     private func attach() {
-        guard !attaching, terminal == nil, !closeRequested, let size else { return }
+        guard !attaching, terminal == nil, !closeRequested, !parked, let size else { return }
         attaching = true
         toldSize = size
         generation += 1
@@ -125,7 +144,7 @@ final class NodeTerminalTransport: TerminalTransport {
 
     private func attached(_ terminal: any AttachedTmux, generation current: Int) {
         attaching = false
-        guard current == generation, !suspended else {
+        guard current == generation, !suspended, !parked else {
             Task { await terminal.close() }
             attachIfStillWanted()
             return
@@ -160,7 +179,7 @@ final class NodeTerminalTransport: TerminalTransport {
 
     private func failed(_ error: Error, generation current: Int) {
         attaching = false
-        guard current == generation, !closeRequested, !suspended else {
+        guard current == generation, !closeRequested, !suspended, !parked else {
             attachIfStillWanted()
             return
         }
@@ -172,7 +191,7 @@ final class NodeTerminalTransport: TerminalTransport {
         guard current == generation, self.terminal === terminal else { return }
         self.terminal = nil
         if let pid = terminal.clientPid { forget([pid]) }
-        guard !closeRequested, !suspended else { return }
+        guard !closeRequested, !suspended, !parked else { return }
         onClose?(Self.words(ended: terminal.exitStatus, session: session))
     }
 
@@ -181,7 +200,7 @@ final class NodeTerminalTransport: TerminalTransport {
     /// still on its way and did nothing. Without this the terminal would stay on
     /// «Connecting…» for good.
     private func attachIfStillWanted() {
-        guard !suspended, !closeRequested, terminal == nil, !attaching else { return }
+        guard !suspended, !parked, !closeRequested, terminal == nil, !attaching else { return }
         attach()
     }
 
@@ -190,13 +209,19 @@ final class NodeTerminalTransport: TerminalTransport {
     private func wentToBackground() {
         guard !closeRequested, !suspended else { return }
         suspended = true
+        giveBack(reason: "background")
+    }
+
+    /// The client of this phone lets go of the size and detaches, inside a
+    /// background task: the window goes back to the device used last.
+    private func giveBack(reason: String) {
         let terminal = self.terminal
         self.terminal = nil
         generation += 1
         let pids = clients
         let link = link
         var task = UIBackgroundTaskIdentifier.invalid
-        task = UIApplication.shared.beginBackgroundTask(withName: "Give tmux's size back") {
+        task = UIApplication.shared.beginBackgroundTask(withName: "Give tmux's size back (\(reason))") {
             UIApplication.shared.endBackgroundTask(task)
             task = .invalid
         }
@@ -221,6 +246,7 @@ final class NodeTerminalTransport: TerminalTransport {
     private func cameBack() {
         guard suspended, !closeRequested else { return }
         suspended = false
+        guard !parked else { return }
         // After the release above, so that the new client is the latest one.
         enqueue { [weak self] in self?.attach() }
     }
@@ -242,7 +268,7 @@ final class NodeTerminalTransport: TerminalTransport {
             guard let pid, let clients = try? await link.tmuxClients(),
                   let mine = clients.first(where: { $0.pid == pid }), let self else { return }
             NotificationCenter.default.post(name: .tmuxClientSize, object: self,
-                                            userInfo: ["text": "\(mine.width)x\(mine.height)"])
+                                            userInfo: ["text": "\(mine.width)x\(mine.height)", "clients": clients.count])
         }
     }
 

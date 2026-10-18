@@ -1,5 +1,5 @@
 {
-  "originHash" : "96807f140d251dcb63ed73aa422645a1ae61a85771a1f9ff9bf22cb39437f102",
+  "originHash" : "6a44c1343f45f0fcb3774a5ffccc8bd720e9b13b560d005ee125370ab3ee9926",
   "pins" : [
     {
       "identity" : "bigint",
@@ -16,24 +16,6 @@
       "location" : "https://github.com/orlandos-nl/Citadel.git",
       "state" : {
         "revision" : "ae8562f895de06ccb86fdb1cbb65fd99c8976e12"
-      }
-    },
-    {
-      "identity" : "h",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/rarestype/h",
-      "state" : {
-        "revision" : "aa3626829160917d4378330617971977cbd78f5b",
-        "version" : "1.0.1"
-      }
-    },
-    {
-      "identity" : "swift-argument-parser",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/apple/swift-argument-parser",
-      "state" : {
-        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
-        "version" : "1.8.2"
       }
     },
     {
@@ -99,29 +81,12 @@
       }
     },
     {
-      "identity" : "swift-png",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/tayloraswift/swift-png",
-      "state" : {
-        "revision" : "8a0bcd4df5e4b307c804937776a56dd6ecdf6396",
-        "version" : "4.5.1"
-      }
-    },
-    {
       "identity" : "swift-system",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-system.git",
       "state" : {
         "revision" : "869129b7bf4ecc57b97d0193ad29690ca2134750",
         "version" : "1.8.1"
-      }
-    },
-    {
-      "identity" : "swiftterm",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/migueldeicaza/SwiftTerm",
-      "state" : {
-        "revision" : "2dad6a1e516f755bed77cf9bbd09455062f54758"
       }
     }
   ],

@@ -46,6 +46,17 @@ struct SettingsView: View {
                     Text("Off, the column keeps one order of your own, as on the Mac; each row names its machine, as in «@build».")
                 }
 
+                Section {
+                    NavigationLink {
+                        TerminalLookView()
+                    } label: {
+                        LabeledContent("Terminal", value: TerminalLook.themes.first { $0.id == store.terminalLook.themeId }?.name ?? "Night")
+                    }
+                    .accessibilityIdentifier("settings.terminal")
+                } footer: {
+                    Text("How the terminal looks: the Mac's looks, or your own colours, and the text's size and spacing.")
+                }
+
                 Section("About") {
                     LabeledContent("Version", value: Self.version)
                         .accessibilityIdentifier("settings.version")

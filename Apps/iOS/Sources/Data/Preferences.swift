@@ -88,10 +88,17 @@ struct PreferenceStore {
     func save(demoEnabled: Bool) { defaults.set(demoEnabled, forKey: Self.demoKey) }
 
     func reset() {
-        for key in [Self.prefsKey, Self.demoPrefsKey, Self.machinesKey, Self.demoKey] {
+        for key in [Self.prefsKey, Self.demoPrefsKey, Self.machinesKey, Self.demoKey, Self.terminalLookKey] {
             defaults.removeObject(forKey: key)
         }
     }
+
+    static let terminalLookKey = "lampboard.terminalLook.v1"
+
+    /// How the terminal looks: one for the device, demo or not.
+    func terminalLook() -> TerminalLook { read(TerminalLook.self, Self.terminalLookKey) ?? TerminalLook() }
+
+    func save(_ look: TerminalLook) { write(look, Self.terminalLookKey) }
 
     private func read<Value: Decodable>(_ type: Value.Type, _ key: String) -> Value? {
         guard let data = defaults.data(forKey: key) else { return nil }

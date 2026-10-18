@@ -8,6 +8,45 @@ import UIKit
 final class SceneRouter {
     var path: [Destination] = []
     var selection: Destination?
+    /// What needs you, worked from an iPad's keyboard (J K O A D, D74).
+    var keys = KeyQueue()
+
+    /// Whether the window's bare keys go to the queue: an iPad's two columns with
+    /// no terminal on the right (a terminal takes every key it is given).
+    func queueKeysApply(compact: Bool) -> Bool {
+        guard !compact else { return false }
+        switch selection {
+        case .terminal?, .live?: return false
+        default: return true
+        }
+    }
+
+    /// A key of the queue. `J` and `K` show the queue's card with the next or the
+    /// previous session; `O`, `A` and `D` act on that session once it is armed.
+    func press(_ key: KeyQueue.Key, store: LightsStore, now: Date = Date()) {
+        switch key {
+        case .next, .previous:
+            keys.update(store.needingYou.map(\.id), now: now)
+            keys.move(key == .next ? 1 : -1)
+            selection = nil
+            return
+        case .open, .allow, .deny:
+            break
+        }
+        guard keys.armed(now: now), let id = keys.cursor, let session = store.session(id) else { return }
+        switch key {
+        case .open:
+            open(store.destination(for: session), compact: false)
+        case .allow, .deny:
+            if store.canAnswer(session) {
+                store.answer(id, key == .allow ? .yes : .no)
+            } else {
+                open(.terminal(id), compact: false)
+            }
+        case .next, .previous:
+            break
+        }
+    }
 
     /// On iPhone a screen already in the stack is gone back to, not pushed again:
     /// the terminal's «Read», then the reading's «Terminal», is the same terminal.
@@ -93,6 +132,9 @@ struct RootView: View {
                                         ToolbarItem(placement: .topBarTrailing) {
                                             Button {
                                                 NewWindow.open(selection)
+                                                // One window holds a terminal: its view and its tmux
+                                                // client go with it to the new one (H1.1-7).
+                                                if case .terminal = selection { router.selection = nil }
                                             } label: {
                                                 Label("Open in New Window", systemImage: "macwindow.badge.plus")
                                             }
@@ -101,7 +143,7 @@ struct RootView: View {
                                     }
                                 }
                         } else {
-                            NextUp { router.open($0, compact: false) }
+                            NextUp(keys: router.keys) { router.open($0, compact: false) }
                         }
                     }
                 }
@@ -115,6 +157,7 @@ struct RootView: View {
         .onChange(of: store.allSessions.isEmpty) { _, empty in handlePending(empty: empty) }
         .onAppear { handlePending(empty: store.allSessions.isEmpty) }
         .onChange(of: compact) { _, compact in router.carry(compact: compact) }
+        .onChange(of: store.needingYou.map(\.id), initial: true) { _, ids in router.keys.update(ids, now: Date()) }
         // What an action on a machine said (W3), and the one under way.
         .actionNoteAlert()
         .overlay(alignment: .bottom) { BusyNote().padding(.bottom, 90) }
@@ -189,13 +232,16 @@ struct RootView: View {
 /// or answer, and the keys that get there.
 private struct NextUp: View {
     @Environment(LightsStore.self) private var store
+    /// The session J and K are on, and its place in the queue.
+    let keys: KeyQueue
     let open: (Destination) -> Void
 
     var body: some View {
         let queue = store.needingYou
         VStack(spacing: 26) {
             if let first = queue.first {
-                waiting(first, more: queue.count - 1)
+                let shown = keys.cursor.flatMap { id in queue.first { $0.id == id } } ?? first
+                waiting(shown, more: queue.count - 1)
             } else {
                 VStack(spacing: 10) {
                     LampView(status: .idle, size: 22)
@@ -227,7 +273,9 @@ private struct NextUp: View {
                     Text(session.displayName)
                         .font(.system(.title2, design: .rounded).weight(.semibold))
                         .foregroundStyle(Theme.ink)
-                    Text(SessionMeta.line(for: session, machine: machine) + (more > 0 ? " · \(more) more waiting" : ""))
+                        .accessibilityIdentifier("nextUp.session")
+                    Text(SessionMeta.line(for: session, machine: machine)
+                         + (more > 0 ? (keys.place.map { " · \($0.index) of \($0.of)" } ?? " · \(more) more waiting") : ""))
                         .font(.system(.subheadline, design: .rounded))
                         .foregroundStyle(Theme.muted)
                 }
@@ -268,6 +316,8 @@ private struct NextUp: View {
 
     private var shortcuts: some View {
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+            row("J K", "along what needs you")
+            row("O", "open it; A or D: Allow or Deny, or its terminal")
             row("⌘J", "next session that needs you")
             row("⌘1–9", "open the row in that place")
             row("⌘.", "Esc in a terminal")

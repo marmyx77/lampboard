@@ -24,9 +24,9 @@ packages:
   LampBoard:
     path: CorePackage
   SwiftTerm:
-    # Upstream, pinned to a commit (v1.99.0, as in probe S-J): not the Mac's vendored copy.
-    url: https://github.com/migueldeicaza/SwiftTerm
-    revision: 2dad6a1e516f755bed77cf9bbd09455062f54758
+    # Vendored (W3): upstream v1.99.0 with the iOS patches, a copy separate from the
+    # Mac's (Vendor/SwiftTerm/VENDORED.md; Scripts/check-vendor.sh is its gate).
+    path: Vendor/SwiftTerm
 settings:
   base:
     SWIFT_VERSION: "5.0"

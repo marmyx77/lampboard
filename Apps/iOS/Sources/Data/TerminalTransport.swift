@@ -24,4 +24,14 @@ protocol TerminalTransport: AnyObject {
     func send(_ bytes: [UInt8])
     func resize(cols: Int, rows: Int)
     func close()
+    /// Off screen but kept (`TerminalPool`): a terminal on a machine's tmux gives
+    /// its client back, as in the background (Q7); the others stay as they are.
+    func park()
+    /// On screen again: attached again, at the size last given.
+    func unpark()
+}
+
+extension TerminalTransport {
+    func park() {}
+    func unpark() {}
 }

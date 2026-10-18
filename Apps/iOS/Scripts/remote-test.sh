@@ -5,6 +5,8 @@
 # a Mac from the Apps/iOS folder.
 #
 #   Scripts/remote-test.sh [--build-only] [--unit-only] [--screenshots] [--keep]
+#   Scripts/remote-test.sh --only <test>[,<test>…]   just those tests (unit or UI,
+#                          as -only-testing names them), on the iPhone and the iPad
 #
 # Simulators are headless (simctl boot): no simulator window is ever opened.
 # They are named $LAMPBOARD_IOS_SIM_PREFIX-iphone and -ipad, and deleted at the
@@ -25,9 +27,11 @@ IPAD_TYPE="${LAMPBOARD_IOS_IPAD:-com.apple.CoreSimulator.SimDeviceType.iPad-Pro-
 SCHEME="LampBoardMobile"
 BUNDLE="com.lampboard.ios"
 
-BUILD_ONLY=0 UNIT_ONLY=0 SCREENSHOTS=0 KEEP=0 ONLY_UI=""
-for argument in "$@"; do
+BUILD_ONLY=0 UNIT_ONLY=0 SCREENSHOTS=0 KEEP=0 ONLY_UI="" ONLY=""
+while [ $# -gt 0 ]; do
+    argument="$1"; shift
     case "$argument" in
+        --only) ONLY="${1:?--only needs a list of tests}"; shift ;;
         --build-only) BUILD_ONLY=1 ;;
         --unit-only) UNIT_ONLY=1 ;;
         --screenshots) SCREENSHOTS=1 ;;
@@ -38,6 +42,7 @@ for argument in "$@"; do
         *) echo "remote-test: unknown option $argument"; exit 2 ;;
     esac
 done
+case "$ONLY" in *[!A-Za-z0-9_/,]*) echo "remote-test: invalid --only"; exit 2 ;; esac
 
 # The fake node, for FakeNodeUITests: xcodebuild hands TEST_RUNNER_<name> to the
 # test runner as <name>. Without it those tests skip.
@@ -69,6 +74,10 @@ Scripts/check-project.sh --bite || { echo "RESULT: FAIL (project gate does not b
 echo "== gate: the Core and NodeLink are the repository's, at its pins"
 Scripts/check-core-package.sh || { echo "RESULT: FAIL (core package gate)"; exit 1; }
 Scripts/check-core-package.sh --bite || { echo "RESULT: FAIL (core package gate does not bite)"; exit 1; }
+
+echo "== gate: the terminal is the vendored SwiftTerm, every patch written down"
+Scripts/check-vendor.sh || { echo "RESULT: FAIL (vendor gate)"; exit 1; }
+Scripts/check-vendor.sh --bite || { echo "RESULT: FAIL (vendor gate does not bite)"; exit 1; }
 # The project's packages resolve to the committed pins, never to whatever is newest.
 mkdir -p "$SCHEME.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"
 cp Package.resolved "$SCHEME.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
@@ -127,11 +136,13 @@ except Exception:
     print("0 0 0 0")'
 }
 
-run_tests() { # label udid only-testing
-    local label="$1" udid="$2" only="$3" bundle="$RESULTS/$1.xcresult"
+run_tests() { # label udid only-testing (one, or several separated by commas)
+    local label="$1" udid="$2" only="$3" bundle="$RESULTS/$1.xcresult" name
+    local selected=()
+    for name in ${only//,/ }; do selected+=("-only-testing:$name"); done
     rm -rf "$bundle"
     bounded 2400 xcodebuild test-without-building -project "$SCHEME.xcodeproj" -scheme "$SCHEME" \
-        -destination "id=$udid" -derivedDataPath "$DERIVED" -only-testing:"$only" \
+        -destination "id=$udid" -derivedDataPath "$DERIVED" "${selected[@]}" \
         -collect-test-diagnostics never -resultBundlePath "$bundle" > "$RESULTS/$label.log" 2>&1
     local status=$?
     read -r passed failed skipped total < <(summary "$bundle")
@@ -153,6 +164,12 @@ IPHONE="$(simulator "$PREFIX-iphone" "$IPHONE_TYPE")"
 IPAD="$(simulator "$PREFIX-ipad" "$IPAD_TYPE")"
 echo "  $PREFIX-iphone $IPHONE · $PREFIX-ipad $IPAD"
 
+if [ -n "$ONLY" ]; then
+    echo "== the tests asked for"
+    run_tests only-iphone "$IPHONE" "$ONLY"
+    run_tests only-ipad "$IPAD" "$ONLY"
+    UNIT_ONLY=1 ONLY_UI="-"
+fi
 if [ -z "$ONLY_UI" ]; then
     echo "== unit tests"
     run_tests unit-iphone "$IPHONE" LampBoardMobileTests

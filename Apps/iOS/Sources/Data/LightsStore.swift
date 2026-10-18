@@ -44,6 +44,11 @@ final class LightsStore {
     var actionBusy: String?
     /// Text waiting for a session's terminal to open (Mention in…), handed over once.
     var pendingPastes: [String: String] = [:]
+    /// How the terminal looks (Settings › Terminal).
+    private(set) var terminalLook = TerminalLook()
+    /// The last four terminals opened (H1.1-5), kept with their screens; off screen
+    /// each gives its tmux client back, as the background does (Q7).
+    @ObservationIgnored let terminals = TerminalPool()
     /// The reading views open right now: an answer read on screen is consumed (D172).
     private var reading: [String: Int] = [:]
     /// The windows in the foreground. An answer on screen is read only while one of
@@ -70,6 +75,13 @@ final class LightsStore {
         self.preferences = preferences
         self.demoEnabled = preferences.demoEnabled
         self.machines = preferences.machines
+        self.terminalLook = preferences.terminalLook()
+    }
+
+    func setTerminalLook(_ look: TerminalLook) {
+        guard look != terminalLook else { return }
+        terminalLook = look
+        preferences.save(look)
     }
 
     // MARK: - Lifecycle
@@ -82,6 +94,7 @@ final class LightsStore {
 
     /// The demo's machines when the demo is on, then one source per saved machine.
     func rebuildSources() {
+        terminals.closeAll()
         tasks.forEach { $0.cancel() }
         sources.forEach { $0.stop() }
         tasks.removeAll()

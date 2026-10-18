@@ -60,6 +60,22 @@ struct TerminalScreen: View {
                             .frame(height: 1)
                             .opacity(0.01)
                             .accessibilityIdentifier("terminal.sizes")
+                        Text(terminal.lookNote.isEmpty ? "-" : terminal.lookNote)
+                            .font(.system(size: 1))
+                            .frame(height: 1)
+                            .opacity(0.01)
+                            .accessibilityIdentifier("terminal.look")
+                        Text(terminal.tmuxClients.isEmpty ? "-" : terminal.tmuxClients)
+                            .font(.system(size: 1))
+                            .frame(height: 1)
+                            .opacity(0.01)
+                            .accessibilityIdentifier("terminal.clients")
+                        // Milliseconds from the attach asked to its first bytes on screen.
+                        Text(terminal.firstFrame.isEmpty ? "-" : terminal.firstFrame)
+                            .font(.system(size: 1))
+                            .frame(height: 1)
+                            .opacity(0.01)
+                            .accessibilityIdentifier("terminal.firstFrame")
                     }
                     // One controller per connection: a terminal attached again after
                     // going off screen must not keep the view of the one given back.
@@ -96,7 +112,7 @@ struct TerminalScreen: View {
                                        description: Text("It ended, or its machine no longer reports it."))
             }
         }
-        .background(Color(LightPalette.terminalBackground).ignoresSafeArea())
+        .background(Color(RGBA(liveHex: store.terminalLook.theme.card)).ignoresSafeArea())
         .animation(.easeOut(duration: 0.2), value: store.session(sessionId)?.status)
         .navigationTitle(store.session(sessionId)?.displayName ?? "Terminal")
         .navigationBarTitleDisplayMode(.inline)
@@ -182,18 +198,40 @@ struct TerminalScreen: View {
         }
     }
 
+    /// Off screen the terminal is kept, one of the last four, and gives its tmux
+    /// client back (H1.1-5, Q7); back on screen it attaches again at once.
     private func detach() {
-        terminal?.close()
-        terminal = nil
+        guard let terminal else { return }
+        terminal.onDroppedFiles = nil
+        store.terminals.park(sessionId)
+        self.terminal = nil
     }
 
     private func attach() {
-        guard terminal == nil, let transport = store.makeTerminal(for: sessionId) else { return }
-        let session = TerminalSession(transport: transport)
+        guard terminal == nil else { return }
+        let id = sessionId
+        guard let session = store.terminals.checkout(id, make: { store.makeTerminal(for: id) }) else { return }
         session.recordsScreen = store.launch.showSentBytes
+        session.onDroppedFiles = { providers in dropped(providers) }
         terminal = session
         // «Mention in…» waits here for this terminal: put in once, never sent.
         if let text = store.takePaste(for: sessionId) { session.paste(text) }
+    }
+
+    /// Files dropped on the terminal (iPad): each copied to the project's
+    /// attachments on its machine, then cited, as «Attach a File…» does.
+    private func dropped(_ providers: [NSItemProvider]) {
+        for provider in providers {
+            let type = provider.registeredTypeIdentifiers.compactMap(UTType.init).first { $0.conforms(to: .data) }
+                ?? .data
+            let base = provider.suggestedName ?? "dropped"
+            let name = type.preferredFilenameExtension.map { base.lowercased().hasSuffix("." + $0) ? base : base + "." + $0 }
+                ?? base
+            _ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                guard let data else { return }
+                Task { @MainActor in attach(data, named: name) }
+            }
+        }
     }
 
     /// The project beside the session (W3): its files, an attachment, its shell.

@@ -43,7 +43,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             ?? LaunchOptions.current.openURL
         let root = RootView(router: router, pendingURL: url).environment(store)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: root)
+        let host = RootHostingController(rootView: root)
+        host.router = router
+        window.rootViewController = host
         window.overrideUserInterfaceStyle = .dark
         window.backgroundColor = UIColor(LightPalette.window)
         window.makeKeyAndVisible()

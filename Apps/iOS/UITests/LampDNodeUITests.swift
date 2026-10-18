@@ -91,6 +91,63 @@ final class LampDNodeUITests: LampDNodeCase {
         waitForSizesToAgree("portrait again")
     }
 
+    /// W3's exit, on the app: twenty trips to the background and back with a
+    /// terminal open leave one tmux client, this phone's current one (no orphan),
+    /// and each time the first frame comes back quickly: the median under the 1.5 s
+    /// the plan holds the phone to (measured from the app back in front to the
+    /// first bytes of tmux on screen). Then a terminal left (parked) and opened
+    /// again: still one client.
+    func testTwentyTripsToTheBackgroundLeaveNoOrphanAndComeBackQuickly() throws {
+        launch(arguments: ["-show-sent-bytes"])
+        addMachine("Live node", port: node["LIVE_PORT"]!)
+        waitFor("machineDetail.status", toSay: "Connected · live", timeout: 60)
+        backToLights()
+        openApiTerminal()
+        waitFor("terminal.view", timeout: 20)
+        waitForSizesToAgree("attached")
+        var frames: [Int] = []
+        let frame = element("terminal.firstFrame")
+        for trip in 1...20 {
+            let before = frame.exists ? frame.label : "-"
+            XCUIDevice.shared.press(.home)
+            _ = app.wait(for: .runningBackgroundSuspended, timeout: 5) || app.wait(for: .runningBackground, timeout: 1)
+            app.activate()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "trip \(trip): back in front")
+            let changed = NSPredicate { object, _ in
+                guard let element = object as? XCUIElement, element.exists else { return false }
+                return element.label != before && Int(element.label) != nil
+            }
+            let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: frame)], timeout: 20)
+            XCTAssertEqual(result, .completed, "trip \(trip): the terminal never drew again («\(frame.label)»)")
+            if let ms = Int(frame.label) { frames.append(ms) }
+        }
+        waitForSizesToAgree("after twenty trips")
+        waitFor("terminal.clients", toSay: "1", timeout: 20)
+        XCTAssertEqual(element("terminal.clients").label, "1", "one client on the machine's tmux: this phone's, no orphan")
+        let sorted = frames.sorted()
+        let median = sorted.isEmpty ? Int.max : sorted[sorted.count / 2]
+        let summary = "first frame after each trip (ms): \(frames); median \(median), max \(sorted.last ?? -1)"
+        let note = XCTAttachment(string: summary)
+        note.name = (isPad ? "ipad-" : "iphone-") + "first-frame"
+        note.lifetime = .keepAlways
+        add(note)
+        print(summary)
+        XCTAssertEqual(frames.count, 20, "a first frame for every trip")
+        XCTAssertLessThan(median, 1_500, summary)
+
+        // Left and opened again: the kept terminal attaches again, one client still.
+        if isPad {
+            waitFor("terminal.read").tap()
+        } else {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+        sleep(2)
+        openApiTerminal()
+        waitForSizesToAgree("opened again")
+        waitFor("terminal.clients", toSay: "1", timeout: 20)
+        XCTAssertEqual(element("terminal.clients").label, "1", "the parked client was given back, not left beside the new one")
+    }
+
     /// lampd's service runs: the machine is live through the read key, it is heard
     /// as it changes with no pull, and Face ID is never asked.
     func testLampdIsHeardLiveThroughTheReadKeyWithoutFaceID() throws {

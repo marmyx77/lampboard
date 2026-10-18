@@ -22,19 +22,46 @@ final class TerminalSession {
     /// them to this terminal's client: the same, or the screen is garbled. For the UI tests.
     private(set) var viewSize = ""
     private(set) var tmuxSize = ""
+    /// How many clients the session's tmux server has, at the same moment: one, or
+    /// a client of this phone was left behind (W3: 0 orphans after 20 trips). For the UI tests.
+    private(set) var tmuxClients = ""
     @ObservationIgnored var recordsScreen = false {
         didSet { transport.reportsTmuxSize = recordsScreen }
     }
     @ObservationIgnored private var sizeObserver: NSObjectProtocol?
+    @ObservationIgnored private var foregroundObserver: NSObjectProtocol?
     @ObservationIgnored private var tmuxSizeObserver: NSObjectProtocol?
     private(set) var keyboardShown = true
     @ObservationIgnored private var closedByUs = false
-    @ObservationIgnored weak var view: TerminalView?
+    /// The terminal's own view, kept with the session so that its screen is there
+    /// at once when a parked terminal comes back (H1.1-5); a controller hosts it.
+    @ObservationIgnored private(set) lazy var terminalView: TerminalView = makeView()
+    @ObservationIgnored var view: TerminalView? { terminalView }
+    /// Whether the transport was opened, and whether it is parked off screen.
+    @ObservationIgnored private(set) var opened = false
+    @ObservationIgnored private(set) var parked = false
+    /// Files dropped on the terminal (iPad, patch 4): the screen copies them to
+    /// the session's machine and pastes what to cite.
+    @ObservationIgnored var onDroppedFiles: (([NSItemProvider]) -> Void)?
+    @ObservationIgnored private var dropsTaken = false
+    @ObservationIgnored private var appliedLook: LiveAppearance?
+    /// When the attach asked from the foreground (or from a parked terminal shown
+    /// again) drew its first bytes: the time to the first frame, for the UI tests.
+    private(set) var firstFrame = ""
+    /// The look the view was last drawn in: its id and background. For the UI tests.
+    private(set) var lookNote = ""
+    @ObservationIgnored private var waitingFrameSince: Date?
 
     init(transport: TerminalTransport) {
         self.transport = transport
         transport.onClose = { [weak self] reason in self?.closedReason = reason ?? "The session ended." }
         transport.onNotice = { [weak self] text in self?.notice = text }
+        transport.onOutput = { [weak self] bytes in self?.received(bytes) }
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cameToForeground() }
+        }
         sizeObserver = NotificationCenter.default.addObserver(forName: .tmuxSizeRule, object: transport, queue: .main) { [weak self] note in
             let text = note.userInfo?["text"] as? String ?? ""
             MainActor.assumeIsolated { self?.sizeNote = text }
@@ -42,8 +69,97 @@ final class TerminalSession {
         tmuxSizeObserver = NotificationCenter.default.addObserver(forName: .tmuxClientSize, object: transport,
                                                                   queue: .main) { [weak self] note in
             let text = note.userInfo?["text"] as? String ?? ""
-            MainActor.assumeIsolated { self?.tmuxSize = text }
+            let clients = (note.userInfo?["clients"] as? Int).map(String.init) ?? ""
+            MainActor.assumeIsolated {
+                self?.tmuxSize = text
+                self?.tmuxClients = clients
+            }
         }
+    }
+
+    private func makeView() -> TerminalView {
+        let view = TerminalView(frame: .zero)
+        // Meta off, as on the Mac (D138): with it on, € @ # break on an Italian keyboard (S-J).
+        view.optionAsMetaKey = false
+        // The app's key bar replaces SwiftTerm's own accessory.
+        view.inputAccessoryView = nil
+        view.accessibilityIdentifier = "terminal.view"
+        return view
+    }
+
+    private func received(_ bytes: [UInt8]) {
+        terminalView.feed(byteArray: bytes[...])
+        if let since = waitingFrameSince {
+            waitingFrameSince = nil
+            firstFrame = "\(Int((Date().timeIntervalSince(since) * 1000).rounded()))"
+        }
+        screenChanged(String(decoding: terminalView.getBufferAsData(kind: .active, encoding: .utf8), as: UTF8.self))
+    }
+
+    /// On screen at this size: the transport opened the first time, attached
+    /// again when it was parked.
+    func mounted(cols: Int, rows: Int) {
+        viewSized(cols: cols, rows: rows)
+        if !opened {
+            opened = true
+            waitingFrameSince = Date()
+            transport.open(cols: cols, rows: rows)
+        } else {
+            transport.resize(cols: cols, rows: rows)
+            unpark()
+        }
+    }
+
+    /// Off screen, kept: the transport gives its tmux client back.
+    func park() {
+        guard opened, !parked, closedReason == nil else { return }
+        parked = true
+        transport.park()
+    }
+
+    func unpark() {
+        guard parked else { return }
+        parked = false
+        waitingFrameSince = Date()
+        transport.unpark()
+    }
+
+    /// The app came back to the foreground with this terminal on screen: its
+    /// transport attaches again by itself (Q7); the first frame is timed from here.
+    func cameToForeground() {
+        guard opened, !parked, closedReason == nil else { return }
+        waitingFrameSince = Date()
+    }
+
+    /// Drops on the terminal, once per session (iPad).
+    func takeDrops() {
+        guard !dropsTaken else { return }
+        dropsTaken = true
+        terminalView.acceptDrops { [weak self] providers in self?.onDroppedFiles?(providers) }
+    }
+
+    /// The look of Settings › Terminal, applied to the view as the Mac applies it.
+    func apply(_ appearance: LiveAppearance) {
+        guard appearance != appliedLook else { return }
+        appliedLook = appearance
+        let view = terminalView
+        let theme = appearance.theme
+        lookNote = "\(theme.id) \(theme.card)"
+        view.font = UIFont.monospacedSystemFont(ofSize: appearance.fontSize, weight: .regular)
+        view.lineSpacing = appearance.lineSpacing
+        view.characterSpacing = appearance.letterSpacing
+        view.nativeBackgroundColor = UIColor(RGBA(liveHex: theme.card))
+        view.nativeForegroundColor = UIColor(RGBA(liveHex: theme.text))
+        view.caretColor = theme.cursor.map { UIColor(RGBA(liveHex: $0)) }
+            ?? (theme.isDark ? UIColor(LightPalette.accent) : UIColor(RGBA(liveHex: theme.text)))
+        if let selection = theme.selection { view.selectedTextBackgroundColor = UIColor(RGBA(liveHex: selection)) }
+        let palette = (theme.ansi ?? []).compactMap(Self.color)
+        view.installColors(palette.count == 16 ? palette : SwiftTerm.Color.defaultInstalledColors)
+    }
+
+    private static func color(_ hex: String) -> SwiftTerm.Color? {
+        guard let (r, g, b) = LiveTheme.rgb(hex) else { return nil }
+        return SwiftTerm.Color(red: UInt16(r * 65535), green: UInt16(g * 65535), blue: UInt16(b * 65535))
     }
 
     /// The view's columns and rows, as SwiftTerm last laid them out.
@@ -60,8 +176,16 @@ final class TerminalSession {
 
     /// What the keyboard typed: SwiftTerm already applied Control when it was armed.
     func typed(_ bytes: [UInt8]) {
-        // The view's answers to tmux's questions are not the person typing.
-        if TerminalReports.isOnlyReports(bytes) { return }
+        // The view's answers to tmux's questions are not the person typing: some
+        // are never sent, the others go around the keyboard's state (an armed
+        // Control stays armed for the person's next key).
+        switch TerminalReports.kind(of: bytes) {
+        case .dropped: return
+        case .reply(let reply):
+            deliver(reply, typed: false)
+            return
+        case .typed: break
+        }
         if controlArmed { controlArmed = false }
         deliver(bytes)
     }
@@ -136,8 +260,8 @@ final class TerminalSession {
         controlArmed = false
     }
 
-    private func deliver(_ bytes: [UInt8]) {
-        lastSent = bytes
+    private func deliver(_ bytes: [UInt8], typed: Bool = true) {
+        if typed { lastSent = bytes }
         transport.send(bytes)
     }
 }
@@ -151,18 +275,26 @@ extension Notification.Name {
 
 /// The SwiftTerm view in a controller that owns the keyboard's shortcuts: ⌘. as Esc
 /// and ⌘1–9 for the rows, with priority over the system (measured in S-J: the
-/// container receives them; the terminal view does not translate ⌘.).
+/// container receives them; the terminal view does not translate ⌘.). The view is
+/// the session's own: a controller made again for a kept terminal hosts the same one.
 final class TerminalController: UIViewController, TerminalViewDelegate {
     let session: TerminalSession
     var onSlot: ((Int) -> Void)?
     /// ⌘J: the next session that needs you.
     var onNext: (() -> Void)?
-    private let terminalView = TerminalView(frame: .zero)
+    var appearance: LiveAppearance {
+        didSet {
+            session.apply(appearance)
+            view.backgroundColor = UIColor(RGBA(liveHex: appearance.theme.card))
+        }
+    }
+    private var terminalView: TerminalView { session.terminalView }
     private var opened = false
     private var resetObserver: NSObjectProtocol?
 
-    init(session: TerminalSession) {
+    init(session: TerminalSession, appearance: LiveAppearance? = nil) {
         self.session = session
+        self.appearance = appearance ?? TerminalLook().appearance(pad: UIDevice.current.userInterfaceIdiom == .pad)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -171,7 +303,9 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(LightPalette.terminalBackground)
+        view.backgroundColor = UIColor(RGBA(liveHex: appearance.theme.card))
+        // A kept terminal's view may still be in a controller given back.
+        terminalView.removeFromSuperview()
         terminalView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(terminalView)
         NSLayoutConstraint.activate([
@@ -181,25 +315,9 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
             terminalView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         terminalView.terminalDelegate = self
-        // Meta off, as on the Mac (D138): with it on, € @ # break on an Italian keyboard (S-J).
-        terminalView.optionAsMetaKey = false
-        // The app's key bar replaces SwiftTerm's own accessory.
-        terminalView.inputAccessoryView = nil
-        terminalView.nativeBackgroundColor = UIColor(LightPalette.terminalBackground)
-        terminalView.nativeForegroundColor = UIColor(LightPalette.terminalForeground)
-        terminalView.caretColor = UIColor(LightPalette.accent)
-        // 13 on a phone: 45 columns on a 6.3-inch screen, the least Claude Code's boxes
-        // draw cleanly in; 15 on an iPad, read from further away.
-        terminalView.font = UIFont.monospacedSystemFont(ofSize: UIDevice.current.userInterfaceIdiom == .pad ? 15 : 13,
-                                                        weight: .regular)
-        terminalView.accessibilityIdentifier = "terminal.view"
-        session.view = terminalView
-        session.transport.onOutput = { [weak self] bytes in
-            guard let self else { return }
-            self.terminalView.feed(byteArray: bytes[...])
-            self.session.screenChanged(String(decoding: self.terminalView.getBufferAsData(kind: .active, encoding: .utf8),
-                                              as: UTF8.self))
-        }
+        session.apply(appearance)
+        // Drops on the iPad (patch 4); the iPhone attaches from the terminal's menu.
+        if UIDevice.current.userInterfaceIdiom == .pad { session.takeDrops() }
         resetObserver = NotificationCenter.default.addObserver(
             forName: .terminalViewControlModifierReset, object: terminalView, queue: .main
         ) { [weak self] _ in
@@ -219,8 +337,7 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
         terminalView.layoutIfNeeded()
         opened = true
         let size = terminalView.terminalDimensions
-        session.viewSized(cols: size.cols, rows: size.rows)
-        session.transport.open(cols: size.cols, rows: size.rows)
+        session.mounted(cols: size.cols, rows: size.rows)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -271,7 +388,7 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
     }
 
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
-        guard opened else { return }
+        guard opened, source.terminalDelegate === self else { return }
         session.viewSized(cols: newCols, rows: newRows)
         session.transport.resize(cols: newCols, rows: newRows)
     }
@@ -293,12 +410,17 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
 
 /// The controller in SwiftUI.
 struct TerminalHost: UIViewControllerRepresentable {
+    @Environment(LightsStore.self) private var store
     let session: TerminalSession
     let onSlot: (Int) -> Void
     let onNext: () -> Void
 
+    private var appearance: LiveAppearance {
+        store.terminalLook.appearance(pad: UIDevice.current.userInterfaceIdiom == .pad)
+    }
+
     func makeUIViewController(context: Context) -> TerminalController {
-        let controller = TerminalController(session: session)
+        let controller = TerminalController(session: session, appearance: appearance)
         controller.onSlot = onSlot
         controller.onNext = onNext
         return controller
@@ -307,5 +429,6 @@ struct TerminalHost: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: TerminalController, context: Context) {
         controller.onSlot = onSlot
         controller.onNext = onNext
+        if controller.appearance != appearance { controller.appearance = appearance }
     }
 }

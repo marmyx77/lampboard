@@ -74,6 +74,11 @@ class LampDNodeCase: XCTestCase {
 
     func replace(_ field: XCUIElement, with text: String) {
         field.tap()
+        // A tap that lands while the form still moves leaves the field without the keyboard.
+        for _ in 0..<3 where !((field.value(forKey: "hasKeyboardFocus") as? Bool) ?? true) {
+            sleep(1)
+            field.tap()
+        }
         if let current = field.value as? String, !current.isEmpty, current != field.placeholderValue {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
         }

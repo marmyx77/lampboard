@@ -10,6 +10,8 @@
 #   Apps/iOS/Scripts/build.sh --keep              leave the simulators booted
 #   Apps/iOS/Scripts/build.sh --fake-node-only    build, then only the UI tests against the fake node
 #   Apps/iOS/Scripts/build.sh --lampd-node-only   build, then only the UI tests against lampd's nodes
+#   Apps/iOS/Scripts/build.sh --only T1,T2        build, then only those tests (as -only-testing names
+#                                                 them), on the iPhone and the iPad
 #   Apps/iOS/Scripts/build.sh --actions-only      build, then only the actions' UI tests (lampd's live node,
 #                                                 fresh from `lampd-node.sh up`: a Move uses up its conversation)
 #
@@ -54,6 +56,8 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --build-only|--unit-only|--keep|--fake-node-only|--lampd-node-only|--actions-only) ARGS+=("$1") ;;
         --screenshots) ARGS+=("$1"); SHOTS_TO="${2:?--screenshots needs a folder}"; shift ;;
+        --only) case "${2:-}" in ""|*[!A-Za-z0-9_/,]*) echo "build: --only needs test names"; exit 2 ;; esac
+                ARGS+=("$1" "$2"); shift ;;
         *) echo "build: unknown option $1"; exit 2 ;;
     esac
     shift

@@ -1,3 +1,4 @@
+import LampBoardCore
 import SwiftUI
 
 /// A terminal that is not a row's yet (W3): the tmux session a New session or
@@ -48,7 +49,7 @@ struct LiveTerminalScreen: View {
                     .accessibilityIdentifier("live.unavailable")
             }
         }
-        .background(Color(LightPalette.terminalBackground).ignoresSafeArea())
+        .background(Color(RGBA(liveHex: store.terminalLook.theme.card)).ignoresSafeArea())
         .navigationTitle(terminal.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.panel, for: .navigationBar)
