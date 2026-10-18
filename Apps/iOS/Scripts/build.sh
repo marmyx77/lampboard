@@ -66,7 +66,7 @@ done
 bounded() { local seconds=$1; shift; perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$seconds" "$@"; }
 
 # The generated project is an output (Q12): it must never be committed.
-if git -C "$ROOT" ls-files -- "$HERE" | grep -E '\.xcodeproj/|Support/Info\.plist$'; then
+if git -C "$ROOT" ls-files -- "$HERE" | grep -E '\.xcodeproj/|Support/'; then
     echo "build: a generated project file is tracked by git (above) - it must come from project.yml"
     echo "RESULT: FAIL"
     exit 1
@@ -81,7 +81,7 @@ done
 
 bounded 600 rsync -az --delete --exclude '.git' --exclude '.build/' --exclude '.swiftpm/' --exclude 'dist/' \
     --exclude 'docs/plans/' --exclude '.env.machines' --exclude 'LampBoardMobile.xcodeproj' \
-    --exclude 'Apps/iOS/Support/Info.plist' --exclude 'Apps/iOS/build/' \
+    --exclude 'Apps/iOS/Support' --exclude 'Apps/iOS/build/' \
     "$ROOT/" "$HOST:$REMOTE/" || { echo "build: rsync failed"; echo "RESULT: FAIL"; exit 1; }
 
 # The fake node for the UI tests that connect (LAMPBOARD_FAKE_NODE_*), passed
@@ -90,7 +90,7 @@ FAKE=""
 for name in LAMPBOARD_FAKE_NODE_HOST LAMPBOARD_FAKE_NODE_PORT LAMPBOARD_FAKE_NODE_USER LAMPBOARD_FAKE_NODE_KEY \
             LAMPBOARD_FAKE_NODE_FINGERPRINT LAMPBOARD_LAMPD_NODE_HOST LAMPBOARD_LAMPD_NODE_LIVE_PORT \
             LAMPBOARD_LAMPD_NODE_FILES_PORT LAMPBOARD_LAMPD_NODE_USER LAMPBOARD_LAMPD_NODE_READ_KEY \
-            LAMPBOARD_LAMPD_NODE_ACTION_KEY LAMPBOARD_LAMPD_NODE_FINGERPRINT; do
+            LAMPBOARD_LAMPD_NODE_ACTION_KEY LAMPBOARD_LAMPD_NODE_FINGERPRINT LAMPBOARD_PUSH_RELAY LAMPBOARD_PUSH_TOKEN; do
     value="${!name:-}"
     case "$value" in *[!A-Za-z0-9@._:/+=-]*) echo "build: invalid $name"; exit 2 ;; esac
     [ -n "$value" ] && FAKE="$FAKE $name='$value'"

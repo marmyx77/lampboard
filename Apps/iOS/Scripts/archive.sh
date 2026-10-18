@@ -68,11 +68,24 @@ BINARY="$OUT/LampBoard.xcarchive/Products/Applications/LampBoardMobile.app/LampB
 if strings "$BINARY" | grep -qE "LAMPBOARD_TEST_(ACTION|READ)_KEY"; then
     echo "RESULT: FAIL (the archive carries the simulator's test key path)"; exit 1
 fi
+# Nor a check's relay or token (W4): a TestFlight build talks to push.lampboard.site.
+if strings "$BINARY" | grep -qE -- "-push-(relay|token)"; then
+    echo "RESULT: FAIL (the archive carries a check's relay or token switch)"; exit 1
+fi
 
 # The privacy manifest travels in the app (App Store Connect checks the reasons
 # for the APIs the binary links: UserDefaults, stat/lstat/fstat).
-[ -f "$OUT/LampBoard.xcarchive/Products/Applications/LampBoardMobile.app/PrivacyInfo.xcprivacy" ] \
-    || { echo "RESULT: FAIL (the archive has no PrivacyInfo.xcprivacy)"; exit 1; }
+APP="$OUT/LampBoard.xcarchive/Products/Applications/LampBoardMobile.app"
+[ -f "$APP/PrivacyInfo.xcprivacy" ] || { echo "RESULT: FAIL (the archive has no PrivacyInfo.xcprivacy)"; exit 1; }
+# And each extension carries its own (§6.2, «Manifesto della privacy»).
+for extension in LampBoardNotifications LampBoardWidgets; do
+    [ -f "$APP/PlugIns/$extension.appex/PrivacyInfo.xcprivacy" ] \
+        || { echo "RESULT: FAIL ($extension has no PrivacyInfo.xcprivacy)"; exit 1; }
+done
+# The entitlements the profiles carry: production push and Time Sensitive for
+# the app, the group for all three.
+codesign -d --entitlements :- "$APP" 2>/dev/null | grep -A1 "aps-environment" | grep -q production \
+    || { echo "RESULT: FAIL (the app is not signed for production push)"; exit 1; }
 
 cat > "$OUT/ExportOptions.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -87,6 +100,8 @@ cat > "$OUT/ExportOptions.plist" <<'PLIST'
   <key>provisioningProfiles</key>
   <dict>
     <key>com.lampboard.ios</key><string>LampBoard iOS App Store</string>
+    <key>com.lampboard.ios.notifications</key><string>LampBoard iOS Notifications App Store</string>
+    <key>com.lampboard.ios.widgets</key><string>LampBoard iOS Widgets App Store</string>
   </dict>
   <key>uploadSymbols</key><true/>
   <key>manageAppVersionAndBuildNumber</key><false/>

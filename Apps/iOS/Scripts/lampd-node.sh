@@ -83,7 +83,9 @@ print("ecdsa-sha2-nistp256 " + base64.b64encode(blob).decode())
 start_node() { # role port
     local role="$1" port="$2" bind
     bind="$(bind_address)"
-    docker run -d --init --rm --name "$PREFIX-$role" -p "$bind:$port:2222" \
+    # The notifications' check (push-e2e.sh) names a relay of its own; without
+    # one, lampd sends nothing, rather than to the public relay.
+    docker run -d --init --rm --name "$PREFIX-$role" -p "$bind:$port:2222" -e RELAY="${LAMPBOARD_LAMPD_NODE_RELAY:-}" \
         -v "$CACHE/bin/lampd:/opt/lampd/lampd:ro" -v "$ROOT/Tests/NodeFixture:/opt/fixture-src:ro" \
         -v "$CACHE/keys:/keys:ro" "$IMAGE" bash -c '
             set -e
@@ -93,7 +95,11 @@ start_node() { # role port
             install -d -o dev -g dev /home/dev/.local/lib/lampd/0.1.0 /home/dev/.local/bin /home/dev/.config/lampd
             install -m 755 -o dev -g dev /opt/lampd/lampd /home/dev/.local/lib/lampd/0.1.0/lampd
             ln -s /home/dev/.local/lib/lampd/0.1.0/lampd /home/dev/.local/bin/lampd
-            echo "{\"name\": \"fake-node\"}" > /home/dev/.config/lampd/config.json
+            if [ -n "${RELAY:-}" ]; then
+                echo "{\"name\": \"fake-node\", \"relay\": \"$RELAY\"}" > /home/dev/.config/lampd/config.json
+            else
+                echo "{\"name\": \"fake-node\", \"notifications\": false}" > /home/dev/.config/lampd/config.json
+            fi
             chown -R dev:dev /home/dev
             mkdir -p /opt/fixture && cp -r /opt/fixture-src/. /opt/fixture/
             rm -f /etc/ssh/ssh_host_*
@@ -140,13 +146,13 @@ case "${1:-}" in
         echo "▸ lampd, static" >&2
         "$ROOT/Scripts/lampd-build.sh" --out "$CACHE/bin" > "$CACHE/lampd-build.log" 2>&1 \
             || failed "lampd does not build (see $CACHE/lampd-build.log)"
-        IMAGE="lampboard-nodelink-tmux:$(printf '%s' "$NODE_BASE openssh-server python3 procps tmux" | shasum | cut -c1-12)"
+        IMAGE="lampboard-nodelink-tmux:$(printf '%s' "$NODE_BASE openssh-server python3 procps tmux curl ca-certificates" | shasum | cut -c1-12)"
         if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
             echo "▸ the node's image" >&2
             docker build -q -t "$IMAGE" - > "$CACHE/image.log" 2>&1 <<EOF || failed "the node's image could not be made"
 FROM $NODE_BASE
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-        openssh-server python3 procps tmux && rm -rf /var/lib/apt/lists/*
+        openssh-server python3 procps tmux curl ca-certificates && rm -rf /var/lib/apt/lists/*
 EOF
         fi
         make_key read

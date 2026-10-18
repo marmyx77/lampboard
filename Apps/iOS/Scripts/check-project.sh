@@ -35,7 +35,7 @@ command -v xcodegen >/dev/null || { echo "check-project: xcodegen is not install
 # The files XcodeGen produces, relative to the folder of project.yml.
 outputs() {
     (cd "$1" && find "$PROJECT_NAME.xcodeproj/project.pbxproj" "$PROJECT_NAME.xcodeproj/xcshareddata" \
-        Support/Info.plist -type f 2>/dev/null | LC_ALL=C sort)
+        Support -type f 2>/dev/null | LC_ALL=C sort)
 }
 
 # The repository's own package is referenced as `../..` and named after the
@@ -56,7 +56,7 @@ fresh() {
     local scratch
     scratch="$(mktemp -d /tmp/lbprobe-app-check.XXXXXX)/$REPO_NAME/Apps/iOS"
     mkdir -p "$scratch"
-    (cd "$HERE" && tar --exclude "./$PROJECT_NAME.xcodeproj" --exclude ./Support/Info.plist --exclude ./build \
+    (cd "$HERE" && tar --exclude "./$PROJECT_NAME.xcodeproj" --exclude ./Support --exclude ./build \
         -cf - .) | (cd "$scratch" && tar -xf -)
     (cd "$scratch" && xcodegen generate --spec project.yml --quiet >/dev/null 2>&1) || {
         echo "check-project: xcodegen failed on project.yml" >&2
