@@ -6790,3 +6790,137 @@ and the preferences written into `lampd` (`MacRows` names a node's rows as the n
 
 **Signal to revisit:** a phone that cannot reach the Mac's port (a firewall the person runs); Bonjour names
 that leak a person's name; a background session shared by two phones at once.
+
+## D181 · `lampd` holds the hooks' port in tee, and hears what the Mac hears
+
+**Decided** (18 October 2026), as `lampd`'s part of W5 of the mobile plan (§2.3, §2.9, §2.12; ADR-65 point 3,
+E1–E3). On a node, the hooks' port — the one in `~/.lampboard/port`, 31000 on the always-on machine — is bound
+by systemd for `lampd` (`deploy/lampd/lampd.socket`, loopback only, enabled by `Scripts/lampd-install.sh
+--tee`) and `lampd` hears every hook and every report of the mod in tee:
+- **Read and passed on.** `/signal` and `/mod` are read with the Core's decoders and reducer — the same
+  functions `HookReplay` plays for the parity with the Mac — answered at once, and passed on after to the Mac's
+  tunnel, which now listens on the next port (`MacNodeLink.secondaryPort`). Each event passed on carries
+  `X-LampBoard-Event: <tee>-<n>`, so the Mac 2.4 can drop one it took twice during a switch (E3). With nobody
+  on that port the hook is still heard: the Mac away is not a fault.
+- **One owner per route.** `HookRoutes.table` gives every route the Mac's `SignalServer` serves one owner:
+  served (`/health`), read and passed on, passed on and observed (`/check` held up to 65 s, `/question` 30 s),
+  passed on byte for byte (`/sessions` and the mod's routes), refused (`/new`, `/open`, `/chat`, `/next` and the
+  Mac's own clients' routes: R2, stricter than before, when the node's token reached them), not found
+  (`/watch`). An unknown route is refused and logged. `Scripts/check-lampd-routes.sh` reads the routes out of
+  `SignalServer.swift` and the mod's hooks and is red while one has no row.
+- **The token adopted.** `lampd` reads `~/.lampboard/token` at each request and never writes one: a token of
+  its own would put out the colours of every session started before the switch. As on the Mac, a hook with a
+  wrong token is refused and one without is heard; the mod's reports need it.
+- **Heard rows.** A row any hook spoke for takes its colour from the hooks (`stateBasis: hooks`, new): green
+  with an answer to read, red, amber with its question. It keeps from the file where and what it is. A row no
+  hook spoke for keeps the file's rule unchanged, so the gate «one rule for the files» still holds. The files
+  keep two words (D177): their `busy` lights a row the hooks left at rest, and their `idle`, a minute old with
+  the hooks as quiet and no turn open in the tail, rests a yellow nothing will end — a compaction Claude Code
+  ran by itself while nobody typed, whose only hook says nothing of a turn. The defect the plan carried into
+  W5 is closed on the node by the same rule as on the Mac.
+- **The question the Mac holds** (D80, M9). While the Mac holds a `/check` or a `/question`, the row is amber
+  with its text and `heldByMac`, and the push leaves as soon as the amber has lasted the planner's four seconds
+  — no longer the 30 s measured in W4. The Mac's answer goes back to the mod untouched; with no Mac the answer
+  is an unsigned `ask`, which the mod reads as its own dialog. Nothing on the node answers a permission (R3, R4).
+- **The Mac on its own connection** (`lampd mac-link`, `MacNodeLink`). The tunnel's ssh runs it: a beat every
+  0.3 s saying whether the service serves from a fresh state (a service whose last look is older than three
+  intervals is not serving: the machine's known failure), the node's choices when they change, and the Mac's
+  lines down — presence, settings, a panel's low-power change, the migration — handed to the service or, while
+  it is down, carried out on the files (`mac.json`, `preferences.json`), so a restart loses none.
+- **The Mac at the desk keeps the phone quiet** (Q8, «no double notification»). A fresh `here` counts while
+  `lampd mac-link` was seen in the last minute and the Mac said it in the last ten (`MacNodeLink.linkGrace`,
+  `presenceStaleAfter`; the Mac repeats it every minute, `presenceRefresh`). Then the planner sees a present
+  pseudo-device: nothing rings, an amber stays unannounced and rings when the Mac goes away. Away, asleep,
+  never heard, or silent too long: the phone rings.
+- **Settings and the migration.** The Mac's permission mode, *Send messages* and palette are kept and served in
+  `hello.settings`; the panel's choices about the node's rows are merged once with `RowPreferences.merged`,
+  the node's value winning a tie.
+- **The way back.** `lampd release` closes the port, stops the socket and its retry timer, and leaves a file
+  that keeps the port the Mac's until removed; the Mac's tunnel takes the port back by itself. Without
+  `--tee` nothing changes from W3 and W4: the socket's unit is installed and left off.
+
+**Why.** The plan's §2.3: the node's notifications cannot wait 55 seconds behind the Mac's hold, the red and
+the question exist only in the hooks, and every hook must still reach the Mac. A tee keeps both: nothing the Mac
+sees changes, and the node hears it first.
+
+**Measured** on the fake node (`Scripts/test-lampd.sh`): the port bound on `127.0.0.1` only; a hook with the
+pre-existing token heard and passed on named; a wrong token refused; `/new` and `/chat` refused and never
+passed on; the Mac at the desk: an amber sent nothing; away: it rang; a question held eight seconds by the
+Mac's end made the row amber with «Bash: npm publish» and the push left while held; the idle compaction's flow
+reached the Mac's end exactly as sent; `lampd release` gave the port back. The flow is synthesized from the
+shape measured on the always-on machine for D177 (the hooks of an idle compaction: a `SessionStart` of source
+`compact` after the turn's `Stop`; one inside a turn), not recorded from a live compaction, which comes on
+Claude Code's schedule (54 minutes after the turn in the recorded morning).
+
+**Discarded:** `lampd` binding the port itself in production (a crash would lose the hooks of its restart;
+the socket keeps them queued, E1); restarting nothing when the socket comes up later (a running `lampd`
+cannot be handed a socket started after it, so the retry restarts it once; its phones resume by number).
+
+**Signal to revisit:** two accounts on one node whose ports are next to each other (the next port is the other
+account's); a Mac that never repeats its presence; a mod route the table refuses that the node turns out to need.
+
+## D182 · The Mac beside a node's `lampd`: one owner per row, presence, choices both ways
+
+**Decided** (W5 of the mobile plan, §2.3, §2.4, §2.6, §2.9, §2.12; D181 is `lampd` in tee).
+- **The tunnel's own connection carries the link.** The ssh that holds the reverse forward runs `lampd
+  mac-link` on the node instead of nothing (`MacNodeLink.remoteCommand`); where `lampd` is not installed the
+  command waits in silence and the tunnel is the one it was. Heartbeats come back every 0.3 s on ssh's output;
+  the Mac's lines (`MacToNode`) go down its input. No second connection, no port, nothing new on the node.
+- **The port.** `~/.lampboard/port` and the hooks keep the uid's port. The tunnel binds the next one while
+  `lampd` holds the hooks' port (its socket bound before the connect, or three healthy beats), and the hooks'
+  own again at the first beat that says `lampd` is not serving, or after two seconds of silence — only when
+  that port is free, which with systemd's socket means `lampd` gave up (`TunnelPort`, E2). A tunnel asked to
+  move asks the node again and moves only if the answer differs: no restart loop on a socket held by systemd.
+- **What `lampd` forwards** carries `X-LampBoard-Event`: the same event taken twice is answered `already
+  taken` and counted once (E3); a route of the Mac's own — `/next`, `/open`, `/new`, `/chat`, the asks' list and
+  answers, LampMaster, the Hub — forwarded by a node is refused (R2, «il nodo non comanda il Mac», on the
+  Mac's side as well as `lampd`'s).
+- **D48 with `lampd` present rewrites nothing**: `lampd` adopted the token for the hooks' port, and a repair
+  over it would put out every live session's colours there.
+- **One owner per row (§2.9).** While a node's `lampd` answers, its rows are its own (`MacRows`, `owner`), and
+  the Mac's relay client sends neither their alerts nor their counts (`PushOwnership`). A node without a
+  healthy `lampd` keeps the Mac as owner, as for the public with nodes over a tunnel.
+- **The Mac as the relay's client** (`MacPushes`): `PushPlanner`, the rule `lampd` follows, over the rows it
+  owns; registrations and the envelope key `0600` in the paired devices' folder; the relay's last word in
+  `hello`.
+- **Presence (Q8).** At the Mac every device counts as in hand: nothing rings on the phone, the panel shows
+  and rings; a row still waiting when the person leaves rings then. Away (the menu, or the screen locked three
+  minutes, D114) and asleep are told to every node's `lampd` at once and at each new link. Before the Mac
+  sleeps: one alert when something waits («The Mac is going to sleep; 2 sessions are waiting for you»), and
+  the Live Activity pushed with its stale date now, grey.
+- **Ask at once when away.** While the person is away, an ask or a question the mod proves goes back to its
+  dialog at once, signed, instead of waiting 55 s on a panel nobody sees (D80 unchanged at the Mac): the dialog
+  is in the terminal the phone reaches, and the node's amber starts without the Mac's hold.
+- **The person's choices both ways (§2.12).** The panel's renames, hides, mutes and reorders of a node's rows
+  go to its `lampd` as `v1` commands, found by difference so every path of the panel counts; read, unread and
+  taken off go as they happen. The node's choices come back and change the panel, and become the baseline,
+  so nothing echoes. A read is applied once, and never to an answer newer than the one read. Once per node
+  the panel's own copy is merged in; the panel kept no dates, so its values carry `.distantPast` and the
+  node's own — written from the phone — always win where they exist.
+- **The Mac's settings for the phone** — the permission mode new sessions start in (D169), *Send messages*
+  (D172), the palette — in its own `hello` and written to every node, so the phone offers Bypass from the start
+  and `@name` on a node only as the Mac allows.
+- **Keys carried to the nodes at pairing (§2.4).** The confirmation offers «Also on <node>» for each node with a
+  healthy `lampd`, ticked; after the yes the Mac runs `lampd devices add` there over its own ssh (an argument
+  list, no shell) and hands the phone, in the pairing's reply, the node's address and the host keys of its
+  own `known_hosts` (a revoked line never): trust carried, not guessed. Forget revokes the device on each node.
+- **The same device pairing again** with both its keys (the phone forgot this Mac, not its keys) is the same
+  device: after the code and the person's yes it keeps its id and the nodes its keys were carried to, under the
+  name and capability it gives now, and the reply hands those nodes back without a second `lampd devices add`.
+  One key of a device beside a new one is still refused.
+
+**Why.** Each rule is the plan's (§2.3 points 2–4, §2.9, §2.12) made a function in the Core, so the gate bites
+it without ssh or a clock: a Mac and a node both ringing for one amber at the desk was the cost W4 accepted
+until this decision.
+
+**Measured** by `MacNodeSyncSuite` (domain, Linux and Mac), `MacPushesSuite` (Mac source, Linux and Mac),
+`NodeLinkE2ESuite` and the away case of `PermissionE2ESuite` against the real app; eight bites (six in
+`--swift`, two in `--macsource`). The end-to-end path through a real `lampd mac-link` is the integration's.
+
+**Discarded:** a probe every 0.3 s over a new ssh each time (a process and a handshake three times a second
+per node); a second ssh for the link (a second thing to keep alive and to fail separately); dating the panel's
+choices at the migration (it would undo what the person did on the phone since).
+
+**Signal to revisit:** a node whose ssh refuses a command with `-R` (a `ForceCommand`); two Macs paired with one
+node (each would be an owner of nothing and both would say presence); a phone that read on a node while the
+Mac slept and the panel's green still on after the wake.
