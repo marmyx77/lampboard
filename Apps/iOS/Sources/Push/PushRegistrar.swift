@@ -159,6 +159,9 @@ final class PushRegistrar {
         guard settings.enabled else { return }
         UIApplication.shared.registerForRemoteNotifications()
         if let token = LaunchOptions.current.pushToken { Task { await didRegister(token: token) } }
+        // The traffic light outlives the app's process, but not a reboot: it
+        // is started again here, in front, the only place iOS allows it.
+        if stage == .ready { LiveActivityKeeper.shared.start() }
     }
 
     private func askAndRegister() async {
