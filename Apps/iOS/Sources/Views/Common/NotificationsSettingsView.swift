@@ -17,6 +17,15 @@ struct NotificationsSettingsView: View {
                 LabeledContent("Status", value: push.stage.sentence)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("notifications.status")
+                if push.settings.enabled {
+                    // The extension writes its log in another process: read again
+                    // every few seconds while the page is open.
+                    TimelineView(.periodic(from: .now, by: 3)) { _ in
+                        LabeledContent("Last alert", value: Self.lastAlert(PushLog.read()))
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("notifications.lastAlert")
+                    }
+                }
             } footer: {
                 Text("A session waiting for you rings this phone, four seconds after it starts waiting, once. The relay that carries the alert cannot read it: what it says is sealed between your machine and this phone.")
             }
@@ -61,6 +70,15 @@ struct NotificationsSettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.window)
         .navigationTitle("Notifications")
+    }
+
+    /// What the extension made of the last alert: verified with its real text,
+    /// or why it showed the placeholder. Never the text itself.
+    static func lastAlert(_ entries: [PushLog.Entry]) -> String {
+        guard PushVault.isShared else { return "the extension cannot read this phone's keys (no App Group)" }
+        guard let last = entries.last else { return "none yet" }
+        let time = last.at.formatted(date: .omitted, time: .shortened)
+        return last.verdict == "fresh" ? "verified, \(time)" : "not verified (\(last.verdict)), \(time)"
     }
 
     private var silenceRow: some View {

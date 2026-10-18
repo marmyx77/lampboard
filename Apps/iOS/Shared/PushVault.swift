@@ -61,6 +61,12 @@ struct PushVault: Sendable {
         return PushVault(directory: url)
     }
 
+    /// Whether the App Group's container is there: without it the extension
+    /// and the widgets cannot read the keys the app keeps.
+    static var isShared: Bool {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil
+    }
+
     var pairsURL: URL { directory.appendingPathComponent("push-pairs.json") }
     var seenURL: URL { directory.appendingPathComponent("push-seen.json") }
 
