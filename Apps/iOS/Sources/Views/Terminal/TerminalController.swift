@@ -46,11 +46,13 @@ final class TerminalSession {
     @ObservationIgnored private var dropsTaken = false
     @ObservationIgnored private var appliedLook: LiveAppearance?
     /// When the attach asked from the foreground (or from a parked terminal shown
-    /// again) drew its first bytes: the time to the first frame, for the UI tests.
+    /// again) drew its first bytes: «<count> <milliseconds>», for the UI tests.
     private(set) var firstFrame = ""
     /// The look the view was last drawn in: its id and background. For the UI tests.
     private(set) var lookNote = ""
     @ObservationIgnored private var waitingFrameSince: Date?
+    /// How many first frames were timed: two equal timings are still two frames.
+    @ObservationIgnored private var frames = 0
 
     init(transport: TerminalTransport) {
         self.transport = transport
@@ -91,7 +93,8 @@ final class TerminalSession {
         terminalView.feed(byteArray: bytes[...])
         if let since = waitingFrameSince {
             waitingFrameSince = nil
-            firstFrame = "\(Int((Date().timeIntervalSince(since) * 1000).rounded()))"
+            frames += 1
+            firstFrame = "\(frames) \(Int((Date().timeIntervalSince(since) * 1000).rounded()))"
         }
         screenChanged(String(decoding: terminalView.getBufferAsData(kind: .active, encoding: .utf8), as: UTF8.self))
     }

@@ -38,6 +38,12 @@ final class LampDNodeUITests: LampDNodeCase {
                        file: file, line: line)
     }
 
+    /// «7 412» → 412: the count of frames timed, then the milliseconds.
+    static func milliseconds(_ label: String) -> Int? {
+        let parts = label.split(separator: " ")
+        return parts.count == 2 ? Int(parts[1]) : nil
+    }
+
     static func sizesAgree(_ label: String) -> Bool {
         let parts = label.components(separatedBy: " · ")
         guard parts.count == 2, parts[0].hasPrefix("view "), parts[1].hasPrefix("tmux ") else { return false }
@@ -115,11 +121,11 @@ final class LampDNodeUITests: LampDNodeCase {
             XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "trip \(trip): back in front")
             let changed = NSPredicate { object, _ in
                 guard let element = object as? XCUIElement, element.exists else { return false }
-                return element.label != before && Int(element.label) != nil
+                return element.label != before && Self.milliseconds(element.label) != nil
             }
             let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: frame)], timeout: 20)
             XCTAssertEqual(result, .completed, "trip \(trip): the terminal never drew again («\(frame.label)»)")
-            if let ms = Int(frame.label) { frames.append(ms) }
+            if let ms = Self.milliseconds(frame.label) { frames.append(ms) }
         }
         waitForSizesToAgree("after twenty trips")
         waitFor("terminal.clients", toSay: "1", timeout: 20)
