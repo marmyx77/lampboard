@@ -28,11 +28,13 @@ struct LightsScreen: View {
     @State private var query = ""
     /// The column's rows now on screen: a waiting row in view carries its own way in.
     @State private var rowsOnScreen: Set<String> = []
-    /// The pairing sheet, and how it starts (W5).
-    @State private var pairing: PairMacView.Start?
+    /// How the pairing sheet starts (W5).
+    @State private var pairStart: PairMacView.Start = .scan
 
+    /// One sheet modifier for the screen: two side by side left the Settings
+    /// sheet and its keyboard behind after Done on the iPhone (W5 integration).
     enum Sheet: String, Identifiable {
-        case legend, settings, newSession, projects
+        case legend, settings, newSession, projects, pairMac
         var id: String { rawValue }
     }
 
@@ -59,12 +61,10 @@ struct LightsScreen: View {
                     case .settings: SettingsView()
                     case .newSession: NewSessionView(open: open)
                     case .projects: ProjectsView(open: open)
+                    case .pairMac: PairMacView(start: pairStart)
                     }
                 }
                 .preferredColorScheme(.dark)
-            }
-            .sheet(isPresented: Binding(get: { pairing != nil }, set: { if !$0 { pairing = nil } })) {
-                PairMacView(start: pairing ?? .scan).preferredColorScheme(.dark)
             }
     }
 
@@ -83,7 +83,7 @@ struct LightsScreen: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, store.issues.isEmpty ? 0 : 12)
-                    EmptyColumn(paired: !store.machines.isEmpty, pair: { pairing = $0 }) { store.setDemoEnabled(true) } settings: { sheet = .settings }
+                    EmptyColumn(paired: !store.machines.isEmpty, pair: { pairStart = $0; sheet = .pairMac }) { store.setDemoEnabled(true) } settings: { sheet = .settings }
                 }
             } else {
                 LightsColumn(selectedSessionId: selectedSessionId, query: query, editing: editing, open: open,

@@ -4,8 +4,14 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(LightsStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var adding = false
-    @State private var pairing: PairMacView.Start?
+    /// One sheet modifier: adding a machine by address, or pairing a Mac.
+    @State private var sheet: Sheet?
+    @State private var pairStart: PairMacView.Start = .scan
+
+    enum Sheet: String, Identifiable {
+        case add, pairMac
+        var id: String { rawValue }
+    }
 
     var body: some View {
         NavigationStack {
@@ -32,9 +38,9 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.machine.\(machine.name)")
                     }
                     .onDelete { store.removeMachines(at: $0) }
-                    Button("Pair a Mac…") { pairing = .scan }
+                    Button("Pair a Mac…") { pairStart = .scan; sheet = .pairMac }
                         .accessibilityIdentifier("settings.pairMac")
-                    Button("Add a Machine by Address…") { adding = true }
+                    Button("Add a Machine by Address…") { sheet = .add }
                         .accessibilityIdentifier("settings.addMachine")
                 } header: {
                     Text("Machines")
@@ -42,7 +48,7 @@ struct SettingsView: View {
                     Text("A Mac pairs from the QR code in its LampBoard › Settings › iPhone & iPad. Other machines are reached over ssh with this phone's two keys: one that only reads the lights, never behind Face ID, and one that opens terminals, behind Face ID. Each machine's host key is confirmed once and kept.")
                 }
 
-                FoundMacsSection { pairing = .found($0) }
+                FoundMacsSection { pairStart = .found($0); sheet = .pairMac }
 
                 Section {
                     NavigationLink {
@@ -87,12 +93,14 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .sheet(isPresented: Binding(get: { pairing != nil }, set: { if !$0 { pairing = nil } })) {
-                PairMacView(start: pairing ?? .scan).preferredColorScheme(.dark)
-            }
-            .sheet(isPresented: $adding) {
-                AddMachineView { store.addMachine($0) }
-                    .preferredColorScheme(.dark)
+            .sheet(item: $sheet) { sheet in
+                Group {
+                    switch sheet {
+                    case .add: AddMachineView { store.addMachine($0) }
+                    case .pairMac: PairMacView(start: pairStart)
+                    }
+                }
+                .preferredColorScheme(.dark)
             }
         }
     }
