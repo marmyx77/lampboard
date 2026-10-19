@@ -307,11 +307,12 @@ final class LightsStore {
     /// silence when the relay fails (§2.8), and «While you were away» once.
     var pushIssues: [SourceIssue] {
         let enabled = PushRegistrar.shared.settings.enabled
+        let verified = enabled ? PushVault.shared().seen().guardian.last : [:]
         var out: [SourceIssue] = []
         for source in sources {
             guard let machine = source as? MachineSource else { continue }
             if let issue = SourceHealth.pushIssue(sourceId: machine.id, name: machine.displayName, relay: machine.relayHealth,
-                                                  enabled: enabled, now: now) { out.append(issue) }
+                                                  enabled: enabled, lastVerified: verified[machine.id]?.at, now: now) { out.append(issue) }
             if let line = awayLines[machine.id], now.timeIntervalSince(line.at) < Self.awayShownFor {
                 out.append(SourceIssue(sourceId: machine.id, kind: .away, text: "\(machine.displayName) · \(line.text)"))
             }

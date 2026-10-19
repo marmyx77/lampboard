@@ -21,6 +21,15 @@ final class FakeActionLink: ActionLink, @unchecked Sendable {
         return try answer(command)
     }
 
+    private var _repeatable: [String] = []
+    /// The commands asked with `run`, which may be asked again on a fresh connection.
+    var repeatable: [String] { lock.withLock { _repeatable } }
+
+    func run(_ command: String, limit: Int) async throws -> NodeCommandResult {
+        lock.withLock { _commands.append(command); _repeatable.append(command) }
+        return try answer(command)
+    }
+
     func upload(_ bytes: [UInt8], toNewFile path: String) async throws {
         lock.withLock { _uploads.append((path, bytes.count)) }
     }
@@ -31,6 +40,19 @@ private func ok(_ output: String, _ code: Int = 0) -> NodeCommandResult { NodeCo
 @MainActor
 final class ActionsTests: XCTestCase {
     let id = "11111111-2222-4333-8444-555555555555"
+
+    func testWhatOnlyReadsMayBeAskedAgainAndWhatActsNever() async throws {
+        let link = FakeActionLink { _ in ok("[]") }
+        let actions = MachineActions(machineName: "build", link: link)
+        _ = try? await actions.run(.browse(path: "/home"))
+        XCTAssertEqual(link.repeatable.count, 1, "Browse goes again on a fresh connection when the old one died")
+        _ = try? await actions.run(.message(session: id, text: "hi"))
+        XCTAssertEqual(link.repeatable.count, 1, "a message is asked once: it must arrive once")
+        XCTAssertEqual(link.commands.count, 2)
+        XCTAssertFalse(MachineActions.onlyReads(.end(session: id, tmux: nil)))
+        XCTAssertFalse(MachineActions.onlyReads(.projects(.attach("/home/x"))))
+        XCTAssertTrue(MachineActions.onlyReads(.projects(.list)))
+    }
 
     func machineSession(_ status: LightStatus = .idle, tmux: String? = "api", entrypoint: String? = "cli") -> LightSession {
         var made = session(id, status, project: "/home/dev/work/api", source: "machine-x")
