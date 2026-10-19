@@ -6,9 +6,9 @@ import LampBoardNodeLink
 /// A source whose rows and condition the test hands over, as a machine's would arrive.
 @MainActor
 private final class MachineLikeSource: LightsSource {
-    let id = "machine-test"
-    let displayName = "build.example.com"
-    let kind = SourceKind.node
+    var id = "machine-test"
+    var displayName = "build.example.com"
+    var kind = SourceKind.node
     var terminal: TerminalAvailability { .available }
     var events: [LightsEvent]
     var basisRows = false
@@ -230,6 +230,34 @@ final class PairedMachineTests: XCTestCase {
         XCTAssertEqual(store.allSessions.map(\.id), ["r1"], "D21: never an empty list for a silent machine")
         XCTAssertEqual(store.dimmedSources, ["machine-test"])
         XCTAssertEqual(store.terminalAvailability(for: row), .unavailable)
+    }
+
+    /// W5: a Mac switched off or asleep keeps its rows — its own and the ones it
+    /// relays for a node — grey, with how long it has been silent and when its
+    /// rows are from: never an empty list, never a live colour.
+    func testAMacThatStoppedAnsweringKeepsItsRowsGreyWithTheirAge() async {
+        let own = session("m1", .ready, project: "/Users/dev/web", source: "machine-mac")
+        var relayed = session("m2", .working, project: "/home/dev/api", source: "machine-mac")
+        relayed.relayedFrom = "example-node"
+        let source = MachineLikeSource(events: [
+            .replace(sessions: [own, relayed], at: t0),
+            .condition(.unreachable("it did not answer in time"), stateAt: t0),
+        ])
+        source.id = "machine-mac"
+        source.displayName = "Example Mac"
+        source.kind = .mac
+        let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
+                                extraSources: [source])
+        store.start()
+        await settle(store) { store.states["machine-mac"]?.reachable == false }
+        XCTAssertEqual(Set(store.allSessions.map(\.id)), ["m1", "m2"], "the Mac's rows stay")
+        for row in store.allSessions {
+            XCTAssertTrue(store.dimmedSources.contains(row.sourceId), "\(row.id) grey: the Mac is not answering")
+            XCTAssertEqual(store.terminalAvailability(for: row), .unavailable)
+        }
+        let said = store.issues.first { $0.sourceId == "machine-mac" }?.text ?? ""
+        XCTAssertTrue(said.hasPrefix("Example Mac unreachable for "), "how long it has been silent: \(said)")
+        XCTAssertTrue(said.contains("rows from "), "and when its rows are from: \(said)")
     }
 
     // MARK: - How often the column is read
