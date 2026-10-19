@@ -165,9 +165,11 @@ struct RootView: View {
         .onAppear { handlePending(empty: store.allSessions.isEmpty) }
         .onChange(of: compact) { _, compact in router.carry(compact: compact) }
         .onChange(of: store.needingYou.map(\.id), initial: true) { _, ids in router.keys.update(ids, now: Date()) }
-        // A Mac's QR code opened as a link: the Lights screen's own sheet shows it
-        // (W5). A second sheet modifier here, above the screen's, was re-evaluated
-        // at every change of the rows and disturbed the screen's menus and sheets.
+        // A Mac's QR code opened as a link: pair with it (W5).
+        .sheet(isPresented: Binding(get: { store.pendingPairing != nil }, set: { if !$0 { store.pendingPairing = nil } })) {
+            PairMacView(start: store.pendingPairing.map { .invitation($0) } ?? .scan)
+                .preferredColorScheme(.dark)
+        }
         // What an action on a machine said (W3), and the one under way.
         .actionNoteAlert()
         .overlay(alignment: .bottom) { BusyNote().padding(.bottom, 90) }

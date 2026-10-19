@@ -66,13 +66,6 @@ struct LightsScreen: View {
                 }
                 .preferredColorScheme(.dark)
             }
-            // A Mac's QR code opened as a link (the Camera app, a paste): pair with it.
-            .onChange(of: store.pendingPairing, initial: true) { _, invitation in
-                guard let invitation else { return }
-                store.pendingPairing = nil
-                pairStart = .invitation(invitation)
-                sheet = .pairMac
-            }
     }
 
     /// The search and the pull to refresh belong to the screen, not to one of its two
