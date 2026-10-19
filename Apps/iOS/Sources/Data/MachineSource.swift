@@ -93,6 +93,8 @@ final class MachineSource: LightsSource {
     /// A Mac that refused a terminal or an action because «Terminal and actions
     /// from iPhone & iPad» is off (Q17): said on its rows until the next try.
     private(set) var macActionsOff = false
+    /// A Mac whose switch said no (Q17).
+    var macSwitchOff: Bool { machine.isMac && macActionsOff }
     private var watchingBonjour = false
 
     static func sourceId(for machine: Machine) -> String { "machine-" + machine.id.uuidString.lowercased() }

@@ -407,6 +407,14 @@ final class LightsStore {
         source(id: sourceId)?.displayName ?? sourceId
     }
 
+    /// Whether the session's Mac said its switch is off (Q17). Read by the
+    /// terminal's body instead of `terminalAvailability`, which follows every
+    /// change of the source's state: re-drawn each time, the terminal's menus
+    /// lost their items under a tap.
+    func terminalIsOffOnThisMac(_ session: LightSession) -> Bool {
+        (source(id: session.sourceId) as? MachineSource)?.macSwitchOff ?? false
+    }
+
     func terminalAvailability(for session: LightSession) -> TerminalAvailability {
         if dimmedSources.contains(session.sourceId) { return .unavailable }
         return source(id: session.sourceId)?.terminalAvailability(for: session) ?? .unavailable
