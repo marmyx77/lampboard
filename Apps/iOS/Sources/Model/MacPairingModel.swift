@@ -106,6 +106,41 @@ enum MacPairingPlan {
         return .success(machine)
     }
 
+    /// The nodes the Mac put this phone's keys on at pairing (§2.4,
+    /// `MacPairingReply.nodes`), as machines of their own: the address and port
+    /// the Mac's ssh reaches, its account, and a host key the Mac's
+    /// `known_hosts` already trusts — trust carried, never guessed. Left out: a
+    /// node this phone already has (the same host key, or the same name), one
+    /// with no key this phone can pin, and one the Mac reaches only through
+    /// Tailscale SSH (a tailnet address on 22), whose key is not OpenSSH's.
+    static func nodes(_ reply: MacPairingReply, existing: [Machine]) -> [Machine] {
+        guard reply.ok else { return [] }
+        var out: [Machine] = []
+        for node in reply.nodes ?? [] {
+            let keys = node.hostKeys.compactMap { try? NodeHostKey(openSSH: $0) }.map(\.openSSH)
+            guard let key = preferredHostKey(keys), !node.address.isEmpty, !node.user.isEmpty,
+                  (1...65535).contains(node.port),
+                  !MachineAddressing.isTailscaleSSH(host: node.address, port: node.port) else { continue }
+            let known = existing + out
+            if known.contains(where: { machine in
+                machine.hostKey.map(keys.contains) == true || machine.name.lowercased() == node.name.lowercased()
+            }) { continue }
+            var machine = Machine(name: String(node.name.prefix(40)), host: node.address, port: node.port,
+                                  user: node.user, hostKey: key)
+            machine.device = node.device
+            out.append(machine)
+        }
+        return out
+    }
+
+    /// The key NodeLink will be shown first: Ed25519, then ECDSA.
+    static func preferredHostKey(_ keys: [String]) -> String? {
+        for prefix in ["ssh-ed25519 ", "ecdsa-sha2-nistp384 ", "ecdsa-sha2-nistp256 ", "ecdsa-sha2-nistp521 "] {
+            if let key = keys.first(where: { $0.hasPrefix(prefix) }) { return key }
+        }
+        return nil
+    }
+
     enum PairingProblem: Error, Equatable, LocalizedError {
         case notACode
         case unreadable

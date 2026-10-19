@@ -18,6 +18,31 @@ final class MacSourceAppTests: XCTestCase {
                                                  code: "abcdefghjkmn")
     let sid = "33333333-0000-4000-8000-000000000001"
 
+    // MARK: - The nodes the Mac carried the phone to (§2.4)
+
+    func testTheNodesTheMacCarriedThisPhoneToBecomeMachinesPinnedToTheMacsKeys() {
+        let ecdsa = ReadKey.generate().publicKey
+        let already = ReadKey.generate().publicKey
+        let reply = MacPairingReply(ok: true, device: "dev-1", mac: "Example Mac", nodes: [
+            MacPairedNode(name: "example-node", address: "192.0.2.30", port: 22, user: "dev",
+                          hostKeys: ["ssh-rsa AAAAnotakey", ecdsa, Self.hostKey], device: "lampd-ab12"),
+            MacPairedNode(name: "no-key", address: "192.0.2.31", port: 22, user: "dev", hostKeys: ["ssh-rsa AAAAnotakey"], device: nil),
+            MacPairedNode(name: "tailscale-only", address: "100.64.0.9", port: 22, user: "dev", hostKeys: [ecdsa], device: nil),
+            MacPairedNode(name: "known-by-key", address: "192.0.2.32", port: 22, user: "dev", hostKeys: [already], device: nil),
+            MacPairedNode(name: "Example Build", address: "192.0.2.33", port: 22, user: "dev", hostKeys: [ecdsa], device: nil),
+        ])
+        var byKey = Machine(name: "lab", host: "198.51.100.32", user: "dev")
+        byKey.hostKey = already
+        let byName = Machine(name: "example build", host: "198.51.100.33", user: "dev")
+        let nodes = MacPairingPlan.nodes(reply, existing: [byKey, byName])
+        XCTAssertEqual(nodes.map(\.name), ["example-node"], "a key to pin, OpenSSH, and not one this phone has")
+        XCTAssertEqual(nodes.first?.hostKey, Self.hostKey, "Ed25519 first: the key the Mac's known_hosts holds")
+        XCTAssertEqual(nodes.first?.endpoint, NodeEndpoint(host: "192.0.2.30", port: 22, user: "dev"))
+        XCTAssertEqual(nodes.first?.device, "lampd-ab12", "what Forget names on the node")
+        XCTAssertFalse(nodes.first?.isMac ?? true, "a node, not a Mac")
+        XCTAssertEqual(MacPairingPlan.nodes(MacPairingReply(ok: false, error: "no"), existing: []), [])
+    }
+
     // MARK: - The QR code
 
     func testAScannedCodeIsReadIntoAnInvitation() {

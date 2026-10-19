@@ -98,6 +98,8 @@ final class MacPairer {
                 switch MacPairingPlan.machine(invitation, reply: reply, answeredAt: address, existing: store.machines) {
                 case .success(let machine):
                     store.addOrReplaceMachine(machine)
+                    // The nodes the Mac carried this phone's keys to (§2.4).
+                    for node in MacPairingPlan.nodes(reply, existing: store.machines) { store.addMachine(node) }
                     step = .paired(machine)
                 case .failure(let problem):
                     step = .failed(problem.localizedDescription)
