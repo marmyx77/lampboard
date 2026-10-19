@@ -1,3 +1,4 @@
+import ActivityKit
 import CryptoKit
 import LampBoardCore
 import UserNotifications
@@ -154,6 +155,30 @@ final class PushTests: XCTestCase {
                                           enabled: true, now: t0)
         XCTAssertTrue(down?.text.contains("cannot be reached") == true, "never silence")
         XCTAssertFalse(down?.dims ?? true, "the rows stay at full strength: only alerts are held")
+    }
+
+    func testOneBadAnswerFollowedByAVerifiedPushIsNotAnAlarm() {
+        let down = V1RelayHealth(outcome: "unreachable", at: t0)
+        XCTAssertNil(SourceHealth.pushIssue(sourceId: "m", name: "build", relay: down, enabled: true,
+                                            lastVerified: t0.addingTimeInterval(150), now: t0.addingTimeInterval(200)),
+                     "a push verified after the timeout: the relay works again")
+        XCTAssertNotNil(SourceHealth.pushIssue(sourceId: "m", name: "build", relay: down, enabled: true,
+                                               lastVerified: t0.addingTimeInterval(-150), now: t0.addingTimeInterval(200)),
+                        "nothing verified since: still never silence")
+        let gone = V1RelayHealth(outcome: "refused", at: t0, reason: "ExpiredToken")
+        XCTAssertNil(SourceHealth.pushIssue(sourceId: "m", name: "build", relay: gone, enabled: true,
+                                            lastVerified: t0.addingTimeInterval(1), now: t0.addingTimeInterval(60)))
+        let quota = V1RelayHealth(outcome: "quota", at: t0, retryAfter: 1800)
+        XCTAssertNotNil(SourceHealth.pushIssue(sourceId: "m", name: "build", relay: quota, enabled: true,
+                                               lastVerified: t0.addingTimeInterval(1), now: t0.addingTimeInterval(60)),
+                        "a hold the relay asked for stays said until it ends")
+    }
+
+    func testAnEndedOrDismissedLiveActivityIsNotKept() {
+        XCTAssertTrue(LiveActivityKeeper.isAlive(.active))
+        XCTAssertTrue(LiveActivityKeeper.isAlive(.stale), "a stale activity still takes updates")
+        XCTAssertFalse(LiveActivityKeeper.isAlive(.ended), "its token is refused by APNs (ExpiredToken)")
+        XCTAssertFalse(LiveActivityKeeper.isAlive(.dismissed))
     }
 
     // MARK: - Presence and settings

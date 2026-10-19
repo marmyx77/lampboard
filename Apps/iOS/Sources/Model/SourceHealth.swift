@@ -135,9 +135,16 @@ enum SourceHealth {
 
     /// A machine's notifications, from the relay's last answer in its `hello`:
     /// nothing when they work, or when this phone has them off.
+    ///
+    /// - Parameter lastVerified: when the last push from this machine that the
+    ///   phone opened and verified was sent. One later than the relay's bad
+    ///   answer says the relay works again: `hello` is read once per connection,
+    ///   and a single timeout must not keep the strip alarmed until the next one
+    ///   (18/10: one 15 s timeout at 21:13, every push after it arriving).
     static func pushIssue(sourceId: String, name: String, relay: V1RelayHealth?, enabled: Bool,
-                          now: Date, calendar: Calendar = .current) -> SourceIssue? {
+                          lastVerified: Date? = nil, now: Date, calendar: Calendar = .current) -> SourceIssue? {
         guard enabled, let relay, relay.outcome != "ok" else { return nil }
+        if relay.holdUntil == nil, let lastVerified, lastVerified > relay.at { return nil }
         let text: String
         if let until = relay.holdUntil, until > now {
             text = "Notifications from \(name) paused by the relay until \(clock(until, calendar: calendar)) · it asked to wait \(ShortSpan.label(seconds: until.timeIntervalSince(now)))"

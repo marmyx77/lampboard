@@ -6,6 +6,9 @@ import LampBoardNodeLink
 /// `MachineLink` in the app, a fake in the unit tests.
 protocol ActionLink: Sendable {
     func runOnce(_ command: String, limit: Int) async throws -> NodeCommandResult
+    /// A command that only reads: tried once more on a fresh connection when
+    /// the one under it had died (the phone moved from the tailnet to home).
+    func run(_ command: String, limit: Int) async throws -> NodeCommandResult
     func upload(_ bytes: [UInt8], toNewFile path: String) async throws
 }
 
@@ -75,6 +78,10 @@ final class MachineActions {
             throw ActionFailure("Sending messages to sessions is turned off on the Mac: LampBoard › Settings › Send messages.")
         }
         do {
+            // 18/10: Browse after the phone came home failed on the connection
+            // opened on the tailnet, dead since; an action that only reads is
+            // asked again on a fresh one, one that does something never is.
+            if Self.onlyReads(action) { return try await link.run(command, limit: 8 << 20) }
             return try await link.runOnce(command, limit: 8 << 20)
         } catch let failure as ActionFailure {
             throw failure
@@ -84,6 +91,16 @@ final class MachineActions {
                 throw ActionFailure(TerminalAvailability.offOnThisMac.explanation ?? "Terminal and actions are off on this Mac.")
             }
             throw ActionFailure(Self.words(error, machine: machineName))
+        }
+    }
+
+    /// Whether asking twice changes nothing: a look, a listing, a file read. A
+    /// start, an end, a Move, a message or a change of the projects is asked
+    /// once, even when the link went under it (W3: `@name` arrives once).
+    static func onlyReads(_ action: NodeAction) -> Bool {
+        switch action {
+        case .browse, .conversations, .files, .read, .gitStatus, .look, .projects(.list): return true
+        case .start, .end, .move, .moveDone, .attachments, .message, .projects: return false
         }
     }
 

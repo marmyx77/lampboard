@@ -81,6 +81,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // `NodeTerminalTransport` follows the app's own notifications).
     func sceneWillEnterForeground(_ scene: UIScene) {
         AppModel.store.cameToForeground()
+        // A Live Activity iOS ended while the app was away starts again here.
+        LiveActivityKeeper.shared.start()
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
