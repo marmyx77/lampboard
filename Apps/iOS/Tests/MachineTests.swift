@@ -165,6 +165,26 @@ final class PairedMachineTests: XCTestCase {
         XCTAssertEqual(store.rendering.rows.first?.lampStyle(now: now), .hollow, "base data: the Mac's hollow lamp")
     }
 
+    /// 25 October 2026: the demo, tried from an empty column while the machines
+    /// had not answered, stayed on top of their rows once they did, its Allow and
+    /// Deny among the real ones. It gives way to the first real row.
+    func testTheDemoGivesWayToTheFirstRealRow() async {
+        let source = MachineLikeSource(events: [
+            .condition(.connecting, stateAt: nil),
+            .replace(sessions: [session("real", .awaiting, project: "/home/dev/api", source: "machine-test", since: fresh)],
+                     at: Date()),
+        ])
+        let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceDemo: true),
+                                extraSources: [source])
+        XCTAssertTrue(store.demoEnabled, "the demo is on, as after Try the demo")
+        store.start()
+        await settle(store) { !store.demoEnabled && store.allSessions.map(\.id) == ["real"] }
+        XCTAssertFalse(store.demoEnabled, "the real row came: the demo gave way")
+        XCTAssertFalse(store.isDemo, "no Demo badge over real rows")
+        XCTAssertEqual(store.allSessions.map(\.id), ["real"], "only the real row, no invented one beside it")
+        XCTAssertFalse(PreferenceStore(defaults: defaults).demoEnabled, "and it stays off at the next launch")
+    }
+
     // MARK: - A machine read over ssh stays fresh while it answers
 
     /// Reported from the first build: the yellow rows of the machine read over ssh

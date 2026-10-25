@@ -20,7 +20,7 @@ struct SettingsView: View {
                     Toggle("Show the demo", isOn: Binding(get: { store.demoEnabled }, set: { store.setDemoEnabled($0) }))
                         .accessibilityIdentifier("settings.demo")
                 } footer: {
-                    Text("Invented sessions on invented machines, played on this device with no network. It turns off when you add a machine.")
+                    Text("Invented sessions on invented machines, played on this device with no network. It turns off when you add a machine, or when your machines show a session.")
                 }
 
                 Section {

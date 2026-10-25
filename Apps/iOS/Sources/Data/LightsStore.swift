@@ -251,6 +251,20 @@ final class LightsStore {
         for key in keys where !unique.contains(key) { unique.append(key) }
         let adopted = RowOrder.adopting(unique, into: prefs.order)
         if adopted != prefs.order { update { $0.order = adopted } }
+        giveWayToRealRows()
+    }
+
+    /// The demo gives way to the first real row, as it does to the first real
+    /// machine. Tried from an empty column while the machines had not answered
+    /// yet, it stayed on top of them once they did, its Allow and Deny among the
+    /// real ones (25 October 2026). The demo's own machines pass for a Mac and
+    /// nodes, so they are told apart by their type. After the rows are taken in:
+    /// the rebuild cancels the task that brought them.
+    private func giveWayToRealRows() {
+        guard demoEnabled,
+              sources.contains(where: { !($0 is DemoLightsSource) && !(states[$0.id]?.sessions.isEmpty ?? true) })
+        else { return }
+        Task { @MainActor [weak self] in self?.setDemoEnabled(false) }
     }
 
     /// Pull to refresh: every source again.
