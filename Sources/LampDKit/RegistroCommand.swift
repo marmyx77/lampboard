@@ -140,6 +140,20 @@ public enum RegistroCommand {
         }
     }
 
+    /// `lampd item show`: what the agent that asked needs — open or closed, why,
+    /// the answer, whether the person wrote since (maybe answered), the deadline's outcome.
+    public static func showJSON(_ entry: RegistroState.Entry) -> String {
+        var object: [String: Any] = ["id": entry.item.id, "kind": entry.item.kind.rawValue, "title": entry.item.title,
+                                     "open": entry.isOpen, "count": entry.count, "maybeAnswered": entry.maybeAnswered]
+        if let closed = entry.closed { object["closed"] = closed.reason.rawValue }
+        if let answer = entry.answer { object["answer"] = answer }
+        if let outcome = entry.deadlineOutcome { object["deadline"] = outcome.rawValue }
+        if let until = entry.snoozedUntil { object["snoozedUntil"] = ISO8601DateFormatter().string(from: until) }
+        if let given = entry.givenTo { object["givenTo"] = given }
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     /// `+30m`, `+2h`, or an ISO-8601 date.
     public static func parseDate(_ text: String, now: Date) -> Date? {
         if text.hasPrefix("+"), let unit = text.last, let n = Double(text.dropFirst().dropLast()) {

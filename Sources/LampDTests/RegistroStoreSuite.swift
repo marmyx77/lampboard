@@ -174,6 +174,13 @@ enum RegistroStoreSuite {
             t.expect(store.state()["q1"]?.isOpen == true, "held stays with the person")
         },
 
+        TestCase("item show: the asking agent reads its answer") { t in
+            var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
+            events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))
+            let shown = RegistroCommand.showJSON(RegistroState(events: events)["q9"]!)
+            t.expect(shown.contains(#""answer":"pause""#) && shown.contains(#""closed":"answered""#) && shown.contains(#""open":false"#), shown)
+        },
+
         TestCase("registro in the configuration: off by default, on when written") { t in
             let home = folder()
             let file = home + "/config.json"
