@@ -676,6 +676,15 @@ final class LightsStore {
         now = clock()
     }
 
+    /// Every machine's Inbox as one (the person sees everything, ADR-69 Q9).
+    func inbox() async -> RegistroInboxJSON.Payload? {
+        var found: [String: RegistroInboxJSON.Payload] = [:]
+        for source in sources {
+            if let inbox = await source.inbox() { found[source.displayName] = inbox }
+        }
+        return RegistroInboxJSON.merge(found)
+    }
+
     func transcript(_ sessionId: String, last: Int = 12) async throws -> TranscriptSlice {
         guard let session = session(sessionId), let source = source(id: session.sourceId) else {
             throw LightsSourceError.unknownSession(sessionId)

@@ -50,6 +50,8 @@ final class MachineSource: LightsSource {
     private(set) var away: String?
     /// Transcripts asked for and not yet arrived, by session.
     private var transcripts: [String: [(token: UUID, continuation: CheckedContinuation<V1Transcript, Error>)]] = [:]
+    /// Who waits for the machine's Inbox (ADR-69), answered by the next `inbox` or by nothing.
+    private var inboxWaiters: [(token: UUID, continuation: CheckedContinuation<RegistroInboxJSON.Payload?, Never>)] = []
 
     /// How long a machine has to say `hello` before it is read over ssh instead.
     static let helloWait: TimeInterval = 6
@@ -496,7 +498,11 @@ final class MachineSource: LightsSource {
                 answerPush(re, .failure(PushRefused(message: failure.message)))
             case .stale:
                 if probe == nil { setCondition(.unreachable("it stopped answering")) }
-            case .bye, .reconnect, .incompatible, .refused, .done, .inbox:
+            case .inbox(let inbox):
+                let waiting = inboxWaiters
+                inboxWaiters = []
+                for waiter in waiting { waiter.continuation.resume(returning: inbox) }
+            case .bye, .reconnect, .incompatible, .refused, .done:
                 break
             }
             if probe == nil, await link.status == .live, condition != Self.condition(for: hello), !(await link.isStale) {
@@ -614,6 +620,26 @@ final class MachineSource: LightsSource {
         for waiting in transcripts.removeValue(forKey: transcript.session) ?? [] {
             waiting.continuation.resume(returning: transcript)
         }
+    }
+
+    /// The Registro's Inbox, asked of the machine; nil when it has none, or no answer
+    /// came in ten seconds (an older `lampd` refuses the request as unknown).
+    func inbox() async -> RegistroInboxJSON.Payload? {
+        guard let v1, probe == nil else { return nil }
+        let token = UUID()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<RegistroInboxJSON.Payload?, Never>) in
+            inboxWaiters.append((token, continuation))
+            Task { [weak self] in
+                _ = try? await v1.send(.inbox)
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                self?.giveUpInbox(token)
+            }
+        }
+    }
+
+    private func giveUpInbox(_ token: UUID) {
+        guard let index = inboxWaiters.firstIndex(where: { $0.token == token }) else { return }
+        inboxWaiters.remove(at: index).continuation.resume(returning: nil)
     }
 
     private func failTranscript(_ sessionId: String, token: UUID, _ error: Error) {

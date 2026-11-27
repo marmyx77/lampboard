@@ -34,7 +34,7 @@ struct LightsScreen: View {
     /// One sheet modifier for the screen: two side by side left the Settings
     /// sheet and its keyboard behind after Done on the iPhone (W5 integration).
     enum Sheet: String, Identifiable {
-        case legend, settings, newSession, projects, pairMac
+        case legend, settings, newSession, projects, pairMac, inbox
         var id: String { rawValue }
     }
 
@@ -62,6 +62,7 @@ struct LightsScreen: View {
                     case .newSession: NewSessionView(open: open)
                     case .projects: ProjectsView(open: open)
                     case .pairMac: PairMacView(start: pairStart)
+                    case .inbox: InboxView()
                     }
                 }
                 .preferredColorScheme(.dark)
@@ -151,6 +152,15 @@ struct LightsScreen: View {
                 .fontWeight(editing ? .semibold : .regular)
                 .accessibilityIdentifier("bar.edit")
             }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            // The Inbox (ADR-69): what waits on the person, every machine's.
+            Button { sheet = .inbox } label: {
+                Image(systemName: "tray.full").font(.system(size: 16)).foregroundStyle(Theme.ink)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Inbox")
+            .accessibilityIdentifier("bar.inbox")
         }
         ToolbarItem(placement: .topBarTrailing) { moreMenu }
     }

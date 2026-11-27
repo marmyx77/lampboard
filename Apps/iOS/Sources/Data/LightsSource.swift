@@ -156,6 +156,8 @@ protocol LightsSource: AnyObject {
 }
 
 extension LightsSource {
+    /// The machine's Registro Inbox (ADR-69): only a `v1` machine with `lampd` has one.
+    func inbox() async -> RegistroInboxJSON.Payload? { nil }
     func terminalAvailability(for session: LightSession) -> TerminalAvailability { terminal }
     func canAnswerFromList(_ session: LightSession) -> Bool { true }
     func stop() {}
