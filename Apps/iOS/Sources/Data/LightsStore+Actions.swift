@@ -19,6 +19,24 @@ extension LightsStore {
 
     func actions(forSource id: String) -> MachineActions? { source(id: id)?.actions }
 
+    /// The Inbox merges by machine name: `name/item`. The machine that keeps the
+    /// item, and its own id, when this phone may act on it (D191).
+    func itemActions(_ mergedId: String) -> (actions: MachineActions, item: String)? {
+        guard let slash = mergedId.firstIndex(of: "/") else { return nil }
+        let name = String(mergedId[..<slash])
+        guard let source = sources.first(where: { $0.displayName == name }), let actions = source.actions else { return nil }
+        return (actions, String(mergedId[mergedId.index(after: slash)...]))
+    }
+
+    /// What the person did to an item, from the phone: through the action key,
+    /// the item's machine writes it to its Registro.
+    @discardableResult
+    func act(onItem mergedId: String, _ verb: RegistroAction.Verb, option: String? = nil, until: Date? = nil) async -> Bool {
+        guard let (actions, item) = itemActions(mergedId) else { return false }
+        let action = RegistroAction(item: item, verb: verb, option: option, until: until)
+        return await perform("Sending…", title: "Inbox", { try await actions.item(action) }) != nil
+    }
+
     func actions(for session: LightSession) -> MachineActions? { actions(forSource: session.sourceId) }
 
     /// A machine's sessions, as the column has them.

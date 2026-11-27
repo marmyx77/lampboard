@@ -41,6 +41,8 @@ public enum NodeAction: Equatable, Sendable {
     case look
     /// The machine's projects, kept by `lampd` (H1.1-4, H1.4-1).
     case projects(ProjectsChange)
+    /// What the person did to an item of the machine's Registro (D191).
+    case item(RegistroAction)
 
     public enum ProjectsChange: Equatable, Sendable {
         case list
@@ -66,6 +68,7 @@ public enum NodeAction: Equatable, Sendable {
         case .message: return "peer-send"
         case .look: return "look"
         case .projects: return "projects"
+        case .item: return "item"
         }
     }
 
@@ -145,7 +148,31 @@ public enum NodeAction: Equatable, Sendable {
                 guard ProjectList.isValid(path: path, host: nil) else { return .failure(.invalid("a project is an absolute path")) }
                 return .success(NewSession.posix(lampd + "detach -- " + NewSession.shellQuoted(path)))
             }
+        case .item(let action):
+            if let problem = action.problem { return .failure(.invalid(problem)) }
+            return .success(NewSession.posix("exec \"$HOME/.local/bin/lampd\" item " + Self.itemArguments(action)))
         }
+    }
+
+    /// `lampd item`'s words for an action, each quoted.
+    public static func itemArguments(_ action: RegistroAction) -> String {
+        let q = NewSession.shellQuoted
+        var words: [String]
+        switch action.verb {
+        case .seen: words = ["seen", "--item", q(action.item), "--device", "phone"]
+        case .answer:
+            words = ["answer", "--item", q(action.item), "--device", "phone"]
+            if let option = action.option { words += ["--option", q(option)] }
+            if let text = action.text { words += ["--text", q(text)] }
+            if let seq = action.seq { words += ["--seq", String(seq)] }
+        case .snooze:
+            words = ["snooze", "--item", q(action.item), "--until", q(ISO8601DateFormatter().string(from: action.until ?? Date()))]
+        case .give: words = ["give", "--item", q(action.item), "--to", q(action.to ?? "you")]
+        case .done: words = ["close", "--item", q(action.item), "--reason", "done", "--by", "phone"]
+        case .clear: words = ["close", "--item", q(action.item), "--reason", "archived", "--by", "phone"]
+        case .acceptUnverified: words = ["close", "--item", q(action.item), "--reason", "accepted_unverified", "--by", "phone"]
+        }
+        return words.joined(separator: " ")
     }
 
     // MARK: - What came back

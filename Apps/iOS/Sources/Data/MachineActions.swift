@@ -100,7 +100,7 @@ final class MachineActions {
     static func onlyReads(_ action: NodeAction) -> Bool {
         switch action {
         case .browse, .conversations, .files, .read, .gitStatus, .look, .projects(.list): return true
-        case .start, .end, .move, .moveDone, .attachments, .message, .projects: return false
+        case .start, .end, .move, .moveDone, .attachments, .message, .projects, .item: return false
         }
     }
 
@@ -193,6 +193,15 @@ final class MachineActions {
     }
 
     // MARK: - Projects and folders
+
+    /// What the person did to an item of the machine's Registro (D191), asked once.
+    func item(_ action: RegistroAction) async throws {
+        let result = try await run(.item(action))
+        guard result.exitCode == 0 else {
+            throw NodeLinkError.refused(result.output.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+                                        ?? "the machine did not take it")
+        }
+    }
 
     func browse(_ path: String?) async throws -> RemoteFolders.Listing {
         let result = try await run(.browse(path: path))

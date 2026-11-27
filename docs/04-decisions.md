@@ -7255,8 +7255,11 @@ and demands each suite fail.
   deadline counts from there. The answer is in the Registro; carrying it into the
   agent's conversation with a receipt is the next step.
 
-**Not yet:** carrying an answer into the conversation; answering from the phone's
-screen; problems told in free
+- **Answering from the phone**: a hold or a swipe on an Inbox row offers the same
+  gestures, sent as `lampd item` over the action key (`NodeAction.item`), each word
+  quoted; an action without what it needs is refused before ssh.
+
+**Not yet:** carrying an answer into the conversation; problems told in free
 text (only the blocks are read); the hook installed in the projects; the executor
 that carries out an act; LampMaster's row as «Search or ask».
 

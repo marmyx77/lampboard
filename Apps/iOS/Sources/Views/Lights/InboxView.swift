@@ -27,7 +27,18 @@ struct InboxView: View {
                         let rows = inbox.rows.filter { $0.section == section }
                         if !rows.isEmpty {
                             Section(InboxText.sectionTitle(section)) {
-                                ForEach(rows, id: \.id) { row in InboxRowView(row: row) }
+                                ForEach(rows, id: \.id) { row in
+                                    InboxRowView(row: row)
+                                        .contextMenu { actions(row) }
+                                        .swipeActions(edge: .trailing) {
+                                            if row.section == "needsYou" {
+                                                Button("Tomorrow") {
+                                                    Task { if await store.act(onItem: row.id, .snooze, until: InboxText.tomorrowMorning()) { await load() } }
+                                                }
+                                                .tint(Theme.accent)
+                                            }
+                                        }
+                                }
                             }
                         }
                     }
@@ -54,6 +65,34 @@ struct InboxView: View {
             .task { await load() }
         }
         .accessibilityIdentifier("inbox.screen")
+    }
+
+    /// The options, the true default first and an only-you option never first (I1);
+    /// tomorrow, done, clear. Each goes to the item's machine with the action key.
+    @ViewBuilder private func actions(_ row: RegistroInboxJSON.RowPayload) -> some View {
+        if store.itemActions(row.id) != nil {
+            let options = (row.options ?? []).filter { !$0.onlyYou } + (row.options ?? []).filter { $0.onlyYou }
+            ForEach(options, id: \.id) { option in
+                Button(option.label + (option.onlyYou ? " · only you" : "") + (option.recommended ? " (default)" : "")) {
+                    Task { if await store.act(onItem: row.id, .answer, option: option.id) { await load() } }
+                }
+            }
+            if row.section == "needsYou" || row.section == "broken" {
+                Button("Tomorrow 9:00") {
+                    Task { if await store.act(onItem: row.id, .snooze, until: InboxText.tomorrowMorning()) { await load() } }
+                }
+            }
+            if row.section == "needsYou", options.isEmpty {
+                Button("Done") { Task { if await store.act(onItem: row.id, .done) { await load() } } }
+            }
+            if row.section == "fyi" {
+                Button(row.kind == "delivered" ? "Accept unverified" : "Clear") {
+                    Task { if await store.act(onItem: row.id, row.kind == "delivered" ? .acceptUnverified : .clear) { await load() } }
+                }
+            }
+        } else {
+            Text("This machine takes answers only with its action key paired.")
+        }
     }
 
     private func load() async {
@@ -113,6 +152,11 @@ enum InboxText {
         case ("needsYou", _) where row.deadline != nil: return "by \(clock)"
         default: return row.time.formatted(.relative(presentation: .named))
         }
+    }
+
+    static func tomorrowMorning(now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
     }
 
     static func color(_ mark: String) -> Color {

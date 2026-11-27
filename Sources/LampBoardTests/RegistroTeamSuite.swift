@@ -115,6 +115,20 @@ enum RegistroTeamSuite {
             t.expectEqual(row?.actParts, ["Pause preview deploys (reversible)"])
         },
 
+        TestCase("From the phone, an action is lampd's own words, each quoted; a bad one is refused before ssh") { t in
+            t.expectEqual(NodeAction.itemArguments(RegistroAction(item: "q'1", verb: .answer, option: "keep")),
+                          #"answer --item 'q'\''1' --device phone --option 'keep'"#)
+            t.expectEqual(NodeAction.itemArguments(RegistroAction(item: "q1", verb: .done)),
+                          "close --item 'q1' --reason done --by phone")
+            guard case .success(let command) = NodeAction.item(RegistroAction(item: "q1", verb: .done)).command() else {
+                return t.fail("refused")
+            }
+            t.expect(command.hasPrefix("sh -c ") && command.contains("lampd"), command)
+            guard case .failure = NodeAction.item(RegistroAction(item: "q1", verb: .snooze)).command() else {
+                return t.fail("a snooze without its date went out")
+            }
+        },
+
         // MARK: the guard
 
         TestCase("Guard: sudo, a store submission, a payment, a message out are denied, in bypass too") { t in

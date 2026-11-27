@@ -176,7 +176,7 @@ public struct MacActionCall: Codable, Equatable, Sendable {
         case .gitStatus(let root): self.root = root
         case .message(let session, let text): self.session = session; self.text = text
         case .look: break
-        case .attachments, .projects: return nil
+        case .attachments, .projects, .item: return nil
         }
     }
 
