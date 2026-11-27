@@ -225,9 +225,14 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
     public struct Team: Codable, Equatable, Sendable {
         public var mode: RegistroRouting.Mode
         public var director: String?
-        public init(mode: RegistroRouting.Mode, director: String?) {
+        /// The director's conversation, to tell whether it answers (Q8).
+        public var directorSession: String?
+        public var account: String?
+        public init(mode: RegistroRouting.Mode, director: String?, directorSession: String? = nil, account: String? = nil) {
             self.mode = mode
             self.director = director
+            self.directorSession = directorSession
+            self.account = account
         }
     }
     public var projects: [String: Team]

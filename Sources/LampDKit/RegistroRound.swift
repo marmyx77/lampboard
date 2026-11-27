@@ -26,10 +26,54 @@ public struct RegistroRound {
         let (captured, memory) = collector.scan(now: now, open: open, memory: collector.loadMemory())
         var events = captured
         events += RegistroSweep.due(state, now: now)
+        events += directors(state, teams: TeamsConfig.load(paths.teamsFile), now: now)
         events += Self.deadlines(state, now: now, stopped: RegistroSwitches(paths: paths).stopped)
         try store.append(events)
         try collector.save(memory)
         return events
+    }
+
+    /// How long blocked items may wait on a silent director (Q8).
+    public static let directorLimit: TimeInterval = 30 * 60
+
+    /// For each Org chart team: the director silent for its limit with blocked
+    /// items waiting is one problem, «Director not responding»; it hears again,
+    /// and the problem gets a passing probe — it closes by itself (Q8).
+    public func directors(_ state: RegistroState, teams: TeamsConfig, now: Date) -> [RegistroEvent] {
+        var out: [RegistroEvent] = []
+        for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where team.mode == .org {
+            guard let director = team.director, let session = team.directorSession else { continue }
+            let waiting = state.all.filter {
+                $0.isOpen && $0.item.kind == .blocked && $0.item.owner.project == project && $0.directorNote == nil
+            }
+            let lastHeard = Self.lastWritten(session: session, claude: paths.claudeDirectory)
+            let silent = lastHeard.map { now.timeIntervalSince($0) > Self.directorLimit } ?? true
+            let key = "director-down:\(project)"
+            let alarm = state.all.first { $0.item.identityKey == key && $0.isOpen }
+            if silent, let oldest = waiting.map(\.openedAt).min(), now.timeIntervalSince(oldest) > Self.directorLimit {
+                if alarm == nil {
+                    out.append(RegistroEvent(at: now, .created(RegistroRouting.directorDown(
+                        project: project, director: director, account: team.account ?? "default",
+                        since: lastHeard ?? oldest, waiting: waiting.count))))
+                } else {
+                    out.append(RegistroEvent(at: now, .probe(identityKey: key, ok: false)))
+                }
+            } else if alarm != nil, !silent {
+                out.append(RegistroEvent(at: now, .probe(identityKey: key, ok: true)))
+            }
+        }
+        return out
+    }
+
+    /// When the conversation's file was last written, wherever it lives.
+    static func lastWritten(session: String, claude: String) -> Date? {
+        let projects = claude + "/projects"
+        guard let folders = try? FileManager.default.contentsOfDirectory(atPath: projects) else { return nil }
+        for folder in folders {
+            let path = "\(projects)/\(folder)/\(session).jsonl"
+            if let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date { return date }
+        }
+        return nil
     }
 
     /// Each fallen deadline's outcome, with no executor and no brake yet.

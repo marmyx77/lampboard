@@ -174,6 +174,35 @@ enum RegistroStoreSuite {
             t.expect(store.state()["q1"]?.isOpen == true, "held stays with the person")
         },
 
+        TestCase("A silent director with blocked items is one problem; heard again, it gets a passing probe (Q8)") { t in
+            let home = folder()
+            let p = paths(home)
+            try? FileManager.default.createDirectory(atPath: p.configDirectory, withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: p.teamsFile, contents: Data(
+                #"{"tr":{"mode":"org","director":"director","directorSession":"d-1","account":"personal"}}"#.utf8))
+            let dir = p.claudeDirectory + "/projects/-w-tr"
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            let transcript = dir + "/d-1.jsonl"
+            _ = FileManager.default.createFile(atPath: transcript, contents: Data("{}\n".utf8))
+            let now = Date()
+            try? FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-3 * 3600)], ofItemAtPath: transcript)
+            let teams = TeamsConfig.load(p.teamsFile)
+            let blocked = wrote(RegistroCommand.voce(["new", "--kind", "only_you", "--project", "tr", "--role", "live",
+                                                      "--title", "Log in to the data provider", "--id", "b1"],
+                                                     now: now.addingTimeInterval(-2 * 3600), teams: teams))
+            let store = RegistroStore(paths: p)
+            try? store.append(blocked)
+            let round = RegistroRound(paths: p)
+            let first = round.directors(store.state(), teams: teams, now: now)
+            guard case .created(let alarm)? = first.first?.change else { return t.fail("no alarm") }
+            t.expectEqual(alarm.title, "Director not responding")
+            t.expectEqual(alarm.detail, "1 blocked item waiting for it")
+            try? store.append(first)
+            try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: transcript)
+            let back = round.directors(store.state(), teams: teams, now: now.addingTimeInterval(60))
+            t.expectEqual(back.map(\.change), [.probe(identityKey: "director-down:tr", ok: true)])
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))
