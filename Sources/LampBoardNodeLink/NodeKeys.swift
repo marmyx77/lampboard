@@ -113,24 +113,49 @@ public struct ReadKey: @unchecked Sendable {
     public var publicKey: String { String(openSSHPublicKey: NIOSSHPrivateKey(p256Key: key).publicKey) }
 }
 
-/// The key that acts (§2.4): `v1` and commands; later the terminal, files and
+/// The key that acts (§2.4): `v1` and commands, the terminal; later files and
 /// the devices. On the phone it lives in the Secure Enclave behind Face ID
-/// (Q6); here it is the same P-256 key in software, as on the simulator and on
-/// Linux, where there is no enclave to hold it.
+/// (Q6): `init(secureEnclave:)`, where the private key never leaves the enclave
+/// and every signature is the enclave's. In software it is the same P-256 key,
+/// as on the simulator and on Linux, where there is no enclave to hold it.
 public struct ActionKey: @unchecked Sendable {
-    let key: P256.Signing.PrivateKey
+    /// What signs: the software key, or the enclave's.
+    let signer: NIOSSHPrivateKey
+    /// The software key, when it is one; `nil` for a key in the Secure Enclave.
+    let software: P256.Signing.PrivateKey?
 
-    public init(_ key: P256.Signing.PrivateKey) { self.key = key }
+    /// `ecdsa-sha2-nistp256 <base64>`, for `authorized_keys`.
+    public let publicKey: String
+
+    public init(_ key: P256.Signing.PrivateKey) {
+        software = key
+        signer = NIOSSHPrivateKey(p256Key: key)
+        publicKey = String(openSSHPublicKey: signer.publicKey)
+    }
 
     public init(rawRepresentation: Data) throws {
-        do { key = try P256.Signing.PrivateKey(rawRepresentation: rawRepresentation) } catch {
+        do { self.init(try P256.Signing.PrivateKey(rawRepresentation: rawRepresentation)) } catch {
             throw NodeLinkError.badKey("not a P-256 private key")
         }
     }
 
+    #if canImport(Darwin)
+    /// A key held by the Secure Enclave. Each signature is the enclave's, under
+    /// the key's own access control: with Face ID, the authentication context
+    /// the key was loaded with decides whether a signature asks again.
+    public init(secureEnclave key: SecureEnclave.P256.Signing.PrivateKey) {
+        software = nil
+        signer = NIOSSHPrivateKey(secureEnclaveP256Key: key)
+        publicKey = String(openSSHPublicKey: signer.publicKey)
+    }
+    #endif
+
     public static func generate() -> ActionKey { ActionKey(P256.Signing.PrivateKey()) }
 
-    public var rawRepresentation: Data { key.rawRepresentation }
+    /// The software key's bytes; `nil` for a key in the Secure Enclave, which
+    /// never leaves it.
+    public var rawRepresentation: Data? { software?.rawRepresentation }
 
-    public var publicKey: String { String(openSSHPublicKey: NIOSSHPrivateKey(p256Key: key).publicKey) }
+    /// `true` when the key is the Secure Enclave's.
+    public var isInSecureEnclave: Bool { software == nil }
 }

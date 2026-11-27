@@ -42,8 +42,9 @@ case "keys":
     let dir = arguments[1]
     let prefix = arguments.count == 3 ? arguments[2] : ""
     let read = ReadKey.generate(), action = ActionKey.generate()
+    // Both made in software here: a key in the Secure Enclave has no bytes to write.
     for (name, raw, pub) in [(prefix + "read", read.rawRepresentation, read.publicKey),
-                             (prefix + "action", action.rawRepresentation, action.publicKey)] {
+                             (prefix + "action", action.rawRepresentation ?? Data(), action.publicKey)] {
         _ = FileManager.default.createFile(atPath: "\(dir)/\(name).key", contents: Data(raw.base64EncodedString().utf8),
                                            attributes: [.posixPermissions: 0o600])
         _ = FileManager.default.createFile(atPath: "\(dir)/\(name).pub", contents: Data((pub + "\n").utf8))

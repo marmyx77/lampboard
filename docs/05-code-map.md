@@ -2840,14 +2840,17 @@ suite, and over a real OpenSSH by `Scripts/test-nodelink.sh`.
 `ssh-keygen -l` fingerprint; `HostKeyTrust` — `.pinned` or `.firstUse`, asked
 for by name, never "accept anything" — and `HostKeyVerdict`, the pure judgement
 the tests make without a network. `ReadKey` and `ActionKey` are two types on
-purpose. **What you would break**: a single key type with a role flag lets a read
+purpose; an `ActionKey` signs in software or, on a phone, in the Secure Enclave
+(`init(secureEnclave:)`), whose key never leaves it. **What you would break**: a single key type with a role flag lets a read
 key reach for a command, and nothing would refuse it before the machine does.
 
 ### `NodeConnection.swift`
 `NodeLink.read` and `NodeLink.act`, which give a `ReadConnection` (only `v1`) or
 an `ActionConnection` (`v1` and `run`). Opened with `SSHClient.connect(host:port:)`;
 a refused host key is told apart from a network failure by the verdict the hook
-remembered. `ExecChannel` keeps Citadel's `withExec`, which lends a channel for
+remembered. One key is offered once, for software and enclave keys alike.
+`NodeLink.presentedHostKey` stops at the host key's verdict, before any key is
+offered: what the phone shows the person to confirm before pinning. `ExecChannel` keeps Citadel's `withExec`, which lends a channel for
 the length of a closure, open for as long as its user wants. Citadel's streaming
 exec needs macOS 15, so this file says so; iOS 17 and Linux have it.
 
@@ -2930,7 +2933,11 @@ client (W5, D182): `PushPlanner` over the rows it owns only, every device as in
 hand while the person is at the Mac, registrations and the envelope key 0600,
 and before sleep one alert when something waits and the Live Activity grey.
 `MacSourceTests` reaches the server in the same process with a phone made of
-NodeLink (`Scripts/test-mac-source.sh`).
+NodeLink (`Scripts/test-mac-source.sh`);
+its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
+(`PhoneServe`: the pairing window open with the run's code, the person's yes
+given at once, a green row the device's `markSeen` reads, a row relayed for a
+node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
 ## `LampBoardE2E/` — 196 cases
 

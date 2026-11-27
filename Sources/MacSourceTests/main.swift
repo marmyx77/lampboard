@@ -26,11 +26,16 @@ case "serve" where commandLine.count == 2:
         guard let harness = try? MacHarness(terminalsOn: true) else { exit(1) }
         let dir = commandLine[1]
         _ = FileManager.default.createFile(atPath: dir + "/read.key", contents: Data(harness.read.rawRepresentation.base64EncodedString().utf8))
-        _ = FileManager.default.createFile(atPath: dir + "/action.key", contents: Data(harness.action.rawRepresentation.base64EncodedString().utf8))
+        let actionRaw: Data? = harness.action.rawRepresentation
+        _ = FileManager.default.createFile(atPath: dir + "/action.key", contents: Data((actionRaw?.base64EncodedString() ?? "").utf8))
         _ = FileManager.default.createFile(atPath: dir + "/hostkey", contents: Data(harness.hostKey.openSSH.utf8))
         print("serving on port \(harness.port)")
         while true { sleep(3600) }
     }
+    exit(2)
+case "serve-phone" where commandLine.count == 3:
+    // The Mac's server for the iOS app's own checks: pairing, then rows.
+    if #available(macOS 15.0, *) { exit(PhoneServe.run(commandLine[1], code: commandLine[2])) }
     exit(2)
 case "remote":
     if #available(macOS 15.0, *) { exit(RemoteCommands.remote(commandLine)) }

@@ -1,0 +1,9 @@
+# Generated from project.yml by XcodeGen (decision Q12): never committed.
+LampBoardMobile.xcodeproj/
+Support/Info.plist
+# Build and test output.
+build/
+DerivedData/
+*.xcresult
+Support/*.entitlements
+Support/*-Info.plist

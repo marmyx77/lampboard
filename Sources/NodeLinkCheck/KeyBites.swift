@@ -29,6 +29,13 @@ enum KeyBites {
                 t.expectEqual(presented?.fingerprint, node.hostKey.fingerprint, "the machine's key")
             },
 
+            TestCase("The host key alone is read before any key is offered, for the person to confirm") { t in
+                let presented = try? Blocking.run(30) { () async throws -> NodeHostKey in
+                    try await NodeLink.presentedHostKey(node.endpoint)
+                }
+                t.expectEqual(presented, node.hostKey, "the machine's own key, with no key of ours known to it")
+            },
+
             TestCase("A changed host key is refused, and nothing is opened") { t in
                 let outcome = Result { try Blocking.run(30) { () async throws -> String in
                     let connection = try await NodeLink.read(node.endpoint, trust: .pinned(node.wrongHostKey), key: node.readKey)
