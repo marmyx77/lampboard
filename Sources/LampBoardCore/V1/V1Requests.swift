@@ -19,6 +19,8 @@ public enum V1Request: Equatable, Sendable {
     case pushRegister(V1PushRegistration)
     /// The paired devices: only with the action key.
     case devices(V1DevicesRequest)
+    /// The Registro's Inbox as it stands (ADR-69, D191).
+    case inbox
 
     /// The `op` each request travels under.
     public var op: String {
@@ -30,10 +32,11 @@ public enum V1Request: Equatable, Sendable {
         case .command: return "cmd"
         case .pushRegister: return "push.register"
         case .devices: return "devices"
+        case .inbox: return "inbox"
         }
     }
 
-    public static let ops: Set<String> = ["hello", "state", "events", "transcript", "cmd", "push.register", "devices"]
+    public static let ops: Set<String> = ["hello", "state", "events", "transcript", "cmd", "push.register", "devices", "inbox"]
 }
 
 /// The low-power actions a phone may ask of a source (§2.2). Each is a choice

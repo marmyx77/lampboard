@@ -36,6 +36,8 @@ public struct V1Client {
         case refused(re: Int?, V1Failure)
         /// A transcript arrived.
         case transcript(V1Transcript)
+        /// The Registro's Inbox arrived (ADR-69).
+        case inbox(RegistroInboxJSON.Payload)
         /// An answer to a request with nothing else to show.
         case done(re: Int?)
         /// A source took this device's push registration: its half of the
@@ -189,6 +191,8 @@ public struct V1Client {
             return [.done(re: message.re)]
         case .devices:
             return [.done(re: message.re)]
+        case .inbox(let inbox):
+            return [.inbox(inbox)]
         case .error(let failure):
             if failure.code == .clientTooOld {
                 live = false

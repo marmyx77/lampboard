@@ -214,6 +214,20 @@ public final class NodeSource: V1Source, @unchecked Sendable {
         mode == .live ? pushes.away(for: peer.device, rows: currentRows, at: now) : nil
     }
 
+    /// The Registro's Inbox, read from its file at each ask (ADR-69): any
+    /// process may have appended since. The beat is this machine's last look,
+    /// so that an Inbox from a service that stopped looking says it can't check.
+    public func inbox(at now: Date) -> RegistroInboxJSON.Payload? {
+        let beat: Date?
+        if mode == .live {
+            beat = locked { lastProbeAt }
+        } else {
+            beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date
+        }
+        let state = RegistroStore(paths: paths).state()
+        return RegistroInboxJSON.payload(RegistroInbox(state: state, context: .init(now: now, heartbeat: beat)))
+    }
+
     public func devices(_ request: V1DevicesRequest, by peer: V1Peer, at now: Date) -> Result<[V1Device], V1Failure> {
         switch request.action {
         case .list:

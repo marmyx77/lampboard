@@ -5,17 +5,17 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  33,079 lines · 233 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  33,106 lines · 233 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    31,842 lines · 174 files   shell: AppKit, network, windows
-  LampBoardTests/  23,366 lines · 157 files   1636 cases, instantaneous
+  LampBoardTests/  23,383 lines · 157 files   1637 cases, instantaneous
   LampBoardE2E/    5,814 lines · 26 files   196 cases, the real binary
-  ProtocolConformance/  659 lines · 3 files   the v1 battery, any source
+  ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         4,664 lines · 32 files   lampd: the Linux machine's service
+  LampDKit/         4,678 lines · 32 files   lampd: the Linux machine's service
   LampD/              363 lines · 1 files   lampd's command line
   LampDTests/         1,639 lines · 10 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
@@ -1916,22 +1916,24 @@ event or a refusal code this build does not know — from bytes that are no repl
 the first is passed over (an event's number still counts), only the second ends
 the connection. Otherwise an app one version behind reconnects for ever.
 
-### `V1Source.swift` · 94
+### `V1Source.swift` · 113
 What a machine provides to be served: identity and status, a snapshot, the events
-after a number, a transcript, and the actions — already validated.
+after a number, a transcript, the actions — already validated — and the Registro's
+Inbox, which a source that keeps none does not have (D191).
 
 ### `V1Service.swift` · 194
 The source's side of one connection, bytes in and bytes out, no transport:
 `hello` first, a client below `minClient` told and closed, an event stream that
 starts with no gap (the journal after what the client holds, or a whole state when
 the journal cannot say), a ping every interval, the devices only for the action
-key, a goodbye on an orderly stop.
+key, the Inbox to either key (the person sees everything, ADR-69 Q9), a goodbye on
+an orderly stop.
 
 > **Touching the stream's start** is where a hole or a double appears. The choice
 > between replay and state is made in one step on purpose: a client that asked
 > for the state and then the events separately could miss what happened between.
 
-### `V1Client.swift` · 204
+### `V1Client.swift` · 232
 The phone's side: what it holds, and when to start again. A network that
 disappears does not close an ssh stream (S-H v2: six cuts, none closed by TCP or
 ssh), so the client declares its state old by itself and comes back with `since`.
@@ -2738,7 +2740,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1636 cases
+## `LampBoardTests/` — 1637 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

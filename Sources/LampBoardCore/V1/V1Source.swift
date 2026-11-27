@@ -40,11 +40,17 @@ public protocol V1Source: AnyObject {
 
     /// «While you were away» for that device, said once in its `hello`.
     func away(for peer: V1Peer, at now: Date) -> String?
+
+    /// The Registro's Inbox at `now`, or nil for a source that keeps none
+    /// (ADR-69, D191).
+    func inbox(at now: Date) -> RegistroInboxJSON.Payload?
 }
 
 extension V1Source {
     /// A source that keeps no ledger says nothing.
     public func away(for peer: V1Peer, at now: Date) -> String? { nil }
+    /// A source that keeps no Registro has no Inbox.
+    public func inbox(at now: Date) -> RegistroInboxJSON.Payload? { nil }
 }
 
 /// What `hello` reports of a source.

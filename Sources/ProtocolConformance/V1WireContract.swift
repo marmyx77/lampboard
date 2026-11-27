@@ -53,6 +53,10 @@ public enum V1WireContract {
         "transcript": [req("session", .string), req("messages", .array), req("notSent", .int)],
         "result": [req("op", .string), opt("push", .object)],
         "devices": [req("devices", .array)],
+        "inbox": [
+            req("headline", .string), req("needsYou", .int), req("broken", .int), req("cantCheck", .bool),
+            opt("heartbeat", .date), req("rows", .array),
+        ],
         "error": [req("code", .string), req("message", .string)],
         "bye": [req("reason", .string)],
     ]

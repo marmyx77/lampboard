@@ -496,7 +496,7 @@ final class MachineSource: LightsSource {
                 answerPush(re, .failure(PushRefused(message: failure.message)))
             case .stale:
                 if probe == nil { setCondition(.unreachable("it stopped answering")) }
-            case .bye, .reconnect, .incompatible, .refused, .done:
+            case .bye, .reconnect, .incompatible, .refused, .done, .inbox:
                 break
             }
             if probe == nil, await link.status == .live, condition != Self.condition(for: hello), !(await link.isStale) {

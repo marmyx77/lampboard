@@ -141,6 +141,11 @@ public struct V1Service {
             case .success(let devices): return [V1ServerMessage(re: re, .devices(devices))]
             case .failure(let failure): return [V1ServerMessage(re: re, .error(failure))]
             }
+        case .inbox:
+            // The read key sees it too: the person sees everything, on every
+            // device (Q9 of ADR-69); answering is the action key's.
+            guard let inbox = source.inbox(at: now) else { return refuse(.notFound, "this machine keeps no Registro") }
+            return [V1ServerMessage(re: re, .inbox(inbox))]
         }
     }
 

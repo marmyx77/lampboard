@@ -182,6 +182,8 @@ private struct ClientWire: Codable {
             request = .pushRegister(try V1PushRegistration(from: decoder))
         case "devices":
             request = .devices(try V1DevicesRequest(from: decoder))
+        case "inbox":
+            request = .inbox
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .op, in: c, debugDescription: "unknown op \(other)")
         }
@@ -211,6 +213,8 @@ private struct ClientWire: Codable {
             try registration.encode(to: encoder)
         case .devices(let request):
             try request.encode(to: encoder)
+        case .inbox:
+            break
         }
     }
 }
@@ -236,6 +240,7 @@ private struct ServerWire: Codable {
         case "transcript": reply = .transcript(try V1Transcript(from: decoder))
         case "result": reply = .result(try V1Result(from: decoder))
         case "devices": reply = .devices(try c.decode([V1Device].self, forKey: .devices))
+        case "inbox": reply = .inbox(try RegistroInboxJSON.Payload(from: decoder))
         case "error": reply = .error(try V1Failure(from: decoder))
         case "bye": reply = .bye(reason: try c.decode(String.self, forKey: .reason))
         case let other:
@@ -257,6 +262,7 @@ private struct ServerWire: Codable {
         case .transcript(let transcript): try transcript.encode(to: encoder)
         case .result(let result): try result.encode(to: encoder)
         case .devices(let devices): try c.encode(devices, forKey: .devices)
+        case .inbox(let inbox): try inbox.encode(to: encoder)
         case .error(let failure): try failure.encode(to: encoder)
         case .bye(let reason): try c.encode(reason, forKey: .reason)
         }

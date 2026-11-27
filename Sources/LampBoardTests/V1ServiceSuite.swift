@@ -1,5 +1,6 @@
 import LampBoardCore
 import Foundation
+import ProtocolConformance
 import TestKit
 
 /// The source's side of a connection, over the reference source: the rules
@@ -30,6 +31,22 @@ enum V1ServiceSuite {
             t.expectEqual(answer.source, F.mac, "who")
             t.expectEqual(answer.stateAge.seq, 2, "two rows, two events")
             t.expectEqual(answer.role, .read, "what the key may do, as the transport said")
+        },
+
+        TestCase("Inbox: a source that keeps no Registro says so; the reply's wire shape is the contract's") { t in
+            var service = V1Service(source: F.source(), peer: F.reader)
+            _ = service.receive(F.hello(id: 1), at: F.t0)
+            t.expectEqual(F.failure(service.receive(F.frame(.inbox, id: 2), at: F.t0))?.code, .notFound, "no Registro here")
+            let inbox = RegistroInbox(state: RegistroState(events: [RegistroEvent(at: F.t0, .created(RegistroItem(
+                id: "q", kind: .question, title: "Raise the cap?", owner: ItemOwner(project: "p"), account: "a",
+                author: "agent", source: ItemSource(text: "Raise the cap?", via: "ask_marco"), createdAt: F.t0)))]),
+                context: .init(now: F.t0, heartbeat: F.t0))
+            let payload = RegistroInboxJSON.payload(inbox)
+            let bytes = (try? V1Codec.encode(V1ServerMessage(re: 3, .inbox(payload)))) ?? []
+            guard case .inbox(let back)? = (try? V1Codec.decodeReply(bytes))?.reply else { return t.fail("not read back") }
+            t.expectEqual(back, payload, "round trip")
+            let object = (try? JSONSerialization.jsonObject(with: Data(bytes))) as? [String: Any] ?? [:]
+            t.expectEqual(V1WireContract.violations(of: object), [], "the contract's fields")
         },
 
         TestCase("Hello says how old the state is") { t in
