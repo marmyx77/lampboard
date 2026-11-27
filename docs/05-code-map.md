@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         4,989 lines · 34 files   lampd: the Linux machine's service
+  LampDKit/         5,047 lines · 34 files   lampd: the Linux machine's service
   LampD/              387 lines · 1 files   lampd's command line
-  LampDTests/         1,739 lines · 10 files   lampd's suite, on Linux
+  LampDTests/         1,749 lines · 10 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3065,7 +3065,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LocalProbe.swift` | one look: the Core's probe command run here, read back by the Core's parser; the background jobs' files |
 | `NodeRows.swift` | the rows of a look, made by `V1ProbeSource.rows(from:)`, with a job's words and the person's choices; what one rule for the files rests on |
 | `NodeSource.swift` | the `V1Source`: looks absorbed into events, choices applied at once, transcripts, devices, push registrations; serves `live` and `files` alike |
-| `NodePushes.swift` | the relay's client (W4): registrations kept `0600` by whichever process takes them, the envelope key made once under a lock, the Core's planner after each look with its memory on disk, alerts, counts and Live Activity updates sealed per device and sent on a queue of their own; the relay's answer in `hello`, `Retry-After` respected, a gone token dropped. Only the service sends |
+| `NodePushes.swift` | the relay's client (W4): registrations kept `0600` by whichever process takes them, the envelope key made once under a lock, the Core's planner after each look with its memory on disk, alerts, counts and Live Activity updates sealed per device and sent on a queue of their own; the relay's answer in `hello`, `Retry-After` respected, a gone token dropped. Only the service sends; the Registro's new items as summaries, one per item, to the devices not in use and to none while the person is at the Mac (D191) |
 | `CurlRelayTransport.swift` | the relay's bytes through the machine's `curl`, the body on standard input: certificates and proxies are the system's, nothing secret on a command line |
 | `NodeJournal.swift` | the numbered journal on disk: a restart keeps its name and numbers; events past the rows start a new one |
 | `PreferencesFile.swift` | the person's choices about this machine's rows (`RowPreferences`, in the Core) read and written under a lock |
@@ -3093,7 +3093,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; an Org chart team's routing (`teams.json`); the Inbox as text |
 | `RegistroCollect.swift` | `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json` |
-| `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on: the net over the new turns, a role proposal left a week made «Not now», each fallen deadline recorded as held — no executor yet, so nothing runs —, and for an Org chart team whose director's conversation has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again |
+| `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on: the net over the new turns, a role proposal left a week made «Not now», each fallen deadline recorded as held — no executor yet, so nothing runs —, and for an Org chart team whose director's conversation has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`) |
 
 # The companion mod
 

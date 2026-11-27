@@ -228,6 +228,12 @@ public final class NodeSource: V1Source, @unchecked Sendable {
         return RegistroInboxJSON.payload(RegistroInbox(state: state, context: .init(now: now, heartbeat: beat)))
     }
 
+    /// The Registro's news to the phones, unless the person is at the Mac.
+    public func registroNews(_ news: [(title: String, body: String)], at now: Date) {
+        guard mode == .live else { return }
+        pushes.registro(news, at: now, macHere: macHere(at: now))
+    }
+
     /// Written to the Registro's file at once, with the device that did it.
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
         do {

@@ -186,10 +186,19 @@ public final class LampDService: @unchecked Sendable {
     /// transcripts must never hold a look or the watchdog's beat.
     private func registroLoop() {
         let round = RegistroRound(paths: paths)
+        let store = RegistroStore(paths: paths)
+        var shown = RegistroInbox(state: store.state(), context: .init(now: Date(), heartbeat: Date()))
         while !state.synchronized({ stopping }) {
             do {
-                let events = try round.run(now: Date())
+                let now = Date()
+                let events = try round.run(now: now)
                 if !events.isEmpty { log.write("registro: \(events.count) event\(events.count == 1 ? "" : "s")") }
+                // Every two minutes the Inbox is read again: what entered Needs
+                // you or Broken since — by an agent, an adapter, the clock — rings.
+                let inbox = RegistroInbox(state: store.state(), context: .init(now: now, heartbeat: now))
+                let news = RegistroRound.news(before: shown, after: inbox)
+                shown = inbox
+                if !news.isEmpty { source.registroNews(news, at: now) }
             } catch {
                 log.write("registro: \(error)")
             }

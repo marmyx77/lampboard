@@ -7245,6 +7245,10 @@ and demands each suite fail.
   first version, which also counted questions the person had answered, it found
   fifty-eight in six hours.
 
+- **Told on the phone**: with `registro` on, every two minutes what entered Needs
+  you or Broken since rings, once, as a summary — the kind the app already shows —
+  never while the person is at the Mac. One notification per item replaced in place
+  needs the relay, not changed tonight.
 - **Answering from a device**: `RegistroAction` — seen, an option, words, tomorrow,
   done, clear, accept unverified — from the Hub on the tunnel's link and from the
   phone as `v1`'s `item`, the action key only. Choosing an item marks it seen, and a

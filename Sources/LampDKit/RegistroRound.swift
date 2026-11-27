@@ -33,6 +33,17 @@ public struct RegistroRound {
         return events
     }
 
+    /// What the person is told of, after a round: the items that entered Needs
+    /// you or Broken since the last Inbox — each once, by its id.
+    public static func news(before: RegistroInbox, after: RegistroInbox) -> [(title: String, body: String)] {
+        let had = Set(before.rows.filter { $0.section == .needsYou || $0.section == .broken }.map(\.id))
+        return after.rows.filter { ($0.section == .needsYou || ($0.section == .broken && $0.phase != .back)) && !had.contains($0.id) }
+            .map { row in
+                let head = row.section == .broken ? "Broken" : "Needs you"
+                return ("\(head) · \(row.project)", row.title)
+            }
+    }
+
     /// How long blocked items may wait on a silent director (Q8).
     public static let directorLimit: TimeInterval = 30 * 60
 

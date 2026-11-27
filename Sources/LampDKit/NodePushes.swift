@@ -229,6 +229,38 @@ public final class NodePushes: @unchecked Sendable {
         if due { checkHealth(at: now) }
     }
 
+    /// The Registro's new items for the person (ADR-69, D191): one alert per item
+    /// that needs them or broke, as a summary — the kind the app already shows —
+    /// to each device not in use, and to none while the person is at the Mac.
+    public func registro(_ items: [(title: String, body: String)], at now: Date, macHere: Bool) {
+        guard let relay, let key, !items.isEmpty, !macHere else { return }
+        var work: [(device: String, request: RelayPushRequest)] = []
+        locked {
+            reloadDevicesIfChanged()
+            guard !holds.holds(.alert, at: now) else {
+                log("push: \(items.count) Registro item\(items.count == 1 ? "" : "s") held back, the relay asked its alerts to wait")
+                return
+            }
+            let counts = state.memory.lastCounts ?? .zero
+            for (id, registered) in devices {
+                let device = PushDevice(id: id, preferences: registered.registration.preferences ?? .standard,
+                                        usedAt: used[id]?.at, focusedSession: used[id]?.session)
+                guard !device.isPresent(at: now) else { continue }
+                for item in items {
+                    let content = next(PushContent(source: identity.name, journal: state.journal, seq: 0, at: now, title: item.title,
+                                                   body: item.body, session: nil, event: .summary, counts: counts))
+                    if let request = seal(content, kind: .alert, urgent: false, to: id, registered.registration,
+                                          capability: registered.registration.capability, token: registered.registration.token,
+                                          key: key, now: now) {
+                        work.append((id, request))
+                    }
+                }
+            }
+            saveState()
+        }
+        for item in work { send(item.request, device: item.device, kind: .alert, event: .summary, session: nil, at: now, relay: relay) }
+    }
+
     /// Asks the relay how it is, on the push queue; `hello` says it.
     public func checkHealth(at now: Date) {
         guard let relay else { return }

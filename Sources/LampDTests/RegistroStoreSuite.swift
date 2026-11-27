@@ -203,6 +203,16 @@ enum RegistroStoreSuite {
             t.expectEqual(back.map(\.change), [.probe(identityKey: "director-down:tr", ok: true)])
         },
 
+        TestCase("News: what entered Needs you or Broken since the last read, each once") { t in
+            let q = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause Evolve?", "--id", "q1"], now: t0))
+            let before = RegistroInbox(state: RegistroState(events: []), context: .init(now: t0, heartbeat: t0))
+            let after = RegistroInbox(state: RegistroState(events: q), context: .init(now: t0, heartbeat: t0))
+            let news = RegistroRound.news(before: before, after: after)
+            t.expectEqual(news.map(\.title), ["Needs you · mk"])
+            t.expectEqual(news.map(\.body), ["Pause Evolve?"])
+            t.expect(RegistroRound.news(before: after, after: after).isEmpty, "said once")
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))
