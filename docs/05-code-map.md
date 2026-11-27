@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         4,834 lines · 33 files   lampd: the Linux machine's service
+  LampDKit/         4,906 lines · 34 files   lampd: the Linux machine's service
   LampD/              381 lines · 1 files   lampd's command line
-  LampDTests/         1,677 lines · 10 files   lampd's suite, on Linux
+  LampDTests/         1,703 lines · 10 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3058,7 +3058,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | File | What it holds |
 |---|---|
 | `LampDPaths.swift` | the home (`LAMPBOARD_HOME` or `HOME`), the state, configuration and runtime folders, the socket; `AtomicFile`, `FileLock` |
-| `LampDConfig.swift` | `~/.config/lampd/config.json`: the machine's name (`lampd name`, «Linux» until a person names it, never the host name), the look's interval, the allowance and the live contract probe, both off, the notifications and their relay |
+| `LampDConfig.swift` | `~/.config/lampd/config.json`: the machine's name (`lampd name`, «Linux» until a person names it, never the host name), the look's interval, the allowance and the live contract probe, both off, the notifications and their relay, the Registro's rounds (`registro`, off) |
 | `LocalProbe.swift` | one look: the Core's probe command run here, read back by the Core's parser; the background jobs' files |
 | `NodeRows.swift` | the rows of a look, made by `V1ProbeSource.rows(from:)`, with a job's words and the person's choices; what one rule for the files rests on |
 | `NodeSource.swift` | the `V1Source`: looks absorbed into events, choices applied at once, transcripts, devices, push registrations; serves `live` and `files` alike |
@@ -3090,6 +3090,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; an Org chart team's routing (`teams.json`); the Inbox as text |
 | `RegistroCollect.swift` | `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json` |
+| `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on: the net over the new turns, a role proposal left a week made «Not now», each fallen deadline recorded as held — no executor yet, so nothing runs |
 
 # The companion mod
 

@@ -24,19 +24,25 @@ public struct LampDConfig: Equatable, Sendable {
     public var notifications: Bool
     /// The push relay: the public one unless a check points at its own.
     public var relay: URL
+    /// Whether the service keeps the Registro by itself (ADR-69, D191): the
+    /// net over the transcripts and the rules of time, every two minutes. Off
+    /// until the person turns it on; `lampd item` and `lampd collect` work
+    /// either way.
+    public var registro: Bool
 
     public static let defaultName = "Linux"
     public static let defaultProbeInterval: TimeInterval = 5
 
     public init(name: String = defaultName, probeInterval: TimeInterval = defaultProbeInterval,
                 allowance: Bool = false, contractLive: Bool = false, notifications: Bool = true,
-                relay: URL = RelayClient.production) {
+                relay: URL = RelayClient.production, registro: Bool = false) {
         self.name = name
         self.probeInterval = probeInterval
         self.allowance = allowance
         self.contractLive = contractLive
         self.notifications = notifications
         self.relay = relay
+        self.registro = registro
     }
 
     /// The configuration in `path`, the defaults when there is none, and a
@@ -57,6 +63,7 @@ public struct LampDConfig: Equatable, Sendable {
         if let allowance = object["allowance"] as? Bool { config.allowance = allowance }
         if let live = object["contractLive"] as? Bool { config.contractLive = live }
         if let notifications = object["notifications"] as? Bool { config.notifications = notifications }
+        if let registro = object["registro"] as? Bool { config.registro = registro }
         if let relay = object["relay"] as? String {
             if let url = validRelay(relay) { config.relay = url } else { problems.append("relay") }
         }

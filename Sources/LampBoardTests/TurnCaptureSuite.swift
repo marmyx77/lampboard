@@ -57,7 +57,7 @@ enum TurnCaptureSuite {
         },
 
         TestCase("Not a question to the person: rhetorical, in the middle, or not addressed — nothing") { t in
-            for text in ["Perché succede? Perché il token era scaduto. Rinnovato, funziona.",
+            for text in ["Come mai succede? Il token era scaduto. Rinnovato, funziona.",
                          "Che cosa manca?\n\nNiente: ho finito e il build passa.",
                          "Il test passa. Chi l'avrebbe detto?"] {
                 t.expect(TurnCapture.events(from: turn(text)).isEmpty, text)

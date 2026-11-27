@@ -142,6 +142,7 @@ public final class LampDService: @unchecked Sendable {
         log.write("serving \(paths.socket) as \(config.name)")
         Thread.detachNewThread { [self] in acceptLoop() }
         Thread.detachNewThread { [self] in pollLoop() }
+        if config.registro { Thread.detachNewThread { [self] in registroLoop() } }
         if config.allowance { LampDUsage.refresh(paths: paths, name: config.name) }
         mainLoop()
         shutDown()
@@ -178,6 +179,25 @@ public final class LampDService: @unchecked Sendable {
             lookOnce()
             SystemdNotify.send("WATCHDOG=1")
             nextLook = Date().addingTimeInterval(config.probeInterval)
+        }
+    }
+
+    /// The Registro's rounds (D191), on a thread of their own: reading the
+    /// transcripts must never hold a look or the watchdog's beat.
+    private func registroLoop() {
+        let round = RegistroRound(paths: paths)
+        while !state.synchronized({ stopping }) {
+            do {
+                let events = try round.run(now: Date())
+                if !events.isEmpty { log.write("registro: \(events.count) event\(events.count == 1 ? "" : "s")") }
+            } catch {
+                log.write("registro: \(error)")
+            }
+            var waited: TimeInterval = 0
+            while waited < RegistroRound.every && !state.synchronized({ stopping }) {
+                Thread.sleep(forTimeInterval: 1)
+                waited += 1
+            }
         }
     }
 

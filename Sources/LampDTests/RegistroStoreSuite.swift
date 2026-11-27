@@ -156,6 +156,32 @@ enum RegistroStoreSuite {
             t.expect(again.events.isEmpty, "read once")
         },
 
+        TestCase("A round: a seen deadline that fell is held (no executor yet), a stale role proposal is «Not now»") { t in
+            let home = folder()
+            let p = paths(home)
+            let store = RegistroStore(paths: p)
+            let ask = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause Evolve?",
+                                                  "--option", "pause=Pause", "--recommended", "pause", "--deadline", "+10m", "--id", "q1"],
+                                                 now: t0))
+            let hire = wrote(RegistroCommand.voce(["new", "--kind", "role_proposal", "--project", "mk", "--title", "Add a clip editor",
+                                                   "--id", "h1"], now: t0))
+            try? store.append(ask + hire + wrote(RegistroCommand.voce(["seen", "--item", "q1", "--device", "mac"], now: t0)))
+            let events = (try? RegistroRound(paths: p).run(now: t0 + 8 * 24 * 3600)) ?? []
+            t.expect(events.contains(RegistroEvent(at: t0 + 8 * 24 * 3600, .deadline(item: "q1", outcome: .held))), "held")
+            t.expect(events.contains(RegistroEvent(at: t0 + 8 * 24 * 3600, .closed(item: "h1", reason: .notNow, by: "lampd"))), "not now")
+            let again = (try? RegistroRound(paths: p).run(now: t0 + 8 * 24 * 3600 + 120)) ?? []
+            t.expect(again.isEmpty, "a decided deadline is not decided again")
+            t.expect(store.state()["q1"]?.isOpen == true, "held stays with the person")
+        },
+
+        TestCase("registro in the configuration: off by default, on when written") { t in
+            let home = folder()
+            let file = home + "/config.json"
+            t.expect(!LampDConfig.load(file).config.registro, "off")
+            _ = FileManager.default.createFile(atPath: file, contents: Data(#"{"registro":true}"#.utf8))
+            t.expect(LampDConfig.load(file).config.registro, "on")
+        },
+
         TestCase("A project's directives switch guard categories off, by its folder") { t in
             let home = folder()
             let p = paths(home)
