@@ -49,6 +49,18 @@ enum V1ServiceSuite {
             t.expectEqual(V1WireContract.violations(of: object), [], "the contract's fields")
         },
 
+        TestCase("Item: an answer needs the action key; a bad one is refused; a source without a Registro says so") { t in
+            var reader = V1Service(source: F.source(), peer: F.reader)
+            _ = reader.receive(F.hello(id: 1), at: F.t0)
+            let answer = V1Request.item(RegistroAction(item: "q", verb: .answer, option: "keep"))
+            t.expectEqual(F.failure(reader.receive(F.frame(answer, id: 2), at: F.t0))?.code, .forbidden, "the read key")
+            var actor = V1Service(source: F.source(), peer: V1Peer(device: "iphone-test", role: .action))
+            _ = actor.receive(F.hello(id: 1), at: F.t0)
+            t.expectEqual(F.failure(actor.receive(F.frame(.item(RegistroAction(item: "q", verb: .answer)), id: 3), at: F.t0))?.code,
+                          .badRequest, "an empty answer")
+            t.expectEqual(F.failure(actor.receive(F.frame(answer, id: 4), at: F.t0))?.code, .notFound, "no Registro here")
+        },
+
         TestCase("Hello says how old the state is") { t in
             let source = F.source()
             source.probed(at: F.t0.addingTimeInterval(30))

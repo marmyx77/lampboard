@@ -1,13 +1,13 @@
 # Code map
 
-~110,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~110,700 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  33,352 lines · 234 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    32,125 lines · 175 files   shell: AppKit, network, windows
-  LampBoardTests/  23,502 lines · 158 files   1647 cases, instantaneous
+  LampBoardCore/  33,455 lines · 234 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    32,211 lines · 175 files   shell: AppKit, network, windows
+  LampBoardTests/  23,551 lines · 158 files   1651 cases, instantaneous
   LampBoardE2E/    5,814 lines · 26 files   196 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,7 +15,7 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         4,906 lines · 34 files   lampd: the Linux machine's service
+  LampDKit/         4,926 lines · 34 files   lampd: the Linux machine's service
   LampD/              381 lines · 1 files   lampd's command line
   LampDTests/         1,703 lines · 10 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
@@ -1926,8 +1926,8 @@ The source's side of one connection, bytes in and bytes out, no transport:
 `hello` first, a client below `minClient` told and closed, an event stream that
 starts with no gap (the journal after what the client holds, or a whole state when
 the journal cannot say), a ping every interval, the devices only for the action
-key, the Inbox to either key (the person sees everything, ADR-69 Q9), a goodbye on
-an orderly stop.
+key, the Inbox to either key (the person sees everything, ADR-69 Q9), an action on an
+item only to the action key, a goodbye on an orderly stop.
 
 > **Touching the stream's start** is where a hole or a double appears. The choice
 > between replay and state is made in one step on purpose: a client that asked
@@ -2412,7 +2412,10 @@ as one, from what their `lampd` sends on the tunnel's link; the row at the top o
 the column — the one number, and the headline, or in red that the checks stopped;
 the page at the centre — the headline and the beat, Broken, Needs you, FYI, the
 History folded, a mark, a title and one time per row — and beside it what an item
-is, what happens if the person does nothing, and where it comes from.
+is, what happens if the person does nothing, what the proposal does, and the buttons:
+the options, only the true default drawn as one and an only-you option never first,
+tomorrow at nine, done, clear, accept unverified; an item chosen is an item seen,
+and every gesture goes to the machine that keeps it, on the tunnel's link.
 
 ### `HubFilesModel.swift` · 216
 The open session's project as the Hub shows it (D156): its tree, what git and the
@@ -2757,7 +2760,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1647 cases
+## `LampBoardTests/` — 1651 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3082,7 +3085,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `NodeHooks.swift` | what the hooks say (D181): the Core's reducer over the same signals as the Mac, the mod's reports as `ModReceiver` takes them, the questions the Mac holds; a row a hook spoke for takes its colour from here (`stateBasis` hooks) and keeps from the file where and what it is; the files' `busy` lights a row the hooks left at rest and their minute of `idle` rests a yellow nothing ends (D177) |
 | `LoopbackTCP.swift` | the hooks' port: the socket systemd passes (`LISTEN_FDS`), or one bound on `127.0.0.1` for a check; where it is bound; the connection to the Mac's tunnel with a deadline |
 | `MacState.swift` | what the Mac said (`mac.json`, `0600`): presence and its freshness (a `here` counts while its link was seen in the last minute and it was said in the last ten), the Mac's settings, the migration; a line from the Mac carried out on the files by whichever process takes it |
-| `MacLinkClient.swift` | `lampd mac-link`, what the Mac's tunnel runs here: a beat every 0.3 s saying whether the service serves from a fresh state, the node's choices when they change, the Mac's lines to the service or to the files while it is down |
+| `MacLinkClient.swift` | `lampd mac-link`, what the Mac's tunnel runs here: a beat every 0.3 s saying whether the service serves from a fresh state, the node's choices when they change, the Registro's Inbox when it changes and once a minute, the Mac's lines to the service or to the files while it is down, an action on an item straight to the Registro's file |
 | `SessionMoveCommand.swift` | `move [--session <id>] -- <folder>`, `--back`: a session moved to another project by the person (D184), found among the command's ancestors when no id is given; a relative folder taken from where it runs, one that is not a folder here refused; the service asked to look at once |
 | `ProjectsStore.swift` | `projects list`, `attach`, `detach`: the folders kept in the list, in the Hub's own file shape (`ProjectList`), under a lock; a path that is not a folder here refused |
 | `LampDCompare.swift` | `compare`: the service's lamps against the phone's own look at the same files, on the machine itself |

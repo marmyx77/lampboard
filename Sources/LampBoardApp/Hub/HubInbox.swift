@@ -10,17 +10,43 @@ import SwiftUI
 final class HubInboxFeed: ObservableObject {
     /// Every machine's Inbox, as one (the person sees everything, Q9).
     @Published private(set) var inbox: RegistroInboxJSON.Payload?
-    @Published var chosen: String?
+    @Published var chosen: String? {
+        didSet { if let chosen, chosen != oldValue { act(chosen, .seen) } }
+    }
     @Published var historyShown = false
+    /// What was last sent, said under the buttons until the next Inbox comes.
+    @Published private(set) var sent: String?
     private var watch: AnyCancellable?
+    /// Sends an action to the machine that keeps the item: its host, the action.
+    private let send: (String, RegistroAction) -> Void
 
-    init(inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>) {
+    init(inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>,
+         send: @escaping (String, RegistroAction) -> Void) {
+        self.send = send
         watch = inboxes.map(RegistroInboxJSON.merge).receive(on: RunLoop.main)
-            .sink { [weak self] merged in self?.inbox = merged }
+            .sink { [weak self] merged in
+                self?.inbox = merged
+                self?.sent = nil
+            }
     }
 
     /// For the tests and the demo: a fixed Inbox.
-    init(fixed: RegistroInboxJSON.Payload?) { inbox = fixed }
+    init(fixed: RegistroInboxJSON.Payload?) {
+        inbox = fixed
+        send = { _, _ in }
+    }
+
+    /// The merged id is `host/id`: the machine, then its own id.
+    static func split(_ id: String) -> (host: String, item: String)? {
+        guard let slash = id.firstIndex(of: "/") else { return nil }
+        return (String(id[..<slash]), String(id[id.index(after: slash)...]))
+    }
+
+    func act(_ id: String, _ verb: RegistroAction.Verb, option: String? = nil, until: Date? = nil) {
+        guard let (host, item) = Self.split(id) else { return }
+        send(host, RegistroAction(item: item, verb: verb, option: option, until: until))
+        if verb != .seen { sent = "Sent to \(host): \(verb == .answer ? "your answer" : verb.rawValue)." }
+    }
 
     var row: RegistroInboxJSON.RowPayload? {
         guard let chosen else { return nil }
@@ -85,6 +111,16 @@ enum HubInboxText {
         if let gone = row.ownerGoneTo { lines.append("Its owner is gone: passed to \(gone).") }
         if let reason = row.closeReason { lines.append("Closed: \(reason.replacingOccurrences(of: "_", with: " ")).") }
         return lines
+    }
+
+    /// The options as the buttons show them: an only-you option never first.
+    static func ordered(_ options: [ItemOption]) -> [ItemOption] {
+        options.filter { !$0.onlyYou } + options.filter { $0.onlyYou }
+    }
+
+    static func tomorrowMorning(now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
     }
 
     static func phaseText(_ phase: String) -> String {
@@ -228,18 +264,64 @@ struct HubInboxView: View {
         .accessibilityIdentifier("hub.inbox.row.\(row.id)")
     }
 
+    /// The buttons: only the true default is drawn as one, an option only the
+    /// person can take is never first (I1).
+    @ViewBuilder private func actions(_ row: RegistroInboxJSON.RowPayload) -> some View {
+        if row.section != "history" {
+            let options = HubInboxText.ordered(row.options ?? [])
+            HStack(spacing: 8) {
+                ForEach(options, id: \.id) { option in
+                    Button(option.label + (option.onlyYou ? " · only you" : "")) {
+                        feed.act(row.id, .answer, option: option.id)
+                    }
+                    .buttonStyle(HubButtonStyle(kind: option.recommended ? .primary : .plain))
+                }
+                if row.section == "needsYou" || row.section == "broken" {
+                    Button("Tomorrow 9:00") { feed.act(row.id, .snooze, until: HubInboxText.tomorrowMorning()) }
+                        .buttonStyle(HubButtonStyle(kind: .plain))
+                }
+                if row.section == "needsYou" && options.isEmpty {
+                    Button("Done") { feed.act(row.id, .done) }.buttonStyle(HubButtonStyle(kind: .plain))
+                }
+                if row.section == "fyi" {
+                    if row.kind == "delivered" {
+                        Button("Accept unverified") { feed.act(row.id, .acceptUnverified) }
+                            .buttonStyle(HubButtonStyle(kind: .plain))
+                    } else {
+                        Button("Clear") { feed.act(row.id, .clear) }.buttonStyle(HubButtonStyle(kind: .plain))
+                    }
+                }
+            }
+        }
+    }
+
     @ViewBuilder private var detail: some View {
         if let row = feed.row {
             VStack(alignment: .leading, spacing: 10) {
                 Text(HubInboxText.sectionTitle(row.section).uppercased())
                     .font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(HubPalette.muted)
                 Text(row.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(HubPalette.ink)
+                if let detail = row.detail {
+                    Text(detail).font(.system(size: 12.5)).foregroundStyle(HubPalette.ink.opacity(0.9))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 ForEach(HubInboxText.detailLines(row), id: \.self) { line in
                     Text(line).font(.system(size: 12.5)).foregroundStyle(HubPalette.ink.opacity(0.9))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Answering from here comes with the next step; today the agent's conversation is where you answer.")
-                    .font(.system(size: 11)).foregroundStyle(HubPalette.muted)
+                if let parts = row.actParts, !parts.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("WHAT THE PROPOSAL DOES").font(.system(size: 10, weight: .semibold)).tracking(0.6)
+                            .foregroundStyle(HubPalette.muted)
+                        ForEach(parts, id: \.self) { part in
+                            Text("· " + part).font(.system(size: 12)).foregroundStyle(HubPalette.ink.opacity(0.85))
+                        }
+                    }
+                }
+                actions(row)
+                if let sent = feed.sent {
+                    Text(sent).font(.system(size: 11)).foregroundStyle(HubPalette.muted)
+                }
             }
             .padding(18)
         } else {

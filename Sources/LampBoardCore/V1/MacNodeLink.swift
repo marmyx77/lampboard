@@ -128,23 +128,27 @@ public struct MacToNode: Codable, Equatable, Sendable {
     /// The panel's own choices about the node's rows, with their dates, merged
     /// once into the node's (`RowPreferences.merged(with:)`): the file's shape.
     public var migration: RowPreferencesWire?
+    /// What the person did to an item of the node's Registro (ADR-69, D191).
+    public var item: RegistroAction?
     public var at: Date
 
     public init(presence: MacPresence? = nil, settings: MacNodeSettings? = nil, command: V1Command? = nil,
-                migration: RowPreferencesWire? = nil, at: Date) {
+                migration: RowPreferencesWire? = nil, item: RegistroAction? = nil, at: Date) {
         self.presence = presence
         self.settings = settings
         self.command = command
         self.migration = migration
+        self.item = item
         self.at = at
     }
 
     /// Why the line cannot be taken, or `nil`.
     public var problem: String? {
-        let set = [presence != nil, settings != nil, command != nil, migration != nil].filter { $0 }.count
+        let set = [presence != nil, settings != nil, command != nil, migration != nil, item != nil].filter { $0 }.count
         if set != 1 { return "a line from the Mac carries exactly one thing" }
         if let command, let problem = command.problem { return problem }
         if command?.action == .focus { return "focus is a device's, not the Mac's" }
+        if let item, let problem = item.problem { return problem }
         return nil
     }
 }

@@ -78,6 +78,43 @@ enum RegistroTeamSuite {
             t.expect(back.section(.broken).isEmpty, "back.section(.broken).isEmpty")
         },
 
+        // MARK: answering from a device
+
+        TestCase("An action from a device is one event: an answer closes, a snooze parks, seen dates the deadline") { t in
+            let q = R.item("q", .question, deadline: R.at(60))
+            var events = [R.ev(0, .created(q))]
+            events.append(RegistroAction(item: "q", verb: .seen).event(at: R.at(1), device: "iphone"))
+            var state = RegistroState(events: events)
+            t.expectEqual(state["q"]?.seenAt, R.at(1))
+            events.append(RegistroAction(item: "q", verb: .answer, option: "keep").event(at: R.at(2), device: "iphone"))
+            state = RegistroState(events: events)
+            t.expectEqual(state["q"]?.closed?.reason, .answered)
+            t.expectEqual(state["q"]?.answer, "keep")
+            t.expectEqual(RegistroAction(item: "q", verb: .answer).problem, "an answer carries an option or words")
+            t.expectEqual(RegistroAction(item: "q", verb: .snooze).problem, "a snooze carries its date")
+            t.expectNil(RegistroAction(item: "q", verb: .done).problem)
+        },
+
+        TestCase("The Mac's line carries an action alone; with anything else it is refused") { t in
+            let one = MacToNode(item: RegistroAction(item: "q", verb: .done), at: R.t0)
+            t.expectNil(one.problem)
+            let two = MacToNode(presence: .here, item: RegistroAction(item: "q", verb: .done), at: R.t0)
+            t.expectEqual(two.problem, "a line from the Mac carries exactly one thing")
+            let bad = MacToNode(item: RegistroAction(item: "q", verb: .give), at: R.t0)
+            t.expectEqual(bad.problem, "give says to whom")
+        },
+
+        TestCase("The Inbox row carries the options and what the proposal does, for the buttons") { t in
+            let act = FrozenAct(parts: [ActPart(type: .timer, summary: "Pause preview deploys", command: "systemctl --user stop preview.timer")])
+            let q = R.item("q", .question, deadline: R.at(60), act: act,
+                           options: [ItemOption(id: "pause", label: "Pause", recommended: true),
+                                     ItemOption(id: "raise", label: "Raise the cap", onlyYou: true)])
+            let row = RegistroInboxJSON.payload(R.inbox([R.ev(0, .created(q))], now: 1)).rows.first
+            t.expectEqual(row?.options?.map(\.id), ["pause", "raise"])
+            t.expectEqual(row?.actClass, "reversible")
+            t.expectEqual(row?.actParts, ["Pause preview deploys (reversible)"])
+        },
+
         // MARK: the guard
 
         TestCase("Guard: sudo, a store submission, a payment, a message out are denied, in bypass too") { t in

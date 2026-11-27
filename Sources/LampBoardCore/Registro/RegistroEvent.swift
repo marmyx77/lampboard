@@ -60,3 +60,65 @@ public enum DeadlineOutcome: String, Codable, Sendable {
     /// A check failed (a precondition, the conversation moved on): nothing ran.
     case toCheck = "to_check"
 }
+
+/// What the person does to an item from a device (§7): seen, answered with an
+/// option or words, parked to a date, done, accepted unverified, handed on,
+/// cleared. It travels as one small value — over `v1` from the phone, on the
+/// tunnel's link from the Mac — and becomes one event in the Registro.
+public struct RegistroAction: Codable, Equatable, Sendable {
+    public enum Verb: String, Codable, Sendable, CaseIterable {
+        case seen, answer, snooze, done, give, clear
+        case acceptUnverified = "accept_unverified"
+    }
+
+    public var item: String
+    public var verb: Verb
+    public var option: String?
+    public var text: String?
+    public var until: Date?
+    public var to: String?
+    /// The conversation's position the person read: an answer to an older one
+    /// does not go (loopjacking).
+    public var seq: Int?
+
+    public init(item: String, verb: Verb, option: String? = nil, text: String? = nil, until: Date? = nil,
+                to: String? = nil, seq: Int? = nil) {
+        self.item = item
+        self.verb = verb
+        self.option = option
+        self.text = text
+        self.until = until
+        self.to = to
+        self.seq = seq
+    }
+
+    /// Why it cannot be taken, or nil.
+    public var problem: String? {
+        if item.isEmpty || item.count > 200 { return "not an item id" }
+        switch verb {
+        case .answer:
+            if option == nil && (text ?? "").isEmpty { return "an answer carries an option or words" }
+            if let text, text.count > 4000 { return "an answer is at most 4000 characters" }
+        case .snooze:
+            if until == nil { return "a snooze carries its date" }
+        case .give:
+            if (to ?? "").isEmpty { return "give says to whom" }
+        default:
+            break
+        }
+        return nil
+    }
+
+    /// The event it writes, from `device`.
+    public func event(at now: Date, device: String) -> RegistroEvent {
+        switch verb {
+        case .seen: return RegistroEvent(at: now, .seen(item: item, device: device))
+        case .answer: return RegistroEvent(at: now, .answered(item: item, option: option, text: text, seq: seq, device: device))
+        case .snooze: return RegistroEvent(at: now, .snoozed(item: item, until: until ?? now))
+        case .done: return RegistroEvent(at: now, .closed(item: item, reason: .done, by: device))
+        case .give: return RegistroEvent(at: now, .given(item: item, to: to ?? "you"))
+        case .clear: return RegistroEvent(at: now, .closed(item: item, reason: .archived, by: device))
+        case .acceptUnverified: return RegistroEvent(at: now, .closed(item: item, reason: .acceptedUnverified, by: device))
+        }
+    }
+}

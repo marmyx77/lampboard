@@ -184,6 +184,8 @@ private struct ClientWire: Codable {
             request = .devices(try V1DevicesRequest(from: decoder))
         case "inbox":
             request = .inbox
+        case "item":
+            request = .item(try RegistroAction(from: decoder))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .op, in: c, debugDescription: "unknown op \(other)")
         }
@@ -215,6 +217,8 @@ private struct ClientWire: Codable {
             try request.encode(to: encoder)
         case .inbox:
             break
+        case .item(let action):
+            try action.encode(to: encoder)
         }
     }
 }

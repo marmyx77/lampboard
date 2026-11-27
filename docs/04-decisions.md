@@ -7245,7 +7245,14 @@ and demands each suite fail.
   first version, which also counted questions the person had answered, it found
   fifty-eight in six hours.
 
-**Not yet:** answering from the Inbox; the phone's Inbox; problems told in free
+- **Answering from a device**: `RegistroAction` — seen, an option, words, tomorrow,
+  done, clear, accept unverified — from the Hub on the tunnel's link and from the
+  phone as `v1`'s `item`, the action key only. Choosing an item marks it seen, and a
+  deadline counts from there. The answer is in the Registro; carrying it into the
+  agent's conversation with a receipt is the next step.
+
+**Not yet:** carrying an answer into the conversation; answering from the phone's
+screen; problems told in free
 text (only the blocks are read); the hook installed in the projects; the executor
 that carries out an act; LampMaster's row as «Search or ask».
 

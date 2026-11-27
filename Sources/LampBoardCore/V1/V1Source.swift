@@ -44,6 +44,9 @@ public protocol V1Source: AnyObject {
     /// The Registro's Inbox at `now`, or nil for a source that keeps none
     /// (ADR-69, D191).
     func inbox(at now: Date) -> RegistroInboxJSON.Payload?
+
+    /// What the person did to an item, already validated; a failure or nil.
+    func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure?
 }
 
 extension V1Source {
@@ -51,6 +54,9 @@ extension V1Source {
     public func away(for peer: V1Peer, at now: Date) -> String? { nil }
     /// A source that keeps no Registro has no Inbox.
     public func inbox(at now: Date) -> RegistroInboxJSON.Payload? { nil }
+    public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
+        V1Failure(.notFound, "this machine keeps no Registro")
+    }
 }
 
 /// What `hello` reports of a source.

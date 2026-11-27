@@ -117,6 +117,16 @@ public final class MacLinkClient: @unchecked Sendable {
             FileHandle.standardError.write(Data("lampd mac-link: refused: \(problem)\n".utf8))
             return
         }
+        // The Registro is a file of appends under its own lock: written here,
+        // whether or not the service answers.
+        if let action = line.item {
+            do {
+                try RegistroStore(paths: paths).append(action.event(at: line.at, device: "mac"))
+            } catch {
+                FileHandle.standardError.write(Data("lampd mac-link: not kept: \(error)\n".utf8))
+            }
+            return
+        }
         let encoded = Data(trimmed.utf8).base64EncodedString()
         if let answer = LampDStatus.ask(paths.socket, line: "mac \(encoded)", timeout: 5) {
             if answer != "ok" { FileHandle.standardError.write(Data("lampd mac-link: \(answer)\n".utf8)) }

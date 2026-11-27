@@ -228,6 +228,16 @@ public final class NodeSource: V1Source, @unchecked Sendable {
         return RegistroInboxJSON.payload(RegistroInbox(state: state, context: .init(now: now, heartbeat: beat)))
     }
 
+    /// Written to the Registro's file at once, with the device that did it.
+    public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
+        do {
+            try RegistroStore(paths: paths).append(action.event(at: now, device: peer.device))
+            return nil
+        } catch {
+            return V1Failure(.unavailable, "the Registro could not be written: \(error)")
+        }
+    }
+
     public func devices(_ request: V1DevicesRequest, by peer: V1Peer, at now: Date) -> Result<[V1Device], V1Failure> {
         switch request.action {
         case .list:

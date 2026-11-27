@@ -10,7 +10,8 @@ enum HubSetup {
 
     static func make(
         store: StateStore, panel: PanelController, live: LiveWindowController, server: SignalServer?, port: UInt16,
-        inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>? = nil
+        inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>? = nil,
+        sendToNode: @escaping (MacToNode, String) -> Void = { _, _ in }
     ) -> HubWindowController {
         var deps = HubDependencies(
             store: store,
@@ -61,7 +62,9 @@ enum HubSetup {
                 panel.endSession(session, name: session.displayName, confirmed: true)
             }
         )
-        deps.inbox = inboxes.map { HubInboxFeed(inboxes: $0) }
+        deps.inbox = inboxes.map { publisher in
+            HubInboxFeed(inboxes: publisher) { host, action in sendToNode(MacToNode(item: action, at: Date()), host) }
+        }
         let model = HubModel(deps: deps)
         let hub = HubWindowController(model: model)
         panel.openHub = { [weak hub] id in hub?.show(session: id) }

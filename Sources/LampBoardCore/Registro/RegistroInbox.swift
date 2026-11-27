@@ -27,6 +27,13 @@ public struct RegistroInbox: Sendable {
         /// the birth of an item, the closing in History.
         public var time: Date
         public var closeReason: CloseReason?
+        /// What the detail shows and the buttons offer.
+        public var detail: String?
+        public var options: [ItemOption]
+        public var actClass: ActClass?
+        public var actParts: [String]
+        public var via: String
+        public var kind: ItemKind
     }
 
     public struct Context: Sendable {
@@ -94,7 +101,10 @@ public struct RegistroInbox: Sendable {
         var row = Row(id: item.id, section: .fyi, mark: .grey, title: item.title, project: item.owner.project,
                       account: item.account, count: entry.count, phase: nil, deadline: item.deadline,
                       maybeAnswered: entry.maybeAnswered, directorUnseen: false, directorNote: entry.directorNote,
-                      ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil)
+                      ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil,
+                      detail: item.detail, options: item.options, actClass: item.act?.actClass,
+                      actParts: item.act?.parts.map { "\($0.summary) (\($0.actClass.label))" } ?? [],
+                      via: item.source.via, kind: item.kind)
 
         if let closed = entry.closed {
             // A problem that never showed is not news either (§3.3).
@@ -221,6 +231,12 @@ public enum RegistroInboxJSON {
         public var directorNote: String?
         public var ownerGoneTo: String?
         public var closeReason: String?
+        public var detail: String?
+        public var options: [ItemOption]?
+        public var actClass: String?
+        public var actParts: [String]?
+        public var via: String?
+        public var kind: String?
     }
 
     public static func payload(_ inbox: RegistroInbox) -> Payload {
@@ -231,7 +247,10 @@ public enum RegistroInboxJSON {
                                project: row.project, account: row.account, count: row.count, phase: row.phase?.rawValue,
                                deadline: row.deadline, time: row.time, maybeAnswered: row.maybeAnswered,
                                directorUnseen: row.directorUnseen, directorNote: row.directorNote,
-                               ownerGoneTo: row.ownerGoneTo, closeReason: row.closeReason?.rawValue)
+                               ownerGoneTo: row.ownerGoneTo, closeReason: row.closeReason?.rawValue,
+                               detail: row.detail, options: row.options.isEmpty ? nil : row.options,
+                               actClass: row.actClass?.label, actParts: row.actParts.isEmpty ? nil : row.actParts,
+                               via: row.via, kind: row.kind.rawValue)
                 })
     }
 
