@@ -36,6 +36,12 @@ import Darwin
 //                                     the projects kept in the list (JSON, as the phone reads it)
 //   lampd move [--session <id>] -- <folder> | --back
 //                                     a session moved to another project by the person (D184)
+//   lampd item <verb> … (or voce)     the Registro: new, probe, answer, seen, resolve, withdraw,
+//                                     snooze, give, close, message, relink, note (ADR-69)
+//   lampd inbox [--json]              the Inbox as it stands now
+//   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
+//   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
+//   lampd away on|off                 the person is away: destructive commands wait (D116)
 //   lampd version
 
 signal(SIGPIPE, SIG_IGN)
@@ -61,7 +67,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | version
+           mac-link | routes | rows | release | item | inbox | guard | stop | resume | away | version
     """)
     exit(2)
 }
@@ -83,6 +89,58 @@ case "mac-link":
         UnixSocket.sendAll(1, Array((line + "\n").utf8))
     }
     exit(client.run(lines: MacLinkClient.standardInputLines()))
+
+case "item", "voce":
+    let teams = TeamsConfig.load(paths.teamsFile)
+    switch RegistroCommand.voce(Array(arguments.dropFirst()), now: Date(), teams: teams) {
+    case .failed(let message): fail(message)
+    case .wrote(let events, let echo):
+        do { try RegistroStore(paths: paths).append(events) } catch { fail("\(error)", code: 1) }
+        print(echo)
+    }
+
+case "inbox":
+    let store = RegistroStore(paths: paths)
+    let state = store.state()
+    let beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date
+    let inbox = RegistroInbox(state: state, context: .init(now: Date(), heartbeat: beat))
+    if arguments.contains("--json") {
+        print(RegistroInboxJSON.encode(inbox))
+    } else {
+        print(RegistroCommand.inboxText(inbox))
+    }
+
+case "guard":
+    // Never in the way by accident: an input it cannot read lets the call go.
+    let input = FileHandle.standardInput.readDataToEndOfFile()
+    guard let call = OnlyYouGuard.parseHookInput(input) else { exit(0) }
+    let switches = RegistroSwitches(paths: paths)
+    let situation = OnlyYouGuard.Situation(stopped: switches.stopped, away: switches.away,
+                                           settings: switches.guardSettings(cwd: call.cwd))
+    if let out = OnlyYouGuard.hookOutput(OnlyYouGuard.check(tool: call.tool, command: call.command, situation)) {
+        print(out)
+    }
+    exit(0)
+
+case "stop":
+    do { try RegistroSwitches(paths: paths).setStopped(true) } catch { fail("\(error)", code: 1) }
+    print("STOP is on: every new step is held. lampd resume to go on.")
+
+case "resume":
+    let store = RegistroStore(paths: paths)
+    do {
+        try RegistroSwitches(paths: paths).setStopped(false)
+        let now = Date()
+        let back = RegistroDeadline.afterStop(store.state(), resumedAt: now)
+        try store.append(back.sorted { $0.key < $1.key }.map { RegistroEvent(at: now, .rescheduled(item: $0.key, deadline: $0.value)) })
+        print("resumed: \(back.count) passed deadline\(back.count == 1 ? "" : "s") back with a new one")
+    } catch { fail("\(error)", code: 1) }
+
+case "away":
+    let on = arguments.dropFirst().first == "on"
+    guard on || arguments.dropFirst().first == "off" else { fail("away on|off") }
+    do { try RegistroSwitches(paths: paths).setAway(on) } catch { fail("\(error)", code: 1) }
+    print(on ? "away: destructive commands wait for you" : "back")
 
 case "rows":
     guard let answer = LampDStatus.ask(paths.socket, line: "rows", timeout: 10) else { fail("the service does not answer on \(paths.socket)", code: 1) }

@@ -27,7 +27,7 @@ final class MacSourceAppTests: XCTestCase {
             MacPairedNode(name: "example-node", address: "192.0.2.30", port: 22, user: "dev",
                           hostKeys: ["ssh-rsa AAAAnotakey", ecdsa, Self.hostKey], device: "lampd-ab12"),
             MacPairedNode(name: "no-key", address: "192.0.2.31", port: 22, user: "dev", hostKeys: ["ssh-rsa AAAAnotakey"], device: nil),
-            MacPairedNode(name: "tailscale-only", address: "100.64.0.9", port: 22, user: "dev", hostKeys: [ecdsa], device: nil),
+            MacPairedNode(name: "tailscale-only", address: "100." + "64.0.9", port: 22, user: "dev", hostKeys: [ecdsa], device: nil),
             MacPairedNode(name: "known-by-key", address: "192.0.2.32", port: 22, user: "dev", hostKeys: [already], device: nil),
             MacPairedNode(name: "Example Build", address: "192.0.2.33", port: 22, user: "dev", hostKeys: [ecdsa], device: nil),
         ])

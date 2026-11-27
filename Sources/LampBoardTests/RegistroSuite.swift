@@ -1,0 +1,254 @@
+import LampBoardCore
+import Foundation
+import TestKit
+
+/// The Registro (ADR-69): the rules that keep the Inbox quiet without a cap,
+/// each one a hole the review of 27/11 found in the plan (B1–B5, I1–I5).
+enum RegistroSuite {
+
+    static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    static func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
+
+    static func item(_ id: String, _ kind: ItemKind, project: String = "exit", role: String? = nil,
+                     chain: [String] = ["s1"], via: String = "ask_marco", identity: String? = nil,
+                     idem: String? = nil, deadline: Date? = nil, act: FrozenAct? = nil, seq: Int? = nil,
+                     options: [ItemOption] = [], every: TimeInterval? = nil, author: String = "agent",
+                     created: Date = t0, gesture: Bool = false, verified: Bool = false) -> RegistroItem {
+        RegistroItem(id: id, kind: kind, title: id, owner: ItemOwner(project: project, role: role, chain: chain),
+                     account: "personal", author: author, source: ItemSource(text: id, via: via), createdAt: created,
+                     identityKey: identity, idempotencyKey: idem, options: options, deadline: deadline, act: act,
+                     seq: seq, probeEvery: every, gesture: gesture, verified: verified)
+    }
+
+    static func ev(_ minutes: Double, _ change: RegistroEvent.Change) -> RegistroEvent { RegistroEvent(at: at(minutes), change) }
+
+    static func inbox(_ events: [RegistroEvent], now: Double, beat: Double? = nil, down: Set<String> = []) -> RegistroInbox {
+        RegistroInbox(state: RegistroState(events: events),
+                      context: .init(now: at(now), heartbeat: at(beat ?? now), directorsDown: down))
+    }
+
+    static let reversible = FrozenAct(parts: [ActPart(type: .setting, summary: "Keep the cap at 60 $")],
+                                      preconditions: [ActPrecondition(id: "cap", summary: "the cap is still 60 $")])
+
+    static func situation(now: Double, seq: Int? = nil, holds: Bool = true, enabled: Set<String> = ["exit"],
+                          brake: Bool = true, stopped: Bool = false) -> RegistroDeadline.Situation {
+        RegistroDeadline.Situation(now: at(now), enabledProjects: enabled, brakeReady: brake, stopped: stopped,
+                                   seqNow: seq, precondition: { _ in holds })
+    }
+
+    static let suite = TestSuite("Registro", [
+
+        // MARK: B1 — the frozen act and its class
+
+        TestCase("B1: a bundle takes its worst part; removing a worktree makes it destructive") { t in
+            let bundle = FrozenAct(parts: [
+                ActPart(type: .revokeAccess, summary: "Revoke the colleagues' access to staging"),
+                ActPart(type: .timer, summary: "Stop the timer", command: "systemctl --user stop sync.timer"),
+                ActPart(type: .delete, summary: "Remove two worktrees", command: "git worktree remove --force wt-a"),
+            ])
+            t.expectEqual(bundle.actClass, .destructive)
+            let (keep, rest) = bundle.split()
+            t.expectEqual(keep?.parts.count, 2)
+            t.expectEqual(keep?.actClass, .reversible)
+            t.expectEqual(rest?.actClass, .destructive)
+        },
+
+        TestCase("B1: the class is the rule's, not the agent's label: a «setting» that deletes is destructive") { t in
+            t.expectEqual(ActPart(type: .setting, summary: "tidy", command: "rm -rf build").actClass, .destructive)
+            t.expectEqual(ActPart(type: .setting, summary: "tidy", command: "make clean").actClass, .unknown)
+            t.expectEqual(ActPart(type: .timer, summary: "pause", command: "systemctl --user stop x.timer").actClass, .reversible)
+            t.expectEqual(ActPart(type: .other, summary: "?").actClass, .unknown)
+            t.expectEqual(ActPart(type: .localCommit, summary: "push", command: "git push origin main").actClass, .outward)
+            t.expectEqual(ActPart(type: .crossAccount, summary: "copy to my artifact").actClass, .crossAccount)
+            t.expect(ActClass.crossAccount.onlyYou && ActClass.outward.onlyYou && !ActClass.destructive.onlyYou, "ActClass.crossAccount.onlyYou && ActClass.outward.onlyYou && !ActClass.destructi")
+        },
+
+        TestCase("B1: the hash binds parts and preconditions; any change is another act") { t in
+            let a = reversible
+            var b = reversible
+            b.preconditions = []
+            t.expectEqual(a.hash.count, 64)
+            t.expect(a.hash != b.hash, "a.hash != b.hash")
+            t.expectEqual(a.hash, reversible.hash)
+        },
+
+        // MARK: Deadlines
+
+        TestCase("Deadline: a reversible act runs only after it was seen, where switched on, with the checks") { t in
+            let q = item("vercel", .question, deadline: at(60), act: reversible, seq: 4,
+                         options: [ItemOption(id: "keep", label: "Keep 60 $", recommended: true)])
+            var events = [ev(0, .created(q))]
+            var state = RegistroState(events: events)
+            // Never seen: the deadline has not fallen, whatever the clock says.
+            t.expectNil(RegistroDeadline.decide(state["vercel"]!, situation(now: 120, seq: 4)))
+            events.append(ev(0, .seen(item: "vercel", device: "mac")))
+            state = RegistroState(events: events)
+            t.expectNil(RegistroDeadline.decide(state["vercel"]!, situation(now: 59, seq: 4)))
+            t.expectEqual(RegistroDeadline.decide(state["vercel"]!, situation(now: 61, seq: 4)), .executed)
+            t.expectEqual(RegistroDeadline.decide(state["vercel"]!, situation(now: 61, seq: 5)), .toCheck)
+            t.expectEqual(RegistroDeadline.decide(state["vercel"]!, situation(now: 61, seq: 4, holds: false)), .toCheck)
+            t.expectEqual(RegistroDeadline.decide(state["vercel"]!, situation(now: 61, seq: 4, enabled: [])), .held)
+            t.expectEqual(RegistroDeadline.decide(state["vercel"]!, situation(now: 61, seq: 4, brake: false)), .held)
+            t.expectNil(RegistroDeadline.decide(state["vercel"]!, situation(now: 61, seq: 4, stopped: true)))
+        },
+
+        TestCase("Deadline: seen late, it falls the same span after the seeing") { t in
+            let q = item("q", .question, deadline: at(30), act: reversible,
+                         options: [ItemOption(id: "a", label: "A", recommended: true)])
+            let state = RegistroState(events: [ev(0, .created(q)), ev(100, .seen(item: "q", device: "phone"))])
+            t.expectEqual(RegistroDeadline.due(state["q"]!), at(130))
+        },
+
+        TestCase("Deadline: a destructive or outward act is held, never run") { t in
+            let push = FrozenAct(parts: [ActPart(type: .pushShared, summary: "Post the clip")])
+            let q = item("post", .question, deadline: at(10), act: push,
+                         options: [ItemOption(id: "post", label: "Post tonight", recommended: true)])
+            let state = RegistroState(events: [ev(0, .created(q)), ev(1, .seen(item: "post", device: "mac"))])
+            t.expectEqual(RegistroDeadline.decide(state["post"]!, situation(now: 20)), .held)
+        },
+
+        TestCase("Deadline: after STOP the passed ones come back together with a new deadline, none runs") { t in
+            let q = item("q", .question, deadline: at(30), act: reversible)
+            let state = RegistroState(events: [ev(0, .created(q))])
+            let back = RegistroDeadline.afterStop(state, resumedAt: at(50))
+            t.expectEqual(back["q"], at(110))
+        },
+
+        // MARK: B3 — a free message closes nothing
+
+        TestCase("B3: «situazione?» typed in the conversation makes a question maybe answered, not answered") { t in
+            let q = item("vercel", .question, deadline: at(60))
+            let state = RegistroState(events: [ev(0, .created(q)), ev(5, .freeMessage(session: "s1"))])
+            t.expect(state["vercel"]!.isOpen, "state['vercel']!.isOpen")
+            t.expect(state["vercel"]!.maybeAnswered, "state['vercel']!.maybeAnswered")
+            let answered = RegistroState(events: [ev(0, .created(q)),
+                ev(6, .answered(item: "vercel", option: "keep", text: nil, seq: 4, device: "mac"))])
+            t.expectEqual(answered["vercel"]!.closed?.reason, .answered)
+        },
+
+        // MARK: B4 — can't tell
+
+        TestCase("B4: a probe that errs, or does not run, is Can't tell, shown in Broken; the beat says it") { t in
+            let p = item("feed", .problem, identity: "feed", every: 600)
+            let erred = inbox([ev(0, .created(p)), ev(20, .probe(identityKey: "feed", ok: nil))], now: 21)
+            t.expectEqual(erred.section(.broken).first?.phase, .cantTell)
+            let silent = inbox([ev(0, .created(p)), ev(5, .probe(identityKey: "feed", ok: false))], now: 40)
+            t.expectEqual(silent.section(.broken).first?.phase, .cantTell)
+            t.expect(inbox([], now: 30, beat: 10).cantCheck, "inbox([], now: 30, beat: 10).cantCheck")
+            t.expect(!inbox([], now: 30, beat: 25).cantCheck, "!inbox([], now: 30, beat: 25).cantCheck")
+        },
+
+        // MARK: B5 — owners survive their sessions
+
+        TestCase("B5: /clear relinks the items; an ended owner hands them on, they stay open") { t in
+            let q = item("q", .question)
+            let state = RegistroState(events: [ev(0, .created(q)), ev(1, .relinked(from: "s1", to: "s2")),
+                                               ev(2, .freeMessage(session: "s2")),
+                                               ev(3, .ownerGone(owner: "exit#s1", to: "you"))])
+            t.expectEqual(state["q"]!.item.owner.chain, ["s1", "s2"])
+            t.expect(state["q"]!.maybeAnswered, "state['q']!.maybeAnswered")
+            t.expectEqual(state["q"]!.ownerGoneTo, "you")
+            t.expect(state["q"]!.isOpen, "state['q']!.isOpen")
+        },
+
+        // MARK: problems as states
+
+        TestCase("A failure that comes back inside the grace never shows and leaves no trace") { t in
+            let p = item("feed", .problem, identity: "feed", every: 300)
+            let events = [ev(0, .created(p)), ev(5, .probe(identityKey: "feed", ok: false)), ev(10, .probe(identityKey: "feed", ok: true))]
+            let box = inbox(events, now: 11)
+            t.expect(box.rows.isEmpty, "box.rows.isEmpty")
+        },
+
+        TestCase("Broken after the grace, Back on a pass, History after two passes; a relapse reopens the same item") { t in
+            let p = item("feed", .problem, identity: "feed", every: 300)
+            var events = [ev(0, .created(p)), ev(5, .probe(identityKey: "feed", ok: false)), ev(16, .probe(identityKey: "feed", ok: false))]
+            t.expectEqual(inbox(events, now: 17).section(.broken).first?.phase, .broken)
+            events.append(ev(20, .probe(identityKey: "feed", ok: true)))
+            t.expectEqual(inbox(events, now: 21).section(.broken).first?.phase, .back)
+            t.expectEqual(inbox(events, now: 21).brokenCount, 0)
+            events.append(ev(25, .probe(identityKey: "feed", ok: true)))
+            let closed = RegistroState(events: events)
+            t.expectEqual(closed["feed"]!.closed?.reason, .recovered)
+            t.expectEqual(inbox(events, now: 26).section(.history).count, 1)
+            events.append(ev(600, .probe(identityKey: "feed", ok: false)))
+            let reopened = RegistroState(events: events)
+            t.expect(reopened["feed"]!.isOpen, "reopened['feed']!.isOpen")
+            t.expectEqual(reopened["feed"]!.count, 2)
+            t.expectEqual(reopened.all.count, 1)
+        },
+
+        TestCase("I2: short drops that add up to more than 20% of two hours are Broken") { t in
+            let p = item("meta", .problem, identity: "meta", every: 60)
+            var events = [ev(0, .created(p))]
+            var m = 0.0
+            for _ in 0..<4 {
+                events.append(ev(m + 1, .probe(identityKey: "meta", ok: false)))
+                events.append(ev(m + 14, .probe(identityKey: "meta", ok: true)))
+                m += 15
+            }
+            events.append(ev(m + 1, .probe(identityKey: "meta", ok: false)))
+            t.expectEqual(inbox(events, now: m + 2).section(.broken).first?.phase, .broken)
+        },
+
+        TestCase("I3: a chronic problem does not fade: still red after three days") { t in
+            let p = item("exit", .problem, identity: "exit", every: 6 * 3600)
+            let events = [ev(0, .created(p)), ev(4000, .probe(identityKey: "exit", ok: false))]
+            let row = inbox(events, now: 4100).section(.broken).first
+            t.expectEqual(row?.phase, .broken)
+            t.expectEqual(row?.mark, .red)
+        },
+
+        // MARK: dedupe, idempotency
+
+        TestCase("The same request three times is one item with a counter; the same write twice is one write") { t in
+            let a = item("a", .question, identity: "vercel-cap", idem: "w1")
+            let b = item("b", .question, identity: "vercel-cap", idem: "w2")
+            let c = item("c", .question, identity: "vercel-cap", idem: "w2")
+            let state = RegistroState(events: [ev(0, .created(a)), ev(1, .created(b)), ev(2, .created(c))])
+            t.expectEqual(state.all.count, 1)
+            t.expectEqual(state["a"]!.count, 2)
+        },
+
+        // MARK: I4, I5 — what counts and when it shows
+
+        TestCase("I4: a broken item with a deadline counts in Needs you") { t in
+            let p = item("exit", .problem, identity: "exit", deadline: at(200), every: 600)
+            let q = item("q", .question)
+            let box = inbox([ev(0, .created(p)), ev(0, .created(q)), ev(20, .probe(identityKey: "exit", ok: false))], now: 21)
+            t.expectEqual(box.needsYouCount, 2)
+            t.expectEqual(box.headline, "2 need you · 1 broken")
+        },
+
+        TestCase("I5: a question the net found shows only after the agent had thirty minutes to ask properly") { t in
+            let q = item("net", .question, via: "net")
+            t.expect(inbox([ev(0, .created(q))], now: 20).rows.isEmpty, "inbox([ev(0, .created(q))], now: 20).rows.isEmpty")
+            t.expectEqual(inbox([ev(0, .created(q))], now: 31).needsYouCount, 1)
+            t.expect(inbox([ev(0, .created(q)), ev(10, .withdrawn(item: "net", by: "agent"))], now: 31).section(.needsYou).isEmpty, "inbox([ev(0, .created(q)), ev(10, .withdrawn(item: 'net', by: 'agent'))], now: 3")
+        },
+
+        TestCase("A role proposal unanswered for seven days becomes «Not now»") { t in
+            let r = item("hire", .roleProposal)
+            let state = RegistroState(events: [ev(0, .created(r))])
+            t.expect(RegistroSweep.due(state, now: at(60)).isEmpty, "RegistroSweep.due(state, now: at(60)).isEmpty")
+            let due = RegistroSweep.due(state, now: at(7 * 24 * 60))
+            t.expectEqual(due.count, 1)
+        },
+
+        TestCase("Snoozed until a date: gone until then, back by itself") { t in
+            let q = item("q", .question)
+            let events = [ev(0, .created(q)), ev(1, .snoozed(item: "q", until: at(100)))]
+            t.expect(inbox(events, now: 50).rows.isEmpty, "inbox(events, now: 50).rows.isEmpty")
+            t.expectEqual(inbox(events, now: 101).needsYouCount, 1)
+        },
+
+        TestCase("I14: Clear all spares Shipped, unverified") { t in
+            let shipped = RegistroState(events: [ev(0, .created(item("d", .delivered)))])
+            t.expect(!RegistroInbox.clearable(shipped["d"]!), "!RegistroInbox.clearable(shipped['d']!)")
+            let verified = RegistroState(events: [ev(0, .created(item("v", .delivered, verified: true)))])
+            t.expect(RegistroInbox.clearable(verified["v"]!), "RegistroInbox.clearable(verified['v']!)")
+            let decided = RegistroState(events: [ev(0, .created(item("x", .decided)))])
+            t.expect(RegistroInbox.clearable(decided["x"]!), "RegistroInbox.clearable(decided['x']!)")
+        },
+    ])
+}

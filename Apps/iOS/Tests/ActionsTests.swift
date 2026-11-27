@@ -50,7 +50,7 @@ final class ActionsTests: XCTestCase {
         XCTAssertEqual(link.repeatable.count, 1, "a message is asked once: it must arrive once")
         XCTAssertEqual(link.commands.count, 2)
         XCTAssertFalse(MachineActions.onlyReads(.end(session: id, tmux: nil)))
-        XCTAssertFalse(MachineActions.onlyReads(.projects(.attach("/home/x"))))
+        XCTAssertFalse(MachineActions.onlyReads(.projects(.attach("/home/dev/x"))))
         XCTAssertTrue(MachineActions.onlyReads(.projects(.list)))
     }
 

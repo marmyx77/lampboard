@@ -1,23 +1,23 @@
 # Code map
 
-~106,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~109,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  31,847 lines · 226 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  33,079 lines · 233 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    31,842 lines · 174 files   shell: AppKit, network, windows
-  LampBoardTests/  22,988 lines · 155 files   1607 cases, instantaneous
+  LampBoardTests/  23,366 lines · 157 files   1636 cases, instantaneous
   LampBoardE2E/    5,814 lines · 26 files   196 cases, the real binary
   ProtocolConformance/  659 lines · 3 files   the v1 battery, any source
-  LampBoardNodeLink/  1,589 lines · 9 files   ssh to a machine: v1, commands, terminal
+  LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
-  MacSourceTests/   1,530 lines · 8 files   the server reached by a phone made of NodeLink
+  MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
-  NodeLinkCheck/    1,620 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         4,299 lines · 30 files   lampd: the Linux machine's service
-  LampD/              305 lines · 1 files   lampd's command line
-  LampDTests/         1,506 lines · 9 files   lampd's suite, on Linux
+  NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
+  LampDKit/         4,664 lines · 32 files   lampd: the Linux machine's service
+  LampD/              363 lines · 1 files   lampd's command line
+  LampDTests/         1,639 lines · 10 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2093,6 +2093,66 @@ in the background, its own folder when terminal sessions are shown, or nothing;
 hooks carry the question (`statusForAHeardRow`). The process-tree walk is handed in
 as a closure, asked only when the answer matters.
 
+## `Registro/`
+
+The Registro and its Inbox (ADR-69 of the node's register, "la cosa sola"): what
+waits on the person, in one place, without a cap. Plain values and pure rules,
+shared by `lampd` (which keeps the file) and the apps (which show the Inbox).
+
+### `RegistroModel.swift`
+An item as it is born: its kind (question, only you, problem, decided, delivered,
+ready to try, role proposal, blocked, quota exhausted), a stable owner — project and
+role, or a conversation with the chain of its ids, never a bare session id — the
+account whose agents may read it, the source text copied at birth, an identity key
+(the same failure is one item) and an idempotency key (the same write is one write),
+options with the recommended one as the proposal, a deadline, a frozen act, the
+conversation's position, the closed list of waiting reasons, work products.
+
+### `FrozenAct.swift`
+What a proposal would do, frozen when asked: typed parts, preconditions, a SHA-256
+over both. The class is a rule's, never the agent's word: a table on the type of
+step, raised by the command's own words (`PermissionImpact`'s destructive list, a
+`git push`), and an unknown step is irreversible; a bundle is its worst part, and
+`split` keeps the reversible parts apart from the rest.
+
+### `RegistroEvent.swift`
+A line of the file: a new item, a probe, an answer bound to the item, a free
+message (which may answer and closes nothing), resolved, withdrawn, snoozed, given,
+seen, a deadline's outcome, closed, relinked, owner gone, a director's note,
+rescheduled.
+
+### `RegistroFold.swift`
+The events read into the items as they stand: a known identity counts up or reopens
+the same item within seven days, a repeated write is dropped, a free message makes
+a question "maybe answered", a problem closes only by its probe. `ProbeTrack`: the
+five phases — checking for fifteen minutes, broken, back for two passing runs,
+history, and can't tell when the probe errs or has not run in its cadence — with
+short drops that add up past a fifth of two hours counted as broken.
+
+### `RegistroInbox.swift`
+The Inbox at a moment: Broken, Needs you, FYI, History, sorted; the one number,
+every item with a deadline included; the headline and whether the beat is too old
+to say anything; a question the net found held thirty minutes for its agent; a
+blocked item kept for the director, a step only the person can take shown after the
+director's window, or at once with a deadline when the director is down; what
+"Clear all" may take. `RegistroInboxJSON`: the same for the apps.
+
+### `RegistroRules.swift`
+`RegistroDeadline`: a deadline counts from when the item was seen; only a reversible
+frozen act runs, where the project switched it on and once the brake exists, and
+only if the conversation did not move on and every precondition still holds — else
+held, or "to check"; after a STOP the passed ones come back together.
+`RegistroRouting`: in an Org chart team a role's questions and steps for the person
+go to the director as `blocked`; the "director not responding" problem.
+`RegistroSweep`: a role proposal unanswered for a week becomes "Not now".
+
+### `OnlyYouGuard.swift`
+The brake, as Claude Code's `PreToolUse` hook answers: everything while STOP is on;
+root, an App Store or external TestFlight submission, a message out, a payment, a
+key or a secret changed; away, a destructive command (D116). Categories a project's
+directives switch off. Everyday work — builds, a push of one's branch, an internal
+TestFlight upload, reading mail — goes on.
+
 ---
 
 # LampBoardApp
@@ -2678,7 +2738,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1607 cases
+## `LampBoardTests/` — 1636 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -2722,6 +2782,8 @@ script, before it was split. The most important ones:
 | `GovernorSuite` | one step down by family and nowhere past Haiku; lowered until the reset and back after it or when taken off; the session in focus kept; the mod heard only proven, the model only signed; the file's round trip, expired entries dropped (D112) |
 | `RadarSuite` | another live session's latest write of the file within two hours, never one's own, an old one or a closed session's; the sentence with a flattened name; the request proven for its session and file, the answer signed (D113) |
 | `AwaySuite` | answers, failures and asks counted as they happen; the line on return with how long and only what the rows no longer show — earlier answers, earlier failures, the cost; no line at all when the rows say everything; a session gone since still counted; under a minute not "0m" (D114, D124) |
+| `RegistroSuite` | the frozen act's class by rule and its hash; a deadline that runs only seen, switched on, unmoved, with its preconditions, and holds an outward act; a free message that closes nothing; can't tell; owners that survive /clear and an ended session; a drop inside the grace that leaves no trace, broken, back, history, the same item reopened; drops adding up; a chronic problem that stays red; one item for one request; a deadline counting in Needs you; the net's question held for its agent; snooze; what Clear all spares |
+| `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer |
 | `LampStyleSuite` | dashed while working and stuck on one tool, solid while working otherwise; hollow without the mod only when the mod is in use, the session has had two minutes, and it is on this machine (D115) |
 | `HoldSuite` | away, a destructive command held with what it does, on any line and unmasked, a cut one unread; here or harmless, it goes; the request proven for its session, command and cut, the answer signed (D116) |
 | `DecisionBoardSuite` | a decision pinned for its repository as one clean line and only there; empty, too long, repeated, past twenty or under a name no one could pin refused, the board unchanged; taken off by number; the version moving with the words and the repository; the block numbered, the withdrawal naming no repository; the file round trip; the command line's changes; the mod heard only with a proof for its own session; the answer signed over version and words, nothing for a session with no repository or a hostile name (D105) |
@@ -3005,6 +3067,8 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `ProjectsStore.swift` | `projects list`, `attach`, `detach`: the folders kept in the list, in the Hub's own file shape (`ProjectList`), under a lock; a path that is not a folder here refused |
 | `LampDCompare.swift` | `compare`: the service's lamps against the phone's own look at the same files, on the machine itself |
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |
+| `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
+| `RegistroCommand.swift` | `lampd item` (`new`, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; an Org chart team's routing (`teams.json`); the Inbox as text |
 
 # The companion mod
 
@@ -3112,5 +3176,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/test-contract-node.sh` | the contract check as lampd's timer runs it on a node without binutils, with a Claude Code that writes down every run (E5). Exits 3 without docker; attacked by `bite.sh --lampd` |
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, and the WORKLOG's status table against the repository |
-| `Scripts/bite.sh` | commits one hundred and thirty-two violations and demands one hundred and thirty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and thirty-six violations and demands one hundred and thirty-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

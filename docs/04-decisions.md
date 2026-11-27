@@ -7196,3 +7196,48 @@ lines shown, so a drag across a line the cap left out lands one place off.
 
 **Signal to revisit:** a conversation that is not at rest absent from its
 opened project's lines.
+
+## D191 · One place for what waits on the person: the Registro and its brake
+
+Questions buried at the end of long turns, problems announced once and never
+again, and work that says "done" with nothing to show had no place of their own.
+A question at the bottom of a turn was a green row: the person looked, the light
+went grey, and the question was gone. Now they have one place, the Registro, kept
+by `lampd` in an append-only file, and the brake comes before any autonomy.
+
+- **The Registro** (`Registro/` in the Core, `RegistroStore` in `lampd`): items
+  that change only by events. A question carries its proposal and a deadline; a
+  problem is a state with a probe and five phases, and it closes by itself when it
+  recovers; the same failure is one item with a counter, reopened within a week;
+  the same write is one write; an item belongs to a project and its role, or to a
+  conversation with the chain of its ids, so `/clear`, a fork or a rotation keep it
+  owned. A free message in the conversation makes a question "maybe answered" and
+  closes nothing.
+- **The deadline** runs only a frozen act — typed parts, preconditions, a hash —
+  whose class a rule gives, never the agent's label: a bundle is its worst part, an
+  unknown step is irreversible. It counts from when the person saw the item, runs
+  only where the project switched it on and once the brake exists, and only if the
+  conversation has not moved on and every precondition still holds.
+- **The director as the filter** in an Org chart team: a role's questions and
+  steps for the person go to the director as `blocked`; a step only the person can
+  take reaches them after the director's thirty minutes, with its note.
+- **The brake**: `lampd guard` answers Claude Code's `PreToolUse` hook, so it holds
+  in bypass mode too: STOP holds everything; root, store review, a message out, a
+  payment, a key changed are the person's; away, a destructive command waits
+  (D116). `lampd stop`, `resume`, `away on|off`; `lampd item` (or `voce`) to write, `lampd
+  inbox` to read.
+
+**Why.** ADR-69 of the node's register, ratified on 28 November 2026, after a week
+in which nineteen problems announced in sessions and eleven in automatic runs went
+unseen, and the person works 94% of the time with permissions skipped.
+
+**Measured** by `RegistroSuite`, `RegistroTeamSuite` and lampd's `RegistroStoreSuite`.
+`bite.sh` runs a deadline that ignores the class, a free message that closes the
+question, a guard that lets root through and a role that bypasses its director,
+and demands each suite fail.
+
+**Not yet:** the Inbox in the Hub and on the phone; the capture from transcripts;
+the hook installed in the projects; the executor that carries out an act.
+
+**Signal to revisit:** an item the person had to find in a transcript; a deadline
+that ran an act the person would not have run.

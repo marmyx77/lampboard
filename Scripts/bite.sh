@@ -817,6 +817,38 @@ s = open(p).read()
 open(p, "w").write(s.replace("        SSHHardening.options + [\n", '        ["-N"] + SSHHardening.options + [\n', 1))
 PY
 
+# ADR-69, B1: a deadline that runs whatever the act is.
+protect Sources/LampBoardCore/Registro/RegistroRules.swift
+attack_swift "a deadline that runs an act the rule calls outward" "a destructive or outward act is held, never run" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroRules.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(",\n              act.actClass == .reversible\n", "\n", 1))
+PY
+
+# ADR-69, B3: «situazione?» typed in the conversation closing the question.
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_swift "a free message that closes a question" "B3: «situazione?»" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("                entry.maybeAnswered = true\n", "                entry.closed = (.answered, at)\n", 1))
+PY
+
+# ADR-69, P10 in the domain: the guard that lets root through.
+protect Sources/LampBoardCore/Registro/OnlyYouGuard.swift
+attack_swift "a guard that lets sudo through" "Guard: sudo, a store submission" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/OnlyYouGuard.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(.root, "runs as root", #"(^|', '(.root, "runs as root", #"(^NEVER|', 1))
+PY
+
+# ADR-69, Q8: a role in an Org chart team writing straight to the person.
+protect Sources/LampBoardCore/Registro/RegistroRules.swift
+attack_swift "a role that bypasses its director" "Q8: in Org chart a role's «only you»" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroRules.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard mode == .org, let director,", "guard mode == .flat, let director,", 1))
+PY
+
 # Whatever happened above, the binaries must match the sources again.
 swift build > /dev/null 2>&1
 

@@ -20,6 +20,7 @@ let suites: [TestSuite] = [
     SmallSuites.moves,
     SmallSuites.config,
     SmallSuites.replay,
+    RegistroStoreSuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),
 ]

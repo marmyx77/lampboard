@@ -1,0 +1,270 @@
+import Foundation
+
+/// The items as they stand, read from the events in order.
+///
+/// The rules that make the Inbox quiet without a cap (§3): the same identity is
+/// one item with a counter, reopened within seven days of closing; the same
+/// write twice is one write; a free message makes a question «maybe answered»
+/// and closes nothing; a problem is closed by its probe, never by an agent's
+/// word.
+public struct RegistroState: Sendable {
+
+    public struct Entry: Sendable, Hashable {
+        public var item: RegistroItem
+        public var count = 1
+        public var closed: (reason: CloseReason, at: Date)?
+        public var maybeAnswered = false
+        public var snoozedUntil: Date?
+        public var givenTo: String?
+        public var seenAt: Date?
+        public var deadlineOutcome: DeadlineOutcome?
+        public var ownerGoneTo: String?
+        public var directorNote: String?
+        public var answer: String?
+        /// A problem's probe history.
+        public var probe = ProbeTrack()
+        /// When this identity last opened (a reopening restarts it).
+        public var openedAt: Date
+
+        public static func == (a: Entry, b: Entry) -> Bool {
+            a.item == b.item && a.count == b.count && a.closed?.reason == b.closed?.reason && a.closed?.at == b.closed?.at
+                && a.maybeAnswered == b.maybeAnswered && a.snoozedUntil == b.snoozedUntil && a.givenTo == b.givenTo
+                && a.seenAt == b.seenAt && a.deadlineOutcome == b.deadlineOutcome && a.ownerGoneTo == b.ownerGoneTo
+                && a.directorNote == b.directorNote && a.answer == b.answer && a.probe == b.probe && a.openedAt == b.openedAt
+        }
+
+        public func hash(into hasher: inout Hasher) { hasher.combine(item.id) }
+
+        public var isOpen: Bool { closed == nil }
+    }
+
+    /// Items by id, in the order they were born.
+    public private(set) var entries: [String: Entry] = [:]
+    public private(set) var order: [String] = []
+    private var byIdempotency: [String: String] = [:]
+    private var byIdentity: [String: String] = [:]
+    /// Lines skipped: unreadable, or about an item nobody wrote.
+    public private(set) var skipped = 0
+
+    /// How long after closing the same identity reopens the old item.
+    public static let reopenWindow: TimeInterval = 7 * 24 * 3600
+
+    public init() {}
+
+    public init(events: [RegistroEvent]) {
+        self.init()
+        for event in events { apply(event) }
+    }
+
+    public subscript(id: String) -> Entry? { entries[id] }
+
+    public var all: [Entry] { order.compactMap { entries[$0] } }
+
+    public mutating func apply(_ event: RegistroEvent) {
+        let at = event.at
+        switch event.change {
+        case .created(let item):
+            create(item, at: at)
+        case .probe(let key, let ok):
+            guard let id = byIdentity[key], var entry = entries[id], entry.item.kind == .problem else { skipped += 1; return }
+            if entry.closed != nil {
+                // A failure after the item closed is the same problem again.
+                guard ok == false, at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow else { return }
+                entry.closed = nil
+                entry.count += 1
+                entry.openedAt = at
+                entry.probe = entry.probe.reopened(at: at)
+            }
+            entry.probe.record(ok: ok, at: at)
+            if ok == true, entry.probe.recovered(grace: ProbeTrack.grace) {
+                entry.closed = (.recovered, at)
+            }
+            entries[id] = entry
+        case .answered(let item, let option, let text, _, _):
+            update(item) { entry in
+                guard entry.isOpen else { return }
+                entry.answer = option ?? text
+                entry.closed = (.answered, at)
+            }
+        case .freeMessage(let session):
+            for id in order {
+                guard var entry = entries[id], entry.isOpen,
+                      entry.item.kind == .question || entry.item.kind == .onlyYou,
+                      entry.item.owner.chain.contains(session) else { continue }
+                entry.maybeAnswered = true
+                entries[id] = entry
+            }
+        case .resolved(let item, _):
+            update(item) { if $0.isOpen { $0.closed = (.resolved, at) } }
+        case .withdrawn(let item, _):
+            update(item) { if $0.isOpen { $0.closed = (.superseded, at) } }
+        case .snoozed(let item, let until):
+            update(item) { $0.snoozedUntil = until }
+        case .given(let item, let to):
+            update(item) { $0.givenTo = to }
+        case .seen(let item, _):
+            update(item) { if $0.seenAt == nil { $0.seenAt = at } }
+        case .deadline(let item, let outcome):
+            update(item) { entry in
+                entry.deadlineOutcome = outcome
+                if outcome == .executed, entry.isOpen { entry.closed = (.expiredExecuted, at) }
+            }
+        case .closed(let item, let reason, _):
+            update(item) { if $0.isOpen || reason == .undone { $0.closed = (reason, at) } }
+        case .relinked(let from, let to):
+            for id in order {
+                guard var entry = entries[id], entry.item.owner.chain.last == from else { continue }
+                entry.item.owner.chain.append(to)
+                entries[id] = entry
+            }
+        case .ownerGone(let owner, let to):
+            for id in order {
+                guard var entry = entries[id], entry.isOpen, entry.item.owner.key == owner else { continue }
+                entry.ownerGoneTo = to
+                entries[id] = entry
+            }
+        case .directorNote(let item, let text):
+            update(item) { $0.directorNote = text }
+        case .rescheduled(let item, let deadline):
+            update(item) { entry in
+                guard entry.isOpen else { return }
+                entry.item.deadline = deadline
+                entry.deadlineOutcome = nil
+            }
+        }
+    }
+
+    private mutating func create(_ item: RegistroItem, at: Date) {
+        if let key = item.idempotencyKey, byIdempotency[key] != nil { return }
+        if let key = item.identityKey, let id = byIdentity[key], var entry = entries[id] {
+            if entry.isOpen {
+                entry.count += 1
+            } else if at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow {
+                entry.closed = nil
+                entry.count += 1
+                entry.openedAt = at
+                entry.maybeAnswered = false
+                entry.deadlineOutcome = nil
+                entry.item.deadline = item.deadline
+                entry.item.act = item.act
+                entry.item.options = item.options
+                if item.kind == .problem { entry.probe = entry.probe.reopened(at: at) }
+            } else {
+                byIdentity[key] = nil
+                insert(item, at: at)
+                return
+            }
+            entries[id] = entry
+            if let ikey = item.idempotencyKey { byIdempotency[ikey] = id }
+            return
+        }
+        insert(item, at: at)
+    }
+
+    private mutating func insert(_ item: RegistroItem, at: Date) {
+        guard entries[item.id] == nil else { skipped += 1; return }
+        var entry = Entry(item: item, openedAt: at)
+        if item.kind == .problem { entry.probe.downSince = at }
+        entries[item.id] = entry
+        order.append(item.id)
+        if let key = item.idempotencyKey { byIdempotency[key] = item.id }
+        if let key = item.identityKey { byIdentity[key] = item.id }
+    }
+
+    private mutating func update(_ id: String, _ change: (inout Entry) -> Void) {
+        guard var entry = entries[id] else { skipped += 1; return }
+        change(&entry)
+        entries[id] = entry
+    }
+}
+
+/// A problem's probe runs, enough to say its phase at any moment.
+public struct ProbeTrack: Sendable, Hashable {
+    /// Silent checking before a failure shows (§3.3).
+    public static let grace: TimeInterval = 15 * 60
+    /// Probe runs that must pass in a row before Back becomes History.
+    public static let watchRuns = 2
+    /// Down more than this share of a window is Broken even when no episode
+    /// outlasts the grace (I2).
+    public static let flapShare = 0.2
+    public static let flapWindow: TimeInterval = 2 * 3600
+
+    public var downSince: Date?
+    public var confirmedBroken = false
+    public var okStreak = 0
+    public var lastRun: Date?
+    public var lastError: Date?
+    /// Past down episodes, for the flapping rule and «intermittent».
+    public var episodes: [Episode] = []
+
+    public struct Episode: Sendable, Hashable {
+        public var start: Date
+        public var end: Date
+    }
+
+    public init() {}
+
+    /// The same problem again: a new episode starts, the past ones stay, so
+    /// that drops shorter than the grace still add up (I2).
+    func reopened(at: Date) -> ProbeTrack {
+        var next = ProbeTrack()
+        next.episodes = episodes
+        next.downSince = at
+        return next
+    }
+
+    mutating func record(ok: Bool?, at: Date) {
+        lastRun = at
+        guard let ok else { lastError = at; return }
+        lastError = nil
+        if ok {
+            if let since = downSince {
+                episodes.append(Episode(start: since, end: at))
+                if at.timeIntervalSince(since) >= Self.grace { confirmedBroken = true }
+                downSince = nil
+            }
+            okStreak += 1
+        } else {
+            okStreak = 0
+            if downSince == nil { downSince = at }
+            if let since = downSince, at.timeIntervalSince(since) >= Self.grace { confirmedBroken = true }
+            if flapping(now: at) { confirmedBroken = true }
+        }
+    }
+
+    /// A probe passed and the item may leave: either it never showed (still
+    /// inside the grace, not flapping) or it passed `watchRuns` in a row after
+    /// showing.
+    func recovered(grace: TimeInterval) -> Bool {
+        guard downSince == nil else { return false }
+        if !confirmedBroken && !flapping(now: lastRun ?? .distantPast) { return true }
+        return okStreak >= Self.watchRuns
+    }
+
+    /// Down time in the last window, as a share of it.
+    public func downShare(now: Date) -> Double {
+        let from = now.addingTimeInterval(-Self.flapWindow)
+        var down: TimeInterval = 0
+        for episode in episodes where episode.end > from {
+            down += episode.end.timeIntervalSince(max(episode.start, from))
+        }
+        if let since = downSince { down += now.timeIntervalSince(max(since, from)) }
+        return down / Self.flapWindow
+    }
+
+    public func flapping(now: Date) -> Bool { downShare(now: now) > Self.flapShare }
+
+    /// The phase at `now`, given how often the probe should run.
+    public func phase(now: Date, every: TimeInterval?, closed: Bool) -> ProblemPhase {
+        if closed { return .history }
+        if lastError != nil { return .cantTell }
+        if let every, let last = lastRun ?? downSince, now.timeIntervalSince(last) > every + max(60, every * 0.5) {
+            return .cantTell
+        }
+        if let since = downSince {
+            if confirmedBroken || now.timeIntervalSince(since) >= Self.grace || flapping(now: now) { return .broken }
+            return .checking
+        }
+        return confirmedBroken || flapping(now: now) ? .back : .checking
+    }
+}

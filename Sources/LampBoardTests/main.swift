@@ -79,6 +79,8 @@ let suites: [TestSuite] = [
     GovernorSuite.suite,
     RadarSuite.suite,
     AwaySuite.suite,
+    RegistroSuite.suite,
+    RegistroTeamSuite.suite,
     LampStyleSuite.suite,
     HoldSuite.suite,
     SpokenAlertSuite.suite,

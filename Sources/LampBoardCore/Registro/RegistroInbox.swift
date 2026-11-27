@@ -1,0 +1,245 @@
+import Foundation
+
+/// The Inbox (§4.2): one page, a line at the top, three fixed sections and the
+/// History. Computed from the Registro at a moment, never stored.
+public struct RegistroInbox: Sendable {
+
+    public enum Section: String, Sendable, CaseIterable { case broken, needsYou, fyi, history }
+
+    public enum Mark: String, Sendable { case red, amber, grey, hollow, green }
+
+    public struct Row: Sendable, Hashable {
+        public var id: String
+        public var section: Section
+        public var mark: Mark
+        public var title: String
+        public var project: String
+        public var account: String
+        public var count: Int
+        public var phase: ProblemPhase?
+        public var deadline: Date?
+        public var maybeAnswered: Bool
+        /// The director had not seen it when it reached the person (Q8b).
+        public var directorUnseen: Bool
+        public var directorNote: String?
+        public var ownerGoneTo: String?
+        /// The one time on the right: the deadline, the start of a problem,
+        /// the birth of an item, the closing in History.
+        public var time: Date
+        public var closeReason: CloseReason?
+    }
+
+    public struct Context: Sendable {
+        public var now: Date
+        /// The last real beat of `lampd` and its collector.
+        public var heartbeat: Date?
+        /// Projects whose director has not answered for its limit.
+        public var directorsDown: Set<String>
+        public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = []) {
+            self.now = now
+            self.heartbeat = heartbeat
+            self.directorsDown = directorsDown
+        }
+    }
+
+    /// A question the net found in the text goes back to its agent first; the
+    /// person sees it only if the agent has not asked properly by then (I5).
+    public static let netDelay: TimeInterval = 30 * 60
+    /// The director's window on a step only the person can take (Q8b).
+    public static let directorWindow: TimeInterval = 30 * 60
+    /// A beat older than this, and the top line says it can't check.
+    public static let heartbeatLimit: TimeInterval = 10 * 60
+
+    public private(set) var rows: [Row] = []
+    public let context: Context
+
+    public init(state: RegistroState, context: Context) {
+        self.context = context
+        var out: [Row] = []
+        for entry in state.all {
+            if let row = Self.row(entry, context) { out.append(row) }
+        }
+        rows = Self.sorted(out)
+    }
+
+    public func section(_ section: Section) -> [Row] { rows.filter { $0.section == section } }
+
+    /// The one number: the badge, the Dock, the Inbox row. Every item with a
+    /// deadline counts, whatever section holds it (I4).
+    public var needsYouCount: Int {
+        rows.filter { $0.section == .needsYou || ($0.section == .broken && $0.deadline != nil) }.count
+    }
+
+    public var brokenCount: Int { section(.broken).filter { $0.phase != .back }.count }
+
+    /// «4 need you · 2 broken», or nothing to say.
+    public var headline: String {
+        var parts: [String] = []
+        if needsYouCount > 0 { parts.append("\(needsYouCount) need\(needsYouCount == 1 ? "s" : "") you") }
+        if brokenCount > 0 { parts.append("\(brokenCount) broken") }
+        return parts.isEmpty ? "Nothing waits for you" : parts.joined(separator: " · ")
+    }
+
+    /// The beat under the headline: true when the checks have stopped (B4).
+    public var cantCheck: Bool {
+        guard let beat = context.heartbeat else { return true }
+        return context.now.timeIntervalSince(beat) > Self.heartbeatLimit
+    }
+
+    // MARK: - One entry
+
+    static func row(_ entry: RegistroState.Entry, _ context: Context) -> Row? {
+        let item = entry.item
+        let now = context.now
+        var row = Row(id: item.id, section: .fyi, mark: .grey, title: item.title, project: item.owner.project,
+                      account: item.account, count: entry.count, phase: nil, deadline: item.deadline,
+                      maybeAnswered: entry.maybeAnswered, directorUnseen: false, directorNote: entry.directorNote,
+                      ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil)
+
+        if let closed = entry.closed {
+            // A problem that never showed is not news either (§3.3).
+            if item.kind == .problem, closed.reason == .recovered, !entry.probe.confirmedBroken, entry.count == 1,
+               entry.probe.episodes.allSatisfy({ $0.end.timeIntervalSince($0.start) < ProbeTrack.grace }),
+               !entry.probe.flapping(now: closed.at) {
+                return nil
+            }
+            row.section = .history
+            row.time = closed.at
+            row.closeReason = closed.reason
+            row.deadline = nil
+            if item.kind == .blocked { return nil }
+            return row
+        }
+        if let until = entry.snoozedUntil, until > now { return nil }
+
+        switch item.kind {
+        case .problem:
+            let phase = entry.probe.phase(now: now, every: item.probeEvery, closed: false)
+            guard phase != .checking else { return nil }
+            row.section = .broken
+            row.phase = phase
+            row.mark = phase == .back ? .green : (phase == .cantTell ? .hollow : .red)
+            row.time = entry.probe.downSince ?? entry.openedAt
+            return row
+        case .question, .onlyYou, .roleProposal, .quotaExhausted:
+            if item.source.via == "net", now.timeIntervalSince(entry.openedAt) < netDelay { return nil }
+            row.section = .needsYou
+            row.mark = .amber
+            if let deadline = item.deadline { row.time = deadline }
+            return row
+        case .blocked:
+            // To the director, never the Inbox; only a step only the person can
+            // take reaches them, after the director's window, or at once with
+            // a deadline when the director is down.
+            guard item.gesture else { return nil }
+            let down = context.directorsDown.contains(item.owner.project)
+            if down {
+                guard item.deadline != nil else { return nil }
+                row.directorUnseen = entry.directorNote == nil
+            } else if now.timeIntervalSince(entry.openedAt) < directorWindow {
+                return nil
+            }
+            row.section = .needsYou
+            row.mark = .amber
+            if let deadline = item.deadline { row.time = deadline }
+            return row
+        case .decided, .delivered, .readyToTry:
+            row.section = .fyi
+            row.mark = .grey
+            return row
+        }
+    }
+
+    static func sorted(_ rows: [Row]) -> [Row] {
+        func rank(_ phase: ProblemPhase?) -> Int {
+            switch phase { case .broken?: return 0; case .cantTell?: return 1; case .back?: return 2; default: return 3 }
+        }
+        return rows.sorted { a, b in
+            if a.section != b.section {
+                return Section.allCases.firstIndex(of: a.section)! < Section.allCases.firstIndex(of: b.section)!
+            }
+            switch a.section {
+            case .broken:
+                if rank(a.phase) != rank(b.phase) { return rank(a.phase) < rank(b.phase) }
+                return a.time < b.time
+            case .needsYou:
+                // By deadline, soonest first; then the oldest.
+                switch (a.deadline, b.deadline) {
+                case let (x?, y?): return x < y
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: return a.time < b.time
+                }
+            case .fyi:
+                if a.project != b.project { return a.project < b.project }
+                return a.time > b.time
+            case .history:
+                return a.time > b.time
+            }
+        }
+    }
+
+    // MARK: - What a gesture may do
+
+    /// «Clear all» in FYI leaves «Shipped, unverified»: it leaves only by its
+    /// probe or by «Accept unverified» (I14).
+    public static func clearable(_ entry: RegistroState.Entry) -> Bool {
+        switch entry.item.kind {
+        case .delivered: return entry.closed == nil && entry.item.verified
+        case .decided, .readyToTry: return entry.closed == nil
+        default: return false
+        }
+    }
+}
+
+/// The Inbox as the apps read it from `lampd inbox --json` and, later, over
+/// `v1`: the headline, the beat, and the rows in order.
+public enum RegistroInboxJSON {
+
+    public struct Payload: Codable, Sendable, Equatable {
+        public var headline: String
+        public var needsYou: Int
+        public var broken: Int
+        public var cantCheck: Bool
+        public var heartbeat: Date?
+        public var rows: [RowPayload]
+    }
+
+    public struct RowPayload: Codable, Sendable, Equatable {
+        public var id: String
+        public var section: String
+        public var mark: String
+        public var title: String
+        public var project: String
+        public var account: String
+        public var count: Int
+        public var phase: String?
+        public var deadline: Date?
+        public var time: Date
+        public var maybeAnswered: Bool
+        public var directorUnseen: Bool
+        public var directorNote: String?
+        public var ownerGoneTo: String?
+        public var closeReason: String?
+    }
+
+    public static func payload(_ inbox: RegistroInbox) -> Payload {
+        Payload(headline: inbox.headline, needsYou: inbox.needsYouCount, broken: inbox.brokenCount,
+                cantCheck: inbox.cantCheck, heartbeat: inbox.context.heartbeat,
+                rows: inbox.rows.map { row in
+                    RowPayload(id: row.id, section: row.section.rawValue, mark: row.mark.rawValue, title: row.title,
+                               project: row.project, account: row.account, count: row.count, phase: row.phase?.rawValue,
+                               deadline: row.deadline, time: row.time, maybeAnswered: row.maybeAnswered,
+                               directorUnseen: row.directorUnseen, directorNote: row.directorNote,
+                               ownerGoneTo: row.ownerGoneTo, closeReason: row.closeReason?.rawValue)
+                })
+    }
+
+    public static func encode(_ inbox: RegistroInbox) -> String {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(payload(inbox)) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
