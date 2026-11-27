@@ -242,6 +242,26 @@ enum RegistroSuite {
             t.expectEqual(inbox(events, now: 101).needsYouCount, 1)
         },
 
+        TestCase("Several machines' Inboxes make one: ids by machine, counts added, the oldest beat") { t in
+            let a = RegistroInboxJSON.payload(inbox([ev(0, .created(item("q", .question, deadline: at(90))))], now: 1, beat: 1))
+            let b = RegistroInboxJSON.payload(inbox([ev(0, .created(item("r", .question, deadline: at(30))))], now: 1, beat: -20))
+            guard let merged = RegistroInboxJSON.merge(["bestia": a, "mac": b]) else { return t.fail("nothing merged") }
+            t.expectEqual(merged.rows.map(\.id), ["mac/r", "bestia/q"], "by deadline, each with its machine")
+            t.expectEqual(merged.needsYou, 2)
+            t.expectEqual(merged.headline, "2 need you")
+            t.expect(merged.cantCheck, "one machine's old beat makes the page say it can't check")
+            t.expectNil(RegistroInboxJSON.merge([:]))
+        },
+
+        TestCase("The Inbox travels on the Mac's link: an old Mac's line without it still reads") { t in
+            let payload = RegistroInboxJSON.payload(inbox([ev(0, .created(item("q", .question)))], now: 1))
+            let line = MacNodeLink.encode(NodeToMac(inbox: payload, at: t0)) ?? ""
+            t.expectEqual(MacNodeLink.decode(NodeToMac.self, line)?.inbox, payload, "round trip")
+            let old = #"{"serving":true,"journal":"j","seq":3,"at":"2027-01-15T08:00:00Z"}"#
+            t.expectNil(MacNodeLink.decode(NodeToMac.self, old)?.inbox, "absent, not an error")
+            t.expectEqual(MacNodeLink.decode(NodeToMac.self, old)?.serving, true)
+        },
+
         TestCase("I14: Clear all spares Shipped, unverified") { t in
             let shipped = RegistroState(events: [ev(0, .created(item("d", .delivered)))])
             t.expect(!RegistroInbox.clearable(shipped["d"]!), "!RegistroInbox.clearable(shipped['d']!)")

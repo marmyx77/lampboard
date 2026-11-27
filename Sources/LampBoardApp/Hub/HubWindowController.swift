@@ -99,6 +99,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case .terminal(let shown): centre = "terminal"; target = shown.key; left = model.hasLeft(shown)
         case .inWindow(let shown): centre = "inWindow"; target = shown.key
         case .reading: centre = "reading"
+        case .inbox: centre = "inbox"
         }
         let body: [String: Any] = [
             "open": isOpen,

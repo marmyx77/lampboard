@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import LampBoardCore
 import UserNotifications
 
@@ -291,7 +292,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         panelController = controller
         // The Hub (D149), where the Plancia was.
-        hub = HubSetup.make(store: store, panel: controller, live: live, server: server, port: port)
+        hub = HubSetup.make(store: store, panel: controller, live: live, server: server, port: port,
+                            inboxes: fleet.$inboxes.eraseToAnyPublisher())
         hub?.model.conductor?.search = { [searchIndex] words in
             searchIndex.search(words, limit: 10).map {
                 LampMasterHands.Found(sessionId: $0.sessionId, title: $0.title, folder: $0.cwd, host: $0.host,

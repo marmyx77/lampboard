@@ -24,6 +24,7 @@ public final class MacLinkClient: @unchecked Sendable {
     private let write: (String) -> Bool
     private let lock = NSLock()
     private var lastPreferences: Data?
+    private var lastInbox: (signature: String, at: Date)?
     private var ended = false
 
     /// `write` sends one line up (to standard output); `false` ends the link.
@@ -77,7 +78,31 @@ public final class MacLinkClient: @unchecked Sendable {
             let line = NodeToMac(preferences: RowPreferencesWire(RowPreferences.decode(data)), at: now)
             guard let text = MacNodeLink.encode(line), write(text) else { return false }
         }
+        if let inbox = inboxDue(at: now) {
+            guard let text = MacNodeLink.encode(NodeToMac(inbox: inbox, at: now)), write(text) else { return false }
+        }
         return true
+    }
+
+    /// How often the Inbox is sent again unchanged: its phases move with the
+    /// clock (a grace ends, a probe is late), not only with the file.
+    static let inboxEvery: TimeInterval = 60
+
+    /// The Registro's Inbox when its file changed, or a minute has passed.
+    func inboxDue(at now: Date) -> RegistroInboxJSON.Payload? {
+        let store = RegistroStore(paths: paths)
+        let attributes = try? FileManager.default.attributesOfItem(atPath: store.path)
+        guard let attributes else { return nil }
+        let signature = "\((attributes[.size] as? NSNumber)?.intValue ?? 0):\((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+        let due = lock.withLock { () -> Bool in
+            guard let last = lastInbox else { return true }
+            return last.signature != signature || now.timeIntervalSince(last.at) >= Self.inboxEvery
+        }
+        guard due else { return nil }
+        let beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date
+        let payload = RegistroInboxJSON.payload(RegistroInbox(state: store.state(), context: .init(now: now, heartbeat: beat)))
+        lock.withLock { lastInbox = (signature, now) }
+        return payload
     }
 
     /// One line from the Mac: to the service when it answers, else on the files.

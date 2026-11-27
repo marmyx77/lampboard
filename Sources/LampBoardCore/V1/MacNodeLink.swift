@@ -167,16 +167,21 @@ public struct NodeToMac: Codable, Equatable, Sendable {
     /// The person's choices about the node's rows, when they changed and once
     /// at the start of the link.
     public var preferences: RowPreferencesWire?
+    /// The Registro's Inbox, when it changed and once a minute (ADR-69, D191).
+    /// A Mac that predates it ignores the field.
+    public var inbox: RegistroInboxJSON.Payload?
     public var at: Date
 
     public init(serving: Bool? = nil, journal: String? = nil, seq: Int? = nil, reason: String? = nil,
-                hooks: Bool? = nil, preferences: RowPreferencesWire? = nil, at: Date) {
+                hooks: Bool? = nil, preferences: RowPreferencesWire? = nil, inbox: RegistroInboxJSON.Payload? = nil,
+                at: Date) {
         self.serving = serving
         self.journal = journal
         self.seq = seq
         self.reason = reason
         self.hooks = hooks
         self.preferences = preferences
+        self.inbox = inbox
         self.at = at
     }
 }

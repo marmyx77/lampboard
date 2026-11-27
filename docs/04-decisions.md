@@ -7236,8 +7236,18 @@ unseen, and the person works 94% of the time with permissions skipped.
 question, a guard that lets root through and a role that bypasses its director,
 and demands each suite fail.
 
-**Not yet:** the Inbox in the Hub and on the phone; the capture from transcripts;
-the hook installed in the projects; the executor that carries out an act.
+- **The Inbox on the Mac**: `lampd` sends it up the tunnel's link when the file
+  changes and once a minute; the Hub shows it as its first row and as a page,
+  every machine's together. `inbox` over `v1` for the phone.
+- **The net over the transcripts** (`lampd collect`): the directives' blocks, and
+  a question left at the end of a conversation nobody answered. Over the Linux
+  machine's real transcripts of a week it found two such questions; with the
+  first version, which also counted questions the person had answered, it found
+  fifty-eight in six hours.
+
+**Not yet:** answering from the Inbox; the phone's Inbox; problems told in free
+text (only the blocks are read); the hook installed in the projects; the executor
+that carries out an act; LampMaster's row as «Search or ask».
 
 **Signal to revisit:** an item the person had to find in a transcript; a deadline
 that ran an act the person would not have run.

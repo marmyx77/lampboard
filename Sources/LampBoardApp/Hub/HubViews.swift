@@ -63,6 +63,14 @@ struct HubSidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // The Inbox first, above everything (ADR-69): where what waits on
+            // the person lives, apart from the sessions' rows.
+            if let feed = model.deps.inbox {
+                HubInboxRow(feed: feed, selected: model.selected == HubModel.inboxId) {
+                    model.selected = HubModel.inboxId
+                }
+                .padding(.horizontal, 4).padding(.top, 4)
+            }
             // Its row whether or not its hourly round runs: it can always be talked to.
             if let service = model.deps.lampMaster {
                 HubLampMasterRow(service: service, selected: model.selected == HubModel.lampMasterId) {
@@ -133,6 +141,8 @@ struct HubConversationView: View {
             }
         case .reading:
             if let session = model.session { reading(session) }
+        case .inbox:
+            if let feed = model.deps.inbox { HubInboxView(feed: feed) }
         case .none:
             empty("Choose a session on the left: it opens here, in its own terminal.")
         }

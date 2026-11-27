@@ -118,6 +118,44 @@ enum RegistroStoreSuite {
             t.expect(switches.away, "away")
         },
 
+        TestCase("collect: the last answer before the person spoke again is a turn; read once; a quiet file only") { t in
+            let home = folder()
+            let p = paths(home)
+            let dir = p.claudeDirectory + "/projects/-w-marketing"
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            func record(_ type: String, _ uuid: String, _ content: String, human: Bool = false) -> String {
+                let message: [String: Any] = type == "user"
+                    ? ["role": "user", "content": content]
+                    : ["role": "assistant", "content": [["type": "text", "text": content]]]
+                var object: [String: Any] = ["type": type, "uuid": uuid, "timestamp": "2027-01-15T08:00:00Z",
+                                             "cwd": "/w/marketing", "message": message]
+                if human { object["origin"] = ["kind": "human"] }
+                let data = try! JSONSerialization.data(withJSONObject: object)
+                return String(decoding: data, as: UTF8.self)
+            }
+            let lines = [
+                record("user", "u1", "controlla le campagne", human: true),
+                record("assistant", "a1", "Fatto.\n\nDOMANDA PER MARCO: alzo Evolve a 35 €?\nPROPOSTA: resta a 26 €\nSCADENZA: 2027-01-16 18:00"),
+                record("user", "u2", "situazione?", human: true),
+                record("assistant", "a2", "Tutto fermo. Vuoi che riprovi stasera?"),
+            ]
+            let file = dir + "/s1.jsonl"
+            _ = FileManager.default.createFile(atPath: file, contents: Data((lines.joined(separator: "\n") + "\n").utf8))
+            let collector = RegistroCollect(paths: p)
+            let fresh = collector.scan(now: Date(), memory: .init())
+            t.expect(fresh.events.isEmpty, "a file written a second ago is not read yet")
+            let later = Date().addingTimeInterval(RegistroCollect.settle + 5)
+            let first = collector.scan(now: later, memory: .init())
+            let kinds = first.events.compactMap { event -> String? in
+                if case .created(let item) = event.change { return "\(item.source.via):\(item.title)" }
+                return nil
+            }
+            // The first question had «situazione?» after it: seen, not asked again.
+            t.expectEqual(kinds, ["net:Vuoi che riprovi stasera?"])
+            let again = collector.scan(now: later, memory: first.memory)
+            t.expect(again.events.isEmpty, "read once")
+        },
+
         TestCase("A project's directives switch guard categories off, by its folder") { t in
             let home = folder()
             let p = paths(home)

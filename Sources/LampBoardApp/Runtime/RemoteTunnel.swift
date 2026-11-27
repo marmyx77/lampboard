@@ -45,6 +45,8 @@ final class RemoteTunnel {
         /// keeps telling the node is to be told again.
         case linked
         case preferences(RowPreferences)
+        /// The node's Registro Inbox (ADR-69, D191).
+        case inbox(RegistroInboxJSON.Payload)
     }
 
     enum State: Equatable {
@@ -157,6 +159,7 @@ final class RemoteTunnel {
             }
         }
         if let preferences = line.preferences?.preferences { onLink(.preferences(preferences)) }
+        if let inbox = line.inbox { onLink(.inbox(inbox)) }
         follow(at: now)
     }
 

@@ -38,6 +38,8 @@ struct HubDependencies {
     let holders: (String) -> [String]
     /// «End session…» for a session (D168); the tests' wish ends it unasked.
     let end: (String) -> Void
+    /// The Registro's Inbox from the machines' `lampd` (ADR-69, D191).
+    var inbox: HubInboxFeed? = nil
     let endConfirmed: (String) -> Void
 }
 
@@ -53,6 +55,8 @@ final class HubModel: ObservableObject {
 
     /// LampMaster's row, above the sessions (D151).
     static let lampMasterId = "lampmaster"
+    /// The Inbox's row, at the top of the column (ADR-69).
+    static let inboxId = "inbox"
 
     enum Centre: Equatable {
         case none
@@ -64,6 +68,8 @@ final class HubModel: ObservableObject {
         case inWindow(LiveTarget)
         /// Read from its transcript: LampBoard has no terminal into it.
         case reading(String)
+        /// The Registro's Inbox (ADR-69).
+        case inbox
     }
 
     @Published var selected: String?
@@ -109,7 +115,7 @@ final class HubModel: ObservableObject {
     }
 
     var session: SessionState? {
-        guard let selected, selected != Self.lampMasterId else { return nil }
+        guard let selected, selected != Self.lampMasterId, selected != Self.inboxId else { return nil }
         return deps.store.state.session(named: selected)
     }
 
@@ -179,7 +185,7 @@ final class HubModel: ObservableObject {
     /// in while it has no row yet.
     private func showFiles(_ id: String?) {
         let started = id.flatMap { pending[$0] }.map { (root: $0.folder, host: $0.host) }
-        let project = id.flatMap { $0 == Self.lampMasterId ? nil : deps.project($0) } ?? started
+        let project = id.flatMap { $0 == Self.lampMasterId || $0 == Self.inboxId ? nil : deps.project($0) } ?? started
         files.show(session: id, root: project?.root, host: project?.host)
     }
 
@@ -193,7 +199,9 @@ final class HubModel: ObservableObject {
             id != selected && (started.at < old || (deps.store.state.sessions[id] != nil && deps.target(id) != nil))
         }.keys
         if !arrived.isEmpty { arrived.forEach { pending[$0] = nil } }
-        if selected == Self.lampMasterId {
+        if selected == Self.inboxId {
+            next = .inbox
+        } else if selected == Self.lampMasterId {
             // Its terminal while its conversation runs, or while it is starting.
             let id = conductor?.sessionId
             let starting = id.map { pending[$0] != nil } ?? false
@@ -238,6 +246,7 @@ final class HubModel: ObservableObject {
         case .terminal(let target): return "terminal(\(target.key))"
         case .inWindow(let target): return "inWindow(\(target.key))"
         case .reading(let id): return "reading(\(id.prefix(8)))"
+        case .inbox: return "inbox"
         }
     }
 

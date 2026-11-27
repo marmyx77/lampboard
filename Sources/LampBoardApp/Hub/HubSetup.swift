@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import LampBoardCore
 import SwiftUI
@@ -8,9 +9,10 @@ import SwiftUI
 enum HubSetup {
 
     static func make(
-        store: StateStore, panel: PanelController, live: LiveWindowController, server: SignalServer?, port: UInt16
+        store: StateStore, panel: PanelController, live: LiveWindowController, server: SignalServer?, port: UInt16,
+        inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>? = nil
     ) -> HubWindowController {
-        let deps = HubDependencies(
+        var deps = HubDependencies(
             store: store,
             queue: panel.queue,
             lampMaster: panel.lampMaster,
@@ -59,6 +61,7 @@ enum HubSetup {
                 panel.endSession(session, name: session.displayName, confirmed: true)
             }
         )
+        deps.inbox = inboxes.map { HubInboxFeed(inboxes: $0) }
         let model = HubModel(deps: deps)
         let hub = HubWindowController(model: model)
         panel.openHub = { [weak hub] id in hub?.show(session: id) }

@@ -1,13 +1,13 @@
 # Code map
 
-~109,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~110,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  33,106 lines · 233 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    31,842 lines · 174 files   shell: AppKit, network, windows
-  LampBoardTests/  23,383 lines · 157 files   1637 cases, instantaneous
+  LampBoardCore/  33,352 lines · 234 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    32,125 lines · 175 files   shell: AppKit, network, windows
+  LampBoardTests/  23,502 lines · 158 files   1647 cases, instantaneous
   LampBoardE2E/    5,814 lines · 26 files   196 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         4,678 lines · 32 files   lampd: the Linux machine's service
-  LampD/              363 lines · 1 files   lampd's command line
-  LampDTests/         1,639 lines · 10 files   lampd's suite, on Linux
+  LampDKit/         4,834 lines · 33 files   lampd: the Linux machine's service
+  LampD/              381 lines · 1 files   lampd's command line
+  LampDTests/         1,677 lines · 10 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2148,6 +2148,15 @@ held, or "to check"; after a STOP the passed ones come back together.
 go to the director as `blocked`; the "director not responding" problem.
 `RegistroSweep`: a role proposal unanswered for a week becomes "Not now".
 
+### `TurnCapture.swift`
+The net over the transcripts: the directives' blocks (`DOMANDA PER MARCO` or
+`QUESTION FOR YOU` with its proposal and deadline, `PROBLEMA`/`PROBLEM` with how
+it is checked, `RIENTRATO`/`RECOVERED`, a passing probe of the open problem its
+words name — never a close); a question in the last paragraph addressed to the
+person, held back as `net`. A turn the person wrote after was seen: its questions
+are not asked again, its problem still stands. Two conversations' same words are
+two questions; the same block twice is one item with a counter.
+
 ### `OnlyYouGuard.swift`
 The brake, as Claude Code's `PreToolUse` hook answers: everything while STOP is on;
 root, an App Store or external TestFlight submission, a message out, a payment, a
@@ -2385,17 +2394,25 @@ the panel's view, where a transcript is read, the session's project and machine,
 the terminal that reaches a session and the live view that holds it, Move to
 LampBoard. Then its state: the chosen session, and what the centre shows (D162) —
 its terminal, a note while that terminal is in a window of its own, its transcript
-read when LampBoard has no terminal into it, or LampMaster (D151). Once a second it
+read when LampBoard has no terminal into it, LampMaster (D151), or the Inbox (D191). Once a second it
 follows a session that becomes reachable, its tmux pane learnt or a move ended. Text proposed to a session (a handoff, a
 LampMaster card, `@name …`) waits in its terminal here, never sent (D165).
 
-### `HubViews.swift` · 362
-The first two columns: LampMaster's row (D151) — its lamp working while a round
+### `HubViews.swift` · 406
+The first two columns: the Inbox's row (D191), LampMaster's row (D151) — its lamp working while a round
 runs and green while cards wait, its count, the time of its last round — above the
 panel's own rows (D150); then the centre: a header with the session's lamp, name,
 folder and machine, and its terminal, seated by `HubTerminalHost` once a session
 and given the keys; or the transcript read, with Move to LampBoard and the way to
 its own window; and the three lines shown the first time the Hub opens.
+
+### `HubInbox.swift`
+The Registro's Inbox in the Hub (D191): `HubInboxFeed` keeps every machine's Inbox
+as one, from what their `lampd` sends on the tunnel's link; the row at the top of
+the column — the one number, and the headline, or in red that the checks stopped;
+the page at the centre — the headline and the beat, Broken, Needs you, FYI, the
+History folded, a mark, a title and one time per row — and beside it what an item
+is, what happens if the person does nothing, and where it comes from.
 
 ### `HubFilesModel.swift` · 216
 The open session's project as the Hub shows it (D156): its tree, what git and the
@@ -2740,7 +2757,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1637 cases
+## `LampBoardTests/` — 1647 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -2786,6 +2803,7 @@ script, before it was split. The most important ones:
 | `AwaySuite` | answers, failures and asks counted as they happen; the line on return with how long and only what the rows no longer show — earlier answers, earlier failures, the cost; no line at all when the rows say everything; a session gone since still counted; under a minute not "0m" (D114, D124) |
 | `RegistroSuite` | the frozen act's class by rule and its hash; a deadline that runs only seen, switched on, unmoved, with its preconditions, and holds an outward act; a free message that closes nothing; can't tell; owners that survive /clear and an ended session; a drop inside the grace that leaves no trace, broken, back, history, the same item reopened; drops adding up; a chronic problem that stays red; one item for one request; a deadline counting in Needs you; the net's question held for its agent; snooze; what Clear all spares |
 | `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer |
+| `TurnCaptureSuite` | the question block with its proposal and deadline; a problem block, and a recovery that is a passing probe of the open problem it names, nothing for one not open; a question at the end of a long answer held for its agent; rhetorical, mid-answer or unaddressed questions ignored; a turn the person answered asks nothing again; two conversations' «Procedo?» two items; read twice, one write; English blocks |
 | `LampStyleSuite` | dashed while working and stuck on one tool, solid while working otherwise; hollow without the mod only when the mod is in use, the session has had two minutes, and it is on this machine (D115) |
 | `HoldSuite` | away, a destructive command held with what it does, on any line and unmasked, a cut one unread; here or harmless, it goes; the request proven for its session, command and cut, the answer signed (D116) |
 | `DecisionBoardSuite` | a decision pinned for its repository as one clean line and only there; empty, too long, repeated, past twenty or under a name no one could pin refused, the board unchanged; taken off by number; the version moving with the words and the repository; the block numbered, the withdrawal naming no repository; the file round trip; the command line's changes; the mod heard only with a proof for its own session; the answer signed over version and words, nothing for a session with no repository or a hostile name (D105) |
@@ -3071,6 +3089,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; an Org chart team's routing (`teams.json`); the Inbox as text |
+| `RegistroCollect.swift` | `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json` |
 
 # The companion mod
 

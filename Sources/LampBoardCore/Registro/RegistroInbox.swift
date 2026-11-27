@@ -243,3 +243,49 @@ public enum RegistroInboxJSON {
         return String(decoding: data, as: UTF8.self)
     }
 }
+
+extension RegistroInboxJSON {
+
+    /// One Inbox from several machines' (the person sees everything, Q9): the
+    /// rows together, each id prefixed with its machine so two machines' items
+    /// never collide, the counts added, and the beat the oldest of them — one
+    /// machine that stopped checking makes the whole page say it can't.
+    public static func merge(_ inboxes: [String: Payload]) -> Payload? {
+        guard !inboxes.isEmpty else { return nil }
+        var rows: [RowPayload] = []
+        var needsYou = 0, broken = 0
+        var cantCheck = false
+        var beat: Date?
+        for host in inboxes.keys.sorted() {
+            let inbox = inboxes[host]!
+            needsYou += inbox.needsYou
+            broken += inbox.broken
+            cantCheck = cantCheck || inbox.cantCheck
+            if let at = inbox.heartbeat { beat = beat.map { min($0, at) } ?? at } else { cantCheck = true }
+            rows += inbox.rows.map { row in
+                var row = row
+                row.id = "\(host)/\(row.id)"
+                return row
+            }
+        }
+        let order = ["broken", "needsYou", "fyi", "history"]
+        rows.sort { a, b in
+            let i = order.firstIndex(of: a.section) ?? 9, j = order.firstIndex(of: b.section) ?? 9
+            if i != j { return i < j }
+            if a.section == "needsYou" {
+                switch (a.deadline, b.deadline) {
+                case let (x?, y?): return x < y
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: break
+                }
+            }
+            return a.section == "history" || a.section == "fyi" ? a.time > b.time : a.time < b.time
+        }
+        var parts: [String] = []
+        if needsYou > 0 { parts.append("\(needsYou) need\(needsYou == 1 ? "s" : "") you") }
+        if broken > 0 { parts.append("\(broken) broken") }
+        return Payload(headline: parts.isEmpty ? "Nothing waits for you" : parts.joined(separator: " · "),
+                       needsYou: needsYou, broken: broken, cantCheck: cantCheck, heartbeat: beat, rows: rows)
+    }
+}
