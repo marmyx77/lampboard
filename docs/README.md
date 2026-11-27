@@ -23,6 +23,7 @@ It depends on why you are here.
 | **avoid repeating other people's mistakes** | [07 traps](07-traps.md) — if you read one file, read this one |
 | **touch windows, permissions, signing** | [03 macOS](03-macos.md) |
 | **add or trust an automated check** | [08 gates](08-gates.md) |
+| **write to the Registro as an agent** | [09 the Registro, for the agents](09-registro-for-agents.md) |
 
 ## The documents
 
@@ -66,6 +67,10 @@ of work you won't have to repeat.
 Every automated check, what proves it still works, and which of them are allowed
 to block. Written after a guard that had never examined a single file spent
 weeks printing a green tick.
+
+**[09 · The Registro, for the agents](09-registro-for-agents.md)**
+What an agent writes so that the person sees it — a question with its proposal and
+deadline, a problem as a state — and how it reads the answer back (D191).
 
 ## Other documents in the project
 

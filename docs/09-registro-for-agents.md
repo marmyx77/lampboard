@@ -1,0 +1,77 @@
+# The Registro, for the agents
+
+What an agent writes so that the person sees it, and reads back what they
+answered (D191). A project's directives point here; the words below are the
+ones `lampd` reads.
+
+## Asking the person
+
+Decide alone what the project's directives let you decide, and write the
+decision down. Ask only for what is the person's, and always with your proposal
+and a deadline:
+
+```sh
+lampd item new --kind question --project <folder name> --session <your session id> \
+  --title "Raise the preview cap to 150 \$?" \
+  --option keep="Keep 60 \$" --option raise="Raise to 150 \$" \
+  --recommended keep --only-you-option raise --deadline +60m
+```
+
+- `--recommended` is what happens if the person does nothing. An option only the
+  person can take (`--only-you-option`) is never the default.
+- A question with a proposal and no deadline is refused.
+- `--act '<json>'` freezes what the proposal would run: typed parts and the
+  preconditions to check again. Only an act the rule calls reversible may ever run
+  at a deadline, and only where the project switched it on.
+- The command prints the item's id. Later, `lampd item show --item <id>` says
+  whether it is still open, the answer, and «maybeAnswered» when the person wrote
+  in the conversation without answering the item: then confirm with
+  `lampd item resolve --item <id>`, or ask again.
+- Taking a question back: `lampd item withdraw --item <id>`.
+
+Where `lampd` is not at hand, end the turn with the block the net reads:
+
+```
+QUESTION FOR YOU: <the question, ending with ?>
+PROPOSAL: <what you would do>
+DEADLINE: <YYYY-MM-DD HH:MM>
+```
+
+A question left at the end of a long answer is read too, but held back for half an
+hour so that you can ask it properly first.
+
+## A problem
+
+A problem is a state, with the way to know whether it is still true:
+
+```sh
+lampd item new --kind problem --project <folder> --title "No data from the live feed" \
+  --identity live-feed --every 300
+lampd item probe --identity live-feed --fail    # each check that fails
+lampd item probe --identity live-feed --ok      # each check that passes
+```
+
+It shows after fifteen minutes down, closes by itself after two passing checks, and
+reopens as the same item if it falls again within a week. Never close it on your
+word: "fixed" is a passing check, not a sentence. The block form:
+
+```
+PROBLEM: <what is broken>
+HOW IT IS CHECKED: <the check that says it>
+```
+
+and, when the check passes again, `RECOVERED: <what>`.
+
+## What only the person does
+
+Root, an App Store or external TestFlight submission, a message or a post to people
+outside, a payment, a key or a secret changed: `lampd guard`, Claude Code's
+`PreToolUse` hook, refuses them even with permissions skipped, and while STOP is on
+it refuses everything. Ask instead, and say why you cannot do it yourself.
+
+## In an Org chart team
+
+A role's questions and steps for the person go to the director as `blocked` items.
+The director tries first; it brings to the person only what is theirs. A step only
+the person can take reaches them by itself after half an hour, with the director's
+note (`lampd item note --item <id> --text …`).
