@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import LampBoardCore
@@ -28,6 +29,8 @@ final class HubInboxFeed: ObservableObject {
             .sink { [weak self] merged in
                 self?.inbox = merged
                 self?.sent = nil
+                // The one number, on the Dock too (§4.1): what needs the person.
+                NSApp?.dockTile.badgeLabel = HubInboxText.badge(merged)
             }
     }
 
@@ -59,6 +62,12 @@ final class HubInboxFeed: ObservableObject {
 
 /// What the Inbox draws, worked out without SwiftUI so the tests read it.
 enum HubInboxText {
+
+    /// The Dock's badge: the Needs you count, or nothing at zero.
+    static func badge(_ inbox: RegistroInboxJSON.Payload?) -> String? {
+        guard let count = inbox?.needsYou, count > 0 else { return nil }
+        return String(count)
+    }
 
     static func sectionTitle(_ section: String) -> String {
         switch section {
