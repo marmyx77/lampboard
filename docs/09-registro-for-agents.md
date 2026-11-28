@@ -155,6 +155,26 @@ lampd task run --spec task.json
 - The blocks of the final text (`QUESTION FOR YOU`, `PROBLEM`, …) come back as
   `items`, as the net would make them; writing them to the Registro is the
   caller's.
+
+### The same task as a unit of its own
+
+`lampd task start --spec task.json [--auto]` runs the task as a transient systemd
+user unit, `lampboard-task-<id>`, and returns at once (exit 0 launched, 3 held by a
+cap, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
+
+- Its row is written before `systemd-run` is called. A start that times out, or a
+  run that never says it ended, leaves the task `unknown`: it is never started
+  again by itself.
+- The unit writes the result, the items of its final text into the Registro, and
+  the task's end. A task whose text asks the person something is `deferred`: no
+  process is left alive. `lampd task resume --id <id>` starts it again on its last
+  session, told what the person answered.
+- Caps: one task may spend 5% of the five-hour window (about 2.8 $ or 787k tokens,
+  from a measured run); `--auto` runs together 40% of the five-hour window, or 20%
+  of the week on an account without one. A task past a cap is `suspended` with one
+  item that says why; `task resume` lets it go on. The figures are the `caps`
+  object of `config.json`.
+- `lampd task list` shows each task and its last run.
 ## Teams
 
 A team is a folder: `TEAM.md` names it and its manager, each role is

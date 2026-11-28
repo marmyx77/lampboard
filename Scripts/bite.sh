@@ -1530,6 +1530,15 @@ s = open(p).read()
 open(p, "w").write(s.replace("set -s focus-events on\n", "", 1))
 PY
 
+# The executor's cap (§10, Q7): a run that spent past one task's share of the
+# five-hour window must suspend its task with one item, never let it go on.
+protect Sources/LampBoardCore/Registro/ExecutorCaps.swift
+attack_platform Scripts/test-lampd.sh "a task's cap that never suspends it" "a run past its cap suspends the task" <<'PY'
+p = "Sources/LampBoardCore/Registro/ExecutorCaps.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard usd > cap.usd || tokens > cap.tokens else { return nil }", "guard false else { return nil }", 1))
+PY
+
 chapter "lampd's contract timer"
 
 # The four defects of the contract check read for the node in W0 (E5), each

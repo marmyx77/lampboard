@@ -4,14 +4,20 @@ import LampBoardCore
 /// What the service does for the Registro every two minutes, when the person
 /// turned it on (`registro` in the configuration): the net over the new turns,
 /// the rules of time (a role proposal left a week becomes «Not now»), and each
-/// deadline that fell. A deadline runs nothing yet: the executor does not exist
-/// (§13 step 6), so a fallen one is recorded as held and stays with the person.
+/// deadline that fell (held, or run by the minimal executor in the projects of
+/// `deadlines`), and with `executor` on, the teams of `teams` (`TeamWaker`).
 public struct RegistroRound {
 
     public static let every: TimeInterval = 120
 
     public let paths: LampDPaths
-    public init(paths: LampDPaths) { self.paths = paths }
+    /// The teams' part of the round, with the executor on; nil builds the
+    /// live one (`systemd-run`). Injected by the tests.
+    public var waker: TeamWaker?
+    public init(paths: LampDPaths, waker: TeamWaker? = nil) {
+        self.paths = paths
+        self.waker = waker
+    }
 
     /// The events of one round, already appended; the collector's memory saved.
     @discardableResult
@@ -46,10 +52,17 @@ public struct RegistroRound {
         events += directors(state, teams: teams, now: now)
         try store.append(events)
         try collector.save(memory)
-        // The deadlines last, each against the file and STOP as they are at that
-        // moment, its claim written before anything runs (second review, 2–3).
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
+        // The teams, with the executor on and only for the projects named in
+        // `teams`: the directors' wakes, then the invariant over the live runs.
+        if config.executor, !config.teams.isEmpty, let waker = waker ?? TeamWaker.live(paths: paths, config: config) {
+            let (_, absences) = waker.round(now: now, enabled: config.teams, teams: teams, stopped: switches.stopped)
+            try store.append(absences)
+            events += absences
+        }
+        // The deadlines last, each against the file and STOP as they are at that
+        // moment, its claim written before anything runs (second review, 2–3).
         events += Self.deadlines(now: now, executor: config.executor, enabled: config.deadlines,
                                  current: { store.state() }, stopped: { switches.stopped },
                                  write: { try store.append($0) })
@@ -75,18 +88,24 @@ public struct RegistroRound {
     /// and the problem gets a passing probe — it closes by itself (Q8).
     public func directors(_ state: RegistroState, teams: TeamsConfig, now: Date) -> [RegistroEvent] {
         var out: [RegistroEvent] = []
+        let ran = TaskLedger(paths: paths).snapshot()
         for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where team.mode == .org {
-            guard let director = team.director, let session = team.directorSession else { continue }
+            guard let director = team.director else { continue }
+            // A director the executor runs is heard when its run ends.
+            let ranAt = ran.all.filter { $0.team == TaskRecord.TeamRef(project: project, role: director) }
+                .compactMap { ran.runs[$0.id]?.last(where: { $0.phase == .finished })?.at }.max()
+            guard team.directorSession != nil || ranAt != nil else { continue }
             let waiting = state.all.filter {
                 $0.isOpen && $0.item.kind == .blocked && $0.item.owner.project == project && $0.directorNote == nil
             }
             // The director's conversation as it is now: after /clear or a
             // rotation the chain in the Registro names its newer ids (finding 14).
-            var sessions = [session]
-            for entry in state.all where entry.item.owner.chain.contains(session) {
-                sessions += entry.item.owner.chain
+            var sessions: [String] = []
+            if let session = team.directorSession {
+                sessions = [session]
+                for entry in state.all where entry.item.owner.chain.contains(session) { sessions += entry.item.owner.chain }
             }
-            let lastHeard = Set(sessions).compactMap { Self.lastWritten(session: $0, claude: paths.claudeDirectory) }.max()
+            let lastHeard = (Set(sessions).compactMap { Self.lastWritten(session: $0, claude: paths.claudeDirectory) } + [ranAt].compactMap { $0 }).max()
             let silent = lastHeard.map { now.timeIntervalSince($0) > Self.directorLimit } ?? true
             let key = "director-down:\(project)"
             let alarm = state.all.first { $0.item.identityKey == key && $0.isOpen }

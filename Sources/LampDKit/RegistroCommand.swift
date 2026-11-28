@@ -341,11 +341,29 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
         /// The director's conversation, to tell whether it answers (Q8).
         public var directorSession: String?
         public var account: String?
-        public init(mode: RegistroRouting.Mode, director: String?, directorSession: String? = nil, account: String? = nil) {
+        /// For the executor (§13 step 8): the folder the director works in,
+        /// the adapter that runs it, and the adapter's settings.
+        public var folder: String?
+        public var adapter: TaskAdapter?
+        /// The `command` adapter's executable.
+        public var command: String?
+        public var configDir: String?
+        public var maxTurns: Int?
+        /// A wake's token budget, below the executor's caps.
+        public var tokens: Int?
+        public init(mode: RegistroRouting.Mode, director: String?, directorSession: String? = nil, account: String? = nil,
+                    folder: String? = nil, adapter: TaskAdapter? = nil, command: String? = nil, configDir: String? = nil,
+                    maxTurns: Int? = nil, tokens: Int? = nil) {
             self.mode = mode
             self.director = director
             self.directorSession = directorSession
             self.account = account
+            self.folder = folder
+            self.adapter = adapter
+            self.command = command
+            self.configDir = configDir
+            self.maxTurns = maxTurns
+            self.tokens = tokens
         }
     }
     public var projects: [String: Team]
