@@ -7272,6 +7272,9 @@ and demands each suite fail.
   new, exit 3, no wake.
 - **The rotation's note** (`lampd handoff`): Paperclip's session handoff, ported
   with attribution (`Ported/PAPERCLIP.md`, `NOTICE`): 24 KB at most, the newest kept.
+- **Rotation** (`lampd rotation`, §9): past 150k, cold after 55 minutes, or new
+  instructions, only between turns; lampd decides and the waker starts the fresh
+  session from the handoff (D179). Without a note, no rotation (exit 4).
 - **Not asked twice** (P16): a question the person answered, asked again with the
   same identity, is not asked again; `lampd item new` gives the answer back.
 

@@ -1,13 +1,13 @@
 # Code map
 
-~111,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~112,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  33,910 lines · 238 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  33,963 lines · 239 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    32,315 lines · 175 files   shell: AppKit, network, windows
-  LampBoardTests/  23,769 lines · 158 files   1668 cases, instantaneous
+  LampBoardTests/  23,790 lines · 158 files   1669 cases, instantaneous
   LampBoardE2E/    5,836 lines · 26 files   197 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         5,301 lines · 35 files   lampd: the Linux machine's service
-  LampD/              429 lines · 1 files   lampd's command line
-  LampDTests/         1,899 lines · 10 files   lampd's suite, on Linux
+  LampDKit/         5,314 lines · 35 files   lampd: the Linux machine's service
+  LampD/              444 lines · 1 files   lampd's command line
+  LampDTests/         1,908 lines · 10 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2184,6 +2184,12 @@ writes one record per content block, each repeating the usage — with input, ca
 written, cache read and output kept apart, and calls and context per call. Ported
 from Paperclip's `createClaudeStreamParser` ledger (MIT; `Ported/PAPERCLIP.md`).
 
+### `SessionRotation.swift`
+When a long-running session gives way to a fresh one that starts from the handoff
+note (§9): past ~150k of context on its latest call, cold after ~55 minutes idle,
+or its CLAUDE.md or AGENTS.md changed since it started; and only between turns,
+never with a tool waiting. LampBoard's own rule: Paperclip does not rotate Claude.
+
 ### `OnlyYouGuard.swift`
 The brake, as Claude Code's `PreToolUse` hook answers: everything while STOP is on;
 root — after any separator, inside a script, over ssh, by its path —, an App Store
@@ -2791,7 +2797,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1668 cases
+## `LampBoardTests/` — 1669 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -2836,7 +2842,7 @@ script, before it was split. The most important ones:
 | `RadarSuite` | another live session's latest write of the file within two hours, never one's own, an old one or a closed session's; the sentence with a flattened name; the request proven for its session and file, the answer signed (D113) |
 | `AwaySuite` | answers, failures and asks counted as they happen; the line on return with how long and only what the rows no longer show — earlier answers, earlier failures, the cost; no line at all when the rows say everything; a session gone since still counted; under a minute not "0m" (D114, D124) |
 | `RegistroSuite` | the frozen act's class by rule and its hash; a deadline that runs only seen, switched on, unmoved, with its preconditions, and holds an outward act; a free message that closes nothing; can't tell; owners that survive /clear and an ended session; a drop inside the grace that leaves no trace, broken, back, history, the same item reopened; drops adding up; a chronic problem that stays red; one item for one request; a deadline counting in Needs you; the net's question held for its agent; snooze; what Clear all spares |
-| `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer; the director's digest: classes only, the same fingerprint for nothing new; the handoff's bound, its long entries, the newest kept; the quota's reset read from the provider's words; a conversation's tokens, one message counted once |
+| `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer; the director's digest: classes only, the same fingerprint for nothing new; the handoff's bound, its long entries, the newest kept; the quota's reset read from the provider's words; a conversation's tokens, one message counted once; rotation past 150k, cold, new instructions, never mid-turn |
 | `TurnCaptureSuite` | the question block with its proposal and deadline; a problem block, and a recovery that is a passing probe of the open problem it names, nothing for one not open; a question at the end of a long answer held for its agent; rhetorical, mid-answer or unaddressed questions ignored; a turn the person answered asks nothing again; two conversations' «Procedo?» two items; read twice, one write; English blocks |
 | `LampStyleSuite` | dashed while working and stuck on one tool, solid while working otherwise; hollow without the mod only when the mod is in use, the session has had two minutes, and it is on this machine (D115) |
 | `HoldSuite` | away, a destructive command held with what it does, on any line and unmasked, a cut one unread; here or harmless, it goes; the request proven for its session, command and cut, the answer signed (D116) |
@@ -3123,7 +3129,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; an Org chart team's routing (`teams.json`); the Inbox as text |
-| `RegistroCollect.swift` | `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json` |
+| `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json` |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on: the net over the new turns, a role proposal left a week made «Not now», each fallen deadline recorded as held — no executor yet, so nothing runs —, and for an Org chart team whose director's conversation has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`) |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |
 

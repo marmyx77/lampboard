@@ -21,6 +21,14 @@ public struct TranscriptTokens: Sendable, Equatable {
     /// Of which in sub-agents.
     public var sidechainCalls = 0
 
+    /// What the model read on the latest main-line call: where the conversation stands.
+    public var lastContext = 0
+    /// When the latest main-line call was made.
+    public var lastAt: Date?
+    /// Whether the latest record is the assistant's own: the turn is over, or
+    /// at least not waiting on a tool.
+    public var betweenTurns = false
+
     /// What the model read per call, on average: input, cache written and cache read.
     public var contextPerCall: Int { calls == 0 ? 0 : (input + cacheWrite + cacheRead) / calls }
 
@@ -33,12 +41,18 @@ public struct TranscriptTokens: Sendable, Equatable {
         var byMessage: [String: (usage: Usage, side: Bool)] = [:]
         var order: [String] = []
         var anonymous = 0
+        var last: (context: Int, at: Date?)?
+        var lastEndsTurn = false
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let plain = ISO8601DateFormatter()
         for line in lines {
-            guard let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
-                  record["type"] as? String == "assistant",
+            guard let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
+            if record["isSidechain"] as? Bool != true, let type = record["type"] as? String, type == "user" || type == "assistant" {
+                let stop = (record["message"] as? [String: Any])?["stop_reason"] as? String
+                lastEndsTurn = type == "assistant" && stop == "end_turn"
+            }
+            guard record["type"] as? String == "assistant",
                   let message = record["message"] as? [String: Any],
                   let usage = message["usage"] as? [String: Any] else { continue }
             if let since, let stamp = record["timestamp"] as? String,
@@ -52,8 +66,15 @@ public struct TranscriptTokens: Sendable, Equatable {
             entry.usage.cacheRead = max(entry.usage.cacheRead, n("cache_read_input_tokens"))
             entry.usage.output = max(entry.usage.output, n("output_tokens"))
             byMessage[key] = entry
+            if !entry.side {
+                let at = (record["timestamp"] as? String).flatMap { iso.date(from: $0) ?? plain.date(from: $0) }
+                last = (entry.usage.input + entry.usage.cacheWrite + entry.usage.cacheRead, at)
+            }
         }
         var out = TranscriptTokens()
+        out.lastContext = last?.context ?? 0
+        out.lastAt = last?.at
+        out.betweenTurns = lastEndsTurn
         for key in order {
             guard let entry = byMessage[key] else { continue }
             out.input += entry.usage.input

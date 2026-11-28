@@ -150,6 +150,27 @@ enum RegistroTeamSuite {
             t.expectEqual(later.calls, 1, "since a moment")
         },
 
+        TestCase("Rotation: past 150k, cold after 55 minutes, new instructions — and never mid-turn") { t in
+            func line(_ id: String, read: Int, at: String, stop: String) -> String {
+                #"{"type":"assistant","timestamp":"\#(at)","message":{"id":"\#(id)","stop_reason":"\#(stop)","usage":{"input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":\#(read),"output_tokens":3}}}"#
+            }
+            let iso = ISO8601DateFormatter()
+            let at = "2027-01-15T08:00:00Z"
+            let soon = iso.date(from: "2027-01-15T08:10:00Z")!
+            let big = TranscriptTokens.read(lines: [line("a", read: 90_000, at: at, stop: "end_turn"), line("b", read: 160_000, at: at, stop: "end_turn")])
+            t.expectEqual(big.lastContext, 160_001, "the latest call, not the sum")
+            t.expectEqual(SessionRotation.decide(big, now: soon), .context)
+            let midTurn = TranscriptTokens.read(lines: [line("b", read: 160_000, at: at, stop: "tool_use")])
+            t.expectNil(SessionRotation.decide(midTurn, now: soon), "a tool is waiting")
+            let answered = TranscriptTokens.read(lines: [line("b", read: 160_000, at: at, stop: "end_turn"), #"{"type":"user","message":{"content":"go on"}}"#])
+            t.expectNil(SessionRotation.decide(answered, now: soon), "the person has just written: a turn is starting")
+            let small = TranscriptTokens.read(lines: [line("c", read: 40_000, at: at, stop: "end_turn")])
+            t.expectNil(SessionRotation.decide(small, now: soon))
+            t.expectEqual(SessionRotation.decide(small, now: iso.date(from: "2027-01-15T09:00:00Z")!), .cold)
+            t.expectEqual(SessionRotation.decide(small, now: soon, instructionsAtStart: "x", instructionsNow: "y"), .instructions)
+            t.expectNil(SessionRotation.decide(small, now: soon, instructionsAtStart: "x", instructionsNow: nil), "unknown is not a reason")
+        },
+
         // MARK: answering from a device
 
         TestCase("An action from a device is one event: an answer closes, a snooze parks, seen dates the deadline") { t in

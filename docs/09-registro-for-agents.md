@@ -88,3 +88,12 @@ note (`lampd item note --item <id> --text …`). The director reads what waits f
 with `lampd item list --project <folder> --kind blocked --open`. Whatever wakes the
 director asks `lampd item digest --project <folder> --since <last> --last <fingerprint>`
 first: it exits 3 when nothing changed of class, and the director is not woken.
+
+## Rotating a long session
+
+A director or a role that runs for days is replaced by a fresh session, between
+turns, when `lampd rotation --session <id> --cwd <folder> --instructions <fp>`
+says `"rotate"` (past 150k of context, cold after 55 minutes, or new
+instructions). The fresh session starts from `lampd handoff --session <id>`, and
+the old one's items follow with `lampd item relink`. Keep the `instructions`
+fingerprint the command prints at the start, and pass it back each time.

@@ -42,6 +42,7 @@ import Darwin
 //   lampd collect [--since 6h]        the net over this machine's transcripts, since the last run
 //   lampd handoff --session <id>      the note a fresh session starts from (24 KB at most)
 //   lampd tokens --session <id>       what a conversation cost, one message counted once
+//   lampd rotation --session <id> [--cwd dir] [--instructions fp]   rotate to a fresh session? (§9)
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
@@ -70,7 +71,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | guard | stop | resume | away | version
+           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | rotation | guard | stop | resume | away | version
     """)
     exit(2)
 }
@@ -162,6 +163,20 @@ case "tokens":
     let since = option("since").flatMap { ISO8601DateFormatter().date(from: $0) }
     guard let t = RegistroCollect(paths: paths).tokens(session: session, since: since) else { fail("no transcript for \(session)", code: 1) }
     print(#"{"calls":\#(t.calls),"sidechainCalls":\#(t.sidechainCalls),"input":\#(t.input),"cacheWrite":\#(t.cacheWrite),"cacheRead":\#(t.cacheRead),"output":\#(t.output),"contextPerCall":\#(t.contextPerCall)}"#)
+
+case "rotation":
+    // Whether a long session should give way to a fresh one (§9). lampd launches
+    // nothing (D179): the waker reads this, starts the fresh session from
+    // `lampd handoff`, and relinks the items with `lampd item relink`.
+    guard let session = option("session"), V1Validation.isSessionId(session) else { fail("rotation needs --session <id>") }
+    let collect = RegistroCollect(paths: paths)
+    guard let t = collect.tokens(session: session, since: nil) else { fail("no transcript for \(session)", code: 1) }
+    let now = option("cwd").map(RegistroCollect.instructionsFingerprint)
+    let reason = SessionRotation.decide(t, now: Date(), instructionsAtStart: option("instructions"), instructionsNow: now ?? nil)
+    let noteBytes = reason == nil ? 0 : (collect.handoff(session: session)?.utf8.count ?? 0)
+    print(#"{"rotate":\#(reason.map { "\"\($0.rawValue)\"" } ?? "null"),"lastContext":\#(t.lastContext),"betweenTurns":\#(t.betweenTurns),"handoffBytes":\#(noteBytes),"instructions":\#(now.flatMap { $0 }.map { "\"\($0)\"" } ?? "null")}"#)
+    // A rotation without its note is no rotation: say so, so the waker keeps the session.
+    if reason != nil && noteBytes == 0 { exit(4) }
 
 case "inbox":
     let store = RegistroStore(paths: paths)

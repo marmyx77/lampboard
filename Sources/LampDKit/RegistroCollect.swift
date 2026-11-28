@@ -1,3 +1,8 @@
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+import Crypto
+#endif
 import Foundation
 import LampBoardCore
 
@@ -112,6 +117,14 @@ public struct RegistroCollect {
             }
         }
         return SessionHandoff.render(project: project, session: session, entries: entries)
+    }
+
+    /// A fingerprint of the instructions a session in `folder` reads at its start:
+    /// its CLAUDE.md and AGENTS.md. Nil when it has neither.
+    public static func instructionsFingerprint(_ folder: String) -> String? {
+        let texts = ["CLAUDE.md", "AGENTS.md"].compactMap { FileManager.default.contents(atPath: "\(folder)/\($0)") }
+        guard !texts.isEmpty else { return nil }
+        return SHA256.hash(data: texts.reduce(Data(), +)).map { String(format: "%02x", $0) }.joined()
     }
 
     /// `lampd tokens`: what a conversation cost, from its transcript.

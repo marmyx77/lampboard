@@ -363,6 +363,15 @@ enum RegistroStoreSuite {
             t.expectEqual(item.detail, "Resumes at 2027-01-16T02:00:00Z")
         },
 
+        TestCase("rotation: a folder's instructions have a fingerprint that changes with them") { t in
+            let dir = folder()
+            t.expectNil(RegistroCollect.instructionsFingerprint(dir), "no instructions, no fingerprint")
+            _ = FileManager.default.createFile(atPath: dir + "/CLAUDE.md", contents: Data("one".utf8))
+            let first = RegistroCollect.instructionsFingerprint(dir)
+            _ = FileManager.default.createFile(atPath: dir + "/AGENTS.md", contents: Data("two".utf8))
+            t.expect(first != nil && first != RegistroCollect.instructionsFingerprint(dir), "AGENTS.md counts too")
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))
