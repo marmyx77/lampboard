@@ -105,3 +105,38 @@ good, its open items are not orphaned: `lampd item gone --owner <project/role |
 project#session>` passes them to the director in an org-chart team, and to the
 person otherwise, or when it is the director that is gone. The Inbox says «Its
 owner is gone: passed to …».
+
+## Running a task
+
+A task is run headless with a spec, and answers in the contract every adapter
+shares, Claude Code's and the others':
+
+```sh
+lampd task run --spec task.json
+```
+
+```json
+{"id": "t1", "adapter": "claude", "folder": "/abs/path/to/project",
+ "instructions": "Write the summary in summary.md.", "session": null,
+ "maxTurns": 20, "tokenBudget": 2000000, "configDir": null}
+```
+
+- It runs `claude -p --output-format stream-json --verbose` in the folder, the
+  instructions on standard input, `--resume` and `--max-turns` when the spec says
+  so, `CLAUDE_CONFIG_DIR` from `configDir`. Edits are accepted; the tools are Read,
+  Write, Edit, Glob and Grep; permissions are never skipped. Never the home folder.
+- It prints `id`, `adapter`, `outcome`, `text`, `session` (the one to resume),
+  `tokens` (`input`, `cacheWrite`, `cacheRead`, `output`, `calls`), `failure`
+  (`category`, `detail`, `resetsAt`) or `null`, `costUsd`, `items`, `products` (the
+  files it wrote), `startedAt`, `endedAt`. Every key is there; an absent value is
+  `null`.
+- `pass` (exit 0) is a clean exit with a text and no failure. `fail` (exit 1): a
+  failure with its category — `loginRequired` is the person's, `quotaExhausted`
+  waits for `resetsAt`, `transient` is retried, an empty text is «empty result».
+  `cantTell` (exit 3): the run could not start, ran past its hour, or left no
+  result record. A malformed spec exits 2 and runs nothing.
+- `tokenBudget` counts the four counters together; the run is stopped at the
+  line that passes it, and fails.
+- The blocks of the final text (`QUESTION FOR YOU`, `PROBLEM`, …) come back as
+  `items`, as the net would make them; writing them to the Registro is the
+  caller's.

@@ -43,6 +43,8 @@ import Darwin
 //   lampd handoff --session <id>      the note a fresh session starts from (24 KB at most)
 //   lampd tokens --session <id>       what a conversation cost, one message counted once
 //   lampd rotation --session <id> [--cwd dir] [--instructions fp]   rotate to a fresh session? (§9)
+//   lampd task run --spec <file.json> a task run by Claude Code headless; the result as the executor's contract
+//                                     (exit 0 pass, 1 fail, 3 can't tell)
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
@@ -71,7 +73,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | rotation | guard | stop | resume | away | version
+           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | rotation | task run | guard | stop | resume | away | version
     """)
     exit(2)
 }
@@ -192,6 +194,21 @@ case "inbox":
     } else {
         print(RegistroCommand.inboxText(inbox))
     }
+
+case "task":
+    // A task run headless (§13 step 7): the spec in, the result out, both in the
+    // contract every adapter shares. Exit 0 pass, 1 fail, 3 can't tell.
+    guard arguments.dropFirst().first == "run", let file = option("spec") else { fail("task run --spec <file.json>") }
+    guard let data = FileManager.default.contents(atPath: file) else { fail("cannot read \(file)") }
+    let spec: TaskSpec
+    switch TaskContract.spec(data) {
+    case .success(let read): spec = read
+    case .failure(let error): fail(error.message)
+    }
+    let result = TaskRunner.run(spec, process: LiveTaskProcess(), claude: TaskRunner.locateClaude(environment: environment),
+                                home: environment["HOME"] ?? paths.home)
+    print(TaskContract.json(result))
+    exit(result.outcome.exitCode)
 
 case "guard":
     // Never in the way by accident: an input it cannot read lets the call go.
