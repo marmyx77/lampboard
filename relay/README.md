@@ -17,7 +17,7 @@ There is no database.
 | `POST /v1/challenge` | `{token, environment}` | 202; the relay sends the token a silent push carrying `lb.challenge = {nonce, issuedAt}` |
 | `POST /v1/capability` | `{token, environment, nonce, issuedAt}` | 200 with a `RelayCapability`: `{cap, token, environment, version}` |
 | `POST /v1/capability/liveactivity` | `{cap, token, environment, liveActivityToken}` | 200 with a `RelayCapability` for the Live Activity token, vouched for by the device's |
-| `POST /v1/push` | a `RelayPushRequest`: `{cap, token, environment, kind, priority, envelope}`; for `liveactivity` also `staleDate`, `event` (`update`, `end`), `dismissalDate` | `{outcome}`: `ok`, `refused`, `quota`, `unreachable` |
+| `POST /v1/push` | a `RelayPushRequest`: `{cap, token, environment, kind, priority, envelope}`; for `liveactivity` also `staleDate`, `event` (`update`, `end`), `dismissalDate`; for `alert` optionally, for `withdraw` always, `collapseId` | `{outcome}`: `ok`, `refused`, `quota`, `unreachable`; on `ok`, APNs's `apnsId` when it gave one (1.1.0) |
 
 A capability is `HMAC(relay secret, version ‖ purpose ‖ environment ‖ token)`. The relay
 checks one by computing it again; it is earned by proving possession of the token
@@ -30,7 +30,14 @@ pushes.
 - `alert`: `aps.alert` is the placeholder "A session is waiting", with
   `mutable-content`; the Notification Service Extension opens `lb.e` and writes the
   real text, category and interruption level.
+  With a `collapseId`, also `apns-collapse-id`: a newer alert of the same id
+  replaces the one on the phone in place (one alert per Registro item, 1.1.0).
 - `background`: `content-available` and `lb.e`, always at priority 5.
+- `withdraw` (1.1.0): a background push, priority 5, with `lb.e` and
+  `lb.w = collapseId`. The app opens the envelope and only then removes the
+  delivered alert of that id (`removeDeliveredNotifications`). An app from
+  before reads it as counts. The collapse id is the Core's `PushCollapse.id`,
+  a keyed hash of the item's id, never the id.
 - `liveactivity`: topic `com.lampboard.ios.push-type.liveactivity`; the envelope as
   `content-state.envelope`; a `stale-date` always (15 minutes when the source names
   none, never more than 8 hours).
@@ -40,13 +47,16 @@ pushes.
 - a capability that is not the token's: 403;
 - an envelope over 3 KB (413), not base64, shorter than a sealed box, or whose bytes
   read as text (422);
-- a background push at priority 10, a priority other than 5 or 10: 400;
+- a background push or a withdraw at priority 10, a priority other than 5 or 10: 400;
+- a collapse id that is not 1 to 64 letters, digits or `._:-`, one on a
+  `background` or `liveactivity` push, a withdraw without one: 400;
 - over the hourly quota (`lib/quota.js`): 429 with `Retry-After`.
 
 ## Logs
 
 One JSON line per request with route, outcome, kind, environment, status, APNs
-status and reason, latency, and the first 8 hex characters of the token's SHA-256.
+status, reason and id, whether a collapse id came (never the id), latency, and
+the first 8 hex characters of the token's SHA-256.
 Never a token, a capability, a nonce or an envelope (`lib/log.js` keeps a closed
 list of fields). `scripts/scan-logs.mjs` checks a deployment's logs for the tokens
 a test used.

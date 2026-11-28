@@ -212,6 +212,22 @@ public struct RelayChallenge: Codable, Equatable, Sendable {
     }
 }
 
+/// What a withdraw carries (`lb.w` and `lb.e`, relay 1.1.0): the collapse id
+/// of the delivered alert to take away, and an envelope that must open before
+/// the app takes anything away — only a paired source withdraws.
+public struct RelayWithdrawal: Equatable, Sendable {
+    public let collapseId: String
+    public let envelope: String
+
+    public init?(userInfo: [AnyHashable: Any]) {
+        guard let lb = userInfo["lb"] as? [String: Any], let id = lb["w"] as? String, PushCollapse.isValid(id),
+              let envelope = lb["e"] as? String, !envelope.isEmpty
+        else { return nil }
+        collapseId = id
+        self.envelope = envelope
+    }
+}
+
 public struct RelayFailure: Error, Equatable, Sendable {
     public let outcome: RelayOutcome
 

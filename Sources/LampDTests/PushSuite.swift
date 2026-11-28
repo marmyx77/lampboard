@@ -87,6 +87,14 @@ enum PushSuite {
 
     static let device = V1Peer(device: "test-phone", role: .read)
 
+    /// What the phone reads in a push, with the key the machine gave it.
+    static func open(_ request: RelayPushRequest, _ accepted: V1PushAccepted) -> PushContent? {
+        guard let theirs = Data(base64Encoded: accepted.envelopeKey).flatMap({ try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: $0) }),
+              let key = try? PushEnvelope.key(mine: phoneKey, theirs: theirs, source: accepted.source, device: accepted.device)
+        else { return nil }
+        return PushEnvelope.open(request.envelope, with: key)
+    }
+
     /// Looks: busy at 0, amber from 10 on.
     static func withActivity() -> V1PushRegistration {
         let r = registration()
@@ -337,6 +345,91 @@ enum PushSuite {
             t.expectNil(LampDConfig.validRelay("http://push.example.com"), "never http to the Internet")
             t.expectNil(LampDConfig.validRelay("https://push.example.com/v1/push?x=1"), "never a path or a query")
             t.expectNil(LampDConfig.validRelay("file:///etc/passwd"), "never a file")
+        },
+
+        TestCase("A Registro item is one alert: rung once by its collapse id, replaced in place quietly, withdrawn when it leaves") { t in
+            let paths = F.home("push-registro")
+            defer { F.remove(paths) }
+            let relay = FakeRelay()
+            let service = live(paths, relay)
+            guard case .success(let accepted) = service.register(registration(), by: device, at: F.t0) else { return t.fail("refused") }
+            let q = RegistroPushLine(id: "shop-1764000000-7", title: "Needs you · shop", body: "Pause the newsletter?")
+            service.pushes.registro([q], fresh: [q.id], at: F.t0, macHere: false)
+            _ = service.pushes.drain()
+            guard let first = relay.pushes.last, relay.pushes.count == 1 else { return t.fail("not one push: \(relay.pushes.map(\.kind))") }
+            t.expectEqual(first.kind, .alert)
+            t.expectEqual(first.priority, 5, "a Registro item waits for APNs")
+            guard let collapse = first.collapseId else { return t.fail("no collapse id") }
+            t.expect(PushCollapse.isValid(collapse) && !collapse.contains("shop"), "opaque, never the item's id: \(collapse)")
+            t.expectEqual(open(first, accepted)?.title, "Needs you · shop")
+            t.expectNil(open(first, accepted)?.quiet, "the first one rings")
+
+            service.pushes.registro([q], fresh: [], at: F.t0 + 120, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.pushes.count, 1, "nothing changed: nothing sent")
+
+            let changed = RegistroPushLine(id: q.id, title: "Broken · shop", body: "Pause the newsletter?")
+            service.pushes.registro([changed], fresh: [], at: F.t0 + 240, macHere: false)
+            _ = service.pushes.drain()
+            guard relay.pushes.count == 2, let update = relay.pushes.last else { return t.fail("no update") }
+            t.expectEqual(update.kind, .alert)
+            t.expectEqual(update.collapseId, collapse, "the same item, the same alert: replaced in place")
+            t.expectEqual(open(update, accepted)?.title, "Broken · shop")
+            t.expectEqual(open(update, accepted)?.quiet, true, "a change does not ring again")
+
+            service.pushes.registro([], fresh: [], at: F.t0 + 360, macHere: false)
+            _ = service.pushes.drain()
+            guard relay.pushes.count == 3, let withdraw = relay.pushes.last else { return t.fail("no withdraw") }
+            t.expectEqual(withdraw.kind, .withdraw)
+            t.expectEqual(withdraw.collapseId, collapse, "it names the alert it takes away")
+            t.expectEqual(withdraw.priority, 5)
+            t.expectEqual(open(withdraw, accepted)?.event, .counts, "an old app reads it as counts")
+            t.expectEqual(service.pushes.registroShown, [:], "nothing held any more")
+
+            service.pushes.registro([], fresh: [], at: F.t0 + 480, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.pushes.count, 3, "withdrawn once")
+            t.expectEqual(service.pushes.sent.map(\.outcome), [.ok, .ok, .ok])
+        },
+
+        TestCase("At the Mac no Registro alert rings, not even later; a withdraw still goes, and only for what was shown") { t in
+            let paths = F.home("push-registro-mac")
+            defer { F.remove(paths) }
+            let relay = FakeRelay()
+            let service = live(paths, relay)
+            guard case .success = service.register(registration(), by: device, at: F.t0) else { return t.fail("refused") }
+            let atDesk = RegistroPushLine(id: "q-desk", title: "Needs you · shop", body: "Ship it?")
+            service.pushes.registro([atDesk], fresh: [atDesk.id], at: F.t0, macHere: true)
+            let edited = RegistroPushLine(id: atDesk.id, title: "Needs you · shop", body: "Ship it today?")
+            service.pushes.registro([edited], fresh: [], at: F.t0 + 120, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.pushes.count, 0, "born at the Mac: the phone never rings for it")
+
+            let away = RegistroPushLine(id: "p-away", title: "Broken · blog", body: "The feed is down")
+            service.pushes.registro([edited, away], fresh: [away.id], at: F.t0 + 240, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.pushes.map(\.kind), [.alert], "born while away: rung")
+            service.pushes.registro([], fresh: [], at: F.t0 + 360, macHere: true)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.pushes.map(\.kind), [.alert, .withdraw], "at the Mac again: what is no longer true is taken away")
+            t.expectEqual(relay.pushes.last?.collapseId, relay.pushes.first?.collapseId)
+        },
+
+        TestCase("A phone in use hears of no Registro item, and two machines name one item differently") { t in
+            let paths = F.home("push-registro-used")
+            defer { F.remove(paths) }
+            let relay = FakeRelay()
+            let service = live(paths, relay)
+            guard case .success = service.register(registration(), by: device, at: F.t0) else { return t.fail("refused") }
+            service.pushes.used(by: device.device, session: nil, at: F.t0)
+            let q = RegistroPushLine(id: "q1", title: "Needs you · shop", body: "Ship it?")
+            service.pushes.registro([q], fresh: [q.id], at: F.t0 + 1, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.pushes.count, 0, "in front of the person already")
+            let other = Curve25519.KeyAgreement.PrivateKey()
+            let mine = PushCollapse.id(item: "q1", secret: Data(repeating: 1, count: 32))
+            t.expect(PushCollapse.id(item: "q1", secret: Data(SHA256.hash(data: other.rawRepresentation))) != mine,
+                     "the secret is the machine's")
         },
     ])
 }
