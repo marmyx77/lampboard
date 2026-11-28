@@ -19,6 +19,10 @@ enum HubE2ESuite {
         let bin = app.home.appendingPathComponent(".local/bin")
         app.beforeLaunch = { _ in
             try? FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            // An Inbox as a machine's lampd would send it (D191), read under the fake home.
+            let inbox = #"{"headline":"1 needs you · 1 broken","needsYou":1,"broken":1,"cantCheck":false,"heartbeat":"2030-01-01T00:00:00Z","rows":[{"id":"q1","section":"needsYou","mark":"amber","title":"Raise the preview cap to 150 $?","project":"site","account":"personal","count":1,"time":"2030-01-01T00:00:00Z","maybeAnswered":false,"directorUnseen":false,"options":[{"id":"keep","label":"Keep 60 $","recommended":true,"onlyYou":false}]},{"id":"p1","section":"broken","mark":"red","title":"No data from the live feed","project":"site","account":"personal","count":2,"phase":"broken","time":"2030-01-01T00:00:00Z","maybeAnswered":false,"directorUnseen":false}]}"#
+            try? FileManager.default.createDirectory(at: app.home.appendingPathComponent(".lampboard"), withIntermediateDirectories: true)
+            try? inbox.write(to: app.home.appendingPathComponent(".lampboard/test-inbox.json"), atomically: true, encoding: .utf8)
             let tmux = """
             #!/bin/sh
             here="$(dirname "$0")"
@@ -102,6 +106,16 @@ enum HubE2ESuite {
         }
 
         return TestSuite("E2E · the Hub", [
+
+            TestCase("the Inbox is the first row and opens as a page at the centre, every machine's as one (D191)") { a in
+                guard ready() else { return a.fail("the instance did not come up with its two sessions") }
+                a.expectEqual(open("inbox"), 204)
+                let shown = wait(8) { (report()["centre"] as? String) == "inbox" }
+                let body = report()
+                a.expect(shown, "the centre is the Inbox: \(body)")
+                a.expectEqual(body["inboxRows"] as? Int, 2, "the test machine's two items")
+                a.expectEqual(body["inboxHeadline"] as? String, "1 needs you · 1 broken")
+            },
 
             TestCase("a session LampBoard has no terminal into is read from its transcript at the centre") { a in
                 guard ready() else { return a.fail("the instance did not come up with its two sessions") }

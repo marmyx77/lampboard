@@ -113,6 +113,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "status": session?.status.rawValue ?? NSNull(),
             "windowNumber": window?.windowNumber ?? 0,
             "guide": model.guideShown,
+            "inboxRows": model.deps.inbox?.inbox?.rows.count ?? -1,
+            "inboxHeadline": model.deps.inbox?.inbox?.headline ?? NSNull(),
             "heading": model.heading?.name ?? NSNull(),
             "twoWriters": model.twoWriters ?? NSNull(),
             "pending": Array(model.pending.keys).sorted(),
