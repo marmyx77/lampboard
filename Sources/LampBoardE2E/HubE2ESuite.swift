@@ -107,15 +107,6 @@ enum HubE2ESuite {
 
         return TestSuite("E2E · the Hub", [
 
-            TestCase("the Inbox is the first row and opens as a page at the centre, every machine's as one (D191)") { a in
-                guard ready() else { return a.fail("the instance did not come up with its two sessions") }
-                a.expectEqual(open("inbox"), 204)
-                let shown = wait(8) { (report()["centre"] as? String) == "inbox" }
-                let body = report()
-                a.expect(shown, "the centre is the Inbox: \(body)")
-                a.expectEqual(body["inboxRows"] as? Int, 2, "the test machine's two items")
-                a.expectEqual(body["inboxHeadline"] as? String, "1 needs you · 1 broken")
-            },
 
             TestCase("a session LampBoard has no terminal into is read from its transcript at the centre") { a in
                 guard ready() else { return a.fail("the instance did not come up with its two sessions") }
@@ -301,6 +292,23 @@ enum HubE2ESuite {
                 a.expectEqual(report()["lastColumn"] as? String, "terminal")
             },
 
+            TestCase("the Inbox is the first row and opens as a page at the centre, every machine's as one (D191)") { a in
+                guard ready() else { return a.fail("the instance did not come up with its two sessions") }
+                let before = report()
+                a.expectEqual(open("inbox"), 204)
+                let shown = wait(8) { (report()["centre"] as? String) == "inbox" }
+                let body = report()
+                a.expect(shown, "the centre is the Inbox: \(body)")
+                a.expectEqual(body["inboxRows"] as? Int, 2, "the test machine's two items")
+                a.expectEqual(body["inboxHeadline"] as? String, "1 needs you · 1 broken")
+                a.expectEqual(body["filesShown"] as? Bool, false, "the files step aside for the Inbox")
+                // Back to a session: the columns as the person left them.
+                a.expectEqual(open(working), 204)
+                a.expect(wait(8) { (report()["centre"] as? String) != "inbox" }, "left the Inbox")
+                let after = report()
+                a.expectEqual(after["filesShown"] as? Bool, before["filesShown"] as? Bool, "the files column as before")
+                a.expectEqual(after["lastShown"] as? Bool, before["lastShown"] as? Bool, "the last column as before")
+            },
             TestCase("closing the instance leaves nothing behind") { a in
                 app.stop()
                 sleepers.forEach { $0.terminate() }

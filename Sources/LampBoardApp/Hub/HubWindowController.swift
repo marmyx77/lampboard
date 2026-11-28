@@ -44,18 +44,23 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             .store(in: &cancellables)
     }
 
-    private var inboxShown = false
+    /// The files' and the last column's state before the Inbox took the window,
+    /// put back exactly when it leaves.
+    private var beforeInbox: (files: Bool, last: Bool)?
 
     private func followCentre(_ centre: HubModel.Centre) {
         guard let items = split?.splitViewItems, items.count > 3 else { return }
-        let inbox = centre == .inbox
-        guard inbox != inboxShown else { return }
-        inboxShown = inbox
-        if inbox {
+        if centre == .inbox {
+            guard beforeInbox == nil else { return }
+            beforeInbox = (items[2].isCollapsed, items[3].isCollapsed)
             items[2].isCollapsed = true
             items[3].isCollapsed = true
+        } else if let before = beforeInbox {
+            beforeInbox = nil
+            items[2].isCollapsed = before.files
+            items[3].isCollapsed = before.last
         } else {
-            items[2].isCollapsed = !Preferences.sharedDefaults.bool(forKey: Self.filesShownKey)
+            return
         }
         refreshToolbar()
     }
