@@ -6,6 +6,8 @@ import UIKit
 @MainActor
 @Observable
 final class SceneRouter {
+    /// The tab at the foot of the window (AppTab).
+    var tab: AppTab = .sessions
     var path: [Destination] = []
     var selection: Destination?
     /// What needs you, worked from an iPad's keyboard (J K O A D, D74).
@@ -14,7 +16,7 @@ final class SceneRouter {
     /// Whether the window's bare keys go to the queue: an iPad's two columns with
     /// no terminal on the right (a terminal takes every key it is given).
     func queueKeysApply(compact: Bool) -> Bool {
-        guard !compact else { return false }
+        guard !compact, tab == .sessions else { return false }
         switch selection {
         case .terminal?, .live?: return false
         default: return true
@@ -51,6 +53,7 @@ final class SceneRouter {
     /// On iPhone a screen already in the stack is gone back to, not pushed again:
     /// the terminal's «Read», then the reading's «Terminal», is the same terminal.
     func open(_ destination: Destination, compact: Bool) {
+        tab = .sessions
         if compact {
             if let index = path.lastIndex(of: destination) {
                 path = Array(path.prefix(through: index))
@@ -87,6 +90,11 @@ final class SceneRouter {
             }
             return
         }
+        // `lampboard://inbox`, `lampboard://today`: a tab (an Inbox push opens the Inbox).
+        if let tab = DeepLink.tab(of: url) {
+            self.tab = tab
+            return
+        }
         guard let link = DeepLink.destination(of: url) else { return }
         let destination: Destination
         switch link.view {
@@ -96,11 +104,13 @@ final class SceneRouter {
             guard let session = store.session(link.sessionId) else { return }
             destination = store.destination(for: session)
         }
+        tab = .sessions
         if compact { path = [destination] } else { selection = destination }
     }
 }
 
-/// The root: an iPhone stack, or the iPad's two columns (the Hub's layout).
+/// The root: the tabs at the foot (AppTab), the first of them the lights — an
+/// iPhone stack, or the iPad's two columns (the Hub's layout).
 struct RootView: View {
     @Environment(LightsStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -115,12 +125,54 @@ struct RootView: View {
     private var compact: Bool { sizeClass != .regular }
 
     var body: some View {
+        TabView(selection: $router.tab) {
+            ForEach(AppTab.allCases) { tab in
+                page(tab)
+                    .tabItem { Label(tab.title, systemImage: tab.systemImage).accessibilityIdentifier(tab.accessibilityIdentifier) }
+                    .tag(tab)
+                    .badge(tab == .inbox ? (store.inboxBoard.badge?.count ?? 0) : 0)
+                    .background(badgeTint)
+            }
+        }
+        .modifier(RootChrome(router: router, compact: compact, handlePending: { handlePending(empty: $0) }, shortcuts: shortcuts))
+        // The badge counts what waits, before the tab is ever opened: read when a machine comes up.
+        .task(id: liveSources) { await store.loadInbox() }
+    }
+
+    /// The machines that answer now: each one that comes up may bring its Inbox.
+    private var liveSources: [String] {
+        store.states.filter { $0.value.condition == .live }.keys.sorted() + (store.isDemo ? ["demo"] : [])
+    }
+
+    /// The Inbox badge's colour, red only when something is broken.
+    private var badgeTint: some View {
+        let badge = store.inboxBoard.badge
+        let red = badge?.red == true
+        return TabBadgeTint(index: AppTab.allCases.firstIndex(of: .inbox) ?? 0,
+                            color: red ? .systemRed : UIColor(LightPalette.inboxBadge),
+                            textColor: red ? .white : UIColor(LightPalette.window),
+                            count: badge?.count ?? 0)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func page(_ tab: AppTab) -> some View {
+        switch tab {
+        case .sessions: sessions
+        case .inbox: InboxView()
+        case .today: TodayView()
+        }
+    }
+
+    private var sessions: some View {
         Group {
             if compact {
                 NavigationStack(path: $router.path) {
                     LightsScreen(baseScale: RowMetrics.phone) { router.open($0, compact: true) }
                         .navigationDestination(for: Destination.self) { destination in
-                            detail(destination)
+                            // A session takes the whole screen: its terminal keeps the foot for its keys.
+                            detail(destination).toolbar(.hidden, for: .tabBar)
                         }
                 }
             } else {
@@ -157,12 +209,26 @@ struct RootView: View {
                 .navigationSplitViewStyle(.balanced)
             }
         }
+    }
+}
+
+/// What the whole window carries, whichever tab is in front: the keys, the
+/// pending link, the pairing sheet, the actions' notes and the second yes.
+private struct RootChrome<Shortcuts: View>: ViewModifier {
+    @Environment(LightsStore.self) private var store
+    let router: SceneRouter
+    let compact: Bool
+    let handlePending: (Bool) -> Void
+    let shortcuts: Shortcuts
+
+    func body(content: Content) -> some View {
+        content
         .background(shortcuts)
         .tint(Theme.accent)
         .preferredColorScheme(.dark)
         .environment(\.uiTesting, store.launch.uiTesting)
-        .onChange(of: store.allSessions.isEmpty) { _, empty in handlePending(empty: empty) }
-        .onAppear { handlePending(empty: store.allSessions.isEmpty) }
+        .onChange(of: store.allSessions.isEmpty) { _, empty in handlePending(empty) }
+        .onAppear { handlePending(store.allSessions.isEmpty) }
         .onChange(of: compact) { _, compact in router.carry(compact: compact) }
         .onChange(of: store.needingYou.map(\.id), initial: true) { _, ids in router.keys.update(ids, now: Date()) }
         // A Mac's QR code opened as a link: pair with it (W5).
@@ -187,9 +253,11 @@ struct RootView: View {
             Text(pending.ask)
         }
     }
+}
 
+extension RootView {
     @ViewBuilder
-    private func detail(_ destination: Destination) -> some View {
+    fileprivate func detail(_ destination: Destination) -> some View {
         switch destination {
         case .reading(let id):
             ReadingView(sessionId: id) { router.showTerminal(of: id, compact: compact) }
@@ -234,7 +302,9 @@ struct RootView: View {
     }
 
     private func handlePending(empty: Bool) {
-        guard !handledPending, let pendingURL, !empty || pendingURL.host == "pair" else { return }
+        // A pairing or a tab needs no rows; a session's link waits for them.
+        guard !handledPending, let pendingURL,
+              !empty || pendingURL.host == "pair" || DeepLink.tab(of: pendingURL) != nil else { return }
         handledPending = true
         router.handle(pendingURL, store: store, compact: compact)
     }

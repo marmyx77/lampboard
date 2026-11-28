@@ -221,6 +221,9 @@ if [ "$SCREENSHOTS" = 1 ]; then
     shoot "$IPHONE" iphone-terminal -open-url "lampboard://session/demo-api-00002?view=terminal"
     shoot "$IPHONE" iphone-terminal-off -open-url "lampboard://session/demo-docs-0001?view=terminal"
     shoot "$IPHONE" iphone-empty -reset-state -no-demo
+    # The tabs at the foot: the Inbox with its answers under the rows, and Today.
+    shoot "$IPHONE" iphone-inbox -demo -open-url "lampboard://inbox"
+    shoot "$IPHONE" iphone-today -demo -open-url "lampboard://today"
     # Dynamic Type at an accessibility size: what a fixed layout would cut.
     xcrun simctl ui "$IPHONE" content_size accessibility-large >/dev/null 2>&1
     shoot "$IPHONE" iphone-lights-large -reset-state -demo
@@ -230,6 +233,8 @@ if [ "$SCREENSHOTS" = 1 ]; then
     shoot "$IPAD" ipad-terminal -hardware-keyboard -open-url "lampboard://session/demo-api-00002?view=terminal"
     shoot "$IPAD" ipad-terminal-touch -open-url "lampboard://session/demo-api-00002?view=terminal"
     shoot "$IPAD" ipad-reading -open-url "lampboard://session/demo-docs-0001?view=reading"
+    shoot "$IPAD" ipad-inbox -demo -open-url "lampboard://inbox"
+    shoot "$IPAD" ipad-today -demo -open-url "lampboard://today"
 fi
 
 if [ "$KEEP" = 0 ]; then

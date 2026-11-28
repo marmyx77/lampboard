@@ -42,6 +42,14 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(contrast(LightPalette.accent, on: LightPalette.accentSoft), 4.5, "Demo badge")
     }
 
+    /// The Inbox's answers under a row and the tab's badge: the default chip, the
+    /// quiet one, and dark words on the amber badge.
+    func testTheInboxAnswersAndBadgeAreReadable() {
+        XCTAssertGreaterThanOrEqual(contrast(LightPalette.answerDefaultInk, on: LightPalette.answerDefault), 4.5, "the default answer")
+        XCTAssertGreaterThanOrEqual(contrast(LightPalette.ink, on: LightPalette.soft), 4.5, "another answer")
+        XCTAssertGreaterThanOrEqual(contrast(LightPalette.window, on: LightPalette.inboxBadge), 4.5, "the badge's number")
+    }
+
     /// The iPad's selected row, amber or not: its second line stays at 4.5:1 (14% gave 4.35:1).
     func testASelectedRowKeepsItsSecondLine() {
         let selection = RGBA(white: 1, alpha: LightPalette.selectionAlpha)

@@ -45,6 +45,11 @@ final class LightsStore {
     var actionBusy: String?
     /// The machines that answered with an Inbox at least once (D191).
     @ObservationIgnored private var inboxSources: Set<String> = []
+    /// The Inbox as last read, with what the person just did to its rows: the
+    /// Inbox tab draws it and its badge counts it (LightsStore+Inbox).
+    var inboxBoard = InboxBoard()
+    /// A read of the machines' Inbox is out: a second one waits for it.
+    @ObservationIgnored var inboxReading: Task<Void, Never>?
     /// Text waiting for a session's terminal to open (Mention in…), handed over once.
     var pendingPastes: [String: String] = [:]
     /// How the terminal looks (Settings › Terminal).
@@ -103,6 +108,8 @@ final class LightsStore {
         tasks.removeAll()
         states.removeAll()
         expanded.removeAll()
+        // Another set of machines: the last one's Inbox is not theirs.
+        inboxBoard = InboxBoard()
         prefs = preferences.prefs(demo: demoEnabled)
 
         var sources: [any LightsSource] = []
@@ -135,7 +142,7 @@ final class LightsStore {
         }
     }
 
-    private func clock() -> Date { world?.now() ?? Date() }
+    func clock() -> Date { world?.now() ?? Date() }
 
     private func tick() {
         now = clock()
@@ -676,6 +683,8 @@ final class LightsStore {
     func cameToForeground() {
         for source in sources { source.wake() }
         now = clock()
+        // The badge counts what waits now, not what waited when the app left.
+        Task { [weak self] in await self?.loadInbox() }
     }
 
     /// Every machine's Inbox as one (the person sees everything, ADR-69 Q9).

@@ -105,6 +105,12 @@ enum LightPalette {
     static let actionQuiet = RGBA(hex: 0x4A545C)
     static let codex = RGBA(hex: 0x46C4B8)
     static let codexSoft = RGBA(hex: 0x173A37)
+    /// The Inbox's default answer (the mock's `.pacts .def`): amber ink on an
+    /// amber-dark chip, 10:1.
+    static let answerDefault = RGBA(hex: 0x3B3020)
+    static let answerDefaultInk = RGBA(hex: 0xF3D59B)
+    /// The Inbox tab's badge when nothing is broken (the mocks' `.bdg`), dark words on it.
+    static let inboxBadge = RGBA(hex: 0xE9B04A)
 
     // The terminal's «Night» theme.
     static let terminalBackground = RGBA(hex: 0x13151F)

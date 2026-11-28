@@ -160,11 +160,22 @@ protocol LightsSource: AnyObject {
     /// machine's own answer was never asked — the Inbox read «No machine sends
     /// an inbox yet» on a phone whose node had one (28/11/2026).
     func inbox() async -> RegistroInboxJSON.Payload?
+    /// Whether this phone may act on the machine's Inbox items: a machine with
+    /// the action key paired, or the demo. A requirement, as `inbox()` is.
+    var takesItemActions: Bool { get }
+    /// What the person did to one of the machine's Inbox items (D191); throws
+    /// with words for the person when it did not happen.
+    func act(onItem action: RegistroAction) async throws
 }
 
 extension LightsSource {
     /// The machine's Registro Inbox (ADR-69): only a `v1` machine with `lampd` has one.
     func inbox() async -> RegistroInboxJSON.Payload? { nil }
+    var takesItemActions: Bool { actions != nil }
+    func act(onItem action: RegistroAction) async throws {
+        guard let actions else { throw ActionFailure("This machine takes answers only with its action key paired.") }
+        try await actions.item(action)
+    }
     func terminalAvailability(for session: LightSession) -> TerminalAvailability { terminal }
     func canAnswerFromList(_ session: LightSession) -> Bool { true }
     func stop() {}
