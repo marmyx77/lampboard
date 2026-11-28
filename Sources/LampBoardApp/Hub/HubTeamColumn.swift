@@ -236,14 +236,15 @@ struct HubTeamColumn: View {
     }
 
     private var legend: some View {
-        HStack(spacing: 12) {
+        // Each word whole, the line wrapping between them: never wider than the column.
+        HubFlow(spacing: 12, lineSpacing: 4) {
             ForEach([("working", TeamLive.State.working), ("needs you", .needsYou), ("waiting", .waiting)], id: \.0) { item in
                 HStack(spacing: 4) { Circle().fill(StatusPalette.color(for: HubTeamText.lamp(item.1))).frame(width: 8, height: 8); Text(item.0) }
+                    .fixedSize()
             }
-            HStack(spacing: 4) { Circle().stroke(HubPalette.muted, lineWidth: 1.5).frame(width: 7, height: 7); Text("resting") }
+            HStack(spacing: 4) { Circle().stroke(HubPalette.muted, lineWidth: 1.5).frame(width: 7, height: 7); Text("resting") }.fixedSize()
         }
         .font(.system(size: 11)).foregroundStyle(HubPalette.faint)
-        .lineLimit(1).fixedSize()
         .padding(.top, 2)
     }
 }
