@@ -26,8 +26,7 @@ enum HubPalette {
     static let read = Color(hub: 0x8A5CC2)
     static let codex = Color(hub: 0x46C4B8)
     static let codexSoft = Color(hub: 0x173A37)
-    /// The mock's `--faint`, `--amber-ink`, `--green-ink`, `--line-2` (the teams' pages).
-    static let faint = Color(hub: 0x6E7A84)
+    /// The mock's `--amber-ink`, `--green-ink`, `--line-2` (the teams' pages).
     static let amberInk = Color(hub: 0xF3D59B)
     static let greenInk = Color(hub: 0xA6DDB9)
     static let line2 = Color(hub: 0x3A434B)
