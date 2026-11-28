@@ -1,11 +1,11 @@
 # Code map
 
-~117,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~118,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  36,284 lines · 248 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  36,329 lines · 248 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    32,315 lines · 175 files   shell: AppKit, network, windows
   LampBoardTests/  24,702 lines · 161 files   1724 cases, instantaneous
   LampBoardE2E/    5,836 lines · 26 files   197 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         6,994 lines · 40 files   lampd: the Linux machine's service
-  LampD/              546 lines · 1 files   lampd's command line
-  LampDTests/         2,594 lines · 13 files   lampd's suite, on Linux
+  LampDKit/         7,192 lines · 41 files   lampd: the Linux machine's service
+  LampD/              557 lines · 1 files   lampd's command line
+  LampDTests/         2,814 lines · 14 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -1359,7 +1359,8 @@ Claude Code's own message box (D81), as rules: the box a session file under
 only when written for that very process (`procStart`), the two lines a message is
 — the key, then the user's words under the panel's preamble, from `lampboard` — and
 the words read back out of Claude Code's envelope, or bare when taken mid-turn; and the
-same two lines around a content of the panel's own making.
+same two lines around a content of the panel's own making, from the panel or from a
+sender the caller names (`lampd`'s answers, §7).
 
 ### `PeerAsk.swift` · 34
 A side question without disturbing (D82): the line the mod can prove — the head,
@@ -2122,12 +2123,15 @@ step, raised by the command's own words (`PermissionImpact`'s destructive list, 
 A line of the file: a new item, a probe, an answer bound to the item, a free
 message (which may answer and closes nothing), resolved, withdrawn, snoozed, given,
 seen, a deadline's outcome, closed, relinked, owner gone, a director's note,
-rescheduled.
+rescheduled, and an answer's trip to the agent that asked (claimed, delivered,
+failed).
 
 ### `RegistroFold.swift`
 The events read into the items as they stand: a known identity counts up or reopens
 the same item within seven days, a repeated write is dropped, a free message makes
-a question "maybe answered", a problem closes only by its probe. `ProbeTrack`: the
+a question "maybe answered", a problem closes only by its probe; an answer's
+delivery — delivered once, a claim without its result left unknown and never sent
+again, failures counted with their note — reset when the item reopens. `ProbeTrack`: the
 five phases — checking for fifteen minutes, broken, back for two passing runs,
 history, and can't tell when the probe errs or has not run in its cadence — with
 short drops that add up past a fifth of two hours counted as broken.
@@ -3235,7 +3239,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LampDCompare.swift` | `compare`: the service's lamps against the phone's own look at the same files, on the machine itself |
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
-| `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
+| `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
 | `TeamCommand.swift` | `lampd team check <folder>`: the folder read from the disk — a link, a file over 1 MB, text not UTF-8 refused — and `TeamFormat`'s verdict, one line per role, exit 1 with each problem; `team wake --project p [--trigger t] [--role r]`: `WakeBrake` on the director's ledger (`team-wakes.json`, under a lock), the digest since the last run, exit 0 with it to run and 3 not to; `team done`: the run's end, its progress read from the digest it left; `team log`: the skips and holds with their reasons |
 | `TaskLedger.swift` | the executor's two tables as JSON lines under the state directory, `tasks.jsonl` and `task-runs.jsonl`, appended under one lock and synced, the latest line of a task or of a run winning: a task's spec, who started it (the person, or a rule — counted against the cumulative cap), its team, and whether it is ready, deferred on items, suspended, done, failed or unknown; a run's unit, its phase — launching, launched, started, finished, launch failed, launch timed out, lost — and its outcome, tokens, cost and items |
@@ -3243,6 +3247,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TeamWaker.swift` | the teams on the Registro's round, with `executor` on and for the projects in `teams` only: each Org chart director offered a wake on a new digest, or once on the digest a run just ended on, which the brake skips; a wake it lets go started as an automatic task with the digest as its instructions, on the director's last session — rotated from the handoff note when `SessionRotation` says so — and `team done` when the start fails; a director whose last start or run was cut short not woken again; the assigned-work invariant over the executor's live runs and the queued wakes, each absence one problem that a passing probe closes |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the live one with its two pipes apart, a deadline, the run stopped at the line that passes the token budget, and an exit seen in `/proc` when a child left behind keeps Foundation from seeing it; the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
+| `AnswerCourier.swift` | the person's answer carried into the asking agent's conversation (§7): one message, «Answer from the person on <id> «<title>»: <answer>. Act on it; …», into the box of the owner's live session (`owner.chain.last`) — Claude Code's own (D81), found under `~/.claude/sessions/` on the terms of `PeerSender`: the process running and started when the file says (`/proc`), the file, the key and the socket the user's, never a link —; right after `item answer`, the phone's or the Mac's answer, and at each Registro round; a claim written before it goes and the result after, under a lock of its own, so it goes once and never again after a restart; a session not running gets nothing and nothing is written, until a round finds it running; a refusal noted on the item and tried again, five times at most; answers older than two weeks left |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |
 
 # The companion mod
@@ -3352,5 +3357,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and forty-two violations and demands one hundred and forty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and forty-three violations and demands one hundred and forty-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

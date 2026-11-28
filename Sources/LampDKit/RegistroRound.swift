@@ -5,7 +5,9 @@ import LampBoardCore
 /// turned it on (`registro` in the configuration): the net over the new turns,
 /// the rules of time (a role proposal left a week becomes «Not now»), and each
 /// deadline that fell (held, or run by the minimal executor in the projects of
-/// `deadlines`), and with `executor` on, the teams of `teams` (`TeamWaker`).
+/// `deadlines`), the answers still to carry to the agents that asked
+/// (`AnswerCourier`), and with `executor` on, the teams of `teams` and the
+/// deferred tasks whose answers are all in (`TeamWaker`).
 public struct RegistroRound {
 
     public static let every: TimeInterval = 120
@@ -52,6 +54,10 @@ public struct RegistroRound {
         events += directors(state, teams: teams, now: now)
         try store.append(events)
         try collector.save(memory)
+        // The answers whose agent had no running session, or whose box refused:
+        // carried now if it runs (§7). Looked at here, never polled. Before the
+        // teams: an answer a live session took is not carried again by a resume.
+        events += AnswerCourier(paths: paths).run(now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
         // The teams, with the executor on and only for the projects named in

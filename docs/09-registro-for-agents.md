@@ -31,6 +31,15 @@ lampd item new --kind question --project <folder name> --session <your session i
   whether it is still open, the answer, and «maybeAnswered» when the person wrote
   in the conversation without answering the item: then confirm with
   `lampd item resolve --item <id>`, or ask again.
+- With `--session`, the answer comes to you: when the person
+  answers, on the phone or in the Hub, `lampd` puts one message into your
+  conversation — `Answer from the person on <id> «<title>»: <answer>. Act on it; if
+  it no longer applies, say so with lampd item note.` It is sent once, through
+  Claude Code's own message box, while your session runs on that machine; a session
+  that is not running gets it at the first Registro round after it starts again.
+  `item show` says where it stands («delivery»). Act on the answer as on the
+  person's; when it no longer applies, say why with `lampd item note --item <id>
+  --text <why>`.
 - Taking a question back: `lampd item withdraw --item <id>`.
 
 Where `lampd` is not at hand, end the turn with the block the net reads:

@@ -143,6 +143,17 @@ case "item", "voce":
         // A write that merged into an existing item answers with that item's id,
         // so that «item show» finds it.
         print(RegistroCommand.storedId(events, echo: echo, in: store.state()))
+        // The answer is kept; now it goes to the agent that asked, if its
+        // session runs here (§7). Not running: the next round carries it.
+        let answered = Set(events.compactMap { event -> String? in
+            if case .answered(let item, _, _, _, _) = event.change { return item }
+            return nil
+        })
+        if !answered.isEmpty {
+            for event in AnswerCourier(paths: paths).run(now: Date(), only: answered) {
+                if case .delivery(_, _, .failed, let detail?) = event.change { FileHandle.standardError.write(Data("lampd: \(detail)\n".utf8)) }
+            }
+        }
     }
 
 case "collect":

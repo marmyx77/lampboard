@@ -1338,6 +1338,15 @@ s = open(p).read()
 open(p, "w").write(s.replace(" && ($0.host == host || $0.host == nil)", " && $0.host == host", 1))
 PY
 
+# An answer carried to the agent that asked goes once (§7): a fold that forgets
+# the delivered mark sends it again at every round and after every restart.
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-lampd.sh "an answer carried again at every round" "not sent again after a restart" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("                    entry.delivery.delivered = true\n", "", 1))
+PY
+
 # The service stopped does not turn the lights off (E10 as amended): the
 # forced command giving up without the service, as it did before, is a red.
 protect Sources/LampDKit/LampDStdio.swift

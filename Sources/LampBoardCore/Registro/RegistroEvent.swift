@@ -48,7 +48,19 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         /// A new deadline: after a STOP, all the passed ones come back with
         /// one, together (I13).
         case rescheduled(item: String, deadline: Date)
+        /// The answer carried into the asking agent's conversation, through
+        /// its session's message box: claimed before the send, then delivered
+        /// or failed. A claim left without its result is never sent again.
+        case delivery(item: String, session: String, outcome: DeliveryOutcome, detail: String?)
     }
+}
+
+/// Where an answer's trip to the asking agent stands, one event at a time.
+public enum DeliveryOutcome: String, Codable, Sendable {
+    /// Written before the message goes, so that a run cut short never sends twice.
+    case sending
+    case delivered
+    case failed
 }
 
 /// What a deadline did. Three outcomes, never mistaken for a yes or a no.

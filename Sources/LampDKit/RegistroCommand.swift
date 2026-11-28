@@ -201,8 +201,15 @@ public enum RegistroCommand {
         if let outcome = entry.deadlineOutcome { object["deadline"] = outcome.rawValue }
         if let until = entry.snoozedUntil { object["snoozedUntil"] = ISO8601DateFormatter().string(from: until) }
         if let given = entry.givenTo { object["givenTo"] = given }
+        if entry.closed?.reason == .answered { object["delivery"] = deliveryText(entry.delivery) }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Where the answer's trip to the agent stands, in one line.
+    static func deliveryText(_ delivery: RegistroState.AnswerDelivery) -> String {
+        if delivery.delivered { return "delivered to the conversation" }
+        return delivery.note ?? "waiting for the session to run"
     }
 
     /// `lampd item list`: the director reads the `blocked` items its roles
@@ -235,7 +242,7 @@ public enum RegistroCommand {
             switch event.change {
             case .answered(let item, _, _, _, _), .resolved(let item, _), .withdrawn(let item, _), .snoozed(let item, _),
                  .given(let item, _), .seen(let item, _), .closed(let item, _, _), .directorNote(let item, _),
-                 .deadline(let item, _), .rescheduled(let item, _):
+                 .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _):
                 id = item
             case .ownerGone(let owner, _):
                 // An owner with nothing open is a name mistyped, not a success.
