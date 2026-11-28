@@ -238,6 +238,13 @@ public final class NodeSource: V1Source, @unchecked Sendable {
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
         do {
             try RegistroStore(paths: paths).append(action.event(at: now, device: peer.device))
+            // Kept: the phone has its reply. The agent that asked hears it
+            // apart, so a slow box never holds the phone (§7).
+            if action.verb == .answer {
+                let courier = AnswerCourier(paths: paths)
+                let item = action.item
+                Thread.detachNewThread { courier.run(now: now, only: [item]) }
+            }
             return nil
         } catch {
             return V1Failure(.unavailable, "the Registro could not be written: \(error)")

@@ -21,6 +21,8 @@ public struct RegistroState: Sendable {
         public var ownerGoneTo: String?
         public var directorNote: String?
         public var answer: String?
+        /// The answer's trip to the agent that asked.
+        public var delivery = AnswerDelivery()
         /// A problem's probe history.
         public var probe = ProbeTrack()
         /// When this identity last opened (a reopening restarts it).
@@ -30,12 +32,25 @@ public struct RegistroState: Sendable {
             a.item == b.item && a.count == b.count && a.closed?.reason == b.closed?.reason && a.closed?.at == b.closed?.at
                 && a.maybeAnswered == b.maybeAnswered && a.snoozedUntil == b.snoozedUntil && a.givenTo == b.givenTo
                 && a.seenAt == b.seenAt && a.deadlineOutcome == b.deadlineOutcome && a.ownerGoneTo == b.ownerGoneTo
-                && a.directorNote == b.directorNote && a.answer == b.answer && a.probe == b.probe && a.openedAt == b.openedAt
+                && a.directorNote == b.directorNote && a.answer == b.answer && a.delivery == b.delivery && a.probe == b.probe
+                && a.openedAt == b.openedAt
         }
 
         public func hash(into hasher: inout Hasher) { hasher.combine(item.id) }
 
         public var isOpen: Bool { closed == nil }
+    }
+
+    /// An answer on its way into the asking agent's conversation: delivered
+    /// once, a claim without its result never retried, failures counted.
+    public struct AnswerDelivery: Sendable, Hashable {
+        public var delivered = false
+        /// Claimed and never settled: the send may or may not have happened.
+        public var unknown = false
+        public var failures = 0
+        /// What the last try said, when it did not deliver.
+        public var note: String?
+        public init() {}
     }
 
     /// Items by id, in the order they were born.
@@ -162,6 +177,22 @@ public struct RegistroState: Sendable {
                 entry.item.deadline = deadline
                 entry.deadlineOutcome = nil
             }
+        case .delivery(let item, _, let outcome, let detail):
+            update(item) { entry in
+                switch outcome {
+                case .sending:
+                    entry.delivery.unknown = true
+                    entry.delivery.note = "Delivery not confirmed: check the conversation."
+                case .delivered:
+                    entry.delivery.delivered = true
+                    entry.delivery.unknown = false
+                    entry.delivery.note = nil
+                case .failed:
+                    entry.delivery.unknown = false
+                    entry.delivery.failures += 1
+                    entry.delivery.note = detail
+                }
+            }
         }
     }
 
@@ -191,6 +222,7 @@ public struct RegistroState: Sendable {
                 entry.seenAt = nil
                 entry.snoozedUntil = nil
                 entry.answer = nil
+                entry.delivery = AnswerDelivery()
                 entry.givenTo = nil
                 entry.directorNote = nil
                 entry.ownerGoneTo = nil

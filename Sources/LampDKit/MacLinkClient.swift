@@ -127,6 +127,8 @@ public final class MacLinkClient: @unchecked Sendable {
         if let action = line.item {
             do {
                 try RegistroStore(paths: paths).append(action.event(at: line.at, device: "mac"))
+                // Then to the agent that asked, if its session runs here (§7).
+                if action.verb == .answer { AnswerCourier(paths: paths).run(now: line.at, only: [action.item]) }
             } catch {
                 FileHandle.standardError.write(Data("lampd mac-link: not kept: \(error)\n".utf8))
             }

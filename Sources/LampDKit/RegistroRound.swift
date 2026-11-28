@@ -4,7 +4,8 @@ import LampBoardCore
 /// What the service does for the Registro every two minutes, when the person
 /// turned it on (`registro` in the configuration): the net over the new turns,
 /// the rules of time (a role proposal left a week becomes «Not now»), and each
-/// deadline that fell. A deadline runs nothing yet: the executor does not exist
+/// deadline that fell, and the answers still to carry to the agents that asked
+/// (`AnswerCourier`). A deadline runs nothing yet: the executor does not exist
 /// (§13 step 6), so a fallen one is recorded as held and stays with the person.
 public struct RegistroRound {
 
@@ -46,6 +47,9 @@ public struct RegistroRound {
         events += directors(state, teams: teams, now: now)
         try store.append(events)
         try collector.save(memory)
+        // The answers whose agent had no running session, or whose box refused:
+        // carried now if it runs (§7). Looked at here, never polled.
+        events += AnswerCourier(paths: paths).run(now: now)
         // The deadlines last, each against the file and STOP as they are at that
         // moment, its claim written before anything runs (second review, 2–3).
         let config = LampDConfig.load(paths.configFile).config

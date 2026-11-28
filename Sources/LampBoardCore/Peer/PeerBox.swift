@@ -80,12 +80,13 @@ public enum PeerBox {
     }
 
     /// The same two lines with a content of the panel's own making, as a
-    /// question without disturbing is (D82).
-    public static func wire(token: String, content: String) -> Data? {
+    /// question without disturbing is (D82), or an answer `lampd` carries to
+    /// the agent that asked, from a sender of its own (§7).
+    public static func wire(token: String, content: String, from: String = sender) -> Data? {
         guard !content.isEmpty, content.utf8.count <= maxBytes else { return nil }
         let auth: [String: Any] = ["type": "auth", "token": token]
         let user: [String: Any] = [
-            "type": "user", "from": sender, "priority": "next",
+            "type": "user", "from": from, "priority": "next",
             "message": ["role": "user", "content": content],
         ]
         guard let first = try? JSONSerialization.data(withJSONObject: auth, options: [.sortedKeys]),
