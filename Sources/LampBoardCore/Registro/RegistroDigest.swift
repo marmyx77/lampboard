@@ -40,14 +40,19 @@ public enum RegistroDigest {
                 lines.append("- \(entry.item.id) \(who)\(entry.item.title)\(why)\(gesture)")
             }
         }
-        let problems = mine.filter { $0.item.kind == .problem && after($0.closed?.at ?? $0.openedAt) }
-        for entry in problems {
+        // A problem broken now is in every digest, like a blocked role: it turns
+        // broken after its grace, maybe after the last digest, and the
+        // fingerprint keeps an unchanged one from waking anybody twice.
+        for entry in mine where entry.item.kind == .problem {
             let phase = entry.probe.phase(now: now, every: entry.item.probeEvery, closed: !entry.isOpen)
             switch phase {
             case .broken, .cantTell: lines.append("Broken: \(entry.item.title)\(entry.count > 1 ? " (×\(entry.count))" : "")")
-            case .history where entry.closed?.reason == .recovered: lines.append("Back: \(entry.item.title)")
+            case .history where entry.closed?.reason == .recovered && after(entry.closed!.at): lines.append("Back: \(entry.item.title)")
             default: break
             }
+        }
+        for entry in mine where entry.isOpen && entry.ownerGoneTo != nil && entry.ownerGoneTo != "you" {
+            lines.append("Passed to you, its owner gone: \(entry.item.id) \(entry.item.title)")
         }
         for entry in mine where entry.item.kind == .delivered && after(entry.openedAt) {
             lines.append("Delivered\(entry.item.verified ? "" : ", not verified"): \(entry.item.title)")

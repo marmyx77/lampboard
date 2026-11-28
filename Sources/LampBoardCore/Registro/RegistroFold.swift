@@ -148,7 +148,9 @@ public struct RegistroState: Sendable {
             }
         case .ownerGone(let owner, let to):
             for id in order {
-                guard var entry = entries[id], entry.isOpen, entry.item.owner.key == owner else { continue }
+                // By its stable name, or by any of its conversation's ids: after
+                // a rotation the live id is the one a caller knows.
+                guard var entry = entries[id], entry.isOpen, Self.owned(entry.item, by: owner) else { continue }
                 entry.ownerGoneTo = to
                 entries[id] = entry
             }
@@ -161,6 +163,12 @@ public struct RegistroState: Sendable {
                 entry.deadlineOutcome = nil
             }
         }
+    }
+
+    /// Whether `owner` names this item's owner: by its stable name, or by any of
+    /// its conversation's ids — after a rotation the live id is the one a caller knows.
+    public static func owned(_ item: RegistroItem, by owner: String) -> Bool {
+        item.owner.key == owner || item.owner.chain.contains { "\(item.owner.project)#\($0)" == owner }
     }
 
     private mutating func create(_ item: RegistroItem, at: Date) {

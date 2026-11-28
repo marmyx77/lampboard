@@ -74,7 +74,11 @@ public enum RunFailure: Sendable, Equatable {
         if messages.contains(where: { matches(imageProcessingPattern, $0) }) { return .imageProcessing }
         // The login prompt anywhere in the output; a token failure only in a
         // failed run's own fields, since a model may write those words as prose.
-        let lines = ([resultText] + errors + [stdout, stderr]).joined(separator: "\n")
+        // Not the stream-json records themselves: a counter («"output_tokens":529»)
+        // or a tool's output («401 Unauthorized») is not the provider speaking.
+        // The run's own fields, stderr, and stdout lines that are not JSON.
+        let plainOut = stdout.split(whereSeparator: \.isNewline).filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("{") }
+        let lines = ([resultText] + errors + plainOut.map(String.init) + [stderr]).joined(separator: "\n")
             .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let terminal = ([resultText, result.map { string($0["error"]) } ?? ""] + errors).filter { !$0.isEmpty }.joined(separator: "\n")
         if lines.contains(where: { matches(loginPromptPattern, $0) }) || (failedResult && matches(tokenFailurePattern, terminal)) { return .loginRequired }

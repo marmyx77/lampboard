@@ -269,6 +269,18 @@ s = open(p).read().replace("`Sources/LampBoardCore/Registro/SessionHandoff.swift
 open(p, "w").write(s)
 PY
 
+protect Ported/PAPERCLIP-LICENSE
+attack "the licence of the ported code deleted" "Ported/PAPERCLIP-LICENSE is missing" <<'PY'
+import os
+os.remove("Ported/PAPERCLIP-LICENSE")
+PY
+
+protect Sources/LampBoardCore/Registro/QuotaReset.swift
+attack "a Paperclip name left in the ported code" "carries Paperclip's own names" <<'PY'
+p = "Sources/LampBoardCore/Registro/QuotaReset.swift"
+open(p, "a").write("\nlet paperclipEnv = \"PAPERCLIP_API_URL\"\n")
+PY
+
 gate "Nothing in the repository is written in Italian"
 
 protect docs/07-traps.md

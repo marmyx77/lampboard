@@ -585,7 +585,13 @@ except OSError:
 if "Paperclip" not in open("NOTICE", encoding="utf-8").read():
     problems.append("NOTICE does not name Paperclip")
 listing = subprocess.run(["git", "ls-files", "-z", "Sources", "Apps"], capture_output=True, text=True)
+if listing.returncode != 0:
+    print("    git could not list the tracked files - nothing was examined", file=sys.stderr)
+    sys.exit(2)
 files = [f for f in listing.stdout.split("\0") if f.endswith(".swift")]
+if not files:
+    print("    no Swift file was listed - nothing was examined", file=sys.stderr)
+    sys.exit(2)
 ported = 0
 for path in files:
     text = open(path, errors="replace").read()

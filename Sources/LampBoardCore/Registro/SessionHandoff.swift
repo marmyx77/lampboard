@@ -46,12 +46,19 @@ public enum SessionHandoff {
     }
 
     /// - Parameters:
-    ///   - entries: the conversation's latest entries, oldest first; the last
-    ///     `entryLimit` are used.
+    ///   - entries: the conversation's entries, oldest first. The person's first
+    ///     message (the original request) and their latest one get a slot
+    ///     before anything else, as in Paperclip's priority slots: a long run of
+    ///     the assistant's narration cannot crowd out what was asked. Then the
+    ///     newest of the rest, up to `entryLimit` in all.
     public static func render(project: String, session: String, entries: [Entry]) -> String {
-        let used = Array(entries.suffix(entryLimit))
-        var packet = Packet(project: project, session: session, truncated: entries.count > used.count,
-                            omittedEntriesAtLeast: entries.count - used.count, entries: [])
+        let people = entries.indices.filter { entries[$0].kind == "person" }
+        let priority = [people.first, people.last].compactMap { $0 }
+        var chosen = Set(priority)
+        for index in entries.indices.reversed() where chosen.count < entryLimit { chosen.insert(index) }
+        // The order the budget is spent in: the priority slots, then newest first.
+        let spend = priority + entries.indices.reversed().filter { chosen.contains($0) && !priority.contains($0) }
+        var packet = Packet(project: project, session: session, truncated: false, omittedEntriesAtLeast: 0, entries: [])
         func text() -> String {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -63,25 +70,30 @@ public enum SessionHandoff {
                 json,
             ].joined(separator: "\n")
         }
-        // Newest first into the budget, then back in order: what was dropped to
-        // fit is the oldest.
-        var kept: [Rendered] = []
-        for entry in used.reversed() {
+        var kept: [Int: Rendered] = [:]
+        func show() {
+            packet.entries = kept.keys.sorted().compactMap { kept[$0] }
+            packet.omittedEntriesAtLeast = entries.count - kept.count
+            packet.truncated = packet.omittedEntriesAtLeast > 0 || packet.entries.contains(where: \.truncated)
+        }
+        for index in spend {
+            let entry = entries[index]
             let clipped = entry.body.count > entryMaxChars
             // The start and the latest direction of an exceptionally long message.
             let body = clipped ? String(entry.body.prefix(headChars)) + "\n[content omitted]\n" + String(entry.body.suffix(tailChars)) : entry.body
-            kept.insert(Rendered(kind: entry.kind, id: entry.id, body: body, truncated: clipped), at: 0)
-            packet.entries = kept
-            packet.truncated = packet.truncated || clipped
+            kept[index] = Rendered(kind: index == people.first ? "original_request" : entry.kind, id: entry.id, body: body, truncated: clipped)
+            show()
             // Room for the final omission count, multi-byte text included.
             if text().utf8.count > maxBytes - 128 {
-                kept.removeFirst()
-                packet.entries = kept
-                packet.omittedEntriesAtLeast += 1
-                packet.truncated = true
+                kept[index] = nil
+                show()
                 break
             }
         }
+        show()
         return text()
     }
+
+    /// Whether the note carries anything of the conversation: without it, no rotation.
+    public static func hasHistory(_ note: String) -> Bool { !note.contains(#""entries":[]"#) }
 }

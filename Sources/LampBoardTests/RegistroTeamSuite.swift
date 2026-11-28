@@ -103,6 +103,11 @@ enum RegistroTeamSuite {
             let more = RegistroDigest.make(RegistroState(events: events + [R.ev(4, .created(second))]), project: "tr", since: R.at(2), now: R.at(5))
             t.expect(more.fingerprint != first.fingerprint, "a new block wakes")
             t.expect(RegistroDigest.make(RegistroState(events: []), project: "tr", since: nil, now: R.at(1)).isEmpty, "nothing")
+            // A problem that turns broken after a digest that saw it checking.
+            let feed = R.item("feed", .problem, project: "tr", identity: "feed", every: 300)
+            let failing = [R.ev(0, .created(feed)), R.ev(1, .probe(identityKey: "feed", ok: false)), R.ev(19, .probe(identityKey: "feed", ok: false))]
+            let later = RegistroDigest.make(RegistroState(events: failing), project: "tr", since: R.at(5), now: R.at(20))
+            t.expect(later.lines.contains("Broken: feed"), "broken after the grace, though opened before the last digest: \(later.lines)")
         },
 
         TestCase("Handoff: bounded at 24 KB, long entries keep their start and end, the newest kept, the rest counted") { t in
@@ -188,6 +193,27 @@ enum RegistroTeamSuite {
                         "a successful run's prose is not a login failure")
             t.expectEqual(c(["is_error": true, "result": "OAuth token has expired"]), .loginRequired)
             t.expectEqual(c(["is_error": true, "result": "boom"]), .other("Claude run failed: boom"))
+        },
+
+        TestCase("Review fixes: priority slots, synthetic records, stream-json counters, a problem broken after a digest") { t in
+            // The request and the latest instruction survive a long narration.
+            let narration = (0..<12).map { SessionHandoff.Entry(kind: "assistant", id: "a\($0)", body: "step \($0)") }
+            let note = SessionHandoff.render(project: "mk", session: "s", entries: [SessionHandoff.Entry(kind: "person", id: "ask", body: "Do X")] + narration.prefix(6)
+                                             + [SessionHandoff.Entry(kind: "person", id: "now", body: "Now do Y")] + narration.suffix(6))
+            t.expect(note.contains(#""id":"ask""#) && note.contains("original_request") && note.contains(#""id":"now""#), "both kept")
+            t.expect(note.contains(#""omittedEntriesAtLeast":4"#), "14 entries, 10 kept: \(note.suffix(120))")
+            t.expect(!SessionHandoff.hasHistory(SessionHandoff.render(project: "mk", session: "s", entries: [])), "an empty note is no note")
+            // A spent quota's synthetic record ends the turn and is no call.
+            let real = #"{"type":"assistant","timestamp":"2027-01-15T08:00:00Z","message":{"id":"m1","stop_reason":"end_turn","usage":{"input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":180000,"output_tokens":3}}}"#
+            let synthetic = #"{"type":"assistant","timestamp":"2027-01-15T08:01:00Z","isApiErrorMessage":true,"message":{"id":"x","model":"<synthetic>","stop_reason":"stop_sequence","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}}}"#
+            let tokens = TranscriptTokens.read(lines: [real, synthetic])
+            t.expectEqual(tokens.calls, 1)
+            t.expectEqual(tokens.lastContext, 180_001)
+            t.expectEqual(SessionRotation.decide(tokens, now: ISO8601DateFormatter().date(from: "2027-01-15T08:05:00Z")!), .context)
+            // A counter in the stream is not a 529.
+            let failure = RunFailure.classify(result: ["is_error": true, "result": "boom"], stdout: #"{"type":"assistant","message":{"usage":{"output_tokens":529}}}"# + "\n" + #"{"type":"user","message":{"content":[{"type":"tool_result","content":"401 Unauthorized"}]}}"#,
+                                              stderr: "", succeeded: false, now: Date())
+            t.expectEqual(failure, .other("Claude run failed: boom"))
         },
 
         // MARK: answering from a device

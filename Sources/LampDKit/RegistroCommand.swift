@@ -86,7 +86,10 @@ public enum RegistroCommand {
             // An exhausted account says when it comes back, read from the
             // provider's own words (Paperclip's reset reader, ported).
             if kind == .quotaExhausted, let message = need("provider-message") {
-                if let back = QuotaReset.parse(message, now: now) {
+                if let back = QuotaReset.parse(message, now: now), back <= now {
+                    // A date already gone by: an old message, or an account the reset did not bring back.
+                    item.detail = "The reset the provider named has passed: the account needs looking at."
+                } else if let back = QuotaReset.parse(message, now: now) {
                     item.detail = "Resumes at \(ISO8601DateFormatter().string(from: back))"
                 } else {
                     item.detail = "No reset in the provider's words: the account needs looking at."
@@ -153,8 +156,11 @@ public enum RegistroCommand {
             guard let owner = need("owner") else { return .failed("item gone needs --owner <project/role | project#session>") }
             let project = String(owner.prefix { $0 != "/" && $0 != "#" })
             let team = teams.projects[project]
-            let isRole = owner.contains("/")
-            let to = isRole && team?.mode == .org && team?.director != nil && owner != "\(project)/\(team!.director!)" ? team!.director! : "you"
+            // In an org-chart team, a role's or a conversation's items go to the
+            // director — unless it is the director that is gone.
+            let directorGone = team?.director.map { owner == "\(project)/\($0)" } == true
+                || team?.directorSession.map { owner == "\(project)#\($0)" } == true
+            let to = team?.mode == .org && team?.director != nil && !directorGone ? team!.director! : "you"
             return .wrote([RegistroEvent(at: now, .ownerGone(owner: owner, to: to))], echo: "\(owner) → \(to)")
 
         case "note":
@@ -212,6 +218,10 @@ public enum RegistroCommand {
                  .given(let item, _), .seen(let item, _), .closed(let item, _, _), .directorNote(let item, _),
                  .deadline(let item, _), .rescheduled(let item, _):
                 id = item
+            case .ownerGone(let owner, _):
+                // An owner with nothing open is a name mistyped, not a success.
+                if !state.all.contains(where: { $0.isOpen && RegistroState.owned($0.item, by: owner) }) { return owner }
+                id = nil
             default:
                 id = nil
             }

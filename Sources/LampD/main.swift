@@ -100,7 +100,7 @@ case "item", "voce":
         // digest, and its fingerprint. Exit 3 when there is nothing new — the
         // same fingerprint as --last, or nothing at all: no model is called.
         guard let project = option("project") else { fail("item digest needs --project") }
-        let since = option("since").flatMap { ISO8601DateFormatter().date(from: $0) }
+        let since = option("since").flatMap { RegistroCommand.parseDate($0, now: Date()) }
         let digest = RegistroDigest.make(RegistroStore(paths: paths).state(), project: project, since: since, now: Date())
         if digest.isEmpty || option("last") == digest.fingerprint { exit(3) }
         print("fingerprint \(digest.fingerprint)")
@@ -160,7 +160,7 @@ case "handoff":
 case "tokens":
     // What a conversation cost: four counters apart, one message counted once.
     guard let session = option("session"), V1Validation.isSessionId(session) else { fail("tokens needs --session <id>") }
-    let since = option("since").flatMap { ISO8601DateFormatter().date(from: $0) }
+    let since = option("since").flatMap { RegistroCommand.parseDate($0, now: Date()) }
     guard let t = RegistroCollect(paths: paths).tokens(session: session, since: since) else { fail("no transcript for \(session)", code: 1) }
     print(#"{"calls":\#(t.calls),"sidechainCalls":\#(t.sidechainCalls),"input":\#(t.input),"cacheWrite":\#(t.cacheWrite),"cacheRead":\#(t.cacheRead),"output":\#(t.output),"contextPerCall":\#(t.contextPerCall)}"#)
 
@@ -171,10 +171,14 @@ case "rotation":
     guard let session = option("session"), V1Validation.isSessionId(session) else { fail("rotation needs --session <id>") }
     let collect = RegistroCollect(paths: paths)
     guard let t = collect.tokens(session: session, since: nil) else { fail("no transcript for \(session)", code: 1) }
-    let now = option("cwd").map(RegistroCollect.instructionsFingerprint)
-    let reason = SessionRotation.decide(t, now: Date(), instructionsAtStart: option("instructions"), instructionsNow: now ?? nil)
-    let noteBytes = reason == nil ? 0 : (collect.handoff(session: session)?.utf8.count ?? 0)
-    print(#"{"rotate":\#(reason.map { "\"\($0.rawValue)\"" } ?? "null"),"lastContext":\#(t.lastContext),"betweenTurns":\#(t.betweenTurns),"handoffBytes":\#(noteBytes),"instructions":\#(now.flatMap { $0 }.map { "\"\($0)\"" } ?? "null")}"#)
+    // A folder whose CLAUDE.md and AGENTS.md are gone has changed its
+    // instructions too: "none" is a fingerprint, not an unknown.
+    let now = option("cwd").map { RegistroCollect.instructionsFingerprint($0) ?? "none" }
+    let reason = SessionRotation.decide(t, now: Date(), instructionsAtStart: option("instructions"), instructionsNow: now)
+    // Counted only when the note carries the conversation: its framing alone is no note.
+    let note = reason == nil ? nil : collect.handoff(session: session)
+    let noteBytes = note.map { SessionHandoff.hasHistory($0) ? $0.utf8.count : 0 } ?? 0
+    print(#"{"rotate":\#(reason.map { "\"\($0.rawValue)\"" } ?? "null"),"lastContext":\#(t.lastContext),"betweenTurns":\#(t.betweenTurns),"handoffBytes":\#(noteBytes),"instructions":\#(now.map { "\"\($0)\"" } ?? "null")}"#)
     // A rotation without its note is no rotation: say so, so the waker keeps the session.
     if reason != nil && noteBytes == 0 { exit(4) }
 

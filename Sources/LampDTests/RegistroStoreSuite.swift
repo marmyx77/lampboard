@@ -352,6 +352,14 @@ enum RegistroStoreSuite {
             let note = RegistroCollect(paths: p).handoff(session: session) ?? ""
             t.expect(note.contains("Fresh session handoff") && note.contains("auth tests pass") && note.contains(#""project":"site""#), note)
             t.expect(!note.contains("SUBAGENT"), "sub-agents left out")
+            // A headless run's prompt has no origin, and is the person's instruction all the same.
+            let headless = "d1e2f3a4-1111-4aaa-8bbb-00000000000b"
+            let quiet = [#"{"type":"user","uuid":"h1","entrypoint":"sdk-cli","cwd":"/w/site","message":{"role":"user","content":[{"type":"text","text":"Condense the week's notes."}]}}"#,
+                         #"{"type":"user","uuid":"h2","cwd":"/w/site/.claude/worktrees/x","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}"#]
+            _ = FileManager.default.createFile(atPath: "\(dir)/\(headless).jsonl", contents: Data((quiet.joined(separator: "\n") + "\n").utf8))
+            let headlessNote = RegistroCollect(paths: p).handoff(session: headless) ?? ""
+            t.expect(headlessNote.contains("Condense the week") && !headlessNote.contains(#""body":"ok""#), headlessNote)
+            t.expect(headlessNote.contains(#""project":"site""#), "the folder it started in, not the worktree it moved to")
             t.expectNil(RegistroCollect(paths: p).handoff(session: "d1e2f3a4-1111-4aaa-8bbb-00000000000a"))
         },
 
@@ -383,6 +391,12 @@ enum RegistroStoreSuite {
             t.expectEqual(to("mk/writer"), "director")
             t.expectEqual(to("mk/director"), "you", "the director gone: the person")
             t.expectEqual(to("site#d1e2f3a4"), "you", "a conversation in a flat project")
+            t.expectEqual(to("mk#d1e2f3a4"), "director", "a conversation in an org-chart team")
+            let state = RegistroState(events: [RegistroEvent(at: now, .created(RegistroItem(id: "q1", kind: .delivered, title: "Shipped", owner: ItemOwner(project: "mk", chain: ["s1", "s2"]), account: "personal", author: "agent", source: ItemSource(text: "x", via: "cli"), createdAt: now)))])
+            guard case .wrote(let live, _) = RegistroCommand.voce(["gone", "--owner", "mk#s2"], now: now, teams: teams) else { return t.fail("gone") }
+            t.expectNil(RegistroCommand.missingItem(live, in: state), "the live id after a rotation names the owner")
+            guard case .wrote(let typo, _) = RegistroCommand.voce(["gone", "--owner", "mk#nobody"], now: now, teams: teams) else { return t.fail("gone") }
+            t.expectEqual(RegistroCommand.missingItem(typo, in: state), "mk#nobody", "nothing open: said, not a silent success")
             if case .failed = RegistroCommand.voce(["gone"], now: now, teams: teams) {} else { t.fail("an owner is needed") }
         },
 

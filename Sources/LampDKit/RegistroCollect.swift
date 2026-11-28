@@ -106,17 +106,41 @@ public struct RegistroCollect {
         guard let folders = try? fm.contentsOfDirectory(atPath: projectsDirectory) else { return nil }
         guard let path = folders.map({ "\(projectsDirectory)/\($0)/\(session).jsonl" }).first(where: fm.fileExists),
               let data = fm.contents(atPath: path) else { return nil }
-        var project = "unknown"
+        // The folder the session started in: a session that later moves into a
+        // worktree still belongs to its project.
+        var project: String?
         var entries: [SessionHandoff.Entry] = []
         for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
             guard let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
                   record["isSidechain"] as? Bool != true else { continue }
-            if let cwd = record["cwd"] as? String, !cwd.isEmpty { project = (cwd as NSString).lastPathComponent }
-            for entry in TranscriptDecoder.entries(from: record) where entry.kind == .human || entry.kind == .assistant {
+            if project == nil, let cwd = record["cwd"] as? String, !cwd.isEmpty { project = (cwd as NSString).lastPathComponent }
+            let decoded = TranscriptDecoder.entries(from: record).filter { $0.kind == .human || $0.kind == .assistant }
+            for entry in decoded {
                 entries.append(SessionHandoff.Entry(kind: entry.kind == .human ? "person" : "assistant", id: entry.id, body: entry.text))
             }
+            if decoded.isEmpty, let prompt = Self.headlessPrompt(record) {
+                entries.append(SessionHandoff.Entry(kind: "person", id: record["uuid"] as? String ?? "", body: prompt))
+            }
         }
-        return SessionHandoff.render(project: project, session: session, entries: entries)
+        return SessionHandoff.render(project: project ?? "unknown", session: session, entries: entries)
+    }
+
+    /// The prompt of a headless run (`claude -p`, `entrypoint: sdk-cli`): a user
+    /// record with no `origin`, no tool result, not meta, and plain text — what
+    /// the waker wrote, the instruction a fresh session must not lose.
+    static func headlessPrompt(_ record: [String: Any]) -> String? {
+        guard record["type"] as? String == "user", record["origin"] == nil, record["isMeta"] as? Bool != true,
+              let message = record["message"] as? [String: Any] else { return nil }
+        var texts: [String] = []
+        if let text = message["content"] as? String {
+            texts = [text]
+        } else if let parts = message["content"] as? [[String: Any]] {
+            if parts.contains(where: { $0["type"] as? String == "tool_result" }) { return nil }
+            texts = parts.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
+        }
+        let text = texts.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Claude Code's own wrappers (commands, reminders, caveats) are not a prompt.
+        return text.isEmpty || text.hasPrefix("<") ? nil : text
     }
 
     /// A fingerprint of the instructions a session in `folder` reads at its start:
@@ -133,7 +157,22 @@ public struct RegistroCollect {
         guard let folders = try? fm.contentsOfDirectory(atPath: projectsDirectory),
               let path = folders.map({ "\(projectsDirectory)/\($0)/\(session).jsonl" }).first(where: fm.fileExists),
               let data = fm.contents(atPath: path) else { return nil }
-        return TranscriptTokens.read(lines: String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init), since: since)
+        var tokens = TranscriptTokens.read(lines: String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init), since: since)
+        // Sub-agents write beside the conversation, in `<session>/subagents/`:
+        // their calls cost the same and count, without moving where the
+        // conversation itself stands.
+        let agents = String(path.dropLast(".jsonl".count)) + "/subagents"
+        for file in ((try? fm.contentsOfDirectory(atPath: agents)) ?? []).sorted() where file.hasSuffix(".jsonl") {
+            guard let text = fm.contents(atPath: "\(agents)/\(file)") else { continue }
+            let side = TranscriptTokens.read(lines: String(decoding: text, as: UTF8.self).split(separator: "\n").map(String.init), since: since)
+            tokens.input += side.input
+            tokens.cacheWrite += side.cacheWrite
+            tokens.cacheRead += side.cacheRead
+            tokens.output += side.output
+            tokens.calls += side.calls
+            tokens.sidechainCalls += side.calls
+        }
+        return tokens
     }
 
     /// Whole lines from `offset`; a last line without its newline is left for

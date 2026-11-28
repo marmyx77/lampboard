@@ -48,11 +48,17 @@ public struct TranscriptTokens: Sendable, Equatable {
         let plain = ISO8601DateFormatter()
         for line in lines {
             guard let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
+            // Claude Code's own records for an API error or a spent quota
+            // («You've hit your session limit…»): model "<synthetic>", usage all
+            // zero. They end the turn and are not calls: counting them would
+            // read the context as 0 and the turn as unfinished.
+            let synthetic = (record["message"] as? [String: Any])?["model"] as? String == "<synthetic>"
+                || record["isApiErrorMessage"] as? Bool == true
             if record["isSidechain"] as? Bool != true, let type = record["type"] as? String, type == "user" || type == "assistant" {
                 let stop = (record["message"] as? [String: Any])?["stop_reason"] as? String
-                lastEndsTurn = type == "assistant" && stop == "end_turn"
+                lastEndsTurn = type == "assistant" && (stop == "end_turn" || synthetic)
             }
-            guard record["type"] as? String == "assistant",
+            guard !synthetic, record["type"] as? String == "assistant",
                   let message = record["message"] as? [String: Any],
                   let usage = message["usage"] as? [String: Any] else { continue }
             if let since, let stamp = record["timestamp"] as? String,
