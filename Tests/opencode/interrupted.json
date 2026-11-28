@@ -1,0 +1,59 @@
+[
+ {
+  "type": "idle",
+  "data": {
+   "time": {
+    "created": 1795000007000
+   },
+   "outcome": "interrupted"
+  }
+ },
+ {
+  "type": "assistant",
+  "data": {
+   "time": {
+    "created": 1795000005000
+   },
+   "agent": "build",
+   "model": {
+    "id": "example-model",
+    "providerID": "openrouter",
+    "variant": "default"
+   },
+   "content": [
+    {
+     "type": "reasoning",
+     "text": "…",
+     "time": {
+      "start": 1795000005000,
+      "end": 1795000005010
+     }
+    },
+    {
+     "type": "text",
+     "text": "Done.",
+     "state": {},
+     "time": {
+      "start": 1795000005030
+     }
+    }
+   ],
+   "snapshot": {
+    "start": "a1",
+    "end": "b2",
+    "files": []
+   }
+  }
+ },
+ {
+  "type": "user",
+  "data": {
+   "time": {
+    "created": 1795000001000
+   },
+   "text": "List the files.",
+   "files": [],
+   "agents": []
+  }
+ }
+]

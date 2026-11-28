@@ -201,6 +201,8 @@ enum StatusPalette {
         case .codex: return Color(red: 0.18, green: 0.83, blue: 0.75)
         // A command is no agent: the grip stays neutral, like a project's own.
         case .command: return Color.secondary.opacity(0.6)
+        // Another agent (r5.3 §21): neutral too, its name is on the row.
+        case .agent: return Color.secondary.opacity(0.75)
         }
     }
 

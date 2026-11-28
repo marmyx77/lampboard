@@ -73,6 +73,8 @@ final class SessionLauncher {
                 done: @escaping (String?) -> Void) {
         let start = start.with(permissions ?? Preferences().sessionPermissions)
         let id = start.sessionId
+        // Another agent runs in tmux, always: its row is its tmux session's (r5.3 §21).
+        let keepsRunning = keepsRunning || !start.agent.isClaudeCode
         guard !isStarting(id) else { return done("This conversation is being started already.") }
         if checkBusy, case .resume = start, let reason = Self.busy(id, host: host, store: store) { return done(reason) }
         for old in Array(starting.keys) where !isStarting(old) { starting[old] = nil }
@@ -158,7 +160,7 @@ final class SessionLauncher {
                     let said = output.trimmingCharacters(in: .whitespacesAndNewlines)
                     return failed(said.isEmpty ? "tmux did not start the session in \(folder)." : said)
                 }
-                store.conversations.expect(start.sessionId)
+                if start.agent.isClaudeCode { store.conversations.expect(start.sessionId) }
                 show(Pending(sessionId: start.sessionId, target: .tmux(host: nil, place: place, sessionId: start.sessionId),
                              name: label, folder: folder, host: nil, reveal: reveal))
                 failed(nil)

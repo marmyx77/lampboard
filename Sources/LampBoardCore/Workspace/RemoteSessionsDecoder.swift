@@ -24,10 +24,14 @@ public enum RemoteSessionsDecoder {
     public struct Report: Equatable, Sendable {
         public let sessions: [LiveSession]
         public let windows: [IDEWindow]
+        /// The sessions of another agent LampBoard started there, one per
+        /// tmux session (r5.3 §21).
+        public let agents: [AgentPane]
 
-        public init(sessions: [LiveSession], windows: [IDEWindow]) {
+        public init(sessions: [LiveSession], windows: [IDEWindow], agents: [AgentPane] = []) {
             self.sessions = sessions
             self.windows = windows
+            self.agents = agents
         }
     }
 
@@ -57,7 +61,8 @@ public enum RemoteSessionsDecoder {
         let locks = (object["windows"] as? [[String: Any]]) ?? []
         return Report(
             sessions: records.compactMap { session(from: $0, host: host) },
-            windows: windows(from: locks, at: now)
+            windows: windows(from: locks, at: now),
+            agents: agents(from: (object["agents"] as? [[String: Any]]) ?? [], at: now)
         )
     }
 
@@ -82,6 +87,21 @@ public enum RemoteSessionsDecoder {
             )
         }
         return candidates.filter { $0.isUsable(at: now, alivePids: alive) }
+    }
+
+    /// One pane per agent session, its first: what a start made, never more.
+    private static func agents(from records: [[String: Any]], at now: Date) -> [AgentPane] {
+        var found: [String: AgentPane] = [:]
+        var order: [String] = []
+        for pane in records.compactMap({ AgentPane.decoded($0, at: now) }) {
+            if let known = found[pane.sessionId] {
+                guard (pane.place.window, pane.place.pane) < (known.place.window, known.place.pane) else { continue }
+            } else {
+                order.append(pane.sessionId)
+            }
+            found[pane.sessionId] = pane
+        }
+        return order.compactMap { found[$0] }
     }
 
     /// `nil` for a record we cannot use, which is skipped rather than thrown.

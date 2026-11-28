@@ -191,6 +191,34 @@ enum HubE2ESuite {
                 a.expect(wait(4) { tmuxCalls().contains("attach-session -t =atlas-api:0.0") }, "attached: \(tmuxCalls())")
             },
 
+            TestCase("another agent starts in tmux as itself, and its row is open, named after it, while its session is (r5.3 §21)") { a in
+                guard ready() else { return a.fail("no instance") }
+                a.expectEqual(files(#"{"start":{"folder":"\#(project)","agent":"opencode"}}"#), 204)
+                var id = ""
+                a.expect(wait(8) {
+                    let calls = tmuxCalls()
+                    id = (report()["pending"] as? [String] ?? []).first { calls.contains("@lampboard-session \($0)") } ?? ""
+                    return !id.isEmpty
+                }, "tagged with the id LampBoard chose: \(tmuxCalls())")
+                let calls = tmuxCalls()
+                a.expect(calls.contains("-ilc 'opencode || exec"), "opencode itself, in the person's shell: \(calls)")
+                a.expect(calls.contains("@lampboard-agent opencode"), "the agent named in its tmux session")
+                a.expect(!calls.contains("--session-id \(id)"), "no claude for it")
+                // tmux holds it: its pane, as tmux would list it.
+                let panes = bin.appendingPathComponent("panes.txt")
+                let before = (try? String(contentsOf: panes, encoding: .utf8)) ?? ""
+                let line = "opencode\t\(id)\t\t\(Int(Date().timeIntervalSince1970))\t0\t0\tatlas-api\t\(project)\n"
+                try? (before + line).write(to: panes, atomically: true, encoding: .utf8)
+                func row() -> SessionSnapshot? { app.sessions()?.sessions.first { $0.id == id } }
+                a.expect(wait(30) { row()?.harness == "agent" }, "its row: \(app.sessions()?.sessions.map(\.id) ?? [])")
+                a.expectEqual(row()?.entrypoint, "opencode", "named after its agent")
+                a.expectEqual(row()?.status, "idle", "open, at rest: no state of opencode's was read")
+                a.expectEqual((report()["targets"] as? [String: String])?[id]?.hasPrefix("tmux::"), true,
+                              "its terminal is its tmux session: \(report()["targets"] ?? "none")")
+                try? before.write(to: panes, atomically: true, encoding: .utf8)
+                a.expect(wait(30) { row() == nil }, "closed: its tmux session gone, its row goes")
+            },
+
             TestCase("a conversation a process holds is not taken up again: one writer") { a in
                 guard ready() else { return a.fail("no instance") }
                 a.expectEqual(files(#"{"resume":{"id":"\#(working)","folder":"\#(project)"}}"#), 204)

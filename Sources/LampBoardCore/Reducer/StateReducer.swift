@@ -326,7 +326,8 @@ public enum StateReducer {
             // A watched command is not a terminal session: the switch that hides
             // those is not about it, and its row was asked for by name (D70).
             return TrafficLightState(
-                sessions: state.sessions.filter { $0.value.origin != origin || $0.value.harness == .command },
+                // Nor is another agent's session LampBoard started (r5.3 §21).
+                sessions: state.sessions.filter { $0.value.origin != origin || $0.value.harness == .command || $0.value.harness == .agent },
                 dismissed: state.dismissed
             )
         }

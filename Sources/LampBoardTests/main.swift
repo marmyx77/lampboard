@@ -141,6 +141,7 @@ let suites: [TestSuite] = [
     RemoteWorkspaceResolverSuite.suite,
     SessionMovesSuite.suite,
     StartChoicesSuite.suite,
+    SessionAgentSuite.suite,
     TranscriptDecoderSuite.suite,
     ConversationSuite.suite,
     TranscriptLocatorSuite.suite,

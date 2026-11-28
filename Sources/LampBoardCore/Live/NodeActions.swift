@@ -43,6 +43,8 @@ public enum NodeAction: Equatable, Sendable {
     case projects(ProjectsChange)
     /// What the person did to an item of the machine's Registro (D191).
     case item(RegistroAction)
+    /// The agents the machine has, as its `lampd` lists them (r5.3 §21).
+    case agents
 
     public enum ProjectsChange: Equatable, Sendable {
         case list
@@ -56,6 +58,7 @@ public enum NodeAction: Equatable, Sendable {
         case .start(_, _, _, .new): return "new-session"
         case .start(_, _, _, .resume): return "resume"
         case .start(_, _, _, .fork): return "fork"
+        case .start(_, _, _, .agent): return "new-session"
         case .end: return "end"
         case .move: return "move"
         case .moveDone: return "move-done"
@@ -69,6 +72,7 @@ public enum NodeAction: Equatable, Sendable {
         case .look: return "look"
         case .projects: return "projects"
         case .item: return "item"
+        case .agents: return "agents"
         }
     }
 
@@ -94,7 +98,7 @@ public enum NodeAction: Equatable, Sendable {
                   name.unicodeScalars.allSatisfy({ ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "-" || $0 == "_" })
             else { return .failure(.invalid("not a name tmux takes")) }
             guard NewSession.isLaunchTag(launch) else { return .failure(.invalid("not a launch tag")) }
-            guard NewSession.claudeLine(start) != nil else { return .failure(.invalid("not a conversation's id")) }
+            guard NewSession.line(start) != nil else { return .failure(.invalid("not a conversation's id")) }
             if start.permissions == .bypass, !bypassAllowed { return .failure(.bypassOff) }
             let make = NewSession.remoteCommand(folder: folder, name: name, launch: launch, start: start, attach: false)
             guard case .resume(let id, _, _) = start else { return .success(NewSession.posix(make)) }
@@ -151,6 +155,11 @@ public enum NodeAction: Equatable, Sendable {
         case .item(let action):
             if let problem = action.problem { return .failure(.invalid(problem)) }
             return .success(NewSession.posix("exec \"$HOME/.local/bin/lampd\" item " + Self.itemArguments(action)))
+        case .agents:
+            // In the person's login shell, so that `lampd` looks along the PATH
+            // the agents' panes will have; `AgentRoster.parse` skips whatever
+            // its startup files print first.
+            return .success(NewSession.posix(#"exec "${SHELL:-/bin/sh}" -lc '"$HOME/.local/bin/lampd" agents' </dev/null 2>/dev/null"#))
         }
     }
 

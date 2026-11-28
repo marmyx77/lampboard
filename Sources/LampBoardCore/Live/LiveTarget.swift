@@ -105,7 +105,7 @@ public enum LiveTarget: Equatable, Hashable, Sendable {
     /// `nil` for a folder that is not absolute, a host ssh could read as an
     /// option, or an id that is not one.
     public static func temporary(host: String?, folder: String, start: NewSession.Start) -> LiveTarget? {
-        guard folder.hasPrefix("/"), NewSession.claudeLine(start) != nil,
+        guard folder.hasPrefix("/"), NewSession.line(start) != nil,
               host.map({ RemoteHostList.isUsable($0) && !$0.hasPrefix("-") }) ?? true else { return nil }
         return .direct(host: host, folder: folder, start: start)
     }
@@ -131,7 +131,7 @@ public enum LiveTarget: Equatable, Hashable, Sendable {
                                 launch: String = NewSession.newLaunchTag(), start: NewSession.Start? = nil) -> LiveTarget? {
         guard folder.hasPrefix("/"), RemoteHostList.isUsable(host), !host.hasPrefix("-"),
               TmuxPlace(session: name, window: 0, pane: 0) != nil, NewSession.isLaunchTag(launch),
-              start.map({ NewSession.claudeLine($0) != nil }) ?? true else { return nil }
+              start.map({ NewSession.line($0) != nil }) ?? true else { return nil }
         return .newTmux(host: host, folder: folder, name: name, launch: launch, start: start)
     }
 
@@ -170,7 +170,7 @@ public enum LiveTarget: Equatable, Hashable, Sendable {
         case .newTmux(let host, let folder, let name, let launch, let start):
             return "ssh -t \(host) \(NewSession.shellQuoted(NewSession.posix(NewSession.remoteCommand(folder: folder, name: name, launch: launch, start: start))))"
         case .direct(let host, let folder, let start):
-            let here = "cd \(NewSession.shellQuoted(folder)) && \(NewSession.claudeLine(start) ?? "claude")"
+            let here = "cd \(NewSession.shellQuoted(folder)) && \(NewSession.line(start) ?? "claude")"
             return host.map { "ssh -t \($0) \(NewSession.shellQuoted(here))" } ?? here
         }
     }
@@ -240,7 +240,7 @@ extension LiveLaunch {
                                                                   "--", host, NewSession.posix(remoteAttach(place))],
                                directory: nil, environment: environment(base: base, home: home))
         case .direct(let host, let folder, let start):
-            guard let line = NewSession.claudeLine(start) else { return nil }
+            guard let line = NewSession.line(start) else { return nil }
             // The person's own shell, interactive so that its startup files put
             // `claude` on PATH, as in a tmux pane LampBoard starts (D133).
             guard let host else {

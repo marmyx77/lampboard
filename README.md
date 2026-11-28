@@ -900,6 +900,17 @@ theme, and the fixed-width sibling of its chat font when there is one
   ([D133](docs/04-decisions.md#d133--a-new-session-from-lampboard)).
 - **Start a new session in this folder** (a row's menu) does the same in the row's
   folder, on the row's machine.
+- **Agent.** New session…, New session here… and Attach a project ask which agent
+  to start: Claude Code, as always, or Codex, opencode or Antigravity (`agy`) where
+  that machine has it installed, or a command of your own (Settings › Acting from
+  the panel › Your own agents on this Mac; `"agents": [{"name": …, "command": …}]`
+  in `~/.config/lampd/config.json` on another machine, listed by `lampd agents`).
+  Another agent starts in tmux in the folder, in the same terminal in the Hub; the
+  account and Skip permissions are Claude Code's and are not offered for it. Its
+  row is open while its tmux session is and goes when it ends. Its lamp rests: only
+  opencode's state is read (working, done, stopped, from its own `opencode.db`).
+  Resume takes up Claude Code conversations only
+  ([D192](docs/04-decisions.md#d192--the-agent-is-chosen-when-a-session-opens)).
 - **Move to LampBoard…**, on a row whose conversation is open in VS Code (or
   Cursor, or Windsurf), ends that editor's process and takes the conversation up
   here in tmux, in its own terminal in the Hub, with its memory (in the
@@ -1728,8 +1739,8 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 1724 domain tests, instantaneous
-swift run LampBoardE2E                # 197 end-to-end tests, ~1 minute
+swift run LampBoardTests              # 1736 domain tests, instantaneous
+swift run LampBoardE2E                # 198 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true
 ./Scripts/check-contract.sh            # the assumptions about Claude Code still hold
