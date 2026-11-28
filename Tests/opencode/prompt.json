@@ -1,0 +1,22 @@
+[
+ {
+  "type": "user",
+  "data": {
+   "time": {
+    "created": 1795000001000
+   },
+   "text": "List the files.",
+   "files": [],
+   "agents": []
+  }
+ },
+ {
+  "type": "idle",
+  "data": {
+   "time": {
+    "created": 1795000000000
+   },
+   "outcome": "succeeded"
+  }
+ }
+]

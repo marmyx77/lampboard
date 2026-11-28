@@ -48,7 +48,7 @@ final class PanelController {
         guard let self else { return }
         self.startSession(host: host, folder: folder, name: name, keepsRunning: choices.keepsRunning,
                           permissions: choices.permissions(settings: self.preferences.sessionPermissions),
-                          account: choices.chosenAccount)
+                          account: choices.chosenAccount, agent: choices.chosenAgent)
     }
     /// What the live view could open for a session (D132), set by the app.
     var liveTarget: (SessionState) -> LiveTarget? = { _ in nil }
@@ -79,8 +79,10 @@ final class PanelController {
     /// `false` when LampBoard has no terminal into it (D165).
     var proposeInHub: ((_ sessionId: String, _ text: String) -> Bool)?
     /// Starts a session in tmux and shows it in the Hub; `false` when it cannot.
+    /// `agent` is another agent than Claude Code's (r5.3 §21), `nil` for Claude Code.
     var startInHub: ((_ host: String?, _ folder: String, _ name: String?, _ keepsRunning: Bool,
-                      _ permissions: NewSession.Permissions?, _ account: NewSession.Account?) -> Bool)?
+                      _ permissions: NewSession.Permissions?, _ account: NewSession.Account?,
+                      _ agent: SessionAgent?) -> Bool)?
     /// Forks a conversation into a new one in the Hub (D186); `false` when it cannot.
     var forkInHub: ((_ from: String, _ host: String?, _ folder: String, _ name: String,
                      _ permissions: NewSession.Permissions?, _ account: NewSession.Account?) -> Bool)?

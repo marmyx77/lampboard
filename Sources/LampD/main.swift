@@ -57,6 +57,7 @@ import Darwin
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
+//   lampd agents                      the agents a session started here can run: the known ones installed, the configured ones (JSON)
 //   lampd version
 
 signal(SIGPIPE, SIG_IGN)
@@ -82,7 +83,8 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away | version
+           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away |
+           agents | version
     """)
     exit(2)
 }
@@ -540,6 +542,13 @@ case "move":
     }
     // The phone sees it at once; the Mac at its next look at this machine.
     _ = LampDStatus.ask(paths.socket, line: "look", timeout: 25)
+
+case "agents":
+    // What the Mac and the phone ask before a session starts here (r5.3 §21):
+    // one JSON line. A configuration with an agent written wrong says so on
+    // standard error, and the rest still answer.
+    if let configProblem { FileHandle.standardError.write(Data("lampd: \(configProblem)\n".utf8)) }
+    print(AgentRoster.json(config.offeredAgents(path: environment["PATH"], home: paths.home)))
 
 case "version", "--version":
     print("lampd \(version)")

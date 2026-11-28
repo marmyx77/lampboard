@@ -147,6 +147,9 @@ public struct MacActionCall: Codable, Equatable, Sendable {
     public var root: String?
     public var relative: String?
     public var text: String?
+    /// A new session's agent, by id, when it is not Claude Code (r5.3 §21):
+    /// only one LampBoard knows by name, never a command line from the phone.
+    public var agent: String?
 
     /// The actions the Mac takes from the phone. `projects` is a node's
     /// (`lampd` keeps them) and `attachments` needs SFTP, which the Mac's
@@ -163,6 +166,10 @@ public struct MacActionCall: Codable, Equatable, Sendable {
         switch action {
         // A fork is the Mac's own (D186): no phone asks for one through the bridge.
         case .start(_, _, _, .fork): return nil
+        case .start(let folder, let name, let launch, .agent(let agent, let id)):
+            guard !agent.isCommand else { return nil }
+            self.folder = folder; tmuxName = name; self.launch = launch
+            session = id; self.agent = agent.id
         case .start(let folder, let name, let launch, let start):
             self.folder = folder; tmuxName = name; self.launch = launch
             session = start.sessionId; permissions = start.permissions.rawValue
@@ -176,7 +183,7 @@ public struct MacActionCall: Codable, Equatable, Sendable {
         case .gitStatus(let root): self.root = root
         case .message(let session, let text): self.session = session; self.text = text
         case .look: break
-        case .attachments, .projects, .item: return nil
+        case .attachments, .projects, .item, .agents: return nil
         }
     }
 
@@ -188,6 +195,12 @@ public struct MacActionCall: Codable, Equatable, Sendable {
         case "new-session", "resume":
             guard let folder, let tmuxName, let launch, let session, ModReport.isSessionId(session) else { return nil }
             let mode = NewSession.Permissions.named(permissions)
+            if let agent {
+                guard name == "new-session", let known = SessionAgent.known.first(where: { $0.id == agent }) else { return nil }
+                let start: NewSession.Start = known.isClaudeCode ? .new(sessionId: session, permissions: mode)
+                                                                 : .agent(known, sessionId: session)
+                return .start(folder: folder, name: tmuxName, launch: launch, start: start)
+            }
             let start: NewSession.Start = name == "resume" ? .resume(sessionId: session, permissions: mode)
                                                              : .new(sessionId: session, permissions: mode)
             return .start(folder: folder, name: tmuxName, launch: launch, start: start)

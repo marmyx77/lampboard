@@ -107,6 +107,9 @@ final class StateStore: ObservableObject {
     /// A remote row's folder is resolved against these, the way a local row's is
     /// resolved against this Mac's lock files (D51).
     private(set) var remoteWindows: [String: [IDEWindow]] = [:]
+    /// Another agent's sessions in each host's tmux, and in this Mac's (set by the app), r5.3 §21.
+    private(set) var remoteAgents: [String: [AgentPane]] = [:]
+    var localAgents: () -> [AgentPane] = { [] }
 
     /// Which sessions have ever held a conversation. See `ConversationIndex` for
     /// why a live process is not enough to earn a row.
@@ -304,6 +307,7 @@ final class StateStore: ObservableObject {
             }
             let sessions = report.sessions
             remoteWindows[host] = report.windows
+            remoteAgents[host] = report.agents
             // The whole answer, unfiltered: it is a confirmation set now, not a
             // list of rows to create, and a session that spoke through the tunnel
             // must be confirmable whatever its file says about its kind.
@@ -355,6 +359,7 @@ final class StateStore: ObservableObject {
             Diagnostics.log("remote \(host): last answer is stale, forgetting it")
             remoteSessions.removeValue(forKey: host)
             remoteWindows.removeValue(forKey: host)
+            remoteAgents.removeValue(forKey: host)
             remoteAnsweredAt.removeValue(forKey: host)
         }
         poll()
@@ -663,6 +668,7 @@ final class StateStore: ObservableObject {
             .union(knownRemote.map(\.sessionId))
             .union(desktop)
         apply(.reconcile(alive: confirmed.union(unconfirmed)), now: now)
+        let agents = adoptAgentSessions(localAgents(), at: now)
 
         // Started, not waited for. What it finds is applied when it answers,
         // which is the same five-second cadence one probe late.
@@ -686,7 +692,7 @@ final class StateStore: ObservableObject {
         // The Codex rows a descriptor confirms are exempt too. An open rollout
         // is a conversation loaded rather than a model working, so its last word
         // can be days old while the process holding it is very much alive.
-        apply(.prune(alive: confirmed.union(liveCodexIds)), now: now)
+        apply(.prune(alive: confirmed.union(liveCodexIds).union(agents)), now: now)
 
         // The context readings, last: they change no colour and no order, so
         // they ride the tick that is already walking every session rather than

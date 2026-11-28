@@ -7291,3 +7291,51 @@ that carries out an act; LampMaster's row as «Search or ask».
 
 **Signal to revisit:** an item the person had to find in a transcript; a deadline
 that ran an act the person would not have run.
+
+## D192 · The agent is chosen when a session opens
+
+**New session…**, **New session here…** and **Attach a project** (with a session
+started there) ask which agent to start, before anything else. The choices are
+Claude Code, as always and first; the known agents Codex, opencode and
+Antigravity (`agy`), each only where that machine has its program installed; and
+any command the person configured, a name and a command line: in Settings on this
+Mac, in `lampd`'s configuration on another machine. Another machine says what it
+has with `lampd agents`, asked over ssh in the person's login shell when a form
+names it; until it answers, it offers Claude Code alone.
+
+Every agent starts the same way: its interactive program in a tmux pane in the
+folder, in the person's own shell, and the Hub's terminal shows it. The account
+and Skip permissions are Claude Code's and are not offered for another agent,
+which also always keeps running in tmux: its row is its tmux session's. The start
+tags that session with the agent and an id LampBoard chose (`@lampboard-agent`,
+`@lampboard-session`); this Mac's tmux round and another machine's probe find it
+by them. The row is open while the session is there and goes when it ends; it is
+named after its agent, and its lamp rests. Nothing paints working, waiting or
+ready from a pane. The one exception is opencode, whose state is read from its
+own `opencode.db` (opencode 1.x): working while an answer streams or a tool
+runs, done when the run closed `succeeded`, stopped on `failed`; older versions'
+JSON files are not read. Resume takes up Claude Code's conversations, and says so.
+
+On this Mac a Codex session gets its row from the Codex probe, as before, and no
+second one. The phone's bridge to the Mac starts a known agent by name and never
+takes a command line from the phone.
+
+**Why.** Asked by the person on 28 November 2026 (r5.3 §21 of the plan): the Hub
+opened only Claude Code, and the person works in more than one harness. The
+product stays generic: known agents, plus any command, with no personal agent named.
+
+**Measured** by `SessionAgentSuite`: the roster and the answer of `lampd agents`
+taken on no trust, each agent's line and tags, a command's own quotes run through a
+shell, a tagged pane as a row, opencode's state from fixtures and from a real
+database under the probe, and a real tmux tagging a start. On a node behind
+OpenSSH, by `ActionChecks`: listed where installed, started in tmux by `lampd`'s
+own action, its row open, and gone with its session. On the Mac, by the Hub's
+end-to-end case: opencode started in tmux as itself, its row open and named, gone
+when its pane goes.
+
+**Not yet:** the phone's New session; a role of a team with its agent; a state
+reader for Antigravity or a person's command; Codex's row and terminal joined on
+this Mac; End session for another agent's row.
+
+**Signal to revisit:** a row of another agent that lies about its state, or an
+agent installed that the form does not offer.

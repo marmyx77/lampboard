@@ -101,10 +101,10 @@ enum HubSetup {
             return hub.model.propose(text, to: id)
         }
         // One that ends when closed needs no tmux: it is the Hub's terminal's own (D168).
-        panel.startInHub = { [weak model] host, folder, name, keepsRunning, permissions, account in
-            guard let model, host != nil || !keepsRunning || LocalTmuxPlaces.executable() != nil else { return false }
+        panel.startInHub = { [weak model] host, folder, name, keepsRunning, permissions, account, agent in
+            guard let model, host != nil || (!keepsRunning && agent == nil) || LocalTmuxPlaces.executable() != nil else { return false }
             model.startSession(folder: folder, host: host, name: name, keepsRunning: keepsRunning,
-                               permissions: permissions, account: account)
+                               permissions: permissions, account: account, agent: agent)
             return true
         }
         panel.forkInHub = { [weak model] from, host, folder, name, permissions, account in

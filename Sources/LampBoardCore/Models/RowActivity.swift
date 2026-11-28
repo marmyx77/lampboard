@@ -51,7 +51,12 @@ public enum RowActivity {
             doing = job?.summary
         }
         var parts: [String]
-        if let doing {
+        if session.harness == .agent {
+            // Another agent's row names it (r5.3 §21): what its state says
+            // where it is read, else only that it is open.
+            let agent = session.entrypoint.flatMap(SessionAgent.name(ofId:)) ?? Harness.agent.displayName
+            parts = [agent, place, row.status == .idle ? "open" : doing].compactMap { $0 }
+        } else if let doing {
             parts = [place, doing].compactMap { $0 }
         } else {
             parts = [session.harness.displayName, place].compactMap { $0 }
