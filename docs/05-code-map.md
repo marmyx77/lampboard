@@ -1,13 +1,13 @@
 # Code map
 
-~110,700 lines of Swift across fourteen targets. For each file: what it contains, why
+~111,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  33,482 lines · 234 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    32,211 lines · 175 files   shell: AppKit, network, windows
-  LampBoardTests/  23,565 lines · 158 files   1652 cases, instantaneous
+  LampBoardCore/  33,568 lines · 234 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    32,236 lines · 175 files   shell: AppKit, network, windows
+  LampBoardTests/  23,652 lines · 158 files   1660 cases, instantaneous
   LampBoardE2E/    5,814 lines · 26 files   196 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         5,047 lines · 34 files   lampd: the Linux machine's service
-  LampD/              387 lines · 1 files   lampd's command line
-  LampDTests/         1,749 lines · 10 files   lampd's suite, on Linux
+  LampDKit/         5,139 lines · 34 files   lampd: the Linux machine's service
+  LampD/              394 lines · 1 files   lampd's command line
+  LampDTests/         1,796 lines · 10 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2153,14 +2153,19 @@ The net over the transcripts: the directives' blocks (`DOMANDA PER MARCO` or
 `QUESTION FOR YOU` with its proposal and deadline, `PROBLEMA`/`PROBLEM` with how
 it is checked, `RIENTRATO`/`RECOVERED`, a passing probe of the open problem its
 words name — never a close); a question in the last paragraph addressed to the
-person, held back as `net`. A turn the person wrote after was seen: its questions
-are not asked again, its problem still stands. Two conversations' same words are
+person, held back as `net`; not when the agent asked properly in that turn. Labels
+in capitals only: «Problema:» in a sentence is prose. A turn the person wrote after
+was seen: its questions are not asked again, its problem still stands. Two conversations' same words are
 two questions; the same block twice is one item with a counter.
 
 ### `OnlyYouGuard.swift`
 The brake, as Claude Code's `PreToolUse` hook answers: everything while STOP is on;
-root, an App Store or external TestFlight submission, a message out, a payment, a
-key or a secret changed; away, a destructive command (D116). Categories a project's
+root — after any separator, inside a script, over ssh, by its path —, an App Store
+or external TestFlight submission (the tools that submit, or a POST; not a word in
+a file), a message out (LampBoard's tools to its own sessions are not), a payment, a
+key or a secret changed, the brake itself (`lampd resume`, `away`, answering for the
+person, `guard.json`); away, a destructive command (D116). `hookCommand`: the hook
+as a project installs it, a failure of its own read as «let it go». Categories a project's
 directives switch off. Everyday work — builds, a push of one's branch, an internal
 TestFlight upload, reading mail — goes on.
 
@@ -2760,7 +2765,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1652 cases
+## `LampBoardTests/` — 1660 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3092,7 +3097,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; an Org chart team's routing (`teams.json`); the Inbox as text |
-| `RegistroCollect.swift` | `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json` |
+| `RegistroCollect.swift` | `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json` |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on: the net over the new turns, a role proposal left a week made «Not now», each fallen deadline recorded as held — no executor yet, so nothing runs —, and for an Org chart team whose director's conversation has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`) |
 
 # The companion mod

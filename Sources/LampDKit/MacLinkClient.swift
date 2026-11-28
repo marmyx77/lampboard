@@ -79,7 +79,12 @@ public final class MacLinkClient: @unchecked Sendable {
             guard let text = MacNodeLink.encode(line), write(text) else { return false }
         }
         if let inbox = inboxDue(at: now) {
-            guard let text = MacNodeLink.encode(NodeToMac(inbox: inbox, at: now)), write(text) else { return false }
+            // An Inbox that does not fit a line is not sent; the beat goes on.
+            if let text = MacNodeLink.encode(NodeToMac(inbox: inbox, at: now)) {
+                guard write(text) else { return false }
+            } else {
+                FileHandle.standardError.write(Data("lampd mac-link: the Inbox is too large for a line, not sent\n".utf8))
+            }
         }
         return true
     }

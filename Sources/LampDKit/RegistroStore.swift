@@ -52,9 +52,18 @@ public struct RegistroStore {
         }
         try LampDPaths.makeDirectory((path as NSString).deletingLastPathComponent)
         try FileLock.with(lockPath) {
-            let fd = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
+            let fd = open(path, O_RDWR | O_APPEND | O_CREAT, 0o600)
             guard fd >= 0 else { throw LampDError.io("could not open \(path)") }
             defer { close(fd) }
+            // A write cut short before (a full disk, a killed process) left a
+            // line without its end: start on a line of our own, or this event
+            // would be glued to the fragment and lost with it (review, low).
+            var data = data
+            let size = lseek(fd, 0, SEEK_END)
+            if size > 0 {
+                var last: UInt8 = 0
+                if pread(fd, &last, 1, size - 1) == 1, last != 0x0A { data.insert(0x0A, at: data.startIndex) }
+            }
             let written = data.withUnsafeBytes { buffer -> Int in
                 var offset = 0
                 while offset < buffer.count {

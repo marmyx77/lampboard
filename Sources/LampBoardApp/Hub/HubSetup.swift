@@ -11,7 +11,7 @@ enum HubSetup {
     static func make(
         store: StateStore, panel: PanelController, live: LiveWindowController, server: SignalServer?, port: UInt16,
         inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>? = nil,
-        sendToNode: @escaping (MacToNode, String) -> Void = { _, _ in }
+        sendToNode: @escaping (MacToNode, String) -> Bool = { _, _ in false }
     ) -> HubWindowController {
         var deps = HubDependencies(
             store: store,

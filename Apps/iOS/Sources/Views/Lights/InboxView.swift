@@ -86,8 +86,9 @@ struct InboxView: View {
                 Button("Done") { Task { if await store.act(onItem: row.id, .done) { await load() } } }
             }
             if row.section == "fyi" {
-                Button(row.kind == "delivered" ? "Accept unverified" : "Clear") {
-                    Task { if await store.act(onItem: row.id, row.kind == "delivered" ? .acceptUnverified : .clear) { await load() } }
+                let unverified = row.kind == "delivered" && row.verified != true
+                Button(unverified ? "Accept unverified" : "Clear") {
+                    Task { if await store.act(onItem: row.id, unverified ? .acceptUnverified : .clear) { await load() } }
                 }
             }
         } else {

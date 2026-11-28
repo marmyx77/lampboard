@@ -34,6 +34,7 @@ public struct RegistroInbox: Sendable {
         public var actParts: [String]
         public var via: String
         public var kind: ItemKind
+        public var verified: Bool
     }
 
     public struct Context: Sendable {
@@ -104,7 +105,7 @@ public struct RegistroInbox: Sendable {
                       ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil,
                       detail: item.detail, options: item.options, actClass: item.act?.actClass,
                       actParts: item.act?.parts.map { "\($0.summary) (\($0.actClass.label))" } ?? [],
-                      via: item.source.via, kind: item.kind)
+                      via: item.source.via, kind: item.kind, verified: item.verified)
 
         if let closed = entry.closed {
             // A problem that never showed is not news either (§3.3).
@@ -237,12 +238,22 @@ public enum RegistroInboxJSON {
         public var actParts: [String]?
         public var via: String?
         public var kind: String?
+        public var verified: Bool?
     }
 
+    /// The History a payload carries: the latest this many, of the last week.
+    /// The rest stays in the file; a line on the Mac's link is at most 1 MiB
+    /// (review, finding 2).
+    public static let historyCarried = 50
+    public static let historyAge: TimeInterval = 7 * 24 * 3600
+
     public static func payload(_ inbox: RegistroInbox) -> Payload {
-        Payload(headline: inbox.headline, needsYou: inbox.needsYouCount, broken: inbox.brokenCount,
+        let history = inbox.rows.filter { $0.section == .history && inbox.context.now.timeIntervalSince($0.time) <= historyAge }
+            .prefix(historyCarried)
+        let kept = inbox.rows.filter { $0.section != .history } + history
+        return Payload(headline: inbox.headline, needsYou: inbox.needsYouCount, broken: inbox.brokenCount,
                 cantCheck: inbox.cantCheck, heartbeat: inbox.context.heartbeat,
-                rows: inbox.rows.map { row in
+                rows: kept.map { row in
                     RowPayload(id: row.id, section: row.section.rawValue, mark: row.mark.rawValue, title: row.title,
                                project: row.project, account: row.account, count: row.count, phase: row.phase?.rawValue,
                                deadline: row.deadline, time: row.time, maybeAnswered: row.maybeAnswered,
@@ -250,7 +261,7 @@ public enum RegistroInboxJSON {
                                ownerGoneTo: row.ownerGoneTo, closeReason: row.closeReason?.rawValue,
                                detail: row.detail, options: row.options.isEmpty ? nil : row.options,
                                actClass: row.actClass?.label, actParts: row.actParts.isEmpty ? nil : row.actParts,
-                               via: row.via, kind: row.kind.rawValue)
+                               via: row.via, kind: row.kind.rawValue, verified: row.kind == .delivered ? row.verified : nil)
                 })
     }
 
@@ -291,6 +302,12 @@ extension RegistroInboxJSON {
         rows.sort { a, b in
             let i = order.firstIndex(of: a.section) ?? 9, j = order.firstIndex(of: b.section) ?? 9
             if i != j { return i < j }
+            if a.section == "broken" {
+                // Red, then can't tell, then back: as one machine's Inbox sorts.
+                let rank = ["broken": 0, "cant_tell": 1, "back": 2]
+                let x = rank[a.phase ?? ""] ?? 3, y = rank[b.phase ?? ""] ?? 3
+                if x != y { return x < y }
+            }
             if a.section == "needsYou" {
                 switch (a.deadline, b.deadline) {
                 case let (x?, y?): return x < y

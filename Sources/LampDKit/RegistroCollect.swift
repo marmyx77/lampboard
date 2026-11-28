@@ -36,8 +36,10 @@ public struct RegistroCollect {
 
     /// Reads what is new, and returns the events to append; the memory is
     /// saved by the caller once they are written.
+    /// - Parameter asked: sessions that asked properly (`lampd item new`) in the
+    ///   last half hour: their trailing question is not caught again.
     public func scan(now: Date, maxAge: TimeInterval = 6 * 3600, open: [String: [(key: String, title: String)]] = [:],
-                     memory: Memory) -> (events: [RegistroEvent], memory: Memory) {
+                     asked: Set<String> = [], memory: Memory) -> (events: [RegistroEvent], memory: Memory) {
         var memory = memory
         var out: [RegistroEvent] = []
         let fm = FileManager.default
@@ -59,8 +61,19 @@ public struct RegistroCollect {
                 let (lines, readTo) = Self.lines(path, from: size < from ? 0 : from)
                 memory.offsets[path] = readTo
                 let session = String(name.dropLast(".jsonl".count))
-                let turns = Self.turns(lines, session: session, account: account, endsWithFile: true)
-                for turn in turns where turn.messageId != memory.lastTurn[path] {
+                let firstSight = memory.offsets[path] == nil || from == 0
+                var (turns, spoke) = Self.turns(lines, session: session, account: account, endsWithFile: true)
+                // A file seen for the first time: only its last turn, and only if
+                // recent — never its whole history as new items (finding 5).
+                if firstSight {
+                    turns = turns.suffix(1).filter { now.timeIntervalSince($0.at) <= maxAge }
+                    spoke = false
+                }
+                // The person wrote in this conversation since the last run: the
+                // net's questions there were seen (finding 1).
+                if spoke { out.append(RegistroEvent(at: now, .freeMessage(session: session))) }
+                for var turn in turns where turn.messageId != memory.lastTurn[path] {
+                    turn.askedProperly = asked.contains(session)
                     out += TurnCapture.events(from: turn, open: open[turn.project] ?? [])
                     memory.lastTurn[path] = turn.messageId
                 }
@@ -96,8 +109,12 @@ public struct RegistroCollect {
 
     /// The turns in these lines: the assistant's last words before the person
     /// spoke again, and the last answer when the lines end on one.
-    static func turns(_ lines: [String], session: String, account: String, endsWithFile: Bool) -> [TurnCapture.Turn] {
+    /// Also whether the person wrote in these lines after the last turn the
+    /// previous run had already read (a reply that came in a later batch).
+    static func turns(_ lines: [String], session: String, account: String,
+                      endsWithFile: Bool) -> (turns: [TurnCapture.Turn], spoke: Bool) {
         var out: [TurnCapture.Turn] = []
+        var spoke = false
         var candidate: TurnCapture.Turn?
         var project = "unknown"
         for line in lines {
@@ -114,6 +131,8 @@ public struct RegistroCollect {
                     if var turn = candidate {
                         turn.replied = true
                         out.append(turn)
+                    } else if out.isEmpty {
+                        spoke = true
                     }
                     candidate = nil
                 case .activity:
@@ -126,6 +145,6 @@ public struct RegistroCollect {
             }
         }
         if endsWithFile, let turn = candidate { out.append(turn) }
-        return out
+        return (out, spoke)
     }
 }

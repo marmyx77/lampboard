@@ -90,6 +90,13 @@ enum TurnCaptureSuite {
             t.expectEqual(state.all.count, 2)
         },
 
+        TestCase("Review 28/11: a label in prose is not a block; a turn that asked properly is not caught again") { t in
+            t.expect(created(TurnCapture.events(from: turn("Problema: il build non passa, lo sistemo io."))).isEmpty, "prose")
+            var asked = turn("Ho chiesto con lampd. Procedo?")
+            asked.askedProperly = true
+            t.expect(TurnCapture.events(from: asked).isEmpty, "asked properly")
+        },
+
         TestCase("English blocks too") { t in
             let items = created(TurnCapture.events(from: turn("QUESTION FOR YOU: merge the release branch?\nPROPOSAL: merge after the gate\nDEADLINE: 2027-01-16 09:00")))
             t.expectEqual(items.first?.title, "merge the release branch?")

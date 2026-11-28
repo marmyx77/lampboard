@@ -32,7 +32,7 @@ enum RegistroStoreSuite {
                                                    "--identity", "exit-job", "--id", "p1"], now: t0))
             try? store.append(first)
             let before = FileManager.default.contents(atPath: store.path) ?? Data()
-            try? store.append(wrote(RegistroCommand.voce(["probe", "--identity", "exit-job", "--fail"], now: t0 + 60)))
+            try? store.append(wrote(RegistroCommand.voce(["probe", "--project", "exit", "--identity", "exit-job", "--fail"], now: t0 + 60)))
             let after = FileManager.default.contents(atPath: store.path) ?? Data()
             t.expect(after.count > before.count, "the file grew")
             t.expectEqual(after.prefix(before.count), before, "the first write is untouched")
@@ -96,8 +96,8 @@ enum RegistroStoreSuite {
             let store = RegistroStore(file: folder() + "/registro.jsonl")
             let script: [([String], Double)] = [
                 (["new", "--kind", "problem", "--project", "tr", "--title", "No data from the live feed", "--identity", "live", "--every", "300", "--id", "live"], 0),
-                (["probe", "--identity", "live", "--fail"], 5),
-                (["probe", "--identity", "live", "--fail"], 16),
+                (["probe", "--project", "tr", "--identity", "live", "--fail"], 5),
+                (["probe", "--project", "tr", "--identity", "live", "--fail"], 16),
             ]
             for (args, minutes) in script { try? store.append(wrote(RegistroCommand.voce(args, now: t0 + minutes * 60))) }
             let inbox = RegistroInbox(state: store.state(), context: .init(now: t0 + 17 * 60, heartbeat: t0 + 17 * 60))
@@ -211,6 +211,53 @@ enum RegistroStoreSuite {
             t.expectEqual(news.map(\.title), ["Needs you · mk"])
             t.expectEqual(news.map(\.body), ["Pause Evolve?"])
             t.expect(RegistroRound.news(before: after, after: after).isEmpty, "said once")
+        },
+
+        TestCase("Review 28/11: a reply that comes in a later read closes the net's question; a first read takes only the last turn") { t in
+            let home = folder()
+            let p = paths(home)
+            let dir = p.claudeDirectory + "/projects/-w-mk"
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            func line(_ type: String, _ uuid: String, _ text: String) -> String {
+                let message: [String: Any] = type == "user" ? ["role": "user", "content": text]
+                    : ["role": "assistant", "content": [["type": "text", "text": text]]]
+                var object: [String: Any] = ["type": type, "uuid": uuid, "timestamp": ISO8601DateFormatter().string(from: Date()),
+                                             "cwd": "/w/mk", "message": message]
+                if type == "user" { object["origin"] = ["kind": "human"] }
+                return String(decoding: try! JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+            }
+            let file = dir + "/s9.jsonl"
+            let old = ["PROBLEM: an old failure from last week", "Fixed it.", "Vuoi che proceda?"].enumerated().map { n, text in
+                line("assistant", "a\(n)", text) + "\n" + line("user", "u\(n)", "ok")
+            }.joined(separator: "\n") + "\n" + line("assistant", "a9", "Tutto pronto. Vuoi che pubblichi?") + "\n"
+            _ = FileManager.default.createFile(atPath: file, contents: Data(old.utf8))
+            let collector = RegistroCollect(paths: p)
+            let later = Date().addingTimeInterval(RegistroCollect.settle + 5)
+            let first = collector.scan(now: later, memory: .init())
+            let titles = first.events.compactMap { event -> String? in
+                if case .created(let item) = event.change { return item.title }
+                return nil
+            }
+            t.expectEqual(titles, ["Vuoi che pubblichi?"], "the first read: only the last turn, no old problem")
+            if let handle = FileHandle(forWritingAtPath: file) {
+                handle.seekToEndOfFile()
+                handle.write(Data((line("user", "u9", "sì, vai") + "\n").utf8))
+                handle.closeFile()
+            }
+            let second = collector.scan(now: later.addingTimeInterval(RegistroCollect.settle + 5), memory: first.memory)
+            let state = RegistroState(events: first.events + second.events)
+            t.expectEqual(state.all.first?.closed?.reason, .seenInConversation, "the reply came in the next read")
+        },
+
+        TestCase("Review 28/11: a merged write answers with the stored id; an action on no item is refused") { t in
+            let a = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Renew?", "--identity", "renew", "--id", "r1"], now: t0))
+            let b = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Renew?", "--identity", "renew", "--id", "r2"], now: t0 + 60))
+            let state = RegistroState(events: a + b)
+            t.expectEqual(RegistroCommand.storedId(b, echo: "r2", in: state), "r1")
+            let answer = wrote(RegistroCommand.voce(["answer", "--item", "nope", "--option", "x", "--device", "mac"], now: t0))
+            t.expectEqual(RegistroCommand.missingItem(answer, in: state), "nope")
+            let other = wrote(RegistroCommand.voce(["new", "--kind", "problem", "--project", "other", "--title", "Feed", "--identity", "renew"], now: t0))
+            t.expectEqual(RegistroState(events: a + other).all.count, 2, "the same key in two projects is two items")
         },
 
         TestCase("item show: the asking agent reads its answer") { t in

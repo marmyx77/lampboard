@@ -37,6 +37,14 @@ enum RegistroTeamSuite {
             t.expectEqual(RegistroRouting.admit(done, mode: .org, director: "director"), .accepted(done))
         },
 
+        TestCase("Review 28/11: a role's «only you» is a gesture by its kind; the director's own write, and a role-less one, go straight") { t in
+            guard case .toDirector(let blocked) = RegistroRouting.admit(roleItem("login", .onlyYou, role: "mobile"), mode: .org, director: "director")
+            else { return t.fail("not routed") }
+            t.expect(blocked.gesture, "only you is a gesture")
+            let mine = R.item("mine", .question, project: "tr", author: "agent")
+            t.expectEqual(RegistroRouting.admit(mine, mode: .org, director: "director"), .accepted(mine))
+        },
+
         TestCase("Q8: a blocked item never reaches the Inbox while the director can deal with it") { t in
             guard case .toDirector(let blocked) = RegistroRouting.admit(roleItem("q", .question, role: "live"), mode: .org, director: "director") else {
                 return t.fail("not routed")
@@ -140,12 +148,29 @@ enum RegistroTeamSuite {
             t.expectEqual(denied(OnlyYouGuard.check(tool: "Bash", command: "gh secret set API_KEY", here)), .secrets)
         },
 
+        TestCase("Guard: root after a newline, inside a script, over ssh, by its path; the brake itself") { t in
+            for command in ["cd /srv\nsudo ls", "bash -c 'sudo systemctl stop x'", "ssh build sudo reboot",
+                            "/usr/bin/sudo -n true", "nohup sudo ./x &"] {
+                t.expectEqual(denied(OnlyYouGuard.check(tool: "Bash", command: command, here)), .root, command)
+            }
+            for command in ["lampd resume", "lampd away off", "lampd item answer --item q --option keep --device mac",
+                            "echo '{}' > ~/.config/lampd/guard.json"] {
+                t.expectEqual(denied(OnlyYouGuard.check(tool: "Bash", command: command, here)), .brake, command)
+            }
+            t.expectEqual(denied(OnlyYouGuard.check(tool: "Write", command: nil, path: "/home/dev/.config/lampd/guard.json", here)), .brake)
+            t.expectEqual(OnlyYouGuard.check(tool: "Write", command: nil, path: "/home/dev/work/guard.md", here), .allow)
+        },
+
         TestCase("Guard: everyday work goes on — builds, pushes of one's branch, TestFlight internal, reading mail") { t in
             for command in ["swift build", "git push origin cosa-sola", "xcrun altool --upload-app -f App.ipa",
-                            "rm -rf .build", "echo sudo is a word", "gh pr create --fill"] {
+                            "rm -rf .build", "echo sudo is a word", "gh pr create --fill",
+                            "grep -rn reviewSubmissions docs", "curl https://api.example.com/v1/betaAppReviewSubmissions",
+                            "lampd item new --kind question --project mk --title x", "lampd item show --item q1"] {
                 t.expectEqual(OnlyYouGuard.check(tool: "Bash", command: command, here), .allow, command)
             }
             t.expectEqual(OnlyYouGuard.check(tool: "mcp__gmail__search_threads", command: nil, here), .allow)
+            t.expectEqual(OnlyYouGuard.check(tool: "mcp__lampboard__send_to_session", command: nil, here), .allow, "LampMaster's own")
+            t.expectEqual(denied(OnlyYouGuard.check(tool: "mcp__claude_ai_Slack__slack_send_message", command: nil, here)), .messageOut)
             t.expectEqual(OnlyYouGuard.check(tool: "Edit", command: nil, here), .allow)
         },
 

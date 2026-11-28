@@ -7259,6 +7259,13 @@ and demands each suite fail.
   gestures, sent as `lampd item` over the action key (`NodeAction.item`), each word
   quoted; an action without what it needs is refused before ssh.
 
+**Reviewed** the same night by a second reader, in the code: fifteen findings,
+all corrected with a case each — a reply read in a later pass that left the
+question standing, a payload that could outgrow the Mac's link, an Inbox kept green
+from a link gone quiet, an answer said sent when nothing went, a problem closed on
+a word, keys shared across projects, root after a newline, a guard that blocked a
+`grep` and LampMaster's own tool, an agent able to lift STOP.
+
 **Not yet:** carrying an answer into the conversation; problems told in free
 text (only the blocks are read); the hook installed in the projects; the executor
 that carries out an act; LampMaster's row as «Search or ask».

@@ -23,7 +23,8 @@ lampd item new --kind question --project <folder name> --session <your session i
 - `--act '<json>'` freezes what the proposal would run: typed parts and the
   preconditions to check again. Only an act the rule calls reversible may ever run
   at a deadline, and only where the project switched it on.
-- The command prints the item's id. Later, `lampd item show --item <id>` says
+- The command prints the item's id — the existing one's, when the same request was
+  already there. Later, `lampd item show --item <id>` says
   whether it is still open, the answer, and «maybeAnswered» when the person wrote
   in the conversation without answering the item: then confirm with
   `lampd item resolve --item <id>`, or ask again.
@@ -47,8 +48,8 @@ A problem is a state, with the way to know whether it is still true:
 ```sh
 lampd item new --kind problem --project <folder> --title "No data from the live feed" \
   --identity live-feed --every 300
-lampd item probe --identity live-feed --fail    # each check that fails
-lampd item probe --identity live-feed --ok      # each check that passes
+lampd item probe --project <folder> --identity live-feed --fail    # each check that fails
+lampd item probe --project <folder> --identity live-feed --ok      # each check that passes
 ```
 
 It shows after fifteen minutes down, closes by itself after two passing checks, and
@@ -67,7 +68,13 @@ and, when the check passes again, `RECOVERED: <what>`.
 Root, an App Store or external TestFlight submission, a message or a post to people
 outside, a payment, a key or a secret changed: `lampd guard`, Claude Code's
 `PreToolUse` hook, refuses them even with permissions skipped, and while STOP is on
-it refuses everything. Ask instead, and say why you cannot do it yourself.
+it refuses everything. Ask instead, and say why you cannot do it yourself. The
+brake itself — `lampd resume`, `lampd away`, answering for the person — is the
+person's too.
+
+A project installs the hook as `PreToolUse` with the command
+`sh -c '"$HOME/.local/bin/lampd" guard 2>/dev/null; exit 0'`, so that a `lampd`
+that cannot answer never blocks the work.
 
 ## In an Org chart team
 

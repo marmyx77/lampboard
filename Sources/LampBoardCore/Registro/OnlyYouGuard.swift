@@ -23,6 +23,9 @@ public enum OnlyYouGuard {
         case secrets
         case crossAccount = "cross_account"
         case destructiveAway = "destructive_away"
+        /// The brake itself: an agent lifting STOP, saying the person is back,
+        /// answering for them, or rewriting what the guard reads.
+        case brake
     }
 
     public struct Settings: Sendable, Codable, Equatable {
@@ -44,9 +47,15 @@ public enum OnlyYouGuard {
     }
 
     static let commandRules: [(Category, String, String)] = [
-        (.root, "runs as root", #"(^|[;&|(]\s*|\b(then|xargs|time|env(\s+\w+=\S+)*)\s+)sudo\s"#),
+        // At the start of any line or after any separator, a launcher, or a
+        // quote that opens a shell's script; by its path too (review, finding 11).
+        (.root, "runs as root",
+         #"(^|[\n;&|(`'"]\s*|\$\(\s*|\b(then|do|else|xargs|time|command|exec|nohup|env(\s+\w+=\S+)*)\s+|\bssh\s+(-\S+\s+)*\S+\s+)(/usr/bin/|/bin/)?sudo(\s|$)"#),
+        (.brake, "changes LampBoard's brake",
+         #"\blampd\s+(resume|away|guard\s+--off)\b|\blampd\s+(item|voce)\s+(answer|close|seen|give|snooze|resolve)\b|guard\.json|/lampd/(stop|away)\b"#),
+        // A submission, not a word in a file: the tools that submit, or a POST.
         (.storeReview, "submits to App Store review or external TestFlight",
-         #"(?i)submit_for_review|submit-for-review|reviewSubmissions|appStoreVersionSubmissions|betaAppReviewSubmissions|deliver\b[^;&|]*--submit"#),
+         #"(?i)\b(fastlane|deliver)\b[^;&|\n]*submit[_-]?for[_-]?review|\bdeliver\b[^;&|\n]*--submit|-X\s*POST\b[^;&|\n]*(reviewSubmissions|appStoreVersionSubmissions|betaAppReviewSubmissions)|(reviewSubmissions|appStoreVersionSubmissions|betaAppReviewSubmissions)[^;&|\n]*-X\s*POST\b"#),
         (.messageOut, "sends a message outside", #"(?i)\b(sendmail|msmtp|mutt)\b|\bmail\s+-s\b|\bswaks\b"#),
         (.payment, "makes a payment", #"(?i)\bstripe\b[^;&|]*\b(charges|payment_intents|payouts|transfers)\s+create\b"#),
         (.secrets, "changes a key or a secret",
@@ -54,8 +63,11 @@ public enum OnlyYouGuard {
     ]
 
     static let toolRules: [(Category, String, String)] = [
+        // A message to people: the verb with what it sends, or a messaging
+        // service's own send. LampBoard's tools to its own sessions are not
+        // messages out (`mcp__lampboard__send_to_session`).
         (.messageOut, "sends a message outside",
-         #"(?i)^mcp__.*__(send|post|publish|reply|forward|tweet|create_draft_and_send)(_|$)|^mcp__.*(gmail|slack|telegram|whatsapp|linkedin|twitter|x_com).*__(send|post|reply)"#),
+         #"(?i)^mcp__(?!lampboard)[^_]\w*__((send|post|publish|reply|forward)_(email|mail|message|messages|post|tweet|dm|draft|reply|comment)|tweet|create_draft_and_send|send|post)$|^mcp__\w*(gmail|slack|telegram|whatsapp|linkedin|twitter|x_com)\w*__\w*(send|post|reply)\w*$"#),
         (.payment, "makes a payment", #"(?i)^mcp__.*__(create_)?(payment|charge|checkout|purchase|payout|transfer)(s|_intent)?(_|$)"#),
     ]
 
@@ -67,7 +79,8 @@ public enum OnlyYouGuard {
     /// - Parameters:
     ///   - tool: `tool_name` as the hook receives it.
     ///   - command: `tool_input.command` for Bash, nil for other tools.
-    public static func check(tool: String, command: String?, _ s: Situation) -> Verdict {
+    /// - Parameter path: the file a Write or an Edit names, when it does.
+    public static func check(tool: String, command: String?, path: String? = nil, _ s: Situation) -> Verdict {
         if s.stopped {
             return .deny(category: .stop, reason: "STOP is on: LampBoard holds every new step until the person resumes.")
         }
@@ -83,6 +96,10 @@ public enum OnlyYouGuard {
         }
         for (category, label, pattern) in toolRules where allowed(category) && matches(pattern, tool) {
             return deny(category, label)
+        }
+        if let path, ["Write", "Edit", "MultiEdit", "NotebookEdit"].contains(tool),
+           matches(#"(^|/)guard\.json$|/lampd/(stop|away)$"#, path) {
+            return deny(.brake, "changes LampBoard's brake")
         }
         return .allow
     }
@@ -106,10 +123,16 @@ public enum OnlyYouGuard {
 
     /// Reads the hook's input: `tool_name`, for Bash `tool_input.command`, and
     /// the session's working directory (`cwd`).
-    public static func parseHookInput(_ data: Data) -> (tool: String, command: String?, cwd: String?)? {
+    public static func parseHookInput(_ data: Data) -> (tool: String, command: String?, cwd: String?, path: String?)? {
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let tool = object["tool_name"] as? String else { return nil }
-        let command = (object["tool_input"] as? [String: Any])?["command"] as? String
-        return (tool, command, object["cwd"] as? String)
+        let input = object["tool_input"] as? [String: Any]
+        let path = (input?["file_path"] as? String) ?? (input?["notebook_path"] as? String)
+        return (tool, input?["command"] as? String, object["cwd"] as? String, path)
     }
+
+    /// The hook's command as a project installs it: `lampd guard`, with any
+    /// failure of its own read as «let it go» — an exit of 2 would block every
+    /// call (review, finding 12).
+    public static let hookCommand = #"sh -c '"$HOME/.local/bin/lampd" guard 2>/dev/null; exit 0'"#
 }

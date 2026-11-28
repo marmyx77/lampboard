@@ -43,6 +43,8 @@ final class LightsStore {
     var actionNote: ActionNote?
     /// The action under way, said over the screen while the machine answers.
     var actionBusy: String?
+    /// The machines that answered with an Inbox at least once (D191).
+    @ObservationIgnored private var inboxSources: Set<String> = []
     /// Text waiting for a session's terminal to open (Mention in…), handed over once.
     var pendingPastes: [String: String] = [:]
     /// How the terminal looks (Settings › Terminal).
@@ -677,12 +679,24 @@ final class LightsStore {
     }
 
     /// Every machine's Inbox as one (the person sees everything, ADR-69 Q9).
+    /// Keyed by the source's id, never its name: two machines may both be «Linux».
+    /// A machine that answered before and did not this time makes the page say it
+    /// can't check, rather than look green (finding 3).
     func inbox() async -> RegistroInboxJSON.Payload? {
         var found: [String: RegistroInboxJSON.Payload] = [:]
+        var silent = false
         for source in sources {
-            if let inbox = await source.inbox() { found[source.displayName] = inbox }
+            if let inbox = await source.inbox() {
+                found[source.id] = inbox
+                inboxSources.insert(source.id)
+            } else if inboxSources.contains(source.id) {
+                // It had a Registro, and did not answer this time.
+                silent = true
+            }
         }
-        return RegistroInboxJSON.merge(found)
+        guard var merged = RegistroInboxJSON.merge(found) else { return nil }
+        if silent { merged.cantCheck = true }
+        return merged
     }
 
     func transcript(_ sessionId: String, last: Int = 12) async throws -> TranscriptSlice {

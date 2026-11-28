@@ -99,11 +99,16 @@ case "item", "voce":
         exit(0)
     }
     let teams = TeamsConfig.load(paths.teamsFile)
+    let store = RegistroStore(paths: paths)
     switch RegistroCommand.voce(Array(arguments.dropFirst()), now: Date(), teams: teams) {
     case .failed(let message): fail(message)
     case .wrote(let events, let echo):
-        do { try RegistroStore(paths: paths).append(events) } catch { fail("\(error)", code: 1) }
-        print(echo)
+        // An action on an item that is not there is an error, not a quiet «done».
+        if let missing = RegistroCommand.missingItem(events, in: store.state()) { fail("no such item: \(missing)", code: 1) }
+        do { try store.append(events) } catch { fail("\(error)", code: 1) }
+        // A write that merged into an existing item answers with that item's id,
+        // so that «item show» finds it.
+        print(RegistroCommand.storedId(events, echo: echo, in: store.state()))
     }
 
 case "collect":
@@ -141,7 +146,7 @@ case "guard":
     let switches = RegistroSwitches(paths: paths)
     let situation = OnlyYouGuard.Situation(stopped: switches.stopped, away: switches.away,
                                            settings: switches.guardSettings(cwd: call.cwd))
-    if let out = OnlyYouGuard.hookOutput(OnlyYouGuard.check(tool: call.tool, command: call.command, situation)) {
+    if let out = OnlyYouGuard.hookOutput(OnlyYouGuard.check(tool: call.tool, command: call.command, path: call.path, situation)) {
         print(out)
     }
     exit(0)
@@ -153,10 +158,12 @@ case "stop":
 case "resume":
     let store = RegistroStore(paths: paths)
     do {
-        try RegistroSwitches(paths: paths).setStopped(false)
+        // The new deadlines first, then STOP off: no round may find a passed
+        // deadline in between (review, low).
         let now = Date()
         let back = RegistroDeadline.afterStop(store.state(), resumedAt: now)
         try store.append(back.sorted { $0.key < $1.key }.map { RegistroEvent(at: now, .rescheduled(item: $0.key, deadline: $0.value)) })
+        try RegistroSwitches(paths: paths).setStopped(false)
         print("resumed: \(back.count) passed deadline\(back.count == 1 ? "" : "s") back with a new one")
     } catch { fail("\(error)", code: 1) }
 

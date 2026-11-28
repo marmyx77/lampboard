@@ -19,12 +19,12 @@ extension LightsStore {
 
     func actions(forSource id: String) -> MachineActions? { source(id: id)?.actions }
 
-    /// The Inbox merges by machine name: `name/item`. The machine that keeps the
+    /// The Inbox merges by source id: `source/item`. The machine that keeps the
     /// item, and its own id, when this phone may act on it (D191).
     func itemActions(_ mergedId: String) -> (actions: MachineActions, item: String)? {
         guard let slash = mergedId.firstIndex(of: "/") else { return nil }
-        let name = String(mergedId[..<slash])
-        guard let source = sources.first(where: { $0.displayName == name }), let actions = source.actions else { return nil }
+        let id = String(mergedId[..<slash])
+        guard let source = sources.first(where: { $0.id == id }), let actions = source.actions else { return nil }
         return (actions, String(mergedId[mergedId.index(after: slash)...]))
     }
 

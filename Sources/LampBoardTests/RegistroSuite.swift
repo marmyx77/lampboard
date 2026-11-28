@@ -262,6 +262,61 @@ enum RegistroSuite {
             t.expectEqual(MacNodeLink.decode(NodeToMac.self, old)?.serving, true)
         },
 
+        TestCase("Review 28/11: a problem is not closed by a word; an answer to an older version does not go") { t in
+            let p = item("feed", .problem, identity: "feed", every: 300)
+            let words: [RegistroEvent.Change] = [.resolved(item: "feed", by: "agent"), .withdrawn(item: "feed", by: "agent"),
+                                                 .closed(item: "feed", reason: .done, by: "agent"),
+                                                 .answered(item: "feed", option: "ok", text: nil, seq: nil, device: "mac")]
+            for word in words {
+                t.expect(RegistroState(events: [ev(0, .created(p)), ev(1, word)])["feed"]!.isOpen, "\(word)")
+            }
+            let q = item("q", .question, seq: 9)
+            let stale = RegistroState(events: [ev(0, .created(q)), ev(1, .answered(item: "q", option: "a", text: nil, seq: 4, device: "mac"))])
+            t.expect(stale["q"]!.isOpen, "read at 4, written at 9: not taken")
+        },
+
+        TestCase("Review 28/11: the net's question the person wrote after is seen there; a declared one only maybe answered") { t in
+            let net = item("n", .question, via: "net")
+            let declared = item("d", .question)
+            let state = RegistroState(events: [ev(0, .created(net)), ev(0, .created(declared)), ev(2, .freeMessage(session: "s1"))])
+            t.expectEqual(state["n"]?.closed?.reason, .seenInConversation)
+            t.expect(state["d"]!.isOpen && state["d"]!.maybeAnswered, "declared: open, maybe answered")
+        },
+
+        TestCase("Review 28/11: a reopened question starts clean — not seen, not snoozed, no old answer") { t in
+            let q = item("q", .question, identity: "cap", deadline: at(60))
+            let again = item("q2", .question, identity: "cap", deadline: at(500), created: at(400))
+            let state = RegistroState(events: [ev(0, .created(q)), ev(1, .seen(item: "q", device: "mac")),
+                                               ev(2, .snoozed(item: "q", until: at(300))),
+                                               ev(3, .answered(item: "q", option: "keep", text: nil, seq: nil, device: "mac")),
+                                               ev(400, .created(again))])
+            let entry = state["q"]!
+            t.expect(entry.isOpen, "reopened")
+            t.expectNil(entry.seenAt)
+            t.expectNil(entry.snoozedUntil)
+            t.expectNil(entry.answer)
+            t.expectEqual(entry.item.deadline, at(500))
+        },
+
+        TestCase("Review 28/11: a block problem without a probe of its own comes back after a quiet hour") { t in
+            let p = item("p", .problem, identity: "p")
+            let events = [ev(0, .created(p)), ev(20, .probe(identityKey: "p", ok: true))]
+            let state = RegistroState(events: events)
+            t.expect(RegistroSweep.due(state, now: at(50)).isEmpty, "not yet")
+            t.expectEqual(RegistroSweep.due(state, now: at(81)).map(\.change), [.closed(item: "p", reason: .recovered, by: "lampd")])
+        },
+
+        TestCase("Review 28/11: the payload carries at most fifty closed items of the last week") { t in
+            var events: [RegistroEvent] = []
+            for n in 0..<80 {
+                events.append(ev(Double(n), .created(item("d\(n)", .decided))))
+                events.append(ev(Double(n) + 0.5, .closed(item: "d\(n)", reason: .archived, by: "you")))
+            }
+            let payload = RegistroInboxJSON.payload(inbox(events, now: 100))
+            t.expectEqual(payload.rows.filter { $0.section == "history" }.count, RegistroInboxJSON.historyCarried)
+            t.expectEqual(payload.rows.first?.id, "d79", "the latest first")
+        },
+
         TestCase("I14: Clear all spares Shipped, unverified") { t in
             let shipped = RegistroState(events: [ev(0, .created(item("d", .delivered)))])
             t.expect(!RegistroInbox.clearable(shipped["d"]!), "!RegistroInbox.clearable(shipped['d']!)")

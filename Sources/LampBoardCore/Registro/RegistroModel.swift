@@ -106,6 +106,9 @@ public enum CloseReason: String, Codable, Sendable {
     case acceptedUnverified = "accepted_unverified"
     case verified
     case undone
+    /// A question the net found, and the person wrote in the conversation
+    /// after it: seen there, not asked again (review of 28/11, finding 1).
+    case seenInConversation = "seen_in_conversation"
 }
 
 /// Why a role waits: a closed list (Paperclip's assigned-work invariant). Open

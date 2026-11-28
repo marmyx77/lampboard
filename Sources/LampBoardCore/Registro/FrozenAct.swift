@@ -170,7 +170,7 @@ public enum ActRules {
     static func readsReversible(_ command: String) -> Bool {
         let patterns = [
             #"^systemctl\s+--user\s+(stop|start|restart|disable|enable)\s+[\w@.\-]+(\.timer|\.service)?$"#,
-            #"^git\s+(-C\s+\S+\s+)?commit\b[^;&|`$]*$"#,
+            #"^git\s+(-C\s+\S+\s+)?commit\b[^;&|`$\n\r<>(){}]*$"#,
         ]
         let trimmed = command.trimmingCharacters(in: .whitespaces)
         return patterns.contains { trimmed.range(of: $0, options: .regularExpression) != nil }

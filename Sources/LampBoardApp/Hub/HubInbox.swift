@@ -17,11 +17,12 @@ final class HubInboxFeed: ObservableObject {
     /// What was last sent, said under the buttons until the next Inbox comes.
     @Published private(set) var sent: String?
     private var watch: AnyCancellable?
-    /// Sends an action to the machine that keeps the item: its host, the action.
-    private let send: (String, RegistroAction) -> Void
+    /// Sends an action to the machine that keeps the item: its host, the action;
+    /// false when no link to that machine is up and nothing went.
+    private let send: (String, RegistroAction) -> Bool
 
     init(inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>,
-         send: @escaping (String, RegistroAction) -> Void) {
+         send: @escaping (String, RegistroAction) -> Bool) {
         self.send = send
         watch = inboxes.map(RegistroInboxJSON.merge).receive(on: RunLoop.main)
             .sink { [weak self] merged in
@@ -33,7 +34,7 @@ final class HubInboxFeed: ObservableObject {
     /// For the tests and the demo: a fixed Inbox.
     init(fixed: RegistroInboxJSON.Payload?) {
         inbox = fixed
-        send = { _, _ in }
+        send = { _, _ in false }
     }
 
     /// The merged id is `host/id`: the machine, then its own id.
@@ -44,8 +45,10 @@ final class HubInboxFeed: ObservableObject {
 
     func act(_ id: String, _ verb: RegistroAction.Verb, option: String? = nil, until: Date? = nil) {
         guard let (host, item) = Self.split(id) else { return }
-        send(host, RegistroAction(item: item, verb: verb, option: option, until: until))
-        if verb != .seen { sent = "Sent to \(host): \(verb == .answer ? "your answer" : verb.rawValue)." }
+        let went = send(host, RegistroAction(item: item, verb: verb, option: option, until: until))
+        guard verb != .seen else { return }
+        sent = went ? "Sent to \(host): \(verb == .answer ? "your answer" : verb.rawValue)."
+                    : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
     }
 
     var row: RegistroInboxJSON.RowPayload? {
@@ -284,7 +287,7 @@ struct HubInboxView: View {
                     Button("Done") { feed.act(row.id, .done) }.buttonStyle(HubButtonStyle(kind: .plain))
                 }
                 if row.section == "fyi" {
-                    if row.kind == "delivered" {
+                    if row.kind == "delivered", row.verified != true {
                         Button("Accept unverified") { feed.act(row.id, .acceptUnverified) }
                             .buttonStyle(HubButtonStyle(kind: .plain))
                     } else {

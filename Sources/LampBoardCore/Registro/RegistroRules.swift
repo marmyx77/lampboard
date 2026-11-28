@@ -81,7 +81,9 @@ public enum RegistroRouting {
     /// tries first. A step only the person can take keeps that mark, so the
     /// director's window applies to it.
     public static func admit(_ item: RegistroItem, mode: Mode, director: String?) -> Admission {
-        guard mode == .org, let director, item.owner.role != director, item.author != director else {
+        // Only a role writes through its director: the director itself, and a
+        // conversation of the person's that belongs to no role, write straight.
+        guard mode == .org, let director, let role = item.owner.role, role != director, item.author != director else {
             return .accepted(item)
         }
         switch item.kind {
@@ -98,7 +100,7 @@ public enum RegistroRouting {
 
     /// A step only the person can take, by rule, not by the role's word.
     public static func isGesture(_ item: RegistroItem) -> Bool {
-        if item.gesture { return true }
+        if item.gesture || item.kind == .onlyYou { return true }
         if let act = item.act, act.actClass.onlyYou { return true }
         return item.options.contains { $0.onlyYou }
     }
@@ -126,9 +128,17 @@ public enum RegistroSweep {
     /// A role proposal unanswered for this long becomes «Not now» (§9).
     public static let proposalLife: TimeInterval = 7 * 24 * 3600
 
+    /// A problem with no probe of its own (a block an agent wrote) that passed
+    /// a check and has not failed again for this long has come back (finding 6).
+    public static let quietBack: TimeInterval = 3600
+
     public static func due(_ state: RegistroState, now: Date) -> [RegistroEvent] {
         var out: [RegistroEvent] = []
         for entry in state.all where entry.isOpen {
+            if entry.item.kind == .problem, entry.item.probeEvery == nil, entry.probe.downSince == nil,
+               entry.probe.okStreak >= 1, let last = entry.probe.lastRun, now.timeIntervalSince(last) >= quietBack {
+                out.append(RegistroEvent(at: now, .closed(item: entry.item.id, reason: .recovered, by: "lampd")))
+            }
             if entry.item.kind == .roleProposal, entry.item.deadline == nil,
                now.timeIntervalSince(entry.openedAt) >= proposalLife {
                 out.append(RegistroEvent(at: now, .closed(item: entry.item.id, reason: .notNow, by: "lampd")))

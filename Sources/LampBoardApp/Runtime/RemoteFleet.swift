@@ -259,6 +259,9 @@ final class RemoteFleet: ObservableObject {
         switch news {
         case .health(let healthy):
             if healthy { lampdHealthy.insert(host) } else { lampdHealthy.remove(host) }
+            // An Inbox from a link that went quiet is not a green: it says it
+            // can't check, until the link speaks again (finding 3).
+            if !healthy, inboxes[host]?.cantCheck == false { inboxes[host]?.cantCheck = true }
         case .linked:
             let now = Date()
             tunnels[host]?.send(MacToNode(presence: presence, at: now))

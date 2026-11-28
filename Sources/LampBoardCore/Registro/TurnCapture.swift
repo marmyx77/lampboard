@@ -34,9 +34,12 @@ public enum TurnCapture {
         /// whatever was said answers or not — the net does not ask again.
         /// A problem it announced is still a state.
         public var replied: Bool
+        /// The agent asked properly in this turn (`lampd item new`): the net
+        /// does not ask the same thing a second time.
+        public var askedProperly: Bool
 
         public init(session: String, project: String, account: String, messageId: String, text: String, at: Date,
-                    replied: Bool = false) {
+                    replied: Bool = false, askedProperly: Bool = false) {
             self.session = session
             self.project = project
             self.account = account
@@ -44,6 +47,7 @@ public enum TurnCapture {
             self.text = text
             self.at = at
             self.replied = replied
+            self.askedProperly = askedProperly
         }
     }
 
@@ -87,7 +91,7 @@ public enum TurnCapture {
                 out.append(RegistroEvent(at: turn.at, .probe(identityKey: key, ok: true)))
             }
         }
-        if !declared, !turn.replied, let question = trailingQuestion(turn.text) {
+        if !declared, !turn.replied, !turn.askedProperly, let question = trailingQuestion(turn.text) {
             out.append(RegistroEvent(at: turn.at, .created(RegistroItem(
                 id: id("n", turn), kind: .question, title: question,
                 owner: ItemOwner(project: turn.project, chain: [turn.session]), account: turn.account,
@@ -118,7 +122,9 @@ public enum TurnCapture {
         for raw in text.split(separator: "\n", omittingEmptySubsequences: true) {
             let line = raw.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "*`> "))
             for (key, words) in labels where out[key] == nil {
-                for word in words where line.uppercased().hasPrefix(word + ":") {
+                // The label as the directives write it, in capitals: «Problema:
+                // il build non passa» in a sentence is prose, not a block.
+                for word in words where line.hasPrefix(word + ":") {
                     let value = line.dropFirst(word.count + 1).trimmingCharacters(in: .whitespaces)
                         .trimmingCharacters(in: CharacterSet(charactersIn: "*`"))
                     out[key] = value

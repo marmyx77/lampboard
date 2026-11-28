@@ -80,24 +80,34 @@ public struct RegistroState: Sendable {
                 entry.closed = (.recovered, at)
             }
             entries[id] = entry
-        case .answered(let item, let option, let text, _, _):
+        case .answered(let item, let option, let text, let seq, _):
             update(item) { entry in
-                guard entry.isOpen else { return }
+                // A problem closes by its probe, never by an answer (§3.3).
+                guard entry.isOpen, entry.item.kind != .problem else { return }
+                // An answer to an older version of the item does not go
+                // (loopjacking, §7): it was read before the item last changed.
+                if let read = seq, let written = entry.item.seq, read < written { return }
                 entry.answer = option ?? text
                 entry.closed = (.answered, at)
             }
         case .freeMessage(let session):
             for id in order {
-                guard var entry = entries[id], entry.isOpen,
+                guard var entry = entries[id], entry.isOpen, entry.openedAt <= at,
                       entry.item.kind == .question || entry.item.kind == .onlyYou,
                       entry.item.owner.chain.contains(session) else { continue }
-                entry.maybeAnswered = true
+                if entry.item.source.via == "net" {
+                    // The net's question was the last words of a turn; the person
+                    // wrote after it, so they saw it there.
+                    entry.closed = (.seenInConversation, at)
+                } else {
+                    entry.maybeAnswered = true
+                }
                 entries[id] = entry
             }
         case .resolved(let item, _):
-            update(item) { if $0.isOpen { $0.closed = (.resolved, at) } }
+            update(item) { if $0.isOpen, $0.item.kind != .problem { $0.closed = (.resolved, at) } }
         case .withdrawn(let item, _):
-            update(item) { if $0.isOpen { $0.closed = (.superseded, at) } }
+            update(item) { if $0.isOpen, $0.item.kind != .problem { $0.closed = (.superseded, at) } }
         case .snoozed(let item, let until):
             update(item) { $0.snoozedUntil = until }
         case .given(let item, let to):
@@ -110,7 +120,12 @@ public struct RegistroState: Sendable {
                 if outcome == .executed, entry.isOpen { entry.closed = (.expiredExecuted, at) }
             }
         case .closed(let item, let reason, _):
-            update(item) { if $0.isOpen || reason == .undone { $0.closed = (reason, at) } }
+            update(item) { entry in
+                // A problem is never closed on a word: only the person clearing
+                // it, or a rule's recovery, takes it away.
+                if entry.item.kind == .problem, reason != .archived, reason != .recovered { return }
+                if entry.isOpen || reason == .undone { entry.closed = (reason, at) }
+            }
         case .relinked(let from, let to):
             for id in order {
                 guard var entry = entries[id], entry.item.owner.chain.last == from else { continue }
@@ -140,14 +155,26 @@ public struct RegistroState: Sendable {
             if entry.isOpen {
                 entry.count += 1
             } else if at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow {
+                // The same thing again, a new episode: what the person did to
+                // the last one does not carry over (review, finding 8).
                 entry.closed = nil
                 entry.count += 1
                 entry.openedAt = at
                 entry.maybeAnswered = false
                 entry.deadlineOutcome = nil
+                entry.seenAt = nil
+                entry.snoozedUntil = nil
+                entry.answer = nil
+                entry.givenTo = nil
+                entry.directorNote = nil
+                entry.ownerGoneTo = nil
                 entry.item.deadline = item.deadline
                 entry.item.act = item.act
                 entry.item.options = item.options
+                entry.item.seq = item.seq
+                entry.item.createdAt = item.createdAt
+                entry.item.owner = item.owner
+                entry.item.source = item.source
                 if item.kind == .problem { entry.probe = entry.probe.reopened(at: at) }
             } else {
                 byIdentity[key] = nil

@@ -72,7 +72,10 @@ public enum RegistroCommand {
                 owner: ItemOwner(project: project, role: role, chain: session.map { [$0] } ?? []),
                 account: need("account") ?? "default", author: need("author") ?? role ?? "agent",
                 source: ItemSource(session: session, text: need("text") ?? title, via: need("via") ?? "lampd item"),
-                createdAt: now, identityKey: need("identity"), idempotencyKey: need("idempotency"),
+                // A project's keys are its own: «live-feed» in two projects is two
+                // problems (review, finding 7).
+                createdAt: now, identityKey: need("identity").map { "\(project):\($0)" },
+                idempotencyKey: need("idempotency").map { "\(project):\($0)" },
                 options: options, deadline: at(need("deadline")), act: act, seq: need("seq").flatMap(Int.init),
                 waiting: need("waiting").flatMap(WaitingReason.init(rawValue:)),
                 probeEvery: need("every").flatMap(TimeInterval.init), gesture: o.flag("gesture"), verified: o.flag("verified"))
@@ -88,7 +91,10 @@ public enum RegistroCommand {
             return .wrote([RegistroEvent(at: now, .created(item))], echo: echo)
 
         case "probe":
-            guard let key = need("identity") else { return .failed("item probe needs --identity") }
+            guard let identity = need("identity"), let project = need("project") else {
+                return .failed("item probe needs --project and --identity")
+            }
+            let key = "\(project):\(identity)"
             let ok: Bool? = o.flag("ok") ? true : (o.flag("fail") ? false : nil)
             guard o.flag("ok") || o.flag("fail") || o.flag("error") else { return .failed("item probe needs --ok, --fail or --error") }
             return .wrote([RegistroEvent(at: now, .probe(identityKey: key, ok: ok))], echo: key)
@@ -152,6 +158,35 @@ public enum RegistroCommand {
         if let given = entry.givenTo { object["givenTo"] = given }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// The id an action names when no item has it.
+    public static func missingItem(_ events: [RegistroEvent], in state: RegistroState) -> String? {
+        for event in events {
+            let id: String?
+            switch event.change {
+            case .answered(let item, _, _, _, _), .resolved(let item, _), .withdrawn(let item, _), .snoozed(let item, _),
+                 .given(let item, _), .seen(let item, _), .closed(let item, _, _), .directorNote(let item, _),
+                 .deadline(let item, _), .rescheduled(let item, _):
+                id = item
+            default:
+                id = nil
+            }
+            if let id, state[id] == nil { return id }
+        }
+        return nil
+    }
+
+    /// The id the person or the agent should use: the new item's, or the one
+    /// it merged into by its identity or idempotency key.
+    public static func storedId(_ events: [RegistroEvent], echo: String, in state: RegistroState) -> String {
+        guard case .created(let item)? = events.first?.change, state[item.id] == nil else { return echo }
+        let match = state.all.last { entry in
+            (item.idempotencyKey != nil && entry.item.idempotencyKey == item.idempotencyKey)
+                || (item.identityKey != nil && entry.item.identityKey == item.identityKey)
+        }
+        guard let id = match?.item.id else { return echo }
+        return echo.hasSuffix("(to the director)") ? "\(id) (to the director)" : id
     }
 
     /// `+30m`, `+2h`, or an ISO-8601 date.

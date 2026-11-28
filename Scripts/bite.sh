@@ -838,7 +838,7 @@ protect Sources/LampBoardCore/Registro/OnlyYouGuard.swift
 attack_swift "a guard that lets sudo through" "Guard: sudo, a store submission" 1 <<'PY'
 p = "Sources/LampBoardCore/Registro/OnlyYouGuard.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('(.root, "runs as root", #"(^|', '(.root, "runs as root", #"(^NEVER|', 1))
+open(p, "w").write(s.replace('(/usr/bin/|/bin/)?sudo(\\s|$)', '(/usr/bin/|/bin/)?sudoNEVER(\\s|$)', 1))
 PY
 
 # ADR-69, Q8: a role in an Org chart team writing straight to the person.

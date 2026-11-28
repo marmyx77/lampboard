@@ -1,9 +1,24 @@
+import Combine
 import Foundation
 import LampBoardCore
 
 /// The Hub's wiring to the server's test routes and the other machines'
 /// conversations for ⌘K (M7), apart from the delegate's start.
 extension AppDelegate {
+
+    /// The machines' Inboxes; under a fake home, plus the one in
+    /// `.lampboard/test-inbox.json` as the machine «test», so the tests and the
+    /// screenshots see the Inbox without a `lampd` (D191).
+    static func inboxes(_ fleet: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>)
+        -> AnyPublisher<[String: RegistroInboxJSON.Payload], Never> {
+        guard AppConfig.isUsingHomeOverride else { return fleet }
+        let file = AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-inbox.json")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let data = try? Data(contentsOf: file),
+              let fixed = try? decoder.decode(RegistroInboxJSON.Payload.self, from: data) else { return fleet }
+        return fleet.map { inboxes in inboxes.merging(["test": fixed]) { mine, _ in mine } }.eraseToAnyPublisher()
+    }
 
     /// The Hub's routes on the server: what it shows, opening it, the files
     /// column, and the remote index probe.
