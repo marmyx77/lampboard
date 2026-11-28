@@ -24,6 +24,8 @@ struct SessionSubRow: View {
     let rename: (RowSession) -> Void
     let dismiss: (RowSession) -> Void
     let terminate: (RowSession) -> Void
+    /// «End session…» only where it can be ended from here, as in the row's menu (D168).
+    var canEnd = true
     let move: (RowSession, Int) -> Void
     /// Forks this conversation and takes it up from there (D186), skipping
     /// permissions when `true`; `nil` where it cannot be forked.
@@ -137,7 +139,7 @@ struct SessionSubRow: View {
             }
             Divider()
             Button("Remove this row") { dismiss(member) }
-            Button("End this session\u{2026}") { terminate(member) }
+            if canEnd { Button("End session\u{2026}") { terminate(member) } }
         }
     }
 

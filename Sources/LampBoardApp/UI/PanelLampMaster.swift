@@ -68,7 +68,7 @@ extension PanelController {
             return true
         case .close:
             guard let member = rowSession(id) else { return tellGone(id) }
-            terminate(session: member)
+            endSession(member.session, name: member.name)
             return store.sessions.first { $0.id == member.id } == nil
         case .archive:
             guard let member = rowSession(id) else { return tellGone(id) }

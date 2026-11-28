@@ -30,12 +30,12 @@ enum MenusSuite {
     private static func row(remote: Bool = false, status: SessionStatus = .ready, repository: String? = "web",
                             pinned: [String] = [], attach: String? = nil, offer: String? = nil,
                             newConversation: Bool = true, move: Bool = false, elsewhere: String? = nil,
-                            canEnd: Bool = false, canFork: Bool = false) -> RowMenuState {
+                            canEnd: Bool = false, canFork: Bool = false, conversation: String? = nil) -> RowMenuState {
         RowMenuState(isRemote: remote, compact: false, alias: nil, folder: "web", status: status,
                      isHidden: false, isCalm: false, isMuted: false, isFocused: false, notificationsEnabled: true,
                      hostsNewConversation: newConversation, repository: repository, pinned: pinned,
                      attachCommand: attach, modelOffer: offer, canMoveHere: move, elsewhere: elsewhere, canEnd: canEnd,
-                     canFork: canFork)
+                     canFork: canFork, conversation: conversation)
     }
 
     static let suite = TestSuite("Menus", [
@@ -97,6 +97,18 @@ enum MenusSuite {
             t.expectEqual(titles.firstIndex(of: "End session…").map { $0 + 1 }, titles.firstIndex(of: "Rename…"),
                           "the last of the session's own entries: \(titles)")
             t.expect(!Self.titles(Menus.row(row())).contains("End session…"), "only where it can be ended")
+        },
+
+        TestCase("On a project of several, every entry that acts on one conversation says which; nothing else does") { t in
+            let several = Menus.row(row(move: true, elsewhere: "VS Code", canEnd: true, conversation: "Checkout"))
+            t.expectEqual(titles(several).filter { $0.contains("Checkout") },
+                          ["Open “Checkout” in the Hub", "Show “Checkout” in VS Code", "Move “Checkout” to LampBoard…", "End “Checkout”…"])
+            t.expect(titles(submenu("Quiet", in: several)).contains("Focus on “Checkout”"), "the focus is one conversation's")
+            t.expect(titles(submenu("More", in: several)).contains("Open “Checkout” without marking as read"), "and the peek")
+            for unsaid in ["Open in the Hub", "Show in VS Code", "Move to LampBoard…", "End session…", "Fork this conversation"] {
+                t.expect(!titles(several).contains(unsaid), "«\(unsaid)» would act on one of several, unsaid")
+            }
+            t.expect(titles(Menus.row(row(canEnd: true))).contains("End session…"), "alone, as it was")
         },
 
         TestCase("A row's one conversation forks, and every start can skip permissions, chosen there (D185, D186)") { t in

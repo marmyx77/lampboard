@@ -5,7 +5,7 @@ import LampBoardCore
 /// it runs. A session in tmux leaves no shell behind: its tmux session closes,
 /// Claude Code with it, here or on its machine. A temporary one closes its
 /// terminal. One elsewhere on this Mac (VS Code, a terminal) is asked to stop,
-/// as a conversation's own menu does. The conversation stays on disk, to be
+/// as anywhere: a row's menu, a conversation's line and the Hub's header end it alike. The conversation stays on disk, to be
 /// taken up again from its project.
 ///
 /// Its own file for the reason `PanelQueue.swift` is one: `PanelController`
@@ -70,7 +70,9 @@ extension PanelController {
             guard !session.workspace.isRemote, let process = SessionTerminator.process(of: session.id) else {
                 if confirmed && AppConfig.isUsingHomeOverride { return Diagnostics.log("end: nothing to end for \(session.id.prefix(8))") }
                 return Alerts.tell(title: "Nothing to end here",
-                                   message: "LampBoard cannot reach this session's process, or cannot be sure it is the same one.")
+                                   message: session.harness == .codex
+                                       ? "Codex conversations are served by one shared process, and ending it would end all of them."
+                                       : "LampBoard cannot reach this session's process, or cannot be sure it is the same one.")
             }
             guard confirm("Process \(process.pid), in \((process.cwd as NSString).lastPathComponent), is asked to stop and gets to save what it holds.")
             else { return }

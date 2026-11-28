@@ -1,4 +1,5 @@
 import AppKit
+import LampBoardCore
 
 /// The app's dialog windows.
 ///
@@ -7,6 +8,11 @@ import AppKit
 /// user sees the app freeze without understanding why.
 @MainActor
 enum Alerts {
+
+    /// Under a fake home, the answer a test gives in the person's place, and what was
+    /// asked: a modal dialog would hold its main thread. `nil`, the dialog is drawn.
+    static var testAnswer: Bool?
+    private(set) static var said: [String] = []
 
     static func info(title: String, message: String) {
         present(title: title, message: message, style: .informational, buttons: ["OK"])
@@ -59,6 +65,10 @@ enum Alerts {
         style: NSAlert.Style,
         buttons: [String]
     ) -> NSApplication.ModalResponse {
+        if let testAnswer, AppConfig.isUsingHomeOverride {
+            said.append(title + " | " + message + " | " + (buttons.first ?? ""))
+            return testAnswer ? .alertFirstButtonReturn : .alertSecondButtonReturn
+        }
         NSApp.activate(ignoringOtherApps: true)
 
         let alert = NSAlert()

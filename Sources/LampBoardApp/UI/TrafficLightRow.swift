@@ -619,6 +619,7 @@ struct PanelRowMenu: View {
             elsewhere: target == nil ? Self.elsewhere(row.primary) : nil,
             canEnd: actions.canEnd(row.primary),
             canFork: row.count == 1 && actions.canFork(row.primary),
+            conversation: row.count > 1 ? row.members.first { $0.id == row.primary.id }?.name : nil,
             accounts: actions.accounts()
         )
         return MenuEntriesView(entries: Menus.row(state)) { command in

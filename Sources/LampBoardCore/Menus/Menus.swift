@@ -99,6 +99,9 @@ public struct RowMenuState: Equatable, Sendable {
     /// Whether the row's one conversation can be forked (D186): a Claude Code
     /// session, alone on its row.
     public let canFork: Bool
+    /// The conversation the entries of one conversation act on, by name, when the row
+    /// holds several: unsaid, «End session…» ended the most urgent one.
+    public let conversation: String?
     /// The other accounts a start can sign in with (D187, D188).
     public let accounts: [NewSession.Account]
 
@@ -106,7 +109,7 @@ public struct RowMenuState: Equatable, Sendable {
                 isHidden: Bool, isCalm: Bool, isMuted: Bool, isFocused: Bool, notificationsEnabled: Bool,
                 hostsNewConversation: Bool, repository: String?, pinned: [String], attachCommand: String?,
                 modelOffer: String?, canMoveHere: Bool = false, elsewhere: String? = nil, canEnd: Bool = false,
-                canFork: Bool = false, accounts: [NewSession.Account] = []) {
+                canFork: Bool = false, conversation: String? = nil, accounts: [NewSession.Account] = []) {
         self.isRemote = isRemote
         self.compact = compact
         self.alias = alias
@@ -126,6 +129,7 @@ public struct RowMenuState: Equatable, Sendable {
         self.elsewhere = elsewhere
         self.canEnd = canEnd
         self.canFork = canFork
+        self.conversation = conversation
         self.accounts = accounts
     }
 }
@@ -179,16 +183,16 @@ public enum Menus {
     /// conversation» and «Open in Session view» were three names for the Hub
     /// and one for a window 2.1 no longer has (12 October 2026).
     public static func row(_ state: RowMenuState) -> [MenuEntry] {
-        var entries: [MenuEntry] = [.item(.sessionView, "Open in the Hub")]
-        if let elsewhere = state.elsewhere { entries.append(.item(.open, "Show in \(elsewhere)")) }
+        var entries: [MenuEntry] = [.item(.sessionView, named("Open in the Hub", "Open %@ in the Hub", state))]
+        if let elsewhere = state.elsewhere { entries.append(.item(.open, named("Show in \(elsewhere)", "Show %@ in \(elsewhere)", state))) }
         // A conversation in VS Code goes on in LampBoard instead (D135).
-        if state.canMoveHere { entries.append(.item(.moveHere, "Move to LampBoard…")) }
+        if state.canMoveHere { entries.append(.item(.moveHere, named("Move to LampBoard…", "Move %@ to LampBoard…", state))) }
         // What starts in its folder, as a project in the Hub offers it (D188); a
         // copy of the conversation goes on as a new one, the original stays (D186).
         entries += starts([.keepsRunning, .endsWhenClosed] + (state.canFork ? [.fork] : []), accounts: state.accounts)
         if state.hostsNewConversation { entries.append(.item(.newConversation, "New conversation in VS Code")) }
         // Ended here, wherever it runs: a session in tmux leaves no shell behind (D168).
-        if state.canEnd { entries.append(.item(.endSession, "End session…")) }
+        if state.canEnd { entries.append(.item(.endSession, named("End session…", "End %@…", state))) }
         entries.append(.divider)
         entries.append(.item(.rename, state.alias == nil ? "Rename…" : "Rename… (“\(state.folder)” underneath)"))
         entries.append(.item(.hide, "Hide", checked: state.isHidden))
@@ -198,6 +202,11 @@ public enum Menus {
     }
 
     // MARK: - Pieces
+
+    /// An entry that acts on one conversation says which, where the row holds several.
+    private static func named(_ alone: String, _ among: String, _ state: RowMenuState) -> String {
+        state.conversation.map { among.replacingOccurrences(of: "%@", with: "“\($0)”") } ?? alone
+    }
 
     /// «2 waiting · 3 working», with the zeros said in words.
     public static func summary(wanting: Int, working: Int) -> String {
@@ -215,13 +224,13 @@ public enum Menus {
         var entries: [MenuEntry] = []
         if state.notificationsEnabled { entries.append(.item(.dontAlert, "Don't alert me", checked: state.isMuted)) }
         if state.status == .awaiting { entries.append(.item(.dontBlink, "Don't blink", checked: state.isCalm)) }
-        entries.append(.item(.focus, "Focus on this session", checked: state.isFocused))
+        entries.append(.item(.focus, named("Focus on this session", "Focus on %@", state), checked: state.isFocused))
         return entries
     }
 
     private static func moreEntries(_ state: RowMenuState) -> [MenuEntry] {
         var entries: [MenuEntry] = []
-        entries.append(.item(.peek, "Open without marking as read"))
+        entries.append(.item(.peek, named("Open without marking as read", "Open %@ without marking as read", state)))
         if state.status == .idle { entries.append(.item(.markUnread, "Mark as unread")) }
         entries += [.item(.moveUp, "Move up"), .item(.moveDown, "Move down")]
         if !state.isRemote { entries.append(.item(.revealInFinder, "Show in Finder")) }

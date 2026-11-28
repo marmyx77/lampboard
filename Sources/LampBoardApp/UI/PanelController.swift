@@ -523,7 +523,8 @@ final class PanelController {
             openSession: { [weak self] member in self?.activate(session: member) },
             renameSession: { [weak self] member in self?.rename(session: member) },
             dismissSession: { [weak self] member in self?.dismiss(session: member) },
-            terminateSession: { [weak self] member in self?.terminate(session: member) },
+            // The same «End session…» as everywhere (D168), for that conversation.
+            terminateSession: { [weak self] member in self?.endSession(member.session, name: member.name) },
             moveSession: { [weak self] row, member, offset in
                 self?.move(member, in: row, by: offset)
             },
