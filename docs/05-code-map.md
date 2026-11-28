@@ -1,23 +1,23 @@
 # Code map
 
-~128,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~128,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  39,021 lines · 261 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    36,189 lines · 188 files   shell: AppKit, network, windows
-  LampBoardTests/  25,826 lines · 165 files   1785 cases, instantaneous
-  LampBoardE2E/    6,163 lines · 27 files   207 cases, the real binary
+  LampBoardCore/  39,171 lines · 262 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    36,401 lines · 188 files   shell: AppKit, network, windows
+  LampBoardTests/  25,872 lines · 165 files   1788 cases, instantaneous
+  LampBoardE2E/    6,245 lines · 27 files   210 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         7,905 lines · 43 files   lampd: the Linux machine's service
+  LampDKit/         8,058 lines · 44 files   lampd: the Linux machine's service
   LampD/              624 lines · 1 files   lampd's command line
-  LampDTests/         3,598 lines · 16 files   lampd's suite, on Linux
+  LampDTests/         3,671 lines · 16 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2382,9 +2382,15 @@ The five example teams of `Tests/teams`, carried in the app as templates;
 ### `TeamLive.swift`
 A team as it runs: its chart in order, each role's agent, state (working, needs you,
 waiting, resting), how it wakes and runs, its cap; the open role proposals; the
-brake's log; the absences; the director's conversation from `teams.json`. `lampd`
+brake's log; the absences; the director's conversation from `teams.json`; what each
+role spent in seven days, where its machine counts it (`Measure`; `TeamSpend`), never
+its cap. `lampd`
 makes it and sends it on the Mac link (`NodeToMac.teams`); the Hub's project page
 and team column draw it.
+
+### `Bar/HubAsk.swift`
+What the Hub's «Search or ask…» lists under the field: LampMaster's conversation when
+it is open and empty or named, what the bar found, the words asked of LampMaster.
 
 ### `TeamAction.swift`
 What the person does to a whole team from the Mac's project page — stop it, resume
@@ -2398,7 +2404,7 @@ already running is not interrupted. A field it does not know refuses the line.
 What the Hub's project page says (the approved mock's `projView`): the line under the
 name, the chart's nodes with the director on top, the headings, the director's
 conversation first among the project's, and the Rules card read from the CLAUDE.md
-New project writes.
+New project writes, the team's own measure under «How it works».
 
 ### `TeamsConfig.swift`
 `teams.json`: each project's mode, director, account, folder and roles, which the
@@ -2635,7 +2641,7 @@ files; an open file or the project's shell (D156) — at the deepest step of ⌘
 where the Plancia was. Every rule it follows is in Core's `Hub/`; this reads,
 draws and sends.
 
-### `HubWindowController.swift` · 570
+### `HubWindowController.swift` · 642
 The window: columns in an `NSSplitView`, shown and hidden from the toolbar's
 icons, their widths and what is shown kept by macOS between launches. Opens on a
 named session and comes in front of every other application's windows, out of
@@ -2738,9 +2744,12 @@ conversations» and the hidden projects' line.
 ### `HubAsk.swift`
 The mock's «Search or ask…» with ⌘K and «+»: the panel's own command bar — the same
 search of the conversations and the same question to LampMaster —, a conversation
-found opening in the Hub, LampMaster's answer over the centre; «+» starts a
-session, makes a project or attaches one. LampMaster has no row in the Hub: its
-cards waiting, or a round that failed, come in the same band, with Open.
+found opening in the Hub, LampMaster's answer over the centre; a bar of its own, so
+that typing here leaves the panel's alone. Open and empty it offers LampMaster's
+conversation, with words it also asks them as they are. «+» talks to LampMaster, or
+starts its conversation again, starts a session, makes a project or attaches one.
+LampMaster has no row in the Hub: its cards waiting, or a round that failed, come in
+the band.
 
 ### `HubTeamHow.swift`
 «How it works» (the mock's `teamView`): who reports to whom, the director as the
@@ -3097,7 +3106,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1785 cases
+## `LampBoardTests/` — 1788 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3366,7 +3375,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 207 cases
+## `LampBoardE2E/` — 210 cases
 
 | Suite | Covers |
 |---|---|
@@ -3436,6 +3445,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
+| `TeamSpend.swift` | what each role of a team spent in seven days: the transcripts of the sessions lampd ran it in and of the director's conversation, read a piece at a time; for a run with no transcript here, what its result said; kept ten minutes; a role with none has no measure |
 | `LampDArguments.swift` | what each verb of `lampd` takes, checked before any runs: `--help`, `-h`, an option or a word it does not know, a value missing or given twice print that verb's usage, exit non-zero (the guard hook's with 1, never 2) and touch nothing |
 | `TeamCommand.swift` | `lampd team check <folder>`: the folder read from the disk — a link, a file over 1 MB, text not UTF-8 refused — and `TeamFormat`'s verdict, one line per role, exit 1 with each problem; `team wake --project p [--trigger t] [--role r]`: `WakeBrake` on the director's ledger (`team-wakes.json`, under a lock), the digest since the last run, exit 0 with it to run and 3 not to; `team done`: the run's end, its progress read from the digest it left; `team log`: the skips and holds with their reasons; `team apply --folder f [--files -]`: the Hub's files checked before anything is written, registered in `teams.json` with folder and roles, a leaving role's items passed on and its folder kept aside; `team live`: every team as it runs, as JSON |
 | `TaskLedger.swift` | the executor's two tables as JSON lines under the state directory, `tasks.jsonl` and `task-runs.jsonl`, appended under one lock and synced, the latest line of a task or of a run winning: a task's spec, who started it (the person, or a rule — counted against the cumulative cap), its team, and whether it is ready, deferred on items, suspended, done, failed or unknown; a run's unit, its phase — launching, launched, started, finished, launch failed, launch timed out, lost — and its outcome, tokens, cost and items |
@@ -3553,5 +3563,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and fifty-one violations and demands one hundred and fifty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and fifty-four violations and demands one hundred and fifty-four catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

@@ -119,7 +119,7 @@ struct HubProjectsSection: View {
                                       "ctx": HubProjectRow.context(row.primary) ?? NSNull(), "tm": HubProjectRow.clock(row.primary),
                                       "selected": open?.root == row.workspace.path && open?.host == row.workspace.host]
             if expanded.contains(row.id) {
-                let shown = Layout.lines(of: row, in: expanded)
+                let shown = row.members
                 let ids = ProjectPage.conversations(shown.map(\.id), director: shown.first { directors.contains($0.id) }?.id)
                 let children = ids.compactMap { id in shown.first { $0.id == id } }
                 out["conversations"] = children.map(\.name)

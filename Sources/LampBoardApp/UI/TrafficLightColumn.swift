@@ -171,8 +171,7 @@ struct TrafficLightColumn: View {
 
         if let hubMock, !compact {
             let mockOpen = expandedRows.contains(row.id)
-            HubMockBlock(row: row, open: mockOpen, shown: mockOpen ? Layout.lines(of: row, in: expandedRows) : [],
-                         tail: mockOpen ? Layout.tail(of: row, in: expandedRows) : nil,
+            HubMockBlock(row: row, open: mockOpen, shown: mockOpen ? row.members : [],
                          flags: flags(for: row, expanded: mockOpen, singleLine: resting), actions: actions, drag: drag,
                          queue: resting ? nil : queue, context: hubMock, now: now)
         } else if compact {
@@ -397,7 +396,7 @@ struct TrafficLightColumn: View {
             return rows.map { row in
                 let open = expandedRows.contains(row.id)
                 let asks = row.sessions.contains { queue?.inlineSessions.contains($0.id) == true }
-                return HubMockMetrics.project + (open ? CGFloat(Layout.lines(of: row, in: expandedRows).count) * HubMockMetrics.child : 0)
+                return HubMockMetrics.project + (open ? CGFloat(row.members.count) * HubMockMetrics.child : 0)
                     + (asks ? HubMockMetrics.ask : 0)
             }
         }

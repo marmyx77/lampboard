@@ -46,6 +46,9 @@ public enum SessionMention {
         }
 
         /// The sessions `asker` may ask now.
+        /// Takes back leave given by a drag that turned out to be a move in the column.
+        public mutating func revoke(asker: String, target: String) { until[asker]?[target] = nil }
+
         public func targets(of asker: String, now: Date) -> [String] {
             (until[asker] ?? [:]).filter { $0.value > now }.map(\.key).sorted()
         }

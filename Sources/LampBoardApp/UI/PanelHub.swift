@@ -26,6 +26,7 @@ extension PanelController {
             for id in row.sessionIdsToClear { store.markSeen(sessionId: id) }
             select(row.primary.id)
         }
+        rowActions.mentionMoved = { [weak self] id in self?.takeBackMention(id) }
         rowActions.mention = { [weak self] row in self?.mention(row) ?? NSItemProvider() }
         let root = PanelRootView(
             store: store,
@@ -47,6 +48,14 @@ extension PanelController {
 }
 
 extension PanelController {
+    /// The drag was a move in the column: the leave it gave is taken back.
+    func takeBackMention(_ id: String) {
+        guard let (asker, target) = mentionGiven, target == id else { return }
+        mentionGiven = nil
+        lampMaster?.mentions.revoke(asker: asker, target: target)
+        Diagnostics.log("mention: \(asker.prefix(8)) may not ask \(target.prefix(8)): it was a move")
+    }
+
     /// A line dragged from the Hub's column (D172): its reference, for the
     /// terminal it lands in, and leave for the session at the centre to ask it.
     /// Only lines that are one conversation get here (`SessionMention.target`).
@@ -54,6 +63,8 @@ extension PanelController {
         guard let target = SessionMention.target(of: row) else { return NSItemProvider() }
         Diagnostics.log("mention drag: \(target.sessionId.prefix(8))")
         if let asker = hubCentreSession?(), asker != target.sessionId, let lampMaster {
+            // Held already, a move in the column takes nothing back.
+            mentionGiven = lampMaster.mentions.targets(of: asker, now: Date()).contains(target.sessionId) ? nil : (asker, target.sessionId)
             lampMaster.mentions.grant(asker: asker, target: target.sessionId, at: Date())
             Diagnostics.log("mention: \(asker.prefix(8)) may ask \(target.sessionId.prefix(8))")
         }

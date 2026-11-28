@@ -17,13 +17,28 @@ enum HubTeamsE2ESuite {
         let shop = "/tmp/lbteams-e2e-\(app.home.lastPathComponent)/shop"
         let domain = "com.lampboard.app.test.\(app.home.lastPathComponent)"
 
+        let sevenFolder = (shop as NSString).deletingLastPathComponent + "/seven"
+        let sevenIds = (1...7).map { "7777777\($0)-4444-4444-8444-444444444444" }
+        var sleepers: [Process] = []
+
         app.beforeLaunch = { _ in
+            // Seven conversations of one project, alive and at rest: their files, no hook.
+            try? FileManager.default.createDirectory(atPath: sevenFolder, withIntermediateDirectories: true)
+            for (n, id) in sevenIds.enumerated() {
+                let sleeper = Process()
+                sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                sleeper.arguments = ["600"]
+                try? sleeper.run()
+                sleepers.append(sleeper)
+                app.writeTranscript(sessionId: id, cwd: sevenFolder, title: "Conversation \(n + 1)")
+                app.writeLiveSession(sessionId: id, cwd: sevenFolder, entrypoint: "cli", pid: sleeper.processIdentifier)
+            }
             try? FileManager.default.createDirectory(atPath: home + "/.lampboard", withIntermediateDirectories: true)
             try? FileManager.default.createDirectory(atPath: development, withIntermediateDirectories: true)
             try? FileManager.default.createDirectory(atPath: shop, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
-            if let data = try? encoder.encode(TeamsWire([liveShop(folder: shop)])) {
+            if let data = try? encoder.encode(TeamsWire([liveShop(folder: shop), seven(folder: (shop as NSString).deletingLastPathComponent + "/seven")])) {
                 try? data.write(to: URL(fileURLWithPath: home + "/.lampboard/test-teams.json"))
             }
         }
@@ -215,6 +230,7 @@ enum HubTeamsE2ESuite {
                 // «How it works», a role at rest's last run, and the inline «+ Add role».
                 a.expectEqual(wish(["teamHow": ["root": shop]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "teamHow:" + shop }, "\(teams())")
+                a.expect((teams()["measured"] as? String)?.contains("Measured on shop: nothing yet.") == true, "the measure, the team's own: \(teams()["measured"] ?? "")")
                 a.expectEqual(wish(["roleRun": ["root": shop, "role": "qa"]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "roleRun:" + shop + "#qa" }, "\(teams())")
                 // Stop this team and Run now go to the team's machine (here «test», not connected).
@@ -235,13 +251,37 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(wish(["teamPage": "none"]), 204)
             },
 
+            TestCase("a project of seven conversations, six at rest: every one is under it, the director first, none behind a cap") { a in
+                guard ready() else { return a.fail("no instance") }
+                // Found at launch from their files alone, as conversations at rest are (`beforeLaunch`).
+                // One works; the others, the director among them, rest.
+                app.sendHook(HookPayloads.userPromptSubmit(sessionId: sevenIds[0], cwd: sevenFolder), entrypoint: "cli")
+                func row() -> [String: Any]? { (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "seven" } }
+                a.expect(wait(8) { row() != nil }, "\(report()["projectRows"] ?? "")")
+                a.expectEqual(wish(["openProject": ["root": sevenFolder]]), 204)
+                a.expect(wait(6) { (row()?["children"] as? [[String: Any]])?.count == 7 }, "\(row() ?? [:])")
+                let children = (row()?["children"] as? [[String: Any]] ?? []).map { $0["id"] as? String ?? "" }
+                a.expectEqual(Set(children), Set(sevenIds), "each of them")
+                a.expectEqual(children.first, sevenIds[6], "the director, at rest and the last of them, is first")
+                let resting = (row()?["children"] as? [[String: Any]] ?? []).filter { $0["lamp"] as? String == "idle" }.count
+                a.expectEqual(resting, 6, "six at rest: what the panel's cap of six would cut")
+            },
+
             TestCase("closing the instance leaves nothing behind") { a in
                 app.stop()
+                sleepers.forEach { $0.terminate() }
                 UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)
                 try? FileManager.default.removeItem(atPath: (shop as NSString).deletingLastPathComponent)
                 a.expect(!app.isRunning, "stopped")
             },
         ])
+    }
+
+    /// A team whose director's conversation is the last of seven.
+    static func seven(folder: String) -> TeamLive {
+        TeamLive(project: "seven", folder: folder, name: "Seven", mode: .org, director: "director", account: "default",
+                 roles: [.init(slug: "director", name: "Director", agent: "claude", how: "wakes by task · kept in tmux")],
+                 at: Date(timeIntervalSince1970: 1_900_000_000), directorSession: "77777777-4444-4444-8444-444444444444")
     }
 
     /// A team as a machine's `lampd` would send it: an org chart of three, one

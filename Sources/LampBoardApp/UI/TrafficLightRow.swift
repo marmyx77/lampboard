@@ -47,6 +47,8 @@ struct RowActions {
     /// In the Hub's column (D172): what the row writes when dragged into a
     /// terminal. `nil` elsewhere: the panel's rows are not dragged out.
     var mention: ((ColumnRow) -> NSItemProvider)? = nil
+    /// The drag that `mention` began moved the line in the column instead.
+    var mentionMoved: (String) -> Void = { _ in }
     /// The decision board of the row's repository (D105): pin one, take one off
     /// by its number, and the ones pinned now, for the menu.
     var pinDecision: (String) -> Void = { _ in }

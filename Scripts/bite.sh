@@ -1356,7 +1356,34 @@ s = open(p).read()
 open(p, "w").write(s.replace(" && ($0.host == host || $0.host == nil)", " && $0.host == host", 1))
 PY
 
-# `lampd stop --help` turned the global STOP on (29 November 2026): the arguments
+# LampMaster's conversation with no way to it from the Hub: its row gone from the
+# column (round 11), and the band there only with cards (28 November 2026).
+protect Sources/LampBoardCore/Bar/HubAsk.swift
+attack_platform Scripts/test-linux.sh "no way to LampMaster from the Hub's field" "open and empty, the Hub's field offers LampMaster" <<'PY'
+p = "Sources/LampBoardCore/Bar/HubAsk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("case .empty: return [.talkToLampMaster]", "case .empty: return []", 1))
+PY
+
+# A role's cap shown as what it spent: until 28 November 2026 nothing counted a
+# role's week, and the only figure about tokens was the cap.
+protect Sources/LampDKit/TeamCommand.swift
+attack_platform Scripts/test-lampd.sh "a role's cap shown as its spend" "a cap is never a spend" <<'PY'
+p = "Sources/LampDKit/TeamCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("role.weekTokens = role.measure.flatMap { $0.calls > 0 || $0.tokens > 0 ? $0.tokens : nil }", "role.weekTokens = role.measure.flatMap { $0.calls > 0 || $0.tokens > 0 ? $0.tokens : nil } ?? role.tokens", 1))
+PY
+
+# A line moved in the Hub's column by a drag: the leave to ask that conversation,
+# given when the drag began, does not stay.
+protect Sources/LampBoardCore/Peer/SessionMention.swift
+attack_platform Scripts/test-linux.sh "leave kept by a drag that was a move" "leave taken back" <<'PY'
+p = "Sources/LampBoardCore/Peer/SessionMention.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("{ until[asker]?[target] = nil }", "{ }", 1))
+PY
+
+# `lampd stop --help` turned the global STOP on (28 November 2026): the arguments
 # were looked for, never read. Checked before any verb, for the real binary.
 protect Sources/LampD/main.swift
 attack_platform Scripts/test-lampd.sh "a verb that acts on --help" "the binary itself: a verb with --help" <<'PY'

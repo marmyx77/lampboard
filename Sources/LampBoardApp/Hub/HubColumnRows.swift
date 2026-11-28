@@ -43,7 +43,6 @@ struct HubMockBlock: View {
     let row: ColumnRow
     let open: Bool
     let shown: [RowSession]
-    let tail: String?
     let flags: RowFlags
     let actions: RowActions
     let drag: RowDragState?
@@ -66,10 +65,6 @@ struct HubMockBlock: View {
             .overlay { if let queue, !open { SelectionRing(queue: queue, sessionIds: Set(row.sessions.map(\.id))) } }
             if open {
                 ForEach(ordered, id: \.id) { member in child(member) }
-                if let tail {
-                    Text(tail).css(11).foregroundStyle(HubPalette.faint).padding(.leading, 30).padding(.bottom, 8)
-                        .onTapGesture { actions.toggleAllConversations(row) }
-                }
             }
         }
         .offset(y: drag?.offset ?? 0)
@@ -79,9 +74,16 @@ struct HubMockBlock: View {
 
     /// The director's conversation first, the others in the row's order.
     private var ordered: [RowSession] {
-        let ids = ProjectPage.conversations(shown.map(\.id), director: shown.first { context.directors.contains($0.id) }?.id)
+        let ids = ProjectPage.conversations(shown.map(\.id), director: director)
         return ids.compactMap { id in shown.first { $0.id == id } }
     }
+
+    private func landsUnder(_ target: RowSession) -> Bool {
+        guard let from = shown.firstIndex(where: { $0.id == dragging }), let to = shown.firstIndex(where: { $0.id == target.id }) else { return false }
+        return from < to
+    }
+
+    private var director: String? { shown.first { context.directors.contains($0.id) }?.id }
 
     private var selected: Bool { context.selectedProject == row.workspace.key }
 
@@ -163,9 +165,11 @@ struct HubMockBlock: View {
                 dragging = member.id
                 return actions.mention?(card) ?? NSItemProvider(object: member.id as NSString)
             }
-            .onDrop(of: [.item], delegate: HubChildDrop(target: member, row: row, shown: shown, dragging: $dragging,
-                                                        hovered: $dropTarget, move: actions.moveSession))
-            .overlay(alignment: .top) {
+            .onDrop(of: [.item], delegate: HubChildDrop(target: member, row: row, shown: shown, director: director, dragging: $dragging,
+                                                        hovered: $dropTarget, move: actions.moveSession,
+                                                        moved: actions.mentionMoved))
+            // Where it will land: above the line when it comes from below, under it when it comes from above.
+            .overlay(alignment: landsUnder(member) ? .bottom : .top) {
                 if dropTarget == member.id, dragging != member.id { Rectangle().fill(HubPalette.accent).frame(height: 2) }
             }
             .contextMenu { childMenu(member) }
@@ -250,11 +254,17 @@ struct HubChildDrop: DropDelegate {
     let target: RowSession
     let row: ColumnRow
     let shown: [RowSession]
+    /// Always first: it is not moved, and nothing goes above it.
+    let director: String?
     @Binding var dragging: String?
     @Binding var hovered: String?
     let move: (ColumnRow, RowSession, Int) -> Void
+    /// The drag moved a line: the leave to ask it, given when it began, is taken back.
+    let moved: (String) -> Void
 
-    func validateDrop(info: DropInfo) -> Bool { dragging.map { id in shown.contains { $0.id == id } } ?? false }
+    func validateDrop(info: DropInfo) -> Bool {
+        dragging.map { id in id != director && target.id != director && shown.contains { $0.id == id } } ?? false
+    }
     func dropEntered(info: DropInfo) { if validateDrop(info: info) { hovered = target.id } }
     func dropExited(info: DropInfo) { if hovered == target.id { hovered = nil } }
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: validateDrop(info: info) ? .move : .forbidden) }
@@ -264,6 +274,8 @@ struct HubChildDrop: DropDelegate {
         guard let id = dragging, let from = shown.firstIndex(where: { $0.id == id }),
               let to = shown.firstIndex(where: { $0.id == target.id }), from != to else { return false }
         move(row, shown[from], to - from)
+        moved(id)
+        Diagnostics.log("column: \(id.prefix(8)) moved from \(from) to \(to)")
         return true
     }
 }

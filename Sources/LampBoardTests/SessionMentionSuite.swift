@@ -35,6 +35,17 @@ enum SessionMentionSuite {
             t.expectEqual(SessionMention.target(of: alone)?.sessionId, c, "a project holding one is that one")
         },
 
+        TestCase("leave taken back: a drag that was a move in the column leaves no leave, and takes no other") { t in
+            var grants = SessionMention.Grants()
+            let now = Date(timeIntervalSince1970: 1_800_000_000)
+            grants.grant(asker: "a", target: "b", at: now)
+            grants.grant(asker: "a", target: "c", at: now)
+            grants.revoke(asker: "a", target: "b")
+            t.expectEqual(grants.targets(of: "a", now: now), ["c"])
+            grants.revoke(asker: "x", target: "c")
+            t.expectEqual(grants.targets(of: "a", now: now), ["c"])
+        },
+
         TestCase("A drag lets the session in the terminal ask the named one, for twelve hours, and no other way round") { t in
             let now = Date(timeIntervalSince1970: 1_800_000_000)
             var grants = SessionMention.Grants()
