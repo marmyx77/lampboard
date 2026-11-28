@@ -59,7 +59,7 @@ final class V1RowMappingTests: XCTestCase {
     }
 
     /// On an iPhone at the default text size, the second line of an idle row read from its
-    /// file is whole: «@Studio · idle by its file · an answer to read would not sh…» was cut
+    /// file is whole: «@Linux · idle by its file · an answer to read would not sh…» was cut
     /// on an iPhone 15 Pro Max (17/10). Measured at 393 points (an iPhone 15 or 16) with the
     /// column's own fonts and margins; the old line did not fit even the Pro Max's 430.
     func testTheIdleLineFromAFileFitsOnAPhone() {
@@ -70,7 +70,7 @@ final class V1RowMappingTests: XCTestCase {
             return font.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: m.activity) } ?? font
         }
         func measured(_ activity: String) -> CGFloat {
-            let line = NSMutableAttributedString(string: "@" + RowText.machineShort("Studio"),
+            let line = NSMutableAttributedString(string: "@" + RowText.machineShort("Linux"),
                                                  attributes: [.font: rounded(.semibold)])
             line.append(NSAttributedString(string: " · " + activity, attributes: [.font: rounded(.regular)]))
             return ceil(line.size().width)

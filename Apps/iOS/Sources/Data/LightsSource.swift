@@ -154,6 +154,12 @@ protocol LightsSource: AnyObject {
     var actions: MachineActions? { get }
     /// A terminal that is not a row's: a tmux session just started, a project's shell.
     func makeTerminal(_ target: LiveTerminal.Kind) -> TerminalTransport?
+    /// The machine's Registro Inbox (ADR-69). A requirement, not only an
+    /// extension default: the store asks through `any LightsSource`, and a
+    /// method that lives only in the extension is dispatched statically, so the
+    /// machine's own answer was never asked — the Inbox read «No machine sends
+    /// an inbox yet» on a phone whose node had one (28/11/2026).
+    func inbox() async -> RegistroInboxJSON.Payload?
 }
 
 extension LightsSource {

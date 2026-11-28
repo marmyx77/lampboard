@@ -38,6 +38,9 @@ private final class MachineLikeSource: LightsSource {
         terminalsMade += 1
         return nil
     }
+    /// What the machine's Registro answers, as `lampd` would.
+    var inboxAnswer: RegistroInboxJSON.Payload?
+    func inbox() async -> RegistroInboxJSON.Payload? { inboxAnswer }
     func canAnswerFromList(_ session: LightSession) -> Bool { session.stateBasis == nil }
     func terminalAvailability(for session: LightSession) -> TerminalAvailability {
         perSession ? MachineSource.terminalAvailability(for: session, machine: terminal) : terminal
@@ -163,6 +166,23 @@ final class PairedMachineTests: XCTestCase {
         XCTAssertEqual(store.states["machine-test"]?.condition, .limited(nil))
         XCTAssertEqual(store.issues.map(\.kind), [.limited])
         XCTAssertEqual(store.rendering.rows.first?.lampStyle(now: now), .hollow, "base data: the Mac's hollow lamp")
+    }
+
+    /// 28 November 2026: the store asks each source through `any LightsSource`,
+    /// and `inbox()` lived only in the protocol's extension, so the machine's own
+    /// answer was never asked: the phone read «No machine sends an inbox yet» with
+    /// a node that had one. Asked through the store, as the screen does.
+    func testTheStoreAsksTheMachinesOwnInbox() async throws {
+        let source = MachineLikeSource(events: [])
+        let json = #"{"headline":"1 needs you","needsYou":1,"broken":0,"cantCheck":false,"rows":[{"id":"q1","section":"needsYou","mark":"amber","title":"Ship it?","project":"shop","account":"a","count":1,"time":"2027-01-15T08:00:00Z","maybeAnswered":false,"directorUnseen":false}]}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        source.inboxAnswer = try decoder.decode(RegistroInboxJSON.Payload.self, from: Data(json.utf8))
+        let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
+                                extraSources: [source])
+        store.start()
+        let inbox = await store.inbox()
+        XCTAssertEqual(inbox?.rows.map(\.title), ["Ship it?"], "the machine's own Inbox, not the extension's nil")
     }
 
     /// 25 October 2026: the demo, tried from an empty column while the machines
