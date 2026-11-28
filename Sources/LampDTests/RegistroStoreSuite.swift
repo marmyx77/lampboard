@@ -355,6 +355,14 @@ enum RegistroStoreSuite {
             t.expectNil(RegistroCollect(paths: p).handoff(session: "d1e2f3a4-1111-4aaa-8bbb-00000000000a"))
         },
 
+        TestCase("quota_exhausted reads when the account comes back from the provider's words") { t in
+            let now = ISO8601DateFormatter().date(from: "2027-01-15T20:00:00Z")!
+            let events = wrote(RegistroCommand.voce(["new", "--kind", "quota_exhausted", "--project", "personal", "--title", "Out of the five-hour window",
+                                                     "--provider-message", "5-hour limit reached · resets 2am (UTC)"], now: now))
+            guard case .created(let item)? = events.first?.change else { return t.fail("nothing") }
+            t.expectEqual(item.detail, "Resumes at 2027-01-16T02:00:00Z")
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))

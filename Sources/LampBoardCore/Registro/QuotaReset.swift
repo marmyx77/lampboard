@@ -1,0 +1,67 @@
+// Ported from Paperclip (github.com/paperclipai/paperclip),
+// server/src/services/provider-quota-reset.ts at dadbc495,
+// `parseProviderQuotaClockReset`. MIT, Copyright (c) 2025 Paperclip AI.
+// Changed: Foundation's calendar and time zones in place of Intl. See Ported/PAPERCLIP.md.
+import Foundation
+
+/// When an exhausted account comes back, read from the provider's own words:
+/// «try again at 4:30 PM (America/Chicago)», «resets 2am (UTC)», «resets Nov 12,
+/// 6pm (UTC)». The Registro's `quota_exhausted` item says «resumes at HH:MM» from
+/// it instead of a bare «out of quota» (§9).
+public enum QuotaReset {
+
+    static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    static let monthNames = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+    static let maxDatedAhead: TimeInterval = 45 * 24 * 3600
+
+    static let pattern: NSRegularExpression? = try? NSRegularExpression(
+        pattern: "(?:try again at|resets?(?:\\s+(?:at|on))?)\\s+"
+            + "(?:(\(monthNames))\\b\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?,?\\s+(?:at\\s+)?)?"
+            + "(\\d{1,2})(?::(\\d{2}))?\\s*(?:([ap])\\.?\\s*m\\.?)?(?![\\d:])(?:\\s*\\(([^)]+)\\)|\\s+([A-Z]{2,5}))?",
+        options: [.caseInsensitive])
+
+    /// A clock alone is the next such wall-clock instant after `now`; a calendar
+    /// date is its occurrence nearest `now` (in the past when it already went by).
+    /// A clock without a time zone is read as UTC.
+    public static func parse(_ message: String, now: Date) -> Date? {
+        guard let pattern, let match = pattern.firstMatch(in: message, range: NSRange(message.startIndex..., in: message)) else { return nil }
+        func group(_ i: Int) -> String? {
+            guard let range = Range(match.range(at: i), in: message) else { return nil }
+            return String(message[range])
+        }
+        let monthIndex = group(1).flatMap { months.firstIndex(of: String($0.prefix(3)).lowercased()) }
+        if group(1) != nil, monthIndex == nil { return nil }
+        let day = group(2).flatMap(Int.init)
+        if monthIndex != nil, (day ?? 0) < 1 || (day ?? 0) > 31 { return nil }
+        let statedYear = group(3).flatMap(Int.init)
+        guard let hourValue = group(4).flatMap(Int.init) else { return nil }
+        let minute = group(5).flatMap(Int.init) ?? 0
+        let meridiem = group(6)?.lowercased() ?? ""
+        if meridiem.isEmpty ? !(0...23).contains(hourValue) : !(1...12).contains(hourValue) { return nil }
+        guard (0...59).contains(minute) else { return nil }
+        var hour = meridiem.isEmpty ? hourValue : hourValue % 12
+        if meridiem == "p" { hour += 12 }
+        let zoneName = (group(7) ?? group(8))?.trimmingCharacters(in: .whitespaces) ?? "UTC"
+        guard let zone = TimeZone(identifier: zoneName) ?? TimeZone(abbreviation: zoneName) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        func instant(_ year: Int, _ month: Int, _ day: Int) -> Date? {
+            let parts = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)
+            guard let date = calendar.date(from: parts) else { return nil }
+            // A date that overflows, such as Nov 31, is not one.
+            return calendar.component(.day, from: date) == day ? date : nil
+        }
+        let today = calendar.dateComponents([.year, .month, .day], from: now)
+        guard let year = today.year, let month = today.month, let dayNow = today.day else { return nil }
+        if let monthIndex, let day {
+            let years = statedYear.map { [$0] } ?? [year - 1, year, year + 1]
+            let nearest = years.compactMap { instant($0, monthIndex + 1, day) }
+                .min { abs($0.timeIntervalSince(now)) < abs($1.timeIntervalSince(now)) }
+            guard let nearest, nearest.timeIntervalSince(now) <= maxDatedAhead else { return nil }
+            return nearest
+        }
+        guard let sameDay = instant(year, month, dayNow) else { return nil }
+        if sameDay > now { return sameDay }
+        return calendar.date(byAdding: .day, value: 1, to: sameDay)
+    }
+}

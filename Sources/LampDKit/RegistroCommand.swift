@@ -82,6 +82,15 @@ public enum RegistroCommand {
             if kind == .question, item.recommended != nil, item.deadline == nil {
                 return .failed("a question with a proposal carries its deadline (--deadline)")
             }
+            // An exhausted account says when it comes back, read from the
+            // provider's own words (Paperclip's reset reader, ported).
+            if kind == .quotaExhausted, let message = need("provider-message") {
+                if let back = QuotaReset.parse(message, now: now) {
+                    item.detail = "Resumes at \(ISO8601DateFormatter().string(from: back))"
+                } else {
+                    item.detail = "No reset in the provider's words: the account needs looking at."
+                }
+            }
             let team = teams.projects[project]
             switch RegistroRouting.admit(item, mode: team?.mode ?? .flat, director: team?.director) {
             case .accepted(let accepted): item = accepted

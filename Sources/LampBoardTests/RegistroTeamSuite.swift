@@ -120,6 +120,18 @@ enum RegistroTeamSuite {
             t.expect(bounded.contains(#""id":"h9""#), "the newest kept")
         },
 
+        TestCase("Quota reset (ported): a clock is the next one, a date the nearest, a zone honoured, nonsense nothing") { t in
+            let now = ISO8601DateFormatter().date(from: "2027-01-15T20:00:00Z")!
+            let iso = ISO8601DateFormatter()
+            t.expectEqual(QuotaReset.parse("Limit reached · resets 2am (UTC)", now: now).map(iso.string), "2027-01-16T02:00:00Z")
+            t.expectEqual(QuotaReset.parse("try again at 9:30 PM (UTC)", now: now).map(iso.string), "2027-01-15T21:30:00Z")
+            t.expectEqual(QuotaReset.parse("5-hour limit reached ∙ resets 3pm (America/Chicago)", now: now).map(iso.string), "2027-01-15T21:00:00Z")
+            t.expectEqual(QuotaReset.parse("weekly limit · resets Jan 20, 6pm (UTC)", now: now).map(iso.string), "2027-01-20T18:00:00Z")
+            t.expectNil(QuotaReset.parse("resets Nov 31, 6pm (UTC)", now: now), "no such day")
+            t.expectNil(QuotaReset.parse("resets 25:00", now: now))
+            t.expectNil(QuotaReset.parse("the build failed", now: now))
+        },
+
         // MARK: answering from a device
 
         TestCase("An action from a device is one event: an answer closes, a snooze parks, seen dates the deadline") { t in
