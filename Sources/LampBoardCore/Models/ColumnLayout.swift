@@ -242,6 +242,11 @@ public struct ColumnOptions: Sendable, Equatable {
         self.showsResting = showsResting
     }
 
+    /// The same order and names with nothing hidden, nothing filtered.
+    public var everything: ColumnOptions {
+        ColumnOptions(order: order, names: names, conversationOrder: conversationOrder, showsResting: true)
+    }
+
     /// The name to show a row. The row is a project, so this is the project's.
     func name(for path: String) -> String? {
         RowNames.name(of: path, in: names)

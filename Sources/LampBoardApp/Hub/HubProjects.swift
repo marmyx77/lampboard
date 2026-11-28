@@ -51,11 +51,9 @@ struct HubProjectsSection: View {
     let rows: AnyView
     @State private var resuming: ProjectList.Entry?
     /// Its own key: the section's old one folded a list the conversations were not in.
-    @AppStorage("hub.columnShown") private var shown = true
+    @AppStorage("hub.columnShown", store: Preferences.sharedDefaults) private var shown = true
 
     var body: some View {
-        // Attached projects with no conversation now: the panel has no row for them.
-        let entries = Self.entries(model: model).filter { $0.sessionIds.isEmpty }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Text("PROJECTS").css(11, .semibold).tracking(0.66).foregroundStyle(HubPalette.faint)
@@ -63,7 +61,13 @@ struct HubProjectsSection: View {
                     .tooltip(shown ? "Click to fold the projects" : "Click to list the projects")
                     .accessibilityAddTraits(.isButton).accessibilityValue(shown ? "expanded" : "collapsed")
                     .accessibilityIdentifier("hub.projects.fold")
-                if !shown { MockMark(text: "folded", words: "Click «Projects» to list them") }
+                if !shown {
+                    MockMark(text: "folded", words: "Click «Projects» to list them")
+                    // Folded, it lights up if one asks, as the hidden ones do.
+                    if let urgent = store.state.sessions.values.map(\.status).filter({ $0.clearsOnFocus }).min(by: { $0.urgencyRank < $1.urgencyRank }) {
+                        MockLamp(status: urgent, blinks: true).scaleEffect(0.75).padding(.leading, 4).drawn("folded:\(urgent.rawValue)")
+                    }
+                }
                 Spacer(minLength: 4)
                 Menu {
                     Button("New project…") { model.deps.teams?.page = .newProject }
@@ -77,13 +81,6 @@ struct HubProjectsSection: View {
             .frame(height: MockLine.box(11.5))
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
             if shown { rows }
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(shown ? entries : []) { entry in
-                    HubProjectRow(model: model, teams: teams, store: store, entry: entry,
-                                  menu: { AnyView(menu(entry)) })
-                }
-            }
-            .padding(.horizontal, 6).padding(.bottom, 6)
         }
         .sheet(item: $resuming) { entry in
             let settings = Preferences().sessionPermissions
@@ -121,7 +118,7 @@ struct HubProjectsSection: View {
         let open = model.deps.teams?.page?.project
         let directors = model.deps.teams?.directors ?? []
         func one(_ row: ColumnRow) -> [String: Any] {
-            var out: [String: Any] = ["name": row.displayName, "line": HubProjectRow.line(row.primary), "lamp": row.status.rawValue,
+            var out: [String: Any] = ["name": HubRows.name(row), "line": HubRows.line(row, HubProjectRow.line(row.primary)), "lamp": row.status.rawValue,
                                       "machine": HubProjectRow.machine(row.workspace.host), "time": HubProjectRow.timeText(row.primary),
                                       "ctx": HubProjectRow.context(row.primary) ?? NSNull(), "tm": HubProjectRow.clock(row.primary),
                                       "selected": open?.root == row.workspace.path && open?.host == row.workspace.host]
@@ -146,11 +143,80 @@ struct HubProjectsSection: View {
         }
         return rendering.rows.map(one) + resting + empty
     }
+}
 
-    @ViewBuilder private func menu(_ entry: ProjectList.Entry) -> some View {
-        // What starts here, in the shape every start menu has (D188): the two
-        // ways, each saying what becomes of it (D168); the same skipping
-        // permissions (D185); the same in each other account (D187); the form.
+/// The attached projects with no conversation now: the panel has no row for them.
+struct HubEmptyProjects: View {
+    @ObservedObject var model: HubModel
+    @ObservedObject var teams: HubTeams
+    @ObservedObject var projects: ProjectStore
+    @ObservedObject var store: StateStore
+
+    var body: some View {
+        ForEach(HubProjectsSection.entries(model: model).filter { $0.sessionIds.isEmpty }) { entry in
+            HubProjectRow(model: model, teams: teams, entry: entry)
+        }
+    }
+}
+
+/// A project of the column (`.prj`) with no conversation: its page on a click, its
+/// menu to start one.
+struct HubProjectRow: View {
+    @ObservedObject var model: HubModel
+    @ObservedObject var teams: HubTeams
+    let entry: ProjectList.Entry
+    @State private var hovering = false
+
+    private var ref: HubProjectRef { HubProjectRef(root: entry.path, host: entry.host) }
+
+    var body: some View {
+        let selected = teams.page == .project(ref)
+        // `.prj`: 16 · 18 · name · time, 6 apart; the line under the last two.
+        HStack(alignment: .top, spacing: 6) {
+            MockChevron(open: false).foregroundStyle(HubPalette.faint).frame(width: 16, height: 14).padding(.top, 1)
+            MockLamp(status: .idle).padding(.top, 3).frame(width: 18, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .top, spacing: 6) {
+                    HStack(alignment: .center, spacing: 0) {
+                        Text(entry.name).css(13, .semibold).truncationMode(.tail)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(entry.name), no conversation running" + (entry.host.map { ", on \($0)" } ?? ""))
+                            .accessibilityAddTraits(.isButton).accessibilityAction { model.openProject(ref) }
+                        if hovering, entry.attached {
+                            Image(systemName: "folder.fill").font(.system(size: 10, weight: .medium)).foregroundStyle(HubPalette.faint)
+                                .padding(.leading, 4).tooltip("Kept in Projects").accessibilityLabel("Kept in Projects")
+                        }
+                        Menu { menu } label: { MockDots() }
+                            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                            .foregroundStyle(HubPalette.faint).padding(.leading, 4).padding(.horizontal, 2)
+                            .opacity(hovering ? 1 : 0)
+                            .accessibilityLabel("Menu")
+                            .accessibilityIdentifier("hub.project.menu.\(entry.name)")
+                    }
+                    .frame(height: Self.nameBox, alignment: .top)
+                    Spacer(minLength: 0)
+                    Self.time(nil, host: entry.host)
+                }
+                Text(Self.line(nil)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
+            }
+        }
+        .padding(.leading, 5).padding(.trailing, 9).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 9).fill(selected ? HubPalette.soft : hovering ? Color.white.opacity(0.035) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? HubPalette.line2 : .clear, lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture { model.openProject(ref) }
+        .onHover { hovering = $0 }
+        .contextMenu { menu }
+        .tooltip([entry.name, entry.path + (entry.host.map { " on \($0)" } ?? ""), "No conversation running. Click for its page; the right click starts one."]
+            .joined(separator: "\n"))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("hub.project.\(entry.name)")
+    }
+
+    /// What starts here, in the shape every start menu has (D188): the two ways, each
+    /// saying what becomes of it (D168); the same skipping permissions (D185); the same
+    /// in each other account (D187); the form. Then the Hub's own entries.
+    @ViewBuilder private var menu: some View {
         MenuEntriesView(entries: Menus.starts([.keepsRunning, .endsWhenClosed],
                                               accounts: NewSession.Account.found(in: AppConfig.homeDirectory.path),
                                               on: entry.host)) { command in
@@ -162,141 +228,13 @@ struct HubProjectsSection: View {
             default: break
             }
         }
-        // What runs here now, a click away in the Hub.
-        ForEach(entry.sessionIds, id: \.self) { id in
-            if let session = store.state.sessions[id] {
-                Button("Open “\(session.displayName)”") { model.selected = id }
-            }
-        }
-        Button("Resume a past conversation…") { resuming = entry }
         Divider()
-        // Its page and its team (§4.3, §4.7): the page, the column, the sheets that make or change it.
-        let ref = HubProjectRef(root: entry.path, host: entry.host)
-        Button("Project page") { model.openProject(ref) }
-        Button("Team") { model.revealTeam?(ref) }
-        if teams.team(ref) != nil {
-            Button("Change team…") { teams.open(.changeTeam(ref), from: teams.page) }
-            Button("How the team works") { model.revealTeam?(ref) }
-        } else {
-            Button("Add a team…") { teams.open(.addTeam(ref), from: teams.page) }
-        }
-        Divider()
-        if entry.attached {
-            Button("Remove from Projects") { projects.remove(entry.id) }
-        } else {
-            Button("Keep in Projects") { projects.add(path: entry.path, host: entry.host) }
-        }
-    }
-}
-
-/// A project of the column (`.prj`) and, open, its conversations (`.row.child`).
-struct HubProjectRow: View {
-    @ObservedObject var model: HubModel
-    @ObservedObject var teams: HubTeams
-    @ObservedObject var store: StateStore
-    let entry: ProjectList.Entry
-    let menu: () -> AnyView
-    @State private var hovering = false
-
-    private var ref: HubProjectRef { HubProjectRef(root: entry.path, host: entry.host) }
-
-    var body: some View {
-        let open = model.openProjects.contains(entry.id)
-        let top = Self.top(entry, store: store)
-        let selected = teams.page == .project(ref)
-        VStack(alignment: .leading, spacing: 0) {
-            // `.prj`: 16 · 18 · name · time, 6 apart; the line under the last two.
-            HStack(alignment: .top, spacing: 6) {
-                Button { toggle() } label: {
-                    MockChevron(open: open).foregroundStyle(HubPalette.faint).frame(width: 16, height: 14).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).padding(.top, 1)
-                .accessibilityLabel(open ? "Hide conversations" : "Show conversations")
-                .accessibilityIdentifier("hub.project.twisty.\(entry.name)")
-                MockLamp(status: top?.status ?? .idle).padding(.top, 3).frame(width: 18, alignment: .topLeading)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .top, spacing: 6) {
-                        HStack(alignment: .center, spacing: 0) {
-                            Text(entry.name).css(13, .semibold).truncationMode(.tail)
-                            Menu { menu() } label: { MockDots() }
-                                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                                .foregroundStyle(HubPalette.faint).padding(.leading, 4).padding(.horizontal, 2)
-                                .opacity(hovering ? 1 : 0)
-                                .accessibilityLabel("Menu")
-                                .accessibilityIdentifier("hub.project.menu.\(entry.name)")
-                        }
-                        .frame(height: Self.nameBox, alignment: .top)
-                        Spacer(minLength: 0)
-                        Self.time(top, host: entry.host)
-                    }
-                    Text(Self.line(top)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
-                }
-            }
-            .padding(.leading, 5).padding(.trailing, 9).padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 9).fill(selected ? HubPalette.soft : hovering ? Color.white.opacity(0.035) : .clear))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? HubPalette.line2 : .clear, lineWidth: 1))
-            .contentShape(Rectangle())
-            .onTapGesture { model.openProject(ref) }
-            .onHover { hovering = $0 }
-            .contextMenu { menu() }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("hub.project.\(entry.name)")
-            if open {
-                ForEach(Self.conversations(entry, teams: teams, store: store), id: \.id) { session in child(session) }
-            }
-        }
+        HubProjectMenu(model: model, teams: teams, ref: ref)
     }
 
     /// The name's line: a 13-point line made taller by the hidden «…» beside it, as the mock's is.
     static let nameBox: CGFloat = 19.63
     static let childNameBox: CGFloat = 18.94
-
-    private func toggle() {
-        if model.openProjects.contains(entry.id) { model.openProjects.remove(entry.id) } else { model.openProjects.insert(entry.id) }
-    }
-
-    private func child(_ session: SessionState) -> some View {
-        let selected = model.selected == session.id
-        // `.row.child`: 18 · name · time, 9 apart; the line under the last two.
-        return HStack(alignment: .top, spacing: 9) {
-            MockLamp(status: session.status).padding(.top, 3).frame(width: 18, alignment: .topLeading)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .top, spacing: 9) {
-                    Text(session.displayName).css(12.5, .medium).truncationMode(.tail)
-                        .frame(height: Self.childNameBox, alignment: .top)
-                    Spacer(minLength: 0)
-                    Self.time(session, host: entry.host)
-                }
-                Text(Self.line(session)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
-            }
-        }
-        .padding(.horizontal, 9).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 9).fill(selected ? HubPalette.soft : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? HubPalette.line2 : .clear, lineWidth: 1))
-        .padding(.leading, 18)
-        .contentShape(Rectangle())
-        .onTapGesture { model.selected = session.id }
-        .accessibilityIdentifier("hub.project.child.\(session.id.prefix(8))")
-    }
-
-    /// The conversation whose lamp and line the project shows: the most urgent.
-    static func top(_ entry: ProjectList.Entry, store: StateStore) -> SessionState? {
-        let sessions = entry.sessionIds.compactMap { store.state.sessions[$0] }
-        // The mock's order: needs you, failed, to read, working, waiting, at rest; the most recent first among equals.
-        return sessions.enumerated().min { a, b in
-            (rank(a.element.status), a.offset) < (rank(b.element.status), b.offset)
-        }?.element
-    }
-
-    private static func rank(_ status: SessionStatus) -> Int {
-        [SessionStatus.awaiting, .failed, .ready, .working, .waiting, .idle].firstIndex(of: status) ?? 6
-    }
-
-    /// The project's conversations, the team's director first.
-    static func conversations(_ entry: ProjectList.Entry, teams: HubTeams?, store: StateStore) -> [SessionState] {
-        let director = teams?.team(HubProjectRef(root: entry.path, host: entry.host))?.live.directorSession
-        return ProjectPage.conversations(entry.sessionIds, director: director).compactMap { store.state.sessions[$0] }
-    }
 
     /// The conversation's line, as the panel's row says it.
     static func line(_ session: SessionState?) -> String {
@@ -307,7 +245,7 @@ struct HubProjectRow: View {
     /// `.tm` after the machine's letter, as the mock writes it: « 34% · 25m», or « · 2d».
     static func timeText(_ session: SessionState?) -> String {
         guard let session else { return "" }
-        return (contextLabel(session).map { " " + $0 } ?? "") + " · " + clock(session)
+        return (session.context.map { " " + $0.label } ?? "") + " · " + clock(session)
     }
 
     static func context(_ session: SessionState) -> Int? { session.context?.percent }
@@ -327,17 +265,21 @@ struct HubProjectRow: View {
 
     static func machine(_ host: String?) -> String { host.map(MachineMark.initial(host:)) ?? "M" }
 
-    /// `.tm`: the machine's letter, the context, the time. The context in the
-    /// mock's own place for it, always there when known: amber from 80%, red from
-    /// 95%, «—» when the conversation was compacted since it was read.
+    /// `.tm`: the machine's letter, the context, the time. The context is the panel's
+    /// own ring with the model's letter, small, in the mock's place for the figure; the
+    /// figures are in the row's card, with «≥» for a floor and why when there are none.
     static func time(_ session: SessionState?, host: String?) -> some View {
         HStack(alignment: .top, spacing: 0) {
             MockMachine(letter: machine(host)).padding(.top, 1)
-                .tooltip(host.map { "On \($0)" } ?? "This Mac" + (session.map { " · " + HubConversationView.surface($0) } ?? ""))
+                .tooltip((host.map { "On \($0)" } ?? "This Mac") + (session.map { " · " + HubConversationView.surface($0) } ?? ""))
                 .accessibilityLabel(host.map { "On \($0)" } ?? "This Mac")
             if let session {
-                if let reading = session.context, let label = contextLabel(session) {
-                    Text(" " + label).css(11).monospacedDigit().offset(y: -0.5).foregroundStyle(contextColor(reading))
+                if HubRows.showsRing(session) {
+                    ContextRing(reading: session.context)
+                        .scaleEffect(ringSize / Layout.contextRingSize).frame(width: ringSize, height: ringSize)
+                        .padding(.leading, 4)
+                        .drawn("ring:\(session.id.prefix(8)):" + (session.context?.label ?? "unread"))
+                        .accessibilityLabel("context " + (session.context?.label ?? "not read yet"))
                 }
                 Text(" · " + clock(session)).css(11).monospacedDigit().offset(y: -0.5)
             }
@@ -345,19 +287,7 @@ struct HubProjectRow: View {
         .foregroundStyle(HubPalette.faint).fixedSize()
     }
 
-    /// «34%», «≥34%» for a floor, «—» when compacted; nil when nothing was read.
-    static func contextLabel(_ session: SessionState) -> String? {
-        guard let reading = session.context else { return nil }
-        return reading.percent != nil || reading.confidence == .unknown ? reading.label : nil
-    }
-
-    static func contextColor(_ reading: ContextReading) -> Color {
-        switch reading.percent ?? 0 {
-        case 95...: return Color(hub: 0xF7C2BB)
-        case 80...: return HubPalette.amberInk
-        default: return HubPalette.faint
-        }
-    }
+    private static let ringSize: CGFloat = 14
 }
 
 /// «Resume a conversation…»: the project's past conversations, none that a

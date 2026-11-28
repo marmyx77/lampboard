@@ -192,6 +192,7 @@ struct HubInboxRow: View {
             }
         }
         .buttonStyle(.plain)
+        .tooltip(inbox.map { $0.headline.isEmpty ? "Inbox" : $0.headline } ?? "Inbox")
         .accessibilityIdentifier("hub.inbox")
         .accessibilityLabel("Inbox, \(inbox?.needsYou ?? 0) need you")
     }

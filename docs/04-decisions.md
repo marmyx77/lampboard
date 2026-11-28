@@ -1710,6 +1710,13 @@ any more"; the session saying something is the row disagreeing, and the row wins
 **No confirmation.** It costs nothing to undo, and a dialog for something this
 cheap teaches people to click through dialogs.
 
+**Corrected on 29 November 2026.** The second entry below is now the same *End
+session…* as everywhere (D168): it closes the session's tmux session, here or on its
+machine, it says the conversation is kept, and it is offered only where it can end
+something. On a line it had signalled a local process only, left tmux open and given
+another machine's session Codex's reason. And where a project holds several, every
+entry of its menu that acts on one conversation says which.
+
 **And a second entry, which does end it.** *End this session…* asks first, and
 the asking is the difference between the two: removing a row is undone by the
 session saying anything, ending a process is undone by nothing. The question
@@ -5735,6 +5742,23 @@ lamp.
 **Why.** The person: someone who stays on the compact panel must lose nothing, and
 someone who opens the Hub must find the same rows in the same order. A sidebar
 regrouped by state duplicated the rows that wait and hid the rest.
+
+**Corrected on 29 November 2026.** Since 2.5.1 the Hub draws the panel's rows as the
+approved mock's projects, with views of its own (`HubMockBlock`), fed by the panel's
+own column, state and actions. Redrawing lost what the panel's views carried: every
+card on hover, the blink, a hidden project's light, the marks, the modifiers, the
+drags, the spoken labels. They are back, and the rule is: **at rest the column is the
+mock's; whatever depends on a condition is the panel's and shows while it holds**
+(second lamp, count, sub-agents, cache minutes, conflict, focus, unread, muted, lamp
+shapes, context's ring), and whatever does not show at rest is the panel's outright.
+What differs on purpose: a click opens the project's page, and a double click or
+Return its most urgent conversation; a project is named as its page is, its only
+conversation's title on its line; a grip shows on hover; every project keeps its row,
+filtered or at rest, and only conversations fold under Resting; LampMaster has no row:
+«Search or ask…» and «+» open it.
+
+**Tests** ask the views drawn (`HubColumnE2ESuite`), because the units had stayed
+green while the column lost all of it.
 
 ## D151 · LampMaster as a chat
 

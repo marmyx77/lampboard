@@ -12,22 +12,7 @@ import SwiftUI
 extension PanelController {
 
     func hubSidebar(select: @escaping (String) -> Void) -> AnyView {
-        var rowActions = makeRowActions()
-        // A click in the Hub's column reads the row, as a click in the panel does.
-        rowActions.open = { [store] row in
-            for id in row.sessionIdsToClear { store.markSeen(sessionId: id) }
-            select(row.primary.id)
-        }
-        rowActions.openSession = { [store] member in
-            store.markSeen(sessionId: member.id)
-            select(member.id)
-        }
-        rowActions.openPlancia = { [store] row in
-            for id in row.sessionIdsToClear { store.markSeen(sessionId: id) }
-            select(row.primary.id)
-        }
-        rowActions.mentionMoved = { [weak self] id in self?.takeBackMention(id) }
-        rowActions.mention = { [weak self] row in self?.mention(row) ?? NSItemProvider() }
+        let rowActions = hubRowActions(select: select)
         let root = PanelRootView(
             store: store,
             flags: flags(compact: false),
@@ -48,6 +33,30 @@ extension PanelController {
 }
 
 extension PanelController {
+    /// The panel's actions, with the centre of the Hub where the panel raises a window.
+    func hubRowActions(select: @escaping (String) -> Void) -> RowActions {
+        var rowActions = makeRowActions()
+        let panelOpen = rowActions.open
+        // A click in the Hub's column reads the row, as a click in the panel does.
+        rowActions.open = { [store] row in
+            // A sample has no conversation to show: it is only read, as in the panel (U4).
+            if Samples.isSample(row.primary.id) { return panelOpen(row) }
+            for id in row.sessionIdsToClear { store.markSeen(sessionId: id) }
+            select(row.primary.id)
+        }
+        rowActions.openSession = { [store] member in
+            store.markSeen(sessionId: member.id)
+            select(member.id)
+        }
+        rowActions.openPlancia = { [store] row in
+            for id in row.sessionIdsToClear { store.markSeen(sessionId: id) }
+            select(row.primary.id)
+        }
+        rowActions.mentionMoved = { [weak self] id in self?.takeBackMention(id) }
+        rowActions.mention = { [weak self] row in self?.mention(row) ?? NSItemProvider() }
+        return rowActions
+    }
+
     /// The drag was a move in the column: the leave it gave is taken back.
     func takeBackMention(_ id: String) {
         guard let (asker, target) = mentionGiven, target == id else { return }

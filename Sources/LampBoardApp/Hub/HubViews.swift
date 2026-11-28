@@ -3,60 +3,7 @@ import ClarcChatKit
 import LampBoardCore
 import SwiftUI
 
-/// LampMaster as the first row (D151), drawn as the proposal draws it: its lamp
-/// (working while a round runs, green while cards wait), the spark, its count,
-/// the time of its last round, and the line the panel's strip says.
-struct HubLampMasterRow: View {
-    @ObservedObject var service: LampMasterService
-    let selected: Bool
-    let open: () -> Void
-
-    private var status: SessionStatus {
-        if service.snapshot.running { return .working }
-        return service.snapshot.open.isEmpty ? .idle : .ready
-    }
-
-    var body: some View {
-        Button(action: open) {
-            HStack(alignment: .top, spacing: 7) {
-                HubLamp(color: StatusPalette.color(for: status)).padding(.top, 3)
-                Image(systemName: "sparkle").font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(StatusPalette.lampMasterTint).padding(.top, 2)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 5) {
-                        Text("LampMaster").font(.system(size: 13, weight: .semibold)).foregroundStyle(HubPalette.ink)
-                        if !service.snapshot.open.isEmpty {
-                            Text("\(service.snapshot.open.count)").font(.system(size: 10, weight: .bold)).monospacedDigit()
-                                .foregroundStyle(StatusPalette.lampMasterTint)
-                        }
-                        Spacer(minLength: 4)
-                        if let last = service.snapshot.lastRound {
-                            Text(RelativeTime.label(for: last.at, now: Date())).font(.system(size: 12))
-                                .monospacedDigit().foregroundStyle(HubPalette.muted)
-                        }
-                    }
-                    Text(LampMasterLine.text(open: service.snapshot.open.count, last: service.snapshot.lastRound,
-                                             running: service.snapshot.running,
-                                             time: { $0.formatted(date: .omitted, time: .shortened) }))
-                        .font(.system(size: 11)).foregroundStyle(HubPalette.muted)
-                        .lineLimit(1).truncationMode(.tail)
-                }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6).fill(selected ? HubPalette.accentSoft : .clear))
-            .overlay(alignment: .leading) {
-                if selected { Rectangle().fill(HubPalette.accent).frame(width: 3) }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("hub.lampmaster")
-        .accessibilityLabel("LampMaster, \(service.snapshot.open.count) cards")
-    }
-}
-
-/// The first column: LampMaster's row, then the panel's own rows (D150).
+/// The first column: the field, the Inbox, Today, then the panel's own rows as the mock draws them (D150).
 struct HubSidebarView: View {
     @ObservedObject var model: HubModel
     let panel: AnyView
@@ -68,14 +15,14 @@ struct HubSidebarView: View {
             // The Inbox first (ADR-69): where what waits on the person lives.
             if let feed = model.deps.inbox {
                 HubInboxRow(feed: feed, selected: model.selected == HubModel.inboxId) {
-                    model.selected = HubModel.inboxId
+                    model.choose(HubModel.inboxId)
                 }
                 .padding(.horizontal, 6)
             }
             // Today under it (D4, the Today mock): what to read, never what to do.
             if let feed = model.deps.today {
                 HubTodayRow(feed: feed, selected: model.selected == HubModel.todayId) {
-                    model.selected = HubModel.todayId
+                    model.choose(HubModel.todayId)
                 }
                 .padding(.horizontal, 6)
             }
@@ -114,7 +61,7 @@ struct HubConversationView: View {
             if model.guideShown { HubGuideBand(dismiss: model.dismissGuide) }
             if let bar = model.deps.bar { HubAnswerBand(bar: bar) }
             if let service = model.deps.lampMaster, model.selected != HubModel.lampMasterId {
-                HubLampMasterBand(service: service) { model.selected = HubModel.lampMasterId }
+                HubLampMasterBand(service: service) { model.choose(HubModel.lampMasterId) }
             }
             if let teams = model.deps.teams {
                 HubTeamPageSwitch(model: model, teams: teams) { content }
@@ -158,9 +105,9 @@ struct HubConversationView: View {
         case .inbox:
             if let feed = model.deps.inbox { HubInboxView(feed: feed) }
         case .today:
-            if let feed = model.deps.today { HubTodayView(feed: feed) { id in model.selected = id } }
+            if let feed = model.deps.today { HubTodayView(feed: feed) { id in model.openConversation(id) } }
         case .none:
-            empty("Choose a session on the left: it opens here, in its own terminal.")
+            empty("Choose a project on the left, or double click it: its session opens here, in its own terminal.")
         }
     }
 
@@ -405,7 +352,7 @@ struct HubGuideBand: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("This is the Hub").font(.system(size: 13, weight: .semibold))
                 Group {
-                    Text("Your sessions on the left, the panel's rows in your order. The one you choose opens here, in its own terminal: Claude Code itself, with / for commands, Shift-Tab for the mode and Esc to stop.")
+                    Text("Your projects on the left, in your order: a click opens the project, a double click its session. The session you choose opens here, in its own terminal: Claude Code itself, with / for commands, Shift-Tab for the mode and Esc to stop.")
                     Text("A session in VS Code's panel is read here; Move to LampBoard brings it into a terminal of its own.")
                     Text("Files, the open file and a shell in the project come and go with the icons at the top right.")
                 }
@@ -434,7 +381,9 @@ struct HubPanelRows: View {
             .environment(\.hubMock, HubMockContext(
                 selectedProject: open, directors: teams.directors,
                 openProject: { row in model.openProject(HubProjectRef(root: row.workspace.path, host: row.workspace.host)) },
-                projectMenu: { row in AnyView(HubProjectMenu(model: model, teams: teams, ref: HubProjectRef(root: row.workspace.path, host: row.workspace.host))) }))
+                projectMenu: { row in AnyView(HubProjectMenu(model: model, teams: teams, ref: HubProjectRef(root: row.workspace.path, host: row.workspace.host))) },
+                empty: { AnyView(HubEmptyProjects(model: model, teams: teams, projects: model.deps.projects, store: model.deps.store)) },
+                isAttached: { row in teams.projects.attached.contains { $0.path == row.workspace.path && $0.host == row.workspace.host } }))
             .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
@@ -454,7 +403,7 @@ struct HubProjectMenu: View {
     var body: some View {
         Button("Project page") { model.openProject(ref) }
         // What runs here now, a click away in the Hub.
-        ForEach(here, id: \.id) { session in Button("Open “\(session.displayName)”") { model.selected = session.id } }
+        ForEach(here, id: \.id) { session in Button("Open “\(session.displayName)”") { model.openConversation(session.id) } }
         Button("Resume a past conversation…") { model.resumeAsked = ProjectList.key(path: ref.root, host: ref.host) }
         Button("Team") { model.revealTeam?(ref) }
         if teams.team(ref) != nil {

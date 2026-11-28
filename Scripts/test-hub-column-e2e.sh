@@ -1,7 +1,7 @@
 #!/bin/bash
 #
-# The Hub's column on its own: what its rows say on hover, and LampMaster's way in
-# with no row. Builds and runs the two suites' cases of `LampBoardE2E` on a port of
+# The Hub's column on its own: its marks, its gestures, a hidden project's light, what
+# its rows say on hover, and LampMaster's way in with no row. Builds and runs the cases of `LampBoardE2E` on a port of
 # their own. Scripts/test.sh runs them inside the whole end-to-end run; this is the
 # piece bite.sh attacks. It needs the Mac app, so anywhere else it says it cannot look.
 #
@@ -20,4 +20,4 @@ PORT="${LAMPBOARD_COLUMN_PORT:-9887}"
 
 swift build --product LampBoardE2E > /dev/null 2>&1 && swift build --product LampBoardApp > /dev/null 2>&1 \
     || { echo "it does not build"; exit 1; }
-.build/debug/LampBoardE2E --port "$PORT" "column says on hover" && .build/debug/LampBoardE2E --port "$PORT" "no cards and no failed round"
+.build/debug/LampBoardE2E --port "$PORT" "the Hub's column" && .build/debug/LampBoardE2E --port "$PORT" "column says on hover" && .build/debug/LampBoardE2E --port "$PORT" "no cards and no failed round"

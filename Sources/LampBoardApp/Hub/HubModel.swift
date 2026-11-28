@@ -49,6 +49,8 @@ struct HubDependencies {
     var bar: CommandBarModel? = nil
     /// The panel's rows as it renders them, and which projects are open: the Hub's column draws them.
     var column: () -> (rendering: ColumnRendering, expanded: Set<String>) = { (.empty, []) }
+    /// Every project's row, the hidden and the filtered ones too.
+    var everything: () -> [ColumnRow] = { [] }
     /// Opens a project onto its conversations, by `Workspace.key`, as its chevron does.
     var expandProject: (String) -> Void = { _ in }
     let endConfirmed: (String) -> Void
@@ -155,6 +157,43 @@ final class HubModel: ObservableObject {
         pending[started.sessionId] = started
         guard started.reveal else { return }
         if selected == started.sessionId { open(started.sessionId) } else { selected = started.sessionId }
+    }
+
+    /// The row's actions in the Hub (menus, drags), for the project page's lines; set once the Hub is built.
+    var rowActions: (() -> RowActions?)?
+    /// The first column brought back when it is collapsed; set once the Hub is built.
+    var revealSidebar: (() -> Void)?
+
+    /// A click that chooses what the centre shows: again on the one already chosen,
+    /// a page over it (New project, Attach, a project's) goes.
+    func choose(_ id: String) {
+        if selected == id { open(id) } else { selected = id }
+    }
+
+    /// A conversation opened by hand, anywhere in the Hub: read, as a click on its row reads it.
+    func openConversation(_ id: String) {
+        if deps.store.state.sessions[id] != nil { deps.store.markSeen(sessionId: id) }
+        choose(id)
+    }
+
+    /// The panel's rows in the Hub, whole: hidden, filtered and at rest with the others.
+    func row(of id: String) -> ColumnRow? {
+        deps.everything().first { row in row.sessions.contains { $0.id == id } }
+    }
+
+    /// Return on a project page: its most urgent conversation, as a double click on its row.
+    func openMostUrgent(_ ref: HubProjectRef) -> Bool {
+        guard let row = deps.everything().first(where: { $0.workspace.path == ref.root && $0.workspace.host == ref.host }) else { return false }
+        guard let actions = rowActions?() else { return false }
+        actions.open(row)
+        return true
+    }
+
+    /// «New session…», with the machine and the folder at the centre: the open session's, or the project page's.
+    func newSessionHere() {
+        let session = selected.flatMap { deps.store.state.sessions[$0] }
+        let ref = deps.teams?.page?.project
+        openNewSession?(ref?.host ?? session?.workspace.host, ref?.root ?? session?.workspace.path)
     }
 
     /// What the centre's header says: the row's, or the start's until the row comes.
@@ -299,8 +338,6 @@ final class HubModel: ObservableObject {
     var revealFile: ((String) -> Void)?
     /// A section of the project page to scroll to (the tests' and screenshots' wish).
     @Published var projectScroll: String?
-    /// The projects of the column opened onto their conversations, by `ProjectList.key`.
-    @Published var openProjects: Set<String> = []
 
     /// «How it works» for a project's team, at the centre.
     func openTeamHow(_ ref: HubProjectRef) {
@@ -338,7 +375,7 @@ final class HubModel: ObservableObject {
         failure = nil
         conductor?.start { [weak self] reason in self?.failed("LampMaster did not start", reason) }
         lampMasterCards = false
-        if selected == Self.lampMasterId { refreshCentre() } else { selected = Self.lampMasterId }
+        choose(Self.lampMasterId)
     }
 
     /// A new conversation with LampMaster, after a Yes: the one running ends,
@@ -355,7 +392,7 @@ final class HubModel: ObservableObject {
             self?.failed("LampMaster did not start", reason)
         }
         lampMasterCards = false
-        if selected == Self.lampMasterId { refreshCentre() } else { selected = Self.lampMasterId }
+        choose(Self.lampMasterId)
     }
 
     /// Why the last start did not happen, for the tests' report.
@@ -388,7 +425,7 @@ final class HubModel: ObservableObject {
             return failed("The conversation runs somewhere LampBoard does not see",
                           "It is open in a process with no row in LampBoard yet: open it where it runs, or end that process first.")
         }
-        selected = id
+        openConversation(id)
     }
 
     /// A past conversation taken up (R5): in tmux unless it ends when closed,
@@ -429,7 +466,7 @@ final class HubModel: ObservableObject {
     /// LampBoard has no terminal into it.
     func propose(_ text: String, to id: String) -> Bool {
         guard let target = deps.target(id) else { return false }
-        selected = id
+        choose(id)
         refreshCentre()
         // The attach may still be starting: the paste waits for Claude Code's prompt.
         let key = target.key

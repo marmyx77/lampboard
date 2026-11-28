@@ -30,7 +30,7 @@ struct HubTeamHowPage: View {
                 Text(live.map { $0.mode == .org ? "Org chart" : "Flat" } ?? "No team").css(12).foregroundStyle(HubPalette.muted)
                 Spacer(minLength: 8)
                 Button("Project") { model.openProject(ref) }.buttonStyle(MockButtonStyle(kind: .ghost))
-                Button { model.selected = HubModel.inboxId } label: { HStack(spacing: 6) { MockTray(); Text("Inbox") } }
+                Button { model.choose(HubModel.inboxId) } label: { HStack(spacing: 6) { MockTray(); Text("Inbox") } }
                     .buttonStyle(MockButtonStyle(kind: .ghost))
             }
             .padding(.horizontal, 16).padding(.vertical, 10)

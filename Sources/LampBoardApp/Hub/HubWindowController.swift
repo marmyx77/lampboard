@@ -44,6 +44,19 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             self?.model.showProject(ref)
             self?.setLast(.team, shown: true)
         }
+        model.revealSidebar = { [weak self] in
+            guard let self, self.split?.splitViewItems.first?.isCollapsed == true else { return }
+            self.toggleSessions()
+        }
+        // Return on a project page opens its most urgent conversation, as a double
+        // click on its row does; never while something is typed, or a button holds the keys.
+        returnKey = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.keyCode == 36 || event.keyCode == 76, event.window === self.window, self.window?.attachedSheet == nil,
+                  event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+                  !(self.window?.firstResponder is NSText), case .project(let ref)? = self.model.deps.teams?.page,
+                  self.model.deps.teams?.stopAsk == nil, self.model.openMostUrgent(ref) else { return event }
+            return nil
+        }
         // The project page's «Edit» and «Add a goal»: its CLAUDE.md beside it.
         model.revealFile = { [weak model] path in model?.files.openFile(path) }
         // The Inbox is a page of its own: the files and the last column, which
@@ -54,6 +67,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             .store(in: &cancellables)
     }
 
+    private var returnKey: Any?
     /// The files' and the last column's state before the Inbox took the window,
     /// put back exactly when it leaves.
     private var beforeInbox: (files: Bool, last: Bool)?
@@ -91,7 +105,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     func show(session: String? = nil) {
         let window = self.window ?? makeWindow()
         // Opened with nothing named and nothing chosen yet: the first row.
-        if let session { model.selected = session } else if model.selected == nil { model.selected = model.deps.store.sessions.first?.id }
+        if let session { model.choose(session) } else if model.selected == nil, model.deps.teams?.page == nil { model.selected = model.deps.store.sessions.first?.id }
         model.resume()
         HubChatTheme.apply()
         refreshToolbar()
@@ -106,10 +120,15 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// the answer, and taken out of the Dock when it was minimised (13 October
     /// 2026: «the Hub gets lost among the Mac's windows»).
     private func bringForward(_ window: NSWindow) {
+        let opening = !window.isVisible
         if window.isMiniaturized { window.deminiaturize(nil) }
         NSApp.activate()
         window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
+        // A window gives its first field the keys as it opens: «Search or ask…» would
+        // open its list over the column, and take Return, before anyone asked.
+        guard opening else { return }
+        DispatchQueue.main.async { if window.firstResponder is NSText { window.makeFirstResponder(nil) } }
     }
 
     /// Opens the Hub on a session LampBoard just started.
@@ -124,7 +143,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// The panel changed (an order, a name, a mute): the sidebar redraws as it does.
     func refreshSidebar() {
         guard let host = sidebarHost else { return }
-        host.rootView = HubSidebarView(model: model, panel: sidebarContent { [weak self] id in self?.model.selected = id })
+        host.rootView = HubSidebarView(model: model, panel: sidebarContent { [weak self] id in self?.model.choose(id) })
     }
 
     /// What the Hub shows, for the tests (fake home only).
@@ -186,6 +205,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "answer": model.deps.bar?.answer ?? NSNull(),
             "askEntries": model.ask.entries.map { model.ask.words($0).title },
             "tooltips": sidebarHost.map { Tooltip.words(under: $0.view) } ?? [],
+            "columnClick": HubMockBlock.lastClick ?? NSNull(),
+            "alerts": Alerts.said,
+            "pageTooltips": window?.contentView.map { Tooltip.words(under: $0) } ?? [],
             "lampMasterBand": model.deps.lampMaster.map { $0.snapshot.enabled && ($0.snapshot.lastRound?.failure != nil || !$0.snapshot.open.isEmpty) } ?? false,
             "sidebarWidth": split?.splitViewItems.first.map { $0.viewController.view.frame.width } ?? 0,
         ]
@@ -253,7 +275,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     private func makeWindow() -> NSWindow {
         let sidebar = NSHostingController(rootView: HubSidebarView(model: model, panel: sidebarContent { [weak self] id in
-            self?.model.selected = id
+            self?.model.choose(id)
         }))
         sidebar.sizingOptions = []
         sidebarHost = sidebar
@@ -413,8 +435,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     /// The form, with the open session's machine and folder when there is one.
     @objc func newSession() {
-        let session = model.selected.flatMap { model.deps.store.state.sessions[$0] }
-        model.openNewSession?(session?.workspace.host, session?.workspace.path)
+        model.newSessionHere()
     }
 
     /// The last column shows a file or the shell: its icon shows it, the same
@@ -446,6 +467,21 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if wish["guide"] as? Bool == false { model.dismissGuide() }
         if wish["hideLast"] as? Bool == true { setLast(model.files.lastColumn, shown: false) }
         if wish["popOut"] as? Bool == true { model.popOut() }
+        // A click of real events on what carries a tooltip or a drawn mark with these first words.
+        if let o = wish["click"] as? [String: Any], let words = o["on"] as? String, let window,
+           let view = Tooltip.anchor(under: window.contentView, startingWith: words) {
+            HubTestDrop.click(view, in: window, keys: o["keys"] as? [String] ?? [], clicks: o["clicks"] as? Int ?? 1)
+        }
+        // «End session…» on a conversation's line, and the answer to its question.
+        if let o = wish["endLine"] as? [String: Any], let id = o["id"] as? String, let row = model.row(of: id),
+           let member = row.members.first(where: { $0.id == id }) {
+            Alerts.testAnswer = o["answer"] as? Bool ?? false
+            model.rowActions?()?.terminateSession(member)
+            Alerts.testAnswer = nil
+        }
+        if wish["return"] as? Bool == true, let window { HubTestDrop.key(36, "\r", in: window) }
+        if wish["show"] as? Bool == true { show() }
+        if wish["projectsFold"] != nil { Preferences.sharedDefaults.set(wish["projectsFold"] as? Bool == false, forKey: "hub.columnShown") }
         // The field, as hands use it: opened, words typed, a line of its list chosen.
         if let o = wish["ask"] as? [String: Any] {
             model.ask.bar.focus()

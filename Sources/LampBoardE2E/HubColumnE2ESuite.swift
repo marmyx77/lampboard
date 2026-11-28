@@ -1,0 +1,211 @@
+import Foundation
+import LampBoardCore
+import TestKit
+
+/// The Hub's column says what the panel's rows say. Redrawn to a mock (2.5.1), it had
+/// lost every mark that depends on a condition, the cards, the modifiers and a hidden
+/// project's light, and no test went red. On an instance of its own, asked of the views
+/// drawn and clicked with the app's own events.
+enum HubColumnE2ESuite {
+
+    static func suite(binaryURL: URL, port: UInt16) -> TestSuite {
+        let app = AppUnderTest(binaryURL: binaryURL, port: port)
+        app.headless = false
+        // Outside the fake home's temporary folder, where conversations are not listed, as the Hub's own suite does.
+        let base = "/tmp/lbcolumn-e2e-\(app.home.lastPathComponent)"
+        let domain = "com.lampboard.app.test.\(app.home.lastPathComponent)"
+        func folder(_ name: String) -> String { base + "/" + name }
+        func id(_ n: Int) -> String { "5555555\(n)-4444-4444-8444-444444444444" }
+        let projects: [String] = ["alpha", "alpha", "bravo", "charlie", "delta", "echo", "golf", "rested"]
+        var sleepers: [Process] = []
+
+        let bin = app.home.appendingPathComponent(".local/bin", isDirectory: true)
+        func tmuxCalls() -> String {
+            (try? String(contentsOf: bin.appendingPathComponent("tmux-calls.txt"), encoding: .utf8)) ?? ""
+        }
+
+        app.beforeLaunch = { _ in
+            try? FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            let tmux = """
+            #!/bin/sh
+            here="$(dirname "$0")"
+            printf '%s\\n' "$*" >> "$here/tmux-calls.txt"
+            [ "$1" = "-u" ] && shift
+            case "$1" in
+              list-panes) cat "$here/panes.txt" 2>/dev/null ;;
+              attach-session) printf '\\033[?2004h'; stty raw -echo 2>/dev/null; exec cat ;;
+              has-session) exit 1 ;;
+              display-message) t="$4"; t="${t#=}"; printf '%s:0.0\\n' "${t%:}" ;;
+            esac
+            """
+            try? tmux.write(to: bin.appendingPathComponent("tmux"), atomically: true, encoding: .utf8)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.appendingPathComponent("tmux").path)
+            for (n, name) in projects.enumerated() {
+                try? FileManager.default.createDirectory(atPath: folder(name), withIntermediateDirectories: true)
+                let sleeper = Process()
+                sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                sleeper.arguments = ["600"]
+                try? sleeper.run()
+                sleepers.append(sleeper)
+                // Alpha's second conversation runs in tmux.
+                if n == 1 { try? "\(sleeper.processIdentifier)\talphas\t0\t0\n".write(to: bin.appendingPathComponent("panes.txt"), atomically: true, encoding: .utf8) }
+                app.writeTranscript(sessionId: id(n + 1), cwd: folder(name), title: "Talk \(n + 1)")
+                app.writeLiveSession(sessionId: id(n + 1), cwd: folder(name), entrypoint: "cli", pid: sleeper.processIdentifier)
+            }
+            // At rest since yesterday: its transcript's own time.
+            let rested = TranscriptLocator.candidateURL(sessionId: id(8), cwd: folder("rested"), home: app.home)
+            let then = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-20 * 3_600))
+            let line = #"{"type":"user","uuid":"u1","sessionId":"\#(id(8))","timestamp":"\#(then)","message":{"role":"user","content":"Hello"}}"# + "\n"
+            let text = (try? String(contentsOf: rested, encoding: .utf8)) ?? ""
+            try? (text + line).write(to: rested, atomically: true, encoding: .utf8)
+            try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-20 * 3_600)], ofItemAtPath: rested.path)
+        }
+
+        func ready() -> Bool {
+            if app.isRunning { return true }
+            let defaults = UserDefaults(suiteName: domain)
+            defaults?.removePersistentDomain(forName: domain)
+            defaults?.set(true, forKey: "terminal.sessions")
+            defaults?.set([folder("delta")], forKey: "panel.hiddenWorkspaces")
+            defaults?.set([folder("charlie")], forKey: "panel.calmBlink")
+            defaults?.set([folder("echo")], forKey: "notify.mutedWorkspaces")
+            defaults?.set(id(6), forKey: "focus.session")
+            defaults?.synchronize()
+            guard (try? app.start()) != nil else { return false }
+            func say(_ payload: [String: Any]) { _ = app.sendHook(payload, entrypoint: "cli") }
+            for n in [1, 3, 4, 5, 6, 7] { say(HookPayloads.userPromptSubmit(sessionId: id(n), cwd: folder(projects[n - 1]))) }
+            // Alpha: two answers unread, and green over a conversation that still works.
+            say(HookPayloads.stop(sessionId: id(1), cwd: folder("alpha")))
+            say(HookPayloads.preToolUse(sessionId: id(1), cwd: folder("alpha")))
+            say(HookPayloads.stop(sessionId: id(1), cwd: folder("alpha")))
+            say(HookPayloads.userPromptSubmit(sessionId: id(2), cwd: folder("alpha")))
+            for n in [3, 4, 5] { say(HookPayloads.notification(sessionId: id(n), cwd: folder(projects[n - 1]), kind: "permission_prompt")) }
+            say(HookPayloads.subagentStart(sessionId: id(6), cwd: folder("echo"), agentId: "helper-1"))
+            say(HookPayloads.stop(sessionId: id(7), cwd: folder("golf")))
+            return wait(10) { app.raw(method: "POST", path: AppConfig.hubOpenPath, body: #"{"session":"inbox"}"#).status == 204 }
+        }
+
+        func wish(_ object: [String: Any]) -> Int {
+            let body = (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+            return app.raw(method: "POST", path: AppConfig.hubFilesPath, body: body).status
+        }
+
+        func report() -> [String: Any] {
+            let body = app.raw(method: "GET", path: AppConfig.hubPath).body
+            return (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]) ?? [:]
+        }
+
+        func log() -> String {
+            let text = (try? String(contentsOf: app.home.appendingPathComponent(".lampboard/debug.log"), encoding: .utf8)) ?? "no log"
+            return text.split(separator: "\n").filter { $0.contains("test click") || $0.contains("column:") }.suffix(4).joined(separator: " / ")
+        }
+        func drawn() -> [String] { report()["tooltips"] as? [String] ?? [] }
+        func page() -> String? { (report()["teams"] as? [String: Any])?["page"] as? String }
+        func selected() -> String? { report()["selected"] as? String }
+        func click(_ on: String, keys: [String] = [], clicks: Int = 1) { _ = wish(["click": ["on": on, "keys": keys, "clicks": clicks] as [String: Any]]) }
+
+        return TestSuite("E2E · the Hub's column", [
+
+            TestCase("the marks that hold are drawn, each saying what it is") { a in
+                guard ready() else { return a.fail("the instance did not come up") }
+                a.expect(wait(10) { drawn().contains("lamp:awaiting:blinks") }, "\(drawn())")
+                let seen = drawn()
+                a.expect(seen.contains { $0.hasPrefix("lamp:awaiting") && !$0.contains("blinks") }, "«Don't blink» holds its lamp still: \(seen)")
+                a.expect(seen.contains("recall:working"), "green, and something in there still works: \(seen)")
+                a.expect(seen.contains("2 conversations here"), "how many a closed project holds: \(seen)")
+                a.expect(seen.contains("2 answers since you last looked"), "unread: \(seen)")
+                a.expect(seen.contains("1 sub-agents at work"), "its sub-agents: \(seen)")
+                a.expect(seen.contains { $0.hasPrefix("In focus") }, "the focus: \(seen)")
+                a.expect(seen.contains("Alerts are off for this project."), "muted: \(seen)")
+                let golf = (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "golf" }
+                a.expect((golf?["line"] as? String)?.hasPrefix("Talk 7 · ") == true, "a project is named as its page is, its one conversation on its line: \(golf ?? [:])")
+                a.expect(seen.contains { $0.hasPrefix("ring:") }, "the context's ring: \(seen)")
+                a.expect(seen.contains { $0.hasPrefix("Talk 7 | ") }, "its card: \(seen)")
+            },
+
+            TestCase("a hidden project lights its line up when it asks, and the line names it") { a in
+                guard ready() else { return a.fail("no instance") }
+                a.expect(wait(8) { drawn().contains("hidden:awaiting") }, "\(drawn().filter { $0.lowercased().contains("hid") })")
+                a.expect(drawn().contains { $0.hasPrefix("Hidden projects: delta") && $0.contains("One of them") }, "\(drawn())")
+                a.expect(!drawn().contains { $0.hasPrefix("Talk 5 | ") }, "no row of its own")
+            },
+
+            TestCase("a project at rest keeps its row; its conversations fold under Resting") { a in
+                guard ready() else { return a.fail("no instance") }
+                a.expect(wait(8) { drawn().contains { $0.hasPrefix("rested") || $0.hasPrefix("Talk 8") } }, "\(drawn())")
+                a.expect(drawn().contains { $0.hasPrefix("Resting · 1 — rested.") }, "\(drawn())")
+            },
+
+            TestCase("the gestures: the page on a click, the session on two, ⌘ in the Hub, ⌥ unread, Return, and no click that does nothing") { a in
+                guard ready() else { return a.fail("no instance") }
+                click("Talk 3 | ")
+                a.expect(wait(5) { page() == "project:" + folder("bravo") }, "\(page() ?? "-") after \(report()["columnClick"] ?? "-"): \(log())")
+                _ = wish(["show": true])
+                a.expect(!wait(1.5) { page() != "project:" + folder("bravo") }, "opened again, the Hub is where it was: \(page() ?? "-")")
+                click("Talk 7 | ", keys: ["option"])
+                a.expect(wait(5) { report()["columnClick"] as? String == "golf peek" }, "\(report()["columnClick"] ?? "-")")
+                a.expect(drawn().contains("lamp:ready"), "peeked at, it is still green")
+                click("Talk 7 | ", keys: ["command"])
+                a.expect(wait(5) { selected() == id(7) }, "\(selected() ?? "-")")
+                _ = wish(["teamPage": "newProject"])
+                a.expect(wait(4) { page() == "newProject" }, "the form is over it")
+                click("Talk 7 | ", keys: ["command"])
+                a.expect(wait(5) { page() == nil }, "the same session chosen again: the form goes")
+                click("Talk 4 | ")
+                a.expect(wait(5) { page() == "project:" + folder("charlie") }, "\(page() ?? "-")")
+                _ = wish(["return": true])
+                a.expect(wait(5) { selected() == id(4) }, "Return opens its most urgent: \(selected() ?? "-")")
+                click("alpha | ", clicks: 2)
+                a.expect(wait(5) { selected() == id(1) }, "two clicks, its most urgent: \(selected() ?? "-")")
+                a.expect(wait(5) { !drawn().contains("2 answers since you last looked") }, "opened, it is read")
+            },
+
+            TestCase("the projects fold, and the label lights up while one asks") { a in
+                guard ready() else { return a.fail("no instance") }
+                click("Click to fold the projects")
+                a.expect(wait(5) { drawn().contains("folded:awaiting") }, "\(drawn())")
+                a.expect(!drawn().contains { $0.hasPrefix("Talk 3 | ") }, "no rows")
+                click("Click to list the projects")
+                a.expect(wait(5) { drawn().contains { $0.hasPrefix("Talk 3 | ") } }, "\(drawn())")
+            },
+
+            TestCase("End session… on a conversation's line is the one everywhere: its tmux session closes, the same words; nothing reachable says so") { a in
+                guard ready() else { return a.fail("no instance") }
+                func alerts() -> [String] { report()["alerts"] as? [String] ?? [] }
+                a.expect(wait(14) { (report()["targets"] as? [String: String])?[id(2)] == "tmux::alphas:0.0" }, "\(report()["targets"] ?? "")")
+                _ = wish(["endLine": ["id": id(2), "answer": false] as [String: Any]])
+                let asked = alerts().last ?? ""
+                a.expect(asked.hasPrefix("End “Talk 2”?") && asked.contains("its tmux session “alphas” closes with it"), asked)
+                a.expect(asked.contains("The conversation is kept") && asked.hasSuffix("| End session"), asked)
+                a.expect(!tmuxCalls().contains("kill-session"), "Cancel ends nothing")
+                _ = wish(["endLine": ["id": id(2), "answer": true] as [String: Any]])
+                a.expect(wait(6) { tmuxCalls().contains("kill-session -t =alphas") }, "its tmux session closes: \(tmuxCalls().suffix(300))")
+                a.expect(wait(6) { !(app.sessions()?.sessions.contains { $0.id == id(2) } ?? true) }, "its row goes")
+                a.expectEqual(app.runCommand(["remote", "add", "node"]).status, 0, "the machine configured")
+                defer { app.runCommand(["remote", "remove", "node"]) }
+                // One on another machine LampBoard has no terminal into: said as it is, not as Codex's.
+                app.sendHook(HookPayloads.userPromptSubmit(sessionId: id(9), cwd: "/srv/far"), entrypoint: "cli", host: "node")
+                a.expect(wait(8) { app.sessions()?.sessions.contains { $0.id == id(9) } ?? false }, "its row")
+                _ = wish(["endLine": ["id": id(9), "answer": true] as [String: Any]])
+                a.expect(wait(4) { alerts().last?.hasPrefix("Nothing to end here") == true && alerts().last?.contains("Codex") == false }, "\(alerts())")
+            },
+
+            TestCase("closing the instance leaves nothing behind") { a in
+                app.stop()
+                sleepers.forEach { $0.terminate() }
+                UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)
+                try? FileManager.default.removeItem(atPath: base)
+                a.expect(!app.isRunning, "stopped")
+            },
+        ])
+    }
+
+    private static func wait(_ seconds: TimeInterval, until condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return condition()
+    }
+}

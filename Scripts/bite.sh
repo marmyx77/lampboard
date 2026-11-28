@@ -1365,6 +1365,22 @@ s = open(p).read()
 open(p, "w").write(s.replace("case .empty: return [.talkToLampMaster]", "case .empty: return []", 1))
 PY
 
+# «End session…» on a project of several, ending the most urgent one unsaid.
+protect Sources/LampBoardCore/Menus/Menus.swift
+attack_platform Scripts/test-linux.sh "a project's End session that does not say whose" "says which; nothing else does" <<'PY'
+p = "Sources/LampBoardCore/Menus/Menus.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('named("End session…", "End %@…", state)', '"End session…"', 1))
+PY
+
+# A project the filter takes away, gone from the Hub's column.
+protect Sources/LampBoardCore/Models/HubRows.swift
+attack_platform Scripts/test-linux.sh "a filtered project with no row in the Hub" "The Hub lists every project" <<'PY'
+p = "Sources/LampBoardCore/Models/HubRows.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return (missing.filter { !hidden", "return (missing.filter { _ in false }.filter { !hidden", 1))
+PY
+
 # A role's cap shown as what it spent: until 28 November 2026 nothing counted a
 # role's week, and the only figure about tokens was the cap.
 protect Sources/LampDKit/TeamCommand.swift
@@ -1709,6 +1725,38 @@ attack_platform Scripts/test-hub-column-e2e.sh "the Hub's project rows with no c
 p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("        .tooltip(RowSummary.of(row, now: now, muted: flags.isMuted))\n", "", 1))
+PY
+
+# The amber that waits on the person, still in the Hub (2.5.1), and «Don't blink»
+# offered for nothing.
+protect Sources/LampBoardApp/Hub/HubMockStyle.swift
+attack_platform Scripts/test-hub-column-e2e.sh "no lamp of the Hub blinks" "the marks that hold are drawn" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubMockStyle.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("blinks && status.shouldBlink && !still", "false", 1))
+PY
+
+# A hidden project that asks, with its line dark.
+attack_platform Scripts/test-hub-column-e2e.sh "a hidden project that asks with no light" "lights its line up when it asks" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if summary.needsAttention { MockLamp", "if false { MockLamp", 1))
+PY
+
+# A click on the session already chosen, under a form drawn over it: nothing happened.
+protect Sources/LampBoardApp/Hub/HubModel.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a click on the chosen session swallowed" "no click that does nothing" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubModel.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if selected == id { open(id) } else { selected = id }", "selected = id", 1))
+PY
+
+# «End session…» on a conversation's line taking only the row off.
+protect Sources/LampBoardApp/UI/PanelController.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a line's End session that ends nothing" "End session… on a conversation" <<'PY'
+p = "Sources/LampBoardApp/UI/PanelController.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("self?.endSession(member.session, name: member.name)", "self?.store.dismiss(sessionId: member.id)", 1))
 PY
 
 # LampMaster's row gone from the column and no other way to its conversation.

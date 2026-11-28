@@ -127,7 +127,7 @@ struct CommandBarView: View {
 
 /// The week's figures as tiles (UX §7, R5): a number large, its label small,
 /// three to a line.
-private struct WeekTiles: View {
+struct WeekTiles: View {
     let tiles: [WeekSummary.Tile]
 
     var body: some View {

@@ -294,7 +294,7 @@ struct HubProjectPage: View {
     }
 
     private func conversation(_ c: HubProjectPageData.Conversation) -> some View {
-        Button { model.selected = c.id } label: {
+        Button { model.openConversation(c.id) } label: {
             HubTreeNode(level: 1, border: c.status == .awaiting ? Color(hub: 0x6B4A1E) : HubPalette.line, fill: HubPalette.window,
                         working: c.status == .working) {
                 MockLamp(status: c.status).padding(.top, 2)
@@ -306,13 +306,14 @@ struct HubProjectPage: View {
             }
         }
         .buttonStyle(.plain)
+        .modifier(HubNodeGestures(model: model, id: c.id))
         .accessibilityIdentifier("hub.project.conversation.\(c.id.prefix(8))")
     }
 
     private func role(_ node: HubProjectPageData.Node) -> some View {
         Button {
             // A live conversation opens; a role at rest shows its last run, read only (the mock's `runView`).
-            if let id = node.session { model.selected = id } else { teams.page = .roleRun(ref, node.slug) }
+            if let id = node.session { model.openConversation(id) } else { teams.page = .roleRun(ref, node.slug) }
         } label: {
             HubTreeNode(level: node.level, border: node.needsYou ? Color(hub: 0x6B4A1E) : HubPalette.line,
                         fill: HubPalette.window, working: node.working) {
@@ -329,6 +330,7 @@ struct HubProjectPage: View {
             }
         }
         .buttonStyle(.plain)
+        .modifier(HubNodeGestures(model: model, id: node.session))
         .accessibilityIdentifier("hub.project.role.\(node.slug)")
     }
 
@@ -369,7 +371,7 @@ struct HubProjectPage: View {
     private func needsSection(_ page: HubProjectPageData) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             MockSectionHeading(title: page.needsHeading) {
-                Button("See in Inbox") { model.selected = HubModel.inboxId }.buttonStyle(MockLinkStyle())
+                Button("See in Inbox") { model.choose(HubModel.inboxId) }.buttonStyle(MockLinkStyle())
                     .accessibilityIdentifier("hub.project.seeInInbox")
             }
             if !page.open.isEmpty { list(page.open) }
@@ -383,7 +385,7 @@ struct HubProjectPage: View {
                 if index > 0 { Rectangle().fill(HubPalette.hairline).frame(height: 1) }
                 HubProjectItemRow(row: row) {
                     inbox.chosen = row.id
-                    model.selected = HubModel.inboxId
+                    model.choose(HubModel.inboxId)
                 }
             }
         }
@@ -440,6 +442,34 @@ struct HubProjectPage: View {
         var out = HubProjectPageData(teams: teams, store: store, inbox: inbox, ref: ref, charter: charter).report
         out["title"] = ref.name
         return out
+    }
+}
+
+/// A conversation's node on the project page does what its line in the column does:
+/// the same card, menu and drag; its context and time on hover, at the right.
+struct HubNodeGestures: ViewModifier {
+    @ObservedObject var model: HubModel
+    let id: String?
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        if let id, let session = model.deps.store.state.sessions[id], let row = model.row(of: id),
+           let member = row.members.first(where: { $0.id == id }), let actions = model.rowActions?() {
+            let card = ColumnRow(id: id, workspace: session.workspace, sessions: [session], alias: member.name)
+            content
+                .overlay(alignment: .topTrailing) {
+                    if hovering { HubProjectRow.time(session, host: session.workspace.host).padding(.trailing, 10).padding(.top, 9).allowsHitTesting(false) }
+                }
+                .onHover { hovering = $0 }
+                .onDrag { actions.mention?(card) ?? NSItemProvider() }
+                .contextMenu {
+                    HubConversationMenu(member: member, row: row,
+                                        director: row.sessions.first { model.deps.teams?.directors.contains($0.id) == true }?.id, actions: actions)
+                }
+                .tooltip(RowSummary.of(card, now: Date(), revealable: false))
+        } else {
+            content
+        }
     }
 }
 

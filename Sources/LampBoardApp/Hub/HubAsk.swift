@@ -23,11 +23,11 @@ final class HubAskModel: ObservableObject {
         self.model = model
         self.bar = bar
         // A conversation opens here, in the Hub; one that runs nowhere is the bar's own answer.
-        bar.onOpenSession = { [weak model] id in model?.selected = id }
+        bar.onOpenSession = { [weak model] id in model?.openConversation(id) }
         let elsewhere = bar.onConversation
         bar.onConversation = { [weak model] id, cwd, host in
             guard let model, model.deps.store.state.session(named: id) != nil else { return elsewhere(id, cwd, host) }
-            model.selected = id
+            model.openConversation(id)
             return "Opened."
         }
         watch = bar.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.barChanged() }
@@ -126,7 +126,7 @@ struct HubAskRow: View {
                     Button(CommandBar.talkTitle) { model.startLampMaster() }
                     Button("New conversation with LampMaster…") { model.restartLampMaster() }
                     Divider()
-                    Button("New session…") { model.openNewSession?(nil, nil) }
+                    Button("New session…") { model.newSessionHere() }
                     Button("New project…") { model.deps.teams?.page = .newProject }
                     Button("Attach a project…") { model.deps.teams?.page = .attach }
                 } label: {
@@ -142,7 +142,7 @@ struct HubAskRow: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(10)
             // ⌘K: into the field, from anywhere in the Hub.
-            Button("") { focused = true }.keyboardShortcut("k", modifiers: .command).opacity(0).frame(width: 0, height: 0)
+            Button("") { model.revealSidebar?(); focused = true }.keyboardShortcut("k", modifiers: .command).opacity(0).frame(width: 0, height: 0)
             if !ask.entries.isEmpty { results }
         }
         .onChange(of: focused) { _, on in if on { bar.focus() } else { bar.blurred() } }
@@ -169,6 +169,8 @@ struct HubAskRow: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(HubPalette.panel))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HubPalette.line2, lineWidth: 1))
         .padding(.horizontal, 10).padding(.bottom, 6)
+        // Contained: an identifier on a plain stack is given to every line of it.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hub.ask.results")
     }
 }
@@ -186,8 +188,11 @@ struct HubAnswerBand: View {
                         Text("LampMaster").css(13, .semibold)
                     }
                     .foregroundStyle(Color(hub: 0x40C7B8))
+                    VStack(alignment: .leading, spacing: 6) {
+                    if !bar.weekTiles.isEmpty { WeekTiles(tiles: bar.weekTiles).frame(maxWidth: 560) }
                     Text(answer).css(13, lines: nil).foregroundStyle(HubPalette.ink).frame(maxWidth: 560, alignment: .leading)
                         .textSelection(.enabled)
+                    }
                     Spacer(minLength: 0)
                     Button("Close") { bar.clear() }.buttonStyle(MockButtonStyle(kind: .ghost))
                 }

@@ -32,6 +32,52 @@ enum ColumnLayoutSuite {
 
     static let suite = TestSuite("Column composition", [
 
+        // MARK: The Hub's rows
+
+        TestCase("A click in the Hub's column: the page, the session on the second of two, and the panel row's own modifiers") { t in
+            func click(_ clicks: Int = 1, command: Bool = false, option: Bool = false, shift: Bool = false,
+                       sample: Bool = false, remote: Bool = false) -> HubRows.Click {
+                HubRows.click(clicks: clicks, command: command, option: option, shift: shift, isSample: sample, isRemote: remote)
+            }
+            t.expectEqual(click(), .page)
+            t.expectEqual(click(2), .open)
+            t.expectEqual(click(command: true), .openInHub)
+            t.expectEqual(click(option: true), .peek)
+            t.expectEqual(click(shift: true), .folder)
+            t.expectEqual(click(shift: true, remote: true), .page, "no folder of this Mac to show")
+            t.expectEqual(click(2, command: true, sample: true), .sample, "an invented row is only read (U4)")
+        },
+
+        TestCase("Lines moved as the Hub shows them, the director first wherever it is stored") { t in
+            let stored = ["a", "b", "boss", "c"]
+            t.expectEqual(HubRows.offset(of: "c", step: -1, stored: stored, director: "boss"), -2, "past the director, onto b")
+            t.expectEqual(HubRows.offset(of: "b", step: 1, stored: stored, director: "boss"), 2)
+            t.expectEqual(HubRows.offset(of: "a", step: -1, stored: stored, director: "boss"), nil, "already first of the rest")
+            t.expectEqual(HubRows.offset(of: "boss", step: 1, stored: stored, director: "boss"), nil, "the director is not moved")
+            t.expectEqual(HubRows.offset(of: "a", toPlaceOf: "c", stored: stored), 3)
+            t.expectEqual(HubRows.offset(of: "a", toPlaceOf: "a", stored: stored), nil)
+        },
+
+        TestCase("The Hub lists every project: filtered and at rest too; a hidden one only under its line") { t in
+            let old: TimeInterval = -13 * 3_600
+            let lights = state([session("w", .awaiting, path: "/p/waits"), session("k", .working, path: "/p/works"),
+                               session("r", .idle, path: "/p/rests", since: old), session("h", .ready, path: "/p/hides")])
+            let options = ColumnOptions(onlyWaiting: true, hidden: ["/p/hides"])
+            let drawn = ColumnLayout.render(lights, options: options, now: t0)
+            t.expectEqual(drawn.rows.map(\.workspace.path), ["/p/waits"])
+            let out = HubRows.leftOut(drawn, everything: ColumnLayout.render(lights, options: options.everything), hidden: options.hidden)
+            t.expectEqual(Set(out.filtered.map(\.workspace.path)), ["/p/works", "/p/rests"])
+            t.expectEqual(out.hidden.map(\.workspace.path), ["/p/hides"])
+            let resting = ColumnLayout.render(lights, options: ColumnOptions(), now: t0)
+            t.expectEqual(resting.resting?.rows.map(\.workspace.path), ["/p/rests"], "at rest: a row of its own in the Hub")
+        },
+
+        TestCase("The context's ring: read, or not read yet on a session at work; none at rest with nothing read") { t in
+            t.expect(HubRows.showsRing(session("a", .working, path: "/p")), "dashed: nothing read yet")
+            t.expect(!HubRows.showsRing(session("a", .idle, path: "/p")), "nothing at rest")
+            t.expect(!HubRows.showsRing(session("a", .working, path: "/p", harness: .command)), "a watched command has none")
+        },
+
         // MARK: Two agents in one project
 
         TestCase("Two agents in one project are one block, and it says so") { t in

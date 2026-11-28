@@ -1,14 +1,14 @@
 # Code map
 
-~129,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~129,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  39,171 lines · 262 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    36,645 lines · 188 files   shell: AppKit, network, windows
-  LampBoardTests/  25,872 lines · 165 files   1788 cases, instantaneous
-  LampBoardE2E/    6,261 lines · 27 files   211 cases, the real binary
+  LampBoardCore/  39,257 lines · 263 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    36,891 lines · 188 files   shell: AppKit, network, windows
+  LampBoardTests/  25,930 lines · 165 files   1793 cases, instantaneous
+  LampBoardE2E/    6,473 lines · 28 files   218 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -127,6 +127,12 @@ before changing anything here: it is the heart of the subagent correction.
 
 > **Touching the computation of `status`** risks reintroducing green during
 > background work. Coverage: `SubagentSuite`.
+
+### `HubRows.swift` · 72
+The Hub's own rules for the panel's rows: what a gesture on a row does, how a line
+moves as the Hub shows it (the director first), which session shows the context's
+ring, the project's name, and the projects the panel's column leaves out, which the
+Hub draws all the same.
 
 ### `ColumnLayout.swift` · 502
 From state to rows: grouping, filtering, slots, hidden summary. A pure function.
@@ -2649,7 +2655,7 @@ the Dock when it was minimised (a panel's click does not activate LampBoard, and
 macOS 14 may not), redraws the sidebar when the panel changes — an order, a name,
 a mute —, and on a fake home says what it shows, for the tests.
 
-### `HubSetup.swift` · 161
+### `HubSetup.swift` · 184
 Builds the Hub and wires it to the panel, the live view and the Dock.
 
 ### `HubModel.swift` · 446
@@ -2713,7 +2719,7 @@ the text view draws itself (AppKit's ruler floats over the content since macOS
 14), code kept whole and wrapped past 2,000 characters, the place kept when the
 file is read again. What is drawn is reported for the tests.
 
-### `HubProjects.swift` · 422
+### `HubProjects.swift` · 352
 The projects in the Hub's first column (D163), drawn as the approved mock's `.prj`
 rows: the chevron, the lamp of the most urgent conversation, the name, the machine and
 the time, that conversation's line. A click opens the project page; the chevron opens
@@ -2739,7 +2745,9 @@ this team, Projects); each conversation (`.row.child`) opens on a click, is drag
 to another line of its project to move there or into a terminal to be asked, and
 keeps its menu; the
 asks waiting on the person under their line, ringed under the keys; «Resting · N
-conversations» and the hidden projects' line.
+conversations» and the hidden projects' line, which lights up. The panel's cards,
+modifiers, blink and conditional marks, each while it holds; the panel's grip on
+hover, live; the rules in `HubRows`.
 
 ### `HubAsk.swift`
 The mock's «Search or ask…» with ⌘K and «+»: the panel's own command bar — the same
@@ -2792,9 +2800,9 @@ budget in tokens, the team — and what Create will do; Attach a project…: a m
 a folder, what LampBoard found there (`AttachFindings`), Attach, and a session there
 now with the choices every start has.
 
-### `HubTestDrop.swift` · 45
-A drop on the Hub's terminal as AppKit hands one, made by hand for the end-to-end
-suite on a fake home: its own pasteboard, files or text, and a dragging info that
+### `HubTestDrop.swift` · 75
+A click, a key and a drop on the Hub as AppKit hands them, made by hand for the end-to-end
+suites on a fake home: its own pasteboard, files or text, and a dragging info that
 carries it.
 
 ### `ProjectStore.swift` · 45
@@ -3050,7 +3058,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `PanelDecisions.swift` | 49 | the decision board from a row's menu (D105): pin a line for the row's repository, the ones already pinned shown in the question; one taken off from *Pinned decisions*, confirmed first; the same service the command line reaches, an error said in the panel |
 | `PanelGovernor.swift` | 59 | the governor from a row's menu (D112): *Use Sonnet until the window resets (13:10)* for a local Claude Code session with a known model, never the one in focus; chosen again, its own model back |
 | `PanelRound.swift` | 85 | the round of depths behind `⌘⇧L` (D149): the column, the panel, the Hub and back; Focus, a session's band and LampMaster's view in the Hub; what was proposed into a session waits in its terminal in the Hub (D165) |
-| `PanelHub.swift` | 60 | the Hub's sidebar is the panel itself (D150): the same `PanelRootView` from the same store, preferences and actions, wide whatever the panel is, so the rows, their order, the R, the ring and every badge are the panel's by construction; only a click differs, opening the conversation beside the rows and reading it (D172); and a row dragged into the centre's terminal names that session there and lets the centre's session ask it (D172) |
+| `PanelHub.swift` | 82 | the Hub's sidebar is the panel itself (D150): the same `PanelRootView` from the same store, preferences and actions, wide whatever the panel is, so the rows, their order, the R, the ring and every badge are the panel's by construction; only a click differs, opening the conversation beside the rows and reading it (D172); and a row dragged into the centre's terminal names that session there and lets the centre's session ask it (D172) |
 | `PanelBar.swift` | 212 | the bar wired in: sessions open as a click on their row does, `@name message` proposed into that session's terminal in the Hub, or sent into its own box where there is no terminal (D81, D165), or over ssh into the box of a session on a node, the bar saying where it went, `@name ?question` handed to the side-question desk and the list redrawn when a mod says it can answer, what was said looked up in the search index and a closed conversation's resume command copied, `/handoff @from @to` asking the first and handing its answer to `PanelHandoff`, nothing done once the bar has moved on (D91), actions reach the same windows the menus open, a `?question` goes through the MCP tool's own door (D62), `⌘K` opens it while the wide panel holds the keyboard and `⌘,` opens Settings (D125), the shortcut from anywhere (when chosen) brings the panel up key with the bar open, the panel remeasured when its results come and go; `--bar-type`, on a fake home only, types into it and presses `⏎`, waiting up to two minutes for a row that has answered, `{first}` standing for its first word |
 | `InlineAskView.swift` | 95 | an ask the panel holds, on one line under its own row (D124): the call cut in the middle and whole in a tooltip, a red ⚠ when it is dangerous, Deny and Allow or up to three of a question's options, inert until it arms; an ask answered elsewhere dimmed for a moment |
 | `PanelActivation.swift` | 204 | where a click goes, which is a different question for every surface; a session LampBoard has a terminal into to the Hub, when Settings says so (on by default, an «off» left from 2.1 cleared once) and always for one LampBoard started (D103, D130, D165) |
@@ -3061,9 +3069,9 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `AllowanceStrip.swift` | 181 | the account's allowance at the foot of the column: bars, not rings, because the ring already means the context window of one conversation; when the session window would run out before it resets, an orange ⚠ by its figure and the sentence on hover, the reset staying in its place (D111, D165) |
 | `TrafficLightRow.swift` | 625 | one row: dot, context ring, name, badge, the prompt cache's minutes while it waits for you (D100), the ⚠ of two sessions on one file (D99), the teal `✉n` of answers nobody read (D108), timestamp and, in the wide panel, a second line saying what the session is doing (D76); one VoiceOver sentence with the state, the activity and the context (`⌛` and how long on one tool when a working session may be stuck, D69), folder, handle; its menu built from `Menus.row`, the Hub first, then *Quiet* and *More* (D125, D165), the decision board under More for a local row in a repository (D105); one line only when listed under «Resting» (D124) |
 | `DragHandle.swift` | 60 | the handle's grab area, an `NSView` so the drag moves the row and not the panel |
-| `TrafficLightColumn.swift` | 691 | the column, the drag in progress, the hidden summary, the filter note; a held ask under its row and the ring around the row `J` and `K` are on; the «Resting» line and, opened, its rows on one line each (D124); the card taken away when rows reorder (D123); the ⚠'s sentence for a row, from the conflicts the panel found (D99) |
+| `TrafficLightColumn.swift` | 787 | the column, the drag in progress, the hidden summary, the filter note; a held ask under its row and the ring around the row `J` and `K` are on; the «Resting» line and, opened, its rows on one line each (D124); the card taken away when rows reorder (D123); the ⚠'s sentence for a row, from the conflicts the panel found (D99) |
 | `SessionSubRow.swift` | 221 | one conversation inside an opened block, and the grip that names its agent |
-| `PanelNaming.swift` | 171 | opening a project, and the three levels of name |
+| `PanelNaming.swift` | 127 | opening a project, and the three levels of name |
 | `PanelRootView.swift` | 580 | the bar with the count of what waits and LampMaster's star (D124); in the narrow panel LampMaster's line; the column; the panel's ⋯ built from `Menus.panel` (D125), and the strip under the rows: width on the left, legend and menu on the right, and the Hub button in the foot (D165) |
 | `TrafficLightDot.swift` | 100 | the dot, the silenceable blink, and the ring for an open ear; solid, dashed when stuck, hollow without the mod, inside its own eleven points (D115); a grey ring at rest (D124) |
 | `ContextRing.swift` | 81 | the second ring: the arc is the context spent, the letter is the model (D30) |
@@ -3106,7 +3114,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1788 cases
+## `LampBoardTests/` — 1793 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3375,7 +3383,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 211 cases
+## `LampBoardE2E/` — 218 cases
 
 | Suite | Covers |
 |---|---|
@@ -3396,6 +3404,7 @@ node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-se
 | `MobileE2ESuite` | the Mac as a source on the real app (W5): a phone paired before launch reads the column the hooks made through the app's own ssh server; an unpaired key and the read key's terminal refused; nothing but `v1` with the switch off; the `v1` conformance battery against the app; nothing listens once it quits |
 | `TokenLifecycleSuite` | reuse, regeneration, corrupted token, **the launch repair** in a home of its own, an installation under the previous name brought forward |
 | `LampMasterE2ESuite` | `mcp install` registering through `claude`'s own command and `uninstall-hooks` taking it out; `lampboard mcp` started as Claude Code starts it, answering from the cards without the asker and behind the notice; `who_knows` naming a twenty-day-old conversation from the search index without its words; a question that keeps only the real source and costs nothing the second time; a round against a fake `claude` that writes down its standard input and arguments, a failure another project met before reaching its frame as a precedent from the index (D92), a kind passed over for two weeks switched off with why (D95), the bench replaying a saved round and naming what the new answer lost (D102): the frame on the pipe and never on the command line, the validator dropping an invented quote, the skip when nothing changed, the day's ceiling, the deadline, an answer outside the schema, switched off, the token; a failure repeated three times bringing a quick round with Sonnet at the turn's end, and a second turn's end within the minute bringing none |
+| `HubColumnE2ESuite` | the Hub's column on an instance of its own, asked of the views drawn and clicked with the app's own events: the marks that hold, a lamp that blinks and one told not to, a hidden project's light, a project at rest with its row, the gestures (a click, two, ⌘, ⌥, Return, and the session already chosen), the fold that lights up, and End session… on a line with its tmux session |
 | `HubTeamsE2ESuite` | the Hub's teams on an instance of their own: the team column from a machine's teams (a stand-in `test-teams.json`) — the chart in order, each role's state, way of running and cost, the proposals, the absences, the brake's log; New project from a template into the fake home, its folder, CLAUDE.md, git, the team checked, teams.json and Projects, and one refused with nothing written; Add a team from blank in Org chart with a conversation made the manager; Change team's diff, heir and owners gone, the leaving role kept aside; Attach's findings and the attach |
 
 `AppUnderTest` is the harness: it starts the binary against a fake home, knows
@@ -3564,5 +3573,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and fifty-six violations and demands one hundred and fifty-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and sixty-two violations and demands one hundred and sixty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

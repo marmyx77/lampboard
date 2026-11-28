@@ -72,6 +72,11 @@ enum HubSetup {
             guard let panel else { return (.empty, []) }
             return (ColumnLayout.render(store.state, options: panel.columnOptions, now: Date()), panel.preferences.expandedRows)
         }
+        deps.everything = { [weak panel] in
+            guard let panel else { return [] }
+            let all = ColumnLayout.render(store.state, options: panel.columnOptions.everything)
+            return all.rows
+        }
         deps.expandProject = { [weak panel] key in
             guard let panel else { return }
             let rendering = ColumnLayout.render(store.state, options: panel.columnOptions, now: Date())
@@ -97,6 +102,7 @@ enum HubSetup {
         let model = HubModel(deps: deps)
         let hub = HubWindowController(model: model)
         panel.openHub = { [weak hub] id in hub?.show(session: id) }
+        model.rowActions = { [weak panel, weak model] in panel?.hubRowActions { id in model?.choose(id) } }
         let launcher = SessionLauncher(store: store) { [weak hub] started in hub?.show(started) }
         model.launcher = launcher
         panel.ending = { [weak launcher] id in launcher?.forget(id) }

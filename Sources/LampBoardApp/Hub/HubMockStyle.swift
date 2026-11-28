@@ -112,8 +112,11 @@ struct MockLamp: View {
     var listening = false
     @Environment(\.accessibilityReduceMotion) private var still
 
-    @ViewBuilder var body: some View {
-        if blinks, status == .awaiting, !still { disc.blinking(to: 0.35) } else { disc }
+    private var moving: Bool { blinks && status.shouldBlink && !still }
+
+    var body: some View {
+        Group { if moving { disc.blinking(to: 0.35) } else { disc } }
+            .drawn("lamp:\(status.rawValue)" + (moving ? ":blinks" : "") + (style == .solid ? "" : ":\(style)") + (listening ? ":listening" : ""))
     }
 
     private var disc: some View {

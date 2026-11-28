@@ -150,7 +150,7 @@ struct HubAttachPage: View {
     @State private var found: [AttachFindings.Finding]?
     @State private var looked = ""
     @State private var lookedFolder = ""
-    @State private var start = false
+    @State private var start = true
     @State private var choices = StartChoices(settings: Preferences().sessionPermissions)
     @State private var started = false
 
@@ -171,7 +171,8 @@ struct HubAttachPage: View {
                     HStack {
                         TextField(host.isEmpty ? "/Users/you/project" : "/home/you/project", text: $path)
                             .textFieldStyle(.roundedBorder).accessibilityIdentifier("hub.attach.path")
-                            .onSubmit { Task { await look() } }
+                            // Return looks; looked already, it attaches.
+                            .onSubmit { if canAttach { attachNow() } else { Task { await look() } } }
                         if host.isEmpty {
                             Button("Choose…", action: choose).buttonStyle(HubButtonStyle())
                         } else {
@@ -209,8 +210,9 @@ struct HubAttachPage: View {
                     if start { StartChoicesForm(choices: $choices, host: host.isEmpty ? nil : host, id: "hub.attach") }
                 }
                 HStack(spacing: 8) {
-                    Button("Attach") { attach(lookedFolder, host.isEmpty ? nil : host, start ? choices : nil) }
+                    Button("Attach", action: attachNow)
                         .buttonStyle(HubButtonStyle(kind: .primary)).disabled(found.first?.text.hasPrefix("No folder") == true)
+                        .keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("hub.attach.attach")
                     Button("Cancel") { teams.page = nil }.buttonStyle(HubButtonStyle())
                 }
@@ -222,6 +224,12 @@ struct HubAttachPage: View {
             if let folder = teams.preset?.folder { teams.preset = nil; path = folder; await look() }
         }
     }
+
+    private var canAttach: Bool {
+        found.map { $0.first?.text.hasPrefix("No folder") != true } == true && path.trimmingCharacters(in: .whitespaces) == lookedFolder
+    }
+
+    private func attachNow() { attach(lookedFolder, host.isEmpty ? nil : host, start ? choices : nil) }
 
     private func look() async {
         let folder = path.trimmingCharacters(in: .whitespaces)

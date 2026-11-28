@@ -44,6 +44,14 @@ enum Tooltip {
     private static var watchdog: Timer?
 
     /// What a tooltip can be: a sentence, or a row's whole second layer.
+    /// The first drawn view whose words begin so, for a test's click on it.
+    static func anchor(under view: NSView?, startingWith words: String) -> NSView? {
+        guard let view else { return nil }
+        if let passive = view as? TooltipAnchor.Passive, passive.words.hasPrefix(words) { return passive }
+        for child in view.subviews { if let found = anchor(under: child, startingWith: words) { return found } }
+        return nil
+    }
+
     enum Content {
         /// One line, for a control that does one thing.
         case text(String)
@@ -64,7 +72,7 @@ enum Tooltip {
         }
     }
 
-    /// The words of every tooltip under `view`, off the views drawn now: what the tests ask.
+    /// The words of every tooltip and of every `drawn` mark under `view`, off the views drawn now: what the tests ask.
     static func words(under view: NSView) -> [String] {
         let own = (view as? TooltipAnchor.Passive).map { [$0.words] } ?? []
         return own + view.subviews.flatMap { words(under: $0) }
@@ -364,5 +372,16 @@ struct TooltipAnchor: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {
         holder.view = nsView
         (nsView as? Passive)?.words = words
+    }
+}
+
+extension View {
+    /// Says what is drawn, for the tests to read off the views themselves (a fake home only).
+    @ViewBuilder func drawn(_ words: String) -> some View {
+        if AppConfig.isUsingHomeOverride {
+            background(TooltipAnchor(holder: TooltipAnchor.Holder(), words: words))
+        } else {
+            self
+        }
     }
 }

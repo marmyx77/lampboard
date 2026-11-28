@@ -17,6 +17,36 @@ enum HubTestDrop {
         guard view.draggingEntered(info) != [] else { return false }
         return view.performDragOperation(info)
     }
+
+    /// A click through the app's own event queue, at `view`'s leading edge: what a
+    /// hand's click is to the window, modifiers and click count with it.
+    static func click(_ view: NSView, in window: NSWindow, keys: [String], clicks: Int) {
+        // A first click on a window without the keys only gives it the keys.
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        let names: [String: NSEvent.ModifierFlags] = ["command": .command, "option": .option, "shift": .shift]
+        let flags = keys.reduce(into: NSEvent.ModifierFlags()) { $0.formUnion(names[$1] ?? []) }
+        let box = view.convert(view.bounds, to: nil)
+        Diagnostics.log("test click: \(Int(box.midX)),\(Int(box.midY)) active \(NSApp.isActive) key \(window.isKeyWindow)")
+        let at = NSPoint(x: box.minX + min(box.width / 2, 60), y: box.midY)
+        for count in 1...max(1, clicks) {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(with: type, location: at, modifierFlags: flags,
+                                                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                     context: nil, eventNumber: 0, clickCount: count, pressure: 1) else { continue }
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+    }
+
+    static func key(_ code: UInt16, _ characters: String, in window: NSWindow) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, characters: characters,
+                                               charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { continue }
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
 }
 
 /// What AppKit hands a view at a drop, made by hand.

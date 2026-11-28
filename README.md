@@ -637,8 +637,10 @@ without looking, opening the wrong project is the worst thing it could do.
 The Hub is where a session is read and driven now. Open it from the panel's menu
 (**Open the Hub**), from a row (**Open in the Hub**, or **⌘+click** on it), or with
 `lampboard chat 3`, which opens it on the row in slot 3. It is one dark window in
-four columns: the sessions, which are the panel's own rows, with LampMaster's row
-above them; the session's own terminal at the centre ([D162](docs/04-decisions.md));
+four columns: your projects, the panel's rows in your order, with the Inbox and Today
+above them (a click opens the project's page, a double click or Return its most urgent
+conversation, ⌘, ⌥ and ⇧ do what they do in the panel, and LampMaster is in **Search
+or ask…** and **+**); the session's own terminal at the centre ([D162](docs/04-decisions.md));
 and beside it the project's files and a shell. A session LampBoard has no terminal
 into is shown as its conversation, read only, with **Move to LampBoard…** where
 that is possible.
@@ -1739,8 +1741,8 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 1788 domain tests, instantaneous
-swift run LampBoardE2E                # 211 end-to-end tests, ~1 minute
+swift run LampBoardTests              # 1793 domain tests, instantaneous
+swift run LampBoardE2E                # 218 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true
 ./Scripts/check-contract.sh            # the assumptions about Claude Code still hold
