@@ -12,10 +12,14 @@ struct HubProjectRef: Hashable, Sendable {
 
 /// The pages the centre shows instead of a session (§4.7), as the mock does.
 enum HubTeamPage: Equatable {
+    var isProject: Bool { if case .project = self { return true } else { return false } }
+
     case newProject
     case attach
     case addTeam(HubProjectRef)
     case changeTeam(HubProjectRef)
+    /// The project page (the mock's `projView`): a click on a project in the column.
+    case project(HubProjectRef)
 }
 
 /// The teams in the Hub (§4.3, §4.7, §9): what the machines' `lampd` say of
@@ -31,7 +35,28 @@ final class HubTeams: ObservableObject {
     @Published private(set) var local: [String: TeamLive] = [:]
     /// The page at the centre, when one is open; a page opened starts with
     /// nothing said of the last one.
-    @Published var page: HubTeamPage? { didSet { if page != nil, page != oldValue { result = nil } } }
+    @Published var page: HubTeamPage? {
+        didSet {
+            if page != nil, page != oldValue, page?.isProject == false { result = nil }
+            // Back at a page, or at the centre: nothing to go back to any more.
+            if page == nil || page?.isProject == true { returnTo = nil }
+        }
+    }
+    /// Where Cancel and a write go back to: the project page a sheet was opened from.
+    private(set) var returnTo: HubTeamPage?
+
+    /// A sheet opened from the project page, which it goes back to.
+    func open(_ next: HubTeamPage, from: HubTeamPage?) {
+        returnTo = from
+        page = next
+    }
+
+    /// Cancel, or a sheet done: back to the page it was opened from, else the centre.
+    func close() {
+        let back = returnTo
+        returnTo = nil
+        page = back
+    }
     /// What the last write said, under the buttons.
     @Published private(set) var result: String?
     @Published private(set) var busy = false
@@ -74,11 +99,13 @@ final class HubTeams: ObservableObject {
     /// Reads a folder of this Mac again, off the main thread.
     func reload(_ ref: HubProjectRef) {
         guard ref.host == nil else { return }
-        let root = ref.root
+        let root = ref.root, teamsFile = Self.localTeamsFile.path
         Task.detached(priority: .userInitiated) {
-            let live: TeamLive? = TeamFolder.hasTeam(root)
+            var found: TeamLive? = TeamFolder.hasTeam(root)
                 ? TeamLive.make(folder: root, check: TeamFolder.check(folder: root), state: RegistroState(), ledgers: [:], now: Date())
                 : nil
+            found?.directorSession = TeamsConfig.load(teamsFile).projects[(root as NSString).lastPathComponent]?.directorSession
+            let live = found
             await MainActor.run { [weak self] in self?.local[root] = live }
         }
     }
@@ -168,6 +195,7 @@ final class HubTeams: ObservableObject {
         }
         projects.add(path: p.folder, host: p.host)
         result = "Created \(p.folder)\(p.host.map { " on \($0)" } ?? "")."
+        returnTo = nil
         page = nil
         return true
     }

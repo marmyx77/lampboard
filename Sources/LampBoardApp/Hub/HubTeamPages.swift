@@ -299,7 +299,7 @@ struct HubTeamChangePage: View {
         HubPage(title: (change ? "Change team · " : "Add a team to ") + ref.name,
                 meta: change ? "Starts from the team as it is; nothing changes before you apply the diff"
                              : "The project, its folder and its conversations stay as they are",
-                cancel: { teams.page = nil }) {
+                cancel: { teams.close() }) {
             if !loaded {
                 ProgressView().controlSize(.small)
             } else if change && original == nil {
@@ -342,7 +342,7 @@ struct HubTeamChangePage: View {
                 Button("Add team") { Task { await addTeam() } }.buttonStyle(HubButtonStyle(kind: .primary))
                     .disabled(draft?.problems.isEmpty != true || teams.busy).accessibilityIdentifier("hub.team.apply")
             }
-            Button("Cancel") { teams.page = nil }.buttonStyle(HubButtonStyle())
+            Button("Cancel") { teams.close() }.buttonStyle(HubButtonStyle())
         }
     }
 
@@ -407,7 +407,7 @@ struct HubTeamChangePage: View {
     private func addTeam() async {
         guard let draft else { return }
         if await teams.apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), directorSession: managerFrom.isEmpty ? nil : managerFrom) {
-            teams.page = nil
+            teams.close()
             done()
         }
     }
@@ -415,7 +415,7 @@ struct HubTeamChangePage: View {
     private func applyChange(_ diff: TeamChange) async {
         guard let draft else { return }
         if await teams.apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), removing: diff.diff.leaving) {
-            teams.page = nil
+            teams.close()
             done()
         }
     }
@@ -452,6 +452,9 @@ struct HubTeamPageSwitch<Content: View>: View {
         case .changeTeam(let ref)?:
             HubTeamChangePage(teams: teams, ref: ref, change: true, conversations: []) { model.revealTeam?(ref) }
                 .id("change" + ref.root)
+        case .project(let ref)?:
+            HubProjectPage(model: model, teams: teams, store: model.deps.store, inbox: model.deps.inbox ?? HubNoInbox.feed, ref: ref)
+                .id("project" + ref.root + (ref.host ?? ""))
         case nil:
             content()
         }
@@ -469,4 +472,10 @@ struct HubTeamPageSwitch<Content: View>: View {
         guard let host else { return await Task.detached { PastConversationReader.local(folder: path).count }.value }
         return await PastConversationReader.remote(folder: path, host: host, live: []).count
     }
+}
+
+/// The Inbox when no machine sends one: the project page says nothing waits.
+@MainActor
+enum HubNoInbox {
+    static let feed = HubInboxFeed(fixed: nil)
 }

@@ -4,20 +4,9 @@ import SwiftUI
 /// What the team column says, worked out without SwiftUI so the tests read it.
 enum HubTeamText {
 
-    static func state(_ role: TeamLive.Role) -> String {
-        switch role.state {
-        case .working: return "working" + (role.doing.map { " · \($0)" } ?? "")
-        case .needsYou: return "needs you" + (role.doing.map { " · \($0)" } ?? "")
-        case .waiting: return "waiting" + (role.doing.map { " · \($0)" } ?? "")
-        // A timer role's cadence is said on the line under it, once.
-        case .resting: return role.how.hasPrefix("wakes by task") ? "resting · wakes when given a task" : "resting"
-        }
-    }
+    static func state(_ role: TeamLive.Role) -> String { ProjectPage.state(role) }
 
-    static func how(_ role: TeamLive.Role, in team: TeamLive) -> String {
-        let boss = role.reportsTo.flatMap { slug in team.roles.first { $0.slug == slug }?.name }
-        return role.how + (boss.map { " · reports to \($0)" } ?? "")
-    }
+    static func how(_ role: TeamLive.Role, in team: TeamLive) -> String { ProjectPage.how(role, in: team) }
 
     static func cost(_ role: TeamLive.Role) -> String? {
         if let spent = role.weekTokens { return "\(TeamChange.tokens(spent)) tokens this week" + (role.tokens.map { " of \(TeamChange.tokens($0))" } ?? "") }

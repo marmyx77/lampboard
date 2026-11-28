@@ -60,7 +60,7 @@ public struct NewProject: Sendable, Equatable {
     }
 
     /// What is always the person's, whatever the team (§8).
-    public static let alwaysYours = "posts, emails outside, payments, keys, App Store review and external TestFlight, "
+    public static let alwaysYours = "posts, emails outside, payments, keys, App Store review & external TestFlight, "
         + "client deliveries, data moved between accounts, new roles"
 
     /// The folder's name: the project's name as a slug.

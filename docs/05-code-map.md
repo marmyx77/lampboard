@@ -1,23 +1,23 @@
 # Code map
 
-~125,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~126,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  38,805 lines · 259 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    34,227 lines · 183 files   shell: AppKit, network, windows
-  LampBoardTests/  25,738 lines · 164 files   1780 cases, instantaneous
-  LampBoardE2E/    6,091 lines · 27 files   206 cases, the real binary
+  LampBoardCore/  38,962 lines · 260 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    35,161 lines · 185 files   shell: AppKit, network, windows
+  LampBoardTests/  25,826 lines · 165 files   1785 cases, instantaneous
+  LampBoardE2E/    6,143 lines · 27 files   207 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         7,622 lines · 42 files   lampd: the Linux machine's service
+  LampDKit/         7,624 lines · 42 files   lampd: the Linux machine's service
   LampD/              600 lines · 1 files   lampd's command line
-  LampDTests/         3,399 lines · 15 files   lampd's suite, on Linux
+  LampDTests/         3,412 lines · 15 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2382,8 +2382,15 @@ The five example teams of `Tests/teams`, carried in the app as templates;
 ### `TeamLive.swift`
 A team as it runs: its chart in order, each role's agent, state (working, needs you,
 waiting, resting), how it wakes and runs, its cap; the open role proposals; the
-brake's log; the absences. `lampd` makes it and sends it on the Mac link
-(`NodeToMac.teams`); the Hub's team column draws it.
+brake's log; the absences; the director's conversation from `teams.json`. `lampd`
+makes it and sends it on the Mac link (`NodeToMac.teams`); the Hub's project page
+and team column draw it.
+
+### `ProjectPage.swift`
+What the Hub's project page says (the approved mock's `projView`): the line under the
+name, the chart's nodes with the director on top, the headings, the director's
+conversation first among the project's, and the Rules card read from the CLAUDE.md
+New project writes.
 
 ### `TeamsConfig.swift`
 `teams.json`: each project's mode, director, account, folder and roles, which the
@@ -2631,7 +2638,7 @@ a mute —, and on a fake home says what it shows, for the tests.
 ### `HubSetup.swift` · 161
 Builds the Hub and wires it to the panel, the live view and the Dock.
 
-### `HubModel.swift` · 392
+### `HubModel.swift` · 446
 What the Hub needs from the rest of the app, handed in once (`HubDependencies`):
 the panel's view, where a transcript is read, the session's project and machine,
 the terminal that reaches a session and the live view that holds it, Move to
@@ -2692,15 +2699,27 @@ the text view draws itself (AppKit's ruler floats over the content since macOS
 14), code kept whole and wrapped past 2,000 characters, the place kept when the
 file is read again. What is drawn is reported for the tests.
 
-### `HubProjects.swift` · 223
-The projects in the Hub's first column (D163): attached ones and the folders the
-sessions are in, each a menu — the starts of `StartMenus` (D188), a past
-conversation to resume, kept in or taken off the list —, the sheet that
-attaches a folder here, or on another machine by browsing its folders over ssh
-(`RemoteFolders`, D165), and starts a session in it with the form's choices, and
-the one that lists what can be resumed, read off the main thread, and takes it up
-with the same choices. Its «+» opens New project… (⇧⌘N) and Attach a project…; a
-project's menu shows its team and adds or changes it.
+### `HubProjects.swift` · 372
+The projects in the Hub's first column (D163), drawn as the approved mock's `.prj`
+rows: the chevron, the lamp of the most urgent conversation, the name, the machine and
+the time, that conversation's line. A click opens the project page; the chevron opens
+its conversations under it, the team's director first; «…» and the right click hold
+the starts of `StartMenus` (D188), a past conversation to resume, the project page,
+the team, kept in or taken off the list. The sheet that lists what can be resumed,
+read off the main thread, takes it up with the same choices. Its «+ Add» opens New
+project… (⇧⌘N) and Attach a project….
+
+### `HubProjectPage.swift`
+The project page at the centre, as the mock draws it: the header with Resume and
+New session, the name, its line and goal; the team as an org chart (you, your
+conversations, the director, each role with its lamp, state, way of running and
+what it spent), the legend, Add role and Change team…; what needs the person here
+and the FYI, as the Inbox's rows; the Rules card. Its report is what the tests read.
+
+### `HubMockStyle.swift`
+The approved mock's measures for the views drawn to match it: its line height of 1.4
+(SwiftUI's own line measured once), its buttons, links, lamps, chevron, machine chip
+and section headings.
 
 ### `HubTeams.swift`
 The teams in the Hub (§4.3, §4.7): what each machine's `lampd` sends of its teams as
@@ -3044,7 +3063,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1780 cases
+## `LampBoardTests/` — 1785 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3313,7 +3332,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 206 cases
+## `LampBoardE2E/` — 207 cases
 
 | Suite | Covers |
 |---|---|
@@ -3499,5 +3518,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and forty-seven violations and demands one hundred and forty-seven catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and forty-eight violations and demands one hundred and forty-eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

@@ -195,6 +195,10 @@ final class HubModel: ObservableObject {
     /// The project beside the session: its row's, or the folder it was started
     /// in while it has no row yet.
     private func showFiles(_ id: String?) {
+        // The project page chose no session: the project's files stay beside it.
+        if id == nil, case .project(let ref)? = deps.teams?.page {
+            return files.show(session: nil, root: ref.root, host: ref.host)
+        }
         let started = id.flatMap { pending[$0] }.map { (root: $0.folder, host: $0.host) }
         let project = id.flatMap { $0 == Self.lampMasterId || $0 == Self.inboxId || $0 == Self.todayId ? nil : deps.project($0) } ?? started
         files.show(session: id, root: project?.root, host: project?.host)
@@ -285,6 +289,20 @@ final class HubModel: ObservableObject {
 
     /// The project's team in the last column; set once the Hub is built.
     var revealTeam: ((HubProjectRef) -> Void)?
+    /// A file of the open project in the last column; set once the Hub is built.
+    var revealFile: ((String) -> Void)?
+    /// A section of the project page to scroll to (the tests' and screenshots' wish).
+    @Published var projectScroll: String?
+    /// The projects of the column opened onto their conversations, by `ProjectList.key`.
+    @Published var openProjects: Set<String> = []
+
+    /// The project page at the centre (the mock's `projView`): a click on a
+    /// project in the column. No session is chosen; the project is beside it.
+    func openProject(_ ref: HubProjectRef) {
+        deps.teams?.page = .project(ref)
+        if selected == nil { showFiles(nil) } else { selected = nil }
+        deps.teams?.reload(ref)
+    }
 
     /// Points the files and the team column at a project.
     func showProject(_ ref: HubProjectRef) {

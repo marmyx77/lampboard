@@ -67,6 +67,11 @@ quitGracefullyOnSignal(SIGINT)
 
 // Top-level code in main.swift is not isolated to the main actor, but here we are
 // on it by definition: this is the main thread, before anything else starts.
+// Text drawn as the approved mock draws it (`-webkit-font-smoothing: antialiased`):
+// without the system's stem darkening, which made every line a shade bolder than
+// the design. Registered, not written: the person's own setting still wins.
+UserDefaults.standard.register(defaults: ["AppleFontSmoothing": 0])
+
 MainActor.assumeIsolated {
     let application = NSApplication.shared
     let delegate = AppDelegate(

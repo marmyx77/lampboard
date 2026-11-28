@@ -31,6 +31,8 @@ enum HubPalette {
     static let greenInk = Color(hub: 0xA6DDB9)
     static let line2 = Color(hub: 0x3A434B)
 
+    /// `--window`, for AppKit: the centre's floor.
+    static let nsCentre = NSColor(srgbRed: 0x14 / 255, green: 0x18 / 255, blue: 0x1C / 255, alpha: 1)
     static let nsWindow = NSColor(srgbRed: 0x1C / 255, green: 0x22 / 255, blue: 0x27 / 255, alpha: 1)
     static let appearance = NSAppearance(named: .darkAqua)
 

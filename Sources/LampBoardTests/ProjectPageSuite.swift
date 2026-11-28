@@ -1,0 +1,87 @@
+import LampBoardCore
+import Foundation
+import TestKit
+
+/// The project page at the Hub's centre (the mock's `projView`): the line under
+/// the name, the chart with the director on top, the headings, the director's
+/// conversation first, the rules read from CLAUDE.md.
+enum ProjectPageSuite {
+
+    static func team(mode: RegistroRouting.Mode = .org) -> TeamLive {
+        TeamLive(project: "shop", folder: "/home/a/Development/shop", name: "Shop", mode: mode, director: "director",
+                 account: "studio", budget: 3_000_000, roles: [
+                    .init(slug: "director", name: "Director", agent: "claude", how: "wakes by task · per task, then ends",
+                          weekTokens: 1_500_000, state: .working, doing: "Weekly plan"),
+                    .init(slug: "builder", name: "Builder", reportsTo: "director", agent: "claude",
+                          how: "wakes by task · kept in tmux", state: .needsYou, doing: "Which staging host?"),
+                    .init(slug: "tester", name: "Tester", reportsTo: "builder", agent: "opencode",
+                          how: "every 2 hours · per task, then ends", weekTokens: 600_000, state: .resting),
+                 ], at: Date(timeIntervalSince1970: 0), directorSession: "d-1")
+    }
+
+    static let suite = TestSuite("Project page", [
+
+        TestCase("The line under the name: machine, mode, account, the folder under home as ~") { t in
+            t.expectEqual(ProjectPage.meta(host: nil, team: team(), account: nil, folder: "/home/a/Development/shop", home: "/home/a"),
+                          ["This Mac", "Org chart", "account studio", "~/Development/shop"])
+            t.expectEqual(ProjectPage.meta(host: "node", team: nil, account: nil, folder: "/srv/blog", home: "/home/a"),
+                          ["node", "No team", "account default", "/srv/blog"])
+            t.expectEqual(ProjectPage.meta(host: nil, team: team(mode: .flat), account: "x", folder: "/home/ab/s", home: "/home/a")[1], "Flat")
+            t.expectEqual(ProjectPage.tilde("/home/ab/s", home: "/home/a"), "/home/ab/s", "a sibling folder is not under home")
+        },
+
+        TestCase("The chart: the director on top as the manager, each role one level under its boss, what it spent") { t in
+            let nodes = ProjectPage.nodes(team())
+            t.expectEqual(nodes.map(\.level), [1, 2, 3])
+            t.expectEqual(nodes.map(\.badge), ["manager · Claude Code", "Claude Code", "opencode"])
+            t.expectEqual(nodes.map(\.stateText), ["working · Weekly plan", "needs you · Which staging host?", "resting"])
+            t.expectEqual(nodes.map(\.how), ["wakes by task · per task, then ends", "wakes by task · kept in tmux · reports to Director",
+                                             "every 2 hours · per task, then ends · reports to Builder"])
+            t.expectEqual(nodes.map(\.cost), ["1.5 M tokens this week", nil, "600k tokens this week"])
+            t.expectEqual(nodes.map(\.isDirector), [true, false, false])
+            t.expectEqual(ProjectPage.nodes(team(mode: .flat)).map(\.level), [1, 1, 1], "a flat team has no levels")
+            t.expectEqual(ProjectPage.nodes(team(mode: .flat)).first?.badge, "Claude Code", "and no manager")
+        },
+
+        TestCase("The headings: the team's, You, the items that wait") { t in
+            t.expectEqual(ProjectPage.teamHeading(team()), "Team · org chart · live")
+            t.expectEqual(ProjectPage.teamHeading(nil), "Team · only your conversations · live")
+            t.expectEqual(ProjectPage.you(needs: 2, team: false, conversations: 1), "1 conversation", "no team: how many conversations")
+            t.expectEqual(ProjectPage.you(needs: 0, team: false, conversations: 3), "3 conversations")
+            t.expectEqual(ProjectPage.state(.ready), "answer to read")
+            t.expectEqual(ProjectPage.state(.waiting), "waiting on a job")
+            t.expectEqual(ProjectPage.you(needs: 0), "nothing needs you here")
+            t.expectEqual(ProjectPage.you(needs: 3), "3 need you in this project")
+            t.expectEqual(ProjectPage.needsHeading(needs: 2, broken: 1), "2 need you · 1 broken")
+            t.expectEqual(ProjectPage.needsHeading(needs: 1, broken: 0), "1 needs you")
+            t.expectEqual(ProjectPage.needsHeading(needs: 0, broken: 0), "Nothing needs you here")
+        },
+
+        TestCase("The project's conversations: the director's first, the others as they came") { t in
+            t.expectEqual(ProjectPage.conversations(["a", "b", "d-1", "c"], director: "d-1"), ["d-1", "a", "b", "c"])
+            t.expectEqual(ProjectPage.conversations(["a", "b"], director: "d-1"), ["a", "b"], "a director not running changes nothing")
+            t.expectEqual(ProjectPage.conversations(["a", "b"], director: nil), ["a", "b"])
+        },
+
+        TestCase("The rules: read from the CLAUDE.md New project writes, the team's account and budget first") { t in
+            var p = NewProject(name: "Shop", parent: "/x", account: "studio", budget: 2_000_000)
+            p.alone.production = true
+            let md = p.claudeMD + "- Goal: 20 paying shops by March.\n"
+            let charter = ProjectPage.charter(claudeMD: md)
+            t.expectEqual(charter.goal, "20 paying shops by March")
+            t.expectEqual(charter.decideAlone, "merge to main after green checks and the reviewer's pass · deploy previews · deploy to production (it can be rolled back)")
+            t.expectEqual(charter.account, "studio")
+            t.expectEqual(charter.budget, "2 M tokens a week")
+            let rules = ProjectPage.rules(team: team(), charter: charter)
+            t.expectEqual(rules.map(\.label), ["Account", "Agents decide alone", "Always yours", "Weekly budget", "Its news comes"])
+            t.expectEqual(rules[0].value, "studio · roles inherit it")
+            t.expectEqual(rules[2].value, NewProject.alwaysYours)
+            t.expectEqual(rules[3].value, "3 M tokens", "the team's budget, when it has one")
+            t.expectEqual(ProjectPage.rules(team: nil, charter: charter)[3].value, "2 M tokens a week")
+            let empty = ProjectPage.rules(team: nil, charter: ProjectPage.charter(claudeMD: "# x\n"))
+            t.expectEqual(empty.map(\.value)[0...1], ["default · roles inherit it", "nothing written yet: they ask"])
+            t.expectEqual(empty[3].value, "not set")
+            t.expectEqual(ProjectPage.charter(claudeMD: "# x\n").goal, nil, "no goal: the page offers to add one")
+        },
+    ])
+}

@@ -13,7 +13,8 @@ enum HubTeamsE2ESuite {
         app.headless = false
         let home = app.home.path
         let development = home + "/Development"
-        let shop = home + "/teams/shop"
+        // Outside the fake home's temporary folder, where conversations are not listed, as the Hub's own suite does.
+        let shop = "/tmp/lbteams-e2e-\(app.home.lastPathComponent)/shop"
         let domain = "com.lampboard.app.test.\(app.home.lastPathComponent)"
 
         app.beforeLaunch = { _ in
@@ -31,6 +32,8 @@ enum HubTeamsE2ESuite {
             if app.isRunning { return true }
             let defaults = UserDefaults(suiteName: domain)
             defaults?.removePersistentDomain(forName: domain)
+            // The conversations of a terminal shown, as the project page's case needs them.
+            defaults?.set(true, forKey: "terminal.sessions")
             defaults?.synchronize()
             guard (try? app.start()) != nil else { return false }
             // The Hub, opened on its Inbox row: there is no session here.
@@ -165,9 +168,57 @@ enum HubTeamsE2ESuite {
                 a.expect((report()["projects"] as? [String] ?? []).contains("+legacy"), "\(report()["projects"] ?? "")")
             },
 
+            TestCase("a click on a project opens its page: the team as an org chart, the director on top and first among its conversations") { a in
+                guard ready() else { return a.fail("no instance") }
+                let director = "dddddddd-4444-4444-8444-444444444444", mine = "eeeeeeee-5555-4555-8555-555555555555"
+                // The director's conversation first, the person's after it: the more recent one would come first.
+                var sleepers: [Process] = []
+                defer { sleepers.forEach { $0.terminate() } }
+                for id in [director, mine] {
+                    let sleeper = Process()
+                    sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                    sleeper.arguments = ["120"]
+                    try? sleeper.run()
+                    sleepers.append(sleeper)
+                    app.writeLiveSession(sessionId: id, cwd: shop, entrypoint: "cli", pid: sleeper.processIdentifier)
+                    let status = app.sendHook(HookPayloads.sessionStart(sessionId: id, cwd: shop)
+                        .merging(["transcript_path": home + "/.claude/projects/e2e/\(id).jsonl"]) { _, new in new }, entrypoint: "cli")
+                    a.expect(status < 300, "the hook went in: \(status)")
+                    app.sendHook(HookPayloads.userPromptSubmit(sessionId: id, cwd: shop)
+                        .merging(["transcript_path": home + "/.claude/projects/e2e/\(id).jsonl"]) { _, new in new }, entrypoint: "cli")
+                    Thread.sleep(forTimeInterval: 0.4)
+                }
+                a.expect(wait(6) { (report()["projectRows"] as? [[String: Any]])?.contains { $0["name"] as? String == "shop" } == true },
+                         "the project's row: \((report()["projectRows"] as? [[String: Any]])?.map { $0["name"] ?? "" } ?? []) · sessions \(app.sessions()?.sessions.count ?? -1) · \(String(describing: app.sessions()?.sessions.first))")
+                a.expectEqual(wish(["projectPage": ["root": shop]]), 204)
+                a.expect(wait(6) { teams()["page"] as? String == "project:" + shop }, "the page at the centre: \(teams())")
+                let page = teams()["project"] as? [String: Any] ?? [:]
+                a.expectEqual(page["teamHeading"] as? String, "Team · org chart · live")
+                a.expectEqual((page["meta"] as? [String])?.prefix(3).map { $0 }, ["This Mac", "Org chart", "account default"])
+                let tree = page["tree"] as? [String] ?? []
+                a.expectEqual(tree.first, "You: nothing needs you here")
+                a.expect(tree.contains("  shop [your conversation]"), "the person's conversation under You: \(tree)")
+                let nodes = page["nodes"] as? [[String: Any]] ?? []
+                a.expectEqual(nodes.map { $0["name"] as? String ?? "" }, ["CEO", "CTO", "QA"], "the director on top")
+                a.expectEqual(nodes.map { $0["level"] as? Int ?? 0 }, [1, 2, 3])
+                a.expectEqual(nodes.first?["badge"] as? String, "manager · Claude Code")
+                a.expectEqual(nodes.first?["session"] as? String, director, "the director's node is its conversation")
+                a.expectEqual(page["rules"].map { ($0 as? [[String]] ?? []).map(\.[0]) },
+                              ["Account", "Agents decide alone", "Always yours", "Weekly budget", "Its news comes"])
+                let rows = report()["projectRows"] as? [[String: Any]] ?? []
+                a.expectEqual(rows.first { $0["name"] as? String == "shop" }?["selected"] as? Bool, true, "its row is the selected one")
+                a.expectEqual(wish(["openProject": ["root": shop]]), 204)
+                a.expect(wait(4) {
+                    let shopRow = (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "shop" }
+                    return (shopRow?["children"] as? [[String: Any]])?.map { $0["id"] as? String ?? "" } == [director, mine]
+                }, "the director's conversation first: \(report()["projectRows"] ?? "")")
+                a.expectEqual(wish(["teamPage": "none"]), 204)
+            },
+
             TestCase("closing the instance leaves nothing behind") { a in
                 app.stop()
                 UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)
+                try? FileManager.default.removeItem(atPath: (shop as NSString).deletingLastPathComponent)
                 a.expect(!app.isRunning, "stopped")
             },
         ])
@@ -187,7 +238,8 @@ enum HubTeamsE2ESuite {
             .init(item: "p1", role: "growth", name: "Growth", why: "Nobody follows up on the trial sign-ups.", tokens: 300_000,
                   estimatedTokens: 120_000, reportsTo: "ceo", instructions: "You follow up on each sign-up within a day.", agent: "claude", by: "ceo"),
         ], brake: ["14:02 · ceo · skip same_digest", "13:40 · ceo · hold min_interval"],
-        absences: ["Release notes (qa): blocked, and nothing says why"], at: Date(timeIntervalSince1970: 1_900_000_000))
+        absences: ["Release notes (qa): blocked, and nothing says why"], at: Date(timeIntervalSince1970: 1_900_000_000),
+        directorSession: "dddddddd-4444-4444-8444-444444444444")
     }
 
     private static func wait(_ seconds: TimeInterval, until condition: () -> Bool) -> Bool {

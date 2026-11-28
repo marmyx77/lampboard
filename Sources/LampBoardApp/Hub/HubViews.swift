@@ -88,18 +88,25 @@ struct HubSidebarView: View {
                     Button("New conversation with LampMaster…") { model.restartLampMaster() }
                 }
                 .padding(.horizontal, 4).padding(.vertical, 4)
-                Rectangle().fill(HubPalette.line).frame(height: 1)
+                // The mock's `.sep`: inset, a little above, more below.
+                Rectangle().fill(HubPalette.line).frame(height: 1).padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 6)
             }
-            HubProjectsSection(model: model, projects: model.deps.projects, store: model.deps.store)
-            Rectangle().fill(HubPalette.line).frame(height: 1)
+            // One scroll, as the mock's `.rows`: the projects, then the panel's own rows.
             ScrollView(.vertical) {
-                panel.environment(\.columnFillsWidth, true).environment(\.hubSelection, model.selected)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .padding(.top, 4)
+                VStack(spacing: 0) {
+                    if let teams = model.deps.teams {
+                        HubProjectsSection(model: model, projects: model.deps.projects, store: model.deps.store, teams: teams)
+                        Rectangle().fill(HubPalette.line).frame(height: 1)
+                    }
+                    panel.environment(\.columnFillsWidth, true).environment(\.hubSelection, model.selected)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .padding(.top, 4)
+                }
             }
         }
         .frame(minWidth: 220, maxHeight: .infinity, alignment: .top)
-        .background(HubPalette.soft.ignoresSafeArea())
+        // The mock's column: the panel's grey, under a hairline from the centre.
+        .background(HubPalette.panel.ignoresSafeArea())
     }
 }
 

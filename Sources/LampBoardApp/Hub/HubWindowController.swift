@@ -44,6 +44,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             self?.model.showProject(ref)
             self?.setLast(.team, shown: true)
         }
+        // The project page's «Edit» and «Add a goal»: its CLAUDE.md beside it.
+        model.revealFile = { [weak model] path in model?.files.openFile(path) }
         // The Inbox is a page of its own: the files and the last column, which
         // belong to a session, step aside while it is shown, and come back as
         // the person left them (D191).
@@ -180,6 +182,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "mainStalls": MainThreadWatch.shared.snapshot.stalls,
             "shellRunning": model.files.source.map { model.shells.isRunning(root: $0.root, host: $0.host) } ?? false,
             "teams": teamReport(),
+            "projectRows": HubProjectsSection.report(model: model),
+            "sidebarWidth": split?.splitViewItems.first.map { $0.viewController.view.frame.width } ?? 0,
         ]
         return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
     }
@@ -194,6 +198,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case .attach?: out["page"] = "attach"
         case .addTeam(let ref)?: out["page"] = "addTeam:" + ref.root
         case .changeTeam(let ref)?: out["page"] = "changeTeam:" + ref.root
+        case .project(let ref)?:
+            out["page"] = "project:" + ref.root
+            out["project"] = HubProjectPage.report(teams: teams, store: model.deps.store, inbox: model.deps.inbox, ref: ref)
         case nil: out["page"] = NSNull()
         }
         if let change = teams.lastChange {
@@ -243,8 +250,13 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         let conversation = Self.column(HubConversationView(model: model, store: model.deps.store))
 
         let split = NSSplitViewController()
+        // The mock's hairline between the columns (`--line`), one point wide.
+        let splitView = HubSplitView()
+        splitView.isVertical = true
+        splitView.dividerStyle = .thin
+        split.splitView = splitView
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
-        sidebarItem.minimumThickness = 280
+        sidebarItem.minimumThickness = 269
         sidebarItem.maximumThickness = 520
         sidebarItem.canCollapse = true
         sidebarItem.isCollapsed = Preferences.sharedDefaults.bool(forKey: Self.sidebarCollapsedKey)
@@ -481,6 +493,12 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             if let root = page["change"] as? String { teams.page = .changeTeam(HubProjectRef(root: root, host: page["host"] as? String)) }
         }
         if let column = wish["teamColumn"] as? [String: Any], let r = ref(column) { model.revealTeam?(r) }
+        // The project page, as a click on the project in the column opens it;
+        // a project opened onto its conversations, as its chevron does.
+        if let o = wish["projectPage"] as? [String: Any], let r = ref(o) { model.openProject(r) }
+        if let o = wish["openProject"] as? [String: Any], let r = ref(o) { model.openProjects.insert(ProjectList.key(path: r.root, host: r.host)) }
+        if let section = wish["projectScroll"] as? String { model.projectScroll = section }
+        if let width = wish["sidebarWidth"] as? Double { split?.splitView.setPosition(width, ofDividerAt: 0) }
         if let o = wish["createProject"] as? [String: Any] {
             var p = NewProject(name: o["name"] as? String ?? "", parent: o["parent"] as? String ?? "", host: o["host"] as? String,
                                purpose: o["purpose"] as? String ?? "", git: o["git"] as? Bool ?? false,
@@ -581,5 +599,17 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     func windowWillClose(_ notification: Notification) {
         DispatchQueue.main.async { [weak self] in self?.onVisibilityChange() }
+    }
+}
+
+/// The Hub's columns, divided by the mock's hairline colour instead of the system's black.
+final class HubSplitView: NSSplitView {
+    private static let hairline = NSColor(srgbRed: 0x2E / 255, green: 0x36 / 255, blue: 0x3D / 255, alpha: 1)
+    override var dividerColor: NSColor { Self.hairline }
+    override var dividerThickness: CGFloat { 1 }
+    override func drawDivider(in rect: NSRect) {
+        // A divider at the window's edge sits before a hidden column: the mock has no line there.
+        (rect.maxX >= bounds.maxX - 0.5 ? HubPalette.nsCentre : Self.hairline).setFill()
+        rect.fill()
     }
 }

@@ -966,6 +966,15 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard !besideWindow, let item else { return window }\n        return item", "return window", 1))
 PY
 
+# A team's director lost among the project's conversations: the project page
+# and the column list it first, as the approved mock does (28 November 2026).
+protect Sources/LampBoardCore/Teams/ProjectPage.swift
+attack_platform Scripts/test-linux.sh "the director's conversation listed where it came" "the director's first, the others as they came" <<'PY'
+p = "Sources/LampBoardCore/Teams/ProjectPage.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        return [director] + out\n", "        return ids\n", 1))
+PY
+
 # A pid of another user taken for the session without its start time: after a
 # reboot root's tailscaled kept a dead session's row, and the Hub said the
 # conversation was open twice (21 October 2026).

@@ -101,10 +101,13 @@ public struct TeamLive: Codable, Sendable, Equatable {
     /// What is wrong with the folder: the team cannot run until it is fixed.
     public var problems: [String]
     public var at: Date
+    /// The director's conversation, from `teams.json`: the project page puts
+    /// it first among the project's conversations and opens it from its node.
+    public var directorSession: String?
 
     public init(project: String, folder: String, name: String, mode: RegistroRouting.Mode, director: String? = nil,
                 account: String, budget: Int? = nil, roles: [Role], proposals: [Proposal] = [], brake: [String] = [],
-                absences: [String] = [], problems: [String] = [], at: Date) {
+                absences: [String] = [], problems: [String] = [], at: Date, directorSession: String? = nil) {
         self.project = project
         self.folder = folder
         self.name = name
@@ -118,6 +121,7 @@ public struct TeamLive: Codable, Sendable, Equatable {
         self.absences = absences
         self.problems = problems
         self.at = at
+        self.directorSession = directorSession
     }
 
     /// How many brake lines and proposals travel: the column shows the newest.

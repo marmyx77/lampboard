@@ -1,5 +1,6 @@
 import AppKit
 import LampBoardCore
+import LampBoardMacSource
 import SwiftUI
 
 /// The past conversations of a project, read off the main thread: on this Mac
@@ -35,51 +36,43 @@ enum PastConversationReader {
     }
 }
 
-/// The projects' part of the Hub's first column (hub-terminale R3): the ones
-/// attached, then the folders the sessions are in, each with what can be started
-/// there.
+/// The projects' part of the Hub's first column (hub-terminale R3), drawn as
+/// the approved mock's `.prj` rows: the label and «+ Add», then each project
+/// with its chevron, the lamp of its most urgent conversation, its name, its
+/// machine and time, and that conversation's line. A click opens the project
+/// page at the centre; the chevron opens its conversations under it, the
+/// team's director first; «…» holds what starts there and the team.
 struct HubProjectsSection: View {
     @ObservedObject var model: HubModel
     @ObservedObject var projects: ProjectStore
     @ObservedObject var store: StateStore
+    @ObservedObject var teams: HubTeams
     @State private var resuming: ProjectList.Entry?
-    @AppStorage("hub.projectsShown") private var shown = true
 
     var body: some View {
-        // LampMaster's own folder is its row, not a project.
-        let entries = ProjectList.entries(attached: projects.attached, state: store.state)
-            .filter { $0.host != nil || $0.path != LampMasterConductor.folder.path }
+        let entries = Self.entries(model: model)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Button { shown.toggle() } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: shown ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold))
-                        Text("Projects").font(.system(size: 11, weight: .semibold))
-                    }
-                    .foregroundStyle(HubPalette.muted)
-                }
-                .buttonStyle(.plain)
-                Spacer()
+            HStack(spacing: 0) {
+                Text("PROJECTS").css(11, .semibold).tracking(0.66).foregroundStyle(HubPalette.faint)
+                Spacer(minLength: 4)
                 Menu {
                     Button("New project…") { model.deps.teams?.page = .newProject }
                         .keyboardShortcut("n", modifiers: [.command, .shift])
                     Button("Attach a project…") { model.deps.teams?.page = .attach }
-                } label: { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)) }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                    .foregroundStyle(HubPalette.muted)
+                } label: { Text("+ Add") }
+                    .menuStyle(.button).buttonStyle(MockLinkStyle(size: 11.5)).menuIndicator(.hidden).fixedSize()
                     .help("New project, or attach one that exists, on this Mac or another machine")
                     .accessibilityIdentifier("hub.projects.add")
             }
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            if shown {
-                let list = VStack(alignment: .leading, spacing: 1) { ForEach(entries) { entry in row(entry) } }
-                // Six fit; more scroll, in the same height, so the sessions keep their room.
-                if entries.count > 6 {
-                    ScrollView(.vertical) { list }.frame(height: 6 * 24)
-                } else {
-                    list.padding(.bottom, 4)
+            .frame(height: MockLine.box(11.5))
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(entries) { entry in
+                    HubProjectRow(model: model, teams: teams, store: store, entry: entry,
+                                  menu: { AnyView(menu(entry)) })
                 }
             }
+            .padding(.horizontal, 6).padding(.bottom, 6)
         }
         .sheet(item: $resuming) { entry in
             let settings = Preferences().sessionPermissions
@@ -94,70 +87,226 @@ struct HubProjectsSection: View {
                                     permissions: choices.permissions(settings: settings), account: choices.chosenAccount)
             }, cancel: { resuming = nil }, choices: StartChoices(settings: settings))
         }
-        .onChange(of: model.resumeAsked) { _, path in
-            guard let path else { return }
+        .onChange(of: model.resumeAsked) { _, asked in
+            guard let asked else { return }
             model.resumeAsked = nil
-            resuming = ProjectList.entries(attached: projects.attached, state: store.state).first { $0.path == path && $0.host == nil }
+            // A folder of this Mac, or a project's key (its machine and folder).
+            resuming = ProjectList.entries(attached: projects.attached, state: store.state)
+                .first { $0.id == asked || ($0.path == asked && $0.host == nil) }
         }
     }
 
-    private func row(_ entry: ProjectList.Entry) -> some View {
-        Menu {
-            // What starts here, in the shape every start menu has (D188): the two
-            // ways, each saying what becomes of it (D168); the same skipping
-            // permissions (D185); the same in each other account (D187); the form.
-            MenuEntriesView(entries: Menus.starts([.keepsRunning, .endsWhenClosed],
-                                                  accounts: NewSession.Account.found(in: AppConfig.homeDirectory.path),
-                                                  on: entry.host)) { command in
-                switch command {
-                case .start(let plan):
-                    model.startSession(folder: entry.path, host: entry.host, keepsRunning: plan.keepsRunning,
-                                       permissions: plan.permissions, account: plan.account)
-                case .newSessionHere: model.openNewSession?(entry.host, entry.path)
-                default: break
-                }
-            }
-            // What runs here now, a click away in the Hub.
-            ForEach(entry.sessionIds, id: \.self) { id in
-                if let session = store.state.sessions[id] {
-                    Button("Open “\(session.displayName)”") { model.selected = id }
-                }
-            }
-            Button("Resume a past conversation…") { resuming = entry }
-            Divider()
-            // Its team (§4.3, §4.7): the column, and the pages that make or change it.
+    /// The projects listed: LampMaster's own folder is its row, not a project.
+    static func entries(model: HubModel) -> [ProjectList.Entry] {
+        ProjectList.entries(attached: model.deps.projects.attached, state: model.deps.store.state)
+            .filter { $0.host != nil || $0.path != LampMasterConductor.folder.path }
+    }
+
+    /// The rows as drawn, for the tests' report: name, line, and the
+    /// conversations under an open one.
+    static func report(model: HubModel) -> [[String: Any]] {
+        entries(model: model).map { entry in
             let ref = HubProjectRef(root: entry.path, host: entry.host)
-            Button("Team") { model.revealTeam?(ref) }
-            if model.deps.teams?.team(ref) != nil {
-                Button("Change team…") { model.deps.teams?.page = .changeTeam(ref) }
-            } else {
-                Button("Add a team…") { model.deps.teams?.page = .addTeam(ref) }
+            let top = HubProjectRow.top(entry, store: model.deps.store)
+            var out: [String: Any] = ["name": entry.name, "line": HubProjectRow.line(top), "lamp": (top?.status ?? .idle).rawValue,
+                                      "machine": HubProjectRow.machine(entry.host), "time": HubProjectRow.timeText(top),
+                                      "ctx": top.flatMap(HubProjectRow.context) ?? NSNull(), "tm": top.map(HubProjectRow.clock) ?? "",
+                                      "selected": model.deps.teams?.page == .project(ref)]
+            if model.openProjects.contains(entry.id) {
+                let children = HubProjectRow.conversations(entry, teams: model.deps.teams, store: model.deps.store)
+                out["conversations"] = children.map(\.displayName)
+                out["children"] = children.map { ["id": $0.id, "name": $0.displayName, "lamp": $0.status.rawValue, "line": HubProjectRow.line($0),
+                                                  "time": HubProjectRow.timeText($0), "ctx": HubProjectRow.context($0) ?? NSNull(),
+                                                  "tm": HubProjectRow.clock($0)] as [String: Any] }
             }
-            Divider()
-            if entry.attached {
-                Button("Remove from Projects") { projects.remove(entry.id) }
-            } else {
-                Button("Keep in Projects") { projects.add(path: entry.path, host: entry.host) }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: entry.attached ? "folder.fill" : "folder").font(.system(size: 11))
-                    .foregroundStyle(entry.attached ? HubPalette.accent : HubPalette.muted)
-                Text(entry.name).font(.system(size: 12)).foregroundStyle(HubPalette.ink).lineLimit(1)
-                if let host = entry.host {
-                    Text(host).font(.system(size: 10)).foregroundStyle(HubPalette.muted).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                if !entry.sessionIds.isEmpty {
-                    Text("\(entry.sessionIds.count)").font(.system(size: 10, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(HubPalette.muted)
-                }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 3)
-            .contentShape(Rectangle())
+            return out
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .accessibilityIdentifier("hub.project.\(entry.name)")
+    }
+
+    @ViewBuilder private func menu(_ entry: ProjectList.Entry) -> some View {
+        // What starts here, in the shape every start menu has (D188): the two
+        // ways, each saying what becomes of it (D168); the same skipping
+        // permissions (D185); the same in each other account (D187); the form.
+        MenuEntriesView(entries: Menus.starts([.keepsRunning, .endsWhenClosed],
+                                              accounts: NewSession.Account.found(in: AppConfig.homeDirectory.path),
+                                              on: entry.host)) { command in
+            switch command {
+            case .start(let plan):
+                model.startSession(folder: entry.path, host: entry.host, keepsRunning: plan.keepsRunning,
+                                   permissions: plan.permissions, account: plan.account)
+            case .newSessionHere: model.openNewSession?(entry.host, entry.path)
+            default: break
+            }
+        }
+        // What runs here now, a click away in the Hub.
+        ForEach(entry.sessionIds, id: \.self) { id in
+            if let session = store.state.sessions[id] {
+                Button("Open “\(session.displayName)”") { model.selected = id }
+            }
+        }
+        Button("Resume a past conversation…") { resuming = entry }
+        Divider()
+        // Its page and its team (§4.3, §4.7): the page, the column, the sheets that make or change it.
+        let ref = HubProjectRef(root: entry.path, host: entry.host)
+        Button("Project page") { model.openProject(ref) }
+        if teams.team(ref) != nil {
+            Button("Change team…") { teams.open(.changeTeam(ref), from: teams.page) }
+            Button("How the team works") { model.revealTeam?(ref) }
+        } else {
+            Button("Add a team…") { teams.open(.addTeam(ref), from: teams.page) }
+        }
+        Divider()
+        if entry.attached {
+            Button("Remove from Projects") { projects.remove(entry.id) }
+        } else {
+            Button("Keep in Projects") { projects.add(path: entry.path, host: entry.host) }
+        }
+    }
+}
+
+/// A project of the column (`.prj`) and, open, its conversations (`.row.child`).
+struct HubProjectRow: View {
+    @ObservedObject var model: HubModel
+    @ObservedObject var teams: HubTeams
+    @ObservedObject var store: StateStore
+    let entry: ProjectList.Entry
+    let menu: () -> AnyView
+    @State private var hovering = false
+
+    private var ref: HubProjectRef { HubProjectRef(root: entry.path, host: entry.host) }
+
+    var body: some View {
+        let open = model.openProjects.contains(entry.id)
+        let top = Self.top(entry, store: store)
+        let selected = teams.page == .project(ref)
+        VStack(alignment: .leading, spacing: 0) {
+            // `.prj`: 16 · 18 · name · time, 6 apart; the line under the last two.
+            HStack(alignment: .top, spacing: 6) {
+                Button { toggle() } label: {
+                    MockChevron(open: open).foregroundStyle(HubPalette.faint).frame(width: 16, height: 14).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).padding(.top, 1)
+                .accessibilityLabel(open ? "Hide conversations" : "Show conversations")
+                .accessibilityIdentifier("hub.project.twisty.\(entry.name)")
+                MockLamp(status: top?.status ?? .idle).padding(.top, 3).frame(width: 18, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .top, spacing: 6) {
+                        HStack(alignment: .center, spacing: 0) {
+                            Text(entry.name).css(13, .semibold).truncationMode(.tail)
+                            Menu { menu() } label: { MockDots() }
+                                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                                .foregroundStyle(HubPalette.faint).padding(.leading, 4).padding(.horizontal, 2)
+                                .opacity(hovering ? 1 : 0)
+                                .accessibilityLabel("Menu")
+                                .accessibilityIdentifier("hub.project.menu.\(entry.name)")
+                        }
+                        .frame(height: Self.nameBox, alignment: .top)
+                        Spacer(minLength: 0)
+                        Self.time(top, host: entry.host)
+                    }
+                    Text(Self.line(top)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
+                }
+            }
+            .padding(.leading, 5).padding(.trailing, 9).padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 9).fill(selected ? HubPalette.soft : hovering ? Color.white.opacity(0.035) : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? HubPalette.line2 : .clear, lineWidth: 1))
+            .contentShape(Rectangle())
+            .onTapGesture { model.openProject(ref) }
+            .onHover { hovering = $0 }
+            .contextMenu { menu() }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("hub.project.\(entry.name)")
+            if open {
+                ForEach(Self.conversations(entry, teams: teams, store: store), id: \.id) { session in child(session) }
+            }
+        }
+    }
+
+    /// The name's line: a 13-point line made taller by the hidden «…» beside it, as the mock's is.
+    static let nameBox: CGFloat = 19.63
+    static let childNameBox: CGFloat = 18.94
+
+    private func toggle() {
+        if model.openProjects.contains(entry.id) { model.openProjects.remove(entry.id) } else { model.openProjects.insert(entry.id) }
+    }
+
+    private func child(_ session: SessionState) -> some View {
+        let selected = model.selected == session.id
+        // `.row.child`: 18 · name · time, 9 apart; the line under the last two.
+        return HStack(alignment: .top, spacing: 9) {
+            MockLamp(status: session.status).padding(.top, 3).frame(width: 18, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .top, spacing: 9) {
+                    Text(session.displayName).css(12.5, .medium).truncationMode(.tail)
+                        .frame(height: Self.childNameBox, alignment: .top)
+                    Spacer(minLength: 0)
+                    Self.time(session, host: entry.host)
+                }
+                Text(Self.line(session)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
+            }
+        }
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 9).fill(selected ? HubPalette.soft : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? HubPalette.line2 : .clear, lineWidth: 1))
+        .padding(.leading, 18)
+        .contentShape(Rectangle())
+        .onTapGesture { model.selected = session.id }
+        .accessibilityIdentifier("hub.project.child.\(session.id.prefix(8))")
+    }
+
+    /// The conversation whose lamp and line the project shows: the most urgent.
+    static func top(_ entry: ProjectList.Entry, store: StateStore) -> SessionState? {
+        let sessions = entry.sessionIds.compactMap { store.state.sessions[$0] }
+        // The mock's order: needs you, failed, to read, working, waiting, at rest; the most recent first among equals.
+        return sessions.enumerated().min { a, b in
+            (rank(a.element.status), a.offset) < (rank(b.element.status), b.offset)
+        }?.element
+    }
+
+    private static func rank(_ status: SessionStatus) -> Int {
+        [SessionStatus.awaiting, .failed, .ready, .working, .waiting, .idle].firstIndex(of: status) ?? 6
+    }
+
+    /// The project's conversations, the team's director first.
+    static func conversations(_ entry: ProjectList.Entry, teams: HubTeams?, store: StateStore) -> [SessionState] {
+        let director = teams?.team(HubProjectRef(root: entry.path, host: entry.host))?.live.directorSession
+        return ProjectPage.conversations(entry.sessionIds, director: director).compactMap { store.state.sessions[$0] }
+    }
+
+    /// The conversation's line, as the panel's row says it.
+    static func line(_ session: SessionState?) -> String {
+        guard let session else { return "No conversation running" }
+        return RowActivity.line(for: ColumnRow(id: session.id, workspace: session.workspace, sessions: [session]), now: Date())
+    }
+
+    /// `.tm` after the machine's letter, as the mock writes it: « 34% · 25m», or « · 2d».
+    static func timeText(_ session: SessionState?) -> String {
+        guard let session else { return "" }
+        return (context(session).map { " \($0)%" } ?? "") + " · " + clock(session)
+    }
+
+    static func context(_ session: SessionState) -> Int? { session.context?.percent }
+
+    /// How long it has been working, why it stopped, or when it last spoke.
+    static func clock(_ session: SessionState) -> String {
+        let now = Date()
+        switch session.status {
+        case .working, .waiting: return CompactDuration.label(seconds: session.statusDuration(at: now))
+        case .failed: return (session.failureReason ?? .unknown).shortLabel
+        case .idle, .awaiting, .ready: return RelativeTime.label(for: session.updatedAt, now: now)
+        }
+    }
+
+    static func machine(_ host: String?) -> String { host.map(MachineMark.initial(host:)) ?? "M" }
+
+    /// `.tm`: the machine's letter, the context, the time.
+    static func time(_ session: SessionState?, host: String?) -> some View {
+        let text = timeText(session)
+        return HStack(alignment: .top, spacing: 0) {
+            MockMachine(letter: machine(host)).padding(.top, 1)
+            if !text.isEmpty { Text(text).css(11).monospacedDigit().offset(y: -0.5) }
+        }
+        .foregroundStyle(HubPalette.faint).fixedSize()
     }
 }
 

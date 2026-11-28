@@ -267,8 +267,10 @@ extension TeamCommand {
         let stopped = RegistroSwitches(paths: paths).stopped
         return teams.projects.keys.sorted().compactMap { project in
             guard let folder = teams.projects[project]?.folder else { return nil }
-            return TeamLive.make(folder: folder, check: TeamFolder.check(folder: folder), state: state, ledgers: ledgers,
-                                 stopped: stopped, now: now)
+            var live = TeamLive.make(folder: folder, check: TeamFolder.check(folder: folder), state: state, ledgers: ledgers,
+                                     stopped: stopped, now: now)
+            live.directorSession = teams.projects[project]?.directorSession
+            return live
         }
     }
 

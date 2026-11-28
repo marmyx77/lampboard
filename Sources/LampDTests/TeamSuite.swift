@@ -212,6 +212,19 @@ enum TeamSuite {
             let line = MacNodeLink.encode(NodeToMac(teams: first, at: t0)).flatMap { MacNodeLink.decode(NodeToMac.self, $0) }
             t.expectEqual(line?.teams, first)
         },
+
+        TestCase("team live carries the director's conversation, so the project page puts it first") { t in
+            let p = home()
+            let folder = p.home + "/projects/shop"
+            let files = TeamCatalog.template("core-exec-team")!.draft()!.files(slug: "shop")
+            _ = TeamCommand.apply(paths: p, folder: folder, change: .init(files: files, directorSession: "conversation-7"), now: t0)
+            t.expectEqual(TeamCommand.live(paths: p, now: t0).first?.directorSession, "conversation-7")
+            let wire = (try? JSONEncoder().encode(TeamsWire(TeamCommand.live(paths: p, now: t0))))
+                .flatMap { try? JSONDecoder().decode(TeamsWire.self, from: $0) }
+            t.expectEqual(wire?.teams.first?.directorSession, "conversation-7", "it travels on the link")
+            let old = #"{"teams":[{"project":"shop","folder":"/x","name":"Shop","mode":"org","account":"default","roles":[],"proposals":[],"brake":[],"absences":[],"problems":[],"at":0}]}"#
+            t.expect((try? JSONDecoder().decode(TeamsWire.self, from: Data(old.utf8))) != nil, "a lampd without it still decodes")
+        },
     ])
 
     static func ledgerFileIsPrivate(_ p: LampDPaths) -> Bool {
