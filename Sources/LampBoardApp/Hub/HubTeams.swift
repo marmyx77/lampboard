@@ -29,8 +29,9 @@ final class HubTeams: ObservableObject {
     @Published private(set) var nodes: [String: TeamsWire] = [:]
     /// This Mac's teams, by folder, read from the disk.
     @Published private(set) var local: [String: TeamLive] = [:]
-    /// The page at the centre, when one is open.
-    @Published var page: HubTeamPage?
+    /// The page at the centre, when one is open; a page opened starts with
+    /// nothing said of the last one.
+    @Published var page: HubTeamPage? { didSet { if page != nil, page != oldValue { result = nil } } }
     /// What the last write said, under the buttons.
     @Published private(set) var result: String?
     @Published private(set) var busy = false

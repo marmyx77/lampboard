@@ -9,7 +9,8 @@ enum HubTeamText {
         case .working: return "working" + (role.doing.map { " · \($0)" } ?? "")
         case .needsYou: return "needs you" + (role.doing.map { " · \($0)" } ?? "")
         case .waiting: return "waiting" + (role.doing.map { " · \($0)" } ?? "")
-        case .resting: return "resting · " + (role.how.hasPrefix("wakes by task") ? "wakes when given a task" : role.how.components(separatedBy: " · ").first ?? "")
+        // A timer role's cadence is said on the line under it, once.
+        case .resting: return role.how.hasPrefix("wakes by task") ? "resting · wakes when given a task" : "resting"
         }
     }
 
@@ -242,6 +243,7 @@ struct HubTeamColumn: View {
             HStack(spacing: 4) { Circle().stroke(HubPalette.muted, lineWidth: 1.5).frame(width: 7, height: 7); Text("resting") }
         }
         .font(.system(size: 11)).foregroundStyle(HubPalette.faint)
+        .lineLimit(1).fixedSize()
         .padding(.top, 2)
     }
 }
