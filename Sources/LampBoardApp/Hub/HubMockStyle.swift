@@ -104,15 +104,32 @@ struct MockLinkStyle: ButtonStyle {
 /// `.lamp`: 12 points, a ring for a conversation at rest, the hue for the others.
 struct MockLamp: View {
     let status: SessionStatus
-    var body: some View {
+    /// The mock's `blink` on a lamp that needs you, unless the project was told not to («Don't blink»).
+    var blinks = false
+    /// Stuck on one tool, dashed; no helper heard from its session, hollow.
+    var style: LampStyle = .solid
+    /// Something still listens behind it (a monitor, a background shell).
+    var listening = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    @ViewBuilder var body: some View {
+        if blinks, status == .awaiting, !still { disc.blinking(to: 0.35) } else { disc }
+    }
+
+    private var disc: some View {
         Group {
             if status == .idle {
                 Circle().strokeBorder(Color(hub: 0x9E9E9E), lineWidth: 2)
             } else {
-                Circle().fill(Self.color(status))
+                switch style {
+                case .solid: Circle().fill(Self.color(status))
+                case .stalled: Circle().strokeBorder(Self.color(status), style: StrokeStyle(lineWidth: 2.4, dash: [2.6, 1.8]))
+                case .hollow: Circle().strokeBorder(Self.color(status), lineWidth: 2)
+                }
             }
         }
         .frame(width: 12, height: 12)
+        .overlay { if listening { Circle().strokeBorder(StatusPalette.listeningTint, lineWidth: Layout.listeningRing) } }
     }
 
     /// The mock's six lamp hues.

@@ -54,6 +54,20 @@ enum Tooltip {
         /// blank — an allowance has no state and no last message, and filling those
         /// in to reuse the view would put a status word on a thing with no status.
         case allowance(AllowanceReport)
+
+        var words: String {
+            switch self {
+            case .text(let text): return text
+            case .card(let card): return ([card.title] + card.sessions + [card.keys]).joined(separator: " | ")
+            case .allowance: return "allowance"
+            }
+        }
+    }
+
+    /// The words of every tooltip under `view`, off the views drawn now: what the tests ask.
+    static func words(under view: NSView) -> [String] {
+        let own = (view as? TooltipAnchor.Passive).map { [$0.words] } ?? []
+        return own + view.subviews.flatMap { words(under: $0) }
     }
 
     /// Shows something under the pointer once it has rested there.
@@ -321,7 +335,7 @@ private struct TooltipHover: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(TooltipAnchor(holder: anchor))
+            .background(TooltipAnchor(holder: anchor, words: shown.words))
             .onHover { inside in
                 if inside { Tooltip.show(shown, from: anchor.view) } else { Tooltip.pointerLeft() }
             }
@@ -330,19 +344,25 @@ private struct TooltipHover: ViewModifier {
 
 /// An empty AppKit view behind the hovered one, so its frame on the screen can be
 /// read. It takes no clicks: a hit test never lands on it.
-private struct TooltipAnchor: NSViewRepresentable {
+struct TooltipAnchor: NSViewRepresentable {
     final class Holder { weak var view: NSView? }
     let holder: Holder
+    let words: String
 
     final class Passive: NSView {
+        var words = ""
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 
     func makeNSView(context: Context) -> NSView {
         let view = Passive()
+        view.words = words
         holder.view = view
         return view
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) { holder.view = nsView }
+    func updateNSView(_ nsView: NSView, context: Context) {
+        holder.view = nsView
+        (nsView as? Passive)?.words = words
+    }
 }

@@ -446,9 +446,17 @@ struct HubProjectMenu: View {
     @ObservedObject var teams: HubTeams
     let ref: HubProjectRef
 
+    private var here: [SessionState] {
+        model.deps.store.state.sessions.values.filter { $0.workspace.path == ref.root && $0.workspace.host == ref.host }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
     var body: some View {
         Button("Project page") { model.openProject(ref) }
+        // What runs here now, a click away in the Hub.
+        ForEach(here, id: \.id) { session in Button("Open “\(session.displayName)”") { model.selected = session.id } }
         Button("Resume a past conversation…") { model.resumeAsked = ProjectList.key(path: ref.root, host: ref.host) }
+        Button("Team") { model.revealTeam?(ref) }
         if teams.team(ref) != nil {
             Button("Change team…") { teams.open(.changeTeam(ref), from: teams.page) }
             Button("How the team works") { model.openTeamHow(ref) }

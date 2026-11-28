@@ -255,7 +255,7 @@ struct HubRoleRunPage: View {
                 .buttonStyle(MockButtonStyle(kind: .primary))
                 // lampd's round runs a woken director; another role runs from its own trigger only.
                 .disabled(teams.team(ref)?.host == nil || stopped || role?.state == .working || !director)
-                .help(director ? "Wakes the director through lampd's brake: the next round runs it" : "lampd wakes this role on its own trigger only")
+                .tooltip(director ? "Wakes the director through lampd's brake: the next round runs it" : "lampd wakes this role on its own trigger only")
                 .accessibilityIdentifier("hub.role.runNow")
                 Button("Project") { model.openProject(ref) }.buttonStyle(MockButtonStyle(kind: .ghost))
             }

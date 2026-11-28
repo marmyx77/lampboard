@@ -597,7 +597,16 @@ struct PanelRowMenu: View {
     let compact: Bool
     let actions: RowActions
 
-    var body: some View {
+    /// A sample is offered the one thing that makes sense for an invented row (U4).
+    @ViewBuilder var body: some View {
+        if Samples.isSample(row.primary.id) {
+            Button("Remove the samples", action: actions.removeSamples)
+        } else {
+            entries
+        }
+    }
+
+    private var entries: some View {
         let repository = row.workspace.isRemote ? nil : row.primary.git?.repo
         let target = actions.liveTarget(row.primary)
         let state = RowMenuState(

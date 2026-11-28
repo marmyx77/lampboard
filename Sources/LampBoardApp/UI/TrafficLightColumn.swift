@@ -52,6 +52,8 @@ struct TrafficLightColumn: View {
     /// — and an index remembered at mouse-down would then point at the wrong row.
     /// The index is looked up on every render instead.
     @State private var drag: ColumnDrag?
+    /// The project the Hub's column is moving (its rows are dragged whole, not by a grip).
+    @State private var hubMoving: String?
 
     private struct ColumnDrag: Equatable {
         let rowId: String
@@ -172,7 +174,8 @@ struct TrafficLightColumn: View {
         if let hubMock, !compact {
             let mockOpen = expandedRows.contains(row.id)
             HubMockBlock(row: row, open: mockOpen, shown: mockOpen ? row.members : [],
-                         flags: flags(for: row, expanded: mockOpen, singleLine: resting), actions: actions, drag: drag,
+                         flags: flags(for: row, expanded: mockOpen, singleLine: resting), actions: actions,
+                         siblings: resting ? [] : rows, moving: $hubMoving,
                          queue: resting ? nil : queue, context: hubMock, now: now)
         } else if compact {
             narrowBlock(row, at: index, in: rows, holdsMany: holdsMany, open: open)
@@ -392,15 +395,7 @@ struct TrafficLightColumn: View {
     /// How tall each row draws. The same function the panel sizes itself with, so
     /// a drop cannot land somewhere the window does not think exists.
     private func heights(of rows: [ColumnRow]) -> [CGFloat] {
-        if hubMock != nil {
-            return rows.map { row in
-                let open = expandedRows.contains(row.id)
-                let asks = row.sessions.contains { queue?.inlineSessions.contains($0.id) == true }
-                return HubMockMetrics.project + (open ? CGFloat(row.members.count) * HubMockMetrics.child : 0)
-                    + (asks ? HubMockMetrics.ask : 0)
-            }
-        }
-        return rows.map { row in
+        rows.map { row in
             let open = row.count > 1 && expandedRows.contains(row.id)
             let shown = open ? Layout.lines(of: row, in: expandedRows).count : 0
             return Layout.blockHeight(
@@ -438,7 +433,7 @@ struct TrafficLightColumn: View {
         var top: CGFloat = 0
         for height in heights(of: rows) {
             result.append(top + height / 2)
-            top += height + (hubMock == nil ? Layout.rowSpacing : 0)
+            top += height + Layout.rowSpacing
         }
         return result
     }
@@ -453,7 +448,7 @@ struct TrafficLightColumn: View {
         var dragged = false
         if let drag, let (start, end) = target(of: drag, in: rows) {
             let centres = self.centres(of: rows)
-            let step = heights(of: rows)[start] + (hubMock == nil ? Layout.rowSpacing : 0)
+            let step = heights(of: rows)[start] + Layout.rowSpacing
             if drag.rowId == row.id {
                 dragged = true
                 let lowest = centres.first.map { $0 - centres[start] } ?? 0

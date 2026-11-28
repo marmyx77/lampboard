@@ -50,6 +50,8 @@ struct HubProjectsSection: View {
     /// The projects with conversations: the panel's own rows, drawn as the mock's.
     let rows: AnyView
     @State private var resuming: ProjectList.Entry?
+    /// Its own key: the section's old one folded a list the conversations were not in.
+    @AppStorage("hub.columnShown") private var shown = true
 
     var body: some View {
         // Attached projects with no conversation now: the panel has no row for them.
@@ -57,6 +59,11 @@ struct HubProjectsSection: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Text("PROJECTS").css(11, .semibold).tracking(0.66).foregroundStyle(HubPalette.faint)
+                    .contentShape(Rectangle()).onTapGesture { shown.toggle() }
+                    .tooltip(shown ? "Click to fold the projects" : "Click to list the projects")
+                    .accessibilityAddTraits(.isButton).accessibilityValue(shown ? "expanded" : "collapsed")
+                    .accessibilityIdentifier("hub.projects.fold")
+                if !shown { MockMark(text: "folded", words: "Click «Projects» to list them") }
                 Spacer(minLength: 4)
                 Menu {
                     Button("New project…") { model.deps.teams?.page = .newProject }
@@ -64,14 +71,14 @@ struct HubProjectsSection: View {
                     Button("Attach a project…") { model.deps.teams?.page = .attach }
                 } label: { Text("+ Add") }
                     .menuStyle(.button).buttonStyle(MockLinkStyle(size: 11.5)).menuIndicator(.hidden).fixedSize()
-                    .help("New project, or attach one that exists, on this Mac or another machine")
+                    .tooltip("New project, or attach one that exists, on this Mac or another machine")
                     .accessibilityIdentifier("hub.projects.add")
             }
             .frame(height: MockLine.box(11.5))
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
-            rows
+            if shown { rows }
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(entries) { entry in
+                ForEach(shown ? entries : []) { entry in
                     HubProjectRow(model: model, teams: teams, store: store, entry: entry,
                                   menu: { AnyView(menu(entry)) })
                 }
@@ -166,6 +173,7 @@ struct HubProjectsSection: View {
         // Its page and its team (§4.3, §4.7): the page, the column, the sheets that make or change it.
         let ref = HubProjectRef(root: entry.path, host: entry.host)
         Button("Project page") { model.openProject(ref) }
+        Button("Team") { model.revealTeam?(ref) }
         if teams.team(ref) != nil {
             Button("Change team…") { teams.open(.changeTeam(ref), from: teams.page) }
             Button("How the team works") { model.revealTeam?(ref) }
@@ -299,7 +307,7 @@ struct HubProjectRow: View {
     /// `.tm` after the machine's letter, as the mock writes it: « 34% · 25m», or « · 2d».
     static func timeText(_ session: SessionState?) -> String {
         guard let session else { return "" }
-        return (context(session).map { " \($0)%" } ?? "") + " · " + clock(session)
+        return (contextLabel(session).map { " " + $0 } ?? "") + " · " + clock(session)
     }
 
     static func context(_ session: SessionState) -> Int? { session.context?.percent }
@@ -308,7 +316,10 @@ struct HubProjectRow: View {
     static func clock(_ session: SessionState) -> String {
         let now = Date()
         switch session.status {
-        case .working, .waiting: return CompactDuration.label(seconds: session.statusDuration(at: now))
+        case .working, .waiting:
+            // A quarter of an hour on one tool: how long on that, marked (5.7).
+            if let stuck = session.stuckTool(at: now) { return "⌛ " + CompactDuration.label(seconds: now.timeIntervalSince(stuck.since)) }
+            return CompactDuration.label(seconds: session.statusDuration(at: now))
         case .failed: return (session.failureReason ?? .unknown).shortLabel
         case .idle, .awaiting, .ready: return RelativeTime.label(for: session.updatedAt, now: now)
         }
@@ -316,14 +327,36 @@ struct HubProjectRow: View {
 
     static func machine(_ host: String?) -> String { host.map(MachineMark.initial(host:)) ?? "M" }
 
-    /// `.tm`: the machine's letter, the context, the time.
+    /// `.tm`: the machine's letter, the context, the time. The context in the
+    /// mock's own place for it, always there when known: amber from 80%, red from
+    /// 95%, «—» when the conversation was compacted since it was read.
     static func time(_ session: SessionState?, host: String?) -> some View {
-        let text = timeText(session)
-        return HStack(alignment: .top, spacing: 0) {
+        HStack(alignment: .top, spacing: 0) {
             MockMachine(letter: machine(host)).padding(.top, 1)
-            if !text.isEmpty { Text(text).css(11).monospacedDigit().offset(y: -0.5) }
+                .tooltip(host.map { "On \($0)" } ?? "This Mac" + (session.map { " · " + HubConversationView.surface($0) } ?? ""))
+                .accessibilityLabel(host.map { "On \($0)" } ?? "This Mac")
+            if let session {
+                if let reading = session.context, let label = contextLabel(session) {
+                    Text(" " + label).css(11).monospacedDigit().offset(y: -0.5).foregroundStyle(contextColor(reading))
+                }
+                Text(" · " + clock(session)).css(11).monospacedDigit().offset(y: -0.5)
+            }
         }
         .foregroundStyle(HubPalette.faint).fixedSize()
+    }
+
+    /// «34%», «≥34%» for a floor, «—» when compacted; nil when nothing was read.
+    static func contextLabel(_ session: SessionState) -> String? {
+        guard let reading = session.context else { return nil }
+        return reading.percent != nil || reading.confidence == .unknown ? reading.label : nil
+    }
+
+    static func contextColor(_ reading: ContextReading) -> Color {
+        switch reading.percent ?? 0 {
+        case 95...: return Color(hub: 0xF7C2BB)
+        case 80...: return HubPalette.amberInk
+        default: return HubPalette.faint
+        }
     }
 }
 

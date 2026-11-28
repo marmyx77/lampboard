@@ -185,6 +185,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "projectRows": HubProjectsSection.report(model: model),
             "answer": model.deps.bar?.answer ?? NSNull(),
             "askEntries": model.ask.entries.map { model.ask.words($0).title },
+            "tooltips": sidebarHost.map { Tooltip.words(under: $0.view) } ?? [],
             "lampMasterBand": model.deps.lampMaster.map { $0.snapshot.enabled && ($0.snapshot.lastRound?.failure != nil || !$0.snapshot.open.isEmpty) } ?? false,
             "sidebarWidth": split?.splitViewItems.first.map { $0.viewController.view.frame.width } ?? 0,
         ]

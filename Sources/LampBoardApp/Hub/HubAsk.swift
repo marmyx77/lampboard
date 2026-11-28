@@ -66,7 +66,13 @@ final class HubAskModel: ObservableObject {
     /// A line's words: its title, then what it does.
     func words(_ entry: CommandBar.HubEntry) -> (title: String, detail: String) {
         switch entry {
-        case .talkToLampMaster: return (CommandBar.talkTitle, "Its conversation, here in the Hub")
+        case .talkToLampMaster:
+            // The line LampMaster's row said, and when its last round was.
+            guard let service = model?.deps.lampMaster else { return (CommandBar.talkTitle, "Its conversation, here in the Hub") }
+            let s = service.snapshot
+            return (CommandBar.talkTitle, LampMasterLine.text(open: s.open.count, last: s.lastRound, running: s.running,
+                                                              time: { $0.formatted(date: .omitted, time: .shortened) })
+                        + (s.lastRound.map { " · " + RelativeTime.label(for: $0.at, now: Date()) } ?? ""))
         case .ask(let question):
             return ("Ask LampMaster: " + question,
                     bar.lampMasterEnabled ? "LampMaster reads your sessions and answers here" : "LampMaster is switched off in Settings")
@@ -130,7 +136,7 @@ struct HubAskRow: View {
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(HubPalette.line2, lineWidth: 1))
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-                .help("New session, new project, attach a project")
+                .tooltip("New session, new project, attach a project")
                 .accessibilityIdentifier("hub.plus")
             }
             .fixedSize(horizontal: false, vertical: true)
