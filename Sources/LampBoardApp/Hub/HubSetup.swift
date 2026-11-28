@@ -65,6 +65,12 @@ enum HubSetup {
         deps.inbox = inboxes.map { publisher in
             HubInboxFeed(inboxes: publisher) { host, action in sendToNode(MacToNode(item: action, at: Date()), host) }
         }
+        // Under a fake home, the item the tests and the screenshots open first.
+        if AppConfig.isUsingHomeOverride,
+           let chosen = try? String(contentsOf: AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-inbox-chosen"),
+                                    encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !chosen.isEmpty {
+            deps.inbox?.chosen = "test/" + chosen
+        }
         let model = HubModel(deps: deps)
         let hub = HubWindowController(model: model)
         panel.openHub = { [weak hub] id in hub?.show(session: id) }
