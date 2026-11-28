@@ -99,7 +99,7 @@ final class MachineActions {
     /// once, even when the link went under it (W3: `@name` arrives once).
     static func onlyReads(_ action: NodeAction) -> Bool {
         switch action {
-        case .browse, .conversations, .files, .read, .gitStatus, .look, .projects(.list): return true
+        case .browse, .conversations, .files, .read, .gitStatus, .look, .projects(.list), .agents: return true
         case .start, .end, .move, .moveDone, .attachments, .message, .projects, .item: return false
         }
     }
