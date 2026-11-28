@@ -91,8 +91,9 @@ actor ContextReader {
             let reading: ContextReading? = switch harness {
             case .claudeCode: ContextScanner.read(tail: tail)
             case .codex: CodexRolloutScanner.read(tail: tail)
-            // A watched command has no transcript and no context.
-            case .command: nil
+            // A watched command has no transcript and no context; nor has
+            // another agent's session in tmux (r5.3 §21).
+            case .command, .agent: nil
             }
             if let reading { return reading }
             if wholeFile { return nil }

@@ -1,23 +1,23 @@
 # Code map
 
-~120,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~121,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  36,929 lines · 250 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    32,648 lines · 176 files   shell: AppKit, network, windows
-  LampBoardTests/  25,074 lines · 162 files   1748 cases, instantaneous
-  LampBoardE2E/    5,856 lines · 26 files   198 cases, the real binary
+  LampBoardCore/  37,572 lines · 252 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    32,917 lines · 179 files   shell: AppKit, network, windows
+  LampBoardTests/  25,379 lines · 163 files   1760 cases, instantaneous
+  LampBoardE2E/    5,884 lines · 26 files   199 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
-  NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         7,523 lines · 42 files   lampd: the Linux machine's service
-  LampD/              571 lines · 1 files   lampd's command line
-  LampDTests/         3,280 lines · 15 files   lampd's suite, on Linux
+  NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
+  LampDKit/         7,559 lines · 42 files   lampd: the Linux machine's service
+  LampD/              580 lines · 1 files   lampd's command line
+  LampDTests/         3,304 lines · 15 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -97,6 +97,8 @@ otherwise infer a state from silence has to consult it first.
 
 The rule it encodes: an absence is declared, never inferred. Codex publishes no
 error event of any kind, so a Codex row never turns red and the card says why.
+`agent` is another agent LampBoard started in tmux (D192): no hook, no transcript,
+its agent's id in the row's `entrypoint`; it never waits and is never asked.
 
 `command` is not an agent but a command run under `lampboard watch` (D70): it can be
 neither waited on nor have subagents, has no transcript and no context, and no hook
@@ -1676,12 +1678,13 @@ still the one that wrote it (a reused pid is `not-it`), and closes a tmux sessio
 only when one of its panes holds that process and it has no other pane (otherwise the process alone). **What you would break**: a pid
 reused since is another program, and gets SIGTERM.
 
-### `NodeActions.swift` · 248
+### `NodeActions.swift` · 285
 What a device asks of a machine with its action key (W3, §2.6 of the mobile plan),
 named as the Mac's bridge will take them in W5: start or resume in tmux (Resume
 refused while a live process holds the conversation), End, Move and its lock,
 Browse, past conversations, the project's tree, a file, git, the attachments
-folder for SFTP, `@name` into the box, the look, `lampd projects`. Each command
+folder for SFTP, `@name` into the box, the look, `lampd projects`, `lampd agents`
+in the person's login shell (D192), a start of another agent. Each command
 built from the Mac's own remote scripts, every value checked, Bypass from the
 start refused until it is turned on where it is kept. `NodeTerminalCommand`: a
 background session's attach and a project's shell.
@@ -1702,7 +1705,7 @@ citation `@path#La-b` as Claude Code's prompt reads it, the file the agent is
 on (a file tool's whole path inside the folder), the lines a selection covers,
 and what the preview shows of a file.
 
-### `NewSession.swift` · 276
+### `NewSession.swift` · 323
 Starting a session from LampBoard (D133, D163): the folders a machine's sessions
 worked in, a tmux name made from a folder's, and the commands that start Claude
 Code in a new tmux session, on this Mac or on another machine, picking a free
@@ -1715,6 +1718,29 @@ original into a new id LampBoard chose (`--fork-session --session-id`, D186).
 Another account (`Account`, D187) is a `~/.claude-<name>` folder carrying the
 marker `Scripts/claude-account.sh` leaves: the line names it in `CLAUDE_CONFIG_DIR`
 only where it exists, and both scripts stop and say so where it does not.
+Another agent (`Start.agent`, D192) runs its own line in the same pane, the
+person's quotes kept as one word, and its tmux session is tagged with the agent
+and LampBoard's id (`@lampboard-agent`, `@lampboard-session`) for its row.
+
+### `SessionAgent.swift` · 179
+The agent a session starts with (D192): Claude Code, Codex, opencode, Antigravity
+(`agy`), or a command the person configured (a name and a line, checked: one line,
+no control character, never a known agent's name). `AgentRoster`: what a machine
+offers — Claude Code always, a known agent only where its program is installed
+(along the PATH and where the installers put them, nvm's Node versions included),
+then the person's commands — and `lampd agents`' JSON line, read back past what a
+login shell prints, a known agent always running the line LampBoard knows.
+
+### `AgentPanes.swift` · 276
+Another agent's session as tmux keeps it (D192): `AgentPane` from the tags a start
+left (`list-panes` with its format, or the probe's `agents`), one per session, its
+row open and at rest while the session is there, named after its agent; never one
+for Claude Code. `OpencodeState`: opencode 1.x's own state, from its SQLite
+`opencode.db` (`session_v2`, `session_message`): working while an answer streams,
+a tool runs or a step asked for tools, ready when a run closed `succeeded` or an
+answer finished, failed on `failed` or an error, at rest otherwise; the query and
+the small body the probe sends are here, read by the same rule on both sides.
+`Tests/opencode/` holds the message fixtures.
 
 ### `ProjectList.swift` · 123
 The projects attached to the Hub (D163): a folder on this Mac or on another
@@ -1758,11 +1784,14 @@ becomes an argument to `ssh` — one starting with a dash would be read as
 once into the preferences on upgrade (D24). The hosts themselves live in the
 Settings window.
 
-### `RemoteProbeScript.swift` · 233
+### `RemoteProbeScript.swift` · 316
 The script that runs **on** the other machine, in one piece and under test. It is a
 promise made to a machine we do not control, and the shape it prints is what
 `RemoteSessionsDecoder` parses — if the two drift, activity silently falls back to
 the session file, which is the frozen one.
+
+Beside the sessions it lists another agent's tmux sessions by their tags, with
+opencode's last messages where its database is (D192).
 
 It reads the session's **own** transcript, found by its id when a worktree filed
 it elsewhere, and sends its tail; the decoder dates the session by the tail's last
@@ -1799,7 +1828,7 @@ Which sessions another machine's probe reports become rows before they speak
 the row each starts as. Also the names the probe gives rows on that machine that
 have none, such as a row its hooks made before the first probe (D189).
 
-### `RemoteSessionsDecoder.swift` · 154
+### `RemoteSessionsDecoder.swift` · 180
 The other machine's answer, entering the domain. Validates like
 `HookPayloadDecoder`, with one difference: **a single bad record is skipped, not
 thrown**. The output comes from a Claude Code version we do not control, and one
@@ -2499,15 +2528,17 @@ path of this Mac means nothing over there (P11).
 ### `NewSessionWindow.swift` · 182
 The **New session…** window: where, which folder (the recent ones, a typed path,
 the folder picker on this Mac, or browsing another machine's folders over ssh),
-what name, and the three choices of `StartChoicesForm` (D188), then Start, in
+what name, the agent and the three choices of `StartChoicesForm` (D188, D192), then Start, in
 the Hub (D163). Opened from the panel's ⋯, the Hub's toolbar (⌘N), and «New
 session here…» in a project's or a row's menu, with its machine and folder.
 
-### `StartChoicesForm.swift` · 141
-What every form that starts a session asks, drawn alike (D188): kept running or
-ended when closed (D168), the account (D187), skipping permissions (D185), with
-Settings' permissions to begin with. Used by New session, Attach a project and
-Resume. And `RemoteFolderBrowser`, another machine's folders one level at a time,
+### `StartChoicesForm.swift` · 199
+What every form that starts a session asks, drawn alike (D188): the agent, only
+the ones that machine has, with what its lamp can say (D192); then, for Claude
+Code only, kept running or ended when closed (D168), the account (D187), skipping
+permissions (D185), with Settings' permissions to begin with. Another agent keeps
+running in tmux, as itself. Used by New session, Attach a project and Resume,
+where the agent is said and not chosen: the conversations are Claude Code's. And `RemoteFolderBrowser`, another machine's folders one level at a time,
 for New session and Attach a project.
 
 ### `SessionLauncher.swift` · 178
@@ -2526,10 +2557,17 @@ Where «Like my VS Code» reads from: the profile in use (by the editor backgrou
 VS Code last drew), the colour theme's file in the bundled or installed
 extensions, and the fonts on this Mac.
 
-### `LocalTmuxPlaces.swift` · 71
+### `LocalTmuxPlaces.swift` · 93
 Where this Mac's sessions sit in tmux, asked every ten seconds off the main
 thread, so a row's menu never runs a command while it is drawn: one `tmux
-list-panes`, and each live session's ancestry walked up to a pane's shell.
+list-panes`, and each live session's ancestry walked up to a pane's shell. A
+second one lists another agent's sessions by their tags (D192), placed by their
+id, an opencode one with `OpencodeReader`'s reading.
+
+### `AgentCatalog.swift` · 44
+Which agents a form offers, machine by machine (D192): this Mac's looked up when the
+form opens (only the test home's folders under a test), another machine's from its
+`lampd agents` over ssh, kept while LampBoard runs; Claude Code alone until it answers.
 
 ### `LiveProcesses.swift` · 77
 The ledgers of the attaches LampBoard started, one file per instance named after
@@ -2673,6 +2711,8 @@ palette is one for the whole app, so the Hub sets it when its window comes forwa
 |---|---|---|
 | `StateStore.swift` | 800 | `@MainActor`, `@Published`, periodic realignment; the Codex probe is started here and awaited nowhere |
 | `StateStoreAdoption.swift` | 361 | where a remote conversation sits in tmux, preferring that process when another holds it too, and every place that holds it (D166); where an unclaimed hook belongs — a terminal tab's file, or a background session's, admitted with terminal sessions off and never an editor's (D103) — and the rows nobody announced: the Claude Code sessions already running, Codex from an open rollout, Claude Desktop from its index and transcript. All obey the same two rules — what a probe could not see is never read as gone, and a state nobody reported is never dressed up as one that was |
+| `StateStoreAgents.swift` | 39 | the rows of another agent's sessions LampBoard started (D192): this Mac's tmux and each host's probe, open while their tmux session is, at rest unless opencode's state was read and then only forward in time; a silent host keeps them; Codex on this Mac left to the Codex probe |
+| `OpencodeReader.swift` | 38 | opencode's state on this Mac (D192): `OpencodeState.query` on its `opencode.db`, read-only with the system's SQLite; no database or no table is no reading |
 | `BackgroundJobReader.swift` | 46 | a background row's job file, the one its live file names, read on each poll while a background row exists — never the whole folder, which keeps every job ever run; a file past 256 KB or naming another session is no job, and a job gone clears the row's (D104) |
 | `DesktopCodeSessionFinder.swift` | 45 | the Code tab id of a row's conversation, found at the click (D107): every index under `claude-code-sessions`, the folder resolved first because a listing does not follow a link, a file parsed only when its bytes hold the session's id |
 | `ClaudeDesktopScanner.swift` | 242 | finds the Claude Desktop conversations running here. Presence is the index and the transcript, never the agent process: that process lives one turn, so a row built on it vanished at the moment there was an answer to read |
@@ -2938,7 +2978,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1748 cases
+## `LampBoardTests/` — 1760 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -2947,6 +2987,7 @@ script, before it was split. The most important ones:
 | Suite | Covers |
 |---|---|
 | `StateReducerSuite` · `ReducerFixesSuite` | the state machine, including the four semantic corrections |
+| `SessionAgentSuite` | choosing the agent (D192): the roster and `lampd agents`' line taken on no trust, each agent's start line and tags, a command's own quotes run through a shell, another agent's tmux session as a row, opencode's state from `Tests/opencode/`, the probe for real under `python3` on a fake tmux and an `opencode.db`, and a real tmux tagging a start |
 | `RemoteActivitySuite` | the probe run for real under `python3`: a remote session is dated by its own tail's last timestamp, never by a neighbour's file or bookkeeping |
 | `IdleCompactionSuite` | the morning a conversation compacted while idle stayed yellow, and the session file's `idle` that rests a yellow nothing will end (D177) |
 | `SubagentSuite` | counter and derived state |
@@ -3205,7 +3246,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 198 cases
+## `LampBoardE2E/` — 199 cases
 
 | Suite | Covers |
 |---|---|

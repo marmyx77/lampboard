@@ -205,6 +205,44 @@ enum ActionChecks {
                 t.expectEqual(ProjectAttachments.citation(of: name), "@.lampboard/allegati/\(name)", "cited as Read takes it")
             },
 
+            TestCase("Another agent: listed where installed, started in tmux, its row open while its session is (r5.3 §21)") { t in
+                // An opencode that stays, where its installer puts it, and a command of the person's.
+                let set = shell("mkdir -p ~/.local/bin && printf '#!/bin/sh\\nexec sleep 120\\n' > ~/.local/bin/opencode && chmod +x ~/.local/bin/opencode && "
+                    + "python3 -c 'import json,os; p=os.path.expanduser(\"~/.config/lampd/config.json\"); os.makedirs(os.path.dirname(p), exist_ok=True); "
+                    + "c=json.load(open(p)) if os.path.exists(p) else {}; c[\"agents\"]=[{\"name\":\"Sleeper\",\"command\":\"sleep 120\"}]; "
+                    + "json.dump(c, open(p, \"w\"))' && echo set")
+                t.expectEqual(set, "set", "set")
+                defer {
+                    _ = shell("rm -f ~/.local/bin/opencode; python3 -c 'import json,os; p=os.path.expanduser(\"~/.config/lampd/config.json\"); "
+                              + "c=json.load(open(p)); c.pop(\"agents\", None); json.dump(c, open(p, \"w\"))'")
+                }
+                let agents = run(.agents).flatMap { AgentRoster.parse($0.output) }
+                t.expectEqual(agents?.map(\.id), ["claude", "opencode", "command:Sleeper"], "what lampd agents says")
+                let id = UUID().uuidString.lowercased()
+                let launch = NewSession.newLaunchTag()
+                guard let ran = run(.start(folder: api, name: "api-agent", launch: launch, start: .agent(.opencode, sessionId: id))),
+                      case .started(let tmux) = NodeAction.started(output: ran.output, exitCode: ran.exitCode) else {
+                    return t.fail("not started")
+                }
+                var row: V1Row?
+                for _ in 0..<20 where row == nil {
+                    row = rows().first { $0.id == id }
+                    if row == nil { Thread.sleep(forTimeInterval: 0.5) }
+                }
+                t.expectEqual(row?.session.harness, "agent", "another agent's row")
+                t.expectEqual(row?.session.entrypoint, "opencode", "it names its agent")
+                t.expectEqual(row?.session.status, SessionStatus.idle.rawValue, "open, at rest: nothing painted from the pane")
+                t.expectEqual(row?.extras.terminal, "tmux:" + tmux, "its terminal is its tmux session")
+                t.expectEqual(row?.session.path, api, "in its folder")
+                _ = shell("tmux kill-session -t '=\(tmux)'")
+                var gone = false
+                for _ in 0..<20 where !gone {
+                    gone = !rows().contains { $0.id == id }
+                    if !gone { Thread.sleep(forTimeInterval: 0.5) }
+                }
+                t.expect(gone, "closed: its tmux session gone, its row goes")
+            },
+
             TestCase("The projects kept by lampd: attached, listed, detached") { t in
                 let attached = run(.projects(.attach(api))).map { ProjectList.decode(Data($0.output.utf8)) } ?? []
                 t.expect(attached.contains { $0.path == api }, "attached: \(attached.map(\.path))")

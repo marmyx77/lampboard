@@ -163,6 +163,12 @@ protocol LightsSource: AnyObject {
     /// The machine's readings for the Today page (D4); a requirement for the
     /// same reason as the Inbox.
     func today() async -> TodayJSON.Payload?
+    /// Whether this phone may act on the machine's Inbox items: a machine with
+    /// the action key paired, or the demo. A requirement, as `inbox()` is.
+    var takesItemActions: Bool { get }
+    /// What the person did to one of the machine's Inbox items (D191); throws
+    /// with words for the person when it did not happen.
+    func act(onItem action: RegistroAction) async throws
 }
 
 extension LightsSource {
@@ -170,6 +176,11 @@ extension LightsSource {
     func inbox() async -> RegistroInboxJSON.Payload? { nil }
     /// Readings come only from a `v1` machine whose `lampd` keeps a folder of them.
     func today() async -> TodayJSON.Payload? { nil }
+    var takesItemActions: Bool { actions != nil }
+    func act(onItem action: RegistroAction) async throws {
+        guard let actions else { throw ActionFailure("This machine takes answers only with its action key paired.") }
+        try await actions.item(action)
+    }
     func terminalAvailability(for session: LightSession) -> TerminalAvailability { terminal }
     func canAnswerFromList(_ session: LightSession) -> Bool { true }
     func stop() {}

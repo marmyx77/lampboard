@@ -78,9 +78,14 @@ struct PushDressing: Equatable, Sendable {
     }
 }
 
-/// The link a verified notification opens (Q4: amber opens the terminal).
+/// The link a verified notification opens (Q4: amber opens the terminal). A
+/// summary that names no session is the Registro's (`lampd` sends each new
+/// Inbox item so): it opens the Inbox tab.
 enum PushLink {
+    static let inbox = URL(string: "lampboard://inbox")!
+
     static func url(sourceId: String?, session: String?, event: String?) -> URL? {
+        if session == nil, event == PushEvent.summary.rawValue { return inbox }
         guard let session, V1Validation.isSessionId(session) else { return nil }
         var components = URLComponents()
         components.scheme = "lampboard"

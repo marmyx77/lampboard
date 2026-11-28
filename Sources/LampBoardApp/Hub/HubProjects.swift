@@ -87,7 +87,7 @@ struct HubProjectsSection: View {
                 if let start {
                     model.startSession(folder: path, host: host, keepsRunning: start.keepsRunning,
                                        permissions: start.permissions(settings: Preferences().sessionPermissions),
-                                       account: start.chosenAccount)
+                                       account: start.chosenAccount, agent: start.chosenAgent)
                 }
             }, cancel: { adding = false })
         }
@@ -296,7 +296,7 @@ struct HubResumeSheet: View {
                     ProgressView().controlSize(.small)
                 }
             }
-            StartChoicesForm(choices: $choices, host: entry.host, id: "hub.resume")
+            StartChoicesForm(choices: $choices, host: entry.host, resumes: true, id: "hub.resume")
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)

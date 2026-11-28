@@ -93,7 +93,7 @@ public final class V1ProbeSource: V1Source, @unchecked Sendable {
             if grouped[session.sessionId] == nil { order.append(session.sessionId) }
             grouped[session.sessionId, default: []].append(session)
         }
-        return order.compactMap { id in
+        return order.compactMap { id -> V1Row? in
             guard let group = grouped[id], let first = group.first else { return nil }
             let lead = group.first { $0.tmux != nil } ?? group.first { $0.statusFromFile != .idle } ?? first
             // needs you > working > paused > idle: the Core's own order of urgency.
@@ -114,6 +114,20 @@ public final class V1ProbeSource: V1Source, @unchecked Sendable {
                     terminal: group.compactMap(\.tmux).first.map { "tmux:\($0.session)" },
                     stateBasis: .sessionFile
                 )
+            )
+        } + agentRows(from: report, identity: identity, at: now, except: Set(order))
+    }
+
+    /// The rows of another agent's sessions LampBoard started there (r5.3 §21):
+    /// open while their tmux session is, at rest unless the agent's own state
+    /// was read. Never one whose id a Claude Code row already has.
+    static func agentRows(from report: RemoteSessionsDecoder.Report, identity: V1SourceIdentity, at now: Date,
+                          except taken: Set<String>) -> [V1Row] {
+        report.agents.filter { !taken.contains($0.sessionId) }.map { pane in
+            V1Row(
+                session: SessionsCodec.snapshot(of: pane.row(host: identity.name, now: now)), source: identity,
+                extras: V1RowExtras(hostProbedAt: now, hostReachable: true, terminal: "tmux:\(pane.place.session)",
+                                    stateBasis: .sessionFile)
             )
         }
     }

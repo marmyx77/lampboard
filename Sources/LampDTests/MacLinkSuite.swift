@@ -114,7 +114,7 @@ enum MacLinkSuite {
             let first = written.compactMap { MacNodeLink.decode(NodeToMac.self, $0) }
             t.expectEqual(first.first?.serving, false, "nobody serving")
             t.expectEqual(first.first?.reason, "lampd is not running")
-            t.expectNotNil(first.last?.preferences, "the choices once at the start")
+            t.expectNotNil(first.compactMap(\.preferences).first, "the choices once at the start")
             written = []
             client.beat(at: F.t0 + 0.3)
             t.expectEqual(written.count, 1, "unchanged choices are not sent again")

@@ -46,9 +46,23 @@ extension PanelController {
     /// `permissions` is the mode chosen for this start (D185); Settings' when `nil`.
     /// `account` is the one it signs in with (D187); the default when `nil`.
     /// One that ends when closed lives in the Hub's terminal only (D168).
+    /// `agent` is another agent than Claude Code (r5.3 §21): in tmux, always.
     func startSession(host: String?, folder: String, name: String?, keepsRunning: Bool = true,
-                      permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil) {
-        if startInHub?(host, folder, name, keepsRunning, permissions, account) == true { return }
+                      permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil,
+                      agent: SessionAgent? = nil) {
+        if startInHub?(host, folder, name, keepsRunning, permissions, account, agent) == true { return }
+        if let agent {
+            // No background supervisor runs another agent: tmux, here or there.
+            let start = NewSession.Start.agent(agent, sessionId: SessionLauncher.newSessionId())
+            guard let host,
+                  let target = LiveTarget.starting(host: host, folder: folder,
+                                                   name: NewSession.tmuxName(for: "/" + (name ?? (folder as NSString).lastPathComponent), taken: []),
+                                                   start: start),
+                  live?.show(target) == true else {
+                return liveRefused("\(agent.name) starts in tmux, in the Hub, and tmux was not found on this Mac. Install it (brew install tmux).")
+            }
+            return
+        }
         if !keepsRunning {
             return liveRefused("A session that ends when closed opens in the Hub's own terminal, and the Hub could not take it.")
         }

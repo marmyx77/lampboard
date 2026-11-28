@@ -68,23 +68,42 @@ public enum NewSession {
         /// A new conversation that starts as a copy of `from`, under an id
         /// LampBoard chose (D186): `from` stays as it was, and may still run.
         case fork(from: String, sessionId: String, permissions: Permissions = .ask, account: Account? = nil)
+        /// A new session of another agent than Claude Code (r5.3 §21), under
+        /// an id LampBoard chose for its row: the agent knows nothing of it,
+        /// and has no account or permission mode of LampBoard's to start in.
+        case agent(SessionAgent, sessionId: String)
 
         public var sessionId: String {
-            switch self { case .new(let id, _, _), .resume(let id, _, _), .fork(_, let id, _, _): return id }
+            switch self {
+            case .new(let id, _, _), .resume(let id, _, _), .fork(_, let id, _, _), .agent(_, let id): return id
+            }
         }
 
         public var permissions: Permissions {
-            switch self { case .new(_, let mode, _), .resume(_, let mode, _), .fork(_, _, let mode, _): return mode }
+            switch self {
+            case .new(_, let mode, _), .resume(_, let mode, _), .fork(_, _, let mode, _): return mode
+            case .agent: return .ask
+            }
         }
 
         /// The account it signs in with; `nil` for Claude Code's default.
         public var account: Account? {
-            switch self { case .new(_, _, let account), .resume(_, _, let account), .fork(_, _, _, let account): return account }
+            switch self {
+            case .new(_, _, let account), .resume(_, _, let account), .fork(_, _, _, let account): return account
+            case .agent: return nil
+            }
         }
 
-        /// The same start, in `permissions`.
+        /// The agent it runs: Claude Code for all but `.agent`.
+        public var agent: SessionAgent {
+            if case .agent(let agent, _) = self { return agent }
+            return .claudeCode
+        }
+
+        /// The same start, in `permissions`; an agent's is its own.
         public func with(_ permissions: Permissions) -> Start {
             switch self {
+            case .agent: return self
             case .new(let id, _, let account): return .new(sessionId: id, permissions: permissions, account: account)
             case .resume(let id, _, let account): return .resume(sessionId: id, permissions: permissions, account: account)
             case .fork(let from, let id, _, let account):
@@ -95,6 +114,7 @@ public enum NewSession {
         /// The same start, signed in with `account`; `nil` for the default.
         public func with(account: Account?) -> Start {
             switch self {
+            case .agent: return self
             case .new(let id, let mode, _): return .new(sessionId: id, permissions: mode, account: account)
             case .resume(let id, let mode, _): return .resume(sessionId: id, permissions: mode, account: account)
             case .fork(let from, let id, let mode, _):
@@ -206,7 +226,30 @@ public enum NewSession {
             let from = from.lowercased()
             guard ModReport.isSessionId(from), from.count == 36, from != id else { return nil }
             return "\(claude) --resume \(from) --fork-session --session-id \(id)" + flag
+        case .agent: return nil
         }
+    }
+
+    /// What the pane runs for `start`: the `claude` line, or another agent's
+    /// own (r5.3 §21); `nil` for an id that is not one, or a line no shell
+    /// should be given.
+    public static func line(_ start: Start) -> String? {
+        guard case .agent(let agent, let id) = start else { return claudeLine(start) }
+        guard ModReport.isSessionId(id.lowercased()), id.count == 36, !agent.isClaudeCode,
+              !agent.line.isEmpty, !agent.line.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+        else { return nil }
+        return agent.line
+    }
+
+    /// What tmux keeps of a session of another agent, so that its row can be
+    /// found without a transcript: the agent and the id LampBoard chose
+    /// (r5.3 §21). Nothing for Claude Code, whose row comes from its own files.
+    static func agentTags(_ start: Start?) -> [String] {
+        guard case .agent(let agent, let id)? = start else { return [] }
+        return [
+            "  tmux set-option -t \"=$n:\" \(AgentPane.agentOption) \(shellQuoted(agent.id))",
+            "  tmux set-option -t \"=$n:\" \(AgentPane.sessionOption) \(id.lowercased())",
+        ]
     }
 
     /// What the pane runs: the person's own shell, interactive so that its
@@ -214,8 +257,9 @@ public enum NewSession {
     /// ends well the pane ends, and the tmux session with it: a shell left in
     /// every session ever started kept them all alive for good (D168). When it
     /// fails, a shell stays, to read why. One word for tmux.
+    /// A line with a quote of its own (a person's command) stays one word.
     static func pane(_ line: String) -> String {
-        shellQuoted(#""$SHELL" -ilc '"# + line + #" || exec "$SHELL" -l'"#)
+        shellQuoted(#""$SHELL" -ilc "# + shellQuoted(line + #" || exec "$SHELL" -l"#))
     }
 
     /// What this Mac runs, under `sh`, to start a session in tmux here
@@ -225,10 +269,10 @@ public enum NewSession {
     /// says what the session is. It prints where the session sits,
     /// `name:window.pane`, and attaches nothing: the Hub does.
     public static func localCommand(folder: String, name: String, launch: String, start: Start) -> String? {
-        guard folder.hasPrefix("/"), isLaunchTag(launch), let line = claudeLine(start) else { return nil }
+        guard folder.hasPrefix("/"), isLaunchTag(launch), let line = line(start) else { return nil }
         let quoted = shellQuoted(name)
         let folder = shellQuoted(folder)
-        return [
+        let made: [String] = [
             #"export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin""#,
             "l=\(launch)",
             #"n=$(tmux list-sessions -F '#{@lampboard} #{session_name}' 2>/dev/null | sed -n "s/^$l //p" | head -n 1)"#,
@@ -239,9 +283,12 @@ public enum NewSession {
             "  tmux new-session -d -s \"$n\" -c \(folder) \(pane(line)) || exit 1",
             "  tmux set-option -t \"=$n:\" @lampboard \"$l\"",
             "  tmux set-option -t \"=$n:\" status off",
+        ]
+        let said: [String] = [
             "fi",
             #"tmux display-message -p -t "=$n:" '#{session_name}:#{window_index}.#{pane_index}'"#,
-        ].filter { !$0.isEmpty }.joined(separator: "\n")
+        ]
+        return (made + agentTags(start) + said).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// What the other machine runs, under `sh` (D133). If a tmux session there
@@ -257,8 +304,8 @@ public enum NewSession {
     public static func remoteCommand(folder: String, name: String, launch: String, start: Start? = nil, attach: Bool = true) -> String {
         let quoted = shellQuoted(name)
         let folder = shellQuoted(folder)
-        let pane = pane(start.flatMap(claudeLine) ?? "claude")
-        return [
+        let pane = pane(start.flatMap(line) ?? "claude")
+        let made: [String] = [
             #"export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin""#,
             "l=\(launch)",
             #"n=$(tmux list-sessions -F '#{@lampboard} #{session_name}' 2>/dev/null | sed -n "s/^$l //p" | head -n 1)"#,
@@ -269,8 +316,8 @@ public enum NewSession {
             "  tmux new-session -d -s \"$n\" -c \(folder) \(pane) || exit 1",
             "  tmux set-option -t \"=$n:\" @lampboard \"$l\"",
             "  tmux set-option -t \"=$n:\" status off",
-            "fi",
-            attach ? "exec tmux attach-session -t \"=$n:\"" : "echo \"$n\"",
-        ].filter { !$0.isEmpty }.joined(separator: "\n")
+        ]
+        let end: [String] = ["fi", attach ? "exec tmux attach-session -t \"=$n:\"" : "echo \"$n\""]
+        return (made + agentTags(start) + end).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }

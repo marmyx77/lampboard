@@ -119,6 +119,30 @@ enum SmallSuites {
             t.expectEqual(config.allowance, false, "the allowance is not asked unless turned on")
         },
 
+        TestCase("lampd agents: Claude Code, the known agents installed, the person's commands; one written wrong is said") { t in
+            let paths = F.home("agents")
+            defer { F.remove(paths) }
+            let fm = FileManager.default
+            try? fm.createDirectory(atPath: paths.configDirectory, withIntermediateDirectories: true)
+            try? fm.createDirectory(atPath: paths.home + "/.local/bin", withIntermediateDirectories: true)
+            try? fm.createDirectory(atPath: paths.home + "/tools", withIntermediateDirectories: true)
+            for (path, mode) in [("/.local/bin/opencode", 0o755), ("/tools/agy", 0o755), ("/tools/codex", 0o644)] {
+                _ = fm.createFile(atPath: paths.home + path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: mode])
+            }
+            let file = #"{"agents":[{"name":"Scout","command":"scout chat"},{"name":"Bad","command":"a\nb"},{"name":"Scout","command":"again"}]}"#
+            _ = fm.createFile(atPath: paths.configFile, contents: Data(file.utf8))
+            let (config, problem) = LampDConfig.load(paths.configFile)
+            t.expectEqual(config.agents.map(\.id), ["command:Scout"], "the one written right, once")
+            t.expect(problem?.contains("agents") == true, "the rest said: \(problem ?? "")")
+            let offered = config.offeredAgents(path: paths.home + "/tools:/nowhere", home: paths.home)
+            t.expectEqual(offered.map(\.id), ["claude", "opencode", "agy", "command:Scout"],
+                          "opencode where its installer puts it, agy on the PATH, codex not executable")
+            let printed = AgentRoster.json(offered)
+            t.expectEqual(AgentRoster.parse(printed), offered, "what the Mac and the phone read back")
+            t.expectEqual(LampDConfig.load("/nowhere/config.json").config.offeredAgents(path: "/nowhere", home: "/nowhere").map(\.id),
+                          ["claude"], "nothing installed, nothing configured: Claude Code, as today")
+        },
+
         TestCase("Doctor reads the tmux options a phone's sessions want, and says the line that sets them") { t in
             func lines(_ values: [String: String]?) -> [LampDDoctor.Line] {
                 LampDDoctor.tmuxOptions { _, name in values?[name] }

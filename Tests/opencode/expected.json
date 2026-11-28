@@ -1,0 +1,14 @@
+{
+ "expected": {
+  "answered.json": "ready",
+  "empty.json": null,
+  "failed.json": "failed",
+  "finished.json": "ready",
+  "interrupted.json": "idle",
+  "prompt.json": "working",
+  "streaming.json": "working",
+  "tool-calls.json": "working",
+  "tool-running.json": "working"
+ },
+ "now": 1795000008000
+}

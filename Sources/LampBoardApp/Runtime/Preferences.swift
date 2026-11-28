@@ -46,6 +46,7 @@ struct Preferences {
         static let usageEnabled = "usage.enabled"
         static let terminalSessions = "terminal.sessions"
         static let sessionPermissions = "sessions.permissions"
+        static let agentCommands = "sessions.agentCommands"
         static let rowNames = "panel.rowNames"
         static let calmBlinkWorkspaces = "panel.calmBlink"
         static let expandedRows = "panel.expandedRows"
@@ -474,6 +475,15 @@ struct Preferences {
         get { NewSession.Permissions.named(defaults.string(forKey: Key.sessionPermissions)) }
         nonmutating set { defaults.set(newValue.rawValue, forKey: Key.sessionPermissions) }
     }
+
+    /// The person's own agents, as Settings › Acting from the panel keeps them
+    /// (r5.3 §21): one per line, `Name = command`.
+    var agentCommandsText: String {
+        get { defaults.string(forKey: Key.agentCommands) ?? "" }
+        nonmutating set { defaults.set(newValue, forKey: Key.agentCommands) }
+    }
+
+    var agentCommands: [SessionAgent] { SessionAgent.commands(fromText: agentCommandsText).commands }
 
     var liveOpensBackground: Bool {
         get { defaults.object(forKey: Key.liveOpensBackground) as? Bool ?? true }

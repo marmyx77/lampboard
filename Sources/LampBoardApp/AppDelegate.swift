@@ -134,6 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             startInterface()
         }
         localTmux.start()
+        // Another agent's sessions in this Mac's tmux are rows too (r5.3 §21).
+        store.localAgents = { [localTmux] in localTmux.agents }
         live.attaches = mobile.attaches
         live.shares = mobile.hubShares
         mobile.start()

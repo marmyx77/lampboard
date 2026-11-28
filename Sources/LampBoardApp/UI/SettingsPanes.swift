@@ -331,6 +331,31 @@ struct ActingPane: View {
                     }
                     .labelsHidden().fixedSize()
                 }
+                AgentCommandsSetting()
+            }
+        }
+    }
+}
+
+/// «Your own agents» (r5.3 §21): the commands offered beside the known agents
+/// when a session starts on this Mac, one per line, `Name = command`; a line
+/// that is not one is said under the box, and left out.
+struct AgentCommandsSetting: View {
+    @State private var text = Preferences().agentCommandsText
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SettingRow(id: .agentCommands) { EmptyView() }
+            TextEditor(text: $text)
+                .font(.system(size: 12, design: .monospaced))
+                .frame(height: 54)
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.3)))
+                .accessibilityIdentifier("settings.agentCommands")
+                .onChange(of: text) { _, value in Preferences().agentCommandsText = value }
+            let refused = SessionAgent.commands(fromText: text).refused
+            if !refused.isEmpty {
+                Text("Not an agent, left out: \(refused.joined(separator: "; "))")
+                    .font(.callout).foregroundStyle(.orange).lineLimit(2)
             }
         }
     }

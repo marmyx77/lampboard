@@ -41,6 +41,9 @@ public struct LampDConfig: Equatable, Sendable {
     /// The Today page's readings folder (D4): absolute, or under the home;
     /// `nil` for `~/.local/state/lampboard-readings`.
     public var readings: String?
+    /// The person's own agents, offered beside the known ones when a session
+    /// starts here (r5.3 §21): `"agents": [{"name": "…", "command": "…"}]`.
+    public var agents: [SessionAgent]
 
     public static let defaultName = "Linux"
     public static let defaultProbeInterval: TimeInterval = 5
@@ -48,7 +51,8 @@ public struct LampDConfig: Equatable, Sendable {
     public init(name: String = defaultName, probeInterval: TimeInterval = defaultProbeInterval,
                 allowance: Bool = false, contractLive: Bool = false, notifications: Bool = true,
                 relay: URL = RelayClient.production, registro: Bool = false, executor: Bool = false,
-                deadlines: Set<String> = [], teams: Set<String> = [], caps: ExecutorCaps.Settings = .init()) {
+                deadlines: Set<String> = [], teams: Set<String> = [], caps: ExecutorCaps.Settings = .init(),
+                agents: [SessionAgent] = []) {
         self.name = name
         self.probeInterval = probeInterval
         self.allowance = allowance
@@ -60,6 +64,7 @@ public struct LampDConfig: Equatable, Sendable {
         self.deadlines = deadlines
         self.teams = teams
         self.caps = caps
+        self.agents = agents
     }
 
     /// The configuration in `path`, the defaults when there is none, and a
@@ -103,11 +108,42 @@ public struct LampDConfig: Equatable, Sendable {
                 problems.append("readings")
             }
         }
+        if let agents = object["agents"] {
+            let read = Self.agents(agents)
+            config.agents = read.agents
+            if read.refused { problems.append("agents") }
+        }
         if let relay = object["relay"] as? String {
             if let url = validRelay(relay) { config.relay = url } else { problems.append("relay") }
         }
         let problem = problems.isEmpty ? nil : "\(path): \(problems.joined(separator: ", ")) not valid, the default is in use"
         return (config, problem)
+    }
+
+    /// The person's agents in the configuration: each a name and a command
+    /// line, checked as `SessionAgent.command` checks them; whether any was
+    /// not one, so the problem is said rather than the entry quietly lost.
+    static func agents(_ value: Any) -> (agents: [SessionAgent], refused: Bool) {
+        guard let entries = value as? [Any] else { return ([], true) }
+        var agents: [SessionAgent] = []
+        var refused = false
+        for entry in entries {
+            guard let object = entry as? [String: Any], let name = object["name"] as? String,
+                  let line = object["command"] as? String, let agent = SessionAgent.command(name: name, line: line),
+                  !agents.contains(where: { $0.id == agent.id })
+            else { refused = true; continue }
+            agents.append(agent)
+        }
+        return (agents, refused)
+    }
+
+    /// The agents this machine offers a session started here: Claude Code,
+    /// the known agents whose program is installed — along `path`, and where
+    /// their installers put them under `home` — and the person's own.
+    public func offeredAgents(path: String?, home: String) -> [SessionAgent] {
+        let folders = AgentRoster.folders(path: path, home: home)
+        return AgentRoster.offered(isInstalled: { AgentRoster.isInstalled($0, folders: folders, home: home) },
+                                   commands: agents)
     }
 
     /// A machine's name as the phone shows it: 1 to 40 characters, no control

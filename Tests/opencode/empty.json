@@ -1,0 +1,18 @@
+[
+ {
+  "type": "system",
+  "data": {
+   "time": {
+    "created": 1795000000000
+   },
+   "text": "Instructions loaded.",
+   "description": "",
+   "metadata": {
+    "notice": "",
+    "instructionSources": [
+     "AGENTS.md"
+    ]
+   }
+  }
+ }
+]
