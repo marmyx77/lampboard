@@ -1,0 +1,184 @@
+import Foundation
+
+/// What each verb of `lampd` takes, checked before any verb runs: `--help`, `-h`,
+/// an option or a word it does not know, an option with no value or given twice
+/// print that verb's usage and do nothing. `lampd stop --help` turned the global
+/// STOP on (29 November 2026): the arguments were never read, only looked for.
+///
+/// A verb that is not in the table is not a verb: adding one to the switch in
+/// `LampD/main.swift` without a row here leaves it refused, never unchecked.
+public enum LampDArguments {
+
+    public enum Verdict: Equatable, Sendable {
+        case run
+        /// What to say on standard error, and the exit code.
+        case refused(String, code: Int32)
+    }
+
+    struct Verb {
+        /// `["team", "wake"]`: the words before the options.
+        let path: [String]
+        /// Options followed by a value, and those that may be given more than once.
+        var values: Set<String> = []
+        var repeated: Set<String> = []
+        var flags: Set<String> = []
+        /// How many words of its own it takes, and, when they are fixed, which.
+        var words: ClosedRange<Int> = 0...0
+        var known: Set<String>? = nil
+        /// Takes `-- <folder>`.
+        var folder = false
+        /// Its options carry a person's words: `-h` may be one of them.
+        var freeText = false
+        /// 2 asks Claude Code to block a call, so the hook's verb never ends with it.
+        var refusal: Int32 = 2
+        let usage: String
+    }
+
+    private static let itemBy: Set<String> = ["item", "by", "device"]
+
+    static let verbs: [Verb] = [
+        Verb(path: ["serve"], usage: "serve"),
+        Verb(path: ["v1-stdio"], values: ["device", "role"], usage: "v1-stdio --device <id> [--role read|action]"),
+        Verb(path: ["devices", "add"], values: ["name", "read", "action", "id", "from", "command"],
+             usage: "devices add --name <name> --read <key> --action <key> [--id <id>] [--from <network,…>] [--command <path>]"),
+        Verb(path: ["devices", "list"], usage: "devices list"),
+        Verb(path: ["devices", "revoke"], words: 1...1, usage: "devices revoke <id>"),
+        Verb(path: ["status"], usage: "status"),
+        Verb(path: ["doctor"], usage: "doctor"),
+        Verb(path: ["usage"], flags: ["cached"], usage: "usage [--cached]"),
+        Verb(path: ["name"], words: 0...16, usage: "name [<name>]"),
+        Verb(path: ["look"], usage: "look"),
+        Verb(path: ["compare"], usage: "compare"),
+        Verb(path: ["replay"], values: ["workspace"], words: 1...1, usage: "replay <flow.jsonl> [--workspace <folder>]"),
+        Verb(path: ["mac-link"], usage: "mac-link"),
+        Verb(path: ["routes"], usage: "routes"),
+        Verb(path: ["rows"], usage: "rows"),
+        Verb(path: ["release"], usage: "release"),
+        Verb(path: ["projects", "list"], usage: "projects list"),
+        Verb(path: ["projects", "attach"], folder: true, usage: "projects attach -- <folder>"),
+        Verb(path: ["projects", "detach"], folder: true, usage: "projects detach -- <folder>"),
+        Verb(path: ["move"], values: ["session"], flags: ["back"], folder: true,
+             usage: "move [--session <id>] -- <folder> | move [--session <id>] --back"),
+        Verb(path: ["item", "new"],
+             values: ["kind", "project", "title", "role", "session", "account", "author", "detail", "identity", "idempotency", "deadline",
+                      "option", "recommended", "only-you-option", "act", "seq", "via", "every", "waiting", "proposal", "id", "text",
+                      "provider-message"],
+             repeated: ["option", "only-you-option"], flags: ["gesture", "verified"], freeText: true,
+             usage: "item new --kind <k> --project <p> --title <t> [--role r] [--session id] [--account a] [--author a] [--detail d] "
+                 + "[--identity k] [--idempotency k] [--deadline <date>|+<n>m] [--option id=label]… [--recommended id] [--only-you-option id]… "
+                 + "[--act <json>] [--seq n] [--via v] [--every s] [--waiting reason] [--proposal <json>] [--id id] [--text t] "
+                 + "[--provider-message m] [--gesture] [--verified]"),
+        Verb(path: ["item", "probe"], values: ["project", "identity"], flags: ["ok", "fail", "error"],
+             usage: "item probe --project p --identity k --ok|--fail|--error"),
+        Verb(path: ["item", "answer"], values: ["item", "option", "text", "seq", "device"], freeText: true,
+             usage: "item answer --item id [--option o] [--text t] [--seq n] --device d"),
+        Verb(path: ["item", "seen"], values: itemBy, usage: "item seen --item id [--device d]"),
+        Verb(path: ["item", "resolve"], values: itemBy, usage: "item resolve --item id [--by who]"),
+        Verb(path: ["item", "withdraw"], values: itemBy, usage: "item withdraw --item id [--by who]"),
+        Verb(path: ["item", "snooze"], values: ["item", "until"], usage: "item snooze --item id --until <date>|+<n>m"),
+        Verb(path: ["item", "give"], values: ["item", "to"], usage: "item give --item id --to who"),
+        Verb(path: ["item", "close"], values: ["item", "reason", "by"], usage: "item close --item id --reason r [--by who]"),
+        Verb(path: ["item", "message"], values: ["session"], usage: "item message --session id"),
+        Verb(path: ["item", "relink"], values: ["from", "to"], usage: "item relink --from id --to id"),
+        Verb(path: ["item", "gone"], values: ["owner"], usage: "item gone --owner <project/role|project#session>"),
+        Verb(path: ["item", "note"], values: ["item", "text"], freeText: true, usage: "item note --item id --text t"),
+        Verb(path: ["item", "digest"], values: ["project", "since", "last"], usage: "item digest --project p [--since <date>] [--last <fingerprint>]"),
+        Verb(path: ["item", "list"], values: ["project", "kind"], flags: ["open"], usage: "item list [--project p] [--kind k] [--open]"),
+        Verb(path: ["item", "show"], values: ["item"], usage: "item show --item id"),
+        Verb(path: ["inbox"], flags: ["json"], usage: "inbox [--json]"),
+        Verb(path: ["today"], flags: ["json"], usage: "today [--json]"),
+        Verb(path: ["collect"], values: ["since"], usage: "collect [--since 6h]"),
+        Verb(path: ["handoff"], values: ["session"], usage: "handoff --session <id>"),
+        Verb(path: ["tokens"], values: ["session", "since"], usage: "tokens --session <id> [--since <date>]"),
+        Verb(path: ["rotation"], values: ["session", "cwd", "instructions"], usage: "rotation --session <id> [--cwd dir] [--instructions fp]"),
+        Verb(path: ["task", "run"], values: ["spec"], usage: "task run --spec <file.json>"),
+        Verb(path: ["task", "start"], values: ["spec"], flags: ["auto"], usage: "task start --spec <file.json> [--auto]"),
+        Verb(path: ["task", "resume"], values: ["id"], usage: "task resume --id <task>"),
+        Verb(path: ["task", "exec"], values: ["id", "run"], usage: "task exec --id <task> --run <n>"),
+        Verb(path: ["task", "list"], usage: "task list"),
+        Verb(path: ["round"], usage: "round"),
+        Verb(path: ["team", "check"], words: 1...1, usage: "team check <folder>"),
+        Verb(path: ["team", "wake"], values: ["project", "trigger", "role"], usage: "team wake --project p [--trigger t] [--role r]"),
+        Verb(path: ["team", "done"], values: ["project", "role"], flags: ["failed", "progress", "no-progress"],
+             usage: "team done --project p [--role r] [--failed] [--progress|--no-progress]"),
+        Verb(path: ["team", "log"], values: ["project", "role"], usage: "team log --project p [--role r]"),
+        Verb(path: ["team", "apply"], values: ["folder", "files"], usage: "team apply --folder f [--files -]"),
+        Verb(path: ["team", "live"], usage: "team live"),
+        Verb(path: ["team", "files"], values: ["folder"], usage: "team files --folder f"),
+        Verb(path: ["guard"], refusal: 1, usage: "guard   (Claude Code's PreToolUse hook: the call on standard input)"),
+        Verb(path: ["stop"], values: ["project"], usage: "stop [--project p]   (every agent, or one project's team; a turn already running is not interrupted)"),
+        Verb(path: ["resume"], values: ["project"], usage: "resume [--project p]"),
+        Verb(path: ["away"], words: 1...1, known: ["on", "off"], usage: "away on|off"),
+        Verb(path: ["agents"], usage: "agents"),
+        Verb(path: ["version"], usage: "version"),
+        Verb(path: ["--version"], usage: "--version"),
+    ]
+
+    /// The verb's row and its own arguments; `item --kind …` is `item new`, `voce` is `item`.
+    static func find(_ arguments: [String]) -> (verb: Verb, rest: [String])? {
+        guard let first = arguments.first else { return nil }
+        var words = arguments
+        if first == "voce" { words[0] = "item" }
+        if words[0] == "item", words.count > 1, words[1].hasPrefix("--"), words[1] != "--help" { words.insert("new", at: 1) }
+        return verbs.filter { words.starts(with: $0.path) }.max { $0.path.count < $1.path.count }
+            .map { ($0, Array(words.dropFirst($0.path.count))) }
+    }
+
+    /// Whether the verb may run with these arguments. Looks at nothing else and
+    /// touches nothing.
+    public static func check(_ arguments: [String]) -> Verdict {
+        guard let (verb, rest) = find(arguments) else {
+            // `lampd team`, `lampd team --help`, `lampd item frobnicate`: the family's verbs.
+            let family = arguments.first.map { $0 == "voce" ? "item" : $0 } ?? ""
+            let lines = verbs.filter { $0.path.count > 1 && $0.path[0] == family }.map { "  lampd \($0.usage)" }
+            if lines.isEmpty { return .refused("no such verb: \(arguments.first ?? "")", code: 2) }
+            return .refused("usage:\n" + lines.joined(separator: "\n"), code: 2)
+        }
+        func refused(_ why: String?) -> Verdict {
+            .refused((why.map { "\($0); nothing was done\n" } ?? "") + "usage: lampd \(verb.usage)", code: verb.refusal)
+        }
+        var seen: Set<String> = []
+        var words: [String] = []
+        var i = 0
+        while i < rest.count {
+            let word = rest[i]
+            if word == "--help" || word == "-h" { return refused(nil) }
+            if word == "--" {
+                guard verb.folder, rest.count - i == 2 else { return refused("-- takes one folder") }
+                words.append(rest[i + 1])
+                break
+            }
+            guard word.hasPrefix("-"), word != "-" else {
+                words.append(word)
+                i += 1
+                continue
+            }
+            let name = word.hasPrefix("--") ? String(word.dropFirst(2)) : ""
+            guard verb.values.contains(name) || verb.flags.contains(name) else { return refused("unknown option \(word)") }
+            if !seen.insert(name).inserted, !verb.repeated.contains(name) { return refused("\(word) given twice") }
+            if verb.flags.contains(name) {
+                i += 1
+                continue
+            }
+            guard i + 1 < rest.count else { return refused("\(word) needs a value") }
+            let value = rest[i + 1]
+            // As the item verbs read them: what starts with `--` is an option, never a value.
+            if value == "--help" || (value == "-h" && !verb.freeText) { return refused(nil) }
+            if value.hasPrefix("--") { return refused("\(word) needs a value") }
+            i += 2
+        }
+        if verb.folder {
+            // The one word is the folder after `--`; a word before it is not.
+            guard words.count <= 1, rest.contains("--") == !words.isEmpty else { return refused("unknown argument \(words.first ?? "")") }
+            return .run
+        }
+        guard verb.words.contains(words.count) else {
+            return refused(words.count > verb.words.upperBound ? "unknown argument \(words[verb.words.upperBound])" : "an argument is missing")
+        }
+        if let known = verb.known, let odd = words.first(where: { !known.contains($0) }) { return refused("unknown argument \(odd)") }
+        if verb.path == ["team", "apply"], let at = rest.firstIndex(of: "--files"), rest[at + 1] != "-" {
+            return refused("--files takes only -, the standard input")
+        }
+        return .run
+    }
+}

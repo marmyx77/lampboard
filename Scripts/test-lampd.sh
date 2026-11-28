@@ -184,7 +184,7 @@ Scripts/check-lampd-routes.sh "$CACHE/routes.json" || failed "a route of the hoo
 
 echo
 echo "▸ lampd's own suite"
-in_builder bash -c "trap '' PIPE; timeout -k 5 600 .build/debug/LampDTests < /dev/null" || failed "lampd's suite failed"
+in_builder bash -c "trap '' PIPE; LAMPD_BIN=/opt/lampd/lampd timeout -k 5 600 .build/debug/LampDTests < /dev/null" || failed "lampd's suite failed"
 
 # ── The node ────────────────────────────────────────────────────────────────
 for prefix in "" far- lost- house-; do

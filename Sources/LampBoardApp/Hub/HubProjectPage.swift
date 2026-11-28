@@ -213,7 +213,7 @@ struct HubProjectPage: View {
 
     private var stopConfirm: some View {
         HStack(spacing: 8) {
-            Text("Stop the \(ref.name) team? Nothing new starts there; the other projects go on.").css(12.5)
+            Text("Stop the \(ref.name) team? Nothing new starts there; a turn already running is not interrupted. The other projects go on.").css(12.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Stop this team") { teams.act(TeamAction(verb: .stop, project: ref.name), ref: ref) }
                 .buttonStyle(MockWarnButtonStyle()).accessibilityIdentifier("hub.project.stopTeam")

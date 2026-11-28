@@ -45,7 +45,7 @@ public struct TeamWaker {
                       projectStopped: (String) -> Bool = { _ in false }) -> (wakes: [String: Wake], events: [RegistroEvent]) {
         executor.reap(now: now)
         // The deferred tasks whose answers are all in, before any new wake.
-        if !stopped { executor.resumeAnswered(now: now, enabled: enabled) }
+        if !stopped { executor.resumeAnswered(now: now, enabled: enabled, projectStopped: projectStopped) }
         var wakes: [String: Wake] = [:]
         var events: [RegistroEvent] = []
         for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where enabled.contains(project) {

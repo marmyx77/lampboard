@@ -1356,6 +1356,24 @@ s = open(p).read()
 open(p, "w").write(s.replace(" && ($0.host == host || $0.host == nil)", " && $0.host == host", 1))
 PY
 
+# `lampd stop --help` turned the global STOP on (29 November 2026): the arguments
+# were looked for, never read. Checked before any verb, for the real binary.
+protect Sources/LampD/main.swift
+attack_platform Scripts/test-lampd.sh "a verb that acts on --help" "the binary itself: a verb with --help" <<'PY'
+p = "Sources/LampD/main.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if case .refused(let why, let code) = LampDArguments.check(arguments) {", "if environment[\"NEVER\"] != nil, case .refused(let why, let code) = LampDArguments.check(arguments) {", 1))
+PY
+
+# A stopped project's answered task started again by the round: the executor is
+# a reader of the project's STOP like the brake and the guard.
+protect Sources/LampDKit/TaskExecutor.swift
+attack_platform Scripts/test-lampd.sh "a stopped project's task started again" "a project's own STOP holds the resume" <<'PY'
+p = "Sources/LampDKit/TaskExecutor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("|| entries.contains(where: { projectStopped($0.item.owner.project) }) { continue }", "{ continue }", 1))
+PY
+
 # One team stopped and the others going on: a STOP that only the global file
 # held would let a stopped team's director wake (28 November 2026).
 protect Sources/LampDKit/RegistroStore.swift

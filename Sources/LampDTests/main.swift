@@ -24,6 +24,7 @@ let suites: [TestSuite] = [
     AnswerCourierSuite.suite,
     TaskRunnerSuite.suite,
     TeamSuite.suite,
+    ArgumentsSuite.suite,
     ExecutorSuite.suite,
     NodeTodaySuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),

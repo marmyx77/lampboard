@@ -290,6 +290,22 @@ enum ExecutorSuite {
             t.expectEqual(task(q, "t1")?.status, .deferred)
         },
 
+        TestCase("defer: a project's own STOP holds the resume of its answered task; resumed, it starts") { t in
+            let p = home()
+            config(p, #"{"executor":true}"#)
+            let fake = FakeLauncher(paths: p)
+            let ex = executor(p, fake)
+            let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: ex))
+            guard let item = deferred(p, ex, answered: true) else { return t.fail("not deferred") }
+            t.expectEqual(RegistroStore(paths: p).state()[item]?.item.owner.project, "shop")
+            try? RegistroSwitches(paths: p).setStopped(project: "shop", true)
+            _ = try? round.run(now: t0 + 120)
+            t.expectEqual(fake.units.count, 1, "shop is stopped: its task is not started again")
+            try? RegistroSwitches(paths: p).setStopped(project: "shop", false)
+            _ = try? round.run(now: t0 + 240)
+            t.expectEqual(fake.units.count, 2, "resumed")
+        },
+
         TestCase("defer: with two questions, one answered is not enough; with the executor off nothing resumes") { t in
             let p = home()
             config(p, #"{"executor":true}"#)

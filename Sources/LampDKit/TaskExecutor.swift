@@ -215,7 +215,7 @@ public struct TaskExecutor {
     /// - Parameter enabled: the projects whose teams' tasks may resume; the
     ///   person's own tasks always may. A director's never: its next wake does it.
     @discardableResult
-    public func resumeAnswered(now: Date, enabled: Set<String>,
+    public func resumeAnswered(now: Date, enabled: Set<String>, projectStopped: (String) -> Bool = { _ in false },
                                boxes: SessionBoxes? = nil) -> [String: Outcome] {
         let snapshot = ledger.snapshot()
         let store = RegistroStore(paths: paths)
@@ -229,6 +229,8 @@ public struct TaskExecutor {
             // answered»), and that wake takes its session: not resumed here too.
             if let team = record.team, teams.projects[team.project]?.director == team.role { continue }
             let entries = record.waitingOn.compactMap { state[$0] }
+            // A project stopped alone starts nothing again, a task of its team or one that asked in it.
+            if record.team.map({ projectStopped($0.project) }) == true || entries.contains(where: { projectStopped($0.item.owner.project) }) { continue }
             guard entries.count == record.waitingOn.count, entries.allSatisfy({ $0.closed?.reason == .answered }),
                   entries.allSatisfy({ !$0.delivery.delivered && !$0.delivery.unknown }) else { continue }
             let session = snapshot.runs[record.id]?.reversed().compactMap(\.session).first

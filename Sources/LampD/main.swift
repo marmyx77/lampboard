@@ -60,7 +60,9 @@ import Darwin
 //   lampd team files --folder f                             a team's files, as JSON (where «Change team…» starts)
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
-//   lampd stop | resume --project p   the same for one team: its wakes, deadlines and guard; the others go on
+//                                     (a turn already running is not interrupted)
+//   lampd stop | resume --project p   the same for one team: its wakes, its tasks' resumes, its deadlines and its guard;
+//                                     the others go on, and a turn already running is not interrupted
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
 //   lampd agents                      the agents a session started here can run: the known ones installed, the configured ones (JSON)
 //   lampd version
@@ -92,6 +94,14 @@ func usage() -> Never {
            agents | version
     """)
     exit(2)
+}
+
+// Before any verb: `--help`, and what the verb does not know, print its usage
+// and touch nothing (`lampd stop --help` had turned the global STOP on).
+if ["help", "--help", "-h", nil].contains(arguments.first) { usage() }
+if case .refused(let why, let code) = LampDArguments.check(arguments) {
+    FileHandle.standardError.write(Data("lampd: \(why)\n".utf8))
+    exit(code)
 }
 
 switch arguments.first {
@@ -352,23 +362,23 @@ case "guard":
     }
     exit(0)
 
-case "stop" where arguments.dropFirst().first == "--project":
-    guard let project = arguments.dropFirst(2).first else { fail("stop --project p") }
-    let output = TeamCommand.stop(paths: paths, project: project, now: Date())
-    if output.code != 0 { fail(output.text, code: output.code) }
-    print(output.text)
-
-case "resume" where arguments.dropFirst().first == "--project":
-    guard let project = arguments.dropFirst(2).first else { fail("resume --project p") }
-    let output = TeamCommand.resume(paths: paths, project: project, now: Date())
-    if output.code != 0 { fail(output.text, code: output.code) }
-    print(output.text)
-
 case "stop":
+    if let project = option("project") {
+        let output = TeamCommand.stop(paths: paths, project: project, now: Date())
+        if output.code != 0 { fail(output.text, code: output.code) }
+        print(output.text)
+        exit(0)
+    }
     do { try RegistroSwitches(paths: paths).setStopped(true) } catch { fail("\(error)", code: 1) }
-    print("STOP is on: every new step is held. lampd resume to go on.")
+    print("STOP is on: every new step is held; a turn already running is not interrupted. lampd resume to go on.")
 
 case "resume":
+    if let project = option("project") {
+        let output = TeamCommand.resume(paths: paths, project: project, now: Date())
+        if output.code != 0 { fail(output.text, code: output.code) }
+        print(output.text)
+        exit(0)
+    }
     let store = RegistroStore(paths: paths)
     do {
         // The new deadlines first, then STOP off: no round may find a passed

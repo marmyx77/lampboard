@@ -311,7 +311,7 @@ extension TeamCommand {
     /// `lampd stop --project p`: nothing new starts in `p`; the other projects go on.
     public static func stop(paths: LampDPaths, project: String, now: Date) -> Output {
         do { try RegistroSwitches(paths: paths).setStopped(project: project, true) } catch { return Output(text: "\(error)", code: 1) }
-        return Output(text: "\(project) is stopped: nothing new starts there. lampd resume --project \(project) to go on.", code: 0)
+        return Output(text: "\(project) is stopped: nothing new starts there; a turn already running is not interrupted. lampd resume --project \(project) to go on.", code: 0)
     }
 
     /// `lampd resume --project p`: its passed deadlines get a new one first, then its STOP goes.

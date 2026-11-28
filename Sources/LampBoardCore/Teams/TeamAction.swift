@@ -18,6 +18,26 @@ public struct TeamAction: Codable, Equatable, Sendable {
         self.role = role
     }
 
+    private enum CodingKeys: String, CodingKey, CaseIterable { case verb, project, role }
+    private struct AnyKey: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    /// A field this does not know may narrow what is asked (one role, one hour):
+    /// without knowing it, nothing is done.
+    public init(from decoder: Decoder) throws {
+        let known = Set(CodingKeys.allCases.map(\.rawValue))
+        if let odd = try decoder.container(keyedBy: AnyKey.self).allKeys.first(where: { !known.contains($0.stringValue) }) {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "a team action does not know \(odd.stringValue)"))
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(verb: try c.decode(Verb.self, forKey: .verb), project: try c.decode(String.self, forKey: .project),
+                  role: try c.decodeIfPresent(String.self, forKey: .role))
+    }
+
     /// Why it cannot be taken, or nil: a project and a role are names, never paths.
     public var problem: String? {
         if !Self.isName(project) { return "a team action names its project by its folder's name" }
