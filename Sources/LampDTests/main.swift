@@ -22,6 +22,7 @@ let suites: [TestSuite] = [
     SmallSuites.replay,
     RegistroStoreSuite.suite,
     AnswerCourierSuite.suite,
+    ItemDeskSuite.suite,
     TaskRunnerSuite.suite,
     TeamSuite.suite,
     ArgumentsSuite.suite,

@@ -1,0 +1,237 @@
+import Foundation
+
+/// What an item's page draws and what can be done to it, worked out on the
+/// machine that keeps it. It travels beside the row: a client that predates it
+/// ignores it, and a row without it comes from a `lampd` that predates it.
+public struct ItemFacts: Codable, Sendable, Hashable {
+
+    /// The owner's conversation, as «Open session» reaches it.
+    public struct Session: Codable, Sendable, Hashable {
+        public var id: String
+        public var live: Bool
+        /// Where it started, when the machine knows: what taking it up again needs.
+        public var folder: String?
+        public var name: String?
+        public init(id: String, live: Bool, folder: String? = nil, name: String? = nil) {
+            self.id = id
+            self.live = live
+            self.folder = folder
+            self.name = name
+        }
+    }
+
+    /// The check of a problem or of a step: when it last ran, what it said,
+    /// how often it runs, and what the person asked of it.
+    public struct Check: Codable, Sendable, Hashable {
+        public var last: Date?
+        /// What the last run said; nil when it could not run, or never ran.
+        public var ok: Bool?
+        public var every: TimeInterval?
+        /// Good runs in a row, and how many take the item away.
+        public var good: Int
+        public var needed: Int
+        /// A command of the item's own, that «I did it» runs now.
+        public var command: String?
+        /// «I did it» said and not answered yet.
+        public var asked: Date?
+        public var notYet: Bool
+        public var note: String?
+        public init(last: Date? = nil, ok: Bool? = nil, every: TimeInterval? = nil, good: Int = 0, needed: Int = 0,
+                    command: String? = nil, asked: Date? = nil, notYet: Bool = false, note: String? = nil) {
+            self.last = last
+            self.ok = ok
+            self.every = every
+            self.good = good
+            self.needed = needed
+            self.command = command
+            self.asked = asked
+            self.notYet = notYet
+            self.note = note
+        }
+    }
+
+    /// The frozen act, as its box shows it.
+    public struct Act: Codable, Sendable, Hashable {
+        public struct Part: Codable, Sendable, Hashable {
+            /// `ActClass`'s label.
+            public var kind: String
+            public var text: String
+            public init(kind: String, text: String) {
+                self.kind = kind
+                self.text = text
+            }
+        }
+        public var kind: String
+        public var hash: String
+        public var parts: [Part]
+        public var preconditions: [String]
+        /// The reversible parts of a mixed act can keep the deadline alone.
+        public var splits: Bool
+        /// It runs by itself at the deadline: this project runs its proposals.
+        public var runs: Bool
+        /// The moment it does, counted from when the person saw it.
+        public var due: Date?
+    }
+
+    public struct Proposal: Codable, Sendable, Hashable {
+        public var name: String
+        public var agent: String
+        public var tokens: Int
+        public var estimated: Int?
+        public var reportsTo: String?
+        public var why: String
+    }
+
+    public var openedAt: Date
+    /// The stable name of who answers for it, and its short one.
+    public var owner: String
+    public var ownerName: String
+    public var session: Session?
+    /// The agents it can be given to, on the machine that keeps it.
+    public var give: [GiveTarget]?
+    /// The verbs this machine takes on this item now (`RegistroAction.Verb`).
+    public var verbs: [String]
+    /// The author says the person has something to do (`RegistroItem.asksAHand`).
+    public var hand: Bool
+    public var why: String?
+    public var step: String?
+    public var link: ItemLink?
+    public var ifNothing: String?
+    public var check: Check?
+    public var act: Act?
+    /// What its deadline did: `DeadlineOutcome`.
+    public var outcome: String?
+    /// When it goes by itself: a role proposal's week.
+    public var expires: Date?
+    public var maybeAt: Date?
+    public var proposal: Proposal?
+    public var intermittent: Bool?
+    public var givenTo: String?
+    public var givenNote: String?
+    /// Closed: by what, the answer's words, whether the word alone closed it,
+    /// and until when it can be undone.
+    public var closedBy: String?
+    public var answer: String?
+    public var onWord: Bool?
+    public var undoUntil: Date?
+    public var timeline: [ItemLine]?
+
+    /// How long a decision can be undone after it is closed (§4.2).
+    public static let undoWindow: TimeInterval = 7 * 24 * 3600
+    /// How many lines travel with an open item, and with a closed one.
+    public static let linesOpen = 20, linesClosed = 8
+}
+
+extension ItemFacts {
+
+    static func of(_ entry: RegistroState.Entry, row: RegistroInbox.Row, _ context: RegistroInbox.Context) -> ItemFacts {
+        let item = entry.item
+        let session = context.session(item)
+        let verbs = Self.verbs(entry, row: row, session: session, context)
+        let open = entry.isOpen
+        var facts = ItemFacts(
+            openedAt: entry.openedAt, owner: item.owner.role == nil && item.owner.chain.isEmpty ? item.author : ownerKey(item.owner),
+            ownerName: session?.name ?? item.owner.role ?? (item.owner.chain.isEmpty ? item.author : item.owner.project),
+            session: session, verbs: verbs.map(\.rawValue), hand: item.asksAHand)
+        facts.intermittent = item.kind == .problem && entry.count > 1 ? true : nil
+        let lines = entry.log.suffix(open ? linesOpen : linesClosed)
+        facts.timeline = lines.isEmpty ? nil : Array(lines)
+        if open {
+            facts.why = item.why ?? (row.section == .needsYou ? ruleWhy(item) : nil)
+            facts.step = item.step
+            facts.link = item.link
+            facts.ifNothing = item.ifNothing
+            facts.give = verbs.contains(.give) ? context.targets(item.owner.project) : nil
+            facts.check = check(entry)
+            facts.act = item.act.map { act($0, entry, context) }
+            facts.outcome = entry.deadlineOutcome?.rawValue
+            if item.kind == .roleProposal, item.deadline == nil {
+                facts.expires = entry.openedAt.addingTimeInterval(RegistroSweep.proposalLife)
+            }
+            facts.maybeAt = entry.maybeAnswered ? entry.maybeAt : nil
+            facts.proposal = item.proposal.map {
+                Proposal(name: $0.name, agent: AgentChoice($0.agent).label, tokens: $0.tokens, estimated: $0.estimatedTokens,
+                         reportsTo: $0.reportsTo, why: $0.why)
+            }
+        } else {
+            facts.closedBy = entry.closedBy
+            facts.answer = entry.answer.map { ItemLog.label($0, entry) }
+            facts.onWord = entry.closed?.reason == .done && entry.closedBy != nil && !entry.hasCheck ? true : nil
+            facts.link = item.link
+        }
+        if verbs.contains(.undo) { facts.undoUntil = entry.closed.map { $0.at.addingTimeInterval(undoWindow) } }
+        facts.givenTo = entry.givenTo.map { to in
+            context.targets(item.owner.project).first { $0.id == to }?.name ?? GiveTarget.name(of: to)
+        }
+        if entry.givenTo != nil, !entry.gift.delivered {
+            facts.givenNote = entry.gift.note ?? "waiting for its session to run"
+        }
+        return facts
+    }
+
+    /// `project/role`, or the project with the head of its first id.
+    static func ownerKey(_ owner: ItemOwner) -> String {
+        if let role = owner.role { return "\(owner.project)/\(role)" }
+        return owner.project + (owner.chain.first.map { "#" + $0.prefix(8) } ?? "")
+    }
+
+    /// Why it is the person's, when the author did not say: the rule's own words.
+    static func ruleWhy(_ item: RegistroItem) -> String? {
+        if let act = item.act, act.actClass.onlyYou { return "The rule calls it \(act.actClass.label): it never runs by default." }
+        return nil
+    }
+
+    static func check(_ entry: RegistroState.Entry) -> Check? {
+        guard entry.hasCheck || entry.item.kind == .problem else { return nil }
+        let probe = entry.probe
+        let problem = entry.item.kind == .problem
+        return Check(last: probe.lastRun, ok: probe.lastRun == nil || probe.lastError != nil ? nil : probe.downSince == nil,
+                     every: entry.item.probeEvery, good: problem ? probe.okStreak : 0, needed: problem ? ProbeTrack.watchRuns : 0,
+                     command: entry.item.check, asked: entry.checkAskedAt, notYet: entry.notYet, note: entry.checkNote)
+    }
+
+    static func act(_ act: FrozenAct, _ entry: RegistroState.Entry, _ context: RegistroInbox.Context) -> Act {
+        let parts = act.parts.map { part -> Act.Part in
+            var text = part.summary
+            if let command = part.command { text += ": \(command)" + (part.cwd.map { " in \($0)" } ?? "") }
+            return Act.Part(kind: part.actClass.label, text: text)
+        }
+        let item = entry.item
+        let runs = item.kind == .question && !RegistroRouting.isGesture(item) && item.recommended != nil && act.actClass == .reversible
+            && !act.preconditions.isEmpty && context.runs.contains(item.owner.project) && !entry.maybeAnswered
+        let split = act.split()
+        return Act(kind: act.actClass.label, hash: "sha:" + act.hash.prefix(5), parts: parts, preconditions: act.preconditions.map(\.summary),
+                   splits: split.reversible != nil && split.rest != nil, runs: runs,
+                   due: entry.deadlineOutcome == nil ? RegistroDeadline.due(entry) ?? item.deadline : nil)
+    }
+
+    /// What this machine takes on the item now.
+    static func verbs(_ entry: RegistroState.Entry, row: RegistroInbox.Row, session: Session?, _ context: RegistroInbox.Context)
+        -> [RegistroAction.Verb] {
+        let item = entry.item
+        var out: [RegistroAction.Verb] = []
+        let undoable = item.kind == .decided && session != nil
+        switch row.section {
+        case .needsYou:
+            out += [.answer, .done, .snooze]
+            if item.options.isEmpty { out.append(.did) }
+            if !context.targets(item.owner.project).isEmpty { out.append(.give) }
+            if let act = item.act {
+                let split = act.split()
+                if split.reversible != nil, split.rest != nil { out.append(.split) }
+                if entry.deadlineOutcome == .toCheck, act.actClass == .reversible { out.append(.run) }
+            }
+        case .broken:
+            if item.asksAHand || item.check != nil { out += [.did, .snooze] }
+            if !context.targets(item.owner.project).isEmpty { out.append(.give) }
+        case .fyi:
+            if undoable { out.append(.undo) }
+            out.append(item.kind == .delivered && !item.verified ? .acceptUnverified : .clear)
+        case .history:
+            if undoable, let closed = entry.closed, closed.reason != .undone, context.now.timeIntervalSince(closed.at) <= undoWindow {
+                out.append(.undo)
+            }
+        }
+        return out
+    }
+}

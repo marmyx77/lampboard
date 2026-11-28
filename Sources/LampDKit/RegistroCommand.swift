@@ -10,11 +10,14 @@ import LampBoardCore
 ///                  [--deadline <ISO-8601>|+<n>m] [--option id=label] [--recommended id]
 ///                  [--only-you-option id] [--act <json>] [--seq n] [--via v] [--every s]
 ///                  [--waiting reason] [--gesture] [--verified] [--proposal <json>]
+///                  [--why <why only the person>] [--step <command>] [--check <command, exit 0 when done>]
+///                  [--link <https…>] [--link-title t] [--if-nothing <what happens>]
 ///   lampd item probe --identity k --ok|--fail|--error
 ///   lampd item answer --item id [--option o] [--text t] [--seq n] --device d
 ///   lampd item seen|resolve|withdraw --item id [--by who] [--device d]
 ///   lampd item snooze --item id --until <ISO-8601>|+<n>m
-///   lampd item give --item id --to who
+///   lampd item give --item id --to <project/role | project#session>
+///   lampd item did|undo|run|split --item id [--device d]
 ///   lampd item close --item id --reason r [--by who]
 ///   lampd item message --session id
 ///   lampd item relink --from id --to id
@@ -71,6 +74,15 @@ public enum RegistroCommand {
                 act = decoded
             }
             if need("deadline") != nil, at(need("deadline")) == nil { return .failed("--deadline: an ISO-8601 date or +<minutes>m") }
+            for (name, limit) in [("why", 500), ("step", 2000), ("if-nothing", 500), ("link-title", 80)] {
+                if let text = need(name), text.count > limit { return .failed("--\(name) is at most \(limit) characters") }
+            }
+            if let check = need("check"), let why = ItemCheck.refusal(check) { return .failed("--check: \(why)") }
+            var link: ItemLink?
+            if let url = need("link") {
+                guard let read = ItemLink(url, title: need("link-title")) else { return .failed("--link is an https or http address") }
+                link = read
+            }
             let session = need("session")
             let role = need("role")
             let id = need("id") ?? makeId(project: project, now: now)
@@ -85,7 +97,8 @@ public enum RegistroCommand {
                 idempotencyKey: need("idempotency").map { "\(project):\($0)" },
                 options: options, deadline: at(need("deadline")), act: act, seq: need("seq").flatMap(Int.init),
                 waiting: need("waiting").flatMap(WaitingReason.init(rawValue:)),
-                probeEvery: need("every").flatMap(TimeInterval.init), gesture: o.flag("gesture"), verified: o.flag("verified"))
+                probeEvery: need("every").flatMap(TimeInterval.init), gesture: o.flag("gesture"), verified: o.flag("verified"),
+                why: need("why"), step: need("step")?.trimmed.nilIfEmpty, check: need("check"), link: link, ifNothing: need("if-nothing"))
             if kind == .question, item.recommended != nil, item.deadline == nil {
                 return .failed("a question with a proposal carries its deadline (--deadline)")
             }
@@ -155,6 +168,11 @@ public enum RegistroCommand {
             guard let item = need("item"), let to = need("to") else { return .failed("item give needs --item and --to") }
             return .wrote([RegistroEvent(at: now, .given(item: item, to: to))], echo: item)
 
+        case "did", "undo", "run", "split":
+            // Carried out by `ItemDesk`: here only the words are checked.
+            guard need("item") != nil else { return .failed("item \(verb) needs --item") }
+            return .failed("item \(verb) is carried out where the Registro is")
+
         case "close":
             guard let item = need("item"), let reason = need("reason").flatMap(CloseReason.init(rawValue:)) else {
                 return .failed("item close needs --item and --reason")
@@ -191,6 +209,35 @@ public enum RegistroCommand {
         }
     }
 
+    /// The person's action on an item in the command's words (`answer`, `give`,
+    /// `did`, `undo`, `run`, `split`), or nil when the verb is another kind.
+    public static func action(_ args: [String]) -> (action: RegistroAction, device: String)? {
+        guard let verb = args.first.flatMap(RegistroAction.Verb.init(rawValue:)),
+              [.give, .did, .undo, .run, .split].contains(verb) else { return nil }
+        let o = Options(Array(args.dropFirst()))
+        guard let item = o.value("item") else { return nil }
+        return (RegistroAction(item: item, verb: verb, to: o.value("to")), o.value("device") ?? "lampd item")
+    }
+
+    /// What `lampd item did` says it came to, from the item as it stands.
+    public static func said(_ verb: RegistroAction.Verb, _ entry: RegistroState.Entry) -> String {
+        switch verb {
+        case .did:
+            if entry.closed?.reason == .verified || entry.closed?.reason == .recovered { return "\(entry.item.id): done, its check says so" }
+            if !entry.isOpen { return "\(entry.item.id): done, on your word" }
+            if entry.notYet { return "\(entry.item.id): not yet, says its check" }
+            if let note = entry.checkNote { return "\(entry.item.id): \(note)" }
+            return entry.probe.downSince == nil ? "\(entry.item.id): the check passes, watching" : "\(entry.item.id): waiting for its check"
+        case .give:
+            return entry.gift.delivered ? "\(entry.item.id): given, its conversation has it"
+                : "\(entry.item.id): given, \(entry.gift.note ?? "waiting for its session to run")"
+        case .run:
+            return entry.isOpen ? "\(entry.item.id): \(entry.checkNote ?? "nothing ran")" : "\(entry.item.id): ran"
+        default:
+            return entry.item.id
+        }
+    }
+
     /// `lampd item show`: what the agent that asked needs — open or closed, why,
     /// the answer, whether the person wrote since (maybe answered), the deadline's outcome.
     public static func showJSON(_ entry: RegistroState.Entry) -> String {
@@ -200,7 +247,10 @@ public enum RegistroCommand {
         if let answer = entry.answer { object["answer"] = answer }
         if let outcome = entry.deadlineOutcome { object["deadline"] = outcome.rawValue }
         if let until = entry.snoozedUntil { object["snoozedUntil"] = ISO8601DateFormatter().string(from: until) }
-        if let given = entry.givenTo { object["givenTo"] = given }
+        if let given = entry.givenTo {
+            object["givenTo"] = given
+            object["given"] = entry.gift.delivered ? "delivered to the conversation" : entry.gift.note ?? "waiting for the session to run"
+        }
         if entry.closed?.reason == .answered { object["delivery"] = deliveryText(entry.delivery) }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
@@ -242,7 +292,8 @@ public enum RegistroCommand {
             switch event.change {
             case .answered(let item, _, _, _, _), .resolved(let item, _), .withdrawn(let item, _), .snoozed(let item, _),
                  .given(let item, _), .seen(let item, _), .closed(let item, _, _), .directorNote(let item, _),
-                 .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _):
+                 .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _), .handed(let item, _, _, _),
+                 .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _):
                 id = item
             case .ownerGone(let owner, _):
                 // An owner with nothing open is a name mistyped, not a success.

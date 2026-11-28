@@ -68,7 +68,7 @@ public struct TeamWaker {
         }
         let key = "\(project)/\(director)"
         let ledger = TeamCommand.Ledgers(paths: paths).load()[key] ?? WakeBrake.Ledger()
-        let digest = TeamCommand.digest(RegistroStore(paths: paths).state(), project: project, ledger: ledger, now: now)
+        let digest = TeamCommand.digest(RegistroStore(paths: paths).state(), project: project, ledger: ledger, now: now, role: director)
         let trigger: WakeBrake.Trigger?
         if !ledger.pending.isEmpty {
             // Wakes already waiting: looked at again, none added.
@@ -117,6 +117,11 @@ public struct TeamWaker {
                                      rotatedFrom: rotatedFrom, instructionsAtStart: instructionsAtStart, now: now)
         if case .launched = outcome {
             executor.supersedeDeferred(project: project, role: director, by: spec.id, now: now)
+            // What the person gave the director went with this wake's digest:
+            // it has it, and nothing carries it a second time.
+            let store = RegistroStore(paths: paths)
+            let carried = store.state().all.filter { RegistroDigest.givenToDirector($0, director: director) && $0.item.owner.project == project }
+            try? store.append(carried.map { RegistroEvent(at: now, .handed(item: $0.item.id, session: "wake", outcome: .delivered, detail: nil)) })
         }
         switch outcome {
         case .launched, .launchTimedOut:

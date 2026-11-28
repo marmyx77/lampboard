@@ -53,6 +53,30 @@ DEADLINE: <YYYY-MM-DD HH:MM>
 A question left at the end of a long answer is read too, but held back for half an
 hour so that you can ask it properly first.
 
+## What the person's page needs
+
+An item's page offers the person a way forward. Write it, do not describe it:
+
+- `--step "<command>"`: the command they run, whole, with a Copy button. Not prose.
+- `--why "<words>"`: why only they can do it.
+- `--link https://… --link-title "pull request 12"`: an «Open pull request 12» button.
+  Web addresses only.
+- `--check "<command>"`: one command that only looks, and exits 0 once it is done.
+  «I did it» runs it at once: done, or «Not yet». Without it a step closes on the
+  person's word, and the page says so; a problem waits for its own probe.
+- `--if-nothing "<words>"`: what happens if they do nothing.
+
+They go on every kind. A problem with none of them, and no `--gesture`, tells the
+person there is nothing for them to do: when it is a login or a merge only they can
+do, say so with `--gesture --step …`. Written again with the same `--identity`, an
+open item takes the new step, reason, check or link.
+
+When the person gives you an item, one message comes into your conversation: `From
+the person's Inbox, given to you: <id> «<title>» [<project>]…`. Decide it under the
+project's rules and write the decision (`lampd item new --kind decided`). An undo
+comes the same way: `Undo from the person on <id> …`. Put it back, or say with
+`lampd item note` why it cannot be.
+
 ## A problem
 
 A problem is a state, with the way to know whether it is still true:

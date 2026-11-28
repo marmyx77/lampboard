@@ -221,10 +221,10 @@ enum RegistroTeamSuite {
         TestCase("An action from a device is one event: an answer closes, a snooze parks, seen dates the deadline") { t in
             let q = R.item("q", .question, deadline: R.at(60))
             var events = [R.ev(0, .created(q))]
-            events.append(RegistroAction(item: "q", verb: .seen).event(at: R.at(1), device: "iphone"))
+            events.append(RegistroAction(item: "q", verb: .seen).event(at: R.at(1), device: "iphone")!)
             var state = RegistroState(events: events)
             t.expectEqual(state["q"]?.seenAt, R.at(1))
-            events.append(RegistroAction(item: "q", verb: .answer, option: "keep").event(at: R.at(2), device: "iphone"))
+            events.append(RegistroAction(item: "q", verb: .answer, option: "keep").event(at: R.at(2), device: "iphone")!)
             state = RegistroState(events: events)
             t.expectEqual(state["q"]?.closed?.reason, .answered)
             t.expectEqual(state["q"]?.answer, "keep")

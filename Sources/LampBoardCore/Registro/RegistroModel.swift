@@ -109,6 +109,8 @@ public enum CloseReason: String, Codable, Sendable {
     /// A question the net found, and the person wrote in the conversation
     /// after it: seen there, not asked again (review of 28/11, finding 1).
     case seenInConversation = "seen_in_conversation"
+    /// Given by the person to an agent, whose conversation has it.
+    case given
 }
 
 /// Why a role waits: a closed list (Paperclip's assigned-work invariant). Open
@@ -179,13 +181,25 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     public var verified: Bool
     /// For a `role_proposal`: the role proposed (§9).
     public var proposal: RoleProposal?
+    /// Why the agent cannot do it itself (§8): the page's «Why you».
+    public var why: String?
+    /// The command the person runs, whole: the page's «Step», with its Copy.
+    public var step: String?
+    /// The item's own check, a command that exits 0 once it is done: what «I
+    /// did it» runs (`ItemCheck`).
+    public var check: String?
+    /// What to open: a pull request, a dashboard.
+    public var link: ItemLink?
+    /// What happens if the person does nothing, in the agent's words.
+    public var ifNothing: String?
 
     public init(id: String, kind: ItemKind, title: String, detail: String? = nil, owner: ItemOwner,
                 account: String, author: String, source: ItemSource, createdAt: Date,
                 identityKey: String? = nil, idempotencyKey: String? = nil, options: [ItemOption] = [],
                 deadline: Date? = nil, act: FrozenAct? = nil, seq: Int? = nil, waiting: WaitingReason? = nil,
                 probeEvery: TimeInterval? = nil, products: [WorkProduct] = [], gesture: Bool = false,
-                verified: Bool = false, proposal: RoleProposal? = nil) {
+                verified: Bool = false, proposal: RoleProposal? = nil, why: String? = nil, step: String? = nil,
+                check: String? = nil, link: ItemLink? = nil, ifNothing: String? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -207,10 +221,65 @@ public struct RegistroItem: Codable, Sendable, Hashable {
         self.gesture = gesture
         self.verified = verified
         self.proposal = proposal
+        self.why = why
+        self.step = step
+        self.check = check
+        self.link = link
+        self.ifNothing = ifNothing
     }
+
+    /// Whether its author says the person has something to do: a gesture, a
+    /// step, a reason only they can, or something to open.
+    public var asksAHand: Bool { gesture || step != nil || why != nil || link != nil }
 
     /// The proposal: the option marked recommended, if any.
     public var recommended: ItemOption? { options.first { $0.recommended } }
+}
+
+/// Something to open in a browser: `https` or `http`, nothing else.
+public struct ItemLink: Codable, Sendable, Hashable {
+    public var url: String
+    /// What the button says after «Open»: «pull request 12», «the dashboard».
+    public var title: String?
+
+    /// Nil when it is not a web address.
+    public init?(_ url: String, title: String? = nil) {
+        guard Self.web(url) != nil else { return nil }
+        self.url = url
+        let title = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.title = title?.isEmpty == false ? title : nil
+    }
+
+    private static func web(_ text: String) -> URL? {
+        guard text.count <= 2000, let parsed = URL(string: text), let scheme = parsed.scheme?.lowercased(),
+              scheme == "https" || scheme == "http", parsed.host?.isEmpty == false, parsed.user == nil else { return nil }
+        return parsed
+    }
+
+    /// The address to open, checked again wherever it is opened: what arrives
+    /// from a machine is opened only when it is a web address.
+    public var address: URL? { Self.web(url) }
+
+    /// What the button says.
+    public var label: String { "Open " + (title ?? URL(string: url)?.host ?? url) }
+}
+
+/// The item's own check, run when the person says «I did it»: one line, that
+/// only looks. A command the guard refuses, or that destroys, is not a check.
+public enum ItemCheck {
+    /// Why `command` is not a check, or nil.
+    public static func refusal(_ command: String) -> String? {
+        let text = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty || text.count > 500 || text.contains(where: \.isNewline) { return "a check is one command, at most 500 characters" }
+        if case .deny(_, let reason) = OnlyYouGuard.check(tool: "Bash", command: text, .init(stopped: false, away: false)) {
+            return "a check only looks: " + reason
+        }
+        if let impact = PermissionImpact.of(tool: "Bash", line: text), PermissionImpact.warns(impact) {
+            return "a check only looks, and this one \(impact)"
+        }
+        if text.range(of: #"\bgit\s+(-C\s+\S+\s+)?push\b"#, options: .regularExpression) != nil { return "a check only looks, and this one pushes" }
+        return nil
+    }
 }
 
 /// A thing made by the work (Paperclip's work products): a pull request, a

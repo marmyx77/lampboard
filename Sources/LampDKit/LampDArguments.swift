@@ -62,12 +62,13 @@ public enum LampDArguments {
         Verb(path: ["item", "new"],
              values: ["kind", "project", "title", "role", "session", "account", "author", "detail", "identity", "idempotency", "deadline",
                       "option", "recommended", "only-you-option", "act", "seq", "via", "every", "waiting", "proposal", "id", "text",
-                      "provider-message"],
+                      "provider-message", "why", "step", "check", "link", "link-title", "if-nothing"],
              repeated: ["option", "only-you-option"], flags: ["gesture", "verified"], freeText: true,
              usage: "item new --kind <k> --project <p> --title <t> [--role r] [--session id] [--account a] [--author a] [--detail d] "
                  + "[--identity k] [--idempotency k] [--deadline <date>|+<n>m] [--option id=label]… [--recommended id] [--only-you-option id]… "
                  + "[--act <json>] [--seq n] [--via v] [--every s] [--waiting reason] [--proposal <json>] [--id id] [--text t] "
-                 + "[--provider-message m] [--gesture] [--verified]"),
+                 + "[--provider-message m] [--gesture] [--verified] [--why w] [--step <command>] [--check <command>] "
+                 + "[--link <https…>] [--link-title t] [--if-nothing w]"),
         Verb(path: ["item", "probe"], values: ["project", "identity"], flags: ["ok", "fail", "error"],
              usage: "item probe --project p --identity k --ok|--fail|--error"),
         Verb(path: ["item", "answer"], values: ["item", "option", "text", "seq", "device"], freeText: true,
@@ -76,7 +77,11 @@ public enum LampDArguments {
         Verb(path: ["item", "resolve"], values: itemBy, usage: "item resolve --item id [--by who]"),
         Verb(path: ["item", "withdraw"], values: itemBy, usage: "item withdraw --item id [--by who]"),
         Verb(path: ["item", "snooze"], values: ["item", "until"], usage: "item snooze --item id --until <date>|+<n>m"),
-        Verb(path: ["item", "give"], values: ["item", "to"], usage: "item give --item id --to who"),
+        Verb(path: ["item", "give"], values: ["item", "to", "device"], usage: "item give --item id --to <project/role|project#session>"),
+        Verb(path: ["item", "did"], values: ["item", "device"], usage: "item did --item id [--device d]"),
+        Verb(path: ["item", "undo"], values: ["item", "device"], usage: "item undo --item id [--device d]"),
+        Verb(path: ["item", "run"], values: ["item", "device"], usage: "item run --item id [--device d]"),
+        Verb(path: ["item", "split"], values: ["item", "device"], usage: "item split --item id [--device d]"),
         Verb(path: ["item", "close"], values: ["item", "reason", "by"], usage: "item close --item id --reason r [--by who]"),
         Verb(path: ["item", "message"], values: ["session"], usage: "item message --session id"),
         Verb(path: ["item", "relink"], values: ["from", "to"], usage: "item relink --from id --to id"),

@@ -113,7 +113,7 @@ public struct RegistroCollect {
         for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
             guard let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
                   record["isSidechain"] as? Bool != true else { continue }
-            if project == nil, let cwd = record["cwd"] as? String, !cwd.isEmpty { project = (cwd as NSString).lastPathComponent }
+            if project == nil, let cwd = record["cwd"] as? String, !cwd.isEmpty { project = ProjectName.of(cwd) }
             let decoded = TranscriptDecoder.entries(from: record).filter { $0.kind == .human || $0.kind == .assistant }
             for entry in decoded {
                 entries.append(SessionHandoff.Entry(kind: entry.kind == .human ? "person" : "assistant", id: entry.id, body: entry.text))
@@ -215,7 +215,7 @@ public struct RegistroCollect {
             if record["isSidechain"] as? Bool == true { continue }
             if let cwd = record["cwd"] as? String, !cwd.isEmpty {
                 if Self.isToolsOwn(cwd, home: home) { return ([], false) }
-                project = (cwd as NSString).lastPathComponent
+                project = ProjectName.of(cwd)
             }
             for entry in TranscriptDecoder.entries(from: record) {
                 switch entry.kind {

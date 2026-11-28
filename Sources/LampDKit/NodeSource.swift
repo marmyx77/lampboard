@@ -228,7 +228,7 @@ public final class NodeSource: V1Source, @unchecked Sendable {
             beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date
         }
         let state = RegistroStore(paths: paths).state()
-        return RegistroInboxJSON.payload(RegistroInbox(state: state, context: .init(now: now, heartbeat: beat)))
+        return RegistroInboxJSON.payload(ItemReach.inbox(paths: paths, state: state, now: now, heartbeat: beat))
     }
 
     /// The day's readings, read from their folder at each ask (D4): a machine
@@ -246,15 +246,15 @@ public final class NodeSource: V1Source, @unchecked Sendable {
 
     /// Written to the Registro's file at once, with the device that did it.
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
+        let desk = ItemDesk(paths: paths)
+        if let why = desk.refusal(action, now: now) { return V1Failure(.badRequest, why) }
         do {
-            try RegistroStore(paths: paths).append(action.event(at: now, device: peer.device))
-            // Kept: the phone has its reply. The agent that asked hears it
-            // apart, so a slow box never holds the phone (§7).
-            if action.verb == .answer {
-                let courier = AnswerCourier(paths: paths)
-                let item = action.item
-                Thread.detachNewThread { courier.run(now: now, only: [item]) }
-            }
+            _ = try desk.write(action, device: peer.device, now: now)
+            // Kept: the phone has its reply. The agent's message, the check and
+            // the act follow apart, so a slow one never holds the phone (§7).
+            let device = peer.device
+            let paths = self.paths
+            Thread.detachNewThread { ItemDesk(paths: paths).follow(action, device: device, now: now) }
             return nil
         } catch {
             return V1Failure(.unavailable, "the Registro could not be written: \(error)")

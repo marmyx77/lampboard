@@ -129,7 +129,8 @@ case "item", "voce":
         // same fingerprint as --last, or nothing at all: no model is called.
         guard let project = option("project") else { fail("item digest needs --project") }
         let since = option("since").flatMap { RegistroCommand.parseDate($0, now: Date()) }
-        let digest = RegistroDigest.make(RegistroStore(paths: paths).state(), project: project, since: since, now: Date())
+        let digest = RegistroDigest.make(RegistroStore(paths: paths).state(), project: project, since: since, now: Date(),
+                                         director: TeamsConfig.load(paths.teamsFile).projects[project]?.director)
         if digest.isEmpty || option("last") == digest.fingerprint { exit(3) }
         print("fingerprint \(digest.fingerprint)")
         print(digest.lines.joined(separator: "\n"))
@@ -147,6 +148,16 @@ case "item", "voce":
         // For the agent that asked: where its item stands, and the answer.
         guard let id = option("item"), let entry = RegistroStore(paths: paths).state()[id] else { fail("no such item", code: 1) }
         print(RegistroCommand.showJSON(entry))
+        exit(0)
+    }
+    if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst())) {
+        // What the person does from a phone or a terminal, carried out here and now.
+        let desk = ItemDesk(paths: paths)
+        let now = Date()
+        if let why = desk.refusal(action, now: now) { fail(why, code: 1) }
+        do { _ = try desk.write(action, device: device, now: now) } catch { fail("\(error)", code: 1) }
+        desk.follow(action, device: device, now: now)
+        if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
         exit(0)
     }
     let teams = TeamsConfig.load(paths.teamsFile)
@@ -225,7 +236,7 @@ case "inbox":
     let store = RegistroStore(paths: paths)
     let state = store.state()
     let beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date
-    let inbox = RegistroInbox(state: state, context: .init(now: Date(), heartbeat: beat))
+    let inbox = ItemReach.inbox(paths: paths, state: state, now: Date(), heartbeat: beat)
     if arguments.contains("--json") {
         print(RegistroInboxJSON.encode(inbox))
     } else {

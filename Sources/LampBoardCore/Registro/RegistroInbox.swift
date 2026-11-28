@@ -35,6 +35,8 @@ public struct RegistroInbox: Sendable {
         public var via: String
         public var kind: ItemKind
         public var verified: Bool
+        /// What its page draws and what can be done to it.
+        public var facts: ItemFacts?
     }
 
     public struct Context: Sendable {
@@ -43,10 +45,25 @@ public struct RegistroInbox: Sendable {
         public var heartbeat: Date?
         /// Projects whose director has not answered for its limit.
         public var directorsDown: Set<String>
-        public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = []) {
+        /// Projects whose proposals this machine runs at their deadline.
+        public var runs: Set<String>
+        /// STOP is on.
+        public var stopped: Bool
+        /// The conversation that answers for an item, as this machine knows it.
+        public var session: @Sendable (RegistroItem) -> ItemFacts.Session?
+        /// The agents of a project an item can be given to here.
+        public var targets: @Sendable (String) -> [GiveTarget]
+
+        public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false,
+                    session: @escaping @Sendable (RegistroItem) -> ItemFacts.Session? = { _ in nil },
+                    targets: @escaping @Sendable (String) -> [GiveTarget] = { _ in [] }) {
             self.now = now
             self.heartbeat = heartbeat
             self.directorsDown = directorsDown
+            self.runs = runs
+            self.stopped = stopped
+            self.session = session
+            self.targets = targets
         }
     }
 
@@ -65,10 +82,22 @@ public struct RegistroInbox: Sendable {
         self.context = context
         var out: [Row] = []
         for entry in state.all {
-            if let row = Self.row(entry, context) { out.append(row) }
+            if var row = Self.row(entry, context) {
+                row.facts = ItemFacts.of(entry, row: row, context)
+                out.append(row)
+            } else if entry.isOpen, entry.snoozedUntil.map({ $0 <= context.now }) ?? true {
+                // Not shown, and not forgotten: being checked, or with its
+                // agent or its director first.
+                if entry.item.kind == .problem { checking += 1 } else { pending += 1 }
+            }
         }
         rows = Self.sorted(out)
     }
+
+    /// Problems inside their silent wait, and questions with their agent or
+    /// their director first: counted in the line under the headline.
+    public private(set) var checking = 0
+    public private(set) var pending = 0
 
     public func section(_ section: Section) -> [Row] { rows.filter { $0.section == section } }
 
@@ -99,7 +128,7 @@ public struct RegistroInbox: Sendable {
     static func row(_ entry: RegistroState.Entry, _ context: Context) -> Row? {
         let item = entry.item
         let now = context.now
-        var row = Row(id: item.id, section: .fyi, mark: .grey, title: item.title, project: item.owner.project,
+        var row = Row(id: item.id, section: .fyi, mark: .grey, title: PlainText.line(item.title), project: item.owner.project,
                       account: item.account, count: entry.count, phase: nil, deadline: item.deadline,
                       maybeAnswered: entry.maybeAnswered, directorUnseen: false, directorNote: entry.directorNote,
                       ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil,
@@ -220,6 +249,11 @@ public enum RegistroInboxJSON {
         public var cantCheck: Bool
         public var heartbeat: Date?
         public var rows: [RowPayload]
+        /// Problems inside their silent wait; questions with their agent or
+        /// director first; STOP on. Absent from an older `lampd`.
+        public var checking: Int?
+        public var pending: Int?
+        public var stopped: Bool?
     }
 
     public struct RowPayload: Codable, Sendable, Equatable {
@@ -245,6 +279,8 @@ public enum RegistroInboxJSON {
         public var via: String?
         public var kind: String?
         public var verified: Bool?
+        /// The item's page (`ItemFacts`); absent from an older `lampd`.
+        public var facts: ItemFacts?
     }
 
     /// The History a payload carries: the latest this many, of the last week.
@@ -267,8 +303,9 @@ public enum RegistroInboxJSON {
                                ownerGoneTo: row.ownerGoneTo, closeReason: row.closeReason?.rawValue,
                                detail: row.detail, options: row.options.isEmpty ? nil : row.options,
                                actClass: row.actClass?.label, actParts: row.actParts.isEmpty ? nil : row.actParts,
-                               via: row.via, kind: row.kind.rawValue, verified: row.kind == .delivered ? row.verified : nil)
-                })
+                               via: row.via, kind: row.kind.rawValue, verified: row.kind == .delivered ? row.verified : nil,
+                               facts: row.facts)
+                }, checking: inbox.checking, pending: inbox.pending, stopped: inbox.context.stopped ? true : nil)
     }
 
     public static func encode(_ inbox: RegistroInbox) -> String {
@@ -298,11 +335,15 @@ extension RegistroInboxJSON {
         var needsYou = 0, broken = 0
         var cantCheck = false
         var beat: Date?
+        var checking = 0, pending = 0, stopped = false
         for host in inboxes.keys.sorted() {
             let inbox = inboxes[host]!
             needsYou += inbox.needsYou
             broken += inbox.broken
             cantCheck = cantCheck || inbox.cantCheck
+            checking += inbox.checking ?? 0
+            pending += inbox.pending ?? 0
+            stopped = stopped || inbox.stopped == true
             if let at = inbox.heartbeat { beat = beat.map { min($0, at) } ?? at } else { cantCheck = true }
             rows += inbox.rows.map { row in
                 var row = row
@@ -334,6 +375,7 @@ extension RegistroInboxJSON {
         if needsYou > 0 { parts.append("\(needsYou) need\(needsYou == 1 ? "s" : "") you") }
         if broken > 0 { parts.append("\(broken) broken") }
         return Payload(headline: parts.isEmpty ? "Nothing waits for you" : parts.joined(separator: " · "),
-                       needsYou: needsYou, broken: broken, cantCheck: cantCheck, heartbeat: beat, rows: rows)
+                       needsYou: needsYou, broken: broken, cantCheck: cantCheck, heartbeat: beat, rows: rows,
+                       checking: checking, pending: pending, stopped: stopped ? true : nil)
     }
 }

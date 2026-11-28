@@ -184,11 +184,14 @@ public struct NodeToMac: Codable, Equatable, Sendable {
     /// The day's readings, when they changed and every few minutes (D4). A Mac
     /// that predates them ignores the field.
     public var today: TodayJSON.Payload?
+    /// An action on an item this machine did not take, and why: the page says
+    /// it. A Mac that predates it ignores the field.
+    public var refused: ItemRefusal?
     public var at: Date
 
     public init(serving: Bool? = nil, journal: String? = nil, seq: Int? = nil, reason: String? = nil,
                 hooks: Bool? = nil, preferences: RowPreferencesWire? = nil, inbox: RegistroInboxJSON.Payload? = nil,
-                teams: TeamsWire? = nil, today: TodayJSON.Payload? = nil, at: Date) {
+                teams: TeamsWire? = nil, today: TodayJSON.Payload? = nil, refused: ItemRefusal? = nil, at: Date) {
         self.serving = serving
         self.journal = journal
         self.seq = seq
@@ -198,7 +201,18 @@ public struct NodeToMac: Codable, Equatable, Sendable {
         self.inbox = inbox
         self.teams = teams
         self.today = today
+        self.refused = refused
         self.at = at
+    }
+}
+
+/// An action on an item that was not taken, and why, in words for the person.
+public struct ItemRefusal: Codable, Equatable, Sendable {
+    public var item: String
+    public var why: String
+    public init(item: String, why: String) {
+        self.item = item
+        self.why = why
     }
 }
 

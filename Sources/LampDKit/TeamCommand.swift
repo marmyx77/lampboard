@@ -104,9 +104,9 @@ public enum TeamCommand {
     }
 
     /// The digest the next run would read: since the last run started.
-    static func digest(_ state: RegistroState, project: String, ledger: WakeBrake.Ledger, now: Date) -> RegistroDigest.Digest {
+    static func digest(_ state: RegistroState, project: String, ledger: WakeBrake.Ledger, now: Date, role: String? = nil) -> RegistroDigest.Digest {
         let since = ledger.running?.startedAt ?? ledger.runs.first?.startedAt
-        return RegistroDigest.make(state, project: project, since: since, now: now)
+        return RegistroDigest.make(state, project: project, since: since, now: now, director: role)
     }
 
     public static func wake(paths: LampDPaths, project: String, role: String?, trigger: WakeBrake.Trigger?, now: Date) -> Output {
@@ -120,7 +120,7 @@ public enum TeamCommand {
         let stopped = RegistroSwitches(paths: paths).stopped(project: project)
         do {
             let (verdict, d) = try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> (WakeBrake.Verdict, RegistroDigest.Digest) in
-                let d = digest(state, project: project, ledger: ledger, now: now)
+                let d = digest(state, project: project, ledger: ledger, now: now, role: who)
                 let fresh = WakeBrake.newInput(state, project: project, since: ledger.runs.first?.finishedAt, wakee: who)
                 let (after, verdict) = WakeBrake.request(ledger, trigger, .init(now: now, digest: d, newInput: fresh, stopped: stopped))
                 ledger = after
@@ -143,7 +143,7 @@ public enum TeamCommand {
         do {
             let line = try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> String? in
                 guard ledger.running != nil else { return nil }
-                let left = digest(state, project: project, ledger: ledger, now: now)
+                let left = digest(state, project: project, ledger: ledger, now: now, role: who)
                 ledger = WakeBrake.finished(ledger, at: now, succeeded: !failed, progress: progress, fingerprint: left.fingerprint)
                 return ledger.runs.first?.progress == true ? "ended, it moved something" : "ended, it moved nothing"
             }
