@@ -336,7 +336,7 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
         guard !opened, terminalView.bounds.width > 0 else { return }
         // SwiftTerm takes its new size in its own layoutSubviews, which UIKit runs
         // after this: until then it still has the 80×25 it was made with, and tmux
-        // would draw 80 columns on a phone's 52 (build 6, Marco's iPhone).
+        // would draw 80 columns on a phone's 52 (build 6, the person's iPhone).
         terminalView.layoutIfNeeded()
         opened = true
         let size = terminalView.terminalDimensions

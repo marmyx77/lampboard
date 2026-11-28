@@ -14,7 +14,7 @@ import TestKit
 /// could not clear it: yellow is not a colour a click clears.
 enum IdleCompactionSuite {
 
-    private static let workspace = Workspace(path: "/home/dev/awevents", host: "node")
+    private static let workspace = Workspace(path: "/home/dev/webapp", host: "node")
     private static let id = "6c1f938e"
 
     /// 17 October 2026, local time on the machine that reported it.
@@ -189,7 +189,7 @@ enum IdleCompactionSuite {
         TestCase("Another machine's idle carries its moment and its tail's turn") { t in
             let tail = #"{"type":"system","subtype":"turn_duration","timestamp":"2026-10-17T06:39:58Z"}"#
             let object: [String: Any] = [
-                "pid": 2124, "sessionId": id, "cwd": "/home/dev/awevents", "activityEpoch": 1,
+                "pid": 2124, "sessionId": id, "cwd": "/home/dev/webapp", "activityEpoch": 1,
                 "status": "idle", "statusUpdatedAt": 1_792_222_497_620, "contextTail": tail,
             ]
             let data = (try? JSONSerialization.data(withJSONObject: [object])) ?? Data()

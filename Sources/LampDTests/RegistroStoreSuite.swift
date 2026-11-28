@@ -135,7 +135,7 @@ enum RegistroStoreSuite {
             }
             let lines = [
                 record("user", "u1", "controlla le campagne", human: true),
-                record("assistant", "a1", "Fatto.\n\nDOMANDA PER MARCO: alzo Evolve a 35 €?\nPROPOSTA: resta a 26 €\nSCADENZA: 2027-01-16 18:00"),
+                record("assistant", "a1", "Fatto.\n\nDOMANDA PER ALEX: alzo Acme a 35 €?\nPROPOSTA: resta a 26 €\nSCADENZA: 2027-01-16 18:00"),
                 record("user", "u2", "situazione?", human: true),
                 record("assistant", "a2", "Tutto fermo. Vuoi che riprovi stasera?"),
             ]
@@ -160,7 +160,7 @@ enum RegistroStoreSuite {
             let home = folder()
             let p = paths(home)
             let store = RegistroStore(paths: p)
-            let ask = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause Evolve?",
+            let ask = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause Acme?",
                                                   "--option", "pause=Pause", "--recommended", "pause", "--deadline", "+10m", "--id", "q1"],
                                                  now: t0))
             let hire = wrote(RegistroCommand.voce(["new", "--kind", "role_proposal", "--project", "mk", "--title", "Add a clip editor",
@@ -204,12 +204,12 @@ enum RegistroStoreSuite {
         },
 
         TestCase("News: what entered Needs you or Broken since the last read, each once") { t in
-            let q = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause Evolve?", "--id", "q1"], now: t0))
+            let q = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause Acme?", "--id", "q1"], now: t0))
             let before = RegistroInbox(state: RegistroState(events: []), context: .init(now: t0, heartbeat: t0))
             let after = RegistroInbox(state: RegistroState(events: q), context: .init(now: t0, heartbeat: t0))
             let news = RegistroRound.news(before: before, after: after)
             t.expectEqual(news.map(\.title), ["Needs you · mk"])
-            t.expectEqual(news.map(\.body), ["Pause Evolve?"])
+            t.expectEqual(news.map(\.body), ["Pause Acme?"])
             t.expect(RegistroRound.news(before: after, after: after).isEmpty, "said once")
         },
 
@@ -281,7 +281,7 @@ enum RegistroStoreSuite {
             let act = FrozenAct(parts: [ActPart(type: .timer, summary: "Pause previews", command: "systemctl --user stop preview.timer", cwd: "/w/site")],
                                 preconditions: [ActPrecondition(id: "cap", summary: "cap still 60", check: "true")])
             let q = RegistroItem(id: "q", kind: .question, title: "Pause previews?", owner: ItemOwner(project: "mk"), account: "a",
-                                 author: "agent", source: ItemSource(text: "x", via: "ask_marco"), createdAt: t0,
+                                 author: "agent", source: ItemSource(text: "x", via: "ask_person"), createdAt: t0,
                                  options: [ItemOption(id: "pause", label: "Pause", recommended: true)], deadline: t0 + 600, act: act)
             let later = t0 + 700
             func fresh() -> [RegistroEvent] { [RegistroEvent(at: t0, .created(q)), RegistroEvent(at: t0, .seen(item: "q", device: "mac"))] }

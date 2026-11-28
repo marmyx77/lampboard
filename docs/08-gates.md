@@ -67,7 +67,7 @@ Measured on an M-series Mac, 29 August 2026.
 
 | Gate | Claims | Tier | Proven by | Runs in | Time |
 |---|---|---|---|---|---|
-| Domain suite (1722 cases) | the pure logic behaves | filesystem | `bite.sh --swift` breaks a comparison and demands exit 1 | CI, `test.sh` | 1.9 s |
+| Domain suite (1724 cases) | the pure logic behaves | filesystem | `bite.sh --swift` breaks a comparison and demands exit 1 | CI, `test.sh` | 1.9 s |
 | The instrument (19 proofs) | the assertions can fail | filesystem | `bite.sh --swift`, three mutations of TestKit | every suite run, first | in the above |
 | End-to-end suite (197 cases) | the real binary, over HTTP, against a fake home | filesystem | the suite launches the shipped binary; a broken build cannot pass it | CI, `test.sh` | 42 s |
 | Figures in the code map | every stated line count, file count and case count | filesystem | `bite.sh` drifts a figure, then rewords the table away | CI, `test.sh` | 0.5 s (all nine) |
@@ -77,6 +77,7 @@ Measured on an M-series Mac, 29 August 2026.
 | No personal paths | no real home, VPN address or `user@host` in tracked files | filesystem | `bite.sh` plants a leak, plants an address, **and blinds the guard** | CI, `test.sh` | ” |
 | Code ported from Paperclip is credited | every file that says it was ported is in `Ported/PAPERCLIP.md`, the licence and the NOTICE entry exist, no `PAPERCLIP_` or `paperclipai` in the sources outside an attribution line (D191) | filesystem | `bite.sh` drops a ported file from the registry, deletes the licence, and plants a Paperclip name | CI, `test.sh` | ” |
 | Nothing is written in Italian | every tracked file is English: documents, comments, test names, script output | filesystem | `bite.sh` plants a sentence, **and empties the word list** | CI, `test.sh` | ” |
+| No private names | no tracked file or path carries one of the author's private names (machines, people, projects), checked against salted fingerprints in `Scripts/private-names.sha256` and reported masked; only a copyright line of LICENSE, NOTICE and README.md may name the author | filesystem | `bite.sh` plants a name — the private list's first word when `LAMPBOARD_PRIVATE_NAMES` points to it, else a word fingerprinted for that run — **and empties the fingerprints** | CI, `test.sh` | ” |
 | The registered events | the contract and `HookConfigMerger` agree; prose states the right count | filesystem | `bite.sh` removes an event, ages the prose, rewords it away | CI, `test.sh` | ” |
 | Test suites are registered | no suite exists that the runner never calls | filesystem | `bite.sh` unregisters one | CI, `test.sh` | ” |
 | Every file is on the map | nothing shipped, and no script, is written about nowhere | filesystem | `bite.sh` erases a file's row, then a script's | CI, `test.sh` | ” |
@@ -103,7 +104,7 @@ Measured on an M-series Mac, 29 August 2026.
 | Where a session gets compacted | no reading ever exceeded its model's window | **external** | set the table to `0.92 × window` and it answers `108.6%`, twice, and exits 1 | with the contract | 24 s |
 | A click lands where the row promises | the panel recognises where each session lives, and `--live` proves the window that came forward | **external** | the run names the build and its signature, and lists every surface it could not exercise | a person's machine, before a release | 4 s dry, ~2 s a row live |
 
-`bite.sh` commits one hundred and thirty-nine violations and demands one hundred and thirty-nine catches. It takes 26
+`bite.sh` commits one hundred and forty-one violations and demands one hundred and forty-one catches. It takes 26
 seconds.
 
 ## The two platform gates

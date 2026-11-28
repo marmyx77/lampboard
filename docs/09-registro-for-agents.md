@@ -109,7 +109,8 @@ owner is gone: passed to …».
 ## Running a task
 
 A task is run headless with a spec, and answers in the contract every adapter
-shares, Claude Code's and the others':
+shares. There are two adapters: `claude`, built in, and `command`, any executable
+you name.
 
 ```sh
 lampd task run --spec task.json
@@ -121,7 +122,7 @@ lampd task run --spec task.json
  "maxTurns": 20, "tokenBudget": 2000000, "configDir": null}
 ```
 
-- It runs `claude -p --output-format stream-json --verbose` in the folder, the
+- With `"adapter": "claude"` it runs `claude -p --output-format stream-json --verbose` in the folder, the
   instructions on standard input, `--resume` and `--max-turns` when the spec says
   so, `CLAUDE_CONFIG_DIR` from `configDir`. Edits are accepted; the tools are Read,
   Write, Edit, Glob and Grep; permissions are never skipped. Never the home folder.
@@ -135,6 +136,20 @@ lampd task run --spec task.json
   waits for `resetsAt`, `transient` is retried, an empty text is «empty result».
   `cantTell` (exit 3): the run could not start, ran past its hour, or left no
   result record. A malformed spec exits 2 and runs nothing.
+- With `"adapter": "command"` the spec also has `command`, the absolute path of an
+  executable. lampd runs it with no arguments in the folder, writes the spec's
+  JSON on its standard input, and stops it at the same deadline. It writes one
+  JSON object on standard output: `id` (the spec's), `outcome`, `text`, `tokens`
+  and `products` are required; `session`, `failure` and `costUsd` may be there.
+  The same rules judge it: a pass needs a clean exit, a text and no failure; an
+  empty text is a fail, «empty result»; an answer that is not JSON, misses a
+  field or names another task is `cantTell`. lampd fills in `adapter`, the dates
+  and `items`.
+
+  ```json
+  {"id": "t1", "adapter": "command", "command": "/usr/local/bin/my-agent",
+   "folder": "/abs/path/to/project", "instructions": "Write the summary."}
+  ```
 - `tokenBudget` counts the four counters together; the run is stopped at the
   line that passes it, and fails.
 - The blocks of the final text (`QUESTION FOR YOU`, `PROBLEM`, …) come back as
@@ -153,7 +168,7 @@ director: ceo        # the top of the chart: TEAM.md's manager
 account: default     # every role runs on it; a role never chooses its own
 roles:
   qa:
-    agent: claude    # codex, hermes, consult
+    agent: claude    # codex, consult
     wake: timer      # or task
     every: 120       # minutes, for a timer
     runs: task       # tmux, terminal

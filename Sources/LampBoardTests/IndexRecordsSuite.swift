@@ -57,7 +57,7 @@ enum IndexRecordsSuite {
         },
 
         TestCase("A search is quoted word by word, the last one a prefix") { t in
-            t.expectEqual(IndexQuery.fts("aworld-lab deploy"), #""aworld-lab" "deploy"*"#)
+            t.expectEqual(IndexQuery.fts("example-lab deploy"), #""example-lab" "deploy"*"#)
             t.expectEqual(IndexQuery.fts(#"say "hi" OR drop"#), #""say" "hi" "OR" "drop"*"#, "operators are words")
             t.expectEqual(IndexQuery.fts("x"), #""x""#, "one letter is not a prefix")
             t.expectNil(IndexQuery.fts("  -- \"\" "), "nothing to search for")

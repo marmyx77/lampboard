@@ -310,6 +310,46 @@ p = "Scripts/italian-words.txt"
 open(p, "w").write("# emptied\n")
 PY
 
+gate "No private names in tracked files"
+
+protect docs/07-traps.md Scripts/private-names.sha256
+attack "a private name planted in a document" "carries a private name" <<'PY'
+# The words this gate forbids are nowhere in the repository, this file included,
+# so the attack cannot spell one out. Where the private list is at hand
+# (`LAMPBOARD_PRIVATE_NAMES`, the file `Scripts/private-names-update.sh` reads),
+# its first word is planted: the real thing, against the real fingerprints.
+# Anywhere else a word nobody owns is made private for this run only — its
+# fingerprint added to the protected file, which is put back afterwards — so the
+# bite proves the same path on every machine and never needs the secret.
+import hashlib, os, re
+prints = "Scripts/private-names.sha256"
+source = os.environ.get("LAMPBOARD_PRIVATE_NAMES", "")
+word = None
+if source and os.path.isfile(source):
+    for raw in open(source, encoding="utf-8"):
+        candidate = raw.split("#", 1)[0].strip()
+        if candidate:
+            word = candidate
+            break
+if word is None:
+    text = open(prints).read()
+    salt = re.search(r"^# salt: (.+)$", text, re.M).group(1).strip()
+    word = "zq" + "planted" + "name"
+    digest = hashlib.sha256((salt + word).encode()).hexdigest()
+    open(prints, "a").write(digest + "\n")
+p = "docs/07-traps.md"
+open(p, "a").write(f"\n<!-- planted by bite.sh: the {word.capitalize()} machine -->\n")
+PY
+
+protect Scripts/private-names.sha256
+attack "the fingerprints emptied, so the check would pass on anything" "fingerprints or the tracked files could not be read - nothing was examined" <<'PY'
+# Emptied, the file still parses and the gate still prints a tick for every file
+# it reads: a repository with nothing to hide and a gate with nothing to look for
+# are the same green. It has to say it looked at nothing.
+p = "Scripts/private-names.sha256"
+open(p, "w").write("# emptied\n")
+PY
+
 gate "Links between documents"
 
 protect README.md
@@ -1422,7 +1462,7 @@ open(p, "w").write(s.replace("public static let liveActivityQuiet: TimeInterval 
 PY
 
 # A wait for the person updated the Live Activity at once with no ceiling: 121
-# updates in sixteen minutes on the Bestia, over the relay's 120 an hour
+# updates in sixteen minutes on the Linux machine, over the relay's 120 an hour
 # (24 October 2026).
 protect Sources/LampDKit/NodePushes.swift
 attack_platform Scripts/test-lampd.sh "the Live Activity's budget gone" "under the relay's quota" <<'PY'

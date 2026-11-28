@@ -119,6 +119,17 @@ exempted. A rule that ships with an exception has stopped being inflexible on it
 first day, and what mattered about that quotation was what it said, which
 survives translation.
 
+## No private names
+
+The repository is public; the machines, people and projects of whoever writes it
+are not. Examples use generic names — the node, the test Mac, the person,
+`example.com` — and a gate keeps it so. `check-docs.sh` breaks every tracked file
+into words and looks each one up in `Scripts/private-names.sha256`, salted
+fingerprints of a list that never enters the repository
+(`Scripts/private-names-update.sh` writes them from it). It reports where, with
+the word masked. The one exception is the author's name on a copyright line of
+LICENSE, NOTICE and README.md.
+
 ## A note on tone
 
 The comments in the code and these documents explain **why**, not **what** — the

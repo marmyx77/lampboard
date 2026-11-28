@@ -2867,9 +2867,9 @@ either.
 application raises the application, where the conversation is (D36), not the
 conversation itself; a link to the exact conversation is still unverified. For those sessions, and for any session on
 another machine, acting from the panel is the only way to act without hunting for
-the window. Marco approved the direction on 4 October 2026 — "everything else is
+the window. The person approved the direction on 4 October 2026 — "everything else is
 great and should be done" — with the standing rule that no message reaches a real
-session of his without his yes.
+session of theirs without their yes.
 
 **What stays as it was.** The chat window reads everything whether or not anything
 is switched on. A session with its own panel open in an editor is still not typed
@@ -3465,7 +3465,7 @@ the record, read within thirty seconds, and a summary per turn spends tokens on 
 turn of every session — the test account sat at 85 % of its week. Both wait.
 
 **Measured on the test Mac.** The system's SQLite (3.54) has FTS5 and folds accents;
-a quoted word keeps its hyphen ("aworld-lab" is a word, not a column filter, the
+a quoted word keeps its hyphen ("example-lab" is a word, not a column filter, the
 prototype's trap, §9.5) and grouping is done after `bm25()` ordering, not with
 `GROUP BY` (the other). The end-to-end suite builds an index from a fake home's
 transcripts with the real binary and finds a conversation by its words and by an
@@ -3884,7 +3884,7 @@ The panel uses the same service the command line reaches through the server, so
 the two never disagree. A remote row has neither item, because its sessions would
 read the board of the panel over there. The items sit in the menu, the simplest
 place there is; where the board shows itself otherwise follows the interface
-realignment that opens 0.8 (Marco's answer to question 17). They were not
+realignment that opens 0.8 (the person's answer to question 17). They were not
 photographed: a context menu needs a right click, which ssh cannot give.
 
 ## D96 · LampMaster's Plancia shows what it did, saw and cost
@@ -3911,13 +3911,13 @@ it into the panel.
 
 ## D106 · Releases are signed on the test Mac, in a keychain of their own
 
-**Decided.** Marco travels, and the MacBook that held the Developer ID identities
-is often off, so he moved signing to the test Mac's `marco` account: «Sposta tutto
+**Decided.** The person travels, and the MacBook that held the Developer ID identities
+is often off, so they moved signing to a dedicated account on the test Mac: «Sposta tutto
 tu sei autorizzato» (question 20). The two identities (Application and Installer)
 and the notarytool profile `lampboard` live there in
 `~/Library/Keychains/lampboard-release.keychain-db`. That keychain is not the login
 keychain, because nobody logs into that account. Its password sits in a file only
-`marco` can read, and `release.sh` unlocks it in its own session, as an ssh session
+that account can read, and `release.sh` unlocks it in its own session, as an ssh session
 needs.
 
 `release.sh` and `make-pkg.sh` take the keychain from `LAMPBOARD_NOTARY_KEYCHAIN`
@@ -3930,7 +3930,7 @@ and pass it to notarytool, which otherwise looks only in the login keychain.
 Nothing secret crosses that connection.
 
 **How the identities got there.** Exported once from the MacBook's keychain by
-Marco. Over ssh that keychain refuses to export a private key ("User interaction
+the person. Over ssh that keychain refuses to export a private key ("User interaction
 is not allowed"). The export file and its password were copied machine to machine
 and never through a conversation, then deleted from both Macs once imported.
 
@@ -3986,7 +3986,7 @@ from the disk can add a parameter to it.
 sessions are on. Its click went looking for a terminal tab there is none of. The
 app's branch now comes before the terminal's.
 
-**Measured on the test Mac**, on Marco's account with his yes (question 23). Two
+**Measured on the test Mac**, on the person's account with their yes (question 23). Two
 throwaway conversations, ALPHA and BETA, were made with `claude -p` and Haiku in two
 empty folders, then brought into the Code tab with `claude://resume?session=<id>`.
 With the app on BETA, `lampboard open 1` on the ALPHA row brought ALPHA up. Only the
@@ -4019,7 +4019,7 @@ measured height, counted with the gap under it.
 **Measured on the test Mac.** On the trial's panel: LampMaster the first row under
 "Waiting for you", one suggestion counted, the last row still whole above the
 allowance; its Plancia open on Suggestions with the card, its evidence and actions,
-and on Today. Photographed, invented sessions only. Marco chose to finish 0.7
+and on Today. Photographed, invented sessions only. The person chose to finish 0.7
 first and realign after it (question 17, answer (b)); this opens 0.8.
 
 ## D98 · The Plancia says which session it is, where, and what can be done
@@ -4036,7 +4036,7 @@ Plancia, *Focus* for the governor (0.8).
 
 **Measured on the test Mac.** On the trial's panel, the Plancia open on "events":
 "this Mac · editor · Claude Code · Opus 5.5 · 121k of 1.0M" and the three buttons.
-Photographed, invented sessions only. Like D97, it waits for Marco's question 17.
+Photographed, invented sessions only. Like D97, it waits for the person's question 17.
 
 ## D99 · Two sessions on one file show it on their rows
 
@@ -4058,7 +4058,7 @@ is doing; the agent is the letter in its ring.
 
 **Measured on the test Mac.** On the trial's panel, two invented sessions reported
 an `Edit` of the same path through `/mod` as their mods would: both rows showed the
-⚠, the others none. Photographed. Like D97, it waits for Marco's question 17.
+⚠, the others none. Photographed. Like D97, it waits for the person's question 17.
 
 ## D100 · A waiting row says how long its prompt cache stays warm
 
@@ -4089,7 +4089,7 @@ nothing shows nothing there.
 **Measured on the test Mac.** On the trial's panel, its Plancia opened on the session
 waiting for an answer through the band's own door (`/mod/band/open`, D84), the card
 showed under the header. Photographed, invented sessions only. Like D97, it waits for
-Marco's question 17.
+the person's question 17.
 
 ## D108 · A row counts the answers nobody has read
 
@@ -4339,7 +4339,7 @@ suites, which do not run as a bundle.
 
 ## D115 · The light's shape: dashed when stuck, hollow without the mod
 
-**Decided.** Marco's answer to question 25 kept the panel always dark. The colours
+**Decided.** The person's answer to question 25 kept the panel always dark. The colours
 and the glow were already the prototype's, so what was left of the visual pass (R4)
 was the two shapes the interface plan gives the light (§4, and §11: never colour
 alone):
@@ -4658,7 +4658,7 @@ stays in 1.1. Five experts tried the product from scratch on 7 October 2026.
   taken away, because another row may be under the pointer now. Measured: the card stays 13 seconds
   and more with the pointer still.
 - **Two accounts called the same.** The line kept the part before the @, so two
-  addresses became «marco» and «marco». It now keeps the domain when the local parts
+  addresses became «dev» and «dev». It now keeps the domain when the local parts
   collide, and the whole address when nothing shorter tells them apart.
 - **«0% —»**, a window that has not started, is no longer a line. A spent weekly
   limit still is: it stops the work whatever the session window says.
@@ -4718,7 +4718,7 @@ entries in no order, one switch had three names («Live in the menu bar», «Put
 panel in the menu bar» and a tooltip's), «Let the panel answer your sessions» meant
 writing to them, and an error message turned up as a menu entry.
 
-- **Settings is a window of nine sections**, like Sancho's: Panel, Clicks & keys,
+- **Settings is a window of nine sections**, like the system's own settings: Panel, Clicks & keys,
   Alerts, Claude Code & Codex, Acting from the panel, LampMaster, Other Macs,
   Privacy & data, About & help; 880 by 560, the sections down the side. Every
   setting has a name and a line under it saying what it does. The two sections
@@ -5056,8 +5056,8 @@ Mac a small service does the same every ten seconds (`LocalTmuxPlaces`), so that
 row's menu never runs a command while it is drawn. Both read tmux's default
 server, and both answer nothing when tmux is missing or not running. A tmux
 session name is offered only when tmux can take it back as one name (letters,
-digits, dashes, underscores); the target is tmux's exact-name form, so `awe`
-never attaches to `awevents`.
+digits, dashes, underscores); the target is tmux's exact-name form, so `web`
+never attaches to `webapp`.
 
 **What changed around it.**
 - The setting is now **Open here when LampBoard can**: a click on any session the
@@ -5720,7 +5720,7 @@ and quote every session, born anywhere, the way the Claude app's Code tab does
 for its own sessions.
 
 **Measured.** The E2E Hub suite opens it on a session, reads its transcript and
-shows its columns. Its look was rebuilt on the proposal's mock after Marco judged
+shows its columns. Its look was rebuilt on the proposal's mock after the person judged
 the first version unacceptable: the mock rendered with Playwright beside the
 window photographed on the test Mac, one difference at a time.
 
@@ -5732,7 +5732,7 @@ with the model's letter, the time, the second line. In the Hub it has no tip,
 no allowance strip and no footer. LampMaster is a row above them with its own
 lamp.
 
-**Why.** Marco: someone who stays on the compact panel must lose nothing, and
+**Why.** The person: someone who stays on the compact panel must lose nothing, and
 someone who opens the Hub must find the same rows in the same order. A sidebar
 regrouped by state duplicated the rows that wait and hid the rest.
 
@@ -5759,7 +5759,7 @@ sisters. A signature only the panel can make closes that.
 
 **Measured.** E2E: a forged, stale or other-session envelope is refused; a true
 one runs once. The chain on a real session (Haiku answering OMEGA through a
-signed model override and a submit) and on the Bestia through ssh. Bite: with
+signed model override and a submit) and on the Linux machine through ssh. Bite: with
 the verification removed, the forged envelope runs.
 
 ## D153 · A reply streams only for the session the Hub has open
@@ -5781,7 +5781,7 @@ columns host SwiftUI without size constraints.
 **Decided.** Every Send goes through one verdict (`HubWrite.verdict`): the way
 in (the mod's `$.prompt.submit` as the person's words, the message box, a live
 window's terminal, or read only), the mode (Interrupt, Queue, Message now:
-Marco's Hermes choice), whether to ask first, and the band. A draft in the
+the person's choice), whether to ask first, and the band. A draft in the
 session's own box (the mod says yes or no, never the words) asks before sending
 and is never pasted into; a box LampBoard cannot see (VS Code, the app) only
 queues; nothing goes over a dialog except through the mod, which waits for it.
@@ -5819,7 +5819,7 @@ Code or Preview, tabs) or a shell in the project's folder, the person's own
 shell here and `ssh -t` there. Attachments go into `<project>/.lampboard/allegati`,
 kept out of git.
 
-**Measured.** E2E with traps (links out, a quote in a name); on the Bestia
+**Measured.** E2E with traps (links out, a quote in a name); on the Linux machine
 through the real ssh.
 
 ## D157 · The composer and its bar
@@ -5845,7 +5845,7 @@ stays possible, and the Hub says what it cannot see there.
 
 ## D159 · Codex as it is
 
-**Decided.** Codex keeps exactly what it does today in both depths (Marco, 10
+**Decided.** Codex keeps exactly what it does today in both depths (the person, 10
 October 2026): no daemon probe, no new tier. Its E2E cases are the gate.
 
 ## D160 · A stopped turn rests its lamp
@@ -5865,9 +5865,9 @@ the moment and on the receiver.
 
 ## D161 · The Hub measured as it is used, and nothing heavy on the main thread
 
-**Decided.** After 2.0.0, Marco opened a project's tree and its README, and the
+**Decided.** After 2.0.0, the person opened a project's tree and its README, and the
 Hub showed the spinning cursor at every move, then stopped opening windows at
-all (10 October 2026). A sample of his own process found the main thread held
+all (10 October 2026). A sample of their own process found the main thread held
 in SwiftUI's text layout: the README was one `Text`, measured several times on
 every layout pass, and git's status, republished every three seconds even when
 unchanged, started the measuring again. The fix is a rule, not a patch: in the
@@ -6041,7 +6041,7 @@ leads to the Hub (D162), and the surfaces that came before it are gone:
 - the live window's Chat tab (D147) and its Files pane (D136);
 - dictation, which lived in those composers.
 
-**Why.** Marco, using 2.1.1 from the Hub, found «Open here» opening a chat
+**Why.** The person, using 2.1.1 from the Hub, found «Open here» opening a chat
 interface that made no sense any more, next to «Read the conversation»,
 «Open in Session view» and «New conversation in LampBoard»: four names, three of them
 for the Hub and one for a window 2.1 had no reason to keep. A row's menu said
@@ -6097,8 +6097,8 @@ open in VS Code on another machine (VS Code Remote) as it does on this Mac
 (D135). The Hub prefers a conversation's process in tmux when there is another,
 and says so in red when a conversation is open in more than one process.
 
-**Why.** Marco opened Cervello (`~/.hermes`, on the always-on Linux box) from
-the Hub and got its transcript to read, not its terminal. The conversation was
+**Why.** The person opened an agent's project (a hidden folder of the home, on the
+always-on Linux box) from the Hub and got its transcript to read, not its terminal. The conversation was
 held twice: by its tmux session since 11 October, and by a VS Code window
 opened on it that morning. The Hub took the VS Code process, which has no
 terminal. Two processes writing one conversation fork it, and nothing said so.
@@ -6140,8 +6140,8 @@ colon in a name. Anything else is a name: a space, a quote, an emoji. It goes to
 tmux as one argument here, and single-quoted over ssh.
 
 **Why.**
-- Marco wanted to set all of the terminal's colours with colour pickers.
-- His session in tmux on this Mac opened in the Hub as a transcript to read,
+- The person wanted to set all of the terminal's colours with colour pickers.
+- Their session in tmux on this Mac opened in the Hub as a transcript to read,
   not as its terminal. The tmux session had been renamed
   `omni-ai-mcp-3 🔔`, and LampBoard took only letters, digits, dashes and
   underscores as a name.
@@ -6173,7 +6173,7 @@ The conversation stays on disk, to resume from its project. A tmux pane
 LampBoard starts now ends with Claude Code and leaves a shell only when Claude
 Code fails, to show why.
 
-**Why.** Marco did not want to find dozens of sessions still running with
+**Why.** The person did not want to find dozens of sessions still running with
 LampBoard off, and asked to choose. There was no way to end a session from the
 Hub. A pane kept a shell after Claude Code ended, so a session in tmux, once
 started, never went away by itself.
@@ -6203,8 +6203,8 @@ place a `claude` line is built:
 A session's key does not depend on it. An unknown stored value reads as Ask,
 never as a flag. A session already running keeps its mode.
 
-**Why.** Marco asked for it: bypass cannot be turned on from inside a session
-that was not started with a flag allowing it. The middle choice gives him that
+**Why.** The person asked for it: bypass cannot be turned on from inside a session
+that was not started with a flag allowing it. The middle choice gives them that
 without starting every session with no prompts at all. The setting sits in the
 section marked as acting on sessions, with a line saying what bypass lets
 Claude Code do.
@@ -6243,8 +6243,8 @@ the folder allows three reading tools ahead, the arrow starts on «No, exit»: E
 terminal is left at a shell. The header now says, in orange until the folder is trusted, to press ↓ and then
 Enter. LampBoard does not mark the folder trusted itself: that question is Claude Code's to ask.
 
-**Why.** Marco asked LampMaster where a project had been discussed, then wanted it opened in tmux without
-prompts. There was no way to start over after a mistake. On his Mac, LampMaster's folder had never been trusted,
+**Why.** The person asked LampMaster where a project had been discussed, then wanted it opened in tmux without
+prompts. There was no way to start over after a mistake. On their Mac, LampMaster's folder had never been trusted,
 so its conversation never started. A plain Claude Code reached over ssh sat in its terminal instead, and of
 course did not know it was LampMaster.
 
@@ -6262,12 +6262,12 @@ as being started, and taking it up again was refused. End now clears that.
 
 ## D171 · Claude Code is alive when it runs under the pane; a cut message says so
 
-**Decided** (14 October 2026), from a report LampMaster wrote for Marco.
+**Decided** (14 October 2026), from a report LampMaster wrote for the person.
 
 **Liveness.** `send_to_session` used to decide whether Claude Code still ran from tmux's
 `#{pane_current_command}`. Under `bash -c "claude …; exec bash -l"` Claude Code stays in the shell's
 process group, so tmux names the pane `bash` while Claude Code runs. Sending was refused into five live
-sessions on the Bestia. The check now walks the pane's process tree with one `ps -A -o pid=,ppid=,args=`
+sessions on the Linux machine. The check now walks the pane's process tree with one `ps -A -o pid=,ppid=,args=`
 and an awk program, `HandsScript.claudeUnderPane`, in the same script that reads the prompt. It looks for a
 `claude` at or under the pane's process, run by name, by its versioned path, or through node. A shell whose
 command line only mentions claude does not count. A refusal names the pane it looked under.
@@ -6277,8 +6277,8 @@ was lost behind it. A cut now says how much was given and how to read on. `full:
 whole, 20,000 characters at a time, and `offset` reads on from a character.
 
 **Measured.**
-- The new check, run read-only on the Bestia's real panes, finds Claude Code under lampboard, cervello,
-  ai-act-lab, awevents and marketing (foreground `bash`), and under cosmos (foreground `claude`).
+- The new check, run read-only on the Linux machine's real panes, finds Claude Code under five projects
+  (foreground `bash`), and under a sixth (foreground `claude`).
 - The domain suite runs the awk program over a written process table: a child of `bash -c`, the
   foreground, node, a versioned path, a shell alone, and a shell naming claude.
 
@@ -6300,8 +6300,8 @@ never an instruction. Control and format characters go, the frame's own markers 
 is cut at 8,000 characters. The frame was written anew: the D155 code went with the chat in D165. A session
 nobody dragged in is refused, and so is a session that was dragged into another terminal.
 
-**Why.** Marco asked to be able to say «compare notes with session X and find a solution» from the terminal
-he is in. D62 keeps one session's words out of another unless the person chooses them. Here the drag is that
+**Why.** The person asked to be able to say «compare notes with session X and find a solution» from the terminal
+they are in. D62 keeps one session's words out of another unless the person chooses them. Here the drag is that
 choice, scoped to the pair, the time and the questions the asking session puts.
 
 **The green light.** A click on a row in the Hub's column now reads it, as a click in the panel did. The
@@ -6763,11 +6763,11 @@ through an ssh server that lives inside LampBoard and opens nothing else.
   code (`lampboard://pair?…`: the Mac's name, never its host name, the host key, addresses, port, code) and
   the switch. The person confirms each device on the Mac, with its keys' fingerprints. Bonjour announces
   `_lampboard._tcp` with a short fingerprint; the server listens only while a device is paired or a code shown.
-- A remote row's badge is its machine's initial, not `R` (Marco's yes of 17 October, L.C5).
+- A remote row's badge is its machine's initial, not `R` (the person's yes of 17 October, L.C5).
 - The app links swift-nio-ssh, swift-nio and swift-crypto through this target alone; Citadel stays out
   (`Scripts/check-app-links.sh`).
 
-**Why.** Marco asked for an app that someone with only a Mac can use (Q14 and his note of 15 October): the Mac is a source of the
+**Why.** The person asked for an app that someone with only a Mac can use (Q14 and their note of 15 October): the Mac is a source of the
 first rank, and the person who has only a Mac must not have to turn on Remote Login, which opens every
 account of the Mac with a password to the network and runs commands outside the app's permissions (§2.6).
 One server, written once against the same `V1Service` and the same `NodeAction` as the node, leaves no rule
@@ -7126,7 +7126,7 @@ an account: the history is one folder for every account, so any of them can take
 a conversation up.
 
 **Why.** Asked for by the person on 13 November 2026, after 2.4.6: the project's
-menu offered **As armellino ▸** but no way to skip permissions in it, New session
+menu offered **As personal ▸** (an account) but no way to skip permissions in it, New session
 was only in the panel's ⋯ and could not browse the other machine, and the views
 disagreed on what a start could be.
 
@@ -7152,9 +7152,9 @@ Now, each time a machine's probe answers, every row on that machine without a
 title takes the name its probe reports (`RemoteAdoption.names`). A row that has
 a title keeps it, and a probe names only its own machine's rows.
 
-**Why.** On 18 November 2026 `tennisrace-esploratore`, started in tmux on the
-Bestia and working from its first second, was the only one of seven TennisRace
-sessions the person could not find on the Mac. `tennisrace-stratega`, started
+**Why.** On 18 November 2026 `shop-explorer`, started in tmux on the
+Linux machine and working from its first second, was the only one of seven Shop
+sessions the person could not find on the Mac. `shop-strategist`, started
 the same way, had its name because LampBoard had restarted since and adopted it.
 
 **Measured** by `LiveAdoptionSuite`: the unnamed row is named, a named one keeps
@@ -7182,8 +7182,8 @@ has its line, in the row's order, even past the cap. The tail line opens the
 rest, reads «show fewer» once it has, and the choice is remembered like the
 project being open.
 
-**Why.** On 27 November 2026 the person could see `tennisrace-stratega`, waiting
-on work it had started, only by clicking TennisRace's first line. It was the
+**Why.** On 27 November 2026 the person could see `shop-strategist`, waiting
+on work it had started, only by clicking Shop's first line. It was the
 seventh of seven agents in that project.
 
 **Measured** by `RowSessionsSuite`: seven conversations with the waiting one

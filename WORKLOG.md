@@ -930,12 +930,12 @@ which of the two is happening is what stops the next person hunting for a bug.
 
 | | |
 |---|---|
-| Domain tests | **1722**, instantaneous |
+| Domain tests | **1724**, instantaneous |
 | End-to-end tests | **197**, about a minute |
 | Build | clean, no warnings — CI builds with `-warnings-as-errors` |
 | Unbounded process waits | **0** — every one carries a deadline |
-| Documentation gates | **12**, each with a mutation that proves it fails |
-| Mutations committed by `bite.sh` | **29**, all caught |
+| Documentation gates | **13**, each with a mutation that proves it fails |
+| Mutations committed by `bite.sh` | **141**, all caught |
 | Longest file | 799 lines, `SignalServer.swift` (limit the project sets itself: 800) |
 | Realignment pass, on the actor that draws | **~55 ms**, down from ~150 before the Codex probe moved off it; measured, not estimated |
 

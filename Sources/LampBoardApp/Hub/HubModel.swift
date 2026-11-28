@@ -83,7 +83,7 @@ final class HubModel: ObservableObject {
     @Published private(set) var pending: [String: SessionLauncher.Pending] = [:]
     /// The transcript of a session read in the centre.
     @Published private(set) var reader: LiveChatModel?
-    /// The first-run guide, until the person has read it (Marco's choice).
+    /// The first-run guide, until the person has read it (the person's choice).
     @Published var guideShown = !Preferences.sharedDefaults.bool(forKey: HubModel.guideKey)
     static let guideKey = "hub.terminalGuideSeen"
 

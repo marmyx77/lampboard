@@ -21,9 +21,9 @@ enum TurnCaptureSuite {
 
         TestCase("The directives' question block is an item with its proposal and deadline, not held back") { t in
             let text = """
-            Ho controllato le campagne di ieri: Evolve ha speso il 119% del budget.
+            Ho controllato le campagne di ieri: Acme ha speso il 119% del budget.
 
-            DOMANDA PER MARCO: alzo il budget di Evolve a 35 € al giorno?
+            DOMANDA PER ALEX: alzo il budget di Acme a 35 € al giorno?
             PROPOSTA: lo lascio a 26 € e tolgo «fad» dalle parole chiave
             SCADENZA: 2027-01-16 18:00
             SE NON RISPONDE: resta in attesa
@@ -31,10 +31,21 @@ enum TurnCaptureSuite {
             let items = created(TurnCapture.events(from: turn(text)))
             t.expectEqual(items.count, 1)
             t.expectEqual(items.first?.kind, .question)
-            t.expectEqual(items.first?.title, "alzo il budget di Evolve a 35 € al giorno?")
+            t.expectEqual(items.first?.title, "alzo il budget di Acme a 35 € al giorno?")
             t.expectEqual(items.first?.recommended?.label, "lo lascio a 26 € e tolgo «fad» dalle parole chiave")
             t.expectNotNil(items.first?.deadline, "the deadline read")
             t.expectEqual(items.first?.source.via, "block")
+        },
+
+        TestCase("The question block is addressed to anyone named in capitals, not to one name; prose and lowercase are not a block") { t in
+            for label in ["QUESTION FOR YOU", "QUESTION FOR THE PERSON", "QUESTION FOR SAM", "DOMANDA PER ALEX"] {
+                let items = created(TurnCapture.events(from: turn("\(label): ship the release?")))
+                t.expectEqual(items.first?.title, "ship the release?", label)
+            }
+            for line in ["Question for you: ship the release?", "QUESTION FOR you: ship it?", "QUESTION FOR: ship it?",
+                         "QUESTION FOR A B C D: ship it?", "QUESTION FOR SAM2: ship it?"] {
+                t.expect(created(TurnCapture.events(from: turn(line))).allSatisfy { $0.source.via != "block" }, line)
+            }
         },
 
         TestCase("A problem block is a problem; RECOVERED is a passing probe of it, never a close on the agent's word") { t in
@@ -65,7 +76,7 @@ enum TurnCaptureSuite {
         },
 
         TestCase("The same turn read twice is one write; the same question in two turns is one item with a counter") { t in
-            let ask = "DOMANDA PER MARCO: rinnovo il dominio?\nPROPOSTA: sì, per un anno\nSCADENZA: 2027-01-20 12:00"
+            let ask = "DOMANDA PER ALEX: rinnovo il dominio?\nPROPOSTA: sì, per un anno\nSCADENZA: 2027-01-20 12:00"
             let once = TurnCapture.events(from: turn(ask))
             let twice = TurnCapture.events(from: turn(ask))
             let other = TurnCapture.events(from: turn(ask, id: "msg_9"))

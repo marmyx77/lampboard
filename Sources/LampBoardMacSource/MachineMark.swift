@@ -1,7 +1,7 @@
 import Foundation
 
 /// The badge on a row of another machine: the machine's initial, where it
-/// used to be `R` (Marco's yes of 17 October 2026, L.C5).
+/// used to be `R` (the person's yes of 17 October 2026, L.C5).
 ///
 /// A host is what the person typed in Settings › Other Macs, an ssh
 /// destination: the account before `@` is not the machine, and a port after

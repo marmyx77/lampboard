@@ -61,7 +61,7 @@ public struct TeamRole: Sendable, Equatable {
 /// How a role runs (§9). Every field has a default, so a role the sidecar does
 /// not name runs as a task with permissions denied, never asked.
 public struct RoleSettings: Sendable, Equatable {
-    public enum Agent: String, Sendable, CaseIterable, Codable { case claude, codex, hermes, consult }
+    public enum Agent: String, Sendable, CaseIterable, Codable { case claude, codex, consult }
     /// When it wakes: for a task, or on a timer.
     public enum Wake: String, Sendable, CaseIterable { case task, timer }
     /// How it lives: one task then closed, kept in tmux, or ended with its terminal.

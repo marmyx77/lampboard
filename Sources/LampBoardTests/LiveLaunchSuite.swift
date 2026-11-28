@@ -228,7 +228,7 @@ enum LiveTargetSuite {
                      backgroundJob: job.map { BackgroundJob(id: $0, sessionId: "4b138f7d-67ab-4d4c-9396-77adaed0f851", summary: nil, needs: nil) })
     }
 
-    static let place = TmuxPlace(session: "awevents", window: 1, pane: 0)!
+    static let place = TmuxPlace(session: "webapp", window: 1, pane: 0)!
 
     static let suite = TestSuite("Live view: what can be opened", [
 
@@ -239,37 +239,37 @@ enum LiveTargetSuite {
         },
 
         TestCase("A session in tmux on another machine opens by attaching to its tmux session over ssh") { t in
-            let target = LiveTarget.of(session(host: "bestia"), place: place)
-            t.expectEqual(target, .tmux(host: "bestia", place: place, sessionId: "4b138f7d-67ab-4d4c-9396-77adaed0f851"))
-            t.expectEqual(target?.command, "ssh -t bestia \"tmux attach -t '=awevents:1.0'\"")
+            let target = LiveTarget.of(session(host: "node"), place: place)
+            t.expectEqual(target, .tmux(host: "node", place: place, sessionId: "4b138f7d-67ab-4d4c-9396-77adaed0f851"))
+            t.expectEqual(target?.command, "ssh -t node \"tmux attach -t '=webapp:1.0'\"")
         },
 
         TestCase("An editor's session, or a remote one outside tmux, is not opened here: the jump stays") { t in
             t.expectNil(LiveTarget.of(session(), place: nil), "VS Code on this Mac")
-            t.expectNil(LiveTarget.of(session(host: "bestia"), place: nil), "remote, not in tmux")
-            t.expectNil(LiveTarget.of(session(origin: .background, host: "bestia", job: "80129edd"), place: nil),
+            t.expectNil(LiveTarget.of(session(host: "node"), place: nil), "remote, not in tmux")
+            t.expectNil(LiveTarget.of(session(origin: .background, host: "node", job: "80129edd"), place: nil),
                         "a background job over there: its supervisor is not this Mac's")
             t.expectNil(LiveTarget.of(session(origin: .background, job: nil), place: nil), "no job read yet")
         },
 
         TestCase("The ssh that attaches: hardened, a terminal asked for, tmux's exact-name target") { t in
-            let command = LiveLaunch.command(for: .tmux(host: "bestia", place: place, sessionId: "s"), claude: "/x/claude",
+            let command = LiveLaunch.command(for: .tmux(host: "node", place: place, sessionId: "s"), claude: "/x/claude",
                                              environment: LiveLaunchSuite.base, home: "/home/dev")
             t.expectEqual(command?.executable, "/usr/bin/ssh")
             let arguments = command?.arguments ?? []
             t.expect(arguments.contains("-t"), "a terminal over there")
             t.expect(arguments.contains("ForwardAgent=no") && arguments.contains("BatchMode=yes"), "the same hardening as every ssh")
             t.expect(arguments.contains("ConnectTimeout=10"), "a dead machine says so instead of freezing the window")
-            t.expectEqual(Array(arguments.suffix(3)), ["--", "bestia",
-                          NewSession.posix("PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" tmux attach-session -t '=awevents:1.0'")],
+            t.expectEqual(Array(arguments.suffix(3)), ["--", "node",
+                          NewSession.posix("PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" tmux attach-session -t '=webapp:1.0'")],
                           "under sh, whatever the login shell over there")
             t.expect(arguments.last?.hasPrefix("sh -c 'PATH=") == true, arguments.last ?? "")
         },
 
         TestCase("What crosses a shell carries the target quoted: zsh expands a word that begins with =") { t in
-            t.expectEqual(place.quotedTarget, "'=awevents:1.0'")
-            t.expect(LiveLaunch.remoteAttach(place).hasSuffix("-t '=awevents:1.0'"), "remote")
-            t.expectEqual(LiveTarget.tmux(host: nil, place: place, sessionId: "s").command, "tmux attach -t '=awevents:1.0'")
+            t.expectEqual(place.quotedTarget, "'=webapp:1.0'")
+            t.expect(LiveLaunch.remoteAttach(place).hasSuffix("-t '=webapp:1.0'"), "remote")
+            t.expectEqual(LiveTarget.tmux(host: nil, place: place, sessionId: "s").command, "tmux attach -t '=webapp:1.0'")
         },
 
         TestCase("Only a terminal's session is placed in a pane: an editor started from tmux keeps its jump") { t in
@@ -281,8 +281,8 @@ enum LiveTargetSuite {
         },
 
         TestCase("Two panes of one tmux session, or two machines with one name, are two windows") { t in
-            let a = LiveTarget.tmux(host: "bestia", place: place, sessionId: "s1")
-            let b = LiveTarget.tmux(host: "bestia", place: TmuxPlace(session: "awevents", window: 2, pane: 0)!, sessionId: "s2")
+            let a = LiveTarget.tmux(host: "node", place: place, sessionId: "s1")
+            let b = LiveTarget.tmux(host: "node", place: TmuxPlace(session: "webapp", window: 2, pane: 0)!, sessionId: "s2")
             let c = LiveTarget.tmux(host: "other", place: place, sessionId: "s3")
             let here = LiveTarget.tmux(host: nil, place: place, sessionId: "s4")
             let local = LiveTarget.tmux(host: "local", place: place, sessionId: "s5")
@@ -290,7 +290,7 @@ enum LiveTargetSuite {
         },
 
         TestCase("This Mac's panes are read from tmux, and a session is placed by its ancestry") { t in
-            let panes = TmuxPlace.panes("411\tawevents\t1\t0\n512\tomni 🔔\t0\t0\n514\ta:b\t0\t0\nnot a line\n613\tdocs\t0\t2\n")
+            let panes = TmuxPlace.panes("411\twebapp\t1\t0\n512\tomni 🔔\t0\t0\n514\ta:b\t0\t0\nnot a line\n613\tdocs\t0\t2\n")
             t.expectEqual(panes.count, 3, "a name with a space and an emoji is a name; one with a colon is not")
             t.expectEqual(panes[512]?.session, "omni 🔔")
             t.expectEqual(TmuxPlace.place(ofAncestry: [900, 850, 613, 1], in: panes), TmuxPlace(session: "docs", window: 0, pane: 2))
@@ -329,19 +329,19 @@ enum LiveTargetSuite {
         TestCase("A session in tmux on this Mac opens with this Mac's tmux, for anyone who keeps Claude there") { t in
             let target = LiveTarget.of(session(origin: .terminal), place: place)
             t.expectEqual(target, .tmux(host: nil, place: place, sessionId: "4b138f7d-67ab-4d4c-9396-77adaed0f851"))
-            t.expectEqual(target?.command, "tmux attach -t '=awevents:1.0'")
+            t.expectEqual(target?.command, "tmux attach -t '=webapp:1.0'")
             let command = LiveLaunch.command(for: target!, claude: "/x/claude", environment: LiveLaunchSuite.base,
                                              home: "/home/dev", tmux: "/opt/homebrew/bin/tmux")
             t.expectEqual(command?.executable, "/opt/homebrew/bin/tmux")
-            t.expectEqual(command?.arguments, ["attach-session", "-t", "=awevents:1.0"])
+            t.expectEqual(command?.arguments, ["attach-session", "-t", "=webapp:1.0"])
             t.expectNil(command?.environment["TMUX"], "attached, not nested")
             t.expectNil(LiveLaunch.command(for: target!, claude: "/x/claude", environment: [:], home: "/home/dev", tmux: nil),
                         "no tmux found here, nothing offered")
         },
 
         TestCase("The remote probe's tmux field is read; a damaged one is none") { t in
-            let json = #"{"sessions":[{"pid":12,"sessionId":"s1","cwd":"/home/dev/web","kind":"interactive","activityEpoch":1,"tmux":{"session":"awevents","window":1,"pane":0}},{"pid":13,"sessionId":"s2","cwd":"/home/dev/api","tmux":{"session":"a:b","window":0,"pane":0}}]}"#
-            let report = try? RemoteSessionsDecoder.report(from: Data(json.utf8), host: "bestia", at: t0)
+            let json = #"{"sessions":[{"pid":12,"sessionId":"s1","cwd":"/home/dev/web","kind":"interactive","activityEpoch":1,"tmux":{"session":"webapp","window":1,"pane":0}},{"pid":13,"sessionId":"s2","cwd":"/home/dev/api","tmux":{"session":"a:b","window":0,"pane":0}}]}"#
+            let report = try? RemoteSessionsDecoder.report(from: Data(json.utf8), host: "node", at: t0)
             t.expectEqual(report?.sessions.first?.tmux, place)
             t.expectNil(report?.sessions.last?.tmux, "a name tmux would read as a window")
         },
@@ -381,11 +381,11 @@ enum NewSessionSuite {
                 "a": session("a", "/Users/dev/web", minutes: 1),
                 "b": session("b", "/Users/dev/api", minutes: 5),
                 "c": session("c", "/Users/dev/web", minutes: 9),
-                "d": session("d", "/home/dev/awevents", host: "box", minutes: 3),
+                "d": session("d", "/home/dev/webapp", host: "box", minutes: 3),
             ])
             let here = NewSession.recentFolders(in: state, host: nil)
             t.expectEqual(here, ["/Users/dev/web", "/Users/dev/api"])
-            t.expectEqual(NewSession.recentFolders(in: state, host: "box"), ["/home/dev/awevents"])
+            t.expectEqual(NewSession.recentFolders(in: state, host: "box"), ["/home/dev/webapp"])
         },
 
         TestCase("A tmux name from a folder: what tmux reads as one name, and not one already there") { t in

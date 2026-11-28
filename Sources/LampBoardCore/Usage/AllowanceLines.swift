@@ -3,7 +3,7 @@ import Foundation
 /// What each account's line at the foot of the column says (U1).
 ///
 /// Two faults reported on 7 October 2026, both on a panel signed into two
-/// accounts: the two lines were both called «marco», because the name kept only
+/// accounts: the two lines were both called «dev», because the name kept only
 /// the part before the @, and the second said «0% —», a window that had not
 /// started, which reads as a broken figure rather than as nothing to count yet.
 public enum AllowanceLines {

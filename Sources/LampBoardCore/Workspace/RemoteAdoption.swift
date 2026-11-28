@@ -30,7 +30,7 @@ public enum RemoteAdoption {
     /// title read cannot help: the transcript is on the other machine. So a
     /// session started there and busy at once stayed nameless on the Mac, one
     /// more row called after its folder among the project's others
-    /// (tennisrace-esploratore, 18 November 2026). A row with a title keeps it.
+    /// (a session called shop-explorer, 18 November 2026). A row with a title keeps it.
     public static func names(_ live: [LiveSession], host: String,
                              rows: [String: SessionState]) -> [(sessionId: String, title: String)] {
         live.compactMap { session in

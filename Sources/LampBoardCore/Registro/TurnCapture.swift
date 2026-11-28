@@ -11,8 +11,8 @@ import Foundation
 /// grey.
 ///
 /// Three shapes, from the surest to the least:
-/// - the fixed blocks the project's directives ask for (`DOMANDA PER MARCO`,
-///   `QUESTION FOR <you>`, `PROBLEMA` / `PROBLEM`, `RIENTRATO` / `RECOVERED`):
+/// - the fixed blocks the project's directives ask for (`DOMANDA PER <NAME>`,
+///   `QUESTION FOR <NAME>`, `PROBLEMA` / `PROBLEM`, `RIENTRATO` / `RECOVERED`):
 ///   items as the agent meant them;
 /// - a question in the last paragraph of the turn, addressed to the person:
 ///   an item marked `net`, which the Inbox holds back thirty minutes for the
@@ -106,8 +106,10 @@ public enum TurnCapture {
 
     // MARK: - The blocks
 
+    /// A label ending in `*` takes whoever the directives address, in capitals:
+    /// `QUESTION FOR YOU`, `QUESTION FOR THE PERSON`, or the person's own name.
     static let labels: [(key: String, words: [String])] = [
-        ("question", ["DOMANDA PER MARCO", "QUESTION FOR YOU", "QUESTION FOR THE PERSON"]),
+        ("question", ["DOMANDA PER *", "QUESTION FOR *"]),
         ("proposal", ["PROPOSTA", "PROPOSAL"]),
         ("deadline", ["SCADENZA", "DEADLINE"]),
         ("problem", ["PROBLEMA", "PROBLEM"]),
@@ -124,14 +126,29 @@ public enum TurnCapture {
             for (key, words) in labels where out[key] == nil {
                 // The label as the directives write it, in capitals: «Problema:
                 // il build non passa» in a sentence is prose, not a block.
-                for word in words where line.hasPrefix(word + ":") {
-                    let value = line.dropFirst(word.count + 1).trimmingCharacters(in: .whitespaces)
+                for word in words {
+                    guard let length = labelLength(word, in: line) else { continue }
+                    let value = line.dropFirst(length).trimmingCharacters(in: .whitespaces)
                         .trimmingCharacters(in: CharacterSet(charactersIn: "*`"))
                     out[key] = value
                 }
             }
         }
         return out
+    }
+
+    /// How much of the line the label and its colon take, or nil when the line
+    /// does not start with it. A `*` is one to three words of capitals.
+    static func labelLength(_ word: String, in line: String) -> Int? {
+        guard word.hasSuffix(" *") else { return line.hasPrefix(word + ":") ? word.count + 1 : nil }
+        let stem = String(word.dropLast())
+        guard line.hasPrefix(stem), let colon = line.firstIndex(of: ":") else { return nil }
+        let start = line.index(line.startIndex, offsetBy: stem.count)
+        guard start < colon else { return nil }
+        let names = line[start..<colon].split(separator: " ", omittingEmptySubsequences: false)
+        guard (1...3).contains(names.count),
+              names.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isUppercase && $0.isLetter } }) else { return nil }
+        return line.distance(from: line.startIndex, to: colon) + 1
     }
 
     // MARK: - A question at the end

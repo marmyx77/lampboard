@@ -323,8 +323,8 @@ enum MacPanelSuite {
         },
 
         TestCase("A remote row's badge is its machine's initial, not R") { t in
-            t.expectEqual(MachineMark.initial(host: "bestia"), "B", "a name")
-            t.expectEqual(MachineMark.initial(host: "marco@build.example.com"), "B", "the account is not the machine")
+            t.expectEqual(MachineMark.initial(host: "box"), "B", "a name")
+            t.expectEqual(MachineMark.initial(host: "dev@build.example.com"), "B", "the account is not the machine")
             t.expectEqual(MachineMark.initial(host: "dev-box"), "D", "a dash")
             t.expectEqual(MachineMark.initial(host: "192.0.2.10"), "1", "an address")
             t.expectEqual(MachineMark.initial(host: "@"), "R", "nothing to take: R, as before")

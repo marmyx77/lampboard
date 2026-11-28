@@ -10,7 +10,7 @@ enum RegistroSuite {
     static func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
 
     static func item(_ id: String, _ kind: ItemKind, project: String = "exit", role: String? = nil,
-                     chain: [String] = ["s1"], via: String = "ask_marco", identity: String? = nil,
+                     chain: [String] = ["s1"], via: String = "ask_person", identity: String? = nil,
                      idem: String? = nil, deadline: Date? = nil, act: FrozenAct? = nil, seq: Int? = nil,
                      options: [ItemOption] = [], every: TimeInterval? = nil, author: String = "agent",
                      created: Date = t0, gesture: Bool = false, verified: Bool = false) -> RegistroItem {
@@ -251,8 +251,8 @@ enum RegistroSuite {
         TestCase("Several machines' Inboxes make one: ids by machine, counts added, the oldest beat") { t in
             let a = RegistroInboxJSON.payload(inbox([ev(0, .created(item("q", .question, deadline: at(90))))], now: 1, beat: 1))
             let b = RegistroInboxJSON.payload(inbox([ev(0, .created(item("r", .question, deadline: at(30))))], now: 1, beat: -20))
-            guard let merged = RegistroInboxJSON.merge(["bestia": a, "mac": b]) else { return t.fail("nothing merged") }
-            t.expectEqual(merged.rows.map(\.id), ["mac/r", "bestia/q"], "by deadline, each with its machine")
+            guard let merged = RegistroInboxJSON.merge(["node": a, "mac": b]) else { return t.fail("nothing merged") }
+            t.expectEqual(merged.rows.map(\.id), ["mac/r", "node/q"], "by deadline, each with its machine")
             t.expectEqual(merged.needsYou, 2)
             t.expectEqual(merged.headline, "2 need you")
             t.expect(merged.cantCheck, "one machine's old beat makes the page say it can't check")

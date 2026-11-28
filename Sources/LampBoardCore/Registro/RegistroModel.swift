@@ -130,7 +130,7 @@ public struct ItemSource: Codable, Sendable, Hashable {
     public var session: String?
     public var turn: String?
     public var text: String
-    /// `ask_marco`, `report`, the transcript net, an adapter, a probe…
+    /// `ask_person`, `report`, the transcript net, an adapter, a probe…
     public var via: String
 
     public init(session: String? = nil, turn: String? = nil, text: String, via: String) {

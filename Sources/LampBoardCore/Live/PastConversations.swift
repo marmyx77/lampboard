@@ -4,7 +4,7 @@ import Foundation
 /// latest first. The ones a process holds now come first and are marked: they
 /// are opened where they run, never taken up again, which would make a second
 /// writer. Hidden, they read as LampBoard not finding them (13 October 2026:
-/// Hermes, running in tmux on the Bestia, was simply missing from the list).
+/// an agent running in tmux on the Linux machine was simply missing from the list).
 public enum PastConversations {
 
     public struct Item: Equatable, Sendable, Identifiable {

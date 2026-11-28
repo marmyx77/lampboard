@@ -47,10 +47,12 @@ public protocol TaskProcess {
     func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput
 }
 
-/// `lampd task run` (§13 step 7): a task run by Claude Code headless, answered
-/// in the contract every adapter shares (`TaskSpec`, `TaskResult`). The agent
-/// may read and edit files in the task's folder and nothing more: edits are
-/// accepted, the tools are a short list, and permissions are never skipped.
+/// `lampd task run` (§13 step 7): a task run by Claude Code headless, or by a
+/// command of the person's choosing, answered in the contract every adapter
+/// shares (`TaskSpec`, `TaskResult`). Claude Code may read and edit files in the
+/// task's folder and nothing more: edits are accepted, the tools are a short
+/// list, and permissions are never skipped. A command gets the spec's JSON on
+/// standard input, the folder as its working directory, and the same deadline.
 public enum TaskRunner {
 
     /// The tools a task may use unless the plan says otherwise.
@@ -69,6 +71,14 @@ public enum TaskRunner {
         if let configDir = spec.configDir { environment["CLAUDE_CONFIG_DIR"] = configDir }
         return TaskInvocation(tool: claude, arguments: arguments, directory: spec.folder, environment: environment,
                               input: Data(spec.instructions.utf8))
+    }
+
+    /// The `command` adapter's command line: the executable alone, no words, the
+    /// spec's JSON on standard input.
+    public static func commandInvocation(_ spec: TaskSpec, command: String) -> TaskInvocation {
+        let input = (try? TaskContract.encoder.encode(spec)) ?? Data()
+        return TaskInvocation(tool: command, arguments: [], directory: spec.folder, environment: ["CLAUDECODE": nil],
+                              input: input)
     }
 
     /// Where `claude` is: the `PATH`, then `~/.local/bin`.
@@ -101,7 +111,6 @@ public enum TaskRunner {
             ClaudeTaskRun.result(spec: spec, stdout: "", stderr: "", exitCode: -1, startedAt: started, endedAt: now(),
                                  interruption: .couldNotStart(why), account: account(spec))
         }
-        guard spec.adapter == .claude else { return unrun("lampd has no \(spec.adapter.rawValue) adapter yet") }
         if let problem = spec.problem { return unrun(problem) }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: spec.folder, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -111,6 +120,9 @@ public enum TaskRunner {
         let folder = (spec.folder as NSString).standardizingPath
         guard folder != "/", folder != (home as NSString).standardizingPath else {
             return unrun("\(spec.folder) is not a folder of its own to work in")
+        }
+        if spec.adapter == .command, let command = spec.command {
+            return runCommand(spec, command: command, process: process, deadline: deadline, started: started, now: now)
         }
         guard let claude else { return unrun("no claude on this machine") }
 
@@ -129,6 +141,26 @@ public enum TaskRunner {
             : output.stopped ? .overBudget : nil
         return ClaudeTaskRun.result(spec: spec, stdout: output.stdout, stderr: output.stderr, exitCode: output.status,
                                     startedAt: started, endedAt: now(), interruption: interruption, account: account(spec))
+    }
+}
+
+extension TaskRunner {
+    static func runCommand(_ spec: TaskSpec, command: String, process: TaskProcess, deadline: TimeInterval,
+                           started: Date, now: () -> Date) -> TaskResult {
+        func unrun(_ why: String) -> TaskResult {
+            CommandTaskRun.result(spec: spec, stdout: "", stderr: "", exitCode: -1, startedAt: started, endedAt: now(),
+                                  interruption: .couldNotStart(why), account: account(spec))
+        }
+        guard FileManager.default.isExecutableFile(atPath: command) else { return unrun("\(command) is not an executable here") }
+        let output: TaskProcessOutput
+        do {
+            output = try process.run(commandInvocation(spec, command: command), deadline: deadline) { _ in false }
+        } catch {
+            return unrun("\(error)")
+        }
+        let interruption: ClaudeTaskRun.Interruption? = output.timedOut ? .timedOut(seconds: Int(deadline.rounded())) : nil
+        return CommandTaskRun.result(spec: spec, stdout: output.stdout, stderr: output.stderr, exitCode: output.status,
+                                     startedAt: started, endedAt: now(), interruption: interruption, account: account(spec))
     }
 }
 

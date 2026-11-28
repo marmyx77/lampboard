@@ -43,16 +43,17 @@ enum TaskContractSuite {
             t.expectEqual(spec.maxTurns, 5)
             t.expectNil(spec.session)
             t.expectEqual(spec.configDir, "/home/dev/.claude-work")
-            guard case .success(let short) = TaskContract.spec(Data(#"{"id":"t2","adapter":"hermes","folder":"/w","instructions":"x"}"#.utf8)) else {
+            guard case .success(let short) = TaskContract.spec(Data(#"{"id":"t2","adapter":"command","command":"/opt/x/run-task","folder":"/w","instructions":"x"}"#.utf8)) else {
                 return t.fail("the optional fields are optional")
             }
-            t.expectEqual(short.adapter, .hermes)
+            t.expectEqual(short.adapter, .command)
+            t.expectEqual(short.command, "/opt/x/run-task")
             let written = (try? JSONSerialization.jsonObject(with: TaskContract.encoder.encode(short))) as? [String: Any] ?? [:]
-            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir"])
+            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command"])
             t.expect(written["session"] is NSNull, "a missing value is written as null")
         },
 
-        TestCase("A spec is refused: a relative folder, no instructions, an unknown adapter, a field missing, zero turns") { t in
+        TestCase("A spec is refused: a relative folder, no instructions, an unknown adapter, a command where it does not belong, a field missing, zero turns") { t in
             func refused(_ json: String) -> String? {
                 if case .failure(let error) = TaskContract.spec(Data(json.utf8)) { return error.message }
                 return nil
@@ -62,6 +63,9 @@ enum TaskContractSuite {
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","maxTurns":0}"#), "maxTurns must be at least 1")
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","configDir":"rel"}"#), "configDir must be an absolute path")
             t.expectEqual(refused(#"{"id":"t","adapter":"codex","folder":"/w","instructions":"x"}"#), "the spec is not a task: adapter is not one of the values it takes")
+            t.expectEqual(refused(#"{"id":"t","adapter":"command","folder":"/w","instructions":"x"}"#), "the command adapter needs command, an absolute path")
+            t.expectEqual(refused(#"{"id":"t","adapter":"command","command":"run-task","folder":"/w","instructions":"x"}"#), "the command adapter needs command, an absolute path")
+            t.expectEqual(refused(#"{"id":"t","adapter":"claude","command":"/opt/x/run-task","folder":"/w","instructions":"x"}"#), "command is for the command adapter only")
             t.expectEqual(refused(#"{"adapter":"claude","folder":"/w","instructions":"x"}"#), "the spec is not a task: id is missing")
             t.expectEqual(refused("not json"), "the spec is not a task: not JSON")
         },
@@ -83,6 +87,33 @@ enum TaskContractSuite {
             t.expect(json["costUsd"] is NSNull, "no cost said is null")
             t.expectEqual(json["startedAt"] as? String, "2027-01-15T19:58:00Z")
             t.expectEqual(Set((json["tokens"] as? [String: Any] ?? [:]).keys), ["input", "cacheWrite", "cacheRead", "output", "calls"])
+        },
+
+        TestCase("A command's answer: pass as Claude Code's is; an empty text a fail; not JSON, a field missing or another task's can't tell") { t in
+            let spec = TaskSpec(id: "t1", adapter: .command, folder: "/work/report", instructions: "x", command: "/opt/x/run-task")
+            func read(_ stdout: String, exit: Int32 = 0) -> TaskResult {
+                CommandTaskRun.result(spec: spec, stdout: stdout, stderr: "", exitCode: exit, startedAt: started, endedAt: ended)
+            }
+            let tokens = #""tokens":{"input":1,"cacheWrite":2,"cacheRead":3,"output":4,"calls":1}"#
+            let ok = read(#"{"id":"t1","outcome":"pass","text":"Done.\nQUESTION FOR YOU: ship it?",\#(tokens),"products":["a.md","/work/report/a.md"],"costUsd":0.5}"#)
+            t.expectEqual(ok.outcome, .pass)
+            t.expectNil(ok.failure)
+            t.expectEqual(ok.products, ["/work/report/a.md"], "relative to the folder, each once")
+            t.expectEqual(ok.tokens.total, 10)
+            t.expectEqual(ok.costUsd, 0.5)
+            t.expectEqual(ok.items.map(\.title), ["ship it?"], "the blocks of its text, as the net makes them")
+            t.expectEqual((ok.startedAt, ok.endedAt) == (started, ended), true, "lampd's clock, not the command's")
+            let empty = read(#"{"id":"t1","outcome":"pass","text":"",\#(tokens),"products":[]}"#)
+            t.expectEqual(empty.outcome, .fail)
+            t.expectEqual(empty.failure?.detail, "empty result")
+            t.expectEqual(read("Done!").outcome, .cantTell)
+            t.expectEqual(read("").failure?.detail, "the command's answer is not a result: not JSON")
+            t.expectEqual(read(#"{"id":"t1","outcome":"pass",\#(tokens),"products":[]}"#).failure?.detail,
+                          "the command's answer is not a result: text is missing")
+            t.expectEqual(read(#"{"id":"t2","outcome":"pass","text":"x",\#(tokens),"products":[]}"#).outcome, .cantTell)
+            t.expectEqual(read(#"{"id":"t1","outcome":"pass","text":"x",\#(tokens),"products":[]}"#, exit: 1).outcome, .fail)
+            t.expectEqual(CommandTaskRun.result(spec: spec, stdout: "", stderr: "", exitCode: -1, startedAt: started, endedAt: ended,
+                                                interruption: .timedOut(seconds: 5)).outcome, .cantTell)
         },
 
         TestCase("P5: a clean exit with an empty text is a fail, «empty result»; no result record at all is can't tell") { t in

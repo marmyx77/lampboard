@@ -6,14 +6,14 @@ condition for merging. It is the record that the README's `live` column
 rests on.
 
 - **When:** 2026-08-31 13:23
-- **Build:** 0.2.2, signed by Developer ID Application: Marco Armellino (33Z4MPR4FF)
+- **Build:** 0.2.2, signed by the project's Developer ID Application identity
 - **Mode:** live, windows really raised
 
 | Slot | Row | Should lead to | Result | Window |
 |---|---|---|---|---|
 | 2 | Events app | an editor window | raised | status? — eventsapp — Claude Minimal |
 | 4 | acme-site | an editor window | raised | review the project — acme-site — Claude Minimal |
-| 5 | Virgilio | an editor window | raised | Progetto unificato in cl… — marmyx-virgilio — Claude Minimal |
+| 5 | Docs site | an editor window | raised | Unified project in cl… — docs-site — Claude Minimal |
 | 6 | Clawd Light X | the ChatGPT app | raised | ChatGPT |
 | 7 | AI literacy | an editor window | raised | Documentazione progetto … — ai-act-literacy — Claude Minimal |
 

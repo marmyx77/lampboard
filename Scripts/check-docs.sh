@@ -560,6 +560,112 @@ verdict "$ITALIAN" \
     "a tracked file is written in Italian" \
     "the tracked files could not be listed - nothing was examined"
 
+head_ "No private names in tracked files"
+
+# The repository is public, and the person who writes it works on machines, with
+# people and on projects of their own. Their names crept in the way such names
+# do: a machine called by its name in a decision, a fixture that borrowed a real
+# project, an adapter named after the tool it was first written for. Each one
+# was harmless alone, and together they described somebody's life.
+#
+# The gate has to know the names to find them, and a list of them here would be
+# the leak itself. So the list stays private, outside the repository, and only
+# salted fingerprints come in: `Scripts/private-names.sha256` holds
+# sha256(salt + word) for each, and `Scripts/private-names-update.sh` writes it.
+# Every tracked file, and every tracked path, is broken into lowercase words —
+# `[a-z0-9]+`, and the parts of a camelCase identifier as well — and each word is
+# hashed and looked up. What it reports is the place and the line with the word
+# masked: a gate that printed what it found would leak it into every CI log.
+#
+# One exception, as small as it can be made: the author's name on a copyright
+# line of LICENSE, NOTICE and README.md, where the licence requires it.
+PRIVATE=0
+python3 - <<'NAMESPY' || PRIVATE=$?
+import hashlib, re, subprocess, sys
+
+PRINTS = "Scripts/private-names.sha256"
+COPYRIGHT_FILES = {"LICENSE", "NOTICE", "README.md"}
+MASK = "•••"
+
+try:
+    lines = open(PRINTS, encoding="utf-8").read().splitlines()
+except OSError:
+    print(f"    {PRINTS} could not be read - nothing was examined", file=sys.stderr)
+    sys.exit(2)
+salt = next((l.split("salt:", 1)[1].strip() for l in lines if l.startswith("# salt:")), "")
+prints = {l.strip() for l in lines if re.fullmatch(r"[0-9a-f]{64}", l.strip())}
+if not salt or not prints:
+    print(f"    {PRINTS} holds no salt or no fingerprint, so this check would pass on anything"
+          " - nothing was examined", file=sys.stderr)
+    sys.exit(2)
+
+def private(word):
+    return hashlib.sha256((salt + word.lower()).encode()).hexdigest() in prints
+
+# A word, and the parts of it a camelCase or ALLCAPS identifier is made of:
+# `someNameAdapter` hides `name` from a tokenizer that only splits on symbols.
+WORD = re.compile(r"[A-Za-z0-9]+")
+PART = re.compile(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])")
+
+def spans(line):
+    found = []
+    for word in WORD.finditer(line):
+        if private(word.group(0)):
+            found.append(word.span())
+            continue
+        for part in PART.finditer(word.group(0)):
+            if private(part.group(0)):
+                found.append((word.start() + part.start(), word.start() + part.end()))
+    return found
+
+def masked(line, found):
+    for start, end in sorted(found, reverse=True):
+        line = line[:start] + MASK + line[end:]
+    return line.strip()[:90]
+
+listing = subprocess.run(["git", "ls-files", "-z"], capture_output=True, text=True)
+if listing.returncode != 0:
+    print("    git could not list the tracked files - nothing was examined", file=sys.stderr)
+    sys.exit(2)
+files = [f for f in listing.stdout.split("\0") if f]
+if not files:
+    print("    git lists no tracked files - nothing was examined", file=sys.stderr)
+    sys.exit(2)
+
+hits, read = [], 0
+for path in files:
+    found = spans(path)
+    if found:
+        hits.append(f"{masked(path, found)}: the path itself carries a private name")
+    try:
+        text = open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        continue
+    read += 1
+    for number, line in enumerate(text.splitlines(), 1):
+        if path in COPYRIGHT_FILES and "Copyright" in line:
+            continue
+        found = spans(line)
+        if found:
+            hits.append(f"{path}:{number} carries a private name: {masked(line, found)}")
+
+# The report is checked against the fingerprints before it is printed: a mask
+# that missed would put the word in every CI log this gate ever writes to.
+hits = [h if not spans(h) else h.split(" carries ", 1)[0] + " carries a private name (line withheld)" for h in hits]
+
+print(f"    {read} of {len(files)} tracked files read against {len(prints)} fingerprints,"
+      f" {len(hits)} lines", file=sys.stderr)
+for hit in hits[:12]:
+    print(f"    {hit}", file=sys.stderr)
+if len(hits) > 12:
+    print(f"    ... and {len(hits) - 12} more", file=sys.stderr)
+sys.exit(1 if hits else 0)
+NAMESPY
+verdict "$PRIVATE" \
+    "no tracked file carries a private name" \
+    "a tracked file carries a private name" \
+    "the private fingerprints or the tracked files could not be read - nothing was examined"
+
 head_ "Code ported from Paperclip is credited"
 
 # D191: a few pure pieces of Paperclip (MIT) were rewritten in Swift. The licence

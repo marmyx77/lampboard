@@ -323,7 +323,7 @@ extension StateStore {
     /// Where a remote session sits in tmux, as its own machine's probe last said (D132).
     /// The process in tmux when the conversation has another one too (a VS Code
     /// window opened on it): the Hub's terminal is that one (13 October 2026:
-    /// Cervello, in tmux and in VS Code, was read instead of shown).
+    /// a project open in tmux and in VS Code was read instead of shown).
     func remoteTmuxPlace(sessionId: String, host: String) -> TmuxPlace? {
         remoteSessions[host]?.first { $0.sessionId == sessionId && $0.tmux != nil }?.tmux
     }

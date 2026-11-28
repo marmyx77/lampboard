@@ -1,13 +1,13 @@
 # Code map
 
-~115,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~116,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  35,928 lines · 246 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  36,059 lines · 247 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    32,315 lines · 175 files   shell: AppKit, network, windows
-  LampBoardTests/  24,660 lines · 161 files   1722 cases, instantaneous
+  LampBoardTests/  24,702 lines · 161 files   1724 cases, instantaneous
   LampBoardE2E/    5,836 lines · 26 files   197 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         5,871 lines · 37 files   lampd: the Linux machine's service
+  LampDKit/         5,903 lines · 37 files   lampd: the Linux machine's service
   LampD/              495 lines · 1 files   lampd's command line
-  LampDTests/         2,174 lines · 12 files   lampd's suite, on Linux
+  LampDTests/         2,267 lines · 12 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2150,8 +2150,8 @@ go to the director as `blocked`; the "director not responding" problem.
 `RegistroSweep`: a role proposal unanswered for a week becomes "Not now".
 
 ### `TurnCapture.swift`
-The net over the transcripts: the directives' blocks (`DOMANDA PER MARCO` or
-`QUESTION FOR YOU` with its proposal and deadline, `PROBLEMA`/`PROBLEM` with how
+The net over the transcripts: the directives' blocks (`DOMANDA PER <NAME>` or
+`QUESTION FOR <NAME>` with its proposal and deadline, `PROBLEMA`/`PROBLEM` with how
 it is checked, `RIENTRATO`/`RECOVERED`, a passing probe of the open problem its
 words name — never a close); a question in the last paragraph addressed to the
 person, held back as `net`; not when the agent asked properly in that turn. Labels
@@ -2200,8 +2200,9 @@ prose. Ported from Paperclip's Claude failure classifiers (MIT; `Ported/PAPERCLI
 
 ### `TaskContract.swift`
 The executor's contract (§13 step 7), shared by every adapter: `TaskSpec` (id,
-adapter, an absolute folder, instructions, a session to resume, max turns, a token
-budget, the account's configuration folder) refused when it cannot run, and
+adapter — `claude`, built in, or `command` with the absolute path of any
+executable —, an absolute folder, instructions, a session to resume, max turns, a
+token budget, the account's configuration folder) refused when it cannot run, and
 `TaskResult` — pass, fail or can't tell, the text, the session, four token counters
 and the calls, a failure with its category and a quota's reset, the cost, the
 Registro items `TurnCapture` makes from the final text, the files written — every
@@ -2214,6 +2215,16 @@ and no failure; an empty text is a fail (P5), a stream with no result record can
 tell. `TaskTokenMeter`: the same count while the run goes, for the budget. Ported
 from Paperclip's `createClaudeStreamParser` and `claudeModelUsageTotals` (MIT;
 `Ported/PAPERCLIP.md`).
+
+### `CommandTaskRun.swift`
+The `command` adapter's answer read into the contract: the executable got the
+spec's JSON on standard input and wrote one object on standard output — `id`,
+`outcome`, `text`, `tokens`, `products` required, `session`, `failure`, `costUsd`
+optional. Its word is held to Claude Code's rules: a pass needs a clean exit, a
+text and no failure, an empty text is «empty result», an answer that is not JSON,
+misses a field or names another task can't tell, a run past its deadline can't
+tell; the token budget after the fact, the products made absolute, the dates
+lampd's, the items `TurnCapture`'s.
 
 ### `OnlyYouGuard.swift`
 The brake, as Claude Code's `PreToolUse` hook answers: everything while STOP is on;
@@ -2880,7 +2891,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1722 cases
+## `LampBoardTests/` — 1724 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3218,7 +3229,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
 | `TeamCommand.swift` | `lampd team check <folder>`: the folder read from the disk — a link, a file over 1 MB, text not UTF-8 refused — and `TeamFormat`'s verdict, one line per role, exit 1 with each problem; `team wake --project p [--trigger t] [--role r]`: `WakeBrake` on the director's ledger (`team-wakes.json`, under a lock), the digest since the last run, exit 0 with it to run and 3 not to; `team done`: the run's end, its progress read from the digest it left; `team log`: the skips and holds with their reasons |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on: the net over the new turns, a role proposal left a week made «Not now», each fallen deadline recorded as held — no executor yet, so nothing runs —, and for an Org chart team whose director's conversation has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`) |
-| `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the live one with its two pipes apart, a deadline, the run stopped at the line that passes the token budget, and an exit seen in `/proc` when a child left behind keeps Foundation from seeing it; the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
+| `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the live one with its two pipes apart, a deadline, the run stopped at the line that passes the token budget, and an exit seen in `/proc` when a child left behind keeps Foundation from seeing it; the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |
 
 # The companion mod
@@ -3326,6 +3337,7 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/test-lampd-handover.sh` | the hooks' port handed from the Mac's tunnel to `lampd.socket` under `systemd --user`, with the units as installed and the static binary, under names and a port of their own; `lampd` restarted after it must still hear the port. Exits 3 without systemd or docker; attacked twice by `bite.sh --lampd` |
 | `Scripts/test-contract-node.sh` | the contract check as lampd's timer runs it on a node without binutils, with a Claude Code that writes down every run (E5). Exits 3 without docker; attacked by `bite.sh --lampd` |
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
-| `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, and the credit of the code ported from Paperclip |
-| `Scripts/bite.sh` | commits one hundred and thirty-nine violations and demands one hundred and thirty-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
+| `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
+| `Scripts/bite.sh` | commits one hundred and forty-one violations and demands one hundred and forty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

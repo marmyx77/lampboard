@@ -70,7 +70,7 @@ enum RemoteTranscriptsSuite {
             for bad in ["../etc/passwd", "./../x/\(id).jsonl", "./a/b/\(id).jsonl", "/etc/\(id).jsonl", "./a/notes.jsonl"] {
                 t.expectNil(RemoteTranscripts.read(path: bad, from: 0, limit: 10), bad)
             }
-            t.expectEqual(RemoteTranscripts.key(host: "bestia", path: path), "ssh://bestia/\(path)")
+            t.expectEqual(RemoteTranscripts.key(host: "node", path: path), "ssh://node/\(path)")
         },
     ])
 }

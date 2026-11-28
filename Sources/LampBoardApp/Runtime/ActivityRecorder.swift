@@ -11,7 +11,7 @@ final class ActivityRecorder: ObservableObject {
 
     @Published private(set) var logs: [String: SessionActivity] = [:]
 
-    /// Sessions kept: more than a day of Marco's scale, and a bound.
+    /// Sessions kept: more than a day at the scale of a heavy user, and a bound.
     static let sessionsKept = 64
 
     func record(_ report: ModReport, at date: Date) {

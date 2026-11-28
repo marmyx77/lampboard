@@ -13,7 +13,7 @@
 #       service and its planner, a device registered through `v1`, alerts
 #       recorded by the relay's own code; the hold is the session file kept
 #       `busy` for that long, then `waiting`
-#   measure-held-permission.sh --bestia <seconds…>  this machine's lampd and a
+#   measure-held-permission.sh --real   <seconds…>  this machine's lampd and a
 #       real Claude Code session (small model, a tmux server of its own, a
 #       folder of its own) whose PreToolUse hook holds the call that long, as the
 #       mod's check does; nothing is sent, the alert's moment is lampd's rule
@@ -25,7 +25,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-MODE="${1:?--fake or --bestia}"; shift
+MODE="${1:?--fake or --real}"; shift
 [ $# -gt 0 ] || set -- 0 20 55
 now() { python3 -c 'import time; print("%.2f" % time.time())'; }
 
@@ -107,7 +107,7 @@ PY
     done
 }
 
-bestia() {
+real_node() {
     command -v claude >/dev/null || { echo "  no claude here"; return 1; }
     local journal="$HOME/.local/state/lampd/journal.jsonl" hold
     [ -f "$journal" ] || { echo "  no lampd journal here: is the service running?"; return 1; }
@@ -193,16 +193,16 @@ PY
             python3 -c 'import math,sys; h,s,w,l=map(float,sys.argv[1:])
 # lampd rings at its first look at least 4 s into the spell: looks every 5 s from the one that lit it.
 ring = l if l - w >= 4 else l + 5 * math.ceil((w + 4 - l) / 5)
-print("  Bestia · hold %3.0f s · dialog (file waiting) at +%5.1f s · lampd amber at +%5.1f s · alert would leave at +%5.1f s" % (h, w-s, l-s, ring-s))' \
+print("  real node · hold %3.0f s · dialog (file waiting) at +%5.1f s · lampd amber at +%5.1f s · alert would leave at +%5.1f s" % (h, w-s, l-s, ring-s))' \
                 "$hold" "$started" "$waiting" "$lit"
         else
-            echo "  Bestia · hold $hold s · incomplete (hook ${started:+seen}${started:-not seen}, file ${waiting:+waiting}${waiting:-never waiting}, lampd ${lit:+amber}${lit:-no amber})"
+            echo "  real node · hold $hold s · incomplete (hook ${started:+seen}${started:-not seen}, file ${waiting:+waiting}${waiting:-never waiting}, lampd ${lit:+amber}${lit:-no amber})"
         fi
     done
 }
 
 case "$MODE" in
     --fake) fake "$@" ;;
-    --bestia) bestia "$@" ;;
-    *) echo "--fake or --bestia"; exit 2 ;;
+    --real) real_node "$@" ;;
+    *) echo "--fake or --real"; exit 2 ;;
 esac

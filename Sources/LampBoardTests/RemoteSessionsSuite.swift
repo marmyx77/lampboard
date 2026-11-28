@@ -137,7 +137,7 @@ enum RemoteSessionsSuite {
 
         TestCase("A relative cwd is dropped rather than resolved") { t in
             t.expectEqual(
-                decode(#"[{"pid":1,"sessionId":"aaaaaaaa-1111","cwd":"marco/a","activityEpoch":1}]"#).count,
+                decode(#"[{"pid":1,"sessionId":"aaaaaaaa-1111","cwd":"dev/a","activityEpoch":1}]"#).count,
                 0, "a relative path here would mean guessing whose root it is"
             )
         },
@@ -219,10 +219,10 @@ enum RemoteSessionsSuite {
 
             // And a name given to one is not worn by the others.
             let named = ColumnLayout.render(
-                state, options: ColumnOptions(names: [hiddenKey: "Bestia"])
+                state, options: ColumnOptions(names: [hiddenKey: "Studio"])
             )
             t.expectEqual(
-                named.rows.filter { $0.displayName == "Bestia" }.count, 1,
+                named.rows.filter { $0.displayName == "Studio" }.count, 1,
                 "the name belongs to one machine's folder"
             )
         },

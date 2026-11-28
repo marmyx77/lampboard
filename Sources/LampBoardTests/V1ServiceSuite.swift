@@ -39,7 +39,7 @@ enum V1ServiceSuite {
             t.expectEqual(F.failure(service.receive(F.frame(.inbox, id: 2), at: F.t0))?.code, .notFound, "no Registro here")
             let inbox = RegistroInbox(state: RegistroState(events: [RegistroEvent(at: F.t0, .created(RegistroItem(
                 id: "q", kind: .question, title: "Raise the cap?", owner: ItemOwner(project: "p"), account: "a",
-                author: "agent", source: ItemSource(text: "Raise the cap?", via: "ask_marco"), createdAt: F.t0)))]),
+                author: "agent", source: ItemSource(text: "Raise the cap?", via: "ask_person"), createdAt: F.t0)))]),
                 context: .init(now: F.t0, heartbeat: F.t0))
             let payload = RegistroInboxJSON.payload(inbox)
             let bytes = (try? V1Codec.encode(V1ServerMessage(re: 3, .inbox(payload)))) ?? []

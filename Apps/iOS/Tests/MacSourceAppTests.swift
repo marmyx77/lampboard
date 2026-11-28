@@ -162,9 +162,9 @@ final class MacSourceAppTests: XCTestCase {
         var otherNode = session("33333333-0000-4000-8000-000000000009", .working, project: "/srv/x", source: "mac-1")
         otherNode.relayedFrom = "example-vm"
         var namedNode = session("33333333-0000-4000-8000-000000000010", .ready, project: "/srv/y", source: "mac-1")
-        namedNode.relayedFrom = "Bestia"
+        namedNode.relayedFrom = "Studio"
         let macOwn = session("33333333-0000-4000-8000-000000000011", .working, project: "/Users/dev/z", source: "mac-1")
-        let names = RelayedRows.names(machineName: "Bestia", sourceName: "Bestia", host: "192.168.1.30")
+        let names = RelayedRows.names(machineName: "Studio", sourceName: "Studio", host: "192.168.1.30")
         let visible = RelayedRows.visible([direct, copy, otherNode, namedNode, macOwn], directNodeSources: ["node-1"],
                                           directNodeNames: names)
         XCTAssertEqual(visible.map(\.sourceId), ["node-1", "mac-1", "mac-1"])

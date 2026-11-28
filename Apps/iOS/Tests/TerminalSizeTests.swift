@@ -4,7 +4,7 @@ import UIKit
 import XCTest
 @testable import LampBoardMobile
 
-/// The defect of build 6 on Marco's iPhone (17/10): tmux drew for a terminal wider
+/// The defect of build 6 on the person's iPhone (17/10): tmux drew for a terminal wider
 /// than the one on screen, so every line spilled into the next and scrolling left
 /// the first columns behind. The size the view draws at must be the size tmux is
 /// given, from the attach on.

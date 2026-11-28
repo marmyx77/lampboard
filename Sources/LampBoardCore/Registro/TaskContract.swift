@@ -14,11 +14,12 @@ import Foundation
 // MARK: - The contract
 
 /// The executor's contract (§13 step 7): what a task asks of an adapter, and
-/// what every adapter answers, in the same JSON whichever agent ran it — Claude
-/// Code headless, Hermes, Gemini. The field names are shared with the other
-/// adapters: keep them exactly.
+/// what every adapter answers, in the same JSON whichever agent ran it. Two
+/// adapters: Claude Code headless, built in, and `command` — any executable that
+/// reads the spec on standard input and writes its answer on standard output
+/// (`CommandTaskRun`). The field names are shared by both: keep them exactly.
 public enum TaskAdapter: String, Codable, Sendable, CaseIterable {
-    case claude, hermes, gemini
+    case claude, command
 }
 
 /// What a task asks.
@@ -36,9 +37,12 @@ public struct TaskSpec: Codable, Sendable, Equatable {
     public var tokenBudget: Int?
     /// The account's configuration folder (`CLAUDE_CONFIG_DIR` for Claude Code).
     public var configDir: String?
+    /// For the `command` adapter, and only for it: the absolute path of the
+    /// executable that runs the task.
+    public var command: String?
 
     public init(id: String, adapter: TaskAdapter, folder: String, instructions: String, session: String? = nil,
-                maxTurns: Int? = nil, tokenBudget: Int? = nil, configDir: String? = nil) {
+                maxTurns: Int? = nil, tokenBudget: Int? = nil, configDir: String? = nil, command: String? = nil) {
         self.id = id
         self.adapter = adapter
         self.folder = folder
@@ -47,10 +51,11 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         self.maxTurns = maxTurns
         self.tokenBudget = tokenBudget
         self.configDir = configDir
+        self.command = command
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir
+        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command
     }
 
     /// Every field written, a missing value as `null`: the other adapters read
@@ -65,6 +70,7 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         try c.encodeOrNull(maxTurns, forKey: .maxTurns)
         try c.encodeOrNull(tokenBudget, forKey: .tokenBudget)
         try c.encodeOrNull(configDir, forKey: .configDir)
+        try c.encodeOrNull(command, forKey: .command)
     }
 
     /// Why this task cannot run, or nil.
@@ -76,6 +82,12 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         if let tokenBudget, tokenBudget < 1 { return "tokenBudget must be at least 1" }
         if let configDir, !configDir.hasPrefix("/") { return "configDir must be an absolute path" }
         if let session, session.trimmingCharacters(in: .whitespaces).isEmpty { return "session is a session id or null" }
+        switch adapter {
+        case .command:
+            guard let command, command.hasPrefix("/") else { return "the command adapter needs command, an absolute path" }
+        case .claude:
+            if command != nil { return "command is for the command adapter only" }
+        }
         return nil
     }
 }
@@ -355,15 +367,24 @@ public enum ClaudeTaskRun {
         let (outcome, failure) = judge(spec: spec, stream: stream, text: text, tokens: tokens, stderr: stderr,
                                        stdout: stdout, exitCode: exitCode, now: endedAt, interruption: interruption)
         let session = stream.session
-        let items: [RegistroItem] = text.isEmpty ? [] : TurnCapture.events(from: TurnCapture.Turn(
-            session: session ?? spec.id, project: (spec.folder as NSString).lastPathComponent, account: account,
-            messageId: stream.lastMessageId ?? "task:\(spec.id)", text: text, at: endedAt)).compactMap {
-            if case .created(let item) = $0.change { return item }
-            return nil
-        }
+        let items = Self.items(spec: spec, text: text, session: session, messageId: stream.lastMessageId,
+                               account: account, at: endedAt)
         return TaskResult(id: spec.id, adapter: spec.adapter, outcome: outcome, text: text, session: session,
                           tokens: tokens, failure: failure, costUsd: cost, items: items, products: stream.products,
                           startedAt: startedAt, endedAt: endedAt)
+    }
+
+    /// The Registro items a final text raises, as the net makes them: the same
+    /// for every adapter.
+    static func items(spec: TaskSpec, text: String, session: String?, messageId: String?, account: String,
+                      at: Date) -> [RegistroItem] {
+        guard !text.isEmpty else { return [] }
+        return TurnCapture.events(from: TurnCapture.Turn(
+            session: session ?? spec.id, project: (spec.folder as NSString).lastPathComponent, account: account,
+            messageId: messageId ?? "task:\(spec.id)", text: text, at: at)).compactMap {
+            if case .created(let item) = $0.change { return item }
+            return nil
+        }
     }
 
     /// The result's per-model ledger, summed over its models: what backs

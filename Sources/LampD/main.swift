@@ -43,7 +43,7 @@ import Darwin
 //   lampd handoff --session <id>      the note a fresh session starts from (24 KB at most)
 //   lampd tokens --session <id>       what a conversation cost, one message counted once
 //   lampd rotation --session <id> [--cwd dir] [--instructions fp]   rotate to a fresh session? (§9)
-//   lampd task run --spec <file.json> a task run by Claude Code headless; the result as the executor's contract
+//   lampd task run --spec <file.json> a task run headless, by Claude Code or a command; the result as the executor's contract
 //                                     (exit 0 pass, 1 fail, 3 can't tell)
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)

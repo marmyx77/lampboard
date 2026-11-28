@@ -86,29 +86,29 @@ enum StartChoicesSuite {
         TestCase("The accounts offered are the folders that carry the script's marker") { t in
             let home = FileManager.default.temporaryDirectory.appendingPathComponent("accounts-\(UUID().uuidString)").path
             defer { try? FileManager.default.removeItem(atPath: home) }
-            for folder in [".claude", ".claude-mem", ".claude-work", ".claude-aworld", ".claude-Bad"] {
+            for folder in [".claude", ".claude-mem", ".claude-work", ".claude-acme", ".claude-Bad"] {
                 try? FileManager.default.createDirectory(atPath: home + "/" + folder, withIntermediateDirectories: true)
             }
-            for folder in [".claude-work", ".claude-aworld", ".claude-Bad"] {
+            for folder in [".claude-work", ".claude-acme", ".claude-Bad"] {
                 _ = FileManager.default.createFile(atPath: home + "/" + folder + "/" + NewSession.Account.marker, contents: Data())
             }
-            t.expectEqual(NewSession.Account.found(in: home).map(\.name), ["aworld", "work"])
+            t.expectEqual(NewSession.Account.found(in: home).map(\.name), ["acme", "work"])
             t.expectEqual(NewSession.Account.found(in: home + "/nowhere"), [], "no home: no accounts")
         },
 
         // One shape wherever a menu starts a session (D188): before, a project
         // offered accounts but no skipping in one, and a row offered neither.
         TestCase("Every start menu has the same shape: its starts, skipping, each account and skipping there, the form") { t in
-            let accounts = ["aworld-ai", "armellino"].compactMap { NewSession.Account(name: $0) }
+            let accounts = ["acme-ai", "personal"].compactMap { NewSession.Account(name: $0) }
             let entries = Menus.starts([.keepsRunning, .endsWhenClosed], accounts: accounts, on: "mini")
             t.expectEqual(titles(entries), [
                 "Start a session that keeps running on mini", "Start a session that ends when closed on mini",
-                "Skipping permissions ▸", "As aworld-ai ▸", "As armellino ▸", "New session here…",
+                "Skipping permissions ▸", "As acme-ai ▸", "As personal ▸", "New session here…",
             ])
-            t.expectEqual(titles(submenu("As armellino", in: entries)), [
+            t.expectEqual(titles(submenu("As personal", in: entries)), [
                 "Start a session that keeps running on mini", "Start a session that ends when closed on mini", "Skipping permissions ▸",
             ])
-            t.expectEqual(plans(in: submenu("Skipping permissions", in: submenu("As armellino", in: entries))), [
+            t.expectEqual(plans(in: submenu("Skipping permissions", in: submenu("As personal", in: entries))), [
                 StartPlan(kind: .new, keepsRunning: true, skipping: true, account: accounts[1]),
                 StartPlan(kind: .new, keepsRunning: false, skipping: true, account: accounts[1]),
             ], "an account and skipping, together")

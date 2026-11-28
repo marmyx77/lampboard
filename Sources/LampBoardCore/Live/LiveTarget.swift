@@ -26,8 +26,8 @@ public struct TmuxPlace: Equatable, Hashable, Sendable {
         self.launch = launch.flatMap { NewSession.isLaunchTag($0) ? $0 : nil }
     }
 
-    /// tmux's exact-name target: `=awevents:1.0`. The `=` stops `awe` from
-    /// matching `awevents` by prefix.
+    /// tmux's exact-name target: `=webapp:1.0`. The `=` stops `web` from
+    /// matching `webapp` by prefix.
     public var target: String { "=\(session):\(window).\(pane)" }
 
     /// The same, for a shell: zsh, a Mac's default, expands a word that begins
