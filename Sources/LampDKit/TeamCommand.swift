@@ -261,17 +261,32 @@ extension TeamCommand {
     }
 
     /// Every team of teams.json with a folder, as it runs now (`TeamLive`).
-    public static func live(paths: LampDPaths, now: Date) -> [TeamLive] {
+    public static func live(paths: LampDPaths, now: Date, spend: TeamSpend = .shared) -> [TeamLive] {
         let teams = TeamsConfig.load(paths.teamsFile)
         let state = RegistroStore(paths: paths).state()
         let ledgers = Ledgers(paths: paths).load()
         let switches = RegistroSwitches(paths: paths)
+        let tasks = TaskLedger(paths: paths).snapshot()
         return teams.projects.keys.sorted().compactMap { project in
             guard let folder = teams.projects[project]?.folder else { return nil }
             var live = TeamLive.make(folder: folder, check: TeamFolder.check(folder: folder), state: state, ledgers: ledgers,
                                      stopped: switches.stopped(project: project), now: now)
             live.directorSession = teams.projects[project]?.directorSession
             live.projectStopped = switches.projectStopped(project)
+            // What each role spent, where this machine can count it, and where it ran.
+            if let team = teams.projects[project] {
+                let measures = spend.measures(paths: paths, project: project, team: team, now: now)
+                let sessions = TeamSpend.sessions(tasks, project: project)
+                live.measuredSince = now.addingTimeInterval(-TeamSpend.span)
+                live.roles = live.roles.map { role in
+                    var role = role
+                    role.measure = measures[role.slug]
+                    role.weekTokens = role.measure.flatMap { $0.calls > 0 || $0.tokens > 0 ? $0.tokens : nil }
+                    role.session = role.slug == team.director ? team.directorSession ?? sessions[role.slug] : sessions[role.slug]
+                    return role
+                }
+                live.directorSession = live.directorSession ?? (team.director.flatMap { sessions[$0] })
+            }
             return live
         }
     }

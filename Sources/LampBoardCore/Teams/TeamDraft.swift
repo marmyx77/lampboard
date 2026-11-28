@@ -216,6 +216,7 @@ public struct TeamChange: Sendable, Equatable {
 
     public static func tokens(_ n: Int?) -> String {
         guard let n else { return "none" }
+        if n >= 1_000_000_000 { return String(format: "%.1f", Double(n) / 1_000_000_000) + " bn" }
         if n >= 1_000_000 { return (n % 1_000_000 == 0 ? "\(n / 1_000_000)" : String(format: "%.1f", Double(n) / 1_000_000)) + " M" }
         if n >= 1000 { return "\(n / 1000)k" }
         return "\(n)"

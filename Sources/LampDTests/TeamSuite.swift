@@ -213,6 +213,79 @@ enum TeamSuite {
             t.expectEqual(line?.teams, first)
         },
 
+        TestCase("team live measures each role from its runs and its transcripts, once; a cap is never a spend") { t in
+            let p = ExecutorSuite.home()
+            let shop = p.home + "/projects/shop"
+            _ = TeamCommand.apply(paths: p, folder: shop, change: .init(files: TeamCatalog.template("core-exec-team")!.draft()!.files(slug: "shop"),
+                                                                       directorSession: "dir-1"), now: t0)
+            func stamp(_ d: Date) -> String {
+                let f = ISO8601DateFormatter()
+                f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                return f.string(from: d)
+            }
+            func line(_ id: String, at: Date, _ input: Int, _ write: Int, _ read: Int, _ output: Int) -> String {
+                #"{"type":"assistant","timestamp":"\#(stamp(at))","message":{"id":"\#(id)","model":"m","usage":{"input_tokens":\#(input),"#
+                    + #""cache_creation_input_tokens":\#(write),"cache_read_input_tokens":\#(read),"output_tokens":\#(output)}}}"#
+            }
+            // Dated by the test's clock: a file not written in the week is not opened.
+            func written(_ path: String, _ at: Date = t0) { try? FileManager.default.setAttributes([.modificationDate: at], ofItemAtPath: path) }
+            func transcript(_ session: String, _ lines: [String]) {
+                let folder = p.claudeDirectory + "/projects/-shop"
+                try? FileManager.default.createDirectory(atPath: folder + "/\(session)/subagents", withIntermediateDirectories: true)
+                try? Data((lines.joined(separator: "\n") + "\n").utf8).write(to: URL(fileURLWithPath: folder + "/\(session).jsonl"))
+                written(folder + "/\(session).jsonl")
+            }
+            let week = t0.addingTimeInterval(-TeamSpend.span)
+            let quoted = #"{"type":"user","timestamp":"\#(stamp(t0))","message":{"content":"a \"usage\" quoted, and a \"timestamp\":\"1999-01-01T00:00:00\" too"}}"#
+            transcript("dir-1", [line("old", at: week - 3600, 1_000_000, 0, 0, 0), quoted, line("a", at: t0 - 7200, 10, 100, 900, 50),
+                                 line("a", at: t0 - 7190, 10, 100, 900, 90), line("b", at: t0 - 60, 5, 0, 985, 10)])
+            try? Data((line("side", at: t0 - 50, 1, 0, 0, 1) + "\n").utf8)
+                .write(to: URL(fileURLWithPath: p.claudeDirectory + "/projects/-shop/dir-1/subagents/x.jsonl"))
+            written(p.claudeDirectory + "/projects/-shop/dir-1/subagents/x.jsonl")
+            transcript("cto-1", [line("c", at: t0 - 500, 100, 0, 300, 20)])
+            let ledger = TaskLedger(paths: p)
+            func run(_ task: String, role: String, session: String?, _ tokens: TaskTokens?, at: Date) {
+                try? ledger.write(tasks: [TaskRecord(id: task, spec: ExecutorSuite.spec(p, id: task), origin: .auto,
+                                                     team: .init(project: "shop", role: role), status: .done, at: at)],
+                                  runs: [TaskRunRecord(task: task, run: 1, unit: "u-\(task)", phase: .finished, at: at, account: "default",
+                                                       outcome: .pass, session: session, tokens: tokens)])
+            }
+            // Its transcript is here: the run's own figure is in it already.
+            run("k1", role: "cto", session: "cto-1", TaskTokens(input: 100, cacheRead: 300, output: 20, calls: 1), at: t0 - 400)
+            // Another agent's: only its result says. One said nothing. One is older than the week.
+            run("k2", role: "cto", session: "ses_x", TaskTokens(input: 7, cacheRead: 3, output: 5, calls: 2), at: t0 - 300)
+            run("k3", role: "cto", session: nil, nil, at: t0 - 200)
+            run("k4", role: "cto", session: "ses_y", TaskTokens(input: 9_000_000, calls: 1), at: week - 10)
+            let live = TeamCommand.live(paths: p, now: t0, spend: TeamSpend()).first
+            let ceo = live?.roles.first { $0.slug == "ceo" }, cto = live?.roles.first { $0.slug == "cto" }, qa = live?.roles.first { $0.slug == "qa" }
+            t.expectEqual(ceo?.measure, .init(tokens: 10 + 100 + 900 + 90 + 5 + 985 + 10 + 2, reRead: 1885, input: 2001, calls: 3), "a message once, at its last figure; the sub-agent's too")
+            t.expectEqual(ceo?.weekTokens, 2102)
+            t.expectEqual(cto?.measure, .init(tokens: 420 + 15, reRead: 303, input: 410, calls: 3, runs: 3, uncounted: 1))
+            t.expectEqual(cto?.session, "ses_x", "the last session it ran in that was said")
+            t.expect(qa?.measure == nil, "never ran: nothing measured")
+            t.expect(qa?.weekTokens == nil, "and no figure")
+            t.expect(qa?.tokens != nil, "though it has a cap: \(String(describing: qa?.tokens))")
+            t.expectEqual(live?.measuredSince, week)
+            // The whole-file count says the same of a file with nothing old in it.
+            let whole = RegistroCollect(paths: p).tokens(session: "cto-1", since: nil), pieces = RegistroCollect(paths: p).spent(session: "cto-1", since: week)
+            t.expectEqual(pieces?.input, whole?.input)
+            t.expectEqual(pieces?.calls, whole?.calls)
+            t.expect(RegistroCollect(paths: p).spent(session: "gone", since: week) == nil, "no transcript here is no measure")
+            transcript("quiet", [line("q", at: t0 - 60, 1, 1, 1, 1)])
+            written(p.claudeDirectory + "/projects/-shop/quiet.jsonl", week - 60)
+            t.expectEqual(RegistroCollect(paths: p).spent(session: "quiet", since: week)?.calls, 0, "here, and not written in the week: nothing spent")
+            // Kept for ten minutes, then counted again.
+            let spend = TeamSpend()
+            guard let team = TeamsConfig.load(p.teamsFile).projects["shop"] else { return t.fail("no team") }
+            _ = spend.measures(paths: p, project: "shop", team: team, now: t0)
+            run("k5", role: "qa", session: nil, TaskTokens(input: 4, calls: 1), at: t0 + 10)
+            t.expect(spend.measures(paths: p, project: "shop", team: team, now: t0 + 60)["qa"] == nil, "kept")
+            t.expectEqual(spend.measures(paths: p, project: "shop", team: team, now: t0 + 700)["qa"]?.tokens, 4, "counted again")
+            // A director on another machine, never run here.
+            try? FileManager.default.removeItem(atPath: p.claudeDirectory + "/projects")
+            t.expect(TeamCommand.live(paths: p, now: t0, spend: TeamSpend()).first?.roles.first { $0.slug == "ceo" }?.measure == nil, "its transcript is not here: not measured, not zero")
+        },
+
         TestCase("stop --project holds one team: its wakes and its guard; the others go on; the global STOP still wins") { t in
             let p = home()
             let shop = p.home + "/projects/shop", blog = p.home + "/projects/blog"

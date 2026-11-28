@@ -55,16 +55,22 @@ struct HubProjectPageData {
             .sorted { $0.updatedAt > $1.updatedAt }
         you = ProjectPage.you(needs: needs.count, team: live != nil, conversations: here.count)
         // With a team, each conversation of the person's says its line; alone, its state.
-        conversations = here.filter { $0.id != live?.directorSession }
+        // A role's own conversation is its node, not one of the person's.
+        let agents = live.map(ProjectPage.teamSessions) ?? []
+        conversations = here.filter { !agents.contains($0.id) }
             .map { Conversation(id: $0.id, name: $0.displayName, status: $0.status,
                                 line: live == nil ? ProjectPage.state($0.status) : HubProjectRow.line($0), mine: live != nil) }
         nodes = live.map { live in
             ProjectPage.nodes(live).map { node in
                 // The director's node is its conversation while it runs, as the mock draws it.
-                let session = node.isDirector ? live.directorSession.flatMap { store.state.sessions[$0] } : nil
-                let lamp = session?.status ?? HubTeamText.lamp(node.state)
+                let id = node.isDirector ? live.directorSession : live.roles.first { $0.slug == node.slug }?.session
+                let session = id.flatMap { store.state.sessions[$0] }
+                // A role's: its conversation's lamp and state while it is not at rest (the mock's `liveStatus`).
+                let awake = node.isDirector ? session : session.flatMap { $0.status == .idle ? nil : $0 }
+                let lamp = awake?.status ?? HubTeamText.lamp(node.state)
                 return Node(slug: node.slug, level: node.level, name: node.name, badge: node.badge, lamp: lamp,
-                            stateText: session.map { HubProjectRow.line($0) } ?? node.stateText, how: node.how, cost: node.cost,
+                            stateText: awake.map { node.isDirector ? HubProjectRow.line($0) : lamp == HubTeamText.lamp(node.state) ? node.stateText : ProjectPage.state($0.status) }
+                                ?? node.stateText, how: node.how, cost: node.cost,
                             isDirector: node.isDirector, needsYou: lamp == .awaiting, working: lamp == .working, session: session?.id)
             }
         } ?? []

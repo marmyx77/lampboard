@@ -29,8 +29,13 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var host: String
         /// The cap, tokens a week.
         public var tokens: Int?
-        /// Spent this week, when the machine counted it.
+        /// Spent in the last seven days, the four counters together, when the
+        /// machine counted it (`measure`); nil when it has nothing to count.
         public var weekTokens: Int?
+        /// What the machine counted of the role in those seven days.
+        public var measure: Measure?
+        /// The role's own conversation, when the machine ran it: its node opens it.
+        public var session: String?
         public var state: State
         /// What it holds now: the title of its open item.
         public var doing: String?
@@ -51,6 +56,30 @@ public struct TeamLive: Codable, Sendable, Equatable {
         }
 
         public var agentLabel: String { AgentChoice(RoleSettings.Agent(rawValue: agent) ?? .claude).label }
+    }
+
+    /// What a machine counted of a role over the seven days: from the runs it
+    /// made, and from the transcripts of its conversations.
+    public struct Measure: Codable, Sendable, Equatable {
+        /// The four counters together: input, cache written, cache read, output.
+        public var tokens: Int
+        /// Read again from the cache, of what went in (`tokens` without the output).
+        public var reRead: Int
+        public var input: Int
+        public var calls: Int
+        /// Runs lampd made that ended in those days.
+        public var runs: Int
+        /// Runs among them that said no tokens: what they spent is not in here.
+        public var uncounted: Int
+
+        public init(tokens: Int = 0, reRead: Int = 0, input: Int = 0, calls: Int = 0, runs: Int = 0, uncounted: Int = 0) {
+            self.tokens = tokens
+            self.reRead = reRead
+            self.input = input
+            self.calls = calls
+            self.runs = runs
+            self.uncounted = uncounted
+        }
     }
 
     public struct Proposal: Codable, Sendable, Equatable {
@@ -106,6 +135,9 @@ public struct TeamLive: Codable, Sendable, Equatable {
     public var directorSession: String?
     /// This team alone is stopped (`lampd stop --project`): nothing new starts in it.
     public var projectStopped: Bool?
+    /// Since when the roles' `measure` counts: seven days before `at`. Nil when
+    /// nobody measures (a team read from a Mac's disk, a lampd before this).
+    public var measuredSince: Date?
 
     public init(project: String, folder: String, name: String, mode: RegistroRouting.Mode, director: String? = nil,
                 account: String, budget: Int? = nil, roles: [Role], proposals: [Proposal] = [], brake: [String] = [],

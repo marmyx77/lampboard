@@ -38,16 +38,31 @@ public struct TranscriptTokens: Sendable, Equatable {
 
     /// - Parameter since: only messages at or after it.
     public static func read(lines: [String], since: Date? = nil) -> TranscriptTokens {
-        var byMessage: [String: (usage: Usage, side: Bool)] = [:]
-        var order: [String] = []
-        var anonymous = 0
-        var last: (context: Int, at: Date?)?
-        var lastEndsTurn = false
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let plain = ISO8601DateFormatter()
-        for line in lines {
-            guard let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
+        var counter = Counter(since: since)
+        for line in lines { counter.feed(line) }
+        return counter.result
+    }
+
+    /// The same count fed a line at a time, so that a transcript of hundreds of
+    /// megabytes is never held whole.
+    public struct Counter {
+        private let since: Date?
+        private var byMessage: [String: (usage: Usage, side: Bool)] = [:]
+        private var order: [String] = []
+        private var anonymous = 0
+        private var last: (context: Int, at: Date?)?
+        private var lastEndsTurn = false
+        private let iso: ISO8601DateFormatter
+        private let plain = ISO8601DateFormatter()
+
+        public init(since: Date? = nil) {
+            self.since = since
+            iso = ISO8601DateFormatter()
+            iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        }
+
+        public mutating func feed(_ line: String) {
+            guard let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { return }
             // Claude Code's own records for an API error or a spent quota
             // («You've hit your session limit…»): model "<synthetic>", usage all
             // zero. They end the turn and are not calls: counting them would
@@ -60,9 +75,9 @@ public struct TranscriptTokens: Sendable, Equatable {
             }
             guard !synthetic, record["type"] as? String == "assistant",
                   let message = record["message"] as? [String: Any],
-                  let usage = message["usage"] as? [String: Any] else { continue }
+                  let usage = message["usage"] as? [String: Any] else { return }
             if let since, let stamp = record["timestamp"] as? String,
-               let at = iso.date(from: stamp) ?? plain.date(from: stamp), at < since { continue }
+               let at = iso.date(from: stamp) ?? plain.date(from: stamp), at < since { return }
             func n(_ key: String) -> Int { (usage[key] as? NSNumber)?.intValue ?? 0 }
             let key = (message["id"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? { anonymous += 1; return "anonymous:\(anonymous)" }()
             var entry = byMessage[key] ?? (Usage(), record["isSidechain"] as? Bool == true)
@@ -77,19 +92,22 @@ public struct TranscriptTokens: Sendable, Equatable {
                 last = (entry.usage.input + entry.usage.cacheWrite + entry.usage.cacheRead, at)
             }
         }
-        var out = TranscriptTokens()
-        out.lastContext = last?.context ?? 0
-        out.lastAt = last?.at
-        out.betweenTurns = lastEndsTurn
-        for key in order {
-            guard let entry = byMessage[key] else { continue }
-            out.input += entry.usage.input
-            out.cacheWrite += entry.usage.cacheWrite
-            out.cacheRead += entry.usage.cacheRead
-            out.output += entry.usage.output
-            out.calls += 1
-            if entry.side { out.sidechainCalls += 1 }
+
+        public var result: TranscriptTokens {
+            var out = TranscriptTokens()
+            out.lastContext = last?.context ?? 0
+            out.lastAt = last?.at
+            out.betweenTurns = lastEndsTurn
+            for key in order {
+                guard let entry = byMessage[key] else { continue }
+                out.input += entry.usage.input
+                out.cacheWrite += entry.usage.cacheWrite
+                out.cacheRead += entry.usage.cacheRead
+                out.output += entry.usage.output
+                out.calls += 1
+                if entry.side { out.sidechainCalls += 1 }
+            }
+            return out
         }
-        return out
     }
 }

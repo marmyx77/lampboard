@@ -57,6 +57,28 @@ enum ProjectPageSuite {
             t.expectEqual(ProjectPage.needsHeading(needs: 0, broken: 0), "Nothing needs you here")
         },
 
+        TestCase("The measure: the team's own figures, role by role; who is not measured is said; nothing measured is one line") { t in
+            let end = Date(timeIntervalSince1970: 1_796_000_000)
+            var live = team()
+            live.at = end
+            t.expectEqual(ProjectPage.measured(live).figures, ": nothing yet. No lampd counts this team's tokens.", "nobody measures it")
+            live.measuredSince = end.addingTimeInterval(-7 * 86_400)
+            t.expect(ProjectPage.measured(live).figures.hasPrefix(": nothing yet. lampd counts a role from"), ProjectPage.measured(live).figures)
+            t.expectEqual(ProjectPage.measured(live).close, "", "one line, no claim after it")
+            live.roles[0].measure = .init(tokens: 1_234_567, reRead: 960, input: 1000, calls: 4, runs: 2)
+            live.roles[2].measure = .init(runs: 1, uncounted: 1)
+            let m = ProjectPage.measured(live)
+            t.expect(m.lead.hasPrefix("Why the Org chart mode has these rules. Measured on shop, "), m.lead)
+            t.expectEqual(m.figures, " (lampd's own count): Director 1.2 M tokens, 96.0% of the input re-read, 250 of context a call, 4 calls, 2 runs; "
+                          + "Tester 1 run that said no tokens; not measured: Builder.")
+            t.expect(m.rest.hasSuffix("no saving is claimed."), m.rest)
+            t.expect(!ProjectPage.measured(team(mode: .flat)).lead.contains("Org chart"), "a flat team has no manager's rules to explain")
+            t.expectEqual(TeamChange.tokens(1_500_000_000), "1.5 bn")
+            var ran = team()
+            ran.roles[1].session = "b-1"
+            t.expectEqual(ProjectPage.teamSessions(ran), ["d-1", "b-1"], "a role's own conversation is not one of the person's")
+        },
+
         TestCase("The project's conversations: the director's first, the others as they came") { t in
             t.expectEqual(ProjectPage.conversations(["a", "b", "d-1", "c"], director: "d-1"), ["d-1", "a", "b", "c"])
             t.expectEqual(ProjectPage.conversations(["a", "b"], director: "d-1"), ["a", "b"], "a director not running changes nothing")

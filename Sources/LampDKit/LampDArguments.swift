@@ -3,7 +3,7 @@ import Foundation
 /// What each verb of `lampd` takes, checked before any verb runs: `--help`, `-h`,
 /// an option or a word it does not know, an option with no value or given twice
 /// print that verb's usage and do nothing. `lampd stop --help` turned the global
-/// STOP on (29 November 2026): the arguments were never read, only looked for.
+/// STOP on (28 November 2026): the arguments were never read, only looked for.
 ///
 /// A verb that is not in the table is not a verb: adding one to the switch in
 /// `LampD/main.swift` without a row here leaves it refused, never unchecked.

@@ -100,6 +100,64 @@ public enum ProjectPage {
         return role.how + (boss.map { " · reports to \($0)" } ?? "")
     }
 
+    /// The box under «How it works» (the mock's `.measure`): the shown team's own
+    /// figures over seven days, role by role, as its machine counted them. The
+    /// bold lead, what was counted, then the bold close and the rest.
+    public struct Measured: Equatable, Sendable {
+        public var lead: String
+        public var figures: String
+        public var close: String
+        public var rest: String
+    }
+
+    public static func measured(_ team: TeamLive) -> Measured {
+        let why = team.mode == .org ? "Why the Org chart mode has these rules. " : ""
+        guard let since = team.measuredSince else {
+            return Measured(lead: why + "Measured on \(team.project)", figures: ": nothing yet. No lampd counts this team's tokens.", close: "", rest: "")
+        }
+        let lead = why + "Measured on \(team.project), \(days(since, team.at))"
+        let counted = team.roles.filter { $0.measure != nil }
+        guard !counted.isEmpty else {
+            return Measured(lead: lead, figures: ": nothing yet. lampd counts a role from the runs it makes and from the director's conversation on its machine.",
+                            close: "", rest: "")
+        }
+        var parts = counted.map { role in "\(role.name) \(figures(role.measure ?? .init()))" }
+        let not = team.roles.filter { $0.measure == nil }.map(\.name)
+        if !not.isEmpty { parts.append("not measured: \(not.joined(separator: ", "))") }
+        return Measured(lead: lead, figures: " (lampd's own count): " + parts.joined(separator: "; ") + ".",
+                        close: "The same count", rest: " runs over the last seven days, again every ten minutes: no saving is claimed.")
+    }
+
+    /// «1.2 M tokens, 96.0% of the input re-read, 210k of context a call, 34 calls, 5 runs».
+    static func figures(_ m: TeamLive.Measure) -> String {
+        guard m.calls > 0 || m.tokens > 0 else {
+            return m.uncounted > 0 ? "\(m.uncounted) run\(m.uncounted == 1 ? "" : "s") that said no tokens" : "no tokens in these days"
+        }
+        var out = ["\(TeamChange.tokens(m.tokens)) tokens"]
+        if m.input > 0 { out.append(String(format: "%.1f%%", 100 * Double(m.reRead) / Double(m.input)) + " of the input re-read") }
+        if m.calls > 0 {
+            out.append("\(TeamChange.tokens(m.input / m.calls)) of context a call")
+            out.append("\(m.calls) call\(m.calls == 1 ? "" : "s")")
+        }
+        if m.runs > 0 { out.append("\(m.runs) run\(m.runs == 1 ? "" : "s")") }
+        if m.uncounted > 0 { out.append("\(m.uncounted) of them said no tokens") }
+        return out.joined(separator: ", ")
+    }
+
+    /// «22–29 Nov», «28 Nov – 5 Dec».
+    static func days(_ from: Date, _ to: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "d MMM"
+        let a = f.string(from: from), b = f.string(from: to)
+        return a.suffix(3) == b.suffix(3) ? "\(a.dropLast(4))–\(b)" : "\(a) – \(b)"
+    }
+
+    /// The team's own conversations: the director's, and each role's that its machine ran.
+    public static func teamSessions(_ team: TeamLive) -> Set<String> {
+        Set([team.directorSession].compactMap { $0 } + team.roles.compactMap(\.session))
+    }
+
     /// What the project's CLAUDE.md says of it: the lines «New project…» writes.
     public struct Charter: Equatable, Sendable {
         public var goal: String?
