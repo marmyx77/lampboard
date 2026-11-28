@@ -415,6 +415,15 @@ enum RegistroStoreSuite {
             t.expect(!RegistroCollect.isToolsOwn(home + "/work/repo/.claude/worktrees/x", home: home), "a worktree inside a project is the project's")
         },
 
+        TestCase("item new: an option written wrong is refused, never dropped") { t in
+            let now = ISO8601DateFormatter().date(from: "2027-01-15T20:00:00Z")!
+            let wrong = RegistroCommand.voce(["new", "--kind", "question", "--project", "p", "--title", "Ship?", "--option", "yes:Yes"], now: now)
+            if case .failed(let why) = wrong { t.expect(why.contains("id=label"), why) } else { t.fail("a malformed option was accepted") }
+            guard case .wrote(let events, _) = RegistroCommand.voce(["new", "--kind", "question", "--project", "p", "--title", "Ship?", "--option", "yes=Yes", "--option", "no=No"], now: now),
+                  case .created(let item)? = events.first?.change else { return t.fail("a good option was refused") }
+            t.expectEqual(item.options.map(\.id), ["yes", "no"])
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))

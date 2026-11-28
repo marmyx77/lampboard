@@ -44,6 +44,12 @@ public enum RegistroCommand {
             guard let project = need("project"), let title = need("title"), !title.isEmpty else {
                 return .failed("item new needs --project and --title")
             }
+            // An option written wrong is refused, never dropped: a question that
+            // lost its options in silence reached the phone with nothing to tap
+            // (28/11/2026, `yes:Yes` for `yes=Yes`).
+            if let bad = o.values("option").first(where: { $0.split(separator: "=", maxSplits: 1).count != 2 }) {
+                return .failed("--option \"\(bad)\" is not id=label")
+            }
             var options = o.values("option").compactMap { pair -> ItemOption? in
                 let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
                 return parts.count == 2 ? ItemOption(id: parts[0], label: parts[1]) : nil
