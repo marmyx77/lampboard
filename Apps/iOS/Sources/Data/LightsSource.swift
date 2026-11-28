@@ -1,4 +1,5 @@
 import Foundation
+import LampBoardCore
 
 /// What kind of machine a source is.
 enum SourceKind: String, Sendable, Equatable {
