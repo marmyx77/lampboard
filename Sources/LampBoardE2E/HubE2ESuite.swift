@@ -269,8 +269,13 @@ enum HubE2ESuite {
                 // The file's own text in sight: the view of the file before stays
                 // until this one is made, and would answer for it.
                 func check(_ what: String, wraps: Bool, numbered: Bool, chars: Int? = nil) {
+                    // A preview has no length of its own to wait for: the previous
+                    // file's code view, still drawn, would answer for it at once.
+                    // Its wrapping tells the two apart (the race seen on 28/11/2026).
                     a.expect(wait(20) {
-                        (drawn()["glyphsInSight"] as? Int ?? 0) > 0 && (chars == nil || drawn()["chars"] as? Int == chars)
+                        let view = drawn()
+                        return (view["glyphsInSight"] as? Int ?? 0) > 0 && (chars == nil || view["chars"] as? Int == chars)
+                            && (chars != nil || view["wraps"] as? Bool == wraps)
                     }, "\(what): text in sight: \(drawn())")
                     let view = drawn()
                     a.expectEqual(view["inWindow"] as? Bool, true, "\(what): inside the window")
