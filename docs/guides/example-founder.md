@@ -372,8 +372,10 @@ lampd team check ~/teams/shop
   `every`, `runs`, `permissions` and `tokens` are checked, and nothing acts on
   them: `lampd` launches nothing. The roles below are started by hand, and the
   director's wake is a script of your own.
-- **Not yet:** agents other than Claude Code for a task: `lampd task run` has only
-  the `claude` adapter.
+- **Other agents** run a task through the `command` adapter: any executable that
+  reads the task's spec as JSON on standard input and writes the result as JSON on
+  standard output (`"adapter": "command", "command": "/abs/path/to/your-adapter"`).
+  See "Running a task" in `docs/09-registro-for-agents.md`.
 
 ### The director and the roles
 
