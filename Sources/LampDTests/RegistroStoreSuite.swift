@@ -260,6 +260,15 @@ enum RegistroStoreSuite {
             t.expectEqual(RegistroState(events: a + other).all.count, 2, "the same key in two projects is two items")
         },
 
+        TestCase("item list: the director reads its roles' blocked items, open only") { t in
+            let teams = TeamsConfig(projects: ["tr": .init(mode: .org, director: "director")])
+            let events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "tr", "--role", "live",
+                                                     "--title", "Switch to the backup feed?", "--id", "b1"], now: t0, teams: teams))
+                + wrote(RegistroCommand.voce(["new", "--kind", "decided", "--project", "tr", "--title", "Paused", "--id", "d1"], now: t0))
+            let listed = RegistroCommand.listJSON(RegistroState(events: events), project: "tr", kind: .blocked, openOnly: true)
+            t.expect(listed.contains(#""id":"b1""#) && !listed.contains(#""id":"d1""#) && listed.contains(#""role":"live""#), listed)
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))

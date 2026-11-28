@@ -36,7 +36,7 @@ import Darwin
 //                                     the projects kept in the list (JSON, as the phone reads it)
 //   lampd move [--session <id>] -- <folder> | --back
 //                                     a session moved to another project by the person (D184)
-//   lampd item <verb> … (or voce)     the Registro: new, show, probe, answer, seen, resolve, withdraw,
+//   lampd item <verb> … (or voce)     the Registro: new, show, list, probe, answer, seen, resolve, withdraw,
 //                                     snooze, give, close, message, relink, note (ADR-69)
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd collect [--since 6h]        the net over this machine's transcripts, since the last run
@@ -92,6 +92,13 @@ case "mac-link":
     exit(client.run(lines: MacLinkClient.standardInputLines()))
 
 case "item", "voce":
+    if arguments.dropFirst().first == "list" {
+        // For the director and the agents: the items of a project, a kind, open only.
+        let kind = option("kind").flatMap(ItemKind.init(rawValue:))
+        print(RegistroCommand.listJSON(RegistroStore(paths: paths).state(), project: option("project"), kind: kind,
+                                       openOnly: arguments.contains("--open")))
+        exit(0)
+    }
     if arguments.dropFirst().first == "show" {
         // For the agent that asked: where its item stands, and the answer.
         guard let id = option("item"), let entry = RegistroStore(paths: paths).state()[id] else { fail("no such item", code: 1) }

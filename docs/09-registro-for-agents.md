@@ -81,4 +81,5 @@ that cannot answer never blocks the work.
 A role's questions and steps for the person go to the director as `blocked` items.
 The director tries first; it brings to the person only what is theirs. A step only
 the person can take reaches them by itself after half an hour, with the director's
-note (`lampd item note --item <id> --text …`).
+note (`lampd item note --item <id> --text …`). The director reads what waits for it
+with `lampd item list --project <folder> --kind blocked --open`.

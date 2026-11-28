@@ -160,6 +160,29 @@ public enum RegistroCommand {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// `lampd item list`: the director reads the `blocked` items its roles
+    /// wrote (Q8), an agent its own questions; one JSON array, oldest first.
+    public static func listJSON(_ state: RegistroState, project: String?, kind: ItemKind?, openOnly: Bool) -> String {
+        let iso = ISO8601DateFormatter()
+        let rows: [[String: Any]] = state.all.filter { entry in
+            (project == nil || entry.item.owner.project == project) && (kind == nil || entry.item.kind == kind)
+                && (!openOnly || entry.isOpen)
+        }.map { entry in
+            var row: [String: Any] = ["id": entry.item.id, "kind": entry.item.kind.rawValue, "title": entry.item.title,
+                                      "project": entry.item.owner.project, "open": entry.isOpen, "count": entry.count,
+                                      "openedAt": iso.string(from: entry.openedAt), "gesture": entry.item.gesture]
+            if let role = entry.item.owner.role { row["role"] = role }
+            if let detail = entry.item.detail { row["detail"] = detail }
+            if let waiting = entry.item.waiting { row["waiting"] = waiting.rawValue }
+            if let deadline = entry.item.deadline { row["deadline"] = iso.string(from: deadline) }
+            if let note = entry.directorNote { row["directorNote"] = note }
+            if let closed = entry.closed { row["closed"] = closed.reason.rawValue }
+            return row
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys]) else { return "[]" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     /// The id an action names when no item has it.
     public static func missingItem(_ events: [RegistroEvent], in state: RegistroState) -> String? {
         for event in events {
