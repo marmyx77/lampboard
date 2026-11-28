@@ -145,6 +145,13 @@ final class DemoLightsSource: LightsSource {
 
     var takesItemActions: Bool { machine == DemoInbox.machine }
 
+    /// The demo's readings for the Today tab, kept by the same machine as its Inbox.
+    func today() async -> TodayJSON.Payload? {
+        guard machine == DemoInbox.machine else { return nil }
+        let now = world.start.addingTimeInterval(world.elapsed)
+        return TodayJSON.Payload(day: TodayReadings.day(now, timeZone: .current), readings: DemoInbox.readings)
+    }
+
     func act(onItem action: RegistroAction) async throws {
         guard machine == DemoInbox.machine else { throw ActionFailure("\(displayName) keeps no Inbox.") }
         world.act(onInboxItem: action)

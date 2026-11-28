@@ -48,6 +48,10 @@ final class LightsStore {
     /// The Inbox as last read, with what the person just did to its rows: the
     /// Inbox tab draws it and its badge counts it (LightsStore+Inbox).
     var inboxBoard = InboxBoard()
+    /// Every machine's readings for the Today tab (D4), as one; nil until read
+    /// or when no machine keeps any.
+    var todayReadings: TodayJSON.Payload?
+    var todayLoadedOnce = false
     /// A read of the machines' Inbox is out: a second one waits for it.
     @ObservationIgnored var inboxReading: Task<Void, Never>?
     /// Text waiting for a session's terminal to open (Mention in…), handed over once.
@@ -110,6 +114,8 @@ final class LightsStore {
         expanded.removeAll()
         // Another set of machines: the last one's Inbox is not theirs.
         inboxBoard = InboxBoard()
+        todayReadings = nil
+        todayLoadedOnce = false
         prefs = preferences.prefs(demo: demoEnabled)
 
         var sources: [any LightsSource] = []

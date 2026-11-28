@@ -9,6 +9,17 @@ enum DemoInbox {
     /// The machine that keeps it: a Linux machine runs `lampd`, a Mac does not.
     static let machine = DemoMachine.build
 
+    /// The day's readings the demo machine leaves for the Today tab (D4).
+    static let readings = [
+        TodayReading(title: "Morning digest", kind: "digest",
+                     text: "The harbour reopens on Monday. Two cranes are back in service.\n\n"
+                         + "A bridge closes for a week from Tuesday. Detours are signed.\n\n"
+                         + "The library extends its hours. Open until ten on weekdays.",
+                     link: "https://example.com/digest"),
+        TodayReading(title: "Daily episode", kind: "episode", text: "12 min, the day in brief", link: "https://example.com/episode"),
+        TodayReading(title: "Weather", kind: "weather", text: "8° rain from 15:00 · 11° at most", link: nil),
+    ]
+
     /// A row the person answered, cleared or put off.
     struct Gone: Equatable {
         let at: TimeInterval
