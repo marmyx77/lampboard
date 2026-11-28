@@ -67,14 +67,19 @@ struct HubShellView: NSViewRepresentable {
     }
 }
 
-/// The last column: the open file, or the project's shell.
+/// The last column: the open file, the project's shell, or its team (§4.3).
 struct HubLastColumnView: View {
     @ObservedObject var files: HubFilesModel
     let shells: HubShells
+    var teams: HubTeams? = nil
+    /// How many items need the person in a project, by its name.
+    var needsYou: (String) -> Int = { _ in 0 }
 
     var body: some View {
         Group {
-            if files.lastColumn == .terminal, let source = files.source {
+            if files.lastColumn == .team, let teams {
+                HubTeamColumn(teams: teams, files: files, needsYou: needsYou) { teams.page = $0 }
+            } else if files.lastColumn == .terminal, let source = files.source {
                 VStack(spacing: 0) {
                     HStack {
                         Text("Shell in \((source.root as NSString).lastPathComponent)\(source.isRemote ? " · \(source.host ?? "")" : "")")

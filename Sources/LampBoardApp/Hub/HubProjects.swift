@@ -42,7 +42,6 @@ struct HubProjectsSection: View {
     @ObservedObject var model: HubModel
     @ObservedObject var projects: ProjectStore
     @ObservedObject var store: StateStore
-    @State private var adding = false
     @State private var resuming: ProjectList.Entry?
     @AppStorage("hub.projectsShown") private var shown = true
 
@@ -61,9 +60,14 @@ struct HubProjectsSection: View {
                 }
                 .buttonStyle(.plain)
                 Spacer()
-                Button { adding = true } label: { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)) }
-                    .buttonStyle(.plain).foregroundStyle(HubPalette.muted)
-                    .help("Attach a project, on this Mac or another machine")
+                Menu {
+                    Button("New project…") { model.deps.teams?.page = .newProject }
+                        .keyboardShortcut("n", modifiers: [.command, .shift])
+                    Button("Attach a project…") { model.deps.teams?.page = .attach }
+                } label: { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .foregroundStyle(HubPalette.muted)
+                    .help("New project, or attach one that exists, on this Mac or another machine")
                     .accessibilityIdentifier("hub.projects.add")
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
@@ -76,20 +80,6 @@ struct HubProjectsSection: View {
                     list.padding(.bottom, 4)
                 }
             }
-        }
-        .sheet(isPresented: $adding) {
-            HubAddProjectSheet(hosts: model.deps.hosts(), recent: { host in NewSession.recentFolders(in: store.state, host: host) },
-                               settings: Preferences().sessionPermissions, done: { path, host, start in
-                adding = false
-                guard projects.add(path: path, host: host) else {
-                    return Alerts.tell(title: "This folder cannot be attached", message: "A project is an absolute folder, on this Mac or on a machine in Settings › Other Macs.")
-                }
-                if let start {
-                    model.startSession(folder: path, host: host, keepsRunning: start.keepsRunning,
-                                       permissions: start.permissions(settings: Preferences().sessionPermissions),
-                                       account: start.chosenAccount)
-                }
-            }, cancel: { adding = false })
         }
         .sheet(item: $resuming) { entry in
             let settings = Preferences().sessionPermissions
@@ -135,6 +125,15 @@ struct HubProjectsSection: View {
             }
             Button("Resume a past conversation…") { resuming = entry }
             Divider()
+            // Its team (§4.3, §4.7): the column, and the pages that make or change it.
+            let ref = HubProjectRef(root: entry.path, host: entry.host)
+            Button("Team") { model.revealTeam?(ref) }
+            if model.deps.teams?.team(ref) != nil {
+                Button("Change team…") { model.deps.teams?.page = .changeTeam(ref) }
+            } else {
+                Button("Add a team…") { model.deps.teams?.page = .addTeam(ref) }
+            }
+            Divider()
             if entry.attached {
                 Button("Remove from Projects") { projects.remove(entry.id) }
             } else {
@@ -159,91 +158,6 @@ struct HubProjectsSection: View {
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .accessibilityIdentifier("hub.project.\(entry.name)")
-    }
-}
-
-/// «+»: a folder on this Mac, chosen or typed, or a path on another machine,
-/// browsed there; and a session started in it now, with the three choices every
-/// form that starts one has (D188).
-struct HubAddProjectSheet: View {
-    let hosts: [String]
-    /// The folders a machine's sessions worked in, the most recent first.
-    let recent: (_ host: String?) -> [String]
-    /// Settings' permissions, the form's to begin with (D185).
-    let settings: NewSession.Permissions
-    /// The folder, its machine, and the start's choices when one starts now.
-    let done: (_ path: String, _ host: String?, _ start: StartChoices?) -> Void
-    let cancel: () -> Void
-    @State private var host = ""
-    @State private var path = ""
-    @State private var start = true
-    @State private var choices: StartChoices
-    @State private var browsing = false
-
-    init(hosts: [String], recent: @escaping (_ host: String?) -> [String], settings: NewSession.Permissions,
-         done: @escaping (_ path: String, _ host: String?, _ start: StartChoices?) -> Void, cancel: @escaping () -> Void) {
-        self.hosts = hosts
-        self.recent = recent
-        self.settings = settings
-        self.done = done
-        self.cancel = cancel
-        _choices = State(initialValue: StartChoices(settings: settings))
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Attach a project").font(.system(size: 15, weight: .bold))
-            Picker("Where", selection: $host) {
-                Text("This Mac").tag("")
-                ForEach(hosts, id: \.self) { Text($0).tag($0) }
-            }
-            .onChange(of: host) { _, _ in path = ""; browsing = false }
-            HStack {
-                TextField(host.isEmpty ? "/Users/you/project" : "/home/you/project", text: $path)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("hub.addProject.path")
-                if host.isEmpty {
-                    Button("Choose…", action: choose)
-                } else {
-                    Button("Browse…") { browsing = true }
-                        .accessibilityIdentifier("hub.addProject.browse")
-                }
-            }
-            if !host.isEmpty, browsing { RemoteFolderBrowser(host: host, path: $path, id: "hub.addProject") }
-            let folders = recent(host.isEmpty ? nil : host)
-            if !folders.isEmpty, !browsing {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Folders its sessions worked in").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                    ForEach(folders.prefix(5), id: \.self) { folder in
-                        Button(folder) { path = folder }.buttonStyle(.link).font(.system(size: 12))
-                    }
-                }
-            }
-            Toggle("Start a session there now", isOn: $start)
-                .accessibilityIdentifier("hub.addProject.start")
-            if start {
-                StartChoicesForm(choices: $choices, host: host.isEmpty ? nil : host, id: "hub.addProject")
-                    .padding(.leading, 18)
-            }
-            HStack {
-                Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Attach") { done(path.trimmingCharacters(in: .whitespaces), host.isEmpty ? nil : host, start ? choices : nil) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!path.trimmingCharacters(in: .whitespaces).hasPrefix("/"))
-                    .accessibilityIdentifier("hub.addProject.attach")
-            }
-        }
-        .padding(18)
-        .frame(width: 480)
-    }
-
-    private func choose() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url { path = url.path }
     }
 }
 

@@ -12,6 +12,7 @@ import LampBoardCore
 ///   lampd team apply --folder f [--files -] the team's files written (JSON on stdin), checked, and
 ///                                           registered in teams.json; a role that left passes its items on
 ///   lampd team live                         every team in teams.json as it runs, as JSON
+///   lampd team files --folder f             the folder's team files, as JSON
 ///
 /// lampd launches nothing (D179): whatever wakes the director asks `team wake`
 /// first, starts the director only on `run`, with the digest it prints, and says
@@ -174,9 +175,21 @@ extension TeamCommand {
     public struct Change: Codable, Equatable, Sendable {
         public var files: [String: String]
         public var remove: [String]
-        public init(files: [String: String], remove: [String] = []) {
+        /// A conversation of the person's made the manager (I21): no second one is born.
+        public var directorSession: String?
+        public init(files: [String: String], remove: [String] = [], directorSession: String? = nil) {
             self.files = files
             self.remove = remove
+            self.directorSession = directorSession
+        }
+
+        enum CodingKeys: String, CodingKey { case files, remove, directorSession }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            files = try c.decode([String: String].self, forKey: .files)
+            remove = try c.decodeIfPresent([String].self, forKey: .remove) ?? []
+            directorSession = try c.decodeIfPresent(String.self, forKey: .directorSession)
         }
     }
 
@@ -191,33 +204,24 @@ extension TeamCommand {
             return Output(text: "\(raw) is not an absolute folder", code: 2)
         }
         let name = (folder as NSString).lastPathComponent
-        if let change {
-            let before = TeamFormat.check(files: change.files, folder: name)
-            guard before.isValid else {
-                return Output(text: (before.problems.map { "✗ \($0)" } + ["nothing written in \(folder)"]).joined(separator: "\n"), code: 1)
-            }
-            do {
-                try TeamFolder.write(change.files, to: folder, removing: change.remove,
-                                     keep: paths.stateDirectory + "/removed-roles", now: now)
-            } catch {
-                return Output(text: "✗ not written: \(error)", code: 1)
-            }
-        }
-        let checked = TeamFolder.check(folder: folder)
-        guard let team = checked.team else {
-            return Output(text: (checked.problems.map { "✗ \($0)" } + ["\(checked.problems.count) problems in \(folder)"]).joined(separator: "\n"), code: 1)
+        let applied = TeamFolder.apply(folder: folder, files: change?.files, removing: change?.remove ?? [],
+                                       keep: paths.stateDirectory + "/removed-roles", now: now)
+        guard let team = applied.team else {
+            let tail = change != nil && !applied.wrote ? "nothing written in \(folder)" : "\(applied.problems.count) problems in \(folder)"
+            return Output(text: (applied.problems.map { "✗ \($0)" } + [tail]).joined(separator: "\n"), code: 1)
         }
         let project = name
         do {
             let previous = try updateTeams(paths) { config -> TeamsConfig.Team? in
                 let old = config.projects[project]
-                config.projects[project] = TeamsConfig.entry(team, folder: folder, previous: old)
+                var entry = TeamsConfig.entry(team, folder: folder, previous: old)
+                if let session = change?.directorSession, team.mode == .org { entry.directorSession = session }
+                config.projects[project] = entry
                 return old
             }
             let leaving = (previous?.roles ?? []).filter { team.role($0) == nil }
             let teams = TeamsConfig.load(paths.teamsFile)
-            var lines = ["✓ \(team.name) (\(project)): \(team.roles.count) role\(team.roles.count == 1 ? "" : "s"), "
-                         + (team.mode == .org ? "org chart, director \(team.director ?? "?")" : "flat") + ", account \(team.account)"]
+            var lines = [TeamFolder.summary(team, project: project)]
             var events: [RegistroEvent] = []
             for role in leaving {
                 if case .wrote(let wrote, let echo) = RegistroCommand.voce(["gone", "--owner", "\(project)/\(role)"], now: now, teams: teams) {
@@ -226,11 +230,22 @@ extension TeamCommand {
                 }
             }
             if !events.isEmpty { try RegistroStore(paths: paths).append(events) }
-            lines += checked.notes.map { "· \($0)" }
+            lines += applied.notes.map { "· \($0)" }
             return Output(text: lines.joined(separator: "\n"), code: 0)
         } catch {
             return Output(text: "✗ teams.json not written: \(error)", code: 1)
         }
+    }
+
+    /// `lampd team files --folder f`: the team's files, as JSON, for the Mac's
+    /// «Change team…» to start from the team as it is.
+    public static func files(folder: String) -> Output {
+        let (files, problems) = TeamFolder.read(folder: folder)
+        guard problems.isEmpty || !files.isEmpty else { return Output(text: problems.map(\.description).joined(separator: "\n"), code: 1) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(files) else { return Output(text: "{}", code: 1) }
+        return Output(text: String(decoding: data, as: UTF8.self), code: 0)
     }
 
     /// Reads, changes and writes teams.json under its lock.

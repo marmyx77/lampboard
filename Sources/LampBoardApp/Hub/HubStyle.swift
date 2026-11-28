@@ -20,6 +20,11 @@ enum HubPalette {
     static let read = Color(hub: 0x8A5CC2)
     static let codex = Color(hub: 0x46C4B8)
     static let codexSoft = Color(hub: 0x173A37)
+    /// The mock's `--faint`, `--amber-ink`, `--green-ink`, `--line-2` (the teams' pages).
+    static let faint = Color(hub: 0x6E7A84)
+    static let amberInk = Color(hub: 0xF3D59B)
+    static let greenInk = Color(hub: 0xA6DDB9)
+    static let line2 = Color(hub: 0x3A434B)
 
     static let nsWindow = NSColor(srgbRed: 0x1C / 255, green: 0x22 / 255, blue: 0x27 / 255, alpha: 1)
     static let appearance = NSAppearance(named: .darkAqua)

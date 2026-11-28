@@ -21,7 +21,7 @@ final class HubFilesModel: ObservableObject {
         var name: String { (path as NSString).lastPathComponent }
     }
 
-    enum LastColumn: String { case file, terminal }
+    enum LastColumn: String { case file, terminal, team }
 
     @Published private(set) var source: ProjectSource?
     @Published private(set) var folders: [String: [ProjectSource.Entry]] = [:]

@@ -1,0 +1,201 @@
+import Foundation
+import LampBoardCore
+import TestKit
+
+/// The teams in the Hub (§4.3, §4.7, §9) on an instance of their own, under a
+/// fake home: the live team column, New project from a template, Add a team,
+/// Change team with its diff and heir, and Attach with what it found. A
+/// machine's `lampd` is stood in for by `.lampboard/test-teams.json`.
+enum HubTeamsE2ESuite {
+
+    static func suite(binaryURL: URL, port: UInt16) -> TestSuite {
+        let app = AppUnderTest(binaryURL: binaryURL, port: port)
+        app.headless = false
+        let home = app.home.path
+        let development = home + "/Development"
+        let shop = home + "/teams/shop"
+        let domain = "com.lampboard.app.test.\(app.home.lastPathComponent)"
+
+        app.beforeLaunch = { _ in
+            try? FileManager.default.createDirectory(atPath: home + "/.lampboard", withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(atPath: development, withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(atPath: shop, withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            if let data = try? encoder.encode(TeamsWire([liveShop(folder: shop)])) {
+                try? data.write(to: URL(fileURLWithPath: home + "/.lampboard/test-teams.json"))
+            }
+        }
+
+        func ready() -> Bool {
+            if app.isRunning { return true }
+            let defaults = UserDefaults(suiteName: domain)
+            defaults?.removePersistentDomain(forName: domain)
+            defaults?.synchronize()
+            guard (try? app.start()) != nil else { return false }
+            // The Hub, opened on its Inbox row: there is no session here.
+            return wait(10) { app.raw(method: "POST", path: AppConfig.hubOpenPath, body: #"{"session":"inbox"}"#).status == 204 }
+        }
+
+        func wish(_ object: [String: Any]) -> Int {
+            let body = (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+            return app.raw(method: "POST", path: AppConfig.hubFilesPath, body: body).status
+        }
+
+        func report() -> [String: Any] {
+            let body = app.raw(method: "GET", path: AppConfig.hubPath).body
+            return (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]) ?? [:]
+        }
+
+        func teams() -> [String: Any] { report()["teams"] as? [String: Any] ?? [:] }
+        func column() -> [String: Any] { teams()["column"] as? [String: Any] ?? [:] }
+
+        func entry(_ project: String) -> [String: Any] {
+            let data = FileManager.default.contents(atPath: home + "/.lampboard/teams.json") ?? Data()
+            return ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?[project] as? [String: Any] ?? [:]
+        }
+
+        return TestSuite("E2E · the Hub's teams", [
+
+            TestCase("the team column draws the team as it runs: the chart, each role's state, the proposals, the absences, the brake") { a in
+                guard ready() else { return a.fail("the instance did not come up") }
+                a.expectEqual(wish(["teamColumn": ["root": shop]]), 204)
+                a.expect(wait(8) { (column()["roles"] as? [String])?.count == 3 }, "\(teams())")
+                let c = column()
+                a.expectEqual(report()["lastColumn"] as? String, "team")
+                a.expectEqual(report()["lastShown"] as? Bool, true)
+                a.expectEqual(c["from"] as? String, "test")
+                a.expectEqual(c["header"] as? String, "Team · org chart · live")
+                a.expectEqual(c["roles"] as? [String], [
+                    "CEO [manager · Claude Code] working · Weekly priorities · wakes by task · per task, then ends · cap 400k tokens a week",
+                    "  CTO [opencode] needs you · Which staging host? · wakes by task · kept in tmux · reports to CEO · 1.2 M tokens this week of 1.5 M",
+                    "    QA [Claude Code] resting · every 2 hours · every 2 hours · per task, then ends · reports to CTO · cap 600k tokens a week",
+                ])
+                a.expectEqual(c["proposals"] as? [String], ["growth"])
+                a.expectEqual(c["absences"] as? [String], ["Release notes (qa): blocked, and nothing says why"])
+                a.expectEqual(c["brake"] as? [String], ["14:02 · ceo · skip same_digest", "13:40 · ceo · hold min_interval"])
+            },
+
+            TestCase("New project from a template, into the fake home: the folder, CLAUDE.md, git, the team checked, teams.json, Projects") { a in
+                guard ready() else { return a.fail("no instance") }
+                a.expectEqual(wish(["teamPage": "newProject"]), 204)
+                a.expect(wait(4) { teams()["page"] as? String == "newProject" }, "the page is at the centre: \(teams())")
+                a.expectEqual(wish(["createProject": ["name": "Atlas Shop", "parent": development, "purpose": "The shop's site",
+                                                      "template": "product-engineering", "budget": 2_000_000, "git": true]]), 204)
+                let folder = development + "/atlas-shop"
+                a.expect(wait(10) { (teams()["result"] as? String)?.hasPrefix("Created") == true }, "\(teams())")
+                a.expect(teams()["page"] is NSNull, "the page closes")
+                let check = TeamFolder.check(folder: folder)
+                a.expect(check.isValid, "the folder checks: \(check.problems)")
+                a.expectEqual(check.team?.roles.map(\.slug), ["cto", "qa", "senior-coder"])
+                a.expectEqual(check.team?.budget, 2_000_000)
+                a.expect(FileManager.default.fileExists(atPath: folder + "/.git"), "a git repository")
+                let md = (try? String(contentsOfFile: folder + "/CLAUDE.md", encoding: .utf8)) ?? ""
+                a.expect(md.hasPrefix("# Atlas Shop\n\n- What it is: The shop's site\n"), md)
+                a.expectEqual(entry("atlas-shop")["folder"] as? String, folder)
+                a.expectEqual(entry("atlas-shop")["roles"] as? [String], ["cto", "qa", "senior-coder"])
+                a.expect((report()["projects"] as? [String] ?? []).contains("+atlas-shop"), "in Projects: \(report()["projects"] ?? "")")
+                a.expect(wait(6) { (column()["roles"] as? [String])?.count == 3 }, "its column shows its team: \(column())")
+                a.expectEqual(column()["from"] as? String, "this Mac")
+            },
+
+            TestCase("New project refuses what cannot be made, and writes nothing") { a in
+                guard ready() else { return a.fail("no instance") }
+                a.expectEqual(wish(["createProject": ["name": "!!", "parent": "relative", "template": "blank"]]), 204)
+                a.expect(wait(6) { (teams()["result"] as? String)?.contains("needs a name") == true }, "\(teams())")
+                a.expect(!FileManager.default.fileExists(atPath: home + "/relative"), "nothing made")
+            },
+
+            TestCase("Add a team to a project with none: blank, Org chart, a conversation made the manager") { a in
+                guard ready() else { return a.fail("no instance") }
+                let blog = development + "/blog"
+                try? FileManager.default.createDirectory(atPath: blog, withIntermediateDirectories: true)
+                a.expectEqual(wish(["addProject": ["path": blog]]), 204)
+                a.expectEqual(wish(["teamPage": ["add": blog]]), 204)
+                a.expect(wait(4) { teams()["page"] as? String == "addTeam:" + blog }, "\(teams())")
+                a.expectEqual(wish(["applyTeam": ["root": blog, "template": "blank", "mode": "org", "director": "lead",
+                                                  "add": ["Writer"], "directorSession": "conversation-1"]]), 204)
+                a.expect(wait(8) { entry("blog")["mode"] as? String == "org" }, "teams.json: \(entry("blog"))")
+                a.expectEqual(entry("blog")["director"] as? String, "lead")
+                a.expectEqual(entry("blog")["directorSession"] as? String, "conversation-1", "no second manager is born")
+                let team = TeamFolder.check(folder: blog).team
+                a.expectEqual(team?.role("writer")?.reportsTo, "lead")
+            },
+
+            TestCase("Change team: the diff, a leaving role's heir, its folder kept aside, teams.json told") { a in
+                guard ready() else { return a.fail("no instance") }
+                let folder = development + "/atlas-shop"
+                guard TeamFolder.hasTeam(folder) else { return a.fail("needs the project New project made") }
+                a.expectEqual(wish(["teamPage": ["change": folder]]), 204)
+                a.expect(wait(4) { teams()["page"] as? String == "changeTeam:" + folder }, "\(teams())")
+                a.expectEqual(wish(["applyTeam": ["root": folder, "off": ["qa"], "add": ["Growth"]]]), 204)
+                a.expect(wait(8) { (entry("atlas-shop")["roles"] as? [String]) == ["cto", "growth", "senior-coder"] }, "\(entry("atlas-shop"))")
+                let t = teams()
+                a.expectEqual(t["diff"] as? [String], ["+ Growth joins · Claude Code · wakes by task", "− QA leaves: its open items go to CTO"])
+                a.expectEqual(t["heir"] as? String, "cto")
+                a.expectEqual(t["gone"] as? [String], ["atlas-shop/qa"])
+                a.expect(!FileManager.default.fileExists(atPath: folder + "/agents/qa"), "qa left the folder")
+                let kept = (try? FileManager.default.contentsOfDirectory(atPath: home + "/.lampboard/removed-roles")) ?? []
+                a.expect(kept.contains { $0.hasPrefix("atlas-shop-qa-") }, "kept aside, not deleted: \(kept)")
+                a.expect(TeamFolder.check(folder: folder).isValid, "\(TeamFolder.check(folder: folder).problems)")
+            },
+
+            TestCase("Attach: what LampBoard found in a folder that exists, then attached as it is") { a in
+                guard ready() else { return a.fail("no instance") }
+                let legacy = development + "/legacy"
+                try? FileManager.default.createDirectory(atPath: legacy, withIntermediateDirectories: true)
+                try? "# legacy\n".write(toFile: legacy + "/CLAUDE.md", atomically: true, encoding: .utf8)
+                let git = Process()
+                git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+                git.arguments = ["-C", legacy, "init", "-q", "-b", "main"]
+                try? git.run()
+                git.waitUntilExit()
+                a.expectEqual(wish(["teamPage": "attach"]), 204)
+                a.expect(wait(4) { teams()["page"] as? String == "attach" }, "\(teams())")
+                a.expectEqual(wish(["attachLook": ["path": legacy]]), 204)
+                a.expect(wait(8) { teams()["found"] != nil }, "\(teams())")
+                a.expectEqual(teams()["found"] as? [String], [
+                    "ok Git repository · no remote · branch main",
+                    "ok CLAUDE.md present",
+                    "info No past conversations",
+                    "info No team yet: no TEAM.md. Add one after attaching, or never",
+                    "info The folder stays where it is: LampBoard never moves or renames it",
+                ])
+                a.expectEqual(wish(["addProject": ["path": legacy]]), 204)
+                a.expect((report()["projects"] as? [String] ?? []).contains("+legacy"), "\(report()["projects"] ?? "")")
+            },
+
+            TestCase("closing the instance leaves nothing behind") { a in
+                app.stop()
+                UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)
+                a.expect(!app.isRunning, "stopped")
+            },
+        ])
+    }
+
+    /// A team as a machine's `lampd` would send it: an org chart of three, one
+    /// working, one waiting on the person, one resting; a role proposed; an
+    /// absence; the brake's log.
+    static func liveShop(folder: String) -> TeamLive {
+        TeamLive(project: "shop", folder: folder, name: "Shop", mode: .org, director: "ceo", account: "default", roles: [
+            .init(slug: "ceo", name: "CEO", agent: "claude", how: "wakes by task · per task, then ends", tokens: 400_000, state: .working,
+                  doing: "Weekly priorities"),
+            .init(slug: "cto", name: "CTO", reportsTo: "ceo", agent: "opencode", how: "wakes by task · kept in tmux", tokens: 1_500_000,
+                  weekTokens: 1_200_000, state: .needsYou, doing: "Which staging host?"),
+            .init(slug: "qa", name: "QA", reportsTo: "cto", agent: "claude", how: "every 2 hours · per task, then ends", tokens: 600_000),
+        ], proposals: [
+            .init(item: "p1", role: "growth", name: "Growth", why: "Nobody follows up on the trial sign-ups.", tokens: 300_000,
+                  estimatedTokens: 120_000, reportsTo: "ceo", instructions: "You follow up on each sign-up within a day.", agent: "claude", by: "ceo"),
+        ], brake: ["14:02 · ceo · skip same_digest", "13:40 · ceo · hold min_interval"],
+        absences: ["Release notes (qa): blocked, and nothing says why"], at: Date(timeIntervalSince1970: 1_900_000_000))
+    }
+
+    private static func wait(_ seconds: TimeInterval, until condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return condition()
+    }
+}

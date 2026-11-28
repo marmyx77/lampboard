@@ -106,7 +106,11 @@ struct HubConversationView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.guideShown { HubGuideBand(dismiss: model.dismissGuide) }
-            content
+            if let teams = model.deps.teams {
+                HubTeamPageSwitch(model: model, teams: teams) { content }
+            } else {
+                content
+            }
         }
         .frame(minWidth: 320, minHeight: 360)
         .background(HubPalette.panel)

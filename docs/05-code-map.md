@@ -1,23 +1,23 @@
 # Code map
 
-~117,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~119,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  37,127 lines · 254 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    32,323 lines · 175 files   shell: AppKit, network, windows
-  LampBoardTests/  25,026 lines · 162 files   1743 cases, instantaneous
-  LampBoardE2E/    5,836 lines · 26 files   197 cases, the real binary
+  LampBoardCore/  37,257 lines · 254 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    33,619 lines · 179 files   shell: AppKit, network, windows
+  LampBoardTests/  25,058 lines · 162 files   1744 cases, instantaneous
+  LampBoardE2E/    6,038 lines · 27 files   204 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         5,975 lines · 37 files   lampd: the Linux machine's service
-  LampD/              511 lines · 1 files   lampd's command line
-  LampDTests/         2,368 lines · 12 files   lampd's suite, on Linux
+  LampDKit/         5,990 lines · 37 files   lampd: the Linux machine's service
+  LampD/              515 lines · 1 files   lampd's command line
+  LampDTests/         2,371 lines · 12 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2545,7 +2545,7 @@ files; an open file or the project's shell (D156) — at the deepest step of ⌘
 where the Plancia was. Every rule it follows is in Core's `Hub/`; this reads,
 draws and sends.
 
-### `HubWindowController.swift` · 404
+### `HubWindowController.swift` · 570
 The window: columns in an `NSSplitView`, shown and hidden from the toolbar's
 icons, their widths and what is shown kept by macOS between launches. Opens on a
 named session and comes in front of every other application's windows, out of
@@ -2607,14 +2607,43 @@ the text view draws itself (AppKit's ruler floats over the content since macOS
 14), code kept whole and wrapped past 2,000 characters, the place kept when the
 file is read again. What is drawn is reported for the tests.
 
-### `HubProjects.swift` · 309
+### `HubProjects.swift` · 223
 The projects in the Hub's first column (D163): attached ones and the folders the
 sessions are in, each a menu — the starts of `StartMenus` (D188), a past
 conversation to resume, kept in or taken off the list —, the sheet that
 attaches a folder here, or on another machine by browsing its folders over ssh
 (`RemoteFolders`, D165), and starts a session in it with the form's choices, and
 the one that lists what can be resumed, read off the main thread, and takes it up
-with the same choices.
+with the same choices. Its «+» opens New project… (⇧⌘N) and Attach a project…; a
+project's menu shows its team and adds or changes it.
+
+### `HubTeams.swift`
+The teams in the Hub (§4.3, §4.7): what each machine's `lampd` sends of its teams as
+they run (`NodeToMac.teams`; under a fake home also `.lampboard/test-teams.json`), the
+teams of this Mac's folders read from the disk off the main thread, and the writes —
+`TeamFolder.apply` and `~/.lampboard/teams.json` here, `lampd team apply` over ssh
+there; New project's folder, files and git; a role proposal's «Add», which answers
+the item and writes the role, and «Not now».
+
+### `HubTeamColumn.swift`
+The open project's team as the last column (the mock's `.ttree`): you, the manager,
+the roles under it, each with its lamp, what it does, how it runs and its cap; the
+role proposals with Add and Not now; the absences; the brake's skipped wakes; and
+Add role, Change team…, or Add a team…. `HubTeamText` says it all without SwiftUI.
+
+### `HubTeamPages.swift`
+The centre's pages for the teams, drawn as the mock's `.np`: the frame, the sections
+and fields; the team editor shared by New project, Add a team and Change team —
+where it starts, Flat or Org chart, the manager, each role's agent, wake, runs,
+permissions and cap —; Add a team with «Make this conversation the manager?» (I21);
+Change team with its diff, the heir and the owners passed on, before anything is
+applied.
+
+### `HubNewProject.swift`
+New project… in four parts — what it is, who pays and who signs, the rules with a
+budget in tokens, the team — and what Create will do; Attach a project…: a machine,
+a folder, what LampBoard found there (`AttachFindings`), Attach, and a session there
+now with the choices every start has.
 
 ### `HubTestDrop.swift` · 45
 A drop on the Hub's terminal as AppKit hands one, made by hand for the end-to-end
@@ -2928,7 +2957,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1743 cases
+## `LampBoardTests/` — 1744 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3196,7 +3225,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 197 cases
+## `LampBoardE2E/` — 204 cases
 
 | Suite | Covers |
 |---|---|
@@ -3217,6 +3246,7 @@ node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-se
 | `MobileE2ESuite` | the Mac as a source on the real app (W5): a phone paired before launch reads the column the hooks made through the app's own ssh server; an unpaired key and the read key's terminal refused; nothing but `v1` with the switch off; the `v1` conformance battery against the app; nothing listens once it quits |
 | `TokenLifecycleSuite` | reuse, regeneration, corrupted token, **the launch repair** in a home of its own, an installation under the previous name brought forward |
 | `LampMasterE2ESuite` | `mcp install` registering through `claude`'s own command and `uninstall-hooks` taking it out; `lampboard mcp` started as Claude Code starts it, answering from the cards without the asker and behind the notice; `who_knows` naming a twenty-day-old conversation from the search index without its words; a question that keeps only the real source and costs nothing the second time; a round against a fake `claude` that writes down its standard input and arguments, a failure another project met before reaching its frame as a precedent from the index (D92), a kind passed over for two weeks switched off with why (D95), the bench replaying a saved round and naming what the new answer lost (D102): the frame on the pipe and never on the command line, the validator dropping an invented quote, the skip when nothing changed, the day's ceiling, the deadline, an answer outside the schema, switched off, the token; a failure repeated three times bringing a quick round with Sonnet at the turn's end, and a second turn's end within the minute bringing none |
+| `HubTeamsE2ESuite` | the Hub's teams on an instance of their own: the team column from a machine's teams (a stand-in `test-teams.json`) — the chart in order, each role's state, way of running and cost, the proposals, the absences, the brake's log; New project from a template into the fake home, its folder, CLAUDE.md, git, the team checked, teams.json and Projects, and one refused with nothing written; Add a team from blank in Org chart with a conversation made the manager; Change team's diff, heir and owners gone, the leaving role kept aside; Attach's findings and the attach |
 
 `AppUnderTest` is the harness: it starts the binary against a fake home, knows
 how to run the commands and the hook script, and waits with `waitUntil` because

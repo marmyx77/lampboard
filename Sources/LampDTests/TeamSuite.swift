@@ -135,6 +135,9 @@ enum TeamSuite {
             t.expectEqual(entry?.roles, ["ceo", "cto", "qa"])
             t.expectEqual(entry?.director, "ceo")
             t.expectEqual(TeamCommand.check(folder: folder).code, 0, "lampd team check agrees")
+            let files = TeamCommand.files(folder: folder)
+            let read = try? JSONDecoder().decode([String: String].self, from: Data(files.text.utf8))
+            t.expectEqual(read, draft.files(slug: "shop"), "team files gives back what apply wrote")
         },
 
         TestCase("team apply: a role that leaves passes its open items to the director, and its folder is kept aside") { t in

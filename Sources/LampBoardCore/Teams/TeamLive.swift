@@ -66,6 +66,20 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var agent: String
         /// Who proposed it: a role, or nil for a conversation of the person's.
         public var by: String?
+
+        public init(item: String, role: String, name: String, why: String, tokens: Int, estimatedTokens: Int? = nil,
+                    reportsTo: String? = nil, instructions: String, agent: String = "claude", by: String? = nil) {
+            self.item = item
+            self.role = role
+            self.name = name
+            self.why = why
+            self.tokens = tokens
+            self.estimatedTokens = estimatedTokens
+            self.reportsTo = reportsTo
+            self.instructions = instructions
+            self.agent = agent
+            self.by = by
+        }
     }
 
     /// The Registro's project: the folder's name.

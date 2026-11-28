@@ -317,7 +317,39 @@ enum TeamSheetsSuite {
             try? run.run()
             run.waitUntilExit()
             t.expectEqual(String(decoding: said.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self),
-                          "team|apply|--folder|/srv/it's here|--files|-|")
+                          "team|apply|--folder|/srv/it's here|--files|-|exit 0\n")
+            t.expect(TeamFolder.applied("✓ Shop (shop): 1 role, flat, account default\nexit 0\n") == (true, "✓ Shop (shop): 1 role, flat, account default"), "passed")
+            t.expect(TeamFolder.applied("✗ TEAM.md: is missing\nexit 1\n") == (false, "✗ TEAM.md: is missing"), "failed, said")
+            t.expect(TeamFolder.applied("") == (false, "No answer from lampd."), "no answer is no pass")
+        },
+
+        TestCase("Attach: what was found in a folder, read only — git and its remote, CLAUDE.md, a team, a tracked .env") { t in
+            let found = AttachFindings.parse("folder=1\ngit=1\nremote=git@example.com:me/shop.git\nbranch=main\nenvTracked=1\nteam=1\nagents=1\n",
+                                             conversations: 2)
+            t.expectEqual(found.map(\.text), [
+                "Git repository · remote git@example.com:me/shop.git · branch main",
+                "A .env file is tracked by git: keys may be in its history",
+                "No CLAUDE.md: agents work here without the project's brief",
+                "2 past conversations: each can be resumed from the project",
+                "A team: TEAM.md is there; its column shows it once attached",
+                "An AGENTS.md of the project's own: not a team role, left alone",
+                "The folder stays where it is: LampBoard never moves or renames it",
+            ])
+            t.expectEqual(found.map(\.mark), [.ok, .warn, .warn, .ok, .ok, .info, .info])
+            t.expectEqual(AttachFindings.parse("folder=0\n", conversations: 0).map(\.mark), [.warn])
+            // The script itself, on a folder with CLAUDE.md and no git.
+            let folder = temp()
+            try? Data("x".utf8).write(to: URL(fileURLWithPath: folder + "/CLAUDE.md"))
+            let run = Process()
+            run.executableURL = URL(fileURLWithPath: "/bin/sh")
+            run.arguments = ["-c", AttachFindings.script(folder: folder)]
+            let out = Pipe()
+            run.standardOutput = out
+            run.standardError = FileHandle.nullDevice
+            try? run.run()
+            run.waitUntilExit()
+            let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            t.expect(said.contains("folder=1\n") && said.contains("claude=1\n") && !said.contains("team=1"), said)
         },
     ])
 }

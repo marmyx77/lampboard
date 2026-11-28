@@ -40,6 +40,9 @@ struct HubDependencies {
     let end: (String) -> Void
     /// The Registro's Inbox from the machines' `lampd` (ADR-69, D191).
     var inbox: HubInboxFeed? = nil
+    /// The teams: the machines' as they run, this Mac's from the disk, and
+    /// the pages that make and change them (§4.3, §4.7).
+    var teams: HubTeams? = nil
     let endConfirmed: (String) -> Void
 }
 
@@ -177,6 +180,7 @@ final class HubModel: ObservableObject {
     }
 
     private func open(_ id: String?) {
+        if id != nil { deps.teams?.page = nil }
         showFiles(id)
         refreshCentre()
     }
@@ -267,6 +271,15 @@ final class HubModel: ObservableObject {
         shown = true
         centre = .none
         open(selected)
+    }
+
+    /// The project's team in the last column; set once the Hub is built.
+    var revealTeam: ((HubProjectRef) -> Void)?
+
+    /// Points the files and the team column at a project.
+    func showProject(_ ref: HubProjectRef) {
+        files.show(session: nil, root: ref.root, host: ref.host)
+        deps.teams?.reload(ref)
     }
 
     /// Starts sessions in projects; set once the Hub is built.

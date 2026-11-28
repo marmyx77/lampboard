@@ -27,6 +27,10 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private static let filesItem = NSToolbarItem.Identifier("hub.files")
     private static let previewItem = NSToolbarItem.Identifier("hub.preview")
     private static let terminalItem = NSToolbarItem.Identifier("hub.terminal")
+    /// The open project's team, in the last column (§4.3).
+    private static let teamItem = NSToolbarItem.Identifier("hub.teamColumn")
+    /// «New project…» ⇧⌘N (§4.7).
+    private static let newProjectItem = NSToolbarItem.Identifier("hub.newProject")
     /// «New session…», the panel's form, from the Hub too (D188).
     private static let newSessionItem = NSToolbarItem.Identifier("hub.newSession")
     private static let sidebarCollapsedKey = "hubSidebarCollapsed"
@@ -36,6 +40,10 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         self.model = model
         self.sidebarContent = model.deps.sidebar
         super.init()
+        model.revealTeam = { [weak self] ref in
+            self?.model.showProject(ref)
+            self?.setLast(.team, shown: true)
+        }
         // The Inbox is a page of its own: the files and the last column, which
         // belong to a session, step aside while it is shown, and come back as
         // the person left them (D191).
@@ -166,8 +174,43 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "mainLongestMs": Int(MainThreadWatch.shared.snapshot.longestMs),
             "mainStalls": MainThreadWatch.shared.snapshot.stalls,
             "shellRunning": model.files.source.map { model.shells.isRunning(root: $0.root, host: $0.host) } ?? false,
+            "teams": teamReport(),
         ]
         return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+    }
+
+    /// The teams' part of the report: the page at the centre, the column's
+    /// team in the lines it draws, the last diff and what the last write said.
+    private func teamReport() -> [String: Any] {
+        guard let teams = model.deps.teams else { return [:] }
+        var out: [String: Any] = ["result": teams.result ?? NSNull(), "busy": teams.busy]
+        switch teams.page {
+        case .newProject?: out["page"] = "newProject"
+        case .attach?: out["page"] = "attach"
+        case .addTeam(let ref)?: out["page"] = "addTeam:" + ref.root
+        case .changeTeam(let ref)?: out["page"] = "changeTeam:" + ref.root
+        case nil: out["page"] = NSNull()
+        }
+        if let change = teams.lastChange {
+            out["diff"] = change.lines
+            out["heir"] = change.heir
+            out["gone"] = change.gone
+        }
+        if let found = teams.lastFound { out["found"] = found }
+        if let source = model.files.source {
+            let ref = HubProjectRef(root: source.root, host: source.host)
+            if let found = teams.team(ref) {
+                let host = found.host, live = found.live
+                out["column"] = [
+                    "from": host ?? "this Mac", "project": live.project, "header": HubTeamText.header(live),
+                    "roles": HubTeamText.lines(live), "proposals": live.proposals.map(\.role),
+                    "brake": live.brake, "absences": live.absences, "problems": live.problems,
+                ] as [String: Any]
+            } else {
+                out["column"] = ["project": ref.name, "header": HubTeamText.header(nil), "roles": [String]()] as [String: Any]
+            }
+        }
+        return out
     }
 
     // MARK: - Building
@@ -204,7 +247,10 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         filesItem.minimumThickness = 200
         filesItem.canCollapse = true
         filesItem.isCollapsed = !Preferences.sharedDefaults.bool(forKey: Self.filesShownKey)
-        let lastItem = NSSplitViewItem(viewController: Self.column(HubLastColumnView(files: model.files, shells: model.shells)))
+        let inbox = model.deps.inbox
+        let lastItem = NSSplitViewItem(viewController: Self.column(HubLastColumnView(
+            files: model.files, shells: model.shells, teams: model.deps.teams,
+            needsYou: { project in inbox?.inbox?.rows.filter { $0.section == "needsYou" && $0.project == project }.count ?? 0 })))
         lastItem.minimumThickness = 260
         lastItem.canCollapse = true
         lastItem.isCollapsed = true
@@ -257,11 +303,11 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     // MARK: - Toolbar
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.sidebarItem, Self.newSessionItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem]
+        [Self.sidebarItem, Self.newSessionItem, Self.newProjectItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem, Self.teamItem]
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.sidebarItem, Self.newSessionItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem]
+        [Self.sidebarItem, Self.newSessionItem, Self.newProjectItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem, Self.teamItem]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -280,12 +326,26 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             item.view = button
             return item
         }
+        if id == Self.newProjectItem {
+            let button = NSButton(image: NSImage(systemSymbolName: "folder.badge.plus", accessibilityDescription: "New project") ?? NSImage(),
+                                  target: self, action: #selector(newProject))
+            button.bezelStyle = .texturedRounded
+            button.toolTip = "New project… (⇧⌘N): a folder, the account, the rules and a team"
+            button.keyEquivalent = "N"
+            button.keyEquivalentModifierMask = [.command, .shift]
+            button.setAccessibilityIdentifier(id.rawValue)
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = "New project"
+            item.view = button
+            return item
+        }
         let spec: (String, String, String, Selector)
         switch id {
         case Self.sidebarItem: spec = ("Sessions", "Show or hide the sessions", "sidebar.left", #selector(toggleSessions))
         case Self.filesItem: spec = ("Files", "Show or hide the project's files", "folder", #selector(toggleFiles))
         case Self.previewItem: spec = ("Preview", "Show or hide the open file", "doc.text", #selector(togglePreview))
         case Self.terminalItem: spec = ("Terminal", "A shell in the project's folder", "apple.terminal", #selector(toggleTerminal))
+        case Self.teamItem: spec = ("Team", "The project's team, as it runs", "person.3", #selector(toggleTeam))
         default: return nil
         }
         // A button that stays lit while its column is shown (the proposal's `.ico`).
@@ -314,6 +374,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     @objc func togglePreview() { toggleLast(.file) }
     @objc func toggleTerminal() { toggleLast(.terminal) }
+    @objc func toggleTeam() { toggleLast(.team) }
+    @objc func newProject() { model.deps.teams?.page = .newProject }
 
     /// The form, with the open session's machine and folder when there is one.
     @objc func newSession() {
@@ -383,11 +445,87 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         // A project's «Resume a past conversation…», by its folder on this Mac.
         if let path = wish["resumeSheet"] as? String { model.resumeAsked = path }
+        applyTeamWish(wish)
         if wish["bringBack"] as? Bool == true { model.bringBack() }
         if let preview = wish["preview"] as? Bool, let active = model.files.active {
             if preview { model.files.previews.insert(active) } else { model.files.previews.remove(active) }
         }
         return true
+    }
+
+    /// The teams' wishes (fake home only), as the pages and the column call them:
+    /// `teamPage` ("newProject", "attach", {"add"|"change": root, "host"}),
+    /// `teamColumn` {root, host}, `createProject` {name, parent, template, mode,
+    /// director, account, budget, git}, `applyTeam` {root, host, template, mode,
+    /// director, off, add}, `attachLook` {path}, `answerProposal` {root, item, add}.
+    private func applyTeamWish(_ wish: [String: Any]) {
+        guard let teams = model.deps.teams else { return }
+        func ref(_ o: [String: Any]) -> HubProjectRef? { (o["root"] as? String).map { HubProjectRef(root: $0, host: o["host"] as? String) } }
+        if let page = wish["teamPage"] as? String { teams.page = page == "attach" ? .attach : page == "none" ? nil : .newProject }
+        if let page = wish["teamPage"] as? [String: Any] {
+            teams.preset = (page["attach"] as? String, page["off"] as? [String] ?? [], page["add"] as? [String] ?? [],
+                            page["review"] as? Bool ?? false)
+            if page["attach"] != nil { teams.page = .attach }
+            if let root = page["add"] as? String { teams.page = .addTeam(HubProjectRef(root: root, host: page["host"] as? String)) }
+            if let root = page["change"] as? String { teams.page = .changeTeam(HubProjectRef(root: root, host: page["host"] as? String)) }
+        }
+        if let column = wish["teamColumn"] as? [String: Any], let r = ref(column) { model.revealTeam?(r) }
+        if let o = wish["createProject"] as? [String: Any] {
+            var p = NewProject(name: o["name"] as? String ?? "", parent: o["parent"] as? String ?? "", host: o["host"] as? String,
+                               purpose: o["purpose"] as? String ?? "", git: o["git"] as? Bool ?? false,
+                               account: o["account"] as? String ?? "default", budget: o["budget"] as? Int,
+                               team: Self.draft(o, name: o["name"] as? String ?? ""))
+            p.remote = o["remote"] as? String ?? ""
+            Task { [weak self] in
+                if await teams.create(p) { self?.model.revealTeam?(HubProjectRef(root: p.folder, host: p.host)) }
+            }
+        }
+        if let o = wish["applyTeam"] as? [String: Any], let r = ref(o) {
+            Task { [weak self] in
+                let current = await teams.package(r)
+                guard var draft = o["template"] != nil ? Self.draft(o, name: r.name) : current.map({ TeamDraft($0.team, extra: $0.extra) }) else {
+                    return
+                }
+                if o["template"] == nil { Self.adjust(&draft, o) }
+                let slug = TeamDraft.slug(folder: r.name)
+                var leaving: [String] = []
+                if let old = current?.team {
+                    let change = TeamChange(project: r.name, from: old, to: draft.package(slug: slug))
+                    teams.lastChange = change
+                    leaving = change.diff.leaving
+                }
+                if await teams.apply(r, files: draft.files(slug: slug), removing: leaving, directorSession: o["directorSession"] as? String) {
+                    self?.model.revealTeam?(r)
+                }
+            }
+        }
+        if let o = wish["attachLook"] as? [String: Any], let path = o["path"] as? String {
+            Task {
+                let out = await ProjectSource.run("/bin/sh", ["-c", AttachFindings.script(folder: path)]) ?? ""
+                let n = await HubTeamPageSwitch<EmptyView>.conversations(path, nil)
+                teams.lastFound = AttachFindings.parse(out, conversations: n).map { "\($0.mark.rawValue) \($0.text)" }
+            }
+        }
+        if let o = wish["answerProposal"] as? [String: Any], let r = ref(o), let item = o["item"] as? String,
+           let found = teams.team(r), let proposal = found.live.proposals.first(where: { $0.item == item }) {
+            Task { await teams.answer(proposal, host: found.host, ref: r, add: o["add"] as? Bool ?? false) }
+        }
+    }
+
+    /// A draft as a test asks for it: a template or blank, then its changes.
+    private static func draft(_ o: [String: Any], name: String) -> TeamDraft? {
+        guard let start = o["template"] as? String else { return nil }
+        guard var draft = start == "blank" ? TeamDraft.blank(name: name) : TeamCatalog.template(start)?.draft() else { return nil }
+        adjust(&draft, o)
+        return draft
+    }
+
+    private static func adjust(_ draft: inout TeamDraft, _ o: [String: Any]) {
+        if let mode = (o["mode"] as? String).flatMap(RegistroRouting.Mode.init(rawValue:)) { draft.mode = mode }
+        if let director = o["director"] as? String { draft.director = director }
+        for slug in o["off"] as? [String] ?? [] { if let i = draft.roles.firstIndex(where: { $0.slug == slug }) { draft.roles[i].on = false } }
+        for name in o["add"] as? [String] ?? [] { draft.addRole(name: name) }
+        if draft.mode == .org, draft.director == nil { draft.director = draft.on.first?.slug }
     }
 
     /// The tests' wish for the columns (fake home only): files, and a file or the shell.
@@ -412,6 +550,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             Self.filesItem: !items[2].isCollapsed,
             Self.previewItem: last && model.files.lastColumn == .file,
             Self.terminalItem: last && model.files.lastColumn == .terminal,
+            Self.teamItem: last && model.files.lastColumn == .team,
         ]
         let accent = NSColor(srgbRed: 0x7F / 255, green: 0xB0 / 255, blue: 0xDE / 255, alpha: 1)
         for (id, button) in toolButtons {

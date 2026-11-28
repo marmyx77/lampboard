@@ -1,0 +1,241 @@
+import AppKit
+import Combine
+import Foundation
+import LampBoardCore
+
+/// A project the Hub names: its folder, and its machine when not this Mac.
+struct HubProjectRef: Hashable, Sendable {
+    let root: String
+    let host: String?
+    var name: String { (root as NSString).lastPathComponent }
+}
+
+/// The pages the centre shows instead of a session (§4.7), as the mock does.
+enum HubTeamPage: Equatable {
+    case newProject
+    case attach
+    case addTeam(HubProjectRef)
+    case changeTeam(HubProjectRef)
+}
+
+/// The teams in the Hub (§4.3, §4.7, §9): what the machines' `lampd` say of
+/// their teams as they run, the teams of this Mac's folders read from the disk,
+/// and the sheets that make and change them. Writing goes through the same
+/// `TeamFolder.apply` here and through `lampd team apply` on a machine.
+@MainActor
+final class HubTeams: ObservableObject {
+
+    /// Each machine's teams, as its `lampd` last sent them.
+    @Published private(set) var nodes: [String: TeamsWire] = [:]
+    /// This Mac's teams, by folder, read from the disk.
+    @Published private(set) var local: [String: TeamLive] = [:]
+    /// The page at the centre, when one is open.
+    @Published var page: HubTeamPage?
+    /// What the last write said, under the buttons.
+    @Published private(set) var result: String?
+    @Published private(set) var busy = false
+    /// The last diff shown by «Change team…», for the tests' report.
+    @Published var lastChange: TeamChange?
+    /// What the last look at a folder found, for the tests' report.
+    @Published var lastFound: [String]?
+    /// Under a fake home, what a page starts with, as a person's hands would
+    /// leave it: a folder to look at, roles off and added, the diff shown.
+    var preset: (folder: String?, off: [String], add: [String], review: Bool)?
+
+    let projects: ProjectStore
+    private let send: (String, RegistroAction) -> Bool
+    private var watch: AnyCancellable?
+
+    init(nodes: AnyPublisher<[String: TeamsWire], Never>, projects: ProjectStore,
+         send: @escaping (String, RegistroAction) -> Bool) {
+        self.projects = projects
+        self.send = send
+        watch = nodes.receive(on: RunLoop.main).sink { [weak self] in self?.nodes = $0 }
+    }
+
+    /// `~/.lampboard/teams.json`: this Mac's teams, in the file shape the
+    /// Registro's routing reads.
+    static var localTeamsFile: URL { AppConfig.homeDirectory.appendingPathComponent(".lampboard/teams.json") }
+    /// Where a role that leaves a team on this Mac is kept.
+    static var removedRoles: String { AppConfig.homeDirectory.appendingPathComponent(".lampboard/removed-roles").path }
+
+    // MARK: - Reading
+
+    /// The project's team as it runs, and the machine that said it: a
+    /// machine's `lampd` first (or the tests' «test»), else this Mac's disk.
+    func team(_ ref: HubProjectRef) -> (host: String?, live: TeamLive)? {
+        if let host = ref.host, let live = nodes[host]?.teams.first(where: { $0.folder == ref.root }) { return (host, live) }
+        if let live = nodes["test"]?.teams.first(where: { $0.folder == ref.root }) { return ("test", live) }
+        guard ref.host == nil, let live = local[ref.root] else { return nil }
+        return (nil, live)
+    }
+
+    /// Reads a folder of this Mac again, off the main thread.
+    func reload(_ ref: HubProjectRef) {
+        guard ref.host == nil else { return }
+        let root = ref.root
+        Task.detached(priority: .userInitiated) {
+            let live: TeamLive? = TeamFolder.hasTeam(root)
+                ? TeamLive.make(folder: root, check: TeamFolder.check(folder: root), state: RegistroState(), ledgers: [:], now: Date())
+                : nil
+            await MainActor.run { [weak self] in self?.local[root] = live }
+        }
+    }
+
+    /// The team's files as they are now, here or on its machine.
+    func files(_ ref: HubProjectRef) async -> [String: String]? {
+        if let host = ref.host {
+            guard let out = await ProjectSource.ssh(host, TeamFolder.filesScript(folder: ref.root)) else { return nil }
+            return try? JSONDecoder().decode([String: String].self, from: Data(out.utf8))
+        }
+        let root = ref.root
+        return await Task.detached { TeamFolder.hasTeam(root) ? TeamFolder.read(folder: root).files : nil }.value
+    }
+
+    /// The team as it is now, read whole (instructions and all).
+    func package(_ ref: HubProjectRef) async -> (team: TeamPackage, extra: [String: String])? {
+        guard let files = await files(ref), let team = TeamFormat.check(files: files, folder: ref.name).team else { return nil }
+        return (team, files.filter { $0.key.hasPrefix("skills/") || $0.key.hasPrefix("projects/") })
+    }
+
+    // MARK: - Writing
+
+    /// A team written into the project's folder and registered (§4.7).
+    @discardableResult
+    func apply(_ ref: HubProjectRef, files: [String: String], removing: [String] = [], directorSession: String? = nil) async -> Bool {
+        busy = true
+        defer { busy = false }
+        let (passed, text): (Bool, String)
+        if let host = ref.host {
+            let change = (try? JSONEncoder().encode(TeamDiffWire(files: files, remove: removing, directorSession: directorSession))) ?? Data()
+            // The script always ends in `exit <code>`, so ssh's own exit is 0 unless ssh failed.
+            let out = await ProjectSource.ssh(host, TeamFolder.applyScript(folder: ref.root), input: change)
+            (passed, text) = TeamFolder.applied(out ?? "")
+        } else {
+            let root = ref.root, file = Self.localTeamsFile, keep = Self.removedRoles
+            (passed, text) = await Task.detached {
+                Self.applyHere(folder: root, files: files, removing: removing, teamsFile: file, keep: keep, directorSession: directorSession)
+            }.value
+        }
+        result = text
+        Diagnostics.log("teams: apply \(ref.name)\(ref.host.map { " on \($0)" } ?? ""): \(passed ? "passed" : "refused")")
+        reload(ref)
+        return passed
+    }
+
+    /// The same as `lampd team apply`, on this Mac: checked before writing, then
+    /// `~/.lampboard/teams.json`. Nothing on this Mac keeps a Registro, so a
+    /// leaving role's items stay where they are.
+    nonisolated static func applyHere(folder: String, files: [String: String]?, removing: [String], teamsFile: URL,
+                                      keep: String, directorSession: String? = nil) -> (Bool, String) {
+        let applied = TeamFolder.apply(folder: folder, files: files, removing: removing, keep: keep)
+        guard let team = applied.team else {
+            return (false, (applied.problems.map { "✗ \($0)" } + [applied.wrote ? "" : "Nothing written."]).filter { !$0.isEmpty }
+                .joined(separator: "\n"))
+        }
+        var config = TeamsConfig.load(teamsFile.path)
+        let project = (folder as NSString).lastPathComponent
+        var entry = TeamsConfig.entry(team, folder: folder, previous: config.projects[project])
+        if let directorSession, team.mode == .org { entry.directorSession = directorSession }
+        config.projects[project] = entry
+        do {
+            try FileManager.default.createDirectory(at: teamsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try config.encoded().write(to: teamsFile, options: .atomic)
+        } catch {
+            return (false, "✗ teams.json not written: \(error.localizedDescription)")
+        }
+        return (true, ([TeamFolder.summary(team, project: project)] + applied.notes.map { "· \($0)" }).joined(separator: "\n"))
+    }
+
+    /// «Create project»: the folder, its files and its team, then Projects.
+    @discardableResult
+    func create(_ p: NewProject) async -> Bool {
+        let problems = p.problems
+        guard problems.isEmpty else { result = problems.joined(separator: "\n"); return false }
+        busy = true
+        let ref = HubProjectRef(root: p.folder, host: p.host)
+        let made: String?
+        if let host = p.host {
+            made = await ProjectSource.ssh(host, NewSession.posix(p.script)) == "made\n" ? nil : "The folder was not made on \(host)."
+        } else {
+            made = await Task.detached { Self.makeHere(p) }.value
+        }
+        busy = false
+        if let made { result = made; return false }
+        if let files = p.teamFiles {
+            guard await apply(ref, files: files) else { return false }
+        }
+        projects.add(path: p.folder, host: p.host)
+        result = "Created \(p.folder)\(p.host.map { " on \($0)" } ?? "")."
+        page = nil
+        return true
+    }
+
+    /// The folder on this Mac: made, its files where none are, git. nil when done.
+    nonisolated static func makeHere(_ p: NewProject) -> String? {
+        let fm = FileManager.default
+        if TeamFolder.hasTeam(p.folder), p.team != nil { return "\(p.folder) already has a team: use Change team… there." }
+        do {
+            try fm.createDirectory(atPath: p.folder, withIntermediateDirectories: true)
+            for (path, text) in p.baseFiles where !fm.fileExists(atPath: p.folder + "/" + path) {
+                try Data(text.utf8).write(to: URL(fileURLWithPath: p.folder + "/" + path), options: .atomic)
+            }
+        } catch {
+            return "The folder was not made: \(error.localizedDescription)"
+        }
+        guard p.git, !fm.fileExists(atPath: p.folder + "/.git") else { return nil }
+        guard git(["init", "-q"], in: p.folder) else { return "The folder is made, but git init failed there." }
+        if !p.remote.isEmpty { _ = git(["remote", "add", "origin", NewProject.remoteURL(p.remote)], in: p.folder) }
+        return nil
+    }
+
+    nonisolated private static func git(_ arguments: [String], in folder: String) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-C", folder] + arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
+    }
+
+    /// A role proposal answered from the team column: «Add» says the one yes to
+    /// the Registro and writes the role into the team; «Not now» only answers.
+    func answer(_ proposal: TeamLive.Proposal, host: String?, ref: HubProjectRef, add: Bool) async {
+        let option = add ? RoleProposal.add : RoleProposal.notNow
+        let went = host.map { send($0, RegistroAction(item: proposal.item, verb: .answer, option: option)) } ?? false
+        guard add else {
+            result = went ? "Not now: \(proposal.name) is not added." : "Not sent: \(host ?? "this Mac") keeps no Registro here."
+            return
+        }
+        guard let read = await package(ref) else { result = "The team could not be read: \(proposal.name) is not added."; return }
+        var draft = TeamDraft(read.team, extra: read.extra)
+        var settings = RoleSettings()
+        settings.agent = RoleSettings.Agent(rawValue: proposal.agent) ?? .claude
+        settings.tokens = proposal.tokens
+        draft.roles.append(TeamDraft.Role(slug: proposal.role, name: proposal.name, instructions: proposal.instructions,
+                                          reportsTo: proposal.reportsTo, settings: settings))
+        if await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name))) {
+            result = "Added \(proposal.name)." + (went ? "" : " The proposal's item was not answered: \(host ?? "this Mac") is not connected.")
+        }
+    }
+
+    /// What the tests and the screenshots draw without a `lampd`: under a fake
+    /// home, `.lampboard/test-teams.json` as the machine «test» (as the Inbox's).
+    static func withTestTeams(_ fleet: AnyPublisher<[String: TeamsWire], Never>) -> AnyPublisher<[String: TeamsWire], Never> {
+        guard AppConfig.isUsingHomeOverride else { return fleet }
+        let file = AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-teams.json")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let data = try? Data(contentsOf: file), let fixed = try? decoder.decode(TeamsWire.self, from: data) else { return fleet }
+        return fleet.map { $0.merging(["test": fixed]) { mine, _ in mine } }.eraseToAnyPublisher()
+    }
+}
+
+/// `lampd team apply --files -`'s standard input.
+private struct TeamDiffWire: Encodable {
+    let files: [String: String]
+    let remove: [String]
+    let directorSession: String?
+}

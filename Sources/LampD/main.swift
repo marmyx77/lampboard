@@ -51,6 +51,7 @@ import Darwin
 //   lampd team log --project p [--role r]                   the wakes skipped and held, with their reasons
 //   lampd team apply --folder f [--files -]                 a team from the Hub written, checked, put in teams.json
 //   lampd team live                                         every team as it runs, as JSON (what the Mac draws)
+//   lampd team files --folder f                             a team's files, as JSON (where «Change team…» starts)
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
@@ -248,9 +249,12 @@ case "team":
         output = TeamCommand.apply(paths: paths, folder: folder, change: change, now: Date())
     case "live":
         output = TeamCommand.liveJSON(paths: paths, now: Date())
+    case "files":
+        guard let folder = option("folder") else { fail("team files needs --folder") }
+        output = TeamCommand.files(folder: folder)
     default:
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
-             + " | apply --folder f [--files -] | live")
+             + " | apply --folder f [--files -] | live | files --folder f")
     }
     if output.code == 2 { fail(output.text) }
     print(output.text)

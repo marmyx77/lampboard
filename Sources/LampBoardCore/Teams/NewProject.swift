@@ -175,11 +175,127 @@ public struct NewProject: Sendable, Equatable {
 }
 
 extension TeamFolder {
-    /// `lampd team apply` on a machine, with the change on its standard input.
+    /// `lampd team apply` on a machine, the change on its standard input; what
+    /// it said, then `exit <code>` on a line of its own, whatever the code.
     public static func applyScript(folder: String) -> String {
-        NewSession.posix("exec \"$HOME/.local/bin/lampd\" team apply --folder \(NewSession.shellQuoted(folder)) --files -")
+        NewSession.posix("\"$HOME/.local/bin/lampd\" team apply --folder \(NewSession.shellQuoted(folder)) --files - 2>&1; echo \"exit $?\"")
     }
 
-    /// `lampd team live`: the machine's teams as they run, as JSON.
-    public static let liveScript = NewSession.posix("exec \"$HOME/.local/bin/lampd\" team live")
+    /// `lampd team files`: the folder's team files, as JSON.
+    public static func filesScript(folder: String) -> String {
+        NewSession.posix("exec \"$HOME/.local/bin/lampd\" team files --folder \(NewSession.shellQuoted(folder))")
+    }
+
+    /// What a run of `applyScript` said, and whether it passed.
+    public static func applied(_ output: String) -> (passed: Bool, text: String) {
+        var lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        while lines.last == "" { lines.removeLast() }
+        guard let last = lines.last, last.hasPrefix("exit ") else { return (false, output.isEmpty ? "No answer from lampd." : output) }
+        lines.removeLast()
+        return (last == "exit 0", lines.joined(separator: "\n"))
+    }
+
+    /// The result of writing a team into its folder.
+    public struct Applied: Sendable, Equatable {
+        /// The team as the disk now says it; nil when it does not check.
+        public var team: TeamPackage?
+        public var problems: [String]
+        public var notes: [String]
+        /// Whether anything was written.
+        public var wrote: Bool
+    }
+
+    /// The new files checked before anything is written, written, then the
+    /// folder checked from the disk. `files` nil: only the check.
+    public static func apply(folder: String, files: [String: String]?, removing: [String] = [], keep: String? = nil,
+                             now: Date = Date()) -> Applied {
+        let name = (folder as NSString).lastPathComponent
+        if let files {
+            let before = TeamFormat.check(files: files, folder: name)
+            guard before.isValid else { return Applied(team: nil, problems: before.problems.map(\.description), notes: [], wrote: false) }
+            do {
+                try write(files, to: folder, removing: removing, keep: keep, now: now)
+            } catch {
+                return Applied(team: nil, problems: ["not written: \(error)"], notes: [], wrote: false)
+            }
+        }
+        let checked = check(folder: folder)
+        return Applied(team: checked.team, problems: checked.problems.map(\.description), notes: checked.notes.map(\.description),
+                       wrote: files != nil)
+    }
+
+    /// The line that says a team, as `lampd team check` and `apply` begin.
+    public static func summary(_ team: TeamPackage, project: String) -> String {
+        "✓ \(team.name) (\(project)): \(team.roles.count) role\(team.roles.count == 1 ? "" : "s"), "
+            + (team.mode == .org ? "org chart, director \(team.director ?? "?")" : "flat") + ", account \(team.account)"
+    }
+}
+
+/// «Attach a project…» (§4.7): what LampBoard finds in a folder that exists,
+/// shown before anything happens. It never moves or renames the folder.
+public enum AttachFindings {
+
+    public enum Mark: String, Sendable, Equatable { case ok, warn, info }
+
+    public struct Finding: Sendable, Equatable {
+        public var mark: Mark
+        public var text: String
+        public init(_ mark: Mark, _ text: String) {
+            self.mark = mark
+            self.text = text
+        }
+    }
+
+    /// The look, read only, as `key=value` lines; the same here and over ssh.
+    public static func script(folder: String) -> String {
+        let q = NewSession.shellQuoted(folder)
+        return """
+        d=\(q)
+        [ -d "$d" ] || { echo "folder=0"; exit 0; }
+        echo "folder=1"
+        cd "$d" || exit 0
+        if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+          echo "git=1"
+          echo "remote=$(git remote get-url origin 2>/dev/null | head -1)"
+          echo "branch=$(git symbolic-ref --short -q HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)"
+          [ -n "$(git ls-files -- '.env' '.env.*' 2>/dev/null | grep -v '.env.example' | head -1)" ] && echo "envTracked=1"
+        else
+          echo "git=0"
+        fi
+        [ -f CLAUDE.md ] && echo "claude=1"
+        [ -f TEAM.md ] && echo "team=1"
+        [ -f AGENTS.md ] && echo "agents=1"
+        exit 0
+        """
+    }
+
+    /// What the look found, in the page's words; `conversations` from the
+    /// transcripts, read apart.
+    public static func parse(_ output: String, conversations: Int) -> [Finding] {
+        var v: [String: String] = [:]
+        for line in output.split(separator: "\n") {
+            let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            if parts.count == 2 { v[parts[0]] = parts[1] }
+        }
+        guard v["folder"] == "1" else { return [Finding(.warn, "No folder there: choose one that exists, or use New project…")] }
+        var out: [Finding] = []
+        if v["git"] == "1" {
+            let remote = v["remote"].flatMap { $0.isEmpty ? nil : $0 }
+            out.append(Finding(.ok, "Git repository" + (remote.map { " · remote \($0)" } ?? " · no remote") + (v["branch"].map { " · branch \($0)" } ?? "")))
+        } else {
+            out.append(Finding(.warn, "Not a git repository: LampBoard does not make one here"))
+        }
+        if v["envTracked"] == "1" { out.append(Finding(.warn, "A .env file is tracked by git: keys may be in its history")) }
+        out.append(v["claude"] == "1" ? Finding(.ok, "CLAUDE.md present") : Finding(.warn, "No CLAUDE.md: agents work here without the project's brief"))
+        if conversations > 0 {
+            out.append(Finding(.ok, "\(conversations) past conversation\(conversations == 1 ? "" : "s"): each can be resumed from the project"))
+        } else {
+            out.append(Finding(.info, "No past conversations"))
+        }
+        out.append(v["team"] == "1" ? Finding(.ok, "A team: TEAM.md is there; its column shows it once attached")
+                                    : Finding(.info, "No team yet: no TEAM.md. Add one after attaching, or never"))
+        if v["agents"] == "1" { out.append(Finding(.info, "An AGENTS.md of the project's own: not a team role, left alone")) }
+        out.append(Finding(.info, "The folder stays where it is: LampBoard never moves or renames it"))
+        return out
+    }
 }

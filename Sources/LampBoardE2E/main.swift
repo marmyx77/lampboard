@@ -96,6 +96,7 @@ let suites: [TestSuite] = [
     SearchE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 7),
     LiveViewE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 8),
     HubE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 9),
+    HubTeamsE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 11),
     // iPhone & iPad (W5): the app's own ssh server, its ssh port 2000 above.
     MobileE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 10),
     NodeTranscriptE2ESuite.suite(),
