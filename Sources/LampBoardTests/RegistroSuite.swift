@@ -105,6 +105,12 @@ enum RegistroSuite {
                          options: [ItemOption(id: "post", label: "Post tonight", recommended: true)])
             let state = RegistroState(events: [ev(0, .created(q)), ev(1, .seen(item: "post", device: "mac"))])
             t.expectEqual(RegistroDeadline.decide(state["post"]!, situation(now: 20)), .held)
+            // Destructive and not a step of the person's: only the rule's class holds it.
+            let wipe = FrozenAct(parts: [ActPart(type: .delete, summary: "Remove the old worktrees", command: "git worktree remove wt-a")],
+                                 preconditions: [ActPrecondition(id: "c", summary: "clean", check: "true")])
+            let d = item("wipe", .question, deadline: at(10), act: wipe, options: [ItemOption(id: "go", label: "Remove", recommended: true)])
+            let wiping = RegistroState(events: [ev(0, .created(d)), ev(1, .seen(item: "wipe", device: "mac"))])
+            t.expectEqual(RegistroDeadline.decide(wiping["wipe"]!, situation(now: 20)), .held, "destructive")
         },
 
         TestCase("Deadline: after STOP the passed ones come back together with a new deadline, none runs") { t in
