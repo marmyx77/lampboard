@@ -646,6 +646,29 @@ that is possible.
 The extended window, the Plancia, the chat tab of the live window and dictation
 were removed in favour of the Hub ([D165](docs/04-decisions.md#d165--one-place-for-a-session-the-hub-the-windows-before-it-are-gone)).
 
+### The Inbox
+
+What waits on you that no row shows — a question an agent asked with its proposal
+and a deadline, a step only you can take, a problem that is still broken, what the
+agents decided or delivered while you were away — has one place: the **Inbox**, the
+first row of the Hub's column, with the number of things that need you, also on the
+Dock. It opens as a page in three sections, **Broken**, **Needs you** and **FYI**, and
+the **History** of what closed and why
+([D191](docs/04-decisions.md#d191--one-place-for-what-waits-on-the-person-the-registro-and-its-brake)).
+
+- A problem is a state, not a message: it closes by itself when its check passes
+  again, and a failure that comes back is the same item with a counter.
+- Nothing is capped: the noise goes by rule — duplicates merge, answered questions
+  are not asked again, a question you already wrote back to is not repeated.
+- Choosing an item marks it seen; its buttons answer with an option (only the true
+  default is drawn as one, and a step only you can take is never first), park it to
+  tomorrow, or clear it. The phone shows the same Inbox, from the tray at the top.
+
+The items live in `lampd`'s Registro on a Linux machine; agents write to it with
+`lampd item`, and `lampd guard`, as Claude Code's `PreToolUse` hook, holds the steps
+only you take even with permissions skipped. How an agent asks:
+[docs/09](docs/09-registro-for-agents.md).
+
 ### Writing back
 
 **Off by default.** Turn on *Send messages to sessions* in Settings › Acting from the
