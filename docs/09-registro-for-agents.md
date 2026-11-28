@@ -20,8 +20,9 @@ lampd item new --kind question --project <folder name> --session <your session i
 - `--recommended` is what happens if the person does nothing. An option only the
   person can take (`--only-you-option`) is never the default.
 - A question with a proposal and no deadline is refused.
-- `--act '<json>'` freezes what the proposal would run: typed parts and the
-  preconditions to check again. Only an act the rule calls reversible may ever run
+- `--act '<json>'` freezes what the proposal would run: typed parts — `type`,
+  `summary`, `command`, `cwd` — and the preconditions to check again, each with a
+  `check` command that exits 0 while it holds (one without a check never holds). Only an act the rule calls reversible may ever run
   at a deadline, and only where the project switched it on.
 - The command prints the item's id — the existing one's, when the same request was
   already there. Give a question a stable `--identity`: asked again after the person
