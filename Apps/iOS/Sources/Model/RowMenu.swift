@@ -93,7 +93,7 @@ struct RowMenu: Equatable, Sendable {
                 open.append(.open)
             case .item(.moveHere, _, _, _, _):
                 open.append(.moveHere)
-            case .item(.startHere, _, _, _, _) where acting != nil:
+            case .item(.newSessionHere, _, _, _, _) where acting != nil:
                 open.append(.startHere)
             case .item(.endSession, _, _, _, _):
                 open.append(.endSession)
