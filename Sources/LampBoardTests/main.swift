@@ -81,6 +81,8 @@ let suites: [TestSuite] = [
     AwaySuite.suite,
     RegistroSuite.suite,
     RegistroTeamSuite.suite,
+    TeamsSuite.suite,
+    TeamWorkSuite.suite,
     TurnCaptureSuite.suite,
     LampStyleSuite.suite,
     HoldSuite.suite,

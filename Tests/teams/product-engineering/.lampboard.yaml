@@ -1,0 +1,13 @@
+schema: lampboard/v1
+mode: org
+director: cto
+account: default
+roles:
+  senior-coder:
+    runs: tmux
+    permissions: skip
+    tokens: 2000000
+  qa:
+    wake: timer
+    every: 120
+    tokens: 500000

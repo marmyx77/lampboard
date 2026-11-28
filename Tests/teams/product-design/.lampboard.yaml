@@ -1,0 +1,7 @@
+schema: lampboard/v1
+mode: flat
+account: default
+roles:
+  ux-designer:
+    runs: terminal
+    permissions: ask

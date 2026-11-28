@@ -1,0 +1,16 @@
+schema: lampboard/v1
+mode: org
+director: ceo
+account: default
+roles:
+  ceo:
+    agent: claude
+    wake: task
+    permissions: deny
+    tokens: 400000
+  cto:
+    runs: tmux
+    permissions: skip
+    tokens: 1500000
+  qa:
+    tokens: 600000

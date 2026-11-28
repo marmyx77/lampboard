@@ -105,3 +105,48 @@ good, its open items are not orphaned: `lampd item gone --owner <project/role |
 project#session>` passes them to the director in an org-chart team, and to the
 person otherwise, or when it is the director that is gone. The Inbox says «Its
 owner is gone: passed to …».
+
+## Teams
+
+A team is a folder: `TEAM.md` names it and its manager, each role is
+`agents/<role>/AGENTS.md` (the text under the header is what the role reads, and
+`reportsTo` its place in the chart), and `.lampboard.yaml` says how it runs:
+
+```yaml
+schema: lampboard/v1
+mode: org            # or flat: no director, roles wake by task
+director: ceo        # the top of the chart: TEAM.md's manager
+account: default     # every role runs on it; a role never chooses its own
+roles:
+  qa:
+    agent: claude    # codex, hermes, consult
+    wake: timer      # or task
+    every: 120       # minutes, for a timer
+    runs: task       # tmux, terminal
+    permissions: deny  # skip; ask only for a role in a session open in front of the person
+    tokens: 500000   # a week
+```
+
+`lampd team check <folder>` says what is wrong, one sentence per problem, and exits 1.
+
+To propose a new role, write a `role_proposal` with what the person needs to decide:
+
+```sh
+lampd item new --kind role_proposal --project <folder> --role <you> --title "Add a role: Growth" \
+  --proposal '{"role":"growth","name":"Growth","why":"Nobody follows up on sign-ups.",
+               "instructions":"You follow up on each sign-up within a day.","tokens":300000,
+               "reportsTo":"ceo","estimatedTokens":120000}'
+```
+
+It has no default and no deadline: nothing happens unless the person adds it, and
+after seven days unanswered it becomes «Not now». In an org chart a role's proposal
+goes to the director first, like its questions.
+
+Whatever wakes a director asks the brake first:
+`lampd team wake --project <folder> --trigger message|blocked|digest|timer`. It
+prints `run …` with the digest to start the director with (exit 0), or `skip …` /
+`hold …` with the reason (exit 3): nothing of class, the same digest as the last
+run, wakes gathered into one, too soon, or slowed after runs that moved nothing.
+The person's message always runs. When the director's turn ends, say
+`lampd team done --project <folder>` (`--failed` if it failed); `lampd team log`
+shows every skip and hold.

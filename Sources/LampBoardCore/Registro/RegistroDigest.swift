@@ -20,6 +20,10 @@ public enum RegistroDigest {
         /// Hex SHA-256 of the lines: the same digest twice is one wake.
         public var fingerprint: String
         public var isEmpty: Bool { lines.isEmpty }
+        public init(lines: [String], fingerprint: String) {
+            self.lines = lines
+            self.fingerprint = fingerprint
+        }
     }
 
     /// - Parameters:

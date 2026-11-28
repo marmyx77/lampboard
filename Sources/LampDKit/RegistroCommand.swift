@@ -9,7 +9,7 @@ import LampBoardCore
 ///                  [--account a] [--author a] [--detail d] [--identity k] [--idempotency k]
 ///                  [--deadline <ISO-8601>|+<n>m] [--option id=label] [--recommended id]
 ///                  [--only-you-option id] [--act <json>] [--seq n] [--via v] [--every s]
-///                  [--waiting reason] [--gesture] [--verified]
+///                  [--waiting reason] [--gesture] [--verified] [--proposal <json>]
 ///   lampd item probe --identity k --ok|--fail|--error
 ///   lampd item answer --item id [--option o] [--text t] [--seq n] --device d
 ///   lampd item seen|resolve|withdraw --item id [--by who] [--device d]
@@ -94,6 +94,19 @@ public enum RegistroCommand {
                 } else {
                     item.detail = "No reset in the provider's words: the account needs looking at."
                 }
+            }
+            // A role proposal carries the role it proposes, and never a default (P13).
+            if kind == .roleProposal {
+                if let json = need("proposal") {
+                    guard let proposal = try? JSONDecoder().decode(RoleProposal.self, from: Data(json.utf8)) else {
+                        return .failed(#"--proposal is not a role proposal: {"role":…,"name":…,"why":…,"instructions":…,"tokens":…}"#)
+                    }
+                    let problems = proposal.problems()
+                    guard problems.isEmpty else { return .failed("--proposal: " + problems.joined(separator: "; ")) }
+                    item.proposal = proposal
+                    if item.options.isEmpty { item.options = proposal.options }
+                }
+                if let why = RoleProposal.refusal(item) { return .failed(why) }
             }
             let team = teams.projects[project]
             switch RegistroRouting.admit(item, mode: team?.mode ?? .flat, director: team?.director) {

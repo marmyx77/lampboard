@@ -1,0 +1,8 @@
+schema: lampboard/v1
+mode: flat
+account: default
+roles:
+  content-lead:
+    wake: timer
+    every: 1440
+    tokens: 300000

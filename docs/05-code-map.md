@@ -1,13 +1,13 @@
 # Code map
 
-~112,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~114,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  34,086 lines · 240 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  35,467 lines · 245 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    32,315 lines · 175 files   shell: AppKit, network, windows
-  LampBoardTests/  23,835 lines · 158 files   1671 cases, instantaneous
+  LampBoardTests/  24,492 lines · 160 files   1713 cases, instantaneous
   LampBoardE2E/    5,836 lines · 26 files   197 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         5,374 lines · 35 files   lampd: the Linux machine's service
-  LampD/              448 lines · 1 files   lampd's command line
-  LampDTests/         1,936 lines · 10 files   lampd's suite, on Linux
+  LampDKit/         5,590 lines · 36 files   lampd: the Linux machine's service
+  LampD/              479 lines · 1 files   lampd's command line
+  LampDTests/         2,064 lines · 11 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2108,7 +2108,8 @@ role, or a conversation with the chain of its ids, never a bare session id — t
 account whose agents may read it, the source text copied at birth, an identity key
 (the same failure is one item) and an idempotency key (the same write is one write),
 options with the recommended one as the proposal, a deadline, a frozen act, the
-conversation's position, the closed list of waiting reasons, work products.
+conversation's position, the closed list of waiting reasons, work products, and for a
+role proposal the role proposed (`RoleProposal`).
 
 ### `FrozenAct.swift`
 What a proposal would do, frozen when asked: typed parts, preconditions, a SHA-256
@@ -2207,6 +2208,64 @@ person, `guard.json`); away, a destructive command (D116). `hookCommand`: the ho
 as a project installs it, a failure of its own read as «let it go». Categories a project's
 directives switch off. Everyday work — builds, a push of one's branch, an internal
 TestFlight upload, reading mail — goes on.
+
+## `Teams/`
+
+The teams of a project (§4.7 and §9 of the plan "la cosa sola"): the folder that
+describes one, the proposals of new roles, the brake on a director's wakes, and the
+check that no open work is left with nobody to pick it up. Pure, like the Registro
+they read: `lampd team` brings the disk and the clock.
+
+### `Frontmatter.swift`
+The part of YAML a team's files use — a markdown file's header between two `---`
+lines, and the `.lampboard.yaml` sidecar: maps at any indent, lists, scalars, quoted
+strings, flow lists; what it cannot read stays a string for the validator to name.
+Ported from Paperclip's `parseFrontmatterMarkdown` (MIT; `Ported/PAPERCLIP.md`).
+
+### `TeamFormat.swift`
+A team folder in the Agent Companies format: `TEAM.md` (name, description, schema,
+the manager), `agents/<role>/AGENTS.md` (a role is its folder; its body is the
+instructions; `reportsTo`), skills, starter projects and tasks, and LampBoard's
+`.lampboard.yaml` (mode flat or org, the director at the top of the chart, the
+account every role inherits, each role's agent, wake, runs, permissions, tokens,
+host). Every problem is one sentence naming its file: a reference that leaves the
+folder or points outside it, a loop or a chart deeper than eight levels, a director
+in a flat team, a role reporting to nobody in an org chart, and the settings that
+mean nothing together (I11). A timer on the Mac is allowed, and said. `TeamDiff`:
+who enters, leaves and changes in «Change team…», and who inherits a leaving role's
+items. Ported from Paperclip's team checks in `catalog-builder.ts` (MIT).
+
+> **Touching here** changes what every team folder may say: the five example teams
+> in `Tests/teams/` must stay valid, and each message is compared word for word.
+
+### `RoleProposal.swift`
+A new role proposed by a director or a role (piece 15): name, why, instructions,
+tools, a budget in tokens a week, whom it reports to, the agent, the expected spend.
+Its `role_proposal` item has two options, `add` and `not_now`, neither recommended,
+no deadline and nothing to run; `refusal` turns away one that has. Its life —
+proposed, preparing, verifying (the «hello» check), ready, or failed, rejected, not
+now, withdrawn — moves only by the person for a yes or a no, by the week's rule for
+«Not now», by an agent for its own withdrawal. Ported from Paperclip's agent
+lifecycle `transition` (MIT).
+
+> **Touching here** can make a role out of a proposal nobody accepted (P13).
+
+### `WakeBrake.swift`
+Whether a director's wake runs (piece 5): STOP and a run going hold it; the person's
+message passes at once; an empty digest or the fingerprint the last run read skips
+it; wakes close together are gathered and fold into one; never two runs within two
+minutes; after two runs that moved nothing, status wakes slow from 2 to 30 minutes
+unless something new came from outside — the director's own writes do not count.
+Every skip and hold is kept, with its reason, in a ledger. The throttle is ported
+from Paperclip's `issue-rewake-throttle.ts` (MIT).
+
+### `AssignedWork.swift`
+The assigned-work invariant (piece 3): each open item a role answers for has a live
+run, an intent that will start one (a queued wake, a probe, a snooze, a deadline
+ahead), or a reason it waits from the closed list; else it is an absence — no path,
+a block that says nothing, `in_review_without_action_path`, two roles waiting on
+each other — and becomes one problem with its identity. Ported from Paperclip's
+`evaluateAssignedWork` and its review finding (MIT).
 
 ---
 
@@ -2804,7 +2863,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1671 cases
+## `LampBoardTests/` — 1713 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -2849,6 +2908,8 @@ script, before it was split. The most important ones:
 | `RadarSuite` | another live session's latest write of the file within two hours, never one's own, an old one or a closed session's; the sentence with a flattened name; the request proven for its session and file, the answer signed (D113) |
 | `AwaySuite` | answers, failures and asks counted as they happen; the line on return with how long and only what the rows no longer show — earlier answers, earlier failures, the cost; no line at all when the rows say everything; a session gone since still counted; under a minute not "0m" (D114, D124) |
 | `RegistroSuite` | the frozen act's class by rule and its hash; a deadline that runs only seen, switched on, unmoved, with its preconditions, and holds an outward act; a free message that closes nothing; can't tell; owners that survive /clear and an ended session; a drop inside the grace that leaves no trace, broken, back, history, the same item reopened; drops adding up; a chronic problem that stays red; one item for one request; a deadline counting in Needs you; the net's question held for its agent; snooze; what Clear all spares |
+| `TeamsSuite` | the header reader; the five example teams valid, read with their chart, settings and notes; each problem of the format word for word — the files, the manager, the includes, the chart, the director, the sidecar, the settings that mean nothing together; the diff of «Change team»; a role proposal checked against its team, with no default, never a role by a deadline or a week, only the person's «add» a yes, its life, its payload through the director and back from a line |
+| `TeamWorkSuite` | the wake brake: the person's message at once, no work and the same digest skipped and written down, progress lines never a wake (P12), wakes gathered and folded, a run holding the next, the minimum interval, the cooldown and new input, STOP, a run's end and its floor, a run that never ends; the invariant: each path, the grace, the closed list, a review nobody wakes, two roles waiting on each other, an owner gone, STOP, the absence as one item |
 | `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer; the director's digest: classes only, the same fingerprint for nothing new; the handoff's bound, its long entries, the newest kept; the quota's reset read from the provider's words; a conversation's tokens, one message counted once; rotation past 150k, cold, new instructions, never mid-turn; why a run failed, in the order the checks exclude each other |
 | `TurnCaptureSuite` | the question block with its proposal and deadline; a problem block, and a recovery that is a passing probe of the open problem it names, nothing for one not open; a question at the end of a long answer held for its agent; rhetorical, mid-answer or unaddressed questions ignored; a turn the person answered asks nothing again; two conversations' «Procedo?» two items; read twice, one write; English blocks |
 | `LampStyleSuite` | dashed while working and stuck on one tool, solid while working otherwise; hollow without the mod only when the mod is in use, the session has had two minutes, and it is on this machine (D115) |
@@ -3135,8 +3196,9 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LampDCompare.swift` | `compare`: the service's lamps against the phone's own look at the same files, on the machine itself |
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
-| `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
+| `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json` |
+| `TeamCommand.swift` | `lampd team check <folder>`: the folder read from the disk — a link, a file over 1 MB, text not UTF-8 refused — and `TeamFormat`'s verdict, one line per role, exit 1 with each problem; `team wake --project p [--trigger t] [--role r]`: `WakeBrake` on the director's ledger (`team-wakes.json`, under a lock), the digest since the last run, exit 0 with it to run and 3 not to; `team done`: the run's end, its progress read from the digest it left; `team log`: the skips and holds with their reasons |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on: the net over the new turns, a role proposal left a week made «Not now», each fallen deadline recorded as held — no executor yet, so nothing runs —, and for an Org chart team whose director's conversation has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`) |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |
 

@@ -43,6 +43,10 @@ import Darwin
 //   lampd handoff --session <id>      the note a fresh session starts from (24 KB at most)
 //   lampd tokens --session <id>       what a conversation cost, one message counted once
 //   lampd rotation --session <id> [--cwd dir] [--instructions fp]   rotate to a fresh session? (§9)
+//   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
+//   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
+//   lampd team done --project p [--role r] [--failed] [--progress|--no-progress]   the run it let go ended
+//   lampd team log --project p [--role r]                   the wakes skipped and held, with their reasons
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
@@ -71,7 +75,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | rotation | guard | stop | resume | away | version
+           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | rotation | team | guard | stop | resume | away | version
     """)
     exit(2)
 }
@@ -192,6 +196,33 @@ case "inbox":
     } else {
         print(RegistroCommand.inboxText(inbox))
     }
+
+case "team":
+    let rest = Array(arguments.dropFirst())
+    let output: TeamCommand.Output
+    switch rest.first {
+    case "check":
+        guard rest.count >= 2, !rest[1].hasPrefix("--") else { fail("team check <folder>") }
+        output = TeamCommand.check(folder: rest[1])
+    case "wake":
+        guard let project = option("project") else { fail("team wake needs --project") }
+        let trigger = option("trigger").map { WakeBrake.Trigger(rawValue: $0) }
+        if let trigger, trigger == nil { fail("team wake: --trigger is one of \(WakeBrake.Trigger.allCases.map(\.rawValue).joined(separator: ", "))") }
+        output = TeamCommand.wake(paths: paths, project: project, role: option("role"), trigger: trigger ?? nil, now: Date())
+    case "done":
+        guard let project = option("project") else { fail("team done needs --project") }
+        let progress: Bool? = arguments.contains("--progress") ? true : (arguments.contains("--no-progress") ? false : nil)
+        output = TeamCommand.done(paths: paths, project: project, role: option("role"), failed: arguments.contains("--failed"),
+                                  progress: progress, now: Date())
+    case "log":
+        guard let project = option("project") else { fail("team log needs --project") }
+        output = TeamCommand.log(paths: paths, project: project, role: option("role"))
+    default:
+        fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p")
+    }
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
 
 case "guard":
     // Never in the way by accident: an input it cannot read lets the call go.
