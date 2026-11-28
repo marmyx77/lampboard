@@ -15,6 +15,8 @@ final class HubInboxFeed: ObservableObject {
         didSet { if let chosen, chosen != oldValue { act(chosen, .seen) } }
     }
     @Published var historyShown = false
+    /// The words being written as an answer, for the chosen item.
+    @Published var reply = ""
     /// What was last sent, said under the buttons until the next Inbox comes.
     @Published private(set) var sent: String?
     private var watch: AnyCancellable?
@@ -46,9 +48,9 @@ final class HubInboxFeed: ObservableObject {
         return (String(id[..<slash]), String(id[id.index(after: slash)...]))
     }
 
-    func act(_ id: String, _ verb: RegistroAction.Verb, option: String? = nil, until: Date? = nil) {
+    func act(_ id: String, _ verb: RegistroAction.Verb, option: String? = nil, text: String? = nil, until: Date? = nil) {
         guard let (host, item) = Self.split(id) else { return }
-        let went = send(host, RegistroAction(item: item, verb: verb, option: option, until: until))
+        let went = send(host, RegistroAction(item: item, verb: verb, option: option, text: text, until: until))
         guard verb != .seen else { return }
         sent = went ? "Sent to \(host): \(verb == .answer ? "your answer" : verb.rawValue)."
                     : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
@@ -299,6 +301,18 @@ struct HubInboxView: View {
                 if row.section == "needsYou" && options.isEmpty {
                     Button("Done") { feed.act(row.id, .done) }.buttonStyle(HubButtonStyle(kind: .plain))
                 }
+                if row.section == "needsYou" {
+                    // An answer in words, as the person would type it (§7): it
+                    // closes the item, and the agent reads it with `item show`.
+                    HStack(spacing: 6) {
+                        TextField("Reply…", text: $feed.reply)
+                            .textFieldStyle(.roundedBorder).frame(maxWidth: 360)
+                            .onSubmit { sendReply(row) }
+                        Button("Send") { sendReply(row) }
+                            .buttonStyle(HubButtonStyle(kind: .plain))
+                            .disabled(feed.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
                 if row.section == "fyi" {
                     if row.kind == "delivered", row.verified != true {
                         Button("Accept unverified") { feed.act(row.id, .acceptUnverified) }
@@ -309,6 +323,13 @@ struct HubInboxView: View {
                 }
             }
         }
+    }
+
+    private func sendReply(_ row: RegistroInboxJSON.RowPayload) {
+        let words = feed.reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return }
+        feed.act(row.id, .answer, text: words)
+        feed.reply = ""
     }
 
     @ViewBuilder private var detail: some View {
