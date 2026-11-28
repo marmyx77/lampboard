@@ -171,6 +171,25 @@ enum RegistroTeamSuite {
             t.expectNil(SessionRotation.decide(small, now: soon, instructionsAtStart: "x", instructionsNow: nil), "unknown is not a reason")
         },
 
+        TestCase("Run failure (ported): login, quota with its reset, transient, refusal, max turns, and a model's prose not a login") { t in
+            let now = ISO8601DateFormatter().date(from: "2027-01-15T20:00:00Z")!
+            func c(_ r: [String: Any]?, out: String = "", err: String = "", ok: Bool = false) -> RunFailure? {
+                RunFailure.classify(result: r, stdout: out, stderr: err, succeeded: ok, now: now)
+            }
+            t.expectNil(c(["subtype": "success", "result": "Done."], ok: true))
+            t.expectEqual(c(nil, err: "Not logged in · Please run /login"), .loginRequired)
+            t.expectEqual(c(["is_error": true, "result": "Claude usage limit reached · resets 2am (UTC)"]),
+                          .quotaExhausted(resetsAt: ISO8601DateFormatter().date(from: "2027-01-16T02:00:00Z")))
+            t.expectEqual(c(["is_error": true, "result": "API Error: 529 overloaded_error"]), .transient)
+            t.expectEqual(c(["subtype": "success", "stop_reason": "refusal"], ok: true), .refusal, "a refusal exits cleanly")
+            t.expectEqual(c(["subtype": "error_max_turns"]), .maxTurns)
+            t.expectEqual(c(["is_error": true, "errors": ["No conversation found with session ID x"]]), .unknownSession)
+            t.expectNil(c(["subtype": "success", "result": "The access token is expired, so I refreshed it."], ok: true),
+                        "a successful run's prose is not a login failure")
+            t.expectEqual(c(["is_error": true, "result": "OAuth token has expired"]), .loginRequired)
+            t.expectEqual(c(["is_error": true, "result": "boom"]), .other("Claude run failed: boom"))
+        },
+
         // MARK: answering from a device
 
         TestCase("An action from a device is one event: an answer closes, a snooze parks, seen dates the deadline") { t in
