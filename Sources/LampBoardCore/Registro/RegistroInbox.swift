@@ -104,7 +104,13 @@ public struct RegistroInbox: Sendable {
                       maybeAnswered: entry.maybeAnswered, directorUnseen: false, directorNote: entry.directorNote,
                       ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil,
                       detail: item.detail, options: item.options, actClass: item.act?.actClass,
-                      actParts: item.act?.parts.map { "\($0.summary) (\($0.actClass.label))" } ?? [],
+                      // What silence would approve, as it would run: the command
+                      // and its folder, not only the agent's words (finding 6).
+                      actParts: item.act?.parts.map { part in
+                          var line = part.summary
+                          if let command = part.command { line += ": `\(command)`" + (part.cwd.map { " in \($0)" } ?? "") }
+                          return line + " (\(part.actClass.label))"
+                      } ?? [],
                       via: item.source.via, kind: item.kind, verified: item.verified)
 
         if let closed = entry.closed {
@@ -275,6 +281,12 @@ public enum RegistroInboxJSON {
 }
 
 extension RegistroInboxJSON {
+
+    /// An Inbox that says only that it cannot check: the machines that keep a
+    /// Registro did not answer. Never an empty green (second review, finding 10).
+    public static func cantCheck() -> Payload {
+        Payload(headline: "Can't check", needsYou: 0, broken: 0, cantCheck: true, heartbeat: nil, rows: [])
+    }
 
     /// One Inbox from several machines' (the person sees everything, Q9): the
     /// rows together, each id prefixed with its machine so two machines' items

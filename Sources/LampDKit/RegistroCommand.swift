@@ -210,8 +210,11 @@ public enum RegistroCommand {
         }
         guard let entry = match else { return echo }
         let id = entry.item.id
-        // Already answered: the agent gets the answer, not a new question (P16).
-        if entry.closed?.reason == .answered, let answer = entry.answer { return "\(id) already answered: \(answer)" }
+        // Already answered: the agent gets the answer, not a new question (P16)
+        // — by the fold's own rule, so the two never disagree (finding 8).
+        if RegistroState.answerStands(entry, again: item, at: item.createdAt), let answer = entry.answer {
+            return "\(id) already answered: \(answer)"
+        }
         return echo.hasSuffix("(to the director)") ? "\(id) (to the director)" : id
     }
 

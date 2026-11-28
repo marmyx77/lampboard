@@ -43,10 +43,18 @@ public enum RegistroDeadline {
     public static func decide(_ entry: RegistroState.Entry, _ s: Situation) -> DeadlineOutcome? {
         guard entry.isOpen, entry.deadlineOutcome == nil, !s.stopped,
               let due = due(entry), s.now >= due else { return nil }
-        guard let act = entry.item.act, entry.item.recommended != nil,
+        // Parked by the person: not while it is parked.
+        if let until = entry.snoozedUntil, until > s.now { return nil }
+        // Only a question's proposal, never a step that is the person's, and
+        // never once the person wrote in the conversation since (second
+        // review, finding 4).
+        guard entry.item.kind == .question, !RegistroRouting.isGesture(entry.item), !entry.maybeAnswered,
+              let act = entry.item.act, entry.item.recommended != nil,
               s.brakeReady, s.enabledProjects.contains(entry.item.owner.project),
               act.actClass == .reversible
         else { return .held }
+        // Never without a check: an act with no precondition does not run.
+        guard !act.preconditions.isEmpty else { return .toCheck }
         // Written at a position of its conversation: unless that position is
         // known now and unmoved, nothing runs (B1, loopjacking).
         if let seq = entry.item.seq {

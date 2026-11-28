@@ -277,42 +277,61 @@ enum RegistroStoreSuite {
             t.expectEqual(RegistroCommand.storedId(again, echo: "f2", in: state), "f1 already answered: apify")
         },
 
-        TestCase("P9: the executor off holds; on, in an enabled project, a reversible act runs after its checks") { t in
-            let act = FrozenAct(parts: [ActPart(type: .timer, summary: "Pause previews", command: "systemctl --user stop preview.timer")],
+        TestCase("P9: the executor off holds; on, in an enabled project, a reversible act runs once, claimed first") { t in
+            let act = FrozenAct(parts: [ActPart(type: .timer, summary: "Pause previews", command: "systemctl --user stop preview.timer", cwd: "/w/site")],
                                 preconditions: [ActPrecondition(id: "cap", summary: "cap still 60", check: "true")])
             let q = RegistroItem(id: "q", kind: .question, title: "Pause previews?", owner: ItemOwner(project: "mk"), account: "a",
                                  author: "agent", source: ItemSource(text: "x", via: "ask_marco"), createdAt: t0,
                                  options: [ItemOption(id: "pause", label: "Pause", recommended: true)], deadline: t0 + 600, act: act)
-            let state = RegistroState(events: [RegistroEvent(at: t0, .created(q)), RegistroEvent(at: t0, .seen(item: "q", device: "mac"))])
             let later = t0 + 700
+            func fresh() -> [RegistroEvent] { [RegistroEvent(at: t0, .created(q)), RegistroEvent(at: t0, .seen(item: "q", device: "mac"))] }
+            var log = fresh()
             var ran = 0
-            func outcome(_ events: [RegistroEvent]) -> DeadlineOutcome? {
-                if case .deadline(_, let o)? = events.first?.change { return o }
-                return nil
+            func round(executor: Bool, enabled: Set<String>, stopped: Bool = false, failWrite: Bool = false,
+                       run: @escaping (FrozenAct) -> ActRunner.Outcome) -> [RegistroEvent] {
+                RegistroRound.deadlines(now: later, executor: executor, enabled: enabled,
+                                        current: { RegistroState(events: log) }, stopped: { stopped },
+                                        write: { events in if failWrite { throw LampDError.io("full") }; log += events },
+                                        run: run, holds: { _ in true })
             }
-            t.expectEqual(outcome(RegistroRound.deadlines(state, now: later, stopped: false, run: { _ in ran += 1; return .ran })), .held)
-            t.expectEqual(outcome(RegistroRound.deadlines(state, now: later, stopped: false, executor: true, enabled: [],
-                                                          run: { _ in ran += 1; return .ran })), .held, "not enabled here")
-            t.expectEqual(outcome(RegistroRound.deadlines(state, now: later, stopped: false, executor: true, enabled: ["mk"],
-                                                          run: { _ in ran += 1; return .ran }, holds: { _ in true })), .executed)
-            t.expectEqual(ran, 1, "ran once, only when allowed")
-            t.expectEqual(outcome(RegistroRound.deadlines(state, now: later, stopped: false, executor: true, enabled: ["mk"],
-                                                          run: { _ in .failed("exit 1") }, holds: { _ in true })), .toCheck)
-            t.expectEqual(outcome(RegistroRound.deadlines(state, now: later, stopped: false, executor: true, enabled: ["mk"],
-                                                          run: { _ in ran += 1; return .ran }, holds: { _ in nil })), .toCheck,
-                          "a precondition that cannot be checked")
-            t.expect(RegistroRound.deadlines(state, now: later, stopped: true, executor: true, enabled: ["mk"]).isEmpty, "STOP")
+            let off = round(executor: false, enabled: ["mk"]) { _ in ran += 1; return .ran }
+            t.expectEqual(off.map(\.change), [.deadline(item: "q", outcome: .held)])
+            log = fresh()
+            t.expectEqual(round(executor: true, enabled: []) { _ in ran += 1; return .ran }.map(\.change),
+                          [.deadline(item: "q", outcome: .held)], "not enabled here")
+            log = fresh()
+            let on = round(executor: true, enabled: ["mk"]) { _ in ran += 1; return .ran }
+            t.expectEqual(on.map(\.change), [.deadline(item: "q", outcome: .toCheck), .deadline(item: "q", outcome: .executed)], "claimed, then done")
+            t.expectEqual(ran, 1)
+            t.expect(round(executor: true, enabled: ["mk"]) { _ in ran += 1; return .ran }.isEmpty, "never twice")
+            t.expectEqual(ran, 1)
+            // The run cut short after its claim: the item stays «to check», nothing runs again.
+            log = fresh()
+            _ = round(executor: true, enabled: ["mk"]) { _ in .failed("killed") }
+            t.expectEqual(RegistroState(events: log)["q"]?.deadlineOutcome, .toCheck)
+            t.expect(round(executor: true, enabled: ["mk"]) { _ in ran += 1; return .ran }.isEmpty, "not retried")
+            // A claim that cannot be written: nothing runs.
+            log = fresh()
+            _ = round(executor: true, enabled: ["mk"], failWrite: true) { _ in ran += 1; return .ran }
+            t.expectEqual(ran, 1, "no run without its claim")
+            t.expect(round(executor: true, enabled: ["mk"], stopped: true) { _ in ran += 1; return .ran }.isEmpty, "STOP")
         },
 
         TestCase("P9: the runner runs the frozen commands in their folder, stops at a failure; a check is a command") { t in
             let dir = folder()
-            let ok = FrozenAct(parts: [ActPart(type: .other, summary: "write", command: "echo done > ran.txt", cwd: dir)])
+            // The runner itself refuses what is not reversible, a part with no
+            // command, a part with no folder of its own.
+            t.expectEqual(ActRunner.run(FrozenAct(parts: [ActPart(type: .other, summary: "x", command: "true", cwd: dir)])), .failed("not reversible"))
+            t.expectEqual(ActRunner.run(FrozenAct(parts: [ActPart(type: .setting, summary: "typed")])), .failed("a part with nothing to run: nothing ran"))
+            t.expectEqual(ActRunner.run(FrozenAct(parts: [ActPart(type: .localCommit, summary: "c", command: "git commit -m x")])),
+                          .failed("c: no folder of its own to run in"))
+            let repo = folder()
+            _ = try? Command.run("/bin/sh", ["-c", "git init -q && git config user.email t@example.com && git config user.name t && echo a > a && git add a"],
+                                 deadline: 30, directory: URL(fileURLWithPath: repo))
+            let ok = FrozenAct(parts: [ActPart(type: .localCommit, summary: "commit", command: "git commit -q -m wip", cwd: repo)])
             t.expectEqual(ActRunner.run(ok), .ran)
-            t.expect(FileManager.default.fileExists(atPath: dir + "/ran.txt"), "in its folder")
-            let bad = FrozenAct(parts: [ActPart(type: .other, summary: "fail", command: "exit 3", cwd: dir),
-                                        ActPart(type: .other, summary: "after", command: "echo no > after.txt", cwd: dir)])
-            t.expectEqual(ActRunner.run(bad), .failed("fail: exit 3"))
-            t.expect(!FileManager.default.fileExists(atPath: dir + "/after.txt"), "stopped at the failure")
+            let bad = FrozenAct(parts: [ActPart(type: .localCommit, summary: "fail", command: "git commit -q -m again", cwd: repo)])
+            t.expectEqual(ActRunner.run(bad), .failed("fail: exit 1"), "nothing to commit: a failure, said")
             t.expectEqual(ActRunner.holds(ActPrecondition(id: "a", summary: "a", check: "true")), true)
             t.expectEqual(ActRunner.holds(ActPrecondition(id: "b", summary: "b", check: "false")), false)
             t.expectNil(ActRunner.holds(ActPrecondition(id: "c", summary: "c")))

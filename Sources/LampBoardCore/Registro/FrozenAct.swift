@@ -178,8 +178,12 @@ public enum ActRules {
     /// user timer, a git commit on the current branch, a re-run of a unit.
     static func readsReversible(_ command: String) -> Bool {
         let patterns = [
-            #"^systemctl\s+--user\s+(stop|start|restart|disable|enable)\s+[\w@.\-]+(\.timer|\.service)?$"#,
-            #"^git\s+(-C\s+\S+\s+)?commit\b[^;&|`$\n\r<>(){}]*$"#,
+            // Never LampBoard's own service: a step that stops lampd would stop
+            // the record of having run it (second review, finding 2).
+            #"^systemctl\s+--user\s+(stop|start|restart|disable|enable)\s+(?!lampd)[\w@.\-]+(\.timer|\.service)?$"#,
+            // A plain path after -C and plain words after commit: nothing a shell
+            // would expand (second review, finding 1).
+            #"^git\s+(-C\s+[\w/.\-]+\s+)?commit(\s[^;&|`$\n\r<>(){}\\'"]*)?$"#,
         ]
         let trimmed = command.trimmingCharacters(in: .whitespaces)
         return patterns.contains { trimmed.range(of: $0, options: .regularExpression) != nil }

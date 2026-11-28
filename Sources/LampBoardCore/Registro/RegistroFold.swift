@@ -48,6 +48,20 @@ public struct RegistroState: Sendable {
 
     /// How long after closing the same identity reopens the old item.
     public static let reopenWindow: TimeInterval = 7 * 24 * 3600
+    /// How long an answer stands for the same question asked again.
+    public static let answerWindow: TimeInterval = 14 * 24 * 3600
+
+    /// Whether a question asked again gets the old answer instead of the
+    /// person: only an asking agent that can read it back (`lampd item`, not
+    /// the net or a block, which read nothing), and within two weeks (second
+    /// review, finding 7).
+    public static func answerStands(_ entry: Entry, again item: RegistroItem, at: Date) -> Bool {
+        guard let closed = entry.closed, closed.reason == .answered,
+              item.kind == .question || item.kind == .onlyYou,
+              item.source.via != "net", item.source.via != "block",
+              at.timeIntervalSince(closed.at) <= answerWindow else { return false }
+        return true
+    }
 
     public init() {}
 
@@ -154,7 +168,7 @@ public struct RegistroState: Sendable {
         if let key = item.identityKey, let id = byIdentity[key], var entry = entries[id] {
             if entry.isOpen {
                 entry.count += 1
-            } else if entry.closed?.reason == .answered, item.kind == .question || item.kind == .onlyYou {
+            } else if Self.answerStands(entry, again: item, at: at) {
                 // Asked again after the person answered: not asked again — the
                 // answer stands, and the agent reads it (§3.5, P16).
                 entry.count += 1

@@ -7262,7 +7262,11 @@ and demands each suite fail.
 - **The minimal executor** (P9, `ActRunner`): with `executor` on and the project
   named in `deadlines`, a fallen deadline whose frozen act the rule calls reversible
   runs its commands, after each precondition's own check exits 0; a part that fails
-  makes it «to check». Without a check, a precondition does not hold. Off.
+  makes it «to check». Without a check, a precondition does not hold, and an act
+  with none does not run. Never for a parked item, one the person wrote about in
+  the conversation, or a step that is theirs; never `lampd` itself; nothing a shell
+  would expand. Each run is claimed in the Registro before it starts and STOP is
+  read again, so a run cut short is «to check» and never runs twice. Off.
 - **Not asked twice** (P16): a question the person answered, asked again with the
   same identity, is not asked again; `lampd item new` gives the answer back.
 

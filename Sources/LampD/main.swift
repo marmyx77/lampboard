@@ -95,6 +95,7 @@ case "item", "voce":
     if arguments.dropFirst().first == "list" {
         // For the director and the agents: the items of a project, a kind, open only.
         let kind = option("kind").flatMap(ItemKind.init(rawValue:))
+        if option("kind") != nil, kind == nil { fail("item list: --kind is one of \(ItemKind.allCases.map(\.rawValue).joined(separator: ", "))") }
         print(RegistroCommand.listJSON(RegistroStore(paths: paths).state(), project: option("project"), kind: kind,
                                        openOnly: arguments.contains("--open")))
         exit(0)

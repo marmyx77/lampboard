@@ -12,7 +12,12 @@ final class HubInboxFeed: ObservableObject {
     /// Every machine's Inbox, as one (the person sees everything, Q9).
     @Published private(set) var inbox: RegistroInboxJSON.Payload?
     @Published var chosen: String? {
-        didSet { if let chosen, chosen != oldValue { act(chosen, .seen) } }
+        didSet {
+            guard chosen != oldValue else { return }
+            // A draft belongs to the item it was written for (finding 9).
+            reply = ""
+            if let chosen { act(chosen, .seen) }
+        }
     }
     @Published var historyShown = false
     /// The words being written as an answer, for the chosen item.
@@ -48,12 +53,14 @@ final class HubInboxFeed: ObservableObject {
         return (String(id[..<slash]), String(id[id.index(after: slash)...]))
     }
 
-    func act(_ id: String, _ verb: RegistroAction.Verb, option: String? = nil, text: String? = nil, until: Date? = nil) {
-        guard let (host, item) = Self.split(id) else { return }
+    @discardableResult
+    func act(_ id: String, _ verb: RegistroAction.Verb, option: String? = nil, text: String? = nil, until: Date? = nil) -> Bool {
+        guard let (host, item) = Self.split(id) else { return false }
         let went = send(host, RegistroAction(item: item, verb: verb, option: option, text: text, until: until))
-        guard verb != .seen else { return }
+        guard verb != .seen else { return went }
         sent = went ? "Sent to \(host): \(verb == .answer ? "your answer" : verb.rawValue)."
                     : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
+        return went
     }
 
     var row: RegistroInboxJSON.RowPayload? {
@@ -328,8 +335,8 @@ struct HubInboxView: View {
     private func sendReply(_ row: RegistroInboxJSON.RowPayload) {
         let words = feed.reply.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return }
-        feed.act(row.id, .answer, text: words)
-        feed.reply = ""
+        // Kept when it did not go: the person's words are not lost to a link down.
+        if feed.act(row.id, .answer, text: words) { feed.reply = "" }
     }
 
     @ViewBuilder private var detail: some View {

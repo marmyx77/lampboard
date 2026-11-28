@@ -330,6 +330,40 @@ enum RegistroSuite {
                             ev(100, .created(again))], now: 101).section(.needsYou).isEmpty, "nothing in Needs you")
         },
 
+        TestCase("Second review: nothing a shell would expand is reversible; never LampBoard's own service") { t in
+            for command in ["git -C $(/tmp/payload) commit -m x", "git -C `id` commit -m x", "git commit-tree HEAD",
+                            "git commit -m 'x' && rm -rf /", "systemctl --user restart lampd.service", "systemctl --user stop lampd"] {
+                t.expect(ActPart(type: .localCommit, summary: "x", command: command).actClass != .reversible
+                         && ActPart(type: .timer, summary: "x", command: command).actClass != .reversible, command)
+            }
+            t.expectEqual(ActPart(type: .localCommit, summary: "x", command: "git -C /w/site commit -m wip").actClass, .reversible)
+            t.expectEqual(ActPart(type: .timer, summary: "x", command: "systemctl --user stop preview.timer").actClass, .reversible)
+        },
+
+        TestCase("Second review: a deadline never runs parked, answered in words, without a check, or for a step that is the person's") { t in
+            let checked = FrozenAct(parts: reversible.parts, preconditions: [ActPrecondition(id: "c", summary: "c", check: "true")])
+            let bare = FrozenAct(parts: reversible.parts, preconditions: [])
+            func entry(_ q: RegistroItem, _ more: [RegistroEvent] = []) -> RegistroState.Entry {
+                RegistroState(events: [ev(0, .created(q)), ev(0, .seen(item: q.id, device: "mac"))] + more)[q.id]!
+            }
+            let opts = [ItemOption(id: "a", label: "A", recommended: true)]
+            let q = item("q", .question, deadline: at(10), act: checked, options: opts)
+            t.expectEqual(RegistroDeadline.decide(entry(q), situation(now: 20)), .executed)
+            t.expectNil(RegistroDeadline.decide(entry(q, [ev(1, .snoozed(item: "q", until: at(60)))]), situation(now: 20)), "parked")
+            t.expectEqual(RegistroDeadline.decide(entry(q, [ev(1, .freeMessage(session: "s1"))]), situation(now: 20)), .held, "answered in words")
+            t.expectEqual(RegistroDeadline.decide(entry(item("b", .question, deadline: at(10), act: bare, options: opts)), situation(now: 20)), .toCheck, "no check")
+            t.expectEqual(RegistroDeadline.decide(entry(item("o", .onlyYou, deadline: at(10), act: checked, options: opts)), situation(now: 20)), .held, "only you")
+        },
+
+        TestCase("Second review: an answer stands for an agent that can read it, two weeks; not for the net's question") { t in
+            let ask = item("q", .question, identity: "src")
+            let netAgain = item("n", .question, via: "net", identity: "src", created: at(100))
+            let answered = [ev(0, .created(ask)), ev(1, .answered(item: "q", option: "apify", text: nil, seq: nil, device: "mac"))]
+            t.expect(RegistroState(events: answered + [ev(100, .created(netAgain))])["q"]!.isOpen, "the net cannot read an answer: asked again")
+            let late = item("l", .question, identity: "src", created: at(15 * 24 * 60))
+            t.expect(RegistroState(events: answered + [ev(15 * 24 * 60, .created(late))]).all.contains { $0.isOpen }, "after two weeks, asked again")
+        },
+
         TestCase("I14: Clear all spares Shipped, unverified") { t in
             let shipped = RegistroState(events: [ev(0, .created(item("d", .delivered)))])
             t.expect(!RegistroInbox.clearable(shipped["d"]!), "!RegistroInbox.clearable(shipped['d']!)")

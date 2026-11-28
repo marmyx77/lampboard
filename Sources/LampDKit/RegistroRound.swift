@@ -44,11 +44,15 @@ public struct RegistroRound {
         }
         events += RegistroSweep.due(state, now: now)
         events += directors(state, teams: teams, now: now)
-        let config = LampDConfig.load(paths.configFile).config
-        events += Self.deadlines(state, now: now, stopped: RegistroSwitches(paths: paths).stopped,
-                                 executor: config.executor, enabled: config.deadlines)
         try store.append(events)
         try collector.save(memory)
+        // The deadlines last, each against the file and STOP as they are at that
+        // moment, its claim written before anything runs (second review, 2–3).
+        let config = LampDConfig.load(paths.configFile).config
+        let switches = RegistroSwitches(paths: paths)
+        events += Self.deadlines(now: now, executor: config.executor, enabled: config.deadlines,
+                                 current: { store.state() }, stopped: { switches.stopped },
+                                 write: { try store.append($0) })
         return events
     }
 
@@ -113,20 +117,40 @@ public struct RegistroRound {
         return nil
     }
 
-    /// Each fallen deadline's outcome. With the executor off, «held»; with it on,
-    /// in an enabled project, a reversible act runs after its preconditions are
-    /// checked again by their own commands — and a part that fails makes it «to
-    /// check» (P9).
-    public static func deadlines(_ state: RegistroState, now: Date, stopped: Bool, executor: Bool = false,
-                                 enabled: Set<String> = [],
+    /// Each fallen deadline's outcome, written as it is decided. With the
+    /// executor off, «held»; with it on, in an enabled project, a reversible act
+    /// runs after its preconditions are checked again by their own commands.
+    ///
+    /// Before an act runs, the state and STOP are read again, and a claim — «to
+    /// check» — is written: if the run is cut short, or its result cannot be
+    /// written, the item stays «to check» and never runs a second time. The
+    /// result follows the claim (P9; second review, findings 2 and 3).
+    @discardableResult
+    public static func deadlines(now: Date, executor: Bool = false, enabled: Set<String> = [],
+                                 current: () -> RegistroState, stopped: () -> Bool,
+                                 write: ([RegistroEvent]) throws -> Void,
                                  run: (FrozenAct) -> ActRunner.Outcome = ActRunner.run,
                                  holds: @escaping @Sendable (ActPrecondition) -> Bool? = ActRunner.holds) -> [RegistroEvent] {
-        let situation = RegistroDeadline.Situation(now: now, enabledProjects: executor ? enabled : [], brakeReady: executor,
-                                                   stopped: stopped, seqNow: nil, precondition: holds)
-        return state.all.compactMap { entry in
-            guard var outcome = RegistroDeadline.decide(entry, situation) else { return nil }
-            if outcome == .executed, let act = entry.item.act, case .failed = run(act) { outcome = .toCheck }
-            return RegistroEvent(at: now, .deadline(item: entry.item.id, outcome: outcome))
+        var out: [RegistroEvent] = []
+        for id in current().all.map(\.item.id) {
+            let state = current()
+            guard let entry = state[id] else { continue }
+            let situation = RegistroDeadline.Situation(now: now, enabledProjects: executor ? enabled : [], brakeReady: executor,
+                                                       stopped: stopped(), seqNow: nil, precondition: holds)
+            guard let outcome = RegistroDeadline.decide(entry, situation) else { continue }
+            if outcome != .executed {
+                let event = RegistroEvent(at: now, .deadline(item: id, outcome: outcome))
+                guard (try? write([event])) != nil else { continue }
+                out.append(event)
+                continue
+            }
+            let claim = RegistroEvent(at: now, .deadline(item: id, outcome: .toCheck))
+            guard let act = entry.item.act, (try? write([claim])) != nil else { continue }
+            out.append(claim)
+            guard !stopped(), case .ran = run(act) else { continue }
+            let done = RegistroEvent(at: now, .deadline(item: id, outcome: .executed))
+            if (try? write([done])) != nil { out.append(done) }
         }
+        return out
     }
 }

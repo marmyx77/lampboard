@@ -120,7 +120,7 @@ enum RegistroTeamSuite {
             let row = RegistroInboxJSON.payload(R.inbox([R.ev(0, .created(q))], now: 1)).rows.first
             t.expectEqual(row?.options?.map(\.id), ["pause", "raise"])
             t.expectEqual(row?.actClass, "reversible")
-            t.expectEqual(row?.actParts, ["Pause preview deploys (reversible)"])
+            t.expectEqual(row?.actParts, ["Pause preview deploys: `systemctl --user stop preview.timer` (reversible)"])
         },
 
         TestCase("From the phone, an action is lampd's own words, each quoted; a bad one is refused before ssh") { t in

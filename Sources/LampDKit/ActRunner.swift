@@ -28,10 +28,19 @@ public enum ActRunner {
     }
 
     public static func run(_ act: FrozenAct) -> Outcome {
+        // The runner checks again what its caller decided: every part
+        // reversible, every part a command in a folder of its own.
+        guard act.actClass == .reversible else { return .failed("not reversible") }
+        guard !act.parts.isEmpty, act.parts.allSatisfy({ $0.command != nil }) else {
+            return .failed("a part with nothing to run: nothing ran")
+        }
+        let home = ProcessInfo.processInfo.environment["HOME"] ?? ""
         for part in act.parts {
             guard let command = part.command else { continue }
-            let directory = part.cwd.flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0, isDirectory: true) : nil }
-            if part.cwd != nil, directory == nil { return .failed("\(part.summary): its folder is not absolute") }
+            guard let cwd = part.cwd, cwd.hasPrefix("/"), cwd != "/", cwd != home, cwd != home + "/" else {
+                return .failed("\(part.summary): no folder of its own to run in")
+            }
+            let directory: URL? = URL(fileURLWithPath: cwd, isDirectory: true)
             do {
                 let result = try Command.run("/bin/sh", ["-c", command], deadline: partDeadline, directory: directory)
                 guard result.status == 0 else { return .failed("\(part.summary): exit \(result.status)") }

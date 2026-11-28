@@ -694,7 +694,9 @@ final class LightsStore {
                 silent = true
             }
         }
-        guard var merged = RegistroInboxJSON.merge(found) else { return nil }
+        // Forget machines that are no longer sources.
+        inboxSources.formIntersection(sources.map(\.id))
+        guard var merged = RegistroInboxJSON.merge(found) else { return silent ? RegistroInboxJSON.cantCheck() : nil }
         if silent { merged.cantCheck = true }
         return merged
     }
