@@ -67,7 +67,7 @@ public struct RegistroCollect {
                 memory.offsets[path] = readTo
                 let session = String(name.dropLast(".jsonl".count))
                 let firstSight = memory.offsets[path] == nil || from == 0
-                var (turns, spoke) = Self.turns(lines, session: session, account: account, endsWithFile: true)
+                var (turns, spoke) = Self.turns(lines, session: session, account: account, endsWithFile: true, home: paths.home)
                 // A file seen for the first time: only its last turn, and only if
                 // recent — never its whole history as new items (finding 5).
                 if firstSight {
@@ -193,8 +193,18 @@ public struct RegistroCollect {
     /// spoke again, and the last answer when the lines end on one.
     /// Also whether the person wrote in these lines after the last turn the
     /// previous run had already read (a reply that came in a later batch).
-    static func turns(_ lines: [String], session: String, account: String,
-                      endsWithFile: Bool) -> (turns: [TurnCapture.Turn], spoke: Bool) {
+    /// A conversation run by another tool for itself, in its own hidden folder of
+    /// the home (`~/.<tool>/…`): an observer that reads other conversations to
+    /// summarise them, and copies their blocks as it goes. Its words are not an
+    /// agent's of any project — measured on 28 November 2026, two "problems"
+    /// captured from such an observer, both echoes of one real agent's block.
+    public static func isToolsOwn(_ cwd: String, home: String) -> Bool {
+        guard !home.isEmpty, cwd.hasPrefix(home + "/.") else { return false }
+        return true
+    }
+
+    public static func turns(_ lines: [String], session: String, account: String,
+                      endsWithFile: Bool, home: String = "") -> (turns: [TurnCapture.Turn], spoke: Bool) {
         var out: [TurnCapture.Turn] = []
         var spoke = false
         var candidate: TurnCapture.Turn?
@@ -203,7 +213,10 @@ public struct RegistroCollect {
             guard let data = line.data(using: .utf8),
                   let record = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
             if record["isSidechain"] as? Bool == true { continue }
-            if let cwd = record["cwd"] as? String, !cwd.isEmpty { project = (cwd as NSString).lastPathComponent }
+            if let cwd = record["cwd"] as? String, !cwd.isEmpty {
+                if Self.isToolsOwn(cwd, home: home) { return ([], false) }
+                project = (cwd as NSString).lastPathComponent
+            }
             for entry in TranscriptDecoder.entries(from: record) {
                 switch entry.kind {
                 case .assistant:

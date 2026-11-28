@@ -400,6 +400,21 @@ enum RegistroStoreSuite {
             if case .failed = RegistroCommand.voce(["gone"], now: now, teams: teams) {} else { t.fail("an owner is needed") }
         },
 
+        TestCase("collect: another tool's observer in its hidden folder copies a block, and raises nothing; a project's agent does") { t in
+            let block = "Done.\n\nPROBLEMA: the feed is stale\nCOME SI VERIFICA: the next run of feed.sh"
+            func record(_ cwd: String) -> String {
+                let text = block.replacingOccurrences(of: "\n", with: "\\n")
+                return #"{"type":"assistant","uuid":"a1","timestamp":"2027-01-15T08:00:00Z","cwd":"\#(cwd)","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"\#(text)"}]}}"#
+            }
+            let home = "/home/someone"
+            let observer = RegistroCollect.turns([record(home + "/.some-tool/observer-sessions/-12")], session: "s", account: "a", endsWithFile: true, home: home)
+            t.expect(observer.turns.isEmpty, "an observer's echo is nobody's problem")
+            let agent = RegistroCollect.turns([record(home + "/work/site")], session: "s", account: "a", endsWithFile: true, home: home)
+            t.expectEqual(agent.turns.count, 1)
+            t.expectEqual(agent.turns.first?.project, "site")
+            t.expect(!RegistroCollect.isToolsOwn(home + "/work/repo/.claude/worktrees/x", home: home), "a worktree inside a project is the project's")
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))
