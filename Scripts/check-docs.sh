@@ -560,6 +560,52 @@ verdict "$ITALIAN" \
     "a tracked file is written in Italian" \
     "the tracked files could not be listed - nothing was examined"
 
+head_ "Code ported from Paperclip is credited"
+
+# D191: a few pure pieces of Paperclip (MIT) were rewritten in Swift. The licence
+# asks that its notice travel with every copy, and a public product must not
+# carry another product's names in its code. So: every file that says it was
+# ported is in the registry, the licence and the NOTICE entry exist, and the
+# sources hold no `PAPERCLIP_` or `paperclipai` outside an attribution line.
+PORTED=0
+python3 - <<'PORTPY' || PORTED=$?
+import re, subprocess, sys
+REGISTRY, LICENCE = "Ported/PAPERCLIP.md", "Ported/PAPERCLIP-LICENSE"
+problems = []
+try:
+    registry = open(REGISTRY, encoding="utf-8").read()
+except OSError:
+    print(f"    {REGISTRY} could not be read - nothing was examined", file=sys.stderr)
+    sys.exit(2)
+try:
+    if "Paperclip AI" not in open(LICENCE, encoding="utf-8").read():
+        problems.append(f"{LICENCE} is not Paperclip's licence")
+except OSError:
+    problems.append(f"{LICENCE} is missing")
+if "Paperclip" not in open("NOTICE", encoding="utf-8").read():
+    problems.append("NOTICE does not name Paperclip")
+listing = subprocess.run(["git", "ls-files", "-z", "Sources", "Apps"], capture_output=True, text=True)
+files = [f for f in listing.stdout.split("\0") if f.endswith(".swift")]
+ported = 0
+for path in files:
+    text = open(path, errors="replace").read()
+    if "Ported from Paperclip" in text:
+        ported += 1
+        if f"`{path}`" not in registry:
+            problems.append(f"{path} says it was ported and is not listed in {REGISTRY}")
+    for number, line in enumerate(text.splitlines(), 1):
+        if re.search(r"PAPERCLIP_|paperclipai", line) and "github.com/paperclipai/paperclip" not in line:
+            problems.append(f"{path}:{number} carries Paperclip's own names: {line.strip()[:60]}")
+print(f"    {len(files)} Swift files read, {ported} ported and credited", file=sys.stderr)
+for problem in problems[:10]:
+    print(f"    {problem}", file=sys.stderr)
+sys.exit(1 if problems else 0)
+PORTPY
+verdict "$PORTED" \
+    "every ported file is credited, and no Paperclip name is left in the code" \
+    "code ported from Paperclip is not credited, or carries its names" \
+    "the ported files could not be read - nothing was examined"
+
 head_ "The contract knows which events we register"
 
 # The one that got away. Everything was committed, 416 tests and 11 checks were

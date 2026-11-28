@@ -260,6 +260,15 @@ s = open(p).read().replace(" lines · ", " lines, ")
 open(p, "w").write(s)
 PY
 
+gate "Code ported from Paperclip is credited"
+
+protect Ported/PAPERCLIP.md
+attack "a ported file left out of the registry" "is not listed in Ported/PAPERCLIP.md" <<'PY'
+p = "Ported/PAPERCLIP.md"
+s = open(p).read().replace("`Sources/LampBoardCore/Registro/SessionHandoff.swift`", "`(removed)`", 1)
+open(p, "w").write(s)
+PY
+
 gate "Nothing in the repository is written in Italian"
 
 protect docs/07-traps.md
