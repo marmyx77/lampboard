@@ -47,7 +47,7 @@ remote named `hub` pointing at that repository, and nothing else from this one.
 
 ```bash
 swift run LampBoardTests              # 1748 cases, instantaneous
-swift run LampBoardE2E                # 197 cases, about a minute
+swift run LampBoardE2E                # 198 cases, about a minute
 swift run LampBoardTests "Subagents"  # filter by suite or by case
 ```
 

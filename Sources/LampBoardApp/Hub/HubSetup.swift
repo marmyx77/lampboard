@@ -11,6 +11,7 @@ enum HubSetup {
     static func make(
         store: StateStore, panel: PanelController, live: LiveWindowController, server: SignalServer?, port: UInt16,
         inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>? = nil,
+        todays: AnyPublisher<[String: TodayJSON.Payload], Never>? = nil,
         sendToNode: @escaping (MacToNode, String) -> Bool = { _, _ in false }
     ) -> HubWindowController {
         var deps = HubDependencies(
@@ -64,6 +65,11 @@ enum HubSetup {
         )
         deps.inbox = inboxes.map { publisher in
             HubInboxFeed(inboxes: publisher) { host, action in sendToNode(MacToNode(item: action, at: Date()), host) }
+        }
+        deps.today = todays.map { publisher in
+            HubTodayFeed(todays: publisher,
+                         inbox: deps.inbox?.$inbox.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher(),
+                         sessions: HubTodayFeed.sessions(store))
         }
         // Under a fake home, the item the tests and the screenshots open first.
         if AppConfig.isUsingHomeOverride,

@@ -23,6 +23,12 @@ enum HubE2ESuite {
             let inbox = #"{"headline":"1 needs you · 1 broken","needsYou":1,"broken":1,"cantCheck":false,"heartbeat":"2030-01-01T00:00:00Z","rows":[{"id":"q1","section":"needsYou","mark":"amber","title":"Raise the preview cap to 150 $?","project":"site","account":"personal","count":1,"time":"2030-01-01T00:00:00Z","maybeAnswered":false,"directorUnseen":false,"options":[{"id":"keep","label":"Keep 60 $","recommended":true,"onlyYou":false}]},{"id":"p1","section":"broken","mark":"red","title":"No data from the live feed","project":"site","account":"personal","count":2,"phase":"broken","time":"2030-01-01T00:00:00Z","maybeAnswered":false,"directorUnseen":false}]}"#
             try? FileManager.default.createDirectory(at: app.home.appendingPathComponent(".lampboard"), withIntermediateDirectories: true)
             try? inbox.write(to: app.home.appendingPathComponent(".lampboard/test-inbox.json"), atomically: true, encoding: .utf8)
+            // The day's readings as a node's job leaves them (D4), in the Mac's own folder under the fake home.
+            let readings = app.home.appendingPathComponent(TodayReadings.defaultFolder)
+            try? FileManager.default.createDirectory(at: readings, withIntermediateDirectories: true)
+            let day = #"[{"title":"Morning digest","kind":"digest","text":"The harbour reopens on Monday. Two cranes are back.\n\nA bridge closes for a week. Detours are signed.\n\nThe library extends its hours. Open until ten.","link":"https://example.com/digest"},{"title":"Weather","kind":"weather","text":"6° clear · 9° at most","link":null},{"title":"Broken","kind":"digest","text":1}]"#
+            try? day.write(to: readings.appendingPathComponent(TodayReadings.fileName(for: Date(), timeZone: .current)),
+                           atomically: true, encoding: .utf8)
             let tmux = """
             #!/bin/sh
             here="$(dirname "$0")"
@@ -308,6 +314,20 @@ enum HubE2ESuite {
                 let after = report()
                 a.expectEqual(after["filesShown"] as? Bool, before["filesShown"] as? Bool, "the files column as before")
                 a.expectEqual(after["lastShown"] as? Bool, before["lastShown"] as? Bool, "the last column as before")
+            },
+            TestCase("Today sits under the Inbox and opens as a page: the readings, the Inbox pointed at, never asked (D4)") { a in
+                guard ready() else { return a.fail("no instance") }
+                a.expectEqual(open("today"), 204)
+                let shown = wait(8) { (report()["centre"] as? String) == "today" }
+                let body = report()
+                a.expect(shown, "the centre is Today: \(body)")
+                a.expectEqual(body["todayToRead"] as? Int, 3, "the digest's three paragraphs; the broken entry skipped")
+                a.expectEqual(body["todayColumn"] as? String, "Digest · weather", "the row's line")
+                let headline = body["todayHeadline"] as? String ?? ""
+                a.expect(headline.hasSuffix("Three things to read; the Inbox has 1 needs you · 1 broken."), "what waits, pointed at: \(headline)")
+                a.expectEqual(body["filesShown"] as? Bool, false, "the files step aside, as for the Inbox")
+                a.expectEqual(open(working), 204)
+                a.expect(wait(8) { (report()["centre"] as? String) != "today" }, "left Today")
             },
             TestCase("closing the instance leaves nothing behind") { a in
                 app.stop()

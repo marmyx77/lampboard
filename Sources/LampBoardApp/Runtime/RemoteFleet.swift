@@ -46,6 +46,8 @@ final class RemoteFleet: ObservableObject {
     var onNodePreferences: (String, RowPreferences) -> Void = { _, _ in }
     /// Each node's Registro Inbox, as its `lampd` last sent it (ADR-69).
     @Published private(set) var inboxes: [String: RegistroInboxJSON.Payload] = [:]
+    /// Each node's readings for the Today page, as its `lampd` last sent them (D4).
+    @Published private(set) var todays: [String: TodayJSON.Payload] = [:]
     /// A node's link answered on a new connection: the app sends what only it
     /// knows (the one-time migration of the panel's choices).
     var onLinked: (String) -> Void = { _ in }
@@ -153,6 +155,7 @@ final class RemoteFleet: ObservableObject {
         status[host] = nil
         lampdHealthy.remove(host)
         inboxes[host] = nil
+        todays[host] = nil
     }
 
     /// Runs one operation on a machine, off the main actor, and records the outcome.
@@ -271,6 +274,8 @@ final class RemoteFleet: ObservableObject {
             onNodePreferences(host, preferences)
         case .inbox(let inbox):
             inboxes[host] = inbox
+        case .today(let today):
+            todays[host] = today
         }
     }
 

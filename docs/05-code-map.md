@@ -1,14 +1,14 @@
 # Code map
 
-~120,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~120,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
   LampBoardCore/  36,929 lines · 250 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    32,315 lines · 175 files   shell: AppKit, network, windows
+  LampBoardApp/    32,648 lines · 176 files   shell: AppKit, network, windows
   LampBoardTests/  25,074 lines · 162 files   1748 cases, instantaneous
-  LampBoardE2E/    5,836 lines · 26 files   197 cases, the real binary
+  LampBoardE2E/    5,856 lines · 26 files   198 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -2553,7 +2553,7 @@ the Dock when it was minimised (a panel's click does not activate LampBoard, and
 macOS 14 may not), redraws the sidebar when the panel changes — an order, a name,
 a mute —, and on a fake home says what it shows, for the tests.
 
-### `HubSetup.swift` · 143
+### `HubSetup.swift` · 161
 Builds the Hub and wires it to the panel, the live view and the Dock.
 
 ### `HubModel.swift` · 392
@@ -2573,6 +2573,16 @@ panel's own rows (D150); then the centre: a header with the session's lamp, name
 folder and machine, and its terminal, seated by `HubTerminalHost` once a session
 and given the keys; or the transcript read, with Move to LampBoard and the way to
 its own window; and the three lines shown the first time the Hub opens.
+
+### `HubToday.swift`
+The Today page in the Hub (D4): `HubTodayFeed` makes the Core's `Today` again when
+the readings (every node's `lampd`, and the Mac's own folder under LampBoard's
+home), the merged Inbox or the sessions change, and once a minute; the row under
+the Inbox — «Today», a grey outlined number that is never a badge, and what the page
+holds in a few words; the page at the centre as the mock draws it — the date, one
+line, the weather, To read with a line's detail a touch away, Open the digest and
+Listen when they have links, Since yesterday, Where you left off (a click opens the
+session), and the line that says Today never rings and never asks.
 
 ### `HubInbox.swift`
 The Registro's Inbox in the Hub (D191): `HubInboxFeed` keeps every machine's Inbox
@@ -3195,7 +3205,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 197 cases
+## `LampBoardE2E/` — 198 cases
 
 | Suite | Covers |
 |---|---|

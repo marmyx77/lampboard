@@ -294,6 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The Hub (D149), where the Plancia was.
         hub = HubSetup.make(store: store, panel: controller, live: live, server: server, port: port,
                             inboxes: Self.inboxes(fleet.$inboxes.eraseToAnyPublisher()),
+                            todays: HubTodayFeed.withLocal(fleet.$todays.eraseToAnyPublisher()),
                             sendToNode: { [weak self] message, host in
                                 guard let fleet = self?.fleet, fleet.lampdHealthy.contains(host) else { return false }
                                 fleet.send(message, to: host)
