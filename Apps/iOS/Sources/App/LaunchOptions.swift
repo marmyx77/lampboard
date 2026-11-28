@@ -79,7 +79,8 @@ struct LaunchOptions: Equatable, Sendable {
 }
 
 /// `lampboard://session/<id>` and `lampboard://session/<id>?view=reading|terminal`:
-/// the link notifications and widgets will open (W7), handled from the first version.
+/// the link notifications and widgets will open (W7), handled from the first version;
+/// `lampboard://<tab>` opens a tab (`AppTab`).
 enum DeepLink {
     static let scheme = "lampboard"
 
@@ -94,6 +95,14 @@ enum DeepLink {
         case .project: break
         }
         return components.url ?? URL(string: "\(scheme)://session")!
+    }
+
+    /// `lampboard://inbox`, `lampboard://today`, `lampboard://sessions`: a tab of the window.
+    static func url(for tab: AppTab) -> URL { URL(string: "\(scheme)://\(tab.rawValue)")! }
+
+    static func tab(of url: URL) -> AppTab? {
+        guard url.scheme == scheme, let host = url.host, url.path.isEmpty || url.path == "/" else { return nil }
+        return AppTab(rawValue: host)
     }
 
     static func destination(of url: URL) -> (sessionId: String, view: String?)? {

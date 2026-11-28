@@ -37,6 +37,8 @@ enum Theme {
     static let actionQuiet = Color(LightPalette.actionQuiet)
     static let codex = Color(LightPalette.codex)
     static let codexSoft = Color(LightPalette.codexSoft)
+    static let answerDefault = Color(LightPalette.answerDefault)
+    static let answerDefaultInk = Color(LightPalette.answerDefaultInk)
     /// Text on an accent-filled button: the window's ink-dark, 8:1 on the accent.
     static let onAccent = Color(LightPalette.window)
     /// The amber row's frame and wash, as the Mac panel draws a row with a question under it.
