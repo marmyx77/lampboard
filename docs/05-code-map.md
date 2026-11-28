@@ -6,9 +6,9 @@ it exists, and **what you would break** by touching it.
 ```
 Sources/
   LampBoardCore/  38,805 lines · 259 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    34,222 lines · 183 files   shell: AppKit, network, windows
+  LampBoardApp/    34,227 lines · 183 files   shell: AppKit, network, windows
   LampBoardTests/  25,738 lines · 164 files   1780 cases, instantaneous
-  LampBoardE2E/    6,086 lines · 27 files   206 cases, the real binary
+  LampBoardE2E/    6,091 lines · 27 files   206 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
