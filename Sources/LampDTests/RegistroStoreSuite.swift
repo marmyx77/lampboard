@@ -406,7 +406,7 @@ enum RegistroStoreSuite {
                 let text = block.replacingOccurrences(of: "\n", with: "\\n")
                 return #"{"type":"assistant","uuid":"a1","timestamp":"2027-01-15T08:00:00Z","cwd":"\#(cwd)","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"\#(text)"}]}}"#
             }
-            let home = "/home/someone"
+            let home = "/tmp/lb-fake-home"
             let observer = RegistroCollect.turns([record(home + "/.some-tool/observer-sessions/-12")], session: "s", account: "a", endsWithFile: true, home: home)
             t.expect(observer.turns.isEmpty, "an observer's echo is nobody's problem")
             let agent = RegistroCollect.turns([record(home + "/work/site")], session: "s", account: "a", endsWithFile: true, home: home)
