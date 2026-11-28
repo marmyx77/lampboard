@@ -218,6 +218,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         return out
     }
 
+    /// The fake home's own name, for what a test instance keeps.
+    private static var testHome: String { AppConfig.homeDirectory.lastPathComponent }
+
     // MARK: - Building
 
     /// A column's SwiftUI, with no size constraints of its own: the split item
@@ -278,7 +281,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             self?.setLast(.file, shown: true)
         }.store(in: &cancellables)
         // A fake home keeps its widths apart from the person's (Preferences.sharedDefaults' rule).
-        split.splitView.autosaveName = AppConfig.isUsingHomeOverride ? "LampBoardHub2.columns.test" : "LampBoardHub2.columns"
+        // Each fake home its own: a test or a screenshot that left the last
+        // column open must not hand its widths to the next instance.
+        split.splitView.autosaveName = AppConfig.isUsingHomeOverride ? "LampBoardHub2.columns.test." + Self.testHome : "LampBoardHub2.columns"
         split.splitView.identifier = NSUserInterfaceItemIdentifier("hub.split")
         self.split = split
 
@@ -292,7 +297,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.setContentSize(NSSize(width: 1480, height: 880))
         window.minSize = NSSize(width: 640, height: 420)
-        window.setFrameAutosaveName(AppConfig.isUsingHomeOverride ? "LampBoardHub2.test" : "LampBoardHub2")
+        window.setFrameAutosaveName(AppConfig.isUsingHomeOverride ? "LampBoardHub2.test." + Self.testHome : "LampBoardHub2")
         window.isReleasedWhenClosed = false
         window.identifier = NSUserInterfaceItemIdentifier("hub.window")
         window.delegate = self
