@@ -7259,6 +7259,10 @@ and demands each suite fail.
   gestures, sent as `lampd item` over the action key (`NodeAction.item`), each word
   quoted; an action without what it needs is refused before ssh.
 
+- **The minimal executor** (P9, `ActRunner`): with `executor` on and the project
+  named in `deadlines`, a fallen deadline whose frozen act the rule calls reversible
+  runs its commands, after each precondition's own check exits 0; a part that fails
+  makes it «to check». Without a check, a precondition does not hold. Off.
 - **Not asked twice** (P16): a question the person answered, asked again with the
   same identity, is not asked again; `lampd item new` gives the answer back.
 

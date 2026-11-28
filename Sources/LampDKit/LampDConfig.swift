@@ -29,13 +29,18 @@ public struct LampDConfig: Equatable, Sendable {
     /// until the person turns it on; `lampd item` and `lampd collect` work
     /// either way.
     public var registro: Bool
+    /// The minimal executor (§13 step 6): at a deadline, a frozen act the rule
+    /// calls reversible runs, in the projects named in `deadlines` only. Off.
+    public var executor: Bool
+    public var deadlines: Set<String>
 
     public static let defaultName = "Linux"
     public static let defaultProbeInterval: TimeInterval = 5
 
     public init(name: String = defaultName, probeInterval: TimeInterval = defaultProbeInterval,
                 allowance: Bool = false, contractLive: Bool = false, notifications: Bool = true,
-                relay: URL = RelayClient.production, registro: Bool = false) {
+                relay: URL = RelayClient.production, registro: Bool = false, executor: Bool = false,
+                deadlines: Set<String> = []) {
         self.name = name
         self.probeInterval = probeInterval
         self.allowance = allowance
@@ -43,6 +48,8 @@ public struct LampDConfig: Equatable, Sendable {
         self.notifications = notifications
         self.relay = relay
         self.registro = registro
+        self.executor = executor
+        self.deadlines = deadlines
     }
 
     /// The configuration in `path`, the defaults when there is none, and a
@@ -64,6 +71,8 @@ public struct LampDConfig: Equatable, Sendable {
         if let live = object["contractLive"] as? Bool { config.contractLive = live }
         if let notifications = object["notifications"] as? Bool { config.notifications = notifications }
         if let registro = object["registro"] as? Bool { config.registro = registro }
+        if let executor = object["executor"] as? Bool { config.executor = executor }
+        if let deadlines = object["deadlines"] as? [String] { config.deadlines = Set(deadlines) }
         if let relay = object["relay"] as? String {
             if let url = validRelay(relay) { config.relay = url } else { problems.append("relay") }
         }

@@ -47,7 +47,11 @@ public enum RegistroDeadline {
               s.brakeReady, s.enabledProjects.contains(entry.item.owner.project),
               act.actClass == .reversible
         else { return .held }
-        if let seq = entry.item.seq, let now = s.seqNow, now > seq { return .toCheck }
+        // Written at a position of its conversation: unless that position is
+        // known now and unmoved, nothing runs (B1, loopjacking).
+        if let seq = entry.item.seq {
+            guard let now = s.seqNow, now <= seq else { return .toCheck }
+        }
         for pre in act.preconditions where s.precondition(pre) != true { return .toCheck }
         return .executed
     }

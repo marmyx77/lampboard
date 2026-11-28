@@ -1,12 +1,12 @@
 # Code map
 
-~111,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~111,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  33,572 lines · 234 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    32,282 lines · 175 files   shell: AppKit, network, windows
+  LampBoardCore/  33,585 lines · 234 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    32,303 lines · 175 files   shell: AppKit, network, windows
   LampBoardTests/  23,665 lines · 158 files   1661 cases, instantaneous
   LampBoardE2E/    5,828 lines · 26 files   197 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         5,165 lines · 34 files   lampd: the Linux machine's service
+  LampDKit/         5,226 lines · 35 files   lampd: the Linux machine's service
   LampD/              401 lines · 1 files   lampd's command line
-  LampDTests/         1,813 lines · 10 files   lampd's suite, on Linux
+  LampDTests/         1,854 lines · 10 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3066,7 +3066,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | File | What it holds |
 |---|---|
 | `LampDPaths.swift` | the home (`LAMPBOARD_HOME` or `HOME`), the state, configuration and runtime folders, the socket; `AtomicFile`, `FileLock` |
-| `LampDConfig.swift` | `~/.config/lampd/config.json`: the machine's name (`lampd name`, «Linux» until a person names it, never the host name), the look's interval, the allowance and the live contract probe, both off, the notifications and their relay, the Registro's rounds (`registro`, off) |
+| `LampDConfig.swift` | `~/.config/lampd/config.json`: the machine's name (`lampd name`, «Linux» until a person names it, never the host name), the look's interval, the allowance and the live contract probe, both off, the notifications and their relay, the Registro's rounds (`registro`, off), the minimal executor (`executor`, off) and the projects whose deadlines may run (`deadlines`) |
 | `LocalProbe.swift` | one look: the Core's probe command run here, read back by the Core's parser; the background jobs' files |
 | `NodeRows.swift` | the rows of a look, made by `V1ProbeSource.rows(from:)`, with a job's words and the person's choices; what one rule for the files rests on |
 | `NodeSource.swift` | the `V1Source`: looks absorbed into events, choices applied at once, transcripts, devices, push registrations; serves `live` and `files` alike |
@@ -3099,6 +3099,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer —, `list` — the director reads its roles' blocked items —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; an Org chart team's routing (`teams.json`); the Inbox as text |
 | `RegistroCollect.swift` | `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json` |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on: the net over the new turns, a role proposal left a week made «Not now», each fallen deadline recorded as held — no executor yet, so nothing runs —, and for an Org chart team whose director's conversation has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`) |
+| `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |
 
 # The companion mod
 

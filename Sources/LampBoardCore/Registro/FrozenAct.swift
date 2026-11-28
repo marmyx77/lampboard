@@ -28,8 +28,10 @@ public struct FrozenAct: Codable, Sendable, Hashable {
     /// person approved ahead ("Tonight") is bound to this.
     public var hash: String {
         var text = ""
-        for part in parts { text += "part\u{1F}\(part.type.rawValue)\u{1F}\(part.summary)\u{1F}\(part.command ?? "")\u{1E}" }
-        for pre in preconditions { text += "pre\u{1F}\(pre.id)\u{1F}\(pre.summary)\u{1E}" }
+        for part in parts {
+            text += "part\u{1F}\(part.type.rawValue)\u{1F}\(part.summary)\u{1F}\(part.command ?? "")\u{1F}\(part.cwd ?? "")\u{1E}"
+        }
+        for pre in preconditions { text += "pre\u{1F}\(pre.id)\u{1F}\(pre.summary)\u{1F}\(pre.check ?? "")\u{1E}" }
         return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -53,11 +55,14 @@ public struct ActPart: Codable, Sendable, Hashable {
     public var summary: String
     /// The command, when the step is one.
     public var command: String?
+    /// Where the command runs: an absolute folder.
+    public var cwd: String?
 
-    public init(type: ActType, summary: String, command: String? = nil) {
+    public init(type: ActType, summary: String, command: String? = nil, cwd: String? = nil) {
         self.type = type
         self.summary = summary
         self.command = command
+        self.cwd = cwd
     }
 
     public var actClass: ActClass { ActRules.classify(self) }
@@ -124,10 +129,14 @@ public enum ActClass: Int, Codable, Sendable, Comparable, CaseIterable {
 public struct ActPrecondition: Codable, Sendable, Hashable {
     public var id: String
     public var summary: String
+    /// A command that exits 0 while the condition holds. Without one the
+    /// condition cannot be checked, and the act does not run (§3.2).
+    public var check: String?
 
-    public init(id: String, summary: String) {
+    public init(id: String, summary: String, check: String? = nil) {
         self.id = id
         self.summary = summary
+        self.check = check
     }
 }
 

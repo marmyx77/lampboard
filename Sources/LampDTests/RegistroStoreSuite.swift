@@ -277,6 +277,47 @@ enum RegistroStoreSuite {
             t.expectEqual(RegistroCommand.storedId(again, echo: "f2", in: state), "f1 already answered: apify")
         },
 
+        TestCase("P9: the executor off holds; on, in an enabled project, a reversible act runs after its checks") { t in
+            let act = FrozenAct(parts: [ActPart(type: .timer, summary: "Pause previews", command: "systemctl --user stop preview.timer")],
+                                preconditions: [ActPrecondition(id: "cap", summary: "cap still 60", check: "true")])
+            let q = RegistroItem(id: "q", kind: .question, title: "Pause previews?", owner: ItemOwner(project: "mk"), account: "a",
+                                 author: "agent", source: ItemSource(text: "x", via: "ask_marco"), createdAt: t0,
+                                 options: [ItemOption(id: "pause", label: "Pause", recommended: true)], deadline: t0 + 600, act: act)
+            let state = RegistroState(events: [RegistroEvent(at: t0, .created(q)), RegistroEvent(at: t0, .seen(item: "q", device: "mac"))])
+            let later = t0 + 700
+            var ran = 0
+            func outcome(_ events: [RegistroEvent]) -> DeadlineOutcome? {
+                if case .deadline(_, let o)? = events.first?.change { return o }
+                return nil
+            }
+            t.expectEqual(outcome(RegistroRound.deadlines(state, now: later, stopped: false, run: { _ in ran += 1; return .ran })), .held)
+            t.expectEqual(outcome(RegistroRound.deadlines(state, now: later, stopped: false, executor: true, enabled: [],
+                                                          run: { _ in ran += 1; return .ran })), .held, "not enabled here")
+            t.expectEqual(outcome(RegistroRound.deadlines(state, now: later, stopped: false, executor: true, enabled: ["mk"],
+                                                          run: { _ in ran += 1; return .ran }, holds: { _ in true })), .executed)
+            t.expectEqual(ran, 1, "ran once, only when allowed")
+            t.expectEqual(outcome(RegistroRound.deadlines(state, now: later, stopped: false, executor: true, enabled: ["mk"],
+                                                          run: { _ in .failed("exit 1") }, holds: { _ in true })), .toCheck)
+            t.expectEqual(outcome(RegistroRound.deadlines(state, now: later, stopped: false, executor: true, enabled: ["mk"],
+                                                          run: { _ in ran += 1; return .ran }, holds: { _ in nil })), .toCheck,
+                          "a precondition that cannot be checked")
+            t.expect(RegistroRound.deadlines(state, now: later, stopped: true, executor: true, enabled: ["mk"]).isEmpty, "STOP")
+        },
+
+        TestCase("P9: the runner runs the frozen commands in their folder, stops at a failure; a check is a command") { t in
+            let dir = folder()
+            let ok = FrozenAct(parts: [ActPart(type: .other, summary: "write", command: "echo done > ran.txt", cwd: dir)])
+            t.expectEqual(ActRunner.run(ok), .ran)
+            t.expect(FileManager.default.fileExists(atPath: dir + "/ran.txt"), "in its folder")
+            let bad = FrozenAct(parts: [ActPart(type: .other, summary: "fail", command: "exit 3", cwd: dir),
+                                        ActPart(type: .other, summary: "after", command: "echo no > after.txt", cwd: dir)])
+            t.expectEqual(ActRunner.run(bad), .failed("fail: exit 3"))
+            t.expect(!FileManager.default.fileExists(atPath: dir + "/after.txt"), "stopped at the failure")
+            t.expectEqual(ActRunner.holds(ActPrecondition(id: "a", summary: "a", check: "true")), true)
+            t.expectEqual(ActRunner.holds(ActPrecondition(id: "b", summary: "b", check: "false")), false)
+            t.expectNil(ActRunner.holds(ActPrecondition(id: "c", summary: "c")))
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))

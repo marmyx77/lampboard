@@ -44,7 +44,9 @@ public struct RegistroRound {
         }
         events += RegistroSweep.due(state, now: now)
         events += directors(state, teams: teams, now: now)
-        events += Self.deadlines(state, now: now, stopped: RegistroSwitches(paths: paths).stopped)
+        let config = LampDConfig.load(paths.configFile).config
+        events += Self.deadlines(state, now: now, stopped: RegistroSwitches(paths: paths).stopped,
+                                 executor: config.executor, enabled: config.deadlines)
         try store.append(events)
         try collector.save(memory)
         return events
@@ -111,14 +113,20 @@ public struct RegistroRound {
         return nil
     }
 
-    /// Each fallen deadline's outcome, with no executor and no brake yet.
-    static func deadlines(_ state: RegistroState, now: Date, stopped: Bool) -> [RegistroEvent] {
-        let situation = RegistroDeadline.Situation(now: now, enabledProjects: [], brakeReady: false, stopped: stopped,
-                                                   seqNow: nil, precondition: { _ in nil })
+    /// Each fallen deadline's outcome. With the executor off, «held»; with it on,
+    /// in an enabled project, a reversible act runs after its preconditions are
+    /// checked again by their own commands — and a part that fails makes it «to
+    /// check» (P9).
+    public static func deadlines(_ state: RegistroState, now: Date, stopped: Bool, executor: Bool = false,
+                                 enabled: Set<String> = [],
+                                 run: (FrozenAct) -> ActRunner.Outcome = ActRunner.run,
+                                 holds: @escaping @Sendable (ActPrecondition) -> Bool? = ActRunner.holds) -> [RegistroEvent] {
+        let situation = RegistroDeadline.Situation(now: now, enabledProjects: executor ? enabled : [], brakeReady: executor,
+                                                   stopped: stopped, seqNow: nil, precondition: holds)
         return state.all.compactMap { entry in
-            RegistroDeadline.decide(entry, situation).map {
-                RegistroEvent(at: now, .deadline(item: entry.item.id, outcome: $0))
-            }
+            guard var outcome = RegistroDeadline.decide(entry, situation) else { return nil }
+            if outcome == .executed, let act = entry.item.act, case .failed = run(act) { outcome = .toCheck }
+            return RegistroEvent(at: now, .deadline(item: entry.item.id, outcome: outcome))
         }
     }
 }
