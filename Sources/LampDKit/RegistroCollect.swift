@@ -93,6 +93,27 @@ public struct RegistroCollect {
         try AtomicFile.write(try JSONEncoder().encode(memory), to: memoryFile)
     }
 
+    /// `lampd handoff`: the note a fresh session starts from, made from this
+    /// conversation's transcript — the person's and the assistant's words,
+    /// sub-agents left out (§9 rotation; Paperclip's handoff, ported).
+    public func handoff(session: String) -> String? {
+        let fm = FileManager.default
+        guard let folders = try? fm.contentsOfDirectory(atPath: projectsDirectory) else { return nil }
+        guard let path = folders.map({ "\(projectsDirectory)/\($0)/\(session).jsonl" }).first(where: fm.fileExists),
+              let data = fm.contents(atPath: path) else { return nil }
+        var project = "unknown"
+        var entries: [SessionHandoff.Entry] = []
+        for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+            guard let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+                  record["isSidechain"] as? Bool != true else { continue }
+            if let cwd = record["cwd"] as? String, !cwd.isEmpty { project = (cwd as NSString).lastPathComponent }
+            for entry in TranscriptDecoder.entries(from: record) where entry.kind == .human || entry.kind == .assistant {
+                entries.append(SessionHandoff.Entry(kind: entry.kind == .human ? "person" : "assistant", id: entry.id, body: entry.text))
+            }
+        }
+        return SessionHandoff.render(project: project, session: session, entries: entries)
+    }
+
     /// Whole lines from `offset`; a last line without its newline is left for
     /// the next run.
     static func lines(_ path: String, from offset: UInt64) -> (lines: [String], readTo: UInt64) {

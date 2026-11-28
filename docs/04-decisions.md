@@ -7270,6 +7270,8 @@ and demands each suite fail.
 - **The director's digest** (`lampd item digest`): a project's changes of class
   since the last one, with a fingerprint taken before any model is called; nothing
   new, exit 3, no wake.
+- **The rotation's note** (`lampd handoff`): Paperclip's session handoff, ported
+  with attribution (`Ported/PAPERCLIP.md`, `NOTICE`): 24 KB at most, the newest kept.
 - **Not asked twice** (P16): a question the person answered, asked again with the
   same identity, is not asked again; `lampd item new` gives the answer back.
 

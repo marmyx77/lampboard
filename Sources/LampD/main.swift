@@ -40,6 +40,7 @@ import Darwin
 //                                     snooze, give, close, message, relink, note (ADR-69)
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd collect [--since 6h]        the net over this machine's transcripts, since the last run
+//   lampd handoff --session <id>      the note a fresh session starts from (24 KB at most)
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
@@ -68,7 +69,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | collect | guard | stop | resume | away | version
+           mac-link | routes | rows | release | item | inbox | collect | handoff | guard | stop | resume | away | version
     """)
     exit(2)
 }
@@ -147,6 +148,12 @@ case "collect":
         try collector.save(memory)
     } catch { fail("\(error)", code: 1) }
     print("\(events.count) event\(events.count == 1 ? "" : "s") from the transcripts")
+
+case "handoff":
+    // The note a rotated session starts from: deterministic, at most 24 KB.
+    guard let session = option("session"), V1Validation.isSessionId(session) else { fail("handoff needs --session <id>") }
+    guard let note = RegistroCollect(paths: paths).handoff(session: session) else { fail("no transcript for \(session)", code: 1) }
+    print(note)
 
 case "inbox":
     let store = RegistroStore(paths: paths)

@@ -1,0 +1,15 @@
+# Code ported from Paperclip
+
+Paperclip (https://github.com/paperclipai/paperclip), MIT License, Copyright (c)
+2025 Paperclip AI. The licence is in `Ported/PAPERCLIP-LICENSE`. Nothing of
+Paperclip runs inside LampBoard: a few pure pieces were rewritten in Swift, each
+file saying so at its top, and listed here with the source it follows.
+
+| LampBoard file | Paperclip source, at dadbc495 | what changed |
+|---|---|---|
+| `Sources/LampBoardCore/Registro/SessionHandoff.swift` | `server/src/services/native-runtime/native-session-handoff.ts`, `renderNativeSessionHandoff` | LampBoard's words and commands; a transcript's entries instead of an issue's; the newest entries kept first; no database |
+
+Rules taken as rules, not as code (the design is Paperclip's, the code is not):
+the status-card fingerprint before a model call (`RegistroDigest`), the closed list
+of waiting reasons (`WaitingReason`), the recommended option as the proposal, the
+idempotency key on every write.

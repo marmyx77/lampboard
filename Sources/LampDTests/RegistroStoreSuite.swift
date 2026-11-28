@@ -337,6 +337,24 @@ enum RegistroStoreSuite {
             t.expectNil(ActRunner.holds(ActPrecondition(id: "c", summary: "c")))
         },
 
+        TestCase("handoff: the transcript's words become the fresh session's note; sub-agents left out") { t in
+            let home = folder()
+            let p = paths(home)
+            let dir = p.claudeDirectory + "/projects/-w-site"
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            let session = "d1e2f3a4-1111-4aaa-8bbb-000000000009"
+            let lines = [
+                #"{"type":"user","uuid":"u1","timestamp":"2027-01-15T08:00:00Z","cwd":"/w/site","origin":{"kind":"human"},"message":{"role":"user","content":"Move the token check into a middleware."}}"#,
+                #"{"type":"assistant","uuid":"a1","timestamp":"2027-01-15T08:01:00Z","cwd":"/w/site","message":{"role":"assistant","content":[{"type":"text","text":"Moved, and the auth tests pass."}]}}"#,
+                #"{"type":"assistant","uuid":"s1","isSidechain":true,"timestamp":"2027-01-15T08:02:00Z","cwd":"/w/site","message":{"role":"assistant","content":[{"type":"text","text":"SUBAGENT"}]}}"#,
+            ]
+            _ = FileManager.default.createFile(atPath: "\(dir)/\(session).jsonl", contents: Data((lines.joined(separator: "\n") + "\n").utf8))
+            let note = RegistroCollect(paths: p).handoff(session: session) ?? ""
+            t.expect(note.contains("Fresh session handoff") && note.contains("auth tests pass") && note.contains(#""project":"site""#), note)
+            t.expect(!note.contains("SUBAGENT"), "sub-agents left out")
+            t.expectNil(RegistroCollect(paths: p).handoff(session: "d1e2f3a4-1111-4aaa-8bbb-00000000000a"))
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))

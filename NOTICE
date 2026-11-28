@@ -40,5 +40,10 @@ patch:
 The licences of both, LampBoard's own and this notice are in the app too,
 under Contents/Resources/Licenses.
 
+Code ported from Paperclip (https://github.com/paperclipai/paperclip),
+Copyright (c) 2025 Paperclip AI, MIT licensed: a few pure pieces rewritten in
+Swift, each file saying so at its top, all listed in Ported/PAPERCLIP.md with
+the source they follow; the licence is in Ported/PAPERCLIP-LICENSE.
+
 Everything else, every line in Sources/ and the test framework included, was
 written for this project.

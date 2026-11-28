@@ -54,6 +54,10 @@ for vendored in "$ROOT"/Vendor/*/; do
     name="$(basename "$vendored")"
     cp "$vendored/LICENSE" "$RESOURCES_DIR/Licenses/$name-LICENSE.txt"
 done
+# Code ported from Paperclip (D191): its licence, as MIT asks of a copy.
+for ported in "$ROOT"/Ported/*-LICENSE; do
+    [ -f "$ported" ] && cp "$ported" "$RESOURCES_DIR/Licenses/$(basename "$ported").txt"
+done
 
 ICON="$ROOT/Resources/$APP_NAME.icns"
 if [ -f "$ICON" ]; then
