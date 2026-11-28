@@ -1058,6 +1058,14 @@ whether it needs the helper, with *Try*, which does the gesture in the real pane
 and *Turn on…*, which opens its switch in Settings and installs the helper first
 when it is the helper's.
 
+## Ways to set it up
+
+Step by step, in [docs/guides](docs/guides/README.md): everything on
+[one Mac](docs/guides/one-mac.md), with the phone optional; a Mac and an
+[always-on Linux machine](docs/guides/mac-and-node.md) running `lampd`, with an
+iPhone or iPad; and a [worked example](docs/guides/example-founder.md) with two
+machines, two accounts, agents at night and a team.
+
 ## Installation
 
 ```bash
