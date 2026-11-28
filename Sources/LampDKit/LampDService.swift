@@ -56,7 +56,8 @@ public final class LampDService: @unchecked Sendable {
         self.hookPortOverride = hookPortOverride
         probe = LocalProbe(paths: paths, environment: probeEnvironment)
         source = NodeSource(identity: config.identity, mode: .live, paths: paths, version: version, startedAt: Date(),
-                            relay: config.relayClient(), log: { [log] in log.write($0) })
+                            relay: config.relayClient(), readingsFolder: NodeToday.folder(paths: paths, config: config),
+                            log: { [log] in log.write($0) })
     }
 
     // MARK: - The hooks' port (W5, §2.3)

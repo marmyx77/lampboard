@@ -52,6 +52,10 @@ final class MachineSource: LightsSource {
     private var transcripts: [String: [(token: UUID, continuation: CheckedContinuation<V1Transcript, Error>)]] = [:]
     /// Who waits for the machine's Inbox (ADR-69), answered by the next `inbox` or by nothing.
     private var inboxWaiters: [(token: UUID, continuation: CheckedContinuation<RegistroInboxJSON.Payload?, Never>)] = []
+    /// Who waits for the day's readings (D4), and the requests asked for them:
+    /// a `lampd` that predates them refuses the op, and the wait ends at once.
+    private var todayWaiters: [(token: UUID, continuation: CheckedContinuation<TodayJSON.Payload?, Never>)] = []
+    private var todayRequests: Set<Int> = []
 
     /// How long a machine has to say `hello` before it is read over ssh instead.
     static let helloWait: TimeInterval = 6
@@ -496,6 +500,11 @@ final class MachineSource: LightsSource {
                 if let re { answerPush(re, .success(accepted)) }
             case .refused(let re?, let failure) where pushWaiters[re] != nil:
                 answerPush(re, .failure(PushRefused(message: failure.message)))
+            case .refused(let re?, _) where todayRequests.contains(re):
+                todayRequests.remove(re)
+                answerToday(nil)
+            case .today(let today):
+                answerToday(today)
             case .stale:
                 if probe == nil { setCondition(.unreachable("it stopped answering")) }
             case .inbox(let inbox):
@@ -635,6 +644,32 @@ final class MachineSource: LightsSource {
                 self?.giveUpInbox(token)
             }
         }
+    }
+
+    /// The day's readings, asked of the machine; nil when it keeps none, its
+    /// `lampd` predates them, or no answer came in ten seconds.
+    func today() async -> TodayJSON.Payload? {
+        guard let v1, probe == nil else { return nil }
+        let token = UUID()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<TodayJSON.Payload?, Never>) in
+            todayWaiters.append((token, continuation))
+            Task { [weak self] in
+                if let id = try? await v1.send(.today) { self?.todayRequests.insert(id) }
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                self?.giveUpToday(token)
+            }
+        }
+    }
+
+    private func answerToday(_ today: TodayJSON.Payload?) {
+        let waiting = todayWaiters
+        todayWaiters = []
+        for waiter in waiting { waiter.continuation.resume(returning: today) }
+    }
+
+    private func giveUpToday(_ token: UUID) {
+        guard let index = todayWaiters.firstIndex(where: { $0.token == token }) else { return }
+        todayWaiters.remove(at: index).continuation.resume(returning: nil)
     }
 
     private func giveUpInbox(_ token: UUID) {

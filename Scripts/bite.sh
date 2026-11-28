@@ -1052,6 +1052,15 @@ s = open(p).read()
 open(p, "w").write(s.replace("$0.session.status != .idle || kept.contains($0.id)", "kept.contains($0.id)", 1))
 PY
 
+# The Today page that says «nothing to do here» while the Inbox cannot check:
+# an absence read as a green, which the page must never draw (D4, §20).
+protect Sources/LampBoardCore/Registro/Today.swift
+attack_platform Scripts/test-linux.sh "a Today that calls a silent Inbox all clear" "an Inbox that can't check is said" <<'PY'
+p = "Sources/LampBoardCore/Registro/Today.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let inbox, inbox.cantCheck {", "if let inbox, inbox.cantCheck, false {", 1))
+PY
+
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════

@@ -160,11 +160,16 @@ protocol LightsSource: AnyObject {
     /// machine's own answer was never asked — the Inbox read «No machine sends
     /// an inbox yet» on a phone whose node had one (28/11/2026).
     func inbox() async -> RegistroInboxJSON.Payload?
+    /// The machine's readings for the Today page (D4); a requirement for the
+    /// same reason as the Inbox.
+    func today() async -> TodayJSON.Payload?
 }
 
 extension LightsSource {
     /// The machine's Registro Inbox (ADR-69): only a `v1` machine with `lampd` has one.
     func inbox() async -> RegistroInboxJSON.Payload? { nil }
+    /// Readings come only from a `v1` machine whose `lampd` keeps a folder of them.
+    func today() async -> TodayJSON.Payload? { nil }
     func terminalAvailability(for session: LightSession) -> TerminalAvailability { terminal }
     func canAnswerFromList(_ session: LightSession) -> Bool { true }
     func stop() {}

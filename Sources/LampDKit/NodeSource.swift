@@ -43,10 +43,12 @@ public final class NodeSource: V1Source, @unchecked Sendable {
     private let macFile: MacStateFile
     /// When `lampd mac-link` last asked: the Mac's link is up (Q8).
     private var macLinkSeenAt: Date?
+    /// Where the day's readings lie (D4).
+    public let readingsFolder: String
 
     public init(identity: V1SourceIdentity, mode: V1ServingMode, paths: LampDPaths, version: String,
                 startedAt: Date, retention: Int = 1000, relay: RelayClient? = nil, hooks: NodeHooks = NodeHooks(),
-                log: @escaping (String) -> Void = { _ in }) {
+                readingsFolder: String? = nil, log: @escaping (String) -> Void = { _ in }) {
         self.identity = identity
         self.mode = mode
         self.paths = paths
@@ -63,6 +65,7 @@ public final class NodeSource: V1Source, @unchecked Sendable {
         pushes = NodePushes(identity: identity, paths: paths, relay: mode == .live ? relay : nil, log: log)
         self.hooks = hooks
         macFile = MacStateFile(path: paths.macStateFile)
+        self.readingsFolder = readingsFolder ?? NodeToday.folder(paths: paths, config: LampDConfig())
     }
 
     // MARK: - Looks
@@ -226,6 +229,12 @@ public final class NodeSource: V1Source, @unchecked Sendable {
         }
         let state = RegistroStore(paths: paths).state()
         return RegistroInboxJSON.payload(RegistroInbox(state: state, context: .init(now: now, heartbeat: beat)))
+    }
+
+    /// The day's readings, read from their folder at each ask (D4): a machine
+    /// with no file today answers with none, never with an error.
+    public func today(at now: Date) -> TodayJSON.Payload? {
+        NodeToday.payload(folder: readingsFolder, at: now)
     }
 
     /// The Registro's alerts on the phones (§4.5): one per item, none rung

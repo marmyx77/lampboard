@@ -56,7 +56,8 @@ public enum LampDStdio {
     /// served on the channel until it ends.
     static func readingFiles(paths: LampDPaths, config: LampDConfig, version: String, peer: V1Peer,
                              probe: LocalProbe) -> Int32 {
-        let source = NodeSource(identity: config.identity, mode: .files, paths: paths, version: version, startedAt: Date())
+        let source = NodeSource(identity: config.identity, mode: .files, paths: paths, version: version, startedAt: Date(),
+                                readingsFolder: NodeToday.folder(paths: paths, config: config))
         source.absorb(probe.look())
         var service = V1Service(source: source, peer: peer)
         var nextLook = Date().addingTimeInterval(config.probeInterval)

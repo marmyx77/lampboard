@@ -45,6 +45,9 @@ public protocol V1Source: AnyObject {
     /// (ADR-69, D191).
     func inbox(at now: Date) -> RegistroInboxJSON.Payload?
 
+    /// The day's readings at `now` (D4), or nil for a source that keeps none.
+    func today(at now: Date) -> TodayJSON.Payload?
+
     /// What the person did to an item, already validated; a failure or nil.
     func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure?
 }
@@ -54,6 +57,8 @@ extension V1Source {
     public func away(for peer: V1Peer, at now: Date) -> String? { nil }
     /// A source that keeps no Registro has no Inbox.
     public func inbox(at now: Date) -> RegistroInboxJSON.Payload? { nil }
+    /// A source that keeps no readings folder has no Today of its own.
+    public func today(at now: Date) -> TodayJSON.Payload? { nil }
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
         V1Failure(.notFound, "this machine keeps no Registro")
     }

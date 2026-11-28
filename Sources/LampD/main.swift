@@ -39,6 +39,7 @@ import Darwin
 //   lampd item <verb> … (or voce)     the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
 //                                     snooze, give, close, message, relink, note (ADR-69)
 //   lampd inbox [--json]              the Inbox as it stands now
+//   lampd today [--json]              the Today page: the day's readings, the Inbox's news, the sessions (D4)
 //   lampd collect [--since 6h]        the net over this machine's transcripts, since the last run
 //   lampd handoff --session <id>      the note a fresh session starts from (24 KB at most)
 //   lampd tokens --session <id>       what a conversation cost, one message counted once
@@ -82,7 +83,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away | version
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away | version
     """)
     exit(2)
 }
@@ -100,7 +101,7 @@ case "serve":
     exit(service.run())
 
 case "mac-link":
-    let client = MacLinkClient(paths: paths) { line in
+    let client = MacLinkClient(paths: paths, readingsFolder: NodeToday.folder(paths: paths, config: config)) { line in
         UnixSocket.sendAll(1, Array((line + "\n").utf8))
     }
     exit(client.run(lines: MacLinkClient.standardInputLines()))
@@ -214,6 +215,19 @@ case "inbox":
     } else {
         print(RegistroCommand.inboxText(inbox))
     }
+
+case "today":
+    // The Today page (D4) as this machine has it: its readings, its Inbox, and
+    // its sessions when the service answers. `--json`: the readings as they travel.
+    let now = Date()
+    if arguments.contains("--json") {
+        print(TodayJSON.encode(NodeToday.payload(folder: NodeToday.folder(paths: paths, config: config), at: now)))
+        exit(0)
+    }
+    let rows = LampDStatus.ask(paths.socket, line: "rows", timeout: 5)
+        .flatMap { try? V1Codec.decoder().decode([V1Row].self, from: Data($0.utf8)) } ?? []
+    let page = NodeToday.page(paths: paths, config: config, rows: rows, at: now)
+    print(NodeToday.text(page.today, skipped: page.skipped))
 
 case "task":
     func readSpec() -> TaskSpec {

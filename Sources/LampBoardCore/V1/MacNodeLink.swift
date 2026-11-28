@@ -174,11 +174,14 @@ public struct NodeToMac: Codable, Equatable, Sendable {
     /// The Registro's Inbox, when it changed and once a minute (ADR-69, D191).
     /// A Mac that predates it ignores the field.
     public var inbox: RegistroInboxJSON.Payload?
+    /// The day's readings, when they changed and every few minutes (D4). A Mac
+    /// that predates them ignores the field.
+    public var today: TodayJSON.Payload?
     public var at: Date
 
     public init(serving: Bool? = nil, journal: String? = nil, seq: Int? = nil, reason: String? = nil,
                 hooks: Bool? = nil, preferences: RowPreferencesWire? = nil, inbox: RegistroInboxJSON.Payload? = nil,
-                at: Date) {
+                today: TodayJSON.Payload? = nil, at: Date) {
         self.serving = serving
         self.journal = journal
         self.seq = seq
@@ -186,6 +189,7 @@ public struct NodeToMac: Codable, Equatable, Sendable {
         self.hooks = hooks
         self.preferences = preferences
         self.inbox = inbox
+        self.today = today
         self.at = at
     }
 }

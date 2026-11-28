@@ -38,6 +38,9 @@ public struct LampDConfig: Equatable, Sendable {
     public var teams: Set<String>
     /// The executor's caps (`ExecutorCaps`), from the `caps` object.
     public var caps: ExecutorCaps.Settings
+    /// The Today page's readings folder (D4): absolute, or under the home;
+    /// `nil` for `~/.local/state/lampboard-readings`.
+    public var readings: String?
 
     public static let defaultName = "Linux"
     public static let defaultProbeInterval: TimeInterval = 5
@@ -90,6 +93,14 @@ public struct LampDConfig: Equatable, Sendable {
                 problems += refused
             } else {
                 problems.append("caps")
+            }
+        }
+        if let readings = object["readings"] {
+            if let folder = readings as? String, !folder.trimmed.isEmpty, folder.count <= 1024,
+               !V1Validation.hasControlCharacters(folder) {
+                config.readings = folder.trimmed
+            } else {
+                problems.append("readings")
             }
         }
         if let relay = object["relay"] as? String {

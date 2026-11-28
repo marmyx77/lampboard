@@ -57,6 +57,7 @@ public enum V1WireContract {
             req("headline", .string), req("needsYou", .int), req("broken", .int), req("cantCheck", .bool),
             opt("heartbeat", .date), req("rows", .array),
         ],
+        "today": [req("version", .int), req("day", .string), req("readings", .array), req("skipped", .int)],
         "error": [req("code", .string), req("message", .string)],
         "bye": [req("reason", .string)],
     ]
@@ -66,6 +67,8 @@ public enum V1WireContract {
     static let relay = [req("outcome", .string), req("at", .date), opt("retryAfter", .int), opt("reason", .string)]
     static let pushAccepted = [req("envelopeKey", .string), req("source", .string), req("device", .string)]
     static let message = [req("role", .string), req("text", .string), opt("at", .date)]
+    /// One of the day's readings (D4): `link` is a web address or null.
+    static let reading = [req("title", .string), req("kind", .string), req("text", .string), opt("link", .string, .null)]
     static let device = [req("id", .string), req("name", .string), req("pairedAt", .date), opt("lastSeenAt", .date)]
 
     /// A row: the read endpoint's snapshot and the `v1` fields, flat.
@@ -125,6 +128,10 @@ public enum V1WireContract {
         case "transcript":
             for (n, item) in ((message["messages"] as? [Any]) ?? []).enumerated() {
                 found += nested(item, self.message, at: "transcript.messages[\(n)]")
+            }
+        case "today":
+            for (n, item) in ((message["readings"] as? [Any]) ?? []).enumerated() {
+                found += nested(item, reading, at: "today.readings[\(n)]")
             }
         case "devices":
             for (n, item) in ((message["devices"] as? [Any]) ?? []).enumerated() { found += nested(item, device, at: "devices[\(n)]") }

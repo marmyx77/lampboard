@@ -1,23 +1,23 @@
 # Code map
 
-~118,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~120,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  36,430 lines · 248 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  36,929 lines · 250 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    32,315 lines · 175 files   shell: AppKit, network, windows
-  LampBoardTests/  24,783 lines · 161 files   1729 cases, instantaneous
+  LampBoardTests/  25,074 lines · 162 files   1748 cases, instantaneous
   LampBoardE2E/    5,836 lines · 26 files   197 cases, the real binary
-  ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
+  ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         7,400 lines · 41 files   lampd: the Linux machine's service
-  LampD/              557 lines · 1 files   lampd's command line
-  LampDTests/         3,152 lines · 14 files   lampd's suite, on Linux
+  LampDKit/         7,523 lines · 42 files   lampd: the Linux machine's service
+  LampD/              571 lines · 1 files   lampd's command line
+  LampDTests/         3,280 lines · 15 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -1922,12 +1922,12 @@ What a machine provides to be served: identity and status, a snapshot, the event
 after a number, a transcript, the actions — already validated — and the Registro's
 Inbox, which a source that keeps none does not have (D191).
 
-### `V1Service.swift` · 194
+### `V1Service.swift` · 218
 The source's side of one connection, bytes in and bytes out, no transport:
 `hello` first, a client below `minClient` told and closed, an event stream that
 starts with no gap (the journal after what the client holds, or a whole state when
 the journal cannot say), a ping every interval, the devices only for the action
-key, the Inbox to either key (the person sees everything, ADR-69 Q9), an action on an
+key, the Inbox and the day's readings to either key (the person sees everything, ADR-69 Q9), an action on an
 item only to the action key, a goodbye on an orderly stop.
 
 > **Touching the stream's start** is where a hole or a double appears. The choice
@@ -2173,6 +2173,23 @@ blocked and waiting, a problem broken or back, work delivered, a deadline fallen
 an answer given — and a fingerprint taken before any model is called, so a wake
 that would read the same digest is skipped (Paperclip's status cards, as a rule).
 Progress never wakes the director.
+
+### `Today.swift`
+The Today page (D4): the date, a one-line headline, the weather, «To read» (a
+digest's paragraphs, each its first sentence with the rest a touch away; any other
+kind one line), «Listen» once an episode has a link, what the agents decided or
+delivered since yesterday (the Inbox's FYI of the last day), and where the person
+left off (the last day's sessions with words, not working). It never asks: what
+waits is pointed at with the Inbox's own headline, and an Inbox that cannot check
+is said, never read as «nothing to do». No section is drawn for what is not there.
+
+### `TodayReadings.swift`
+The day's readings file a node writes, `<folder>/<YYYY-MM-DD>.json` in the
+machine's time zone: an array of `{title, kind, text, link|null}`. A missing or
+unreadable file is no readings; an entry that is not one — a link that is not a web
+address included — is skipped and counted; the size and count are capped.
+`TodayJSON`: the readings as they travel over `v1` (`today`) and the Mac's link,
+versioned, merged across machines on the latest day.
 
 ### `SessionHandoff.swift`
 The note a fresh session starts from when a long one is rotated: deterministic, at
@@ -2911,7 +2928,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1729 cases
+## `LampBoardTests/` — 1748 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3045,7 +3062,7 @@ against any source a byte stream reaches (D174). Its requests are written by han
 and its replies read as plain JSON with a frame reader of its own, so a defect
 shared by both ends of the Core cannot hide from it. The Mac app does not link it.
 
-### `V1WireContract.swift` · 175
+### `V1WireContract.swift` · 197
 The wire, written down apart from the code that writes it: every reply type, every
 row field, their JSON kinds, which are required. A key renamed in a source's
 encoder is a required key missing **and** an unknown key present; adding a field
@@ -3363,5 +3380,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and forty-six violations and demands one hundred and forty-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and forty-seven violations and demands one hundred and forty-seven catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |
