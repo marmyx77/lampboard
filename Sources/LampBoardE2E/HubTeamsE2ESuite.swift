@@ -267,6 +267,22 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(resting, 6, "six at rest: what the panel's cap of six would cut")
             },
 
+            TestCase("the column says on hover what the panel's rows say: each project's card, each conversation's, the list's own") { a in
+                guard ready() else { return a.fail("no instance") }
+                app.sendHook(HookPayloads.userPromptSubmit(sessionId: sevenIds[0], cwd: sevenFolder), entrypoint: "cli")
+                func row() -> [String: Any]? { (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "seven" } }
+                a.expect(wait(8) { row() != nil }, "\(report()["projectRows"] ?? "")")
+                a.expectEqual(wish(["openProject": ["root": sevenFolder]]), 204)
+                func tips() -> [String] { report()["tooltips"] as? [String] ?? [] }
+                a.expect(wait(6) { tips().filter { $0.hasPrefix("Conversation ") }.count == 7 }, "a card for each conversation: \(tips())")
+                let project = tips().first { $0.hasPrefix("seven | ") } ?? ""
+                a.expect(project.contains("Conversation 1 · "), "the project's card names its conversations: \(project)")
+                a.expect(project.contains("⇧ folder") && project.contains("⌥ keeps the green"), "and its keys: \(project)")
+                a.expect(tips().contains { $0.hasPrefix("New project, or attach one") }, "«+ Add»: \(tips())")
+                a.expect(tips().contains("Click to fold the projects"), "the list's label")
+                a.expect(tips().contains { $0.hasPrefix("This Mac") }, "the machine's letter")
+            },
+
             TestCase("closing the instance leaves nothing behind") { a in
                 app.stop()
                 sleepers.forEach { $0.terminate() }

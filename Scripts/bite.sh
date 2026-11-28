@@ -1700,6 +1700,25 @@ fi
 # ═════════════════════════════════════════════════════════════════════════════
 if [ "$WHAT" = "all" ] || [ "$WHAT" = "--parity" ]; then
 
+chapter "The Hub's column says what the panel's rows say"
+
+# The rows' cards gone when the column was redrawn to a mock (28 November 2026): no
+# tooltip on any row of the Hub, and nothing noticed.
+protect Sources/LampBoardApp/Hub/HubColumnRows.swift
+attack_platform Scripts/test-hub-column-e2e.sh "the Hub's project rows with no card" "the column says on hover what the panel" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        .tooltip(RowSummary.of(row, now: now, muted: flags.isMuted))\n", "", 1))
+PY
+
+# LampMaster's row gone from the column and no other way to its conversation.
+protect Sources/LampBoardApp/Hub/HubAsk.swift
+attack_platform Scripts/test-hub-column-e2e.sh "LampMaster unreachable from the Hub" "with no cards and no failed round" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubAsk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            model?.startLampMaster()\n", "", 1))
+PY
+
 chapter "The Mac's parity holds through the sweeps"
 
 # The recorded flows played into the real app (ParityE2ESuite) must survive the
