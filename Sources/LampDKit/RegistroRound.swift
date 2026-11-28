@@ -60,9 +60,10 @@ public struct RegistroRound {
         events += AnswerCourier(paths: paths).run(now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
-        // The teams, with the executor on and only for the projects named in
-        // `teams`: the directors' wakes, then the invariant over the live runs.
-        if config.executor, !config.teams.isEmpty, let waker = waker ?? TeamWaker.live(paths: paths, config: config) {
+        // With the executor on: the deferred tasks whose answers are in, and,
+        // only for the projects named in `teams`, the directors' wakes and the
+        // invariant over the live runs.
+        if config.executor, let waker = waker ?? TeamWaker.live(paths: paths, config: config) {
             let (_, absences) = waker.round(now: now, enabled: config.teams, teams: teams, stopped: switches.stopped)
             try store.append(absences)
             events += absences

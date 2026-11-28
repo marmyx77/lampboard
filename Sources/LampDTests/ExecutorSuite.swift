@@ -49,10 +49,23 @@ enum ExecutorSuite {
     }
 
     /// The command adapter's answer, as one line of JSON.
-    static func answer(_ id: String, text: String = "Done.", cost: Double = 0.01, tokens: Int = 30, session: String = "ses_1") -> String {
+    static func answer(_ id: String, text: String = "Done.", cost: Double? = 0.01, tokens: Int = 30, cacheRead: Int = 0,
+                       session: String = "ses_1", outcome: String = "pass", failure: String = "null") -> String {
         let escaped = text.replacingOccurrences(of: "\n", with: "\\n")
-        return #"{"id":"\#(id)","outcome":"pass","text":"\#(escaped)","session":"\#(session)","failure":null,"#
-            + #""tokens":{"input":\#(tokens),"cacheWrite":0,"cacheRead":0,"output":0,"calls":1},"products":[],"costUsd":\#(cost)}"#
+        return #"{"id":"\#(id)","outcome":"\#(outcome)","text":"\#(escaped)","session":"\#(session)","failure":\#(failure),"#
+            + #""tokens":{"input":\#(tokens),"cacheWrite":0,"cacheRead":\#(cacheRead),"output":0,"calls":1},"products":[],"costUsd":\#(cost.map { "\($0)" } ?? "null")}"#
+    }
+
+    /// A deferred task, its question answered or not: its id and the item's.
+    static func deferred(_ p: LampDPaths, _ ex: TaskExecutor, id: String = "t1", answered: Bool) -> String? {
+        _ = ex.start(spec(p, id: id), origin: .person, now: t0)
+        let asking = answer(id, text: "QUESTION FOR YOU: Pay the invoice \(id)?\nPROPOSAL: Pay it\nDEADLINE: 2027-01-01 10:00")
+        ex.exec(id: id, run: 1, process: TaskRunnerSuite.FakeProcess(lines: [asking]), claude: nil, home: p.home, now: { t0 + 30 })
+        guard let item = task(p, id)?.waitingOn.first else { return nil }
+        if answered {
+            try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 60, .answered(item: item, option: "proposal", text: nil, seq: nil, device: "phone"))])
+        }
+        return item
     }
 
     static func runs(_ p: LampDPaths, _ id: String) -> [TaskRunRecord] { TaskLedger(paths: p).snapshot().runs[id] ?? [] }
@@ -203,6 +216,128 @@ enum ExecutorSuite {
             t.expectEqual(resumed?.spec.session, "ses_1", "on its last session")
             t.expect(resumed?.spec.instructions.contains("Pay the invoice? → the person answered: Pay it") == true,
                      resumed?.spec.instructions ?? "")
+        },
+
+        TestCase("caps by cost: a cheap model's millions of cached tokens at a few cents pass; with no cost said, the tokens hold it") { t in
+            let p = home()
+            let ex = executor(p, FakeLauncher(paths: p))
+            // The real DeepSeek run of 28/11: 2.5M tokens, mostly read from the cache, for 0.06 $.
+            _ = ex.start(spec(p, id: "cheap"), origin: .person, now: t0)
+            ex.exec(id: "cheap", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer("cheap", cost: 0.06, tokens: 164_625, cacheRead: 2_344_704)]),
+                    claude: nil, home: p.home, now: { t0 + 30 })
+            t.expectEqual(task(p, "cheap")?.status, .done, "held by its dollars alone: 0.06 $ is under the cap")
+            t.expectNil(task(p, "cheap")?.spec.tokenBudget, "no token budget imposed on a run that says its cost")
+            // The same tokens with no cost said: the tokens are the fallback.
+            _ = ex.start(spec(p, id: "silent"), origin: .person, now: t0)
+            ex.exec(id: "silent", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer("silent", cost: nil, tokens: 164_625, cacheRead: 2_344_704)]),
+                    claude: nil, home: p.home, now: { t0 + 30 })
+            t.expectEqual(task(p, "silent")?.status, .suspended, "no cost known: past the tokens' share, suspended")
+            t.expect(task(p, "silent")?.reason?.contains("said no cost") == true, task(p, "silent")?.reason ?? "")
+            // Cumulative: dollars where said; the cheap run's tokens do not count.
+            let many = (1...40).map { TaskRunRecord(task: "cheap", run: $0 + 1, unit: "lampboard-task-cheap", phase: .finished, at: t0 + Double($0),
+                                                    account: TaskExecutor.accountKey(spec(p)), outcome: .pass,
+                                                    tokens: TaskTokens(cacheRead: 2_500_000), costUsd: 0.06) }
+            let auto = TaskRecord(id: "cheap", spec: spec(p, id: "cheap"), origin: .auto, status: .done, at: t0)
+            try? TaskLedger(paths: p).write(tasks: [auto], runs: many)
+            t.expectEqual(ex.start(spec(p, id: "next"), origin: .auto, now: t0 + 100), .launched(run: 1, unit: "lampboard-task-next"),
+                          "100M cached tokens at 2.40 $ are far under 20% of the week")
+        },
+
+        TestCase("loginRequired: the task is held and the person gets one only-you item per account") { t in
+            let p = home()
+            let ex = executor(p, FakeLauncher(paths: p))
+            let signedOut = #"{"category":"loginRequired","detail":"the key is missing: put it in place","resetsAt":null}"#
+            for id in ["l1", "l2"] {
+                _ = ex.start(spec(p, id: id), origin: .person, now: t0)
+                ex.exec(id: id, run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer(id, outcome: "fail", failure: signedOut)]),
+                        claude: nil, home: p.home, now: { t0 + 30 })
+                t.expectEqual(task(p, id)?.status, .suspended)
+            }
+            let items = RegistroStore(paths: p).state().all.filter { $0.item.kind == .onlyYou }
+            t.expectEqual(items.count, 1, "one item for the account")
+            t.expectEqual(items.first?.count, 2)
+            t.expect(items.first?.item.detail?.contains("the key is missing") == true, items.first?.item.detail ?? "")
+        },
+
+        TestCase("defer: the round resumes a task once every answer is in, once; the courier never carries the same answer") { t in
+            let p = home()
+            config(p, #"{"executor":true}"#)
+            let fake = FakeLauncher(paths: p)
+            let ex = executor(p, fake)
+            let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: ex))
+            guard let item = deferred(p, ex, answered: false) else { return t.fail("not deferred") }
+            _ = try? round.run(now: t0 + 50)
+            t.expectEqual(fake.units.count, 1, "not answered yet: it waits")
+            try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 60, .answered(item: item, option: "proposal", text: nil, seq: nil, device: "phone"))])
+            _ = try? round.run(now: t0 + 120)
+            t.expectEqual(fake.units.count, 2, "answered: resumed by the round")
+            t.expectEqual(task(p, "t1")?.spec.session, "ses_1")
+            t.expect(task(p, "t1")?.spec.instructions.contains("the person answered: Pay it") == true, task(p, "t1")?.spec.instructions ?? "")
+            let state = RegistroStore(paths: p).state()
+            t.expectEqual(state[item]?.delivery.delivered, true, "the resume carried it")
+            t.expect(AnswerCourier.due(state, now: t0 + 130).isEmpty, "the courier has nothing left to send")
+            _ = try? round.run(now: t0 + 240)
+            t.expectEqual(fake.units.count, 2, "once")
+            // The other road: an answer the courier delivered to a live session.
+            let q = home()
+            config(q, #"{"executor":true}"#)
+            let other = FakeLauncher(paths: q)
+            let qx = executor(q, other)
+            guard let delivered = deferred(q, qx, answered: true) else { return t.fail("not deferred") }
+            try? RegistroStore(paths: q).append([RegistroEvent(at: t0 + 70, .delivery(item: delivered, session: "ses_1", outcome: .delivered, detail: nil))])
+            _ = try? RegistroRound(paths: q, waker: TeamWaker(paths: q, executor: qx)).run(now: t0 + 120)
+            t.expectEqual(other.units.count, 1, "the live session has the answer: no resume")
+            t.expectEqual(task(q, "t1")?.status, .deferred)
+        },
+
+        TestCase("defer: with two questions, one answered is not enough; with the executor off nothing resumes") { t in
+            let p = home()
+            config(p, #"{"executor":true}"#)
+            let fake = FakeLauncher(paths: p)
+            let ex = executor(p, fake)
+            _ = ex.start(spec(p), origin: .person, now: t0)
+            let two = answer("t1", text: "QUESTION FOR YOU: Pay the invoice?\nPROPOSAL: Pay it\nDEADLINE: 2027-01-01 10:00\nPROBLEM: none")
+            ex.exec(id: "t1", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [two]), claude: nil, home: p.home, now: { t0 + 30 })
+            guard let first = task(p, "t1")?.waitingOn.first else { return t.fail("not deferred") }
+            // A second item it waits on, written by hand.
+            let extra = RegistroItem(id: "x2", kind: .question, title: "Which bank?", owner: ItemOwner(project: "shop"), account: "default",
+                                     author: "agent", source: ItemSource(text: "Which bank?", via: "block"), createdAt: t0 + 30)
+            var waiting = task(p, "t1")!
+            waiting.waitingOn = [first, "x2"]
+            try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 30, .created(extra)),
+                                                 RegistroEvent(at: t0 + 60, .answered(item: first, option: "proposal", text: nil, seq: nil, device: "phone"))])
+            try? TaskLedger(paths: p).write(tasks: [waiting])
+            let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: ex))
+            _ = try? round.run(now: t0 + 120)
+            t.expectEqual(fake.units.count, 1, "one answer of two: it waits")
+            config(p, #"{"executor":false}"#)
+            try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 130, .answered(item: "x2", option: nil, text: "The usual one", seq: nil, device: "phone"))])
+            _ = try? round.run(now: t0 + 240)
+            t.expectEqual(fake.units.count, 1, "executor off: nothing resumes")
+            config(p, #"{"executor":true}"#)
+            _ = try? round.run(now: t0 + 360)
+            t.expectEqual(fake.units.count, 2, "both answered, executor on: resumed")
+        },
+        TestCase("defer: a director's deferred wake is not resumed by the round; its next wake, with the answer in its digest, ends it") { t in
+            let p = home()
+            config(p, #"{"executor":true,"teams":["shop"]}"#)
+            shop(p, adapter: adapter(p))
+            let fake = FakeLauncher(paths: p)
+            let ex = executor(p, fake)
+            let wake = TaskSpec(id: "shop-ceo-1", adapter: .command, folder: folder(p), instructions: "digest", command: adapter(p))
+            _ = ex.start(wake, origin: .auto, team: .init(project: "shop", role: "ceo"), now: t0)
+            let asking = answer("shop-ceo-1", text: "QUESTION FOR YOU: Sign the lease?\nPROPOSAL: Sign it\nDEADLINE: 2027-01-01 10:00")
+            ex.exec(id: "shop-ceo-1", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [asking]), claude: nil, home: p.home, now: { t0 + 30 })
+            guard let item = task(p, "shop-ceo-1")?.waitingOn.first else { return t.fail("not deferred") }
+            try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 60, .answered(item: item, option: "proposal", text: nil, seq: nil, device: "phone"))])
+            let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: ex))
+            _ = try? round.run(now: t0 + 200)
+            _ = try? round.run(now: t0 + 320)
+            t.expectEqual(fake.units.count, 2, "one new wake, no resume beside it")
+            guard let next = TaskLedger(paths: p).snapshot().all.last, next.id != "shop-ceo-1" else { return t.fail("no new wake") }
+            t.expect(next.spec.instructions.contains("The person answered: Sign the lease?"), next.spec.instructions)
+            t.expectEqual(next.spec.session, "ses_1", "on the director's session")
+            t.expectEqual(task(p, "shop-ceo-1")?.status, .done)
         },
 
         TestCase("round: with the executor on, a director is woken on a new digest only, and the brake skips the same digest") { t in

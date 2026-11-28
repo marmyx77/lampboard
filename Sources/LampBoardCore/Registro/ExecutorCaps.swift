@@ -13,8 +13,12 @@ import Foundation
 /// tokens. The figures are configurable: another plan moves the percentages,
 /// not the dollars.
 ///
-/// - Per task: 5% of the five-hour window, in dollars and tokens: ~2.82 $,
-///   ~787k tokens. Past either, the task is suspended.
+/// - Per task: 5% of the five-hour window: ~2.82 $. Q7 decided the caps are
+///   costs: a run that says what it cost is held by its dollars alone; its
+///   tokens (~787k for the same share) count only when no cost is known — a
+///   cheap model reads millions of cached tokens for cents.
+/// - A cap is a hold, after the run: the run is not stopped in the middle by
+///   it (its deadline and its own `tokenBudget` do that).
 /// - Cumulative, automatic runs only: for an account with a five-hour window,
 ///   40% of it over the last five hours (Q7's proposal: half the window stays
 ///   for the person's own work); for an account without one, 20% of the week
@@ -115,12 +119,13 @@ public enum ExecutorCaps {
         }
     }
 
-    /// What one automatic run spent, and when it started.
+    /// What one automatic run spent, and when it started: its cost when it
+    /// said one, nil when it did not.
     public struct Spend: Equatable, Sendable {
         public var at: Date
-        public var usd: Double
+        public var usd: Double?
         public var tokens: Int
-        public init(at: Date, usd: Double, tokens: Int) {
+        public init(at: Date, usd: Double?, tokens: Int) {
             self.at = at
             self.usd = usd
             self.tokens = tokens
@@ -134,6 +139,8 @@ public enum ExecutorCaps {
             case quotaExhausted
             /// The task itself.
             case blocked
+            /// The account is signed out: a step only the person takes, one per account.
+            case signIn
         }
         public var kind: Kind
         public var reason: String
@@ -146,8 +153,7 @@ public enum ExecutorCaps {
     }
 
     public enum Admission: Equatable, Sendable {
-        /// Start it, with this many tokens at most.
-        case go(tokenBudget: Int)
+        case go
         case park(Park)
     }
 
@@ -186,38 +192,44 @@ public enum ExecutorCaps {
                                   resumesAt: window.resetsAt))
             }
         }
-        var tokens = taskBudget(s).tokens
-        guard automatic else { return .go(tokenBudget: tokens) }
+        guard automatic else { return .go }
         for cap in cumulative(s, windows) {
             let inSpan = spent.filter { now.timeIntervalSince($0.at) < cap.span }
-            let usd = inSpan.reduce(0) { $0 + $1.usd }
-            let used = inSpan.reduce(0) { $0 + $1.tokens }
+            // Dollars where a run said them; tokens only for the runs that did not.
+            let usd = inSpan.reduce(0) { $0 + ($1.usd ?? 0) }
+            let used = inSpan.reduce(0) { $0 + ($1.usd == nil ? $1.tokens : 0) }
             if usd >= cap.budget.usd || used >= cap.budget.tokens {
                 // Back when enough of the oldest spending has left the span.
                 var freed = 0.0, freedTokens = 0
                 var back: Date?
                 for spend in inSpan.sorted(by: { $0.at < $1.at }) {
-                    freed += spend.usd
-                    freedTokens += spend.tokens
+                    freed += spend.usd ?? 0
+                    freedTokens += spend.usd == nil ? spend.tokens : 0
                     if usd - freed < cap.budget.usd && used - freedTokens < cap.budget.tokens {
                         back = spend.at.addingTimeInterval(cap.span)
                         break
                     }
                 }
+                let spentText = used > 0 ? "\(dollars(usd)) and \(used) tokens of runs without a cost" : dollars(usd)
                 return .park(Park(kind: .quotaExhausted,
-                                  reason: "automatic runs spent \(dollars(usd)) and \(used) tokens, past their cap of \(cap.label) (\(dollars(cap.budget.usd)), \(cap.budget.tokens) tokens)",
+                                  reason: "automatic runs spent \(spentText), past their cap of \(cap.label) (\(dollars(cap.budget.usd)))",
                                   resumesAt: back))
             }
-            tokens = min(tokens, cap.budget.tokens - used)
         }
-        return .go(tokenBudget: max(1, tokens))
+        return .go
     }
 
-    /// Why a finished run is past its own cap, or nil.
-    public static func over(_ s: Settings, usd: Double, tokens: Int) -> String? {
+    /// Why a finished run is past its own cap, or nil: by its cost when it
+    /// said one, by its tokens only when it did not.
+    public static func over(_ s: Settings, usd: Double?, tokens: Int) -> String? {
         let cap = taskBudget(s)
-        guard usd > cap.usd || tokens > cap.tokens else { return nil }
-        return "the run spent \(dollars(usd)) and \(tokens) tokens, past one task's cap of \(percent(s.taskSessionPercent)) of the five-hour window (\(dollars(cap.usd)), \(cap.tokens) tokens)"
+        let share = "one task's cap of \(percent(s.taskSessionPercent)) of the five-hour window"
+        if let usd {
+            guard usd > cap.usd else { return nil }
+            return "the run cost \(dollars(usd)), past \(share) (\(dollars(cap.usd)))"
+        }
+        guard tokens > cap.tokens else { return nil }
+        return "the run spent \(tokens) tokens and said no cost, past \(share) (\(cap.tokens) tokens)"
     }
 
     static func dollars(_ usd: Double) -> String { String(format: "%.2f $", usd) }

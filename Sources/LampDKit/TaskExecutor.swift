@@ -181,7 +181,9 @@ public struct TaskExecutor {
 
     /// Starts a deferred, suspended, cut-short or ended task again, on its last
     /// session, told what the person answered meanwhile.
-    public func resume(id: String, now: Date) -> Outcome {
+    /// - Parameter onlyIf: start it only if it still stands so when the lock
+    ///   is taken: the round's own resume, which two rounds may both try.
+    public func resume(id: String, now: Date, onlyIf: TaskRecord.Status? = nil) -> Outcome {
         let snapshot = ledger.snapshot()
         guard let known = snapshot.tasks[id] else { return .refused("no task \(id)") }
         var spec = known.spec
@@ -197,7 +199,58 @@ public struct TaskExecutor {
         record.waitingOn = []
         record.rotatedFrom = nil
         record.at = now
-        return launch(record, now: now) { _ in nil }
+        return launch(record, now: now) { current in
+            guard let onlyIf, current.tasks[id]?.status != onlyIf else { return nil }
+            return "\(id) is no longer \(onlyIf.rawValue)"
+        }
+    }
+
+    /// The deferred tasks whose every item is answered, started again once, on
+    /// the round (§10, `defer`): the resume is how the answer reaches a task
+    /// with no live process. The answer's other road, `AnswerCourier`, carries
+    /// it into a live session's box; so a task is resumed only when no answer
+    /// it waits on was delivered or is being delivered, and its session has no
+    /// box now. Each answer is claimed for the resume (`delivery` sending)
+    /// before the launch, and settled after it, so the courier never sends it too.
+    /// - Parameter enabled: the projects whose teams' tasks may resume; the
+    ///   person's own tasks always may. A director's never: its next wake does it.
+    @discardableResult
+    public func resumeAnswered(now: Date, enabled: Set<String>,
+                               boxes: SessionBoxes? = nil) -> [String: Outcome] {
+        let snapshot = ledger.snapshot()
+        let store = RegistroStore(paths: paths)
+        let state = store.state()
+        let boxes = boxes ?? SessionBoxes(directory: paths.claudeDirectory + "/sessions")
+        let teams = TeamsConfig.load(paths.teamsFile)
+        var out: [String: Outcome] = [:]
+        for record in snapshot.all where record.status == .deferred && !record.waitingOn.isEmpty {
+            guard record.team.map({ enabled.contains($0.project) }) ?? (record.origin == .person) else { continue }
+            // A director hears the answer in its next digest («The person
+            // answered»), and that wake takes its session: not resumed here too.
+            if let team = record.team, teams.projects[team.project]?.director == team.role { continue }
+            let entries = record.waitingOn.compactMap { state[$0] }
+            guard entries.count == record.waitingOn.count, entries.allSatisfy({ $0.closed?.reason == .answered }),
+                  entries.allSatisfy({ !$0.delivery.delivered && !$0.delivery.unknown }) else { continue }
+            let session = snapshot.runs[record.id]?.reversed().compactMap(\.session).first
+            if let session, boxes.find(session) != nil { continue }
+            let road = session ?? "task:\(record.id)"
+            let claims = entries.map { RegistroEvent(at: now, .delivery(item: $0.item.id, session: road, outcome: .sending,
+                                                                        detail: "carried by the task's resume")) }
+            guard (try? store.append(claims)) != nil else { continue }
+            let outcome = resume(id: record.id, now: now, onlyIf: .deferred)
+            out[record.id] = outcome
+            switch outcome {
+            case .launched:
+                _ = try? store.append(entries.map { RegistroEvent(at: now, .delivery(item: $0.item.id, session: road, outcome: .delivered, detail: nil)) })
+            case .refused:
+                // Another round took it: its claim, its result.
+                break
+            default:
+                _ = try? store.append(entries.map { RegistroEvent(at: now, .delivery(item: $0.item.id, session: road, outcome: .failed,
+                                                                                     detail: "The task's resume did not start: \(outcome.line)")) })
+            }
+        }
+        return out
     }
 
     static func resumedInstructions(_ record: TaskRecord, state: RegistroState) -> String {
@@ -237,8 +290,7 @@ public struct TaskExecutor {
                     record.status = .suspended
                     record.reason = park.reason
                     return ([record], [], .park(park, record))
-                case .go(let budget):
-                    record.spec.tokenBudget = min(record.spec.tokenBudget ?? budget, budget)
+                case .go:
                     let n = (snapshot.lastRun(proposed.id)?.run ?? 0) + 1
                     let run = TaskRunRecord(task: record.id, run: n, unit: Self.unitName(record.id), phase: .launching,
                                             at: now, account: key)
@@ -316,6 +368,14 @@ public struct TaskExecutor {
                 owner: ItemOwner(project: project, role: record.team?.role), account: account, author: "lampd",
                 source: ItemSource(text: park.reason, via: "executor"), createdAt: now,
                 identityKey: "executor:quota:\(Self.accountKey(record.spec))")
+        case .signIn:
+            // The person's alone, and the account's: straight to them, one per account.
+            item = RegistroItem(
+                id: "signin-\(Self.slug(Self.accountKey(record.spec)))-\(Int(now.timeIntervalSince1970))", kind: .onlyYou,
+                title: "Sign in to \(account) again: its tasks are held", detail: "\(park.reason). \(resume).",
+                owner: ItemOwner(project: project), account: account, author: "lampd",
+                source: ItemSource(text: park.reason, via: "executor"), createdAt: now,
+                identityKey: "executor:signin:\(Self.accountKey(record.spec))", gesture: true)
         case .blocked:
             // To the director in an Org chart team; a director's own task, or a
             // task in no team, reaches the person.
@@ -379,11 +439,15 @@ public struct TaskExecutor {
 
         var after = record
         after.at = end
-        let usd = result.costUsd ?? 0
-        if let why = ExecutorCaps.over(settings, usd: usd, tokens: result.tokens.total) {
+        if let why = ExecutorCaps.over(settings, usd: result.costUsd, tokens: result.tokens.total) {
             after.status = .suspended
             after.reason = why
             _ = try? writePark(.init(kind: .blocked, reason: why, resumesAt: nil), record: after, now: end)
+        } else if result.failure?.category == .loginRequired {
+            let why = result.failure?.detail ?? "the account is not signed in"
+            after.status = .suspended
+            after.reason = why
+            _ = try? writePark(.init(kind: .signIn, reason: why, resumesAt: nil), record: after, now: end)
         } else if result.failure?.category == .quotaExhausted {
             let why = "the provider said the quota is spent"
             after.status = .suspended
@@ -501,6 +565,21 @@ public struct TaskExecutor {
             out[role] = "\(record.id)#\(run.run)"
         }
         return out
+    }
+
+    /// A role's deferred tasks, ended: a newer wake carries what they waited for.
+    public func supersedeDeferred(project: String, role: String, by id: String, now: Date) {
+        let team = TaskRecord.TeamRef(project: project, role: role)
+        try? ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: Void) in
+            let ended = snapshot.all.filter { $0.team == team && $0.status == .deferred && $0.id != id }.map { record -> TaskRecord in
+                var after = record
+                after.status = .done
+                after.reason = "carried by the wake \(id)"
+                after.at = now
+                return after
+            }
+            return (ended, [], ())
+        }
     }
 
     /// A role's latest task.
