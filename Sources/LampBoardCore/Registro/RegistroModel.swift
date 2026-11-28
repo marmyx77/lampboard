@@ -177,13 +177,15 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     public var gesture: Bool
     /// For a `delivered` item: checked by a probe, not by the agent's word.
     public var verified: Bool
+    /// For a `role_proposal`: the role proposed (§9).
+    public var proposal: RoleProposal?
 
     public init(id: String, kind: ItemKind, title: String, detail: String? = nil, owner: ItemOwner,
                 account: String, author: String, source: ItemSource, createdAt: Date,
                 identityKey: String? = nil, idempotencyKey: String? = nil, options: [ItemOption] = [],
                 deadline: Date? = nil, act: FrozenAct? = nil, seq: Int? = nil, waiting: WaitingReason? = nil,
                 probeEvery: TimeInterval? = nil, products: [WorkProduct] = [], gesture: Bool = false,
-                verified: Bool = false) {
+                verified: Bool = false, proposal: RoleProposal? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -204,6 +206,7 @@ public struct RegistroItem: Codable, Sendable, Hashable {
         self.products = products
         self.gesture = gesture
         self.verified = verified
+        self.proposal = proposal
     }
 
     /// The proposal: the option marked recommended, if any.

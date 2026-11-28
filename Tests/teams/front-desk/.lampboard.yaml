@@ -1,0 +1,9 @@
+schema: lampboard/v1
+mode: flat
+account: default
+roles:
+  front-desk:
+    wake: timer
+    every: 30
+    host: mac
+    tokens: 200000
