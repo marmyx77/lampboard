@@ -17,6 +17,7 @@ It depends on why you are here.
 | If you want to… | Read, in this order |
 |---|---|
 | **use it** | the main [README](../README.md), and nothing else |
+| **set it up on your machines** | [the setup guides](guides/README.md): one Mac, a Mac and a Linux machine, and a worked example |
 | **understand how it works** | [01 architecture](01-architecture.md) → [02 Claude Code](02-claude-code.md) |
 | **change the code** | [01](01-architecture.md) → [05 map](05-code-map.md) → [06 working here](06-working-here.md) |
 | **understand why it's like this** | [04 decisions](04-decisions.md) |
@@ -77,6 +78,7 @@ deadline, a problem as a state — and how it reads the answer back (D191).
 | File | What it is |
 |---|---|
 | [README.md](../README.md) | the front door: what it does, how to install it, how to use it |
+| [guides/](guides/README.md) | the setup guides: [one Mac](guides/one-mac.md), [a Mac and an always-on Linux machine](guides/mac-and-node.md), [a worked example](guides/example-founder.md) |
 | [Contracts/assumptions.md](../Contracts/assumptions.md) | every undocumented thing we depend on, where the code leans on it, and what breaks when it goes |
 | [PLAN.md](../PLAN.md) | the development plan with the outcome table |
 | [WORKLOG.md](../WORKLOG.md) | the chronicle of the execution, in chronological order |

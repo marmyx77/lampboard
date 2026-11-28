@@ -205,7 +205,8 @@ def anchors_of(path):
 
 
 NAMED = ["Contracts/assumptions.md", "README.md"]
-FILES = glob.glob("docs/*.md") + NAMED
+# The setup guides are read by people who have not read the rest: their links count too.
+FILES = glob.glob("docs/*.md") + glob.glob("docs/guides/*.md") + NAMED
 cache = {}
 problems = []
 total = 0
