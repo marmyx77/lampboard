@@ -36,7 +36,7 @@ import Darwin
 //                                     the projects kept in the list (JSON, as the phone reads it)
 //   lampd move [--session <id>] -- <folder> | --back
 //                                     a session moved to another project by the person (D184)
-//   lampd item <verb> … (or voce)     the Registro: new, show, list, probe, answer, seen, resolve, withdraw,
+//   lampd item <verb> … (or voce)     the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
 //                                     snooze, give, close, message, relink, note (ADR-69)
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd collect [--since 6h]        the net over this machine's transcripts, since the last run
@@ -92,6 +92,18 @@ case "mac-link":
     exit(client.run(lines: MacLinkClient.standardInputLines()))
 
 case "item", "voce":
+    if arguments.dropFirst().first == "digest" {
+        // For whatever wakes a director: what changed of class since the last
+        // digest, and its fingerprint. Exit 3 when there is nothing new — the
+        // same fingerprint as --last, or nothing at all: no model is called.
+        guard let project = option("project") else { fail("item digest needs --project") }
+        let since = option("since").flatMap { ISO8601DateFormatter().date(from: $0) }
+        let digest = RegistroDigest.make(RegistroStore(paths: paths).state(), project: project, since: since, now: Date())
+        if digest.isEmpty || option("last") == digest.fingerprint { exit(3) }
+        print("fingerprint \(digest.fingerprint)")
+        print(digest.lines.joined(separator: "\n"))
+        exit(0)
+    }
     if arguments.dropFirst().first == "list" {
         // For the director and the agents: the items of a project, a kind, open only.
         let kind = option("kind").flatMap(ItemKind.init(rawValue:))

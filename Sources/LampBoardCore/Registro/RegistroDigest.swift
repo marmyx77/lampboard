@@ -1,0 +1,65 @@
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+import Crypto
+#endif
+import Foundation
+
+/// The director's digest (§9, ADR-69 point 7): what changed *of class* in a
+/// project since the last one — a role blocked, a problem broken or back, work
+/// delivered, a deadline that fell — and a fingerprint of it. The fingerprint
+/// is taken before any model is called: a wake that would read the same digest
+/// as the last one is skipped (the status card engine of Paperclip, ported as a
+/// rule: `status-card-update-engine.ts`, fingerprint before the call).
+///
+/// Progress lines never wake the director; only these classes do.
+public enum RegistroDigest {
+
+    public struct Digest: Sendable, Equatable {
+        public var lines: [String]
+        /// Hex SHA-256 of the lines: the same digest twice is one wake.
+        public var fingerprint: String
+        public var isEmpty: Bool { lines.isEmpty }
+    }
+
+    /// - Parameters:
+    ///   - since: the last digest's moment; items whose class changed after it.
+    ///   - now: the moment of this one.
+    public static func make(_ state: RegistroState, project: String, since: Date?, now: Date) -> Digest {
+        var lines: [String] = []
+        func after(_ date: Date) -> Bool { since.map { date > $0 } ?? true }
+        let mine = state.all.filter { $0.item.owner.project == project }
+
+        let blocked = mine.filter { $0.isOpen && $0.item.kind == .blocked && $0.directorNote == nil }
+        if !blocked.isEmpty {
+            lines.append("Blocked, waiting for you (\(blocked.count)):")
+            for entry in blocked {
+                let who = entry.item.owner.role.map { "\($0): " } ?? ""
+                let why = entry.item.waiting.map { " [\($0.rawValue)]" } ?? ""
+                let gesture = entry.item.gesture ? " — only the person can do it; theirs after 30 minutes" : ""
+                lines.append("- \(entry.item.id) \(who)\(entry.item.title)\(why)\(gesture)")
+            }
+        }
+        let problems = mine.filter { $0.item.kind == .problem && after($0.closed?.at ?? $0.openedAt) }
+        for entry in problems {
+            let phase = entry.probe.phase(now: now, every: entry.item.probeEvery, closed: !entry.isOpen)
+            switch phase {
+            case .broken, .cantTell: lines.append("Broken: \(entry.item.title)\(entry.count > 1 ? " (×\(entry.count))" : "")")
+            case .history where entry.closed?.reason == .recovered: lines.append("Back: \(entry.item.title)")
+            default: break
+            }
+        }
+        for entry in mine where entry.item.kind == .delivered && after(entry.openedAt) {
+            lines.append("Delivered\(entry.item.verified ? "" : ", not verified"): \(entry.item.title)")
+        }
+        for entry in mine where entry.deadlineOutcome != nil && entry.item.deadline.map(after) == true {
+            lines.append("Deadline fell (\(entry.deadlineOutcome!.rawValue)): \(entry.item.title)")
+        }
+        for entry in mine where entry.closed?.reason == .answered && after(entry.closed!.at) {
+            lines.append("The person answered: \(entry.item.title) → \(entry.answer ?? "")")
+        }
+        let text = lines.joined(separator: "\n")
+        let fingerprint = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        return Digest(lines: lines, fingerprint: fingerprint)
+    }
+}

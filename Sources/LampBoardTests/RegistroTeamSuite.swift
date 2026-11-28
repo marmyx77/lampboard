@@ -86,6 +86,25 @@ enum RegistroTeamSuite {
             t.expect(back.section(.broken).isEmpty, "back.section(.broken).isEmpty")
         },
 
+        // MARK: the director's digest
+
+        TestCase("Digest: only what changed of class; the same twice has the same fingerprint, a new block a new one") { t in
+            guard case .toDirector(let blocked) = RegistroRouting.admit(roleItem("b1", .question, role: "live"), mode: .org, director: "director")
+            else { return t.fail("not routed") }
+            let progress = R.item("d1", .decided, project: "tr")
+            let events = [R.ev(0, .created(blocked)), R.ev(1, .created(progress))]
+            let first = RegistroDigest.make(RegistroState(events: events), project: "tr", since: nil, now: R.at(2))
+            t.expect(first.lines.contains { $0.contains("b1 live: b1") }, "\(first.lines)")
+            t.expect(!first.lines.contains { $0.contains("d1") }, "a decision is not a class change for the director")
+            let again = RegistroDigest.make(RegistroState(events: events), project: "tr", since: R.at(2), now: R.at(3))
+            t.expectEqual(again.fingerprint, first.fingerprint, "nothing new: the same fingerprint, no wake")
+            guard case .toDirector(let second) = RegistroRouting.admit(roleItem("b2", .onlyYou, role: "mobile"), mode: .org, director: "director")
+            else { return t.fail("not routed") }
+            let more = RegistroDigest.make(RegistroState(events: events + [R.ev(4, .created(second))]), project: "tr", since: R.at(2), now: R.at(5))
+            t.expect(more.fingerprint != first.fingerprint, "a new block wakes")
+            t.expect(RegistroDigest.make(RegistroState(events: []), project: "tr", since: nil, now: R.at(1)).isEmpty, "nothing")
+        },
+
         // MARK: answering from a device
 
         TestCase("An action from a device is one event: an answer closes, a snooze parks, seen dates the deadline") { t in

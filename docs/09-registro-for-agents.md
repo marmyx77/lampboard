@@ -85,4 +85,6 @@ A role's questions and steps for the person go to the director as `blocked` item
 The director tries first; it brings to the person only what is theirs. A step only
 the person can take reaches them by itself after half an hour, with the director's
 note (`lampd item note --item <id> --text …`). The director reads what waits for it
-with `lampd item list --project <folder> --kind blocked --open`.
+with `lampd item list --project <folder> --kind blocked --open`. Whatever wakes the
+director asks `lampd item digest --project <folder> --since <last> --last <fingerprint>`
+first: it exits 3 when nothing changed of class, and the director is not woken.

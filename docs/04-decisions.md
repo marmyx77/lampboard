@@ -7267,6 +7267,9 @@ and demands each suite fail.
   the conversation, or a step that is theirs; never `lampd` itself; nothing a shell
   would expand. Each run is claimed in the Registro before it starts and STOP is
   read again, so a run cut short is «to check» and never runs twice. Off.
+- **The director's digest** (`lampd item digest`): a project's changes of class
+  since the last one, with a fingerprint taken before any model is called; nothing
+  new, exit 3, no wake.
 - **Not asked twice** (P16): a question the person answered, asked again with the
   same identity, is not asked again; `lampd item new` gives the answer back.
 
