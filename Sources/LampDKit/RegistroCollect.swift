@@ -114,6 +114,15 @@ public struct RegistroCollect {
         return SessionHandoff.render(project: project, session: session, entries: entries)
     }
 
+    /// `lampd tokens`: what a conversation cost, from its transcript.
+    public func tokens(session: String, since: Date?) -> TranscriptTokens? {
+        let fm = FileManager.default
+        guard let folders = try? fm.contentsOfDirectory(atPath: projectsDirectory),
+              let path = folders.map({ "\(projectsDirectory)/\($0)/\(session).jsonl" }).first(where: fm.fileExists),
+              let data = fm.contents(atPath: path) else { return nil }
+        return TranscriptTokens.read(lines: String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init), since: since)
+    }
+
     /// Whole lines from `offset`; a last line without its newline is left for
     /// the next run.
     static func lines(_ path: String, from offset: UInt64) -> (lines: [String], readTo: UInt64) {

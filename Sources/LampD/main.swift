@@ -41,6 +41,7 @@ import Darwin
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd collect [--since 6h]        the net over this machine's transcripts, since the last run
 //   lampd handoff --session <id>      the note a fresh session starts from (24 KB at most)
+//   lampd tokens --session <id>       what a conversation cost, one message counted once
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
@@ -69,7 +70,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | collect | handoff | guard | stop | resume | away | version
+           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | guard | stop | resume | away | version
     """)
     exit(2)
 }
@@ -154,6 +155,13 @@ case "handoff":
     guard let session = option("session"), V1Validation.isSessionId(session) else { fail("handoff needs --session <id>") }
     guard let note = RegistroCollect(paths: paths).handoff(session: session) else { fail("no transcript for \(session)", code: 1) }
     print(note)
+
+case "tokens":
+    // What a conversation cost: four counters apart, one message counted once.
+    guard let session = option("session"), V1Validation.isSessionId(session) else { fail("tokens needs --session <id>") }
+    let since = option("since").flatMap { ISO8601DateFormatter().date(from: $0) }
+    guard let t = RegistroCollect(paths: paths).tokens(session: session, since: since) else { fail("no transcript for \(session)", code: 1) }
+    print(#"{"calls":\#(t.calls),"sidechainCalls":\#(t.sidechainCalls),"input":\#(t.input),"cacheWrite":\#(t.cacheWrite),"cacheRead":\#(t.cacheRead),"output":\#(t.output),"contextPerCall":\#(t.contextPerCall)}"#)
 
 case "inbox":
     let store = RegistroStore(paths: paths)
