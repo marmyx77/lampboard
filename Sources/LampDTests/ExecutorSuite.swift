@@ -1,0 +1,317 @@
+import Foundation
+import LampBoardCore
+import LampDKit
+import TestKit
+
+/// The full executor (§10, §13 steps 7–8): a task as a transient unit with its
+/// row written first, never launched again after a timeout, held by its caps
+/// with one item, deferred while it waits on the person; the round waking a
+/// director only on a new digest, and nothing at all with `executor` off.
+/// `systemd-run` is a fake: a recorder, or a small script run for real.
+enum ExecutorSuite {
+
+    static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// Records each unit, and what the runs' file held when it was asked.
+    final class FakeLauncher: UnitLauncher {
+        var units: [TransientUnit] = []
+        var runsAtLaunch: [String] = []
+        var outcome: LaunchOutcome = .launched
+        let runsPath: String
+        init(paths: LampDPaths) { runsPath = paths.stateDirectory + "/task-runs.jsonl" }
+        func launch(_ unit: TransientUnit) -> LaunchOutcome {
+            units.append(unit)
+            runsAtLaunch.append((try? String(contentsOfFile: runsPath, encoding: .utf8)) ?? "")
+            return outcome
+        }
+    }
+
+    static func home() -> LampDPaths {
+        let path = NSTemporaryDirectory() + "executor-\(UUID().uuidString)"
+        try? FileManager.default.createDirectory(atPath: path + "/config", withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(atPath: path + "/work/shop", withIntermediateDirectories: true)
+        return LampDPaths(home: path, stateDirectory: path + "/state", configDirectory: path + "/config", runtimeDirectory: path + "/run")
+    }
+
+    static func folder(_ p: LampDPaths) -> String { p.home + "/work/shop" }
+
+    /// The fake adapter: an executable the spec names. The fake process answers for it.
+    static func adapter(_ p: LampDPaths) -> String {
+        TaskRunnerSuite.script(in: p.home, "adapter", "exit 0")
+    }
+
+    static func spec(_ p: LampDPaths, id: String = "t1", instructions: String = "Tidy the notes.") -> TaskSpec {
+        TaskSpec(id: id, adapter: .command, folder: folder(p), instructions: instructions, command: adapter(p))
+    }
+
+    static func executor(_ p: LampDPaths, _ launcher: UnitLauncher, windows: ExecutorCaps.Windows = .none) -> TaskExecutor {
+        TaskExecutor(paths: p, launcher: launcher, selfPath: "/opt/lampd", windows: { _ in windows })
+    }
+
+    /// The command adapter's answer, as one line of JSON.
+    static func answer(_ id: String, text: String = "Done.", cost: Double = 0.01, tokens: Int = 30, session: String = "ses_1") -> String {
+        let escaped = text.replacingOccurrences(of: "\n", with: "\\n")
+        return #"{"id":"\#(id)","outcome":"pass","text":"\#(escaped)","session":"\#(session)","failure":null,"#
+            + #""tokens":{"input":\#(tokens),"cacheWrite":0,"cacheRead":0,"output":0,"calls":1},"products":[],"costUsd":\#(cost)}"#
+    }
+
+    static func runs(_ p: LampDPaths, _ id: String) -> [TaskRunRecord] { TaskLedger(paths: p).snapshot().runs[id] ?? [] }
+    static func task(_ p: LampDPaths, _ id: String) -> TaskRecord? { TaskLedger(paths: p).snapshot().tasks[id] }
+
+    static func config(_ p: LampDPaths, _ json: String) {
+        _ = FileManager.default.createFile(atPath: p.configFile, contents: Data(json.utf8))
+    }
+
+    static func shop(_ p: LampDPaths, adapter command: String, director: String = "ceo", adapterKind: String = "command") {
+        TeamSuite.teams(p, #"{"shop":{"mode":"org","director":"\#(director)","account":"default","folder":"\#(folder(p))","adapter":"\#(adapterKind)","command":"\#(command)"}}"#)
+    }
+
+    static let suite = TestSuite("lampd: the full executor", [
+
+        TestCase("task start: the run's row is written before systemd-run; the unit is lampboard-task-<id>, collected, never restarted") { t in
+            let p = home()
+            let dir = p.home
+            let systemdRun = TaskRunnerSuite.script(in: dir, "systemd-run",
+                                                    #"echo "$@" >> "\#(dir)/calls"; cp "\#(p.stateDirectory)/task-runs.jsonl" "\#(dir)/runs-at-launch""#)
+            let ex = executor(p, SystemdRunLauncher(tool: systemdRun))
+            let out = ex.start(spec(p), origin: .person, now: t0)
+            t.expectEqual(out, .launched(run: 1, unit: "lampboard-task-t1"))
+            let seen = (try? String(contentsOfFile: dir + "/runs-at-launch", encoding: .utf8)) ?? ""
+            t.expect(seen.contains(#""phase":"launching""#) && seen.contains(#""task":"t1""#), "the row was there before the launch: \(seen)")
+            let call = (try? String(contentsOfFile: dir + "/calls", encoding: .utf8)) ?? ""
+            for word in ["--user --unit lampboard-task-t1 --collect", "--property=Restart=no", "--property=RuntimeMaxSec=",
+                         "--working-directory=\(folder(p))", "-- /opt/lampd task exec --id t1 --run 1"] {
+                t.expect(call.contains(word), "systemd-run is given \(word): \(call)")
+            }
+            t.expectEqual(runs(p, "t1").last?.phase, .launched)
+            // What the unit runs: the result, the run finished, the task done.
+            let result = ex.exec(id: "t1", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer("t1")]), claude: nil,
+                                 home: p.home, now: { t0 + 30 })
+            t.expectEqual(result?.outcome, .pass)
+            t.expectEqual(runs(p, "t1").last?.phase, .finished)
+            t.expectEqual(task(p, "t1")?.status, .done)
+            t.expectNil(ex.exec(id: "t1", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer("t1")]), claude: nil,
+                                home: p.home), "a run is run once")
+            t.expect(ex.listLines().first?.hasPrefix("t1  done  run 1 finished") == true, ex.listLines().joined())
+        },
+
+        TestCase("task start: a start that times out is never launched again; a run that never ended is lost, and stays so") { t in
+            let p = home()
+            let dir = p.home
+            let slow = TaskRunnerSuite.script(in: dir, "systemd-run", #"echo x >> "\#(dir)/calls"; sleep 5"#)
+            let ex = executor(p, SystemdRunLauncher(tool: slow, deadline: 0.5))
+            t.expectEqual(ex.start(spec(p), origin: .auto, now: t0), .launchTimedOut)
+            t.expectEqual(runs(p, "t1").last?.phase, .launchTimedOut)
+            t.expectEqual(task(p, "t1")?.status, .unknown)
+            guard case .refused(let why) = ex.start(spec(p), origin: .auto, now: t0 + 60) else { return t.fail("started again") }
+            t.expect(why.contains("never started again by itself"), why)
+            let calls = ((try? String(contentsOfFile: dir + "/calls", encoding: .utf8)) ?? "").split(separator: "\n")
+            t.expectEqual(calls.count, 1, "systemd-run was asked once")
+
+            // Launched, then silent past its deadline: lost, never relaunched.
+            let fake = FakeLauncher(paths: p)
+            let other = executor(p, fake)
+            t.expectEqual(other.start(spec(p, id: "t2"), origin: .auto, now: t0), .launched(run: 1, unit: "lampboard-task-t2"))
+            t.expect(other.reap(now: t0 + 60).isEmpty, "not yet")
+            t.expectEqual(other.reap(now: t0 + TaskRunner.defaultDeadline + TaskExecutor.lostAfter + 1), ["t2"])
+            t.expectEqual(runs(p, "t2").last?.phase, .lost)
+            if case .launched = other.start(spec(p, id: "t2"), origin: .auto, now: t0 + 9000) { t.fail("a lost run started again") }
+            t.expectEqual(fake.units.count, 1)
+            // The person may: resume starts it.
+            t.expectEqual(other.resume(id: "t2", now: t0 + 9100), .launched(run: 2, unit: "lampboard-task-t2"))
+        },
+
+        TestCase("caps: past its cap, the task is suspended with one blocked item; automatic runs past theirs, one quota item") { t in
+            let p = home()
+            let fake = FakeLauncher(paths: p)
+            let ex = executor(p, fake)
+            // Per task: 5% of the five-hour window is ~2.82 $; this run spent 5 $.
+            _ = ex.start(spec(p), origin: .person, now: t0)
+            ex.exec(id: "t1", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer("t1", cost: 5)]), claude: nil,
+                    home: p.home, now: { t0 + 30 })
+            t.expectEqual(task(p, "t1")?.status, .suspended, "a run past its cap suspends the task")
+            let state = RegistroStore(paths: p).state()
+            let capped = state.all.filter { $0.item.identityKey == "shop:task-cap:t1" }
+            t.expectEqual(capped.count, 1, "one item says so")
+            t.expectEqual(capped.first?.item.kind, .blocked)
+            t.expectEqual(capped.first?.item.waiting, .budget)
+            t.expect(capped.first?.item.detail?.contains("past one task's cap") == true, capped.first?.item.detail ?? "")
+            if case .launched = ex.start(spec(p), origin: .person, now: t0 + 60) { t.fail("a suspended task started again by itself") }
+
+            // Cumulative: an account without a five-hour window, 20% of the week ≈ 118 $.
+            let weekly = executor(p, fake, windows: .read(session: nil, week: .init(percent: 30, resetsAt: nil)))
+            _ = weekly.start(spec(p, id: "a1"), origin: .auto, now: t0)
+            weekly.exec(id: "a1", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer("a1", cost: 2.5, tokens: 100)]),
+                        claude: nil, home: p.home, now: { t0 + 10 })
+            // Pretend more spending: fifty automatic runs at 2.5 $ each.
+            var rows: [TaskRunRecord] = []
+            for i in 2...50 {
+                rows.append(TaskRunRecord(task: "a1", run: i, unit: "lampboard-task-a1", phase: .finished, at: t0 + Double(i),
+                                          account: TaskExecutor.accountKey(spec(p)), outcome: .pass, costUsd: 2.5))
+            }
+            try? TaskLedger(paths: p).write(runs: rows)
+            let launchesBefore = fake.units.count
+            guard case .parked(_, let reason) = weekly.start(spec(p, id: "a2"), origin: .auto, now: t0 + 100) else { return t.fail("not held") }
+            t.expect(reason.contains("past their cap of 20% of the week"), reason)
+            _ = weekly.start(spec(p, id: "a3"), origin: .auto, now: t0 + 200)
+            t.expectEqual(fake.units.count, launchesBefore, "nothing launched past the cap")
+            let quota = RegistroStore(paths: p).state().all.filter { $0.item.kind == .quotaExhausted }
+            t.expectEqual(quota.count, 1, "one item per account")
+            t.expectEqual(quota.first?.count, 2, "said again, counted, not repeated")
+            t.expectEqual(task(p, "a2")?.status, .suspended)
+            // The person's own start is not an automatic run.
+            t.expectEqual(weekly.start(spec(p, id: "m1"), origin: .person, now: t0 + 300), .launched(run: 1, unit: "lampboard-task-m1"))
+            // A window read at 80% holds even the person's, until its reset.
+            let full = executor(p, fake, windows: .read(session: .init(percent: 85, resetsAt: t0 + 3600), week: nil))
+            guard case .parked(_, let why) = full.start(spec(p, id: "m2"), origin: .person, now: t0 + 400) else { return t.fail("not held at 85%") }
+            t.expect(why.contains("five-hour window is at 85%"), why)
+        },
+
+        TestCase("caps: the defaults are Q7's mapping, configurable, and an account with a five-hour window counts five hours") { t in
+            let s = ExecutorCaps.Settings()
+            let task = ExecutorCaps.taskBudget(s)
+            t.expect(abs(task.usd - 2.82) < 0.01, "5% of the five-hour window: \(task.usd) $")
+            t.expectEqual(task.tokens, 786_729)
+            let five = ExecutorCaps.cumulative(s, .read(session: .init(percent: 3, resetsAt: nil), week: nil))
+            t.expectEqual(five.map(\.span), [ExecutorCaps.session])
+            t.expectEqual(ExecutorCaps.cumulative(s, .unknown).count, 2, "windows unknown: both caps")
+            let (read, refused) = ExecutorCaps.Settings.read(["taskSessionPercent": 10, "autoWeekPercent": "a lot"])
+            t.expectEqual(read.taskSessionPercent, 10)
+            t.expectEqual(refused, ["caps.autoWeekPercent"])
+            let p = home()
+            config(p, #"{"executor":true,"teams":["shop"],"caps":{"taskSessionPercent":2}}"#)
+            let loaded = LampDConfig.load(p.configFile)
+            t.expectEqual(loaded.config.teams, ["shop"])
+            t.expectEqual(loaded.config.caps.taskSessionPercent, 2)
+            t.expectNil(loaded.problem)
+        },
+
+        TestCase("defer: a task that asks the person ends its process and waits; task resume starts it on its session, with the answer") { t in
+            let p = home()
+            let fake = FakeLauncher(paths: p)
+            let ex = executor(p, fake)
+            _ = ex.start(spec(p), origin: .person, now: t0)
+            let asking = answer("t1", text: "QUESTION FOR YOU: Pay the invoice?\nPROPOSAL: Pay it\nDEADLINE: 2027-01-01 10:00")
+            ex.exec(id: "t1", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [asking]), claude: nil, home: p.home, now: { t0 + 30 })
+            guard let waiting = task(p, "t1"), waiting.status == .deferred, let item = waiting.waitingOn.first else {
+                return t.fail("not deferred: \(String(describing: task(p, "t1")))")
+            }
+            t.expectEqual(RegistroStore(paths: p).state()[item]?.item.kind, .question)
+            try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 60, .answered(item: item, option: "proposal", text: nil, seq: nil, device: "phone"))])
+            t.expectEqual(ex.resume(id: "t1", now: t0 + 90), .launched(run: 2, unit: "lampboard-task-t1"))
+            let resumed = task(p, "t1")
+            t.expectEqual(resumed?.spec.session, "ses_1", "on its last session")
+            t.expect(resumed?.spec.instructions.contains("Pay the invoice? → the person answered: Pay it") == true,
+                     resumed?.spec.instructions ?? "")
+        },
+
+        TestCase("round: with the executor on, a director is woken on a new digest only, and the brake skips the same digest") { t in
+            let p = home()
+            config(p, #"{"executor":true,"teams":["shop"]}"#)
+            shop(p, adapter: adapter(p))
+            TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which staging?", "--id", "b1"], at: t0 - 10)
+            let fake = FakeLauncher(paths: p)
+            let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: executor(p, fake)))
+            _ = try? round.run(now: t0)
+            t.expectEqual(fake.units.count, 0, "gathered first")
+            _ = try? round.run(now: t0 + 120)
+            t.expectEqual(fake.units.count, 1, "then woken")
+            guard let id = TaskLedger(paths: p).snapshot().all.last?.id, let woken = task(p, id) else { return t.fail("no task") }
+            t.expectEqual(woken.team, TaskRecord.TeamRef(project: "shop", role: "ceo"))
+            t.expectEqual(woken.origin, .auto)
+            t.expect(woken.spec.instructions.contains("- b1 qa: Which staging? [question]"), woken.spec.instructions)
+            t.expect(fake.units.first?.command.suffix(5) == ["exec", "--id", id, "--run", "1"], "\(fake.units)")
+            ex(p, fake).exec(id: id, run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer(id, text: "Looked at it.")]),
+                             claude: nil, home: p.home, now: { t0 + 150 })
+            t.expectNil(TeamCommand.Ledgers(paths: p).load()["shop/ceo"]?.running, "team done said")
+            _ = try? round.run(now: t0 + 240)
+            _ = try? round.run(now: t0 + 360)
+            t.expectEqual(fake.units.count, 1, "the same digest wakes nobody")
+            let log = TeamCommand.log(paths: p, project: "shop", role: nil).text
+            t.expectEqual(log.components(separatedBy: "skip same_digest").count - 1, 1, "skipped once, and said: \(log)")
+            // Something new of class: woken again.
+            TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which logo?", "--id", "b2"], at: t0 + 400)
+            _ = try? round.run(now: t0 + 480)
+            _ = try? round.run(now: t0 + 600)
+            t.expectEqual(fake.units.count, 2, "a new digest wakes it")
+            // The director's word on an item: a note, and the item leaves its digest.
+            guard let second = TaskLedger(paths: p).snapshot().all.last?.id else { return t.fail("no second task") }
+            ex(p, fake).exec(id: second, run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer(second, text: "NOTE b1: use the second staging.\nDone.")]),
+                             claude: nil, home: p.home, now: { t0 + 620 })
+            t.expectEqual(RegistroStore(paths: p).state()["b1"]?.directorNote, "use the second staging.")
+        },
+
+        TestCase("round: with the executor off, or the project not in teams, nothing is woken and nothing is written") { t in
+            for json in [#"{"executor":false,"teams":["shop"]}"#, #"{"executor":true}"#, #"{"executor":true,"teams":["blog"]}"#] {
+                let p = home()
+                config(p, json)
+                shop(p, adapter: adapter(p))
+                TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which staging?", "--id", "b1"], at: t0 - 10)
+                let fake = FakeLauncher(paths: p)
+                let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: executor(p, fake)))
+                for i in 0..<4 { _ = try? round.run(now: t0 + Double(i) * 120) }
+                t.expectEqual(fake.units.count, 0, json)
+                t.expect(!FileManager.default.fileExists(atPath: p.stateDirectory + "/tasks.jsonl"), "no task written: \(json)")
+                t.expect(!FileManager.default.fileExists(atPath: p.stateDirectory + "/team-wakes.json"), "no wake asked: \(json)")
+            }
+        },
+
+        TestCase("round: the invariant sees the executor's live runs; an absence is one problem, closed when it goes") { t in
+            let p = home()
+            config(p, #"{"executor":true,"teams":["shop"]}"#)
+            shop(p, adapter: adapter(p))
+            TeamSuite.write(p, ["new", "--kind", "problem", "--project", "shop", "--role", "qa", "--title", "Flaky test", "--id", "p1"], at: t0 - 600)
+            let fake = FakeLauncher(paths: p)
+            let ex = executor(p, fake)
+            let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: ex))
+            _ = try? round.run(now: t0)
+            let absent = { RegistroStore(paths: p).state().all.first { $0.item.identityKey == "shop:absence:p1" } }
+            t.expectEqual(absent()?.isOpen, true, "nothing runs for qa: an absence")
+            // qa runs now: the same item, no second one.
+            _ = ex.start(TaskSpec(id: "qa-1", adapter: .command, folder: folder(p), instructions: "Fix it.", command: adapter(p)),
+                         origin: .auto, team: .init(project: "shop", role: "qa"), now: t0 + 60)
+            _ = try? round.run(now: t0 + 120)
+            _ = try? round.run(now: t0 + 240)
+            t.expectEqual(RegistroStore(paths: p).state().all.filter { $0.item.identityKey == "shop:absence:p1" }.count, 1)
+            t.expectEqual(absent()?.isOpen, false, "a live run: the absence passes and closes")
+        },
+
+        TestCase("round: a director's session rotates between wakes from its handoff, and the chain is relinked") { t in
+            let p = home()
+            config(p, #"{"executor":true,"teams":["shop"]}"#)
+            shop(p, adapter: "", adapterKind: "claude")
+            let old = "d1e2f3a4-1111-4aaa-8bbb-000000000001"
+            let dir = p.claudeDirectory + "/projects/-work-shop"
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            let lines = [
+                #"{"type":"user","uuid":"u1","timestamp":"2027-01-15T08:00:00Z","cwd":"/work/shop","origin":{"kind":"human"},"message":{"role":"user","content":"Review the board."}}"#,
+                #"{"type":"assistant","uuid":"a1","timestamp":"2027-01-15T08:01:00Z","cwd":"/work/shop","message":{"id":"m1","role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Reviewed: two blocked."}],"usage":{"input_tokens":10,"cache_read_input_tokens":160000,"output_tokens":5}}}"#,
+            ]
+            _ = FileManager.default.createFile(atPath: "\(dir)/\(old).jsonl", contents: Data((lines.joined(separator: "\n") + "\n").utf8))
+            // The director's last wake ran on that session.
+            let earlier = TaskSpec(id: "shop-ceo-0", adapter: .claude, folder: folder(p), instructions: "x")
+            try? TaskLedger(paths: p).write(
+                tasks: [TaskRecord(id: "shop-ceo-0", spec: earlier, origin: .auto, team: .init(project: "shop", role: "ceo"), status: .done, at: t0 - 900)],
+                runs: [TaskRunRecord(task: "shop-ceo-0", run: 1, unit: "lampboard-task-shop-ceo-0", phase: .finished, at: t0 - 900,
+                                     account: "claude:default", outcome: .pass, session: old)])
+            TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which staging?", "--id", "b1"], at: t0 - 10)
+            let fake = FakeLauncher(paths: p)
+            let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: executor(p, fake)))
+            _ = try? round.run(now: t0)
+            _ = try? round.run(now: t0 + 120)
+            guard let id = TaskLedger(paths: p).snapshot().all.last?.id, let woken = task(p, id), id != "shop-ceo-0" else { return t.fail("not woken") }
+            t.expectNil(woken.spec.session, "a fresh session: the context was past 150k")
+            t.expectEqual(woken.rotatedFrom, old)
+            t.expect(woken.spec.instructions.contains("handoff note") && woken.spec.instructions.contains("Reviewed: two blocked"),
+                     woken.spec.instructions)
+            ex(p, fake).exec(id: id, run: 1, process: TaskRunnerSuite.FakeProcess(lines: TaskRunnerSuite.stream), claude: "/bin/true",
+                             home: p.home, now: { t0 + 150 })
+            let relinked = RegistroStore(paths: p).state()["b1"]
+            t.expect(relinked != nil, "the item is there")
+            let file = (try? String(contentsOfFile: p.registroFile, encoding: .utf8)) ?? ""
+            t.expect(file.contains(#""from":"\#(old)""#) && file.contains(#""to":"s-7""#), "the chain of ids is written")
+        },
+    ])
+
+    static func ex(_ p: LampDPaths, _ launcher: UnitLauncher) -> TaskExecutor { executor(p, launcher) }
+}

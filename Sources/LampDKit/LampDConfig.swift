@@ -33,6 +33,11 @@ public struct LampDConfig: Equatable, Sendable {
     /// calls reversible runs, in the projects named in `deadlines` only. Off.
     public var executor: Bool
     public var deadlines: Set<String>
+    /// The full executor's teams (§13 steps 7–8): with `executor` on, the
+    /// Registro's round wakes the Org chart directors of these projects only.
+    public var teams: Set<String>
+    /// The executor's caps (`ExecutorCaps`), from the `caps` object.
+    public var caps: ExecutorCaps.Settings
 
     public static let defaultName = "Linux"
     public static let defaultProbeInterval: TimeInterval = 5
@@ -40,7 +45,7 @@ public struct LampDConfig: Equatable, Sendable {
     public init(name: String = defaultName, probeInterval: TimeInterval = defaultProbeInterval,
                 allowance: Bool = false, contractLive: Bool = false, notifications: Bool = true,
                 relay: URL = RelayClient.production, registro: Bool = false, executor: Bool = false,
-                deadlines: Set<String> = []) {
+                deadlines: Set<String> = [], teams: Set<String> = [], caps: ExecutorCaps.Settings = .init()) {
         self.name = name
         self.probeInterval = probeInterval
         self.allowance = allowance
@@ -50,6 +55,8 @@ public struct LampDConfig: Equatable, Sendable {
         self.registro = registro
         self.executor = executor
         self.deadlines = deadlines
+        self.teams = teams
+        self.caps = caps
     }
 
     /// The configuration in `path`, the defaults when there is none, and a
@@ -73,6 +80,18 @@ public struct LampDConfig: Equatable, Sendable {
         if let registro = object["registro"] as? Bool { config.registro = registro }
         if let executor = object["executor"] as? Bool { config.executor = executor }
         if let deadlines = object["deadlines"] as? [String] { config.deadlines = Set(deadlines) }
+        if let teams = object["teams"] {
+            if let list = teams as? [String] { config.teams = Set(list) } else { problems.append("teams") }
+        }
+        if let caps = object["caps"] {
+            if let table = caps as? [String: Any] {
+                let (settings, refused) = ExecutorCaps.Settings.read(table)
+                config.caps = settings
+                problems += refused
+            } else {
+                problems.append("caps")
+            }
+        }
         if let relay = object["relay"] as? String {
             if let url = validRelay(relay) { config.relay = url } else { problems.append("relay") }
         }
