@@ -47,10 +47,13 @@ struct HubProjectsSection: View {
     @ObservedObject var projects: ProjectStore
     @ObservedObject var store: StateStore
     @ObservedObject var teams: HubTeams
+    /// The projects with conversations: the panel's own rows, drawn as the mock's.
+    let rows: AnyView
     @State private var resuming: ProjectList.Entry?
 
     var body: some View {
-        let entries = Self.entries(model: model)
+        // Attached projects with no conversation now: the panel has no row for them.
+        let entries = Self.entries(model: model).filter { $0.sessionIds.isEmpty }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Text("PROJECTS").css(11, .semibold).tracking(0.66).foregroundStyle(HubPalette.faint)
@@ -66,6 +69,7 @@ struct HubProjectsSection: View {
             }
             .frame(height: MockLine.box(11.5))
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
+            rows
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(entries) { entry in
                     HubProjectRow(model: model, teams: teams, store: store, entry: entry,
@@ -102,25 +106,38 @@ struct HubProjectsSection: View {
             .filter { $0.host != nil || $0.path != LampMasterConductor.folder.path }
     }
 
-    /// The rows as drawn, for the tests' report: name, line, and the
-    /// conversations under an open one.
+    /// The rows as drawn, for the tests' report: the panel's projects (name,
+    /// line, lamp, time, the conversations of an open one, the director first),
+    /// then the attached ones with no conversation.
     static func report(model: HubModel) -> [[String: Any]] {
-        entries(model: model).map { entry in
-            let ref = HubProjectRef(root: entry.path, host: entry.host)
-            let top = HubProjectRow.top(entry, store: model.deps.store)
-            var out: [String: Any] = ["name": entry.name, "line": HubProjectRow.line(top), "lamp": (top?.status ?? .idle).rawValue,
-                                      "machine": HubProjectRow.machine(entry.host), "time": HubProjectRow.timeText(top),
-                                      "ctx": top.flatMap(HubProjectRow.context) ?? NSNull(), "tm": top.map(HubProjectRow.clock) ?? "",
-                                      "selected": model.deps.teams?.page == .project(ref)]
-            if model.openProjects.contains(entry.id) {
-                let children = HubProjectRow.conversations(entry, teams: model.deps.teams, store: model.deps.store)
-                out["conversations"] = children.map(\.displayName)
-                out["children"] = children.map { ["id": $0.id, "name": $0.displayName, "lamp": $0.status.rawValue, "line": HubProjectRow.line($0),
-                                                  "time": HubProjectRow.timeText($0), "ctx": HubProjectRow.context($0) ?? NSNull(),
-                                                  "tm": HubProjectRow.clock($0)] as [String: Any] }
+        let (rendering, expanded) = model.deps.column()
+        let open = model.deps.teams?.page?.project
+        let directors = model.deps.teams?.directors ?? []
+        func one(_ row: ColumnRow) -> [String: Any] {
+            var out: [String: Any] = ["name": row.displayName, "line": RowActivity.line(for: row, now: Date()), "lamp": row.status.rawValue,
+                                      "machine": HubProjectRow.machine(row.workspace.host), "time": HubProjectRow.timeText(row.primary),
+                                      "ctx": HubProjectRow.context(row.primary) ?? NSNull(), "tm": HubProjectRow.clock(row.primary),
+                                      "selected": open?.root == row.workspace.path && open?.host == row.workspace.host]
+            if expanded.contains(row.id) {
+                let shown = Layout.lines(of: row, in: expanded)
+                let ids = ProjectPage.conversations(shown.map(\.id), director: shown.first { directors.contains($0.id) }?.id)
+                let children = ids.compactMap { id in shown.first { $0.id == id } }
+                out["conversations"] = children.map(\.name)
+                out["children"] = children.map { ["id": $0.id, "name": $0.name, "lamp": $0.session.status.rawValue,
+                                                  "line": HubProjectRow.line($0.session), "time": HubProjectRow.timeText($0.session),
+                                                  "ctx": HubProjectRow.context($0.session) ?? NSNull(), "tm": HubProjectRow.clock($0.session)] as [String: Any] }
             }
             return out
         }
+        let empty: [[String: Any]] = entries(model: model).filter { $0.sessionIds.isEmpty }.map { entry in
+            ["name": entry.name, "line": HubProjectRow.line(nil), "lamp": SessionStatus.idle.rawValue, "machine": HubProjectRow.machine(entry.host),
+             "time": "", "ctx": NSNull(), "tm": "", "selected": open?.root == entry.path && open?.host == entry.host]
+        }
+        var resting: [[String: Any]] = []
+        if let summary = rendering.resting {
+            resting = [["name": "Resting", "line": "\(summary.rows.count) projects", "open": summary.isOpen]] + (summary.isOpen ? summary.rows.map(one) : [])
+        }
+        return rendering.rows.map(one) + resting + empty
     }
 
     @ViewBuilder private func menu(_ entry: ProjectList.Entry) -> some View {

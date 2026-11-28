@@ -12,7 +12,14 @@ struct HubProjectRef: Hashable, Sendable {
 
 /// The pages the centre shows instead of a session (§4.7), as the mock does.
 enum HubTeamPage: Equatable {
-    var isProject: Bool { if case .project = self { return true } else { return false } }
+    var isProject: Bool { project != nil }
+    /// The project a page of the project is about: its page, its team's, a role's run.
+    var project: HubProjectRef? {
+        switch self {
+        case .project(let ref), .teamHow(let ref), .roleRun(let ref, _): return ref
+        default: return nil
+        }
+    }
 
     case newProject
     case attach
@@ -20,6 +27,10 @@ enum HubTeamPage: Equatable {
     case changeTeam(HubProjectRef)
     /// The project page (the mock's `projView`): a click on a project in the column.
     case project(HubProjectRef)
+    /// «How it works»: who reports to whom, and how the manager wakes (the mock's `teamView`).
+    case teamHow(HubProjectRef)
+    /// A role at rest: what is known of its last run, read only (the mock's `runView`).
+    case roleRun(HubProjectRef, String)
 }
 
 /// The teams in the Hub (§4.3, §4.7, §9): what the machines' `lampd` say of
@@ -86,6 +97,11 @@ final class HubTeams: ObservableObject {
     static var removedRoles: String { AppConfig.homeDirectory.appendingPathComponent(".lampboard/removed-roles").path }
 
     // MARK: - Reading
+
+    /// The conversations that direct a team, on every machine: first among their project's.
+    var directors: Set<String> {
+        Set(nodes.values.flatMap { $0.teams.compactMap(\.directorSession) } + local.values.compactMap(\.directorSession))
+    }
 
     /// The project's team as it runs, and the machine that said it: a
     /// machine's `lampd` first (or the tests' «test»), else this Mac's disk.
@@ -248,6 +264,47 @@ final class HubTeams: ObservableObject {
         if await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name))) {
             result = "Added \(proposal.name)." + (went ? "" : " The proposal's item was not answered: \(host ?? "this Mac") is not connected.")
         }
+    }
+
+    /// The project page's «+ Add role» (the mock's inline form): a role written
+    /// into the team, under its director, with what the form chose.
+    @discardableResult
+    func addRole(_ ref: HubProjectRef, name: String, agent: String, wake every: Int?, runs: String, tokens: Int?,
+                 permissions: String = "deny") async -> Bool {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let slug = TeamFormat.slugify(clean)
+        guard !slug.isEmpty else { result = "The role needs a name with letters or digits."; return false }
+        guard let read = await package(ref) else { result = "The team could not be read: \(clean) is not added."; return false }
+        var draft = TeamDraft(read.team, extra: read.extra)
+        guard !draft.roles.contains(where: { $0.slug == slug }) else { result = "\(clean) is already in the team."; return false }
+        var settings = RoleSettings()
+        settings.agent = RoleSettings.Agent(rawValue: agent) ?? .claude
+        if let every { settings.wake = .timer; settings.every = every }
+        settings.runs = RoleSettings.Runs(rawValue: runs) ?? .task
+        settings.permissions = RoleSettings.Permissions(rawValue: permissions) ?? .deny
+        settings.tokens = tokens
+        draft.roles.append(TeamDraft.Role(slug: slug, name: clean, instructions: "You are the \(clean) of this project. Report to the director.",
+                                          reportsTo: read.team.director ?? read.team.manager, settings: settings))
+        let problems = draft.problems
+        guard problems.isEmpty else { result = problems.joined(separator: "\n"); return false }
+        guard await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name))) else { return false }
+        result = "Added \(clean)."
+        return true
+    }
+
+    /// The manager's own settings, changed from «How it works»: how often it reads
+    /// the digest, and whether each wake starts fresh.
+    @discardableResult
+    func setDirector(_ ref: HubProjectRef, digestEvery: Int??, freshEachWake: Bool?) async -> Bool {
+        guard let read = await package(ref), let director = read.team.director ?? Optional(read.team.manager) else { return false }
+        var draft = TeamDraft(read.team, extra: read.extra)
+        guard let index = draft.roles.firstIndex(where: { $0.slug == director }) else { return false }
+        if let digestEvery {
+            if let every = digestEvery { draft.roles[index].settings.wake = .timer; draft.roles[index].settings.every = every }
+            else { draft.roles[index].settings.wake = .task; draft.roles[index].settings.every = nil }
+        }
+        if let freshEachWake { draft.roles[index].settings.runs = freshEachWake ? .task : .tmux }
+        return await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)))
     }
 
     /// What the tests and the screenshots draw without a `lampd`: under a fake

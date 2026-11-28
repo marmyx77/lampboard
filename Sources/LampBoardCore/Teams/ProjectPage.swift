@@ -12,7 +12,7 @@ public enum ProjectPage {
         return [host ?? "This Mac", mode, "account " + (account ?? team?.account ?? "default"), tilde(folder, home: home)]
     }
 
-    /// `/Users/x/Development/shop` as `~/Development/shop` when it is under `home`.
+    /// A folder under `home` written from `~`: `~/Development/shop`.
     public static func tilde(_ path: String, home: String?) -> String {
         guard let home, !home.isEmpty, path == home || path.hasPrefix(home.hasSuffix("/") ? home : home + "/") else { return path }
         return "~" + path.dropFirst(home.hasSuffix("/") ? home.count - 1 : home.count)

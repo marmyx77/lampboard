@@ -63,13 +63,14 @@ struct HubSidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // The Inbox first, above everything (ADR-69): where what waits on
-            // the person lives, apart from the sessions' rows.
+            // The mock's `.askrow`: «Search or ask…» and «+», above everything.
+            HubAskRow(model: model, bar: model.deps.bar ?? HubNoBar.bar)
+            // The Inbox first (ADR-69): where what waits on the person lives.
             if let feed = model.deps.inbox {
                 HubInboxRow(feed: feed, selected: model.selected == HubModel.inboxId) {
                     model.selected = HubModel.inboxId
                 }
-                .padding(.horizontal, 4).padding(.top, 4)
+                .padding(.horizontal, 4)
             }
             // Today under it (D4): what to read, never what to do.
             if let feed = model.deps.today {
@@ -88,19 +89,18 @@ struct HubSidebarView: View {
                     Button("New conversation with LampMaster…") { model.restartLampMaster() }
                 }
                 .padding(.horizontal, 4).padding(.vertical, 4)
-                // The mock's `.sep`: inset, a little above, more below.
-                Rectangle().fill(HubPalette.line).frame(height: 1).padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 6)
             }
-            // One scroll, as the mock's `.rows`: the projects, then the panel's own rows.
+            // The mock's `.sep`: inset, a little above, more below.
+            Rectangle().fill(HubPalette.line).frame(height: 1).padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 6)
+            // One scroll, as the mock's `.rows`: the label, the projects with their
+            // conversations (the panel's own rows, drawn as the mock draws them),
+            // the hidden ones, those at rest.
             ScrollView(.vertical) {
-                VStack(spacing: 0) {
-                    if let teams = model.deps.teams {
-                        HubProjectsSection(model: model, projects: model.deps.projects, store: model.deps.store, teams: teams)
-                        Rectangle().fill(HubPalette.line).frame(height: 1)
-                    }
+                if let teams = model.deps.teams {
+                    HubProjectsSection(model: model, projects: model.deps.projects, store: model.deps.store, teams: teams,
+                                       rows: AnyView(HubPanelRows(model: model, teams: teams, panel: panel)))
+                } else {
                     panel.environment(\.columnFillsWidth, true).environment(\.hubSelection, model.selected)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .padding(.top, 4)
                 }
             }
         }
@@ -120,6 +120,7 @@ struct HubConversationView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.guideShown { HubGuideBand(dismiss: model.dismissGuide) }
+            if let bar = model.deps.bar { HubAnswerBand(bar: bar) }
             if let teams = model.deps.teams {
                 HubTeamPageSwitch(model: model, teams: teams) { content }
             } else {
@@ -422,5 +423,50 @@ struct HubGuideBand: View {
         .background(HubPalette.accentSoft)
         .overlay(alignment: .bottom) { Rectangle().fill(HubPalette.line).frame(height: 1) }
         .accessibilityIdentifier("hub.guide")
+    }
+}
+
+/// The panel's rows in the Hub's column, told to draw themselves as the mock's
+/// projects: which page is open, who directs, what a click and the menu do.
+struct HubPanelRows: View {
+    @ObservedObject var model: HubModel
+    @ObservedObject var teams: HubTeams
+    let panel: AnyView
+
+    var body: some View {
+        let open: String? = teams.page?.project.map { ref in ref.host.map { $0 + ":" + ref.root } ?? ref.root }
+        panel.environment(\.columnFillsWidth, true).environment(\.hubSelection, model.selected)
+            .environment(\.hubMock, HubMockContext(
+                selectedProject: open, directors: teams.directors,
+                openProject: { row in model.openProject(HubProjectRef(root: row.workspace.path, host: row.workspace.host)) },
+                projectMenu: { row in AnyView(HubProjectMenu(model: model, teams: teams, ref: HubProjectRef(root: row.workspace.path, host: row.workspace.host))) }))
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// What the Hub adds to a project's menu (the mock's `projMenu`): its page, its
+/// team, a past conversation, Stop this team, and Projects.
+struct HubProjectMenu: View {
+    @ObservedObject var model: HubModel
+    @ObservedObject var teams: HubTeams
+    let ref: HubProjectRef
+
+    var body: some View {
+        Button("Project page") { model.openProject(ref) }
+        Button("Resume a past conversation…") { model.resumeAsked = ProjectList.key(path: ref.root, host: ref.host) }
+        if teams.team(ref) != nil {
+            Button("Change team…") { teams.open(.changeTeam(ref), from: teams.page) }
+            Button("How the team works") { model.openTeamHow(ref) }
+            // lampd stops every agent at once, never one team alone: nothing to call here yet.
+            Button("Stop this team… (lampd stops all agents at once)") {}.disabled(true)
+        } else {
+            Button("Add a team…") { teams.open(.addTeam(ref), from: teams.page) }
+        }
+        let attached = teams.projects.attached.contains { $0.path == ref.root && $0.host == ref.host }
+        if attached {
+            Button("Remove from Projects") { teams.projects.remove(ProjectList.key(path: ref.root, host: ref.host)) }
+        } else {
+            Button("Keep in Projects") { _ = teams.projects.add(path: ref.root, host: ref.host) }
+        }
     }
 }

@@ -39,6 +39,7 @@ struct HubProjectPageData {
     let open: [RegistroInboxJSON.RowPayload]
     let fyi: [RegistroInboxJSON.RowPayload]
     let rules: [(label: String, value: String)]
+    let account: String
 
     init(teams: HubTeams, store: StateStore, inbox: HubInboxFeed?, ref: HubProjectRef, charter: ProjectPage.Charter) {
         let live = teams.team(ref)?.live
@@ -71,6 +72,7 @@ struct HubProjectPageData {
         open = broken + needs
         fyi = rows.filter { $0.section == "fyi" }
         rules = ProjectPage.rules(team: live, charter: charter)
+        account = live?.account ?? charter.account ?? "default"
     }
 
     /// The page in words and measures, for the tests' report and the screenshots' mock.
@@ -104,6 +106,8 @@ struct HubProjectPage: View {
     @ObservedObject var inbox: HubInboxFeed
     let ref: HubProjectRef
     @State private var charter = ProjectPage.Charter()
+    /// The mock's inline «+ Add role» form, open under the chart.
+    @State private var adding = false
 
     var body: some View {
         let page = HubProjectPageData(teams: teams, store: store, inbox: inbox, ref: ref, charter: charter)
@@ -207,7 +211,8 @@ struct HubProjectPage: View {
         VStack(alignment: .leading, spacing: 0) {
             MockSectionHeading(title: page.teamHeading, withLink: page.hasTeam) {
                 if page.hasTeam {
-                    Button("How it works") { model.revealTeam?(ref) }.buttonStyle(MockLinkStyle())
+                    Button("How it works") { model.openTeamHow(ref) }.buttonStyle(MockLinkStyle())
+                        .accessibilityIdentifier("hub.project.howItWorks")
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -216,8 +221,9 @@ struct HubProjectPage: View {
                 if page.hasTeam {
                     ForEach(page.nodes, id: \.slug) { role($0) }
                     legend
+                    if adding { HubAddRoleForm(teams: teams, ref: ref, account: page.account) { adding = false } }
                     HStack(spacing: 3.49) {
-                        Button("+ Add role") { teams.open(.changeTeam(ref), from: .project(ref)) }
+                        Button("+ Add role") { adding.toggle() }
                             .buttonStyle(MockButtonStyle(kind: .ghost)).accessibilityIdentifier("hub.project.addRole")
                         Button("Change team…") { teams.open(.changeTeam(ref), from: .project(ref)) }
                             .buttonStyle(MockButtonStyle(kind: .ghost)).accessibilityIdentifier("hub.project.changeTeam")
@@ -266,7 +272,8 @@ struct HubProjectPage: View {
 
     private func role(_ node: HubProjectPageData.Node) -> some View {
         Button {
-            if let id = node.session { model.selected = id } else { model.revealTeam?(ref) }
+            // A live conversation opens; a role at rest shows its last run, read only (the mock's `runView`).
+            if let id = node.session { model.selected = id } else { teams.page = .roleRun(ref, node.slug) }
         } label: {
             HubTreeNode(level: node.level, border: node.needsYou ? Color(hub: 0x6B4A1E) : HubPalette.line,
                         fill: HubPalette.window, working: node.working) {
@@ -510,5 +517,65 @@ struct HubProjectItemRow: View {
         case ("needsYou", _) where (row.deadline?.timeIntervalSinceNow ?? .infinity) < 7200: return HubPalette.amberInk
         default: return HubPalette.faint
         }
+    }
+}
+
+/// The mock's `.addrole2`: a role's name, its agent, when it wakes, how it runs,
+/// its permissions and its cap, the account from the project; «Add role» writes
+/// it into the team under the director.
+struct HubAddRoleForm: View {
+    @ObservedObject var teams: HubTeams
+    let ref: HubProjectRef
+    let account: String
+    let done: () -> Void
+    @State private var name = ""
+    @State private var agent = "claude"
+    @State private var every = 0
+    @State private var runs = "task"
+    @State private var permissions = "deny"
+    @State private var cap = "2 M"
+    @State private var failed: String?
+
+    static let whens: [(String, Int)] = [("When you ask", 0), ("Every 10 min", 10), ("Every hour", 60), ("Every night", 1440)]
+    static let runsList: [(String, String)] = [("Per task, then ends", "task"), ("Keeps running in tmux", "tmux"), ("Ends when its terminal closes", "terminal")]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("", text: $name, prompt: Text("Role name, e.g. clip editor")).textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("hub.addRole.name")
+            Picker("Agent", selection: $agent) {
+                ForEach(RoleSettings.Agent.allCases.filter { $0 != .codex || HubAgents.installed(host: ref.host).contains("codex") }, id: \.rawValue) {
+                    Text(AgentChoice($0).label).tag($0.rawValue)
+                }
+            }
+            Picker("When", selection: $every) { ForEach(Self.whens, id: \.1) { Text($0.0).tag($0.1) } }
+            Picker("Runs", selection: $runs) { ForEach(Self.runsList, id: \.1) { Text($0.0).tag($0.1) } }
+            // A role nobody watches can only skip, or deny instead of asking (I11).
+            Picker("Permissions", selection: $permissions) {
+                Text("Skip permissions").tag("skip")
+                Text(every == 0 && runs != "task" ? "Settings' mode" : "Settings' mode, deny instead of asking").tag("deny")
+                if every == 0 && runs != "task" { Text("Ask every time").tag("ask") }
+            }
+            Text("Account: \(account), from the project").css(11.5).foregroundStyle(HubPalette.faint)
+            TextField("Cap", text: $cap).textFieldStyle(.roundedBorder).accessibilityLabel("Cap in tokens")
+            HStack(spacing: 8) {
+                Button("Add role") {
+                    Task {
+                        if await teams.addRole(ref, name: name, agent: agent, wake: every == 0 ? nil : every, runs: runs,
+                                               tokens: HubTeamEditor.tokens(cap), permissions: permissions) { done() } else { failed = teams.result }
+                    }
+                }
+                .buttonStyle(MockButtonStyle(kind: .primary)).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || teams.busy)
+                .accessibilityIdentifier("hub.addRole.add")
+                if let failed { Text(failed).css(11.5, lines: nil).foregroundStyle(HubPalette.red) }
+            }
+        }
+        .font(.system(size: 12))
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 9).fill(HubPalette.window))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(HubPalette.line2, lineWidth: 1))
+        .padding(.top, 8)
+        .frame(maxWidth: 720, alignment: .leading)
+        .accessibilityIdentifier("hub.addRole")
     }
 }

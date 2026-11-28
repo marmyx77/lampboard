@@ -8,6 +8,8 @@ struct TrafficLightColumn: View {
     @ObservedObject var store: StateStore
     /// In the Hub the rows take the sidebar's width; in the panel, the panel's (D150).
     @Environment(\.columnFillsWidth) private var fillsWidth
+    /// In the Hub, the rows are drawn as the approved mock's projects.
+    @Environment(\.hubMock) private var hubMock
     let compact: Bool
     let options: ColumnOptions
     let notificationsEnabled: Bool
@@ -89,7 +91,8 @@ struct TrafficLightColumn: View {
                 content(rendering)
             }
         }
-        .padding(Layout.panelPadding)
+        .padding(hubMock == nil ? Layout.panelPadding : 0)
+        .padding(.horizontal, hubMock == nil ? 0 : 6).padding(.bottom, hubMock == nil ? 0 : 6)
         .frame(width: fillsWidth ? nil : Layout.width(compact: compact))
         .frame(maxWidth: fillsWidth ? .infinity : nil)
         .onReceive(tick) { now = $0 }
@@ -103,13 +106,22 @@ struct TrafficLightColumn: View {
 
     private func content(_ rendering: ColumnRendering) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: Layout.rowSpacing) {
+            VStack(spacing: hubMock == nil ? Layout.rowSpacing : 0) {
                 ForEach(Array(rendering.rows.enumerated()), id: \.element.id) { index, row in
                     block(row, at: index, in: rendering.rows)
                 }
 
+                // In the Hub the mock's order: the projects, the hidden ones, then those at rest.
+                if hubMock != nil, let hidden = rendering.hidden {
+                    HubMockHiddenRow(summary: hidden, reveal: onRevealHidden)
+                }
+
                 if let resting = rendering.resting {
-                    RestingRow(summary: resting, compact: compact, toggle: toggleResting)
+                    if hubMock != nil {
+                        HubMockRestingRow(summary: resting, toggle: toggleResting)
+                    } else {
+                        RestingRow(summary: resting, compact: compact, toggle: toggleResting)
+                    }
                     if resting.isOpen {
                         // A project at rest still opens onto its conversations:
                         // drawn closed for good, the one way back into a sleeping
@@ -120,7 +132,7 @@ struct TrafficLightColumn: View {
                     }
                 }
 
-                if let hidden = rendering.hidden {
+                if hubMock == nil, let hidden = rendering.hidden {
                     HiddenSummaryRow(
                         summary: hidden,
                         compact: compact,
@@ -157,7 +169,13 @@ struct TrafficLightColumn: View {
         let open = holdsMany && expandedRows.contains(row.id)
         let drag: RowDragState? = resting ? nil : dragState(for: row, at: index, in: rows)
 
-        if compact {
+        if let hubMock, !compact {
+            let mockOpen = expandedRows.contains(row.id)
+            HubMockBlock(row: row, open: mockOpen, shown: mockOpen ? Layout.lines(of: row, in: expandedRows) : [],
+                         tail: mockOpen ? Layout.tail(of: row, in: expandedRows) : nil,
+                         flags: flags(for: row, expanded: mockOpen, singleLine: resting), actions: actions, drag: drag,
+                         queue: resting ? nil : queue, context: hubMock, now: now)
+        } else if compact {
             narrowBlock(row, at: index, in: rows, holdsMany: holdsMany, open: open)
         } else {
             VStack(spacing: Layout.rowSpacing) {
@@ -375,7 +393,15 @@ struct TrafficLightColumn: View {
     /// How tall each row draws. The same function the panel sizes itself with, so
     /// a drop cannot land somewhere the window does not think exists.
     private func heights(of rows: [ColumnRow]) -> [CGFloat] {
-        rows.map { row in
+        if hubMock != nil {
+            return rows.map { row in
+                let open = expandedRows.contains(row.id)
+                let asks = row.sessions.contains { queue?.inlineSessions.contains($0.id) == true }
+                return HubMockMetrics.project + (open ? CGFloat(Layout.lines(of: row, in: expandedRows).count) * HubMockMetrics.child : 0)
+                    + (asks ? HubMockMetrics.ask : 0)
+            }
+        }
+        return rows.map { row in
             let open = row.count > 1 && expandedRows.contains(row.id)
             let shown = open ? Layout.lines(of: row, in: expandedRows).count : 0
             return Layout.blockHeight(
@@ -413,7 +439,7 @@ struct TrafficLightColumn: View {
         var top: CGFloat = 0
         for height in heights(of: rows) {
             result.append(top + height / 2)
-            top += height + Layout.rowSpacing
+            top += height + (hubMock == nil ? Layout.rowSpacing : 0)
         }
         return result
     }
@@ -428,7 +454,7 @@ struct TrafficLightColumn: View {
         var dragged = false
         if let drag, let (start, end) = target(of: drag, in: rows) {
             let centres = self.centres(of: rows)
-            let step = heights(of: rows)[start] + Layout.rowSpacing
+            let step = heights(of: rows)[start] + (hubMock == nil ? Layout.rowSpacing : 0)
             if drag.rowId == row.id {
                 dragged = true
                 let lowest = centres.first.map { $0 - centres[start] } ?? 0
@@ -657,7 +683,7 @@ private struct RestingRow: View {
 }
 
 /// The ring around the row J and K are on, while the panel has the keys (U2).
-private struct SelectionRing: View {
+struct SelectionRing: View {
     @ObservedObject var queue: WaitingQueueModel
     let sessionIds: Set<String>
 

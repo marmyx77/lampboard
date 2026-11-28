@@ -1,14 +1,14 @@
 # Code map
 
-~126,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~127,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
   LampBoardCore/  38,962 lines · 260 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    35,161 lines · 185 files   shell: AppKit, network, windows
+  LampBoardApp/    35,992 lines · 188 files   shell: AppKit, network, windows
   LampBoardTests/  25,826 lines · 165 files   1785 cases, instantaneous
-  LampBoardE2E/    6,143 lines · 27 files   207 cases, the real binary
+  LampBoardE2E/    6,157 lines · 27 files   207 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -2648,7 +2648,7 @@ read when LampBoard has no terminal into it, LampMaster (D151), or the Inbox (D1
 follows a session that becomes reachable, its tmux pane learnt or a move ended. Text proposed to a session (a handoff, a
 LampMaster card, `@name …`) waits in its terminal here, never sent (D165).
 
-### `HubViews.swift` · 406
+### `HubViews.swift` · 472
 The first two columns: the Inbox's row (D191), LampMaster's row (D151) — its lamp working while a round
 runs and green while cards wait, its count, the time of its last round — above the
 panel's own rows (D150); then the centre: a header with the session's lamp, name,
@@ -2715,6 +2715,29 @@ New session, the name, its line and goal; the team as an org chart (you, your
 conversations, the director, each role with its lamp, state, way of running and
 what it spent), the legend, Add role and Change team…; what needs the person here
 and the FYI, as the Inbox's rows; the Rules card. Its report is what the tests read.
+
+### `HubColumnRows.swift`
+The panel's own rows in the Hub's column, drawn as the mock's projects: a project
+(`.prj`) whose click opens its page, whose chevron opens its conversations (the
+director first), dragged to reorder, with the panel's row menu and the Hub's
+(Project page, Resume, Change team…, How the team works, Stop this team — shown off:
+lampd has one stop for every agent —, Projects); each conversation (`.row.child`)
+opens on a click, is dragged into a terminal to be asked, and keeps its menu; the
+asks waiting on the person under their line, ringed under the keys; «Resting · N
+conversations» and the hidden projects' line.
+
+### `HubAsk.swift`
+The mock's «Search or ask…» with ⌘K and «+»: the panel's own command bar — the same
+search of the conversations and the same question to LampMaster —, a conversation
+found opening in the Hub, LampMaster's answer over the centre; «+» starts a
+session, makes a project or attaches one.
+
+### `HubTeamHow.swift`
+«How it works» (the mock's `teamView`): who reports to whom, the director as the
+filter, and how the manager wakes — the digest and «each wake starts fresh» written
+into the team, LampBoard's fixed rules shown and not switchable —; and a role at rest
+on a click (the mock's `runView`): what the machine said of it, read only, with
+«Run now» off, since the Mac cannot wake a role.
 
 ### `HubMockStyle.swift`
 The approved mock's measures for the views drawn to match it: its line height of 1.4

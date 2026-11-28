@@ -212,6 +212,20 @@ enum HubTeamsE2ESuite {
                     let shopRow = (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "shop" }
                     return (shopRow?["children"] as? [[String: Any]])?.map { $0["id"] as? String ?? "" } == [director, mine]
                 }, "the director's conversation first: \(report()["projectRows"] ?? "")")
+                // «How it works», a role at rest's last run, and the inline «+ Add role».
+                a.expectEqual(wish(["teamHow": ["root": shop]]), 204)
+                a.expect(wait(4) { teams()["page"] as? String == "teamHow:" + shop }, "\(teams())")
+                a.expectEqual(wish(["roleRun": ["root": shop, "role": "qa"]]), 204)
+                a.expect(wait(4) { teams()["page"] as? String == "roleRun:" + shop + "#qa" }, "\(teams())")
+                let atlas = development + "/atlas-shop"
+                if TeamFolder.hasTeam(atlas) {
+                    a.expectEqual(wish(["addRole": ["root": atlas, "name": "Clip editor", "agent": "claude", "every": 60, "tokens": 2_000_000]]), 204)
+                    a.expect(wait(8) { TeamFolder.check(folder: atlas).team?.role("clip-editor") != nil }, "\(teams())")
+                    let added = TeamFolder.check(folder: atlas).team?.role("clip-editor")
+                    let team = TeamFolder.check(folder: atlas).team
+                    a.expectEqual(added?.reportsTo, team?.director ?? team?.manager, "under the director")
+                    a.expectEqual(added?.settings.every, 60)
+                }
                 a.expectEqual(wish(["teamPage": "none"]), 204)
             },
 

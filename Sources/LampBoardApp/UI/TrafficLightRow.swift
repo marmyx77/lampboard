@@ -481,46 +481,7 @@ struct TrafficLightRow: View {
     private var isSample: Bool { Samples.isSample(row.primary.id) }
 
     private var realMenu: some View {
-        let repository = row.workspace.isRemote ? nil : row.primary.git?.repo
-        let target = actions.liveTarget(row.primary)
-        let state = RowMenuState(
-            isRemote: row.workspace.isRemote, compact: compact, alias: row.alias, folder: row.workspace.name,
-            status: row.status, isHidden: flags.isHidden, isCalm: flags.isCalm, isMuted: flags.isMuted,
-            isFocused: flags.isFocused, notificationsEnabled: flags.notificationsEnabled,
-            hostsNewConversation: row.hostsNewConversation, repository: repository,
-            pinned: repository.map(actions.decisions) ?? [], attachCommand: target?.command,
-            modelOffer: actions.governorOffer(row)?.title, canMoveHere: actions.canMoveHere(row.primary),
-            elsewhere: target == nil ? Self.elsewhere(row.primary) : nil,
-            canEnd: actions.canEnd(row.primary),
-            canFork: row.count == 1 && actions.canFork(row.primary),
-            accounts: actions.accounts()
-        )
-        return MenuEntriesView(entries: Menus.row(state)) { command in
-            switch command {
-            case .open: actions.showElsewhere(row)
-            case .sessionView: actions.openPlancia(row)
-            case .newConversation: actions.newConversation(row)
-            case .rename: actions.rename(row)
-            case .hide: actions.toggleHidden(row)
-            case .dontAlert: actions.toggleMuted(row)
-            case .dontBlink: actions.toggleCalmBlink(row)
-            case .focus: actions.toggleFocus(row)
-            case .peek: actions.peek(row)
-            case .markUnread: actions.markUnread(row)
-            case .moveUp: actions.move(row, -1)
-            case .moveDown: actions.move(row, 1)
-            case .revealInFinder: actions.revealInFinder(row)
-            case .pinDecision: if let repository { actions.pinDecision(repository) }
-            case .unpinDecision(let number): if let repository { actions.unpinDecision(repository, number) }
-            case .copyAttach: if let target { actions.copyCommand(target.command) }
-            case .start(let plan): plan.kind == .fork ? actions.fork(row.primary, plan) : actions.startHere(row, plan)
-            case .newSessionHere: actions.newSessionHere(row)
-            case .moveHere: actions.moveHere(row)
-            case .endSession: actions.endSession(row)
-            case .toggleModel: actions.toggleModel(row)
-            default: break
-            }
-        }
+        PanelRowMenu(row: row, flags: flags, compact: compact, actions: actions)
     }
 
     // MARK: - Content
@@ -624,4 +585,59 @@ struct MentionDrag: ViewModifier {
     func body(content: Content) -> some View {
         if let provide { content.onDrag(provide) } else { content }
     }
+}
+
+/// A project row's menu (U3), built in Core (`Menus.row`): the panel's row and
+/// the Hub's project rows (the mock's `.prj`) hold the same one.
+struct PanelRowMenu: View {
+    let row: ColumnRow
+    let flags: RowFlags
+    let compact: Bool
+    let actions: RowActions
+
+    var body: some View {
+        let repository = row.workspace.isRemote ? nil : row.primary.git?.repo
+        let target = actions.liveTarget(row.primary)
+        let state = RowMenuState(
+            isRemote: row.workspace.isRemote, compact: compact, alias: row.alias, folder: row.workspace.name,
+            status: row.status, isHidden: flags.isHidden, isCalm: flags.isCalm, isMuted: flags.isMuted,
+            isFocused: flags.isFocused, notificationsEnabled: flags.notificationsEnabled,
+            hostsNewConversation: row.hostsNewConversation, repository: repository,
+            pinned: repository.map(actions.decisions) ?? [], attachCommand: target?.command,
+            modelOffer: actions.governorOffer(row)?.title, canMoveHere: actions.canMoveHere(row.primary),
+            elsewhere: target == nil ? Self.elsewhere(row.primary) : nil,
+            canEnd: actions.canEnd(row.primary),
+            canFork: row.count == 1 && actions.canFork(row.primary),
+            accounts: actions.accounts()
+        )
+        return MenuEntriesView(entries: Menus.row(state)) { command in
+            switch command {
+            case .open: actions.showElsewhere(row)
+            case .sessionView: actions.openPlancia(row)
+            case .newConversation: actions.newConversation(row)
+            case .rename: actions.rename(row)
+            case .hide: actions.toggleHidden(row)
+            case .dontAlert: actions.toggleMuted(row)
+            case .dontBlink: actions.toggleCalmBlink(row)
+            case .focus: actions.toggleFocus(row)
+            case .peek: actions.peek(row)
+            case .markUnread: actions.markUnread(row)
+            case .moveUp: actions.move(row, -1)
+            case .moveDown: actions.move(row, 1)
+            case .revealInFinder: actions.revealInFinder(row)
+            case .pinDecision: if let repository { actions.pinDecision(repository) }
+            case .unpinDecision(let number): if let repository { actions.unpinDecision(repository, number) }
+            case .copyAttach: if let target { actions.copyCommand(target.command) }
+            case .start(let plan): plan.kind == .fork ? actions.fork(row.primary, plan) : actions.startHere(row, plan)
+            case .newSessionHere: actions.newSessionHere(row)
+            case .moveHere: actions.moveHere(row)
+            case .endSession: actions.endSession(row)
+            case .toggleModel: actions.toggleModel(row)
+            default: break
+            }
+        }
+    }
+
+    /// Where a session LampBoard has no terminal into runs, for «Show in …».
+    private static func elsewhere(_ session: SessionState) -> String { TrafficLightRow.elsewhere(session) }
 }

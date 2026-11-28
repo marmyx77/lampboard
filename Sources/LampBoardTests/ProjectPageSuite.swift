@@ -8,7 +8,7 @@ import TestKit
 enum ProjectPageSuite {
 
     static func team(mode: RegistroRouting.Mode = .org) -> TeamLive {
-        TeamLive(project: "shop", folder: "/home/a/Development/shop", name: "Shop", mode: mode, director: "director",
+        TeamLive(project: "shop", folder: "/tmp/h/Development/shop", name: "Shop", mode: mode, director: "director",
                  account: "studio", budget: 3_000_000, roles: [
                     .init(slug: "director", name: "Director", agent: "claude", how: "wakes by task · per task, then ends",
                           weekTokens: 1_500_000, state: .working, doing: "Weekly plan"),
@@ -22,12 +22,12 @@ enum ProjectPageSuite {
     static let suite = TestSuite("Project page", [
 
         TestCase("The line under the name: machine, mode, account, the folder under home as ~") { t in
-            t.expectEqual(ProjectPage.meta(host: nil, team: team(), account: nil, folder: "/home/a/Development/shop", home: "/home/a"),
+            t.expectEqual(ProjectPage.meta(host: nil, team: team(), account: nil, folder: "/tmp/h/Development/shop", home: "/tmp/h"),
                           ["This Mac", "Org chart", "account studio", "~/Development/shop"])
-            t.expectEqual(ProjectPage.meta(host: "node", team: nil, account: nil, folder: "/srv/blog", home: "/home/a"),
+            t.expectEqual(ProjectPage.meta(host: "node", team: nil, account: nil, folder: "/srv/blog", home: "/tmp/h"),
                           ["node", "No team", "account default", "/srv/blog"])
-            t.expectEqual(ProjectPage.meta(host: nil, team: team(mode: .flat), account: "x", folder: "/home/ab/s", home: "/home/a")[1], "Flat")
-            t.expectEqual(ProjectPage.tilde("/home/ab/s", home: "/home/a"), "/home/ab/s", "a sibling folder is not under home")
+            t.expectEqual(ProjectPage.meta(host: nil, team: team(mode: .flat), account: "x", folder: "/tmp/hb/s", home: "/tmp/h")[1], "Flat")
+            t.expectEqual(ProjectPage.tilde("/tmp/hb/s", home: "/tmp/h"), "/tmp/hb/s", "a sibling folder is not under home")
         },
 
         TestCase("The chart: the director on top as the manager, each role one level under its boss, what it spent") { t in

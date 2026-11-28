@@ -45,6 +45,12 @@ struct HubDependencies {
     var teams: HubTeams? = nil
     /// The Today page: the day's readings, what happened, where the person left off (D4).
     var today: HubTodayFeed? = nil
+    /// «Search or ask…»: the panel's own command bar, the same search and the same LampMaster.
+    var bar: CommandBarModel? = nil
+    /// The panel's rows as it renders them, and which projects are open: the Hub's column draws them.
+    var column: () -> (rendering: ColumnRendering, expanded: Set<String>) = { (.empty, []) }
+    /// Opens a project onto its conversations, by `Workspace.key`, as its chevron does.
+    var expandProject: (String) -> Void = { _ in }
     let endConfirmed: (String) -> Void
 }
 
@@ -196,7 +202,7 @@ final class HubModel: ObservableObject {
     /// in while it has no row yet.
     private func showFiles(_ id: String?) {
         // The project page chose no session: the project's files stay beside it.
-        if id == nil, case .project(let ref)? = deps.teams?.page {
+        if id == nil, let ref = deps.teams?.page?.project {
             return files.show(session: nil, root: ref.root, host: ref.host)
         }
         let started = id.flatMap { pending[$0] }.map { (root: $0.folder, host: $0.host) }
@@ -295,6 +301,13 @@ final class HubModel: ObservableObject {
     @Published var projectScroll: String?
     /// The projects of the column opened onto their conversations, by `ProjectList.key`.
     @Published var openProjects: Set<String> = []
+
+    /// «How it works» for a project's team, at the centre.
+    func openTeamHow(_ ref: HubProjectRef) {
+        deps.teams?.page = .teamHow(ref)
+        if selected != nil { selected = nil }
+        deps.teams?.reload(ref)
+    }
 
     /// The project page at the centre (the mock's `projView`): a click on a
     /// project in the column. No session is chosen; the project is beside it.

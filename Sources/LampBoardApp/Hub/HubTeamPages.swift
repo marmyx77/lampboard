@@ -452,6 +452,10 @@ struct HubTeamPageSwitch<Content: View>: View {
         case .changeTeam(let ref)?:
             HubTeamChangePage(teams: teams, ref: ref, change: true, conversations: []) { model.revealTeam?(ref) }
                 .id("change" + ref.root)
+        case .teamHow(let ref)?:
+            HubTeamHowPage(model: model, teams: teams, ref: ref).id("how" + ref.root)
+        case .roleRun(let ref, let role)?:
+            HubRoleRunPage(model: model, teams: teams, ref: ref, slug: role).id("run" + ref.root + role)
         case .project(let ref)?:
             HubProjectPage(model: model, teams: teams, store: model.deps.store, inbox: model.deps.inbox ?? HubNoInbox.feed, ref: ref)
                 .id("project" + ref.root + (ref.host ?? ""))

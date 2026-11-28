@@ -67,6 +67,18 @@ enum HubSetup {
         deps.inbox = inboxes.map { publisher in
             HubInboxFeed(inboxes: publisher) { host, action in sendToNode(MacToNode(item: action, at: Date()), host) }
         }
+        deps.bar = panel.bar
+        deps.column = { [weak panel] in
+            guard let panel else { return (.empty, []) }
+            return (ColumnLayout.render(store.state, options: panel.columnOptions, now: Date()), panel.preferences.expandedRows)
+        }
+        deps.expandProject = { [weak panel] key in
+            guard let panel else { return }
+            let rendering = ColumnLayout.render(store.state, options: panel.columnOptions, now: Date())
+            let rows = rendering.rows + (rendering.resting?.rows ?? [])
+            guard let row = rows.first(where: { $0.workspace.key == key }), !panel.preferences.expandedRows.contains(row.id) else { return }
+            panel.toggleExpansion(row)
+        }
         deps.teams = HubTeams(nodes: HubTeams.withTestTeams(teams ?? Just([:]).eraseToAnyPublisher()), projects: deps.projects) { host, action in
             sendToNode(MacToNode(item: action, at: Date()), host)
         }

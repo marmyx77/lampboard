@@ -183,6 +183,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "shellRunning": model.files.source.map { model.shells.isRunning(root: $0.root, host: $0.host) } ?? false,
             "teams": teamReport(),
             "projectRows": HubProjectsSection.report(model: model),
+            "answer": model.deps.bar?.answer ?? NSNull(),
             "sidebarWidth": split?.splitViewItems.first.map { $0.viewController.view.frame.width } ?? 0,
         ]
         return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
@@ -198,6 +199,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case .attach?: out["page"] = "attach"
         case .addTeam(let ref)?: out["page"] = "addTeam:" + ref.root
         case .changeTeam(let ref)?: out["page"] = "changeTeam:" + ref.root
+        case .teamHow(let ref)?: out["page"] = "teamHow:" + ref.root
+        case .roleRun(let ref, let role)?: out["page"] = "roleRun:" + ref.root + "#" + role
         case .project(let ref)?:
             out["page"] = "project:" + ref.root
             out["project"] = HubProjectPage.report(teams: teams, store: model.deps.store, inbox: model.deps.inbox, ref: ref)
@@ -496,7 +499,13 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         // The project page, as a click on the project in the column opens it;
         // a project opened onto its conversations, as its chevron does.
         if let o = wish["projectPage"] as? [String: Any], let r = ref(o) { model.openProject(r) }
-        if let o = wish["openProject"] as? [String: Any], let r = ref(o) { model.openProjects.insert(ProjectList.key(path: r.root, host: r.host)) }
+        if let o = wish["openProject"] as? [String: Any], let r = ref(o) { model.deps.expandProject(r.host.map { $0 + ":" + r.root } ?? r.root) }
+        if let o = wish["teamHow"] as? [String: Any], let r = ref(o) { model.openTeamHow(r) }
+        if let o = wish["roleRun"] as? [String: Any], let r = ref(o), let role = o["role"] as? String { teams.page = .roleRun(r, role) }
+        if let o = wish["addRole"] as? [String: Any], let r = ref(o) {
+            Task { await teams.addRole(r, name: o["name"] as? String ?? "", agent: o["agent"] as? String ?? "claude", wake: o["every"] as? Int,
+                                       runs: o["runs"] as? String ?? "task", tokens: o["tokens"] as? Int) }
+        }
         if let section = wish["projectScroll"] as? String { model.projectScroll = section }
         if let width = wish["sidebarWidth"] as? Double { split?.splitView.setPosition(width, ofDividerAt: 0) }
         if let o = wish["createProject"] as? [String: Any] {
