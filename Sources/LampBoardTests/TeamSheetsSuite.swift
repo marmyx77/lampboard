@@ -171,6 +171,9 @@ enum TeamSheetsSuite {
             t.expectEqual(AgentChoice.offered(installed: ["claude", "codex"]), [.claude, .command, .codex])
             t.expectEqual(AgentChoice.offered(installed: ["claude"], current: .opencode), [.claude, .opencode, .command])
             t.expectEqual(AgentChoice.allCases.map(\.label), ["Claude Code", "Antigravity", "opencode", "Your command", "Codex"])
+            // The same agents as New session's list, by its ids.
+            t.expectEqual(AgentChoice.allCases.compactMap(\.session?.id), ["claude", "agy", "opencode", "codex"])
+            t.expectEqual(AgentChoice.allCases.compactMap(\.session?.name), ["Claude Code", "Antigravity", "opencode", "Codex"])
             var f = TeamsSuite.files("front-desk")
             f[".lampboard.yaml"] = f[".lampboard.yaml"]!.replacingOccurrences(of: "  front-desk:\n", with: "  front-desk:\n    agent: antigravity\n")
             t.expectEqual(TeamFormat.check(files: f, folder: "front-desk").team?.role("front-desk")?.settings.agent, .antigravity)

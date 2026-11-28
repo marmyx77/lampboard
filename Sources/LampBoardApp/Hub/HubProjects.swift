@@ -210,7 +210,7 @@ struct HubResumeSheet: View {
                     ProgressView().controlSize(.small)
                 }
             }
-            StartChoicesForm(choices: $choices, host: entry.host, id: "hub.resume")
+            StartChoicesForm(choices: $choices, host: entry.host, resumes: true, id: "hub.resume")
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)

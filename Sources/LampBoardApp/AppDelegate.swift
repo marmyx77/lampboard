@@ -134,6 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             startInterface()
         }
         localTmux.start()
+        // Another agent's sessions in this Mac's tmux are rows too (r5.3 §21).
+        store.localAgents = { [localTmux] in localTmux.agents }
         live.attaches = mobile.attaches
         live.shares = mobile.hubShares
         mobile.start()
@@ -295,6 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hub = HubSetup.make(store: store, panel: controller, live: live, server: server, port: port,
                             inboxes: Self.inboxes(fleet.$inboxes.eraseToAnyPublisher()),
                             teams: fleet.$teams.eraseToAnyPublisher(),
+                            todays: HubTodayFeed.withLocal(fleet.$todays.eraseToAnyPublisher()),
                             sendToNode: { [weak self] message, host in
                                 guard let fleet = self?.fleet, fleet.lampdHealthy.contains(host) else { return false }
                                 fleet.send(message, to: host)

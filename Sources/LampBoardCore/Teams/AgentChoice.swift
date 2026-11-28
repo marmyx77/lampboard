@@ -49,6 +49,23 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         }
     }
 
+    /// The same agent in New session's list (`SessionAgent`, r5.3 §21); the
+    /// person's command has no single one: a role names it by `command`.
+    public var session: SessionAgent? {
+        switch self {
+        case .claude: return .claudeCode
+        case .antigravity: return .antigravity
+        case .opencode: return .opencode
+        case .codex: return .codex
+        case .command: return nil
+        }
+    }
+
+    /// The programs of `AgentRoster` installed on a machine, as `offered` takes them.
+    public static func installed(folders: [String], home: String, fileManager: FileManager = .default) -> Set<String> {
+        Set(allCases.compactMap(\.program).filter { AgentRoster.isInstalled($0, folders: folders, home: home, fileManager: fileManager) })
+    }
+
     /// Whether its lamp can say more than open or closed.
     public var readsState: Bool { self == .claude || self == .codex }
 

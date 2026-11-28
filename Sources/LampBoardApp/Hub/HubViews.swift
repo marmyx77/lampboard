@@ -71,6 +71,13 @@ struct HubSidebarView: View {
                 }
                 .padding(.horizontal, 4).padding(.top, 4)
             }
+            // Today under it (D4): what to read, never what to do.
+            if let feed = model.deps.today {
+                HubTodayRow(feed: feed, selected: model.selected == HubModel.todayId) {
+                    model.selected = HubModel.todayId
+                }
+                .padding(.horizontal, 4).padding(.top, 2)
+            }
             // Its row whether or not its hourly round runs: it can always be talked to.
             if let service = model.deps.lampMaster {
                 HubLampMasterRow(service: service, selected: model.selected == HubModel.lampMasterId) {
@@ -147,6 +154,8 @@ struct HubConversationView: View {
             if let session = model.session { reading(session) }
         case .inbox:
             if let feed = model.deps.inbox { HubInboxView(feed: feed) }
+        case .today:
+            if let feed = model.deps.today { HubTodayView(feed: feed) { id in model.selected = id } }
         case .none:
             empty("Choose a session on the left: it opens here, in its own terminal.")
         }

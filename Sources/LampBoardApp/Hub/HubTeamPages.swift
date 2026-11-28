@@ -102,11 +102,9 @@ struct HubPageProblems: View {
 enum HubAgents {
     static func installed(host: String?) -> Set<String> {
         guard host == nil else { return [] }
+        // The same look as New session's Agent field (AgentRoster, r5.3 §21).
         let home = AppConfig.homeDirectory.path
-        let path = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
-        let places = Set(path + ["/opt/homebrew/bin", "/usr/local/bin", home + "/.local/bin", home + "/.npm-global/bin", home + "/.bun/bin"])
-        let programs = AgentChoice.allCases.compactMap(\.program)
-        return Set(programs.filter { program in places.contains { FileManager.default.isExecutableFile(atPath: $0 + "/" + program) } })
+        return AgentChoice.installed(folders: AgentRoster.folders(path: ProcessInfo.processInfo.environment["PATH"], home: home), home: home)
     }
 }
 
@@ -445,7 +443,7 @@ struct HubTeamPageSwitch<Content: View>: View {
                               if let start {
                                   model.startSession(folder: path, host: host, keepsRunning: start.keepsRunning,
                                                      permissions: start.permissions(settings: Preferences().sessionPermissions),
-                                                     account: start.chosenAccount)
+                                                     account: start.chosenAccount, agent: start.chosenAgent)
                               }
                           })
         case .addTeam(let ref)?:

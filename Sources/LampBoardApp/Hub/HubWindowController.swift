@@ -58,7 +58,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     private func followCentre(_ centre: HubModel.Centre) {
         guard let items = split?.splitViewItems, items.count > 3 else { return }
-        if centre == .inbox {
+        if centre == .inbox || centre == .today {
             guard beforeInbox == nil else { return }
             beforeInbox = (items[2].isCollapsed, items[3].isCollapsed)
             items[2].isCollapsed = true
@@ -136,6 +136,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case .inWindow(let shown): centre = "inWindow"; target = shown.key
         case .reading: centre = "reading"
         case .inbox: centre = "inbox"
+        case .today: centre = "today"
         }
         let body: [String: Any] = [
             "open": isOpen,
@@ -151,6 +152,10 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "guide": model.guideShown,
             "inboxRows": model.deps.inbox?.inbox?.rows.count ?? -1,
             "inboxHeadline": model.deps.inbox?.inbox?.headline ?? NSNull(),
+            "todayHeadline": model.deps.today?.today.headline ?? NSNull(),
+            "todayToRead": model.deps.today?.today.toRead.count ?? -1,
+            "todayColumn": model.deps.today?.today.columnLine ?? NSNull(),
+            "todayLeftOff": model.deps.today?.today.leftOff.map(\.name) ?? [],
             "heading": model.heading?.name ?? NSNull(),
             "twoWriters": model.twoWriters ?? NSNull(),
             "pending": Array(model.pending.keys).sorted(),
@@ -424,7 +429,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let start = wish["start"] as? [String: String], let folder = start["folder"] {
             model.startSession(folder: folder, host: start["host"], keepsRunning: start["keepsRunning"] != "false",
                                permissions: start["permissions"].map { NewSession.Permissions.named($0) },
-                               account: start["account"].flatMap { NewSession.Account(name: $0) })
+                               account: start["account"].flatMap { NewSession.Account(name: $0) },
+                               agent: start["agent"].flatMap { id in SessionAgent.known.first { $0.id == id && !$0.isClaudeCode } })
         }
         // «End session…», confirmed as a person's click would (D168).
         if let id = wish["end"] as? String { model.deps.endConfirmed(id) }

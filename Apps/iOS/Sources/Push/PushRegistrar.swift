@@ -213,12 +213,14 @@ final class PushRegistrar {
         }
     }
 
-    /// A silent push: the relay's challenge, or a source's counts.
+    /// A silent push: the relay's challenge, a source's counts, or a withdraw
+    /// of one Registro item's alert (which carries counts too).
     func didReceiveRemote(_ userInfo: [AnyHashable: Any]) async -> Bool {
         if let challenge = RelayChallenge(userInfo: userInfo) {
             await answer(challenge)
             return true
         }
+        let withdrew = PushWithdrawal.apply(userInfo, vault: PushVault.shared())
         if let sealed = (userInfo["lb"] as? [String: Any])?["e"] as? String {
             // Counts for the widget and the badge, through the same guard.
             let vault = PushVault.shared()
@@ -231,7 +233,7 @@ final class PushRegistrar {
                 }
             }
         }
-        return false
+        return withdrew
     }
 
     private func answer(_ challenge: RelayChallenge) async {

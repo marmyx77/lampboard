@@ -33,6 +33,17 @@ public struct LampDConfig: Equatable, Sendable {
     /// calls reversible runs, in the projects named in `deadlines` only. Off.
     public var executor: Bool
     public var deadlines: Set<String>
+    /// The full executor's teams (§13 steps 7–8): with `executor` on, the
+    /// Registro's round wakes the Org chart directors of these projects only.
+    public var teams: Set<String>
+    /// The executor's caps (`ExecutorCaps`), from the `caps` object.
+    public var caps: ExecutorCaps.Settings
+    /// The Today page's readings folder (D4): absolute, or under the home;
+    /// `nil` for `~/.local/state/lampboard-readings`.
+    public var readings: String?
+    /// The person's own agents, offered beside the known ones when a session
+    /// starts here (r5.3 §21): `"agents": [{"name": "…", "command": "…"}]`.
+    public var agents: [SessionAgent]
 
     public static let defaultName = "Linux"
     public static let defaultProbeInterval: TimeInterval = 5
@@ -40,7 +51,8 @@ public struct LampDConfig: Equatable, Sendable {
     public init(name: String = defaultName, probeInterval: TimeInterval = defaultProbeInterval,
                 allowance: Bool = false, contractLive: Bool = false, notifications: Bool = true,
                 relay: URL = RelayClient.production, registro: Bool = false, executor: Bool = false,
-                deadlines: Set<String> = []) {
+                deadlines: Set<String> = [], teams: Set<String> = [], caps: ExecutorCaps.Settings = .init(),
+                agents: [SessionAgent] = []) {
         self.name = name
         self.probeInterval = probeInterval
         self.allowance = allowance
@@ -50,6 +62,9 @@ public struct LampDConfig: Equatable, Sendable {
         self.registro = registro
         self.executor = executor
         self.deadlines = deadlines
+        self.teams = teams
+        self.caps = caps
+        self.agents = agents
     }
 
     /// The configuration in `path`, the defaults when there is none, and a
@@ -73,11 +88,62 @@ public struct LampDConfig: Equatable, Sendable {
         if let registro = object["registro"] as? Bool { config.registro = registro }
         if let executor = object["executor"] as? Bool { config.executor = executor }
         if let deadlines = object["deadlines"] as? [String] { config.deadlines = Set(deadlines) }
+        if let teams = object["teams"] {
+            if let list = teams as? [String] { config.teams = Set(list) } else { problems.append("teams") }
+        }
+        if let caps = object["caps"] {
+            if let table = caps as? [String: Any] {
+                let (settings, refused) = ExecutorCaps.Settings.read(table)
+                config.caps = settings
+                problems += refused
+            } else {
+                problems.append("caps")
+            }
+        }
+        if let readings = object["readings"] {
+            if let folder = readings as? String, !folder.trimmed.isEmpty, folder.count <= 1024,
+               !V1Validation.hasControlCharacters(folder) {
+                config.readings = folder.trimmed
+            } else {
+                problems.append("readings")
+            }
+        }
+        if let agents = object["agents"] {
+            let read = Self.agents(agents)
+            config.agents = read.agents
+            if read.refused { problems.append("agents") }
+        }
         if let relay = object["relay"] as? String {
             if let url = validRelay(relay) { config.relay = url } else { problems.append("relay") }
         }
         let problem = problems.isEmpty ? nil : "\(path): \(problems.joined(separator: ", ")) not valid, the default is in use"
         return (config, problem)
+    }
+
+    /// The person's agents in the configuration: each a name and a command
+    /// line, checked as `SessionAgent.command` checks them; whether any was
+    /// not one, so the problem is said rather than the entry quietly lost.
+    static func agents(_ value: Any) -> (agents: [SessionAgent], refused: Bool) {
+        guard let entries = value as? [Any] else { return ([], true) }
+        var agents: [SessionAgent] = []
+        var refused = false
+        for entry in entries {
+            guard let object = entry as? [String: Any], let name = object["name"] as? String,
+                  let line = object["command"] as? String, let agent = SessionAgent.command(name: name, line: line),
+                  !agents.contains(where: { $0.id == agent.id })
+            else { refused = true; continue }
+            agents.append(agent)
+        }
+        return (agents, refused)
+    }
+
+    /// The agents this machine offers a session started here: Claude Code,
+    /// the known agents whose program is installed — along `path`, and where
+    /// their installers put them under `home` — and the person's own.
+    public func offeredAgents(path: String?, home: String) -> [SessionAgent] {
+        let folders = AgentRoster.folders(path: path, home: home)
+        return AgentRoster.offered(isInstalled: { AgentRoster.isInstalled($0, folders: folders, home: home) },
+                                   commands: agents)
     }
 
     /// A machine's name as the phone shows it: 1 to 40 characters, no control

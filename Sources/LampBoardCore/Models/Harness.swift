@@ -33,12 +33,20 @@ public enum Harness: String, Sendable, Equatable, CaseIterable, Codable {
     /// exits 0, red otherwise — beside the sessions of the same folder.
     case command = "command"
 
+    /// Another agent LampBoard started in tmux (r5.3 §21): opencode,
+    /// Antigravity, Codex on another machine, a command the person configured.
+    /// Its row is its tmux session's, and the agent's id is its `entrypoint`.
+    /// No hook reaches it and no transcript is read, so its lamp rests while
+    /// the session is open, unless a reader of that agent's state says more.
+    case agent = "agent"
+
     /// The name to show a person.
     public var displayName: String {
         switch self {
         case .claudeCode: return "Claude Code"
         case .codex: return "Codex"
         case .command: return "Command"
+        case .agent: return "Agent"
         }
     }
 
@@ -53,6 +61,8 @@ public enum Harness: String, Sendable, Equatable, CaseIterable, Codable {
         case .codex: return AppConfig.codexDirectory
         // No transcript: nothing under this root is ever read for a command.
         case .command: return AppConfig.supportDirectory.appendingPathComponent("watch", isDirectory: true)
+        // No transcript either: its state, where read, is the agent's own storage.
+        case .agent: return AppConfig.supportDirectory.appendingPathComponent("agents", isDirectory: true)
         }
     }
 
@@ -83,6 +93,10 @@ public enum Harness: String, Sendable, Equatable, CaseIterable, Codable {
             // It runs or it has ended: nobody can be waited on, and it has no
             // subagents.
             return [.awaiting, .waiting]
+        case .agent:
+            // Nobody is asked anything through LampBoard, and no subagent is
+            // counted: what a reader cannot see is never painted.
+            return [.awaiting, .waiting]
         }
     }
 
@@ -96,6 +110,8 @@ public enum Harness: String, Sendable, Equatable, CaseIterable, Codable {
             return "Codex reports no failures: a turn that fails stops speaking"
         case .command:
             return "a command run with lampboard watch: green when it exits 0, red otherwise, and no window to open"
+        case .agent:
+            return "another agent in tmux: open while its session is, and its state only where LampBoard can read it"
         }
     }
 
@@ -110,7 +126,7 @@ public enum Harness: String, Sendable, Equatable, CaseIterable, Codable {
         switch self {
         case .claudeCode: return false
         case .codex: return true
-        case .command: return false
+        case .command, .agent: return false
         }
     }
 
@@ -149,7 +165,7 @@ public enum Harness: String, Sendable, Equatable, CaseIterable, Codable {
                 // flashing at somebody who has already replied.
                 "PostToolUse",
             ]
-        case .command:
+        case .command, .agent:
             return []
         }
     }
@@ -164,7 +180,7 @@ public enum Harness: String, Sendable, Equatable, CaseIterable, Codable {
     public static func named(_ raw: String?) -> Harness {
         // `command` is never a hook's: its rows come only through `/watch`, behind
         // the token, so a header cannot make one.
-        guard let raw = raw?.trimmed.lowercased(), let harness = Harness(rawValue: raw), harness != .command else {
+        guard let raw = raw?.trimmed.lowercased(), let harness = Harness(rawValue: raw), harness != .command, harness != .agent else {
             return .claudeCode
         }
         return harness

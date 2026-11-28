@@ -1,0 +1,77 @@
+[
+ {
+  "type": "assistant",
+  "data": {
+   "time": {
+    "created": 1795000003000,
+    "streamed": 1795000003005,
+    "completed": 1795000004000
+   },
+   "agent": "build",
+   "model": {
+    "id": "example-model",
+    "providerID": "openrouter",
+    "variant": "default"
+   },
+   "content": [
+    {
+     "type": "reasoning",
+     "text": "…",
+     "time": {
+      "start": 1795000003000,
+      "end": 1795000003010
+     }
+    },
+    {
+     "type": "tool",
+     "text": "",
+     "state": {
+      "status": "completed",
+      "input": {
+       "command": "ls"
+      }
+     },
+     "time": {
+      "start": 1795000003020
+     }
+    },
+    {
+     "type": "text",
+     "text": "Done.",
+     "state": {},
+     "time": {
+      "start": 1795000003030
+     }
+    }
+   ],
+   "snapshot": {
+    "start": "a1",
+    "end": "b2",
+    "files": []
+   },
+   "finish": "tool-calls",
+   "rawFinish": "tool-calls",
+   "cost": 0.001,
+   "tokens": {
+    "input": 10,
+    "output": 5,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   }
+  }
+ },
+ {
+  "type": "user",
+  "data": {
+   "time": {
+    "created": 1795000001000
+   },
+   "text": "List the files.",
+   "files": [],
+   "agents": []
+  }
+ }
+]

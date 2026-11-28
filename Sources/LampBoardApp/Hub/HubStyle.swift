@@ -11,6 +11,12 @@ enum HubPalette {
     static let line = Color(hub: 0x2E363D)
     static let ink = Color(hub: 0xE4E8EB)
     static let muted = Color(hub: 0x9AA5AE)
+    /// The quietest words: a date, a source, a time (the Today mock).
+    static let faint = Color(hub: 0x6E7A84)
+    /// A second ink, for a detail under a line.
+    static let inkSoft = Color(hub: 0xC9D1D7)
+    /// The rule between two lines of one box.
+    static let hairline = Color(hub: 0x20262B)
     static let accent = Color(hub: 0x7FB0DE)
     static let accentSoft = Color(hub: 0x22364A)
     static let amber = Color(hub: 0xE9B04A)

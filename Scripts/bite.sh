@@ -1052,6 +1052,15 @@ s = open(p).read()
 open(p, "w").write(s.replace("$0.session.status != .idle || kept.contains($0.id)", "kept.contains($0.id)", 1))
 PY
 
+# The Today page that says «nothing to do here» while the Inbox cannot check:
+# an absence read as a green, which the page must never draw (D4, §20).
+protect Sources/LampBoardCore/Registro/Today.swift
+attack_platform Scripts/test-linux.sh "a Today that calls a silent Inbox all clear" "an Inbox that can't check is said" <<'PY'
+p = "Sources/LampBoardCore/Registro/Today.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let inbox, inbox.cantCheck {", "if let inbox, inbox.cantCheck, false {", 1))
+PY
+
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -1338,6 +1347,15 @@ s = open(p).read()
 open(p, "w").write(s.replace(" && ($0.host == host || $0.host == nil)", " && $0.host == host", 1))
 PY
 
+# An answer carried to the agent that asked goes once (§7): a fold that forgets
+# the delivered mark sends it again at every round and after every restart.
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-lampd.sh "an answer carried again at every round" "not sent again after a restart" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("                    entry.delivery.delivered = true\n", "", 1))
+PY
+
 # The service stopped does not turn the lights off (E10 as amended): the
 # forced command giving up without the service, as it did before, is a red.
 protect Sources/LampDKit/LampDStdio.swift
@@ -1480,6 +1498,27 @@ s = open(p).read()
 open(p, "w").write(s.replace("for alert in plan.alerts where !holds.holds(.alert, at: now) {", "for alert in plan.alerts where !holds.any(at: now) {", 1))
 PY
 
+# Relay 1.0.0 takes no collapse id and no withdraw (relay 1.1.0, 28/11/2026):
+# a lampd that assumes the new relay sends it what it refuses, and the phone's
+# strip says «the relay refused» until the relay is deployed.
+protect Sources/LampDKit/NodePushes.swift
+attack_platform Scripts/test-lampd.sh "the relay's version not asked: 1.0.0 taken for 1.1.0" "Against relay 1.0.0 the Registro rings as before" <<'PY'
+p = "Sources/LampDKit/NodePushes.swift"
+s = open(p).read()
+old = "let perItem = relayTakesCollapse(at: now)"
+open(p, "w").write(s.replace(old, "let perItem = true", 1))
+PY
+
+# A withdraw refused by a relay rolled back within the hour is not the phone's
+# news: shown as «the relay refused», it would cry wolf over nothing lost.
+protect Sources/LampDKit/NodePushes.swift
+attack_platform Scripts/test-lampd.sh "a refused withdraw shown as the relay refusing" "a withdraw it refuses is not the phone's news" <<'PY'
+p = "Sources/LampDKit/NodePushes.swift"
+s = open(p).read()
+old = "} else if kind == .withdraw, case .refused = outcome {"
+open(p, "w").write(s.replace(old, "} else if kind == .withdraw, case .refused = outcome, now < .distantPast {", 1))
+PY
+
 chapter "A phone's actions on a fake node"
 
 # Attachments by SFTP (H1.2-9): a new file only. Without SSH_FXF_EXCL a second
@@ -1528,6 +1567,24 @@ attack_platform Scripts/test-lampd.sh "focus-events dropped from the repository'
 p = "deploy/tmux/lampboard.conf"
 s = open(p).read()
 open(p, "w").write(s.replace("set -s focus-events on\n", "", 1))
+PY
+
+# The executor's cap (§10, Q7): a run that cost past one task's share of the
+# five-hour window must suspend its task with one item, never let it go on.
+protect Sources/LampBoardCore/Registro/ExecutorCaps.swift
+attack_platform Scripts/test-lampd.sh "a task's cap that never suspends it" "a run past its cap suspends the task" <<'PY'
+p = "Sources/LampBoardCore/Registro/ExecutorCaps.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard usd > cap.usd else { return nil }", "guard false else { return nil }", 1))
+PY
+
+# A deferred task resumed by the round carries the answers it waited on: the
+# courier must not carry them a second time into the same session.
+protect Sources/LampDKit/TaskExecutor.swift
+attack_platform Scripts/test-lampd.sh "a resume that leaves its answers to the courier as well" "the courier has nothing left to send" <<'PY'
+p = "Sources/LampDKit/TaskExecutor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("outcome: .delivered, detail: nil)) })", "outcome: .failed, detail: nil)) })", 1))
 PY
 
 chapter "lampd's contract timer"

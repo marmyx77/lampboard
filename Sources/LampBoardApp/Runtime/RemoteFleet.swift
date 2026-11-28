@@ -48,6 +48,8 @@ final class RemoteFleet: ObservableObject {
     @Published private(set) var inboxes: [String: RegistroInboxJSON.Payload] = [:]
     /// Each node's teams as they run, as its `lampd` last sent them (§4.3).
     @Published private(set) var teams: [String: TeamsWire] = [:]
+    /// Each node's readings for the Today page, as its `lampd` last sent them (D4).
+    @Published private(set) var todays: [String: TodayJSON.Payload] = [:]
     /// A node's link answered on a new connection: the app sends what only it
     /// knows (the one-time migration of the panel's choices).
     var onLinked: (String) -> Void = { _ in }
@@ -156,6 +158,7 @@ final class RemoteFleet: ObservableObject {
         lampdHealthy.remove(host)
         inboxes[host] = nil
         teams[host] = nil
+        todays[host] = nil
     }
 
     /// Runs one operation on a machine, off the main actor, and records the outcome.
@@ -276,6 +279,8 @@ final class RemoteFleet: ObservableObject {
             inboxes[host] = inbox
         case .teams(let wire):
             teams[host] = wire
+        case .today(let today):
+            todays[host] = today
         }
     }
 

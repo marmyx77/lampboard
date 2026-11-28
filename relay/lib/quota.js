@@ -19,6 +19,8 @@ export const LIMITS = Object.freeze({
   // of which at priority 10: a new permission question
   urgent: 20,
   background: 30,
+  // a silent push that takes one delivered alert away
+  withdraw: 60,
   liveactivity: 120,
   // per token per hour: each one is a silent push the relay sends
   challenge: 6,

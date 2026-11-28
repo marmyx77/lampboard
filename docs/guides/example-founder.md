@@ -445,6 +445,25 @@ tmux send-keys -t shop-ceo "You were woken: read the shop's blocked items and se
 Run it from cron or a timer of your own; `lampd team log --project shop` shows
 every skip and hold, with its reason.
 
+Or let lampd do the waking. With `"executor": true` and `"teams": ["shop"]` in
+`~/.config/lampd/config.json`, and the director's folder and adapter in
+`teams.json`, the Registro's round asks the brake for each new digest and starts
+the director's wake as a task of its own (`lampd task start`, a transient systemd
+unit), the digest as its instructions:
+
+```json
+{
+  "shop": { "mode": "org", "director": "ceo", "account": "work",
+            "folder": "/home/you/code/shop", "adapter": "claude",
+            "configDir": "/home/you/.claude-work" }
+}
+```
+
+The director answers in its final text: `NOTE <item>: …` for a blocked item it
+settles or has an opinion on, `QUESTION FOR YOU:` for what is yours. A Claude Code
+director's session is replaced between wakes from its handoff note when it grows
+past 150k, goes cold, or its instructions change. `lampd task list` shows its runs.
+
 ### The QA role, as a headless task
 
 `runs: task` means a headless run. `~/teams/shop/qa-task.json`:

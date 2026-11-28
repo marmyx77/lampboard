@@ -12,6 +12,7 @@ enum HubSetup {
         store: StateStore, panel: PanelController, live: LiveWindowController, server: SignalServer?, port: UInt16,
         inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>? = nil,
         teams: AnyPublisher<[String: TeamsWire], Never>? = nil,
+        todays: AnyPublisher<[String: TodayJSON.Payload], Never>? = nil,
         sendToNode: @escaping (MacToNode, String) -> Bool = { _, _ in false }
     ) -> HubWindowController {
         var deps = HubDependencies(
@@ -69,6 +70,11 @@ enum HubSetup {
         deps.teams = HubTeams(nodes: HubTeams.withTestTeams(teams ?? Just([:]).eraseToAnyPublisher()), projects: deps.projects) { host, action in
             sendToNode(MacToNode(item: action, at: Date()), host)
         }
+        deps.today = todays.map { publisher in
+            HubTodayFeed(todays: publisher,
+                         inbox: deps.inbox?.$inbox.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher(),
+                         sessions: HubTodayFeed.sessions(store))
+        }
         // Under a fake home, the item the tests and the screenshots open first.
         if AppConfig.isUsingHomeOverride,
            let chosen = try? String(contentsOf: AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-inbox-chosen"),
@@ -105,10 +111,10 @@ enum HubSetup {
             return hub.model.propose(text, to: id)
         }
         // One that ends when closed needs no tmux: it is the Hub's terminal's own (D168).
-        panel.startInHub = { [weak model] host, folder, name, keepsRunning, permissions, account in
-            guard let model, host != nil || !keepsRunning || LocalTmuxPlaces.executable() != nil else { return false }
+        panel.startInHub = { [weak model] host, folder, name, keepsRunning, permissions, account, agent in
+            guard let model, host != nil || (!keepsRunning && agent == nil) || LocalTmuxPlaces.executable() != nil else { return false }
             model.startSession(folder: folder, host: host, name: name, keepsRunning: keepsRunning,
-                               permissions: permissions, account: account)
+                               permissions: permissions, account: account, agent: agent)
             return true
         }
         panel.forkInHub = { [weak model] from, host, folder, name, permissions, account in

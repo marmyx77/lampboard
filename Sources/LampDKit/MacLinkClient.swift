@@ -26,11 +26,15 @@ public final class MacLinkClient: @unchecked Sendable {
     private var lastPreferences: Data?
     private var lastInbox: (signature: String, at: Date)?
     private var lastTeams: (signature: String, at: Date)?
+    private var lastToday: (signature: String, at: Date)?
+    /// Where the day's readings lie (D4).
+    private let readingsFolder: String
     private var ended = false
 
     /// `write` sends one line up (to standard output); `false` ends the link.
-    public init(paths: LampDPaths, write: @escaping (String) -> Bool) {
+    public init(paths: LampDPaths, readingsFolder: String? = nil, write: @escaping (String) -> Bool) {
         self.paths = paths
+        self.readingsFolder = readingsFolder ?? NodeToday.folder(paths: paths, config: LampDConfig())
         self.write = write
     }
 
@@ -94,6 +98,13 @@ public final class MacLinkClient: @unchecked Sendable {
                 FileHandle.standardError.write(Data("lampd mac-link: the teams are too large for a line, not sent\n".utf8))
             }
         }
+        if let today = todayDue(at: now) {
+            if let text = MacNodeLink.encode(NodeToMac(today: today, at: now)) {
+                guard write(text) else { return false }
+            } else {
+                FileHandle.standardError.write(Data("lampd mac-link: the readings are too large for a line, not sent\n".utf8))
+            }
+        }
         return true
     }
 
@@ -114,6 +125,24 @@ public final class MacLinkClient: @unchecked Sendable {
         let wire = TeamsWire(TeamCommand.live(paths: paths, now: now))
         lock.withLock { lastTeams = (signature, now) }
         return wire
+    }
+
+    /// How often the readings are sent again unchanged: a Mac that missed a
+    /// line has them again within minutes.
+    static let todayEvery: TimeInterval = 300
+
+    /// The day's readings when their file changed, the day turned, or five
+    /// minutes have passed; a day without a file is sent as no readings.
+    func todayDue(at now: Date, timeZone: TimeZone = .current) -> TodayJSON.Payload? {
+        let signature = NodeToday.signature(folder: readingsFolder, at: now, timeZone: timeZone)
+        let due = lock.withLock { () -> Bool in
+            guard let last = lastToday else { return true }
+            return last.signature != signature || now.timeIntervalSince(last.at) >= Self.todayEvery
+        }
+        guard due else { return nil }
+        let payload = NodeToday.payload(folder: readingsFolder, at: now, timeZone: timeZone)
+        lock.withLock { lastToday = (signature, now) }
+        return payload
     }
 
     /// How often the Inbox is sent again unchanged: its phases move with the
@@ -154,6 +183,8 @@ public final class MacLinkClient: @unchecked Sendable {
         if let action = line.item {
             do {
                 try RegistroStore(paths: paths).append(action.event(at: line.at, device: "mac"))
+                // Then to the agent that asked, if its session runs here (§7).
+                if action.verb == .answer { AnswerCourier(paths: paths).run(now: line.at, only: [action.item]) }
             } catch {
                 FileHandle.standardError.write(Data("lampd mac-link: not kept: \(error)\n".utf8))
             }

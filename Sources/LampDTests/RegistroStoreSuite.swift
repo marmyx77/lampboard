@@ -211,6 +211,38 @@ enum RegistroStoreSuite {
             t.expectEqual(news.map(\.title), ["Needs you · mk"])
             t.expectEqual(news.map(\.body), ["Pause Acme?"])
             t.expect(RegistroRound.news(before: after, after: after).isEmpty, "said once")
+            let asked = q + wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause Acme?",
+                                                        "--id", "q2", "--identity", "acme"], now: t0))
+                + wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause Acme?",
+                                              "--id", "q3", "--identity", "acme"], now: t0))
+            let twice = RegistroInbox(state: RegistroState(events: asked), context: .init(now: t0, heartbeat: t0))
+            t.expectEqual(RegistroRound.pushLines(twice).map(\.title), ["Needs you · mk", "Needs you · mk · ×2"],
+                          "asked again: the same item, its alert says so")
+        },
+
+        TestCase("Push lines: Needs you and Broken while broken; a problem back is withdrawn, and news again if it breaks again") { t in
+            let p = wrote(RegistroCommand.voce(["new", "--kind", "problem", "--project", "mk", "--title", "Feed down", "--id", "p1",
+                                                "--identity", "feed", "--every", "300"], now: t0))
+            let fyi = wrote(RegistroCommand.voce(["new", "--kind", "delivered", "--project", "mk", "--title", "Shipped", "--id", "d1"], now: t0))
+            func box(_ events: [RegistroEvent], _ minutes: Double) -> RegistroInbox {
+                let now = t0.addingTimeInterval(minutes * 60)
+                return RegistroInbox(state: RegistroState(events: events), context: .init(now: now, heartbeat: now))
+            }
+            func probe(_ minutes: Double, _ ok: Bool) -> RegistroEvent {
+                RegistroEvent(at: t0.addingTimeInterval(minutes * 60), .probe(identityKey: "mk:feed", ok: ok))
+            }
+            var events = p + fyi + [probe(5, false), probe(16, false)]
+            let broken = box(events, 17)
+            t.expectEqual(RegistroRound.pushLines(broken).map(\.id), ["p1"], "the delivered item is FYI: no alert")
+            t.expectEqual(RegistroRound.pushLines(broken).first?.title, "Broken · mk")
+            events.append(probe(20, true))
+            let back = box(events, 21)
+            t.expectEqual(back.section(.broken).first?.phase, .back)
+            t.expect(RegistroRound.pushLines(back).isEmpty, "back is green: its alert goes")
+            events += [probe(22, false), probe(34, false)]
+            let again = box(events, 35)
+            t.expectEqual(again.section(.broken).first?.phase, .broken)
+            t.expectEqual(RegistroRound.news(before: back, after: again).map(\.id), ["p1"], "broken again: news again")
         },
 
         TestCase("Review 28/11: a reply that comes in a later read closes the net's question; a first read takes only the last turn") { t in

@@ -4,14 +4,22 @@ import LampBoardCore
 /// What the service does for the Registro every two minutes, when the person
 /// turned it on (`registro` in the configuration): the net over the new turns,
 /// the rules of time (a role proposal left a week becomes «Not now»), and each
-/// deadline that fell. A deadline runs nothing yet: the executor does not exist
-/// (§13 step 6), so a fallen one is recorded as held and stays with the person.
+/// deadline that fell (held, or run by the minimal executor in the projects of
+/// `deadlines`), the answers still to carry to the agents that asked
+/// (`AnswerCourier`), and with `executor` on, the teams of `teams` and the
+/// deferred tasks whose answers are all in (`TeamWaker`).
 public struct RegistroRound {
 
     public static let every: TimeInterval = 120
 
     public let paths: LampDPaths
-    public init(paths: LampDPaths) { self.paths = paths }
+    /// The teams' part of the round, with the executor on; nil builds the
+    /// live one (`systemd-run`). Injected by the tests.
+    public var waker: TeamWaker?
+    public init(paths: LampDPaths, waker: TeamWaker? = nil) {
+        self.paths = paths
+        self.waker = waker
+    }
 
     /// The events of one round, already appended; the collector's memory saved.
     @discardableResult
@@ -46,10 +54,22 @@ public struct RegistroRound {
         events += directors(state, teams: teams, now: now)
         try store.append(events)
         try collector.save(memory)
-        // The deadlines last, each against the file and STOP as they are at that
-        // moment, its claim written before anything runs (second review, 2–3).
+        // The answers whose agent had no running session, or whose box refused:
+        // carried now if it runs (§7). Looked at here, never polled. Before the
+        // teams: an answer a live session took is not carried again by a resume.
+        events += AnswerCourier(paths: paths).run(now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
+        // With the executor on: the deferred tasks whose answers are in, and,
+        // only for the projects named in `teams`, the directors' wakes and the
+        // invariant over the live runs.
+        if config.executor, let waker = waker ?? TeamWaker.live(paths: paths, config: config) {
+            let (_, absences) = waker.round(now: now, enabled: config.teams, teams: teams, stopped: switches.stopped)
+            try store.append(absences)
+            events += absences
+        }
+        // The deadlines last, each against the file and STOP as they are at that
+        // moment, its claim written before anything runs (second review, 2–3).
         events += Self.deadlines(now: now, executor: config.executor, enabled: config.deadlines,
                                  current: { store.state() }, stopped: { switches.stopped },
                                  write: { try store.append($0) })
@@ -57,13 +77,22 @@ public struct RegistroRound {
     }
 
     /// What the person is told of, after a round: the items that entered Needs
-    /// you or Broken since the last Inbox — each once, by its id.
-    public static func news(before: RegistroInbox, after: RegistroInbox) -> [(title: String, body: String)] {
-        let had = Set(before.rows.filter { $0.section == .needsYou || $0.section == .broken }.map(\.id))
-        return after.rows.filter { ($0.section == .needsYou || ($0.section == .broken && $0.phase != .back)) && !had.contains($0.id) }
+    /// you or Broken since the last Inbox — each once, by its id. A problem that
+    /// showed «back» and broke again is news again: its alert was withdrawn.
+    public static func news(before: RegistroInbox, after: RegistroInbox) -> [RegistroPushLine] {
+        let had = Set(pushLines(before).map(\.id))
+        return pushLines(after).filter { !had.contains($0.id) }
+    }
+
+    /// Every item the phone may carry an alert for (§4.5): Needs you, and
+    /// Broken while it is broken — never a problem that is back, never green.
+    public static func pushLines(_ inbox: RegistroInbox) -> [RegistroPushLine] {
+        inbox.rows.filter { $0.section == .needsYou || ($0.section == .broken && $0.phase != .back) }
             .map { row in
                 let head = row.section == .broken ? "Broken" : "Needs you"
-                return ("\(head) · \(row.project)", row.title)
+                // Asked again is said as the Hub says it, and replaces the alert.
+                let again = row.count > 1 ? " · ×\(row.count)" : ""
+                return RegistroPushLine(id: row.id, title: "\(head) · \(row.project)\(again)", body: row.title)
             }
     }
 
@@ -75,18 +104,24 @@ public struct RegistroRound {
     /// and the problem gets a passing probe — it closes by itself (Q8).
     public func directors(_ state: RegistroState, teams: TeamsConfig, now: Date) -> [RegistroEvent] {
         var out: [RegistroEvent] = []
+        let ran = TaskLedger(paths: paths).snapshot()
         for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where team.mode == .org {
-            guard let director = team.director, let session = team.directorSession else { continue }
+            guard let director = team.director else { continue }
+            // A director the executor runs is heard when its run ends.
+            let ranAt = ran.all.filter { $0.team == TaskRecord.TeamRef(project: project, role: director) }
+                .compactMap { ran.runs[$0.id]?.last(where: { $0.phase == .finished })?.at }.max()
+            guard team.directorSession != nil || ranAt != nil else { continue }
             let waiting = state.all.filter {
                 $0.isOpen && $0.item.kind == .blocked && $0.item.owner.project == project && $0.directorNote == nil
             }
             // The director's conversation as it is now: after /clear or a
             // rotation the chain in the Registro names its newer ids (finding 14).
-            var sessions = [session]
-            for entry in state.all where entry.item.owner.chain.contains(session) {
-                sessions += entry.item.owner.chain
+            var sessions: [String] = []
+            if let session = team.directorSession {
+                sessions = [session]
+                for entry in state.all where entry.item.owner.chain.contains(session) { sessions += entry.item.owner.chain }
             }
-            let lastHeard = Set(sessions).compactMap { Self.lastWritten(session: $0, claude: paths.claudeDirectory) }.max()
+            let lastHeard = (Set(sessions).compactMap { Self.lastWritten(session: $0, claude: paths.claudeDirectory) } + [ranAt].compactMap { $0 }).max()
             let silent = lastHeard.map { now.timeIntervalSince($0) > Self.directorLimit } ?? true
             let key = "director-down:\(project)"
             let alarm = state.all.first { $0.item.identityKey == key && $0.isOpen }
@@ -153,4 +188,21 @@ public struct RegistroRound {
         }
         return out
     }
+}
+
+/// One Registro item as its alert says it (§4.5): the item's id, which names
+/// the alert on the phone (`PushCollapse`), and the two lines it shows.
+public struct RegistroPushLine: Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let body: String
+
+    public init(id: String, title: String, body: String) {
+        self.id = id
+        self.title = title
+        self.body = body
+    }
+
+    /// What the phone shows: a change of it replaces the alert in place.
+    var shown: String { title + "\u{1F}" + body }
 }

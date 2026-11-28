@@ -21,6 +21,9 @@ public enum V1Request: Equatable, Sendable {
     case devices(V1DevicesRequest)
     /// The Registro's Inbox as it stands (ADR-69, D191).
     case inbox
+    /// The day's readings, for the Today page (D4). A source that predates it
+    /// answers `unknown_op`, and the page goes on without them.
+    case today
     /// What the person did to an item: the action key only.
     case item(RegistroAction)
 
@@ -35,11 +38,12 @@ public enum V1Request: Equatable, Sendable {
         case .pushRegister: return "push.register"
         case .devices: return "devices"
         case .inbox: return "inbox"
+        case .today: return "today"
         case .item: return "item"
         }
     }
 
-    public static let ops: Set<String> = ["hello", "state", "events", "transcript", "cmd", "push.register", "devices", "inbox", "item"]
+    public static let ops: Set<String> = ["hello", "state", "events", "transcript", "cmd", "push.register", "devices", "inbox", "today", "item"]
 }
 
 /// The low-power actions a phone may ask of a source (§2.2). Each is a choice

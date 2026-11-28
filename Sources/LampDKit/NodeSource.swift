@@ -43,10 +43,12 @@ public final class NodeSource: V1Source, @unchecked Sendable {
     private let macFile: MacStateFile
     /// When `lampd mac-link` last asked: the Mac's link is up (Q8).
     private var macLinkSeenAt: Date?
+    /// Where the day's readings lie (D4).
+    public let readingsFolder: String
 
     public init(identity: V1SourceIdentity, mode: V1ServingMode, paths: LampDPaths, version: String,
                 startedAt: Date, retention: Int = 1000, relay: RelayClient? = nil, hooks: NodeHooks = NodeHooks(),
-                log: @escaping (String) -> Void = { _ in }) {
+                readingsFolder: String? = nil, log: @escaping (String) -> Void = { _ in }) {
         self.identity = identity
         self.mode = mode
         self.paths = paths
@@ -63,6 +65,7 @@ public final class NodeSource: V1Source, @unchecked Sendable {
         pushes = NodePushes(identity: identity, paths: paths, relay: mode == .live ? relay : nil, log: log)
         self.hooks = hooks
         macFile = MacStateFile(path: paths.macStateFile)
+        self.readingsFolder = readingsFolder ?? NodeToday.folder(paths: paths, config: LampDConfig())
     }
 
     // MARK: - Looks
@@ -228,16 +231,30 @@ public final class NodeSource: V1Source, @unchecked Sendable {
         return RegistroInboxJSON.payload(RegistroInbox(state: state, context: .init(now: now, heartbeat: beat)))
     }
 
-    /// The Registro's news to the phones, unless the person is at the Mac.
-    public func registroNews(_ news: [(title: String, body: String)], at now: Date) {
+    /// The day's readings, read from their folder at each ask (D4): a machine
+    /// with no file today answers with none, never with an error.
+    public func today(at now: Date) -> TodayJSON.Payload? {
+        NodeToday.payload(folder: readingsFolder, at: now)
+    }
+
+    /// The Registro's alerts on the phones (§4.5): one per item, none rung
+    /// while the person is at the Mac.
+    public func registroPushes(_ lines: [RegistroPushLine], fresh: Set<String>, at now: Date) {
         guard mode == .live else { return }
-        pushes.registro(news, at: now, macHere: macHere(at: now))
+        pushes.registro(lines, fresh: fresh, at: now, macHere: macHere(at: now))
     }
 
     /// Written to the Registro's file at once, with the device that did it.
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
         do {
             try RegistroStore(paths: paths).append(action.event(at: now, device: peer.device))
+            // Kept: the phone has its reply. The agent that asked hears it
+            // apart, so a slow box never holds the phone (§7).
+            if action.verb == .answer {
+                let courier = AnswerCourier(paths: paths)
+                let item = action.item
+                Thread.detachNewThread { courier.run(now: now, only: [item]) }
+            }
             return nil
         } catch {
             return V1Failure(.unavailable, "the Registro could not be written: \(error)")

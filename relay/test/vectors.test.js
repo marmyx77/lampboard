@@ -43,7 +43,22 @@ for (const vector of vectors.requests) {
   });
 }
 
-const expected = { 'plaintext-path': 422, 'too-large': 413, 'background-urgent': 400 };
+const expected = {
+  'plaintext-path': 422,
+  'too-large': 413,
+  'background-urgent': 400,
+  'collapse-too-long': 400,
+  'collapse-charset': 400,
+  'collapse-header-break': 400,
+  'collapse-empty': 400,
+  'collapse-on-background': 400,
+  'withdraw-without-collapse': 400,
+  'withdraw-urgent': 400,
+};
+
+test('every refusal the Core writes has the status the relay answers it with', () => {
+  assert.deepEqual(vectors.refused.map((v) => v.name).sort(), Object.keys(expected).sort());
+});
 for (const vector of vectors.refused) {
   test(`what the Core refuses to send (${vector.name}: ${vector.coreRefusal}) the relay refuses too`, async () => {
     const h = makeRelay();

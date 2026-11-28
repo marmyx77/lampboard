@@ -13,7 +13,15 @@ export const ENVELOPE_MAX = 3 * 1024;
 /** ChaCha20-Poly1305's nonce and tag: a sealed box is never shorter. */
 const SEALED_MIN_BYTES = 12 + 16;
 
-export const KINDS = Object.freeze(['alert', 'background', 'liveactivity']);
+export const KINDS = Object.freeze(['alert', 'background', 'liveactivity', 'withdraw']);
+
+/**
+ * An `apns-collapse-id`: APNs takes at most 64 bytes. The relay takes fewer
+ * shapes than that — letters, digits and `._:-` — so that a header it sets can
+ * carry no text a person wrote by accident, nor a byte that is not a header's.
+ * The Core's `PushCollapse.id` is `r` and 32 hex digits.
+ */
+export const COLLAPSE_ID = /^[A-Za-z0-9._:-]{1,64}$/;
 export const ENVIRONMENTS = Object.freeze(['sandbox', 'production']);
 
 export class Invalid extends Error {
@@ -68,14 +76,32 @@ export function envelope(value) {
 }
 
 export function kind(value) {
-  if (!KINDS.includes(value)) throw new Invalid('kind is not alert, background or liveactivity');
+  if (!KINDS.includes(value)) throw new Invalid('kind is not alert, background, liveactivity or withdraw');
   return value;
 }
 
-/** Priority rules (§2.8, point 4): 10 or 5; a background push only at 5, as APNs requires. */
+/** Priority rules (§2.8, point 4): 10 or 5; a background push (and a withdraw, which is one) only at 5, as APNs requires. */
 export function priority(value, forKind) {
   if (value !== 5 && value !== 10) throw new Invalid('priority is not 5 or 10');
   if (forKind === 'background' && value !== 5) throw new Invalid('a background push takes priority 5');
+  if (forKind === 'withdraw' && value !== 5) throw new Invalid('a withdraw takes priority 5');
+  return value;
+}
+
+/**
+ * The collapse id a push may carry: an alert may name one (it then replaces
+ * the alert of the same id in place), a withdraw must (it names the alert to
+ * take away), and no other kind takes one. `undefined` when absent.
+ */
+export function collapseId(value, forKind) {
+  if (value === undefined || value === null) {
+    if (forKind === 'withdraw') throw new Invalid('a withdraw names its collapseId');
+    return undefined;
+  }
+  if (forKind !== 'alert' && forKind !== 'withdraw') throw new Invalid(`a ${forKind} push takes no collapseId`);
+  if (typeof value !== 'string' || !COLLAPSE_ID.test(value)) {
+    throw new Invalid('collapseId is not 1 to 64 letters, digits or ._:-');
+  }
   return value;
 }
 

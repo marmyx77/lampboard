@@ -50,7 +50,11 @@ struct Case {
     let urgent: Bool
     let content: PushContent
     var event: LiveActivityEvent? = nil
+    var collapseId: String? = nil
 }
+
+// One Registro item's collapse id, as `lampd` makes it (`PushCollapse`).
+let collapse = PushCollapse.id(item: "project-alpha-1760000000-7", secret: Data(repeating: 0x33, count: 32))
 
 let sendable: [Case] = [
     Case(name: "alert-permission", capability: capability, kind: .alert, urgent: true,
@@ -63,6 +67,11 @@ let sendable: [Case] = [
          content: content("counts", "amber 1 red 0 green 2", seq: 4, session: nil)),
     Case(name: "liveactivity-end", capability: liveCapability, kind: .liveactivity, urgent: false,
          content: content("counts", "amber 0 red 0 green 0", seq: 6, session: nil), event: .end),
+    // Relay 1.1.0: one alert per Registro item, replaced in place, then taken away.
+    Case(name: "alert-collapse", capability: capability, kind: .alert, urgent: false,
+         content: content("Needs you · project-alpha", "Pause the newsletter?", seq: 7, session: nil), collapseId: collapse),
+    Case(name: "withdraw", capability: capability, kind: .withdraw, urgent: false,
+         content: content("counts", "amber 0 red 0 green 0", seq: 8, session: nil), collapseId: collapse),
 ]
 
 var requests: [[String: Any]] = []
@@ -74,7 +83,7 @@ for item in sendable {
         // file is the same on every run but for the envelopes' nonces.
         let request = try RelayPushRequest.make(
             capability: item.capability, kind: item.kind, urgent: item.urgent, sealed: sealed, content: item.content,
-            event: item.event, now: at)
+            event: item.event, collapseId: item.collapseId, now: at)
         requests.append(["name": item.name, "request": json(request),
                          "secrets": [item.content.title, item.content.body, item.content.session ?? ""].filter { !$0.isEmpty }])
     } catch {
@@ -84,15 +93,18 @@ for item in sendable {
 
 // What the Core refuses to send, and the bytes it refused: the relay must
 // refuse them too, should a source without the Core's check send them.
-func refusal(_ name: String, kind: PushKind, urgent: Bool, sealed: String, content: PushContent) -> [String: Any] {
+func refusal(_ name: String, kind: PushKind, urgent: Bool, sealed: String, content: PushContent,
+             collapseId: String? = nil) -> [String: Any] {
     do {
-        _ = try RelayPushRequest.make(capability: capability, kind: kind, urgent: urgent, sealed: sealed, content: content)
+        _ = try RelayPushRequest.make(capability: capability, kind: kind, urgent: urgent, sealed: sealed, content: content,
+                                      collapseId: collapseId)
         fail("the Core sent \(name)")
     } catch let refusal as RelayPushRequest.Refusal {
         // The request as a source without the check would have sent it.
-        let wire: [String: Any] = ["cap": capability.cap, "token": capability.token,
+        var wire: [String: Any] = ["cap": capability.cap, "token": capability.token,
                                    "environment": capability.environment.rawValue, "kind": kind.rawValue,
                                    "priority": urgent ? 10 : 5, "envelope": sealed]
+        if let collapseId { wire["collapseId"] = collapseId }
         return ["name": name, "coreRefusal": "\(refusal)", "request": wire]
     } catch {
         fail("\(name): \(error)")
@@ -107,6 +119,18 @@ let refused: [[String: Any]] = [
     refusal("too-large", kind: .alert, urgent: false,
             sealed: Data((0..<2400).map { UInt8(truncatingIfNeeded: $0 &* 131 &+ 7) }).base64EncodedString(), content: withPath),
     refusal("background-urgent", kind: .background, urgent: true, sealed: goodSealed, content: withPath),
+    // Collapse ids the relay must not put in a header.
+    refusal("collapse-too-long", kind: .alert, urgent: false, sealed: goodSealed, content: withPath,
+            collapseId: String(repeating: "r", count: 65)),
+    refusal("collapse-charset", kind: .alert, urgent: false, sealed: goodSealed, content: withPath,
+            collapseId: "project-alpha item 7"),
+    refusal("collapse-header-break", kind: .alert, urgent: false, sealed: goodSealed, content: withPath,
+            collapseId: "r1\r\napns-priority: 10"),
+    refusal("collapse-empty", kind: .alert, urgent: false, sealed: goodSealed, content: withPath, collapseId: ""),
+    refusal("collapse-on-background", kind: .background, urgent: false, sealed: goodSealed, content: withPath,
+            collapseId: collapse),
+    refusal("withdraw-without-collapse", kind: .withdraw, urgent: false, sealed: goodSealed, content: withPath),
+    refusal("withdraw-urgent", kind: .withdraw, urgent: true, sealed: goodSealed, content: withPath, collapseId: collapse),
 ]
 
 let registration = V1PushRegistration(

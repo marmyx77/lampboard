@@ -12,6 +12,9 @@ import LampBoardCore
 final class LocalTmuxPlaces {
 
     private(set) var places: [String: TmuxPlace] = [:]
+    /// The sessions of another agent LampBoard started here (r5.3 §21), from
+    /// their tmux tags, with opencode's state where it could be read.
+    private(set) var agents: [AgentPane] = []
     private var clock: Timer?
     private var asking = false
 
@@ -46,28 +49,45 @@ final class LocalTmuxPlaces {
                 self.asking = false
                 // tmux that did not answer is no news: the places stay, so Open
                 // here does not blink out of the menus for a slow second.
-                guard let found, found != self.places else { return }
-                Diagnostics.log("live: \(found.count) sessions placed in this Mac's tmux")
-                self.places = found
+                guard let found else { return }
+                self.agents = found.agents
+                guard found.places != self.places else { return }
+                Diagnostics.log("live: \(found.places.count) sessions placed in this Mac's tmux")
+                self.places = found.places
             }
         }
     }
 
     /// `nil` when tmux did not answer; no panes is an answer, and no places.
-    nonisolated private static func ask(_ tmux: String) -> [String: TmuxPlace]? {
+    nonisolated private static func ask(_ tmux: String) -> (places: [String: TmuxPlace], agents: [AgentPane])? {
         // `-u`: a Mac app started from the Dock has no locale, and a tmux client
         // without UTF-8 writes the format's tabs as `_` (measured, 12 October 2026).
         guard let result = try? Command.run(tmux, ["-u", "list-panes", "-a", "-F", TmuxPlace.paneFormat], deadline: 2,
                                             capturingStandardError: false, environment: ["TMUX": nil])
         else { return nil }
         let panes = TmuxPlace.panes(result.output)
-        guard !panes.isEmpty else { return [:] }
+        let agents = Self.agents(tmux)
         var found: [String: TmuxPlace] = [:]
+        for pane in agents { found[pane.sessionId] = pane.place }
+        guard !panes.isEmpty else { return (found, agents) }
         for session in LiveSessionReader().readLiveSessions()
         where session.pid > 1 && TmuxPlace.isPlaceable(entrypoint: session.entrypoint, isBackground: session.isBackground) {
             let ancestry = ProcessTree.ancestry(of: pid_t(session.pid)).map(\.pid)
             if let place = TmuxPlace.place(ofAncestry: ancestry, in: panes) { found[session.sessionId] = place }
         }
-        return found
+        return (found, agents)
+    }
+
+    /// Another agent's sessions, by the tags its start left (r5.3 §21); an
+    /// opencode one with what its own database says.
+    nonisolated private static func agents(_ tmux: String) -> [AgentPane] {
+        guard let result = try? Command.run(tmux, ["-u", "list-panes", "-a", "-F", AgentPane.format], deadline: 2,
+                                            capturingStandardError: false, environment: ["TMUX": nil])
+        else { return [] }
+        let now = Date()
+        return AgentPane.panes(result.output).map { pane in
+            guard pane.agent == SessionAgent.opencode.id else { return pane }
+            return pane.with(reading: OpencodeReader.reading(folder: pane.folder, created: pane.created, now: now))
+        }
     }
 }

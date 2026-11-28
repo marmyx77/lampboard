@@ -63,6 +63,23 @@ enum RelayClientSuite {
 
     static let suite = TestSuite("Relay client: requests and outcomes", [
 
+        TestCase("The health says the relay's version: 1.0.0 as deployed until 1.1.0, none when unwell") { t in
+            func report(_ answer: RelayHTTPResponse?) -> (RelayOutcome, RelayVersion?)? {
+                let client = RelayClient(base: URL(string: "https://relay.example.com")!, transport: FakeRelay([answer]))
+                return try? Blocking.run(10, { await client.healthReport() })
+            }
+            // The body the 1.0.0 relay answers (push.lampboard.site, 28/11/2026), shortened.
+            let old = report(json(200, ["status": "ok", "service": "lampboard-relay", "version": "1.0.0", "capabilityVersion": 1]))
+            t.expectEqual(old?.0, .ok)
+            t.expectEqual(old?.1?.description, "1.0.0")
+            t.expect(old?.1.map { $0 < RelayVersion.collapse } == true, "1.0.0: no collapse id, no withdraw")
+            let new = report(json(200, ["status": "ok", "version": "1.1.0"]))
+            t.expect(new?.1.map { $0 >= RelayVersion.collapse } == true, "1.1.0 takes them")
+            t.expectNil(report(json(200, ["status": "ok"]))?.1, "no version said: none assumed")
+            t.expectNil(report(json(503, ["status": "misconfigured", "version": "1.1.0"]))?.1, "unwell: nothing read")
+            t.expectEqual(report(nil)?.0.word, "unreachable")
+        },
+
         TestCase("Each answer of the relay is one outcome a source can show") { t in
             t.expectEqual(push([json(200, ["outcome": "ok"])])?.0, .ok, "200")
             t.expectEqual(push([json(410, ["outcome": "refused", "reason": "Unregistered"])])?.0, .gone("Unregistered"), "410 drops the token")

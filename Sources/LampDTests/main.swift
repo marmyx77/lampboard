@@ -21,8 +21,11 @@ let suites: [TestSuite] = [
     SmallSuites.config,
     SmallSuites.replay,
     RegistroStoreSuite.suite,
+    AnswerCourierSuite.suite,
     TaskRunnerSuite.suite,
     TeamSuite.suite,
+    ExecutorSuite.suite,
+    NodeTodaySuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),
 ]

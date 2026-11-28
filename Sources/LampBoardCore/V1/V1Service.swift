@@ -146,6 +146,10 @@ public struct V1Service {
             // device (Q9 of ADR-69); answering is the action key's.
             guard let inbox = source.inbox(at: now) else { return refuse(.notFound, "this machine keeps no Registro") }
             return [V1ServerMessage(re: re, .inbox(inbox))]
+        case .today:
+            // Readings ask nothing: the read key sees them as the action key does.
+            guard let today = source.today(at: now) else { return refuse(.notFound, "this machine keeps no readings") }
+            return [V1ServerMessage(re: re, .today(today))]
         case .item(let action):
             guard peer.role == .action else { return refuse(.forbidden, "an answer needs the action key") }
             if let problem = action.problem { return refuse(.badRequest, problem) }

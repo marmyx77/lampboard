@@ -31,6 +31,15 @@ lampd item new --kind question --project <folder name> --session <your session i
   whether it is still open, the answer, and «maybeAnswered» when the person wrote
   in the conversation without answering the item: then confirm with
   `lampd item resolve --item <id>`, or ask again.
+- With `--session`, the answer comes to you: when the person
+  answers, on the phone or in the Hub, `lampd` puts one message into your
+  conversation — `Answer from the person on <id> «<title>»: <answer>. Act on it; if
+  it no longer applies, say so with lampd item note.` It is sent once, through
+  Claude Code's own message box, while your session runs on that machine; a session
+  that is not running gets it at the first Registro round after it starts again.
+  `item show` says where it stands («delivery»). Act on the answer as on the
+  person's; when it no longer applies, say why with `lampd item note --item <id>
+  --text <why>`.
 - Taking a question back: `lampd item withdraw --item <id>`.
 
 Where `lampd` is not at hand, end the turn with the block the net reads:
@@ -155,6 +164,31 @@ lampd task run --spec task.json
 - The blocks of the final text (`QUESTION FOR YOU`, `PROBLEM`, …) come back as
   `items`, as the net would make them; writing them to the Registro is the
   caller's.
+
+### The same task as a unit of its own
+
+`lampd task start --spec task.json [--auto]` runs the task as a transient systemd
+user unit, `lampboard-task-<id>`, and returns at once (exit 0 launched, 3 held by a
+cap, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
+
+- Its row is written before `systemd-run` is called. A start that times out, or a
+  run that never says it ended, leaves the task `unknown`: it is never started
+  again by itself.
+- The unit writes the result, the items of its final text into the Registro, and
+  the task's end. A task whose text asks the person something is `deferred`: no
+  process is left alive. With `executor` on, the round starts it again by itself,
+  once, when every item it waits on is answered, on its last session and told the
+  answers; the answer is then not also sent into the session's box. A director's
+  wake is not resumed: its next wake reads the answer in its digest. `lampd task
+  resume --id <id>` does the same by hand.
+- Caps are costs: one task may spend 5% of the five-hour window (about 2.8 $, from
+  a measured run); `--auto` runs together 40% of the five-hour window, or 20% of
+  the week on an account without one. A run that says its cost is held by its
+  dollars; its tokens count only when it says none (about 787k for one task). A
+  task past a cap is `suspended` with one item that says why; a signed-out account
+  holds its tasks with one only-you item. `task resume` lets it go on. The figures
+  are the `caps` object of `config.json`.
+- `lampd task list` shows each task and its last run.
 ## Teams
 
 A team is a folder: `TEAM.md` names it and its manager, each role is

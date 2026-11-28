@@ -29,6 +29,9 @@ BITES=(
   "background-urgent|test/payload.test.js|lib/validate.js|s{if \(forKind === 'background' && value !== 5\)}{if (false)}"
   "jwt-every-time|test/jwt.test.js|lib/jwt.js|s{seconds - held.iat < RENEW_AFTER}{seconds - held.iat < 0}"
   "envelope-size|test/vectors.test.js|lib/validate.js|s{export const ENVELOPE_MAX = 3 \* 1024;}{export const ENVELOPE_MAX = 4 * 1024;}"
+  "collapse-any-shape|test/collapse.test.js|lib/validate.js|s{!COLLAPSE_ID.test\(value\)}{false}"
+  "collapse-dropped|test/collapse.test.js|lib/payload.js|s{head\['apns-collapse-id'\] = push.collapseId;}{}"
+  "withdraw-rings|test/collapse.test.js|lib/payload.js|s{payload: \{ aps: \{ 'content-available': 1 \}, lb: \{ e: push.envelope, w: push.collapseId \} \}}{payload: { aps: { alert: { ...PLACEHOLDER }, 'content-available': 1 }, lb: { e: push.envelope, w: push.collapseId } }}"
 )
 
 missed=0

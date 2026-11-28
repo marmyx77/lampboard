@@ -39,12 +39,18 @@ import Darwin
 //   lampd item <verb> … (or voce)     the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
 //                                     snooze, give, close, message, relink, note (ADR-69)
 //   lampd inbox [--json]              the Inbox as it stands now
+//   lampd today [--json]              the Today page: the day's readings, the Inbox's news, the sessions (D4)
 //   lampd collect [--since 6h]        the net over this machine's transcripts, since the last run
 //   lampd handoff --session <id>      the note a fresh session starts from (24 KB at most)
 //   lampd tokens --session <id>       what a conversation cost, one message counted once
 //   lampd rotation --session <id> [--cwd dir] [--instructions fp]   rotate to a fresh session? (§9)
 //   lampd task run --spec <file.json> a task run headless, by Claude Code or a command; the result as the executor's contract
 //                                     (exit 0 pass, 1 fail, 3 can't tell)
+//   lampd task start --spec <file.json> [--auto]   the same task as a transient systemd unit, its row written first
+//                                     (exit 0 launched, 3 held by a cap, 1 refused or failed)
+//   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
+//   lampd task list                   the tasks and their last runs
+//   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
 //   lampd team done --project p [--role r] [--failed] [--progress|--no-progress]   the run it let go ended
@@ -55,6 +61,7 @@ import Darwin
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
+//   lampd agents                      the agents a session started here can run: the known ones installed, the configured ones (JSON)
 //   lampd version
 
 signal(SIGPIPE, SIG_IGN)
@@ -80,7 +87,8 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | collect | handoff | tokens | rotation | task run | team | guard | stop | resume | away | version
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away |
+           agents | version
     """)
     exit(2)
 }
@@ -98,7 +106,7 @@ case "serve":
     exit(service.run())
 
 case "mac-link":
-    let client = MacLinkClient(paths: paths) { line in
+    let client = MacLinkClient(paths: paths, readingsFolder: NodeToday.folder(paths: paths, config: config)) { line in
         UnixSocket.sendAll(1, Array((line + "\n").utf8))
     }
     exit(client.run(lines: MacLinkClient.standardInputLines()))
@@ -141,6 +149,17 @@ case "item", "voce":
         // A write that merged into an existing item answers with that item's id,
         // so that «item show» finds it.
         print(RegistroCommand.storedId(events, echo: echo, in: store.state()))
+        // The answer is kept; now it goes to the agent that asked, if its
+        // session runs here (§7). Not running: the next round carries it.
+        let answered = Set(events.compactMap { event -> String? in
+            if case .answered(let item, _, _, _, _) = event.change { return item }
+            return nil
+        })
+        if !answered.isEmpty {
+            for event in AnswerCourier(paths: paths).run(now: Date(), only: answered) {
+                if case .delivery(_, _, .failed, let detail?) = event.change { FileHandle.standardError.write(Data("lampd: \(detail)\n".utf8)) }
+            }
+        }
     }
 
 case "collect":
@@ -202,20 +221,79 @@ case "inbox":
         print(RegistroCommand.inboxText(inbox))
     }
 
-case "task":
-    // A task run headless (§13 step 7): the spec in, the result out, both in the
-    // contract every adapter shares. Exit 0 pass, 1 fail, 3 can't tell.
-    guard arguments.dropFirst().first == "run", let file = option("spec") else { fail("task run --spec <file.json>") }
-    guard let data = FileManager.default.contents(atPath: file) else { fail("cannot read \(file)") }
-    let spec: TaskSpec
-    switch TaskContract.spec(data) {
-    case .success(let read): spec = read
-    case .failure(let error): fail(error.message)
+case "today":
+    // The Today page (D4) as this machine has it: its readings, its Inbox, and
+    // its sessions when the service answers. `--json`: the readings as they travel.
+    let now = Date()
+    if arguments.contains("--json") {
+        print(TodayJSON.encode(NodeToday.payload(folder: NodeToday.folder(paths: paths, config: config), at: now)))
+        exit(0)
     }
-    let result = TaskRunner.run(spec, process: LiveTaskProcess(), claude: TaskRunner.locateClaude(environment: environment),
-                                home: environment["HOME"] ?? paths.home)
-    print(TaskContract.json(result))
-    exit(result.outcome.exitCode)
+    let rows = LampDStatus.ask(paths.socket, line: "rows", timeout: 5)
+        .flatMap { try? V1Codec.decoder().decode([V1Row].self, from: Data($0.utf8)) } ?? []
+    let page = NodeToday.page(paths: paths, config: config, rows: rows, at: now)
+    print(NodeToday.text(page.today, skipped: page.skipped))
+
+case "task":
+    func readSpec() -> TaskSpec {
+        guard let file = option("spec") else { fail("task \(arguments.dropFirst().first ?? "") --spec <file.json>") }
+        guard let data = FileManager.default.contents(atPath: file) else { fail("cannot read \(file)") }
+        switch TaskContract.spec(data) {
+        case .success(let read): return read
+        case .failure(let error): fail(error.message)
+        }
+    }
+    func executor() -> TaskExecutor {
+        guard let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) else {
+            fail("no systemd-run on this machine: the executor needs systemd --user", code: 1)
+        }
+        return executor
+    }
+    switch arguments.dropFirst().first {
+    case "run":
+        // A task run headless (§13 step 7), here and now: the spec in, the
+        // result out, both in the contract every adapter shares. Exit 0 pass,
+        // 1 fail, 3 can't tell.
+        let result = TaskRunner.run(readSpec(), process: LiveTaskProcess(), claude: TaskRunner.locateClaude(environment: environment),
+                                    home: environment["HOME"] ?? paths.home)
+        print(TaskContract.json(result))
+        exit(result.outcome.exitCode)
+    case "start":
+        // The task as a transient unit (D179): its row first, then systemd-run.
+        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") ? .auto : .person, now: Date())
+        print(outcome.line)
+        exit(outcome.exitCode)
+    case "resume":
+        guard let id = option("id") else { fail("task resume --id <task>") }
+        let outcome = executor().resume(id: id, now: Date())
+        print(outcome.line)
+        exit(outcome.exitCode)
+    case "exec":
+        // What the unit runs; not for the person.
+        guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
+        guard let result = executor().exec(id: id, run: run, process: LiveTaskProcess(),
+                                           claude: TaskRunner.locateClaude(environment: environment),
+                                           home: environment["HOME"] ?? paths.home) else {
+            fail("run \(run) of \(id) is not waiting to start", code: 1)
+        }
+        // One line for the unit's journal; the whole result is kept in the state directory.
+        print("run \(run) of \(id): \(result.outcome.rawValue)\(result.failure.map { ", " + $0.detail } ?? ""), \(result.tokens.total) tokens")
+        exit(result.outcome.exitCode)
+    case "list":
+        let executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "",
+                                    settings: config.caps, windows: { _ in .unknown })
+        executor.reap(now: Date())
+        print(executor.listLines().joined(separator: "\n"))
+    default:
+        fail("task run --spec f | start --spec f [--auto] | resume --id t | list")
+    }
+
+case "round":
+    // One round of the Registro now: what the service does every two minutes.
+    do {
+        let events = try RegistroRound(paths: paths).run(now: Date())
+        print("\(events.count) event\(events.count == 1 ? "" : "s")")
+    } catch { fail("\(error)", code: 1) }
 case "team":
     let rest = Array(arguments.dropFirst())
     let output: TeamCommand.Output
@@ -498,6 +576,13 @@ case "move":
     }
     // The phone sees it at once; the Mac at its next look at this machine.
     _ = LampDStatus.ask(paths.socket, line: "look", timeout: 25)
+
+case "agents":
+    // What the Mac and the phone ask before a session starts here (r5.3 §21):
+    // one JSON line. A configuration with an agent written wrong says so on
+    // standard error, and the rest still answer.
+    if let configProblem { FileHandle.standardError.write(Data("lampd: \(configProblem)\n".utf8)) }
+    print(AgentRoster.json(config.offeredAgents(path: environment["PATH"], home: paths.home)))
 
 case "version", "--version":
     print("lampd \(version)")

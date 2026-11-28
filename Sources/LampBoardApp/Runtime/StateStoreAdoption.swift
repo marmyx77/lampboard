@@ -326,6 +326,7 @@ extension StateStore {
     /// a project open in tmux and in VS Code was read instead of shown).
     func remoteTmuxPlace(sessionId: String, host: String) -> TmuxPlace? {
         remoteSessions[host]?.first { $0.sessionId == sessionId && $0.tmux != nil }?.tmux
+            ?? remoteAgents[host]?.first { $0.sessionId == sessionId }?.place
     }
 
     /// How many processes on `host` hold the conversation: more than one is two

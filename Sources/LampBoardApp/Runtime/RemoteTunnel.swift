@@ -49,6 +49,8 @@ final class RemoteTunnel {
         case inbox(RegistroInboxJSON.Payload)
         /// The node's teams as they run (§4.3, §9).
         case teams(TeamsWire)
+        /// The node's readings for the Today page (D4).
+        case today(TodayJSON.Payload)
     }
 
     enum State: Equatable {
@@ -163,6 +165,7 @@ final class RemoteTunnel {
         if let preferences = line.preferences?.preferences { onLink(.preferences(preferences)) }
         if let inbox = line.inbox { onLink(.inbox(inbox)) }
         if let teams = line.teams { onLink(.teams(teams)) }
+        if let today = line.today { onLink(.today(today)) }
         follow(at: now)
     }
 

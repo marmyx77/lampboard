@@ -249,6 +249,68 @@ public enum RemoteProbeScript {
             "mtimeEpoch": mtime,
         })
 
-    json.dump({"sessions": out, "windows": windows}, sys.stdout)
+    # The sessions of another agent LampBoard started (r5.3 §21), by the tags
+    # its start gave their tmux session, and for opencode its own last messages,
+    # in the few fields `OpencodeState` reads.
+    def opencode_messages(folder, created):
+        base = os.environ.get("XDG_DATA_HOME") or ""
+        base = base if base.startswith("/") else os.path.expanduser("~/.local/share")
+        db = os.path.join(base, "opencode", "opencode.db")
+        if not os.path.isfile(db):
+            return None
+        try:
+            import sqlite3
+            con = sqlite3.connect("file:" + db + "?mode=ro", uri=True, timeout=1)
+            try:
+                rows = con.execute("\(opencodeQuery)", (folder, int((created - 5) * 1000))).fetchall()
+            finally:
+                con.close()
+        except Exception:
+            return None
+        small = []
+        for kind, data in rows:
+            try:
+                body = json.loads(data)
+            except Exception:
+                continue
+            if not isinstance(body, dict):
+                continue
+            when = body.get("time") if isinstance(body.get("time"), dict) else {}
+            tools = [(part.get("state") or {}).get("status") for part in (body.get("content") or [])
+                     if isinstance(part, dict) and part.get("type") == "tool" and isinstance(part.get("state"), dict)]
+            small.append({"type": kind, "data": {
+                "time": {k: when[k] for k in ("created", "completed") if isinstance(when.get(k), (int, float))},
+                "finish": body.get("finish") if isinstance(body.get("finish"), str) else None,
+                "error": bool(body.get("error")),
+                "outcome": body.get("outcome") if isinstance(body.get("outcome"), str) else None,
+                "tools": [t for t in tools if isinstance(t, str)]}})
+        return small
+
+    agents = []
+    try:
+        listing = subprocess.run([tmux, "-u", "list-panes", "-a", "-F", "\(agentFormat)"],
+                                 capture_output=True, text=True, timeout=3).stdout if tmux else ""
+        for line in listing.splitlines():
+            fields = line.split("\t", 7)
+            if len(fields) != 8 or not fields[0] or not fields[1] or not fields[4].isdigit() or not fields[5].isdigit():
+                continue
+            try:
+                created = float(fields[3])
+            except ValueError:
+                created = 0
+            record = {"agent": fields[0], "sessionId": fields[1], "folder": fields[7], "created": created,
+                      "tmux": {"session": fields[6], "window": int(fields[4]), "pane": int(fields[5]), "launch": fields[2]}}
+            if fields[0] == "opencode":
+                record["opencode"] = opencode_messages(fields[7], created)
+            agents.append(record)
+    except Exception:
+        agents = []
+
+    json.dump({"sessions": out, "windows": windows, "agents": agents}, sys.stdout)
     """
+
+    /// `OpencodeState.query` on one line, for a Python string.
+    static var opencodeQuery: String { OpencodeState.query.replacingOccurrences(of: "\n", with: " ") }
+    /// `AgentPane.format` written for a Python string: its tabs as `\t`.
+    static var agentFormat: String { AgentPane.format.replacingOccurrences(of: "\t", with: "\\t") }
 }

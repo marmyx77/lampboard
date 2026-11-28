@@ -127,5 +127,69 @@ enum PushEnvelopeSuite {
                 _ = try RelayPushRequest.make(capability: capability, kind: .background, urgent: true, sealed: sealed, content: content())
             }
         },
+
+        TestCase("One Registro item, one collapse id: opaque, stable, the machine's own, never the item's id") { t in
+            let secret = Data(repeating: 7, count: 32)
+            let id = PushCollapse.id(item: "shop-1764000000-42", secret: secret)
+            t.expectEqual(id.count, 33)
+            t.expect(id.hasPrefix("r") && PushCollapse.isValid(id), "a header the relay takes: \(id)")
+            t.expect(!id.contains("shop"), "the project's name stays home")
+            t.expectEqual(PushCollapse.id(item: "shop-1764000000-42", secret: secret), id, "the same item, the same id")
+            t.expect(PushCollapse.id(item: "shop-1764000000-43", secret: secret) != id, "another item, another id")
+            t.expect(PushCollapse.id(item: "shop-1764000000-42", secret: Data(repeating: 8, count: 32)) != id,
+                     "another machine, another id")
+        },
+
+        TestCase("An alert may name a collapse id, a withdraw must, and an old alert's JSON is unchanged") { t in
+            guard let sending = keys()?.mac, let sealed = try? PushEnvelope.seal(content(), with: sending) else {
+                return t.fail("no seal")
+            }
+            let collapse = PushCollapse.id(item: "q1", secret: Data(repeating: 1, count: 32))
+            func wire(_ r: RelayPushRequest?) -> String { r.flatMap { try? V1Codec.encoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? "" }
+            let old = try? RelayPushRequest.make(capability: capability, kind: .alert, urgent: false, sealed: sealed, content: content())
+            t.expect(!wire(old).contains("collapseId"), "no key at all: a relay before 1.1.0 reads it as always")
+            let replacing = try? RelayPushRequest.make(capability: capability, kind: .alert, urgent: false, sealed: sealed,
+                                                       content: content(), collapseId: collapse)
+            t.expect(wire(replacing).contains("\"collapseId\":\"\(collapse)\""), wire(replacing))
+            let withdraw = try? RelayPushRequest.make(capability: capability, kind: .withdraw, urgent: false, sealed: sealed,
+                                                      content: content(), collapseId: collapse)
+            t.expectEqual(withdraw?.kind, .withdraw)
+            t.expectEqual(withdraw?.priority, 5, "silent, as APNs wants a background push")
+            t.expectThrows(RelayPushRequest.Refusal.badCollapseId) {
+                _ = try RelayPushRequest.make(capability: capability, kind: .withdraw, urgent: false, sealed: sealed, content: content())
+            }
+            t.expectThrows(RelayPushRequest.Refusal.badPriority) {
+                _ = try RelayPushRequest.make(capability: capability, kind: .withdraw, urgent: true, sealed: sealed, content: content(),
+                                              collapseId: collapse)
+            }
+            for bad in ["", String(repeating: "a", count: 65), "has space", "new\nline", "path/to", "città"] {
+                t.expectThrows(RelayPushRequest.Refusal.badCollapseId, "refused: \(bad.debugDescription)") {
+                    _ = try RelayPushRequest.make(capability: capability, kind: .alert, urgent: false, sealed: sealed, content: content(),
+                                                  collapseId: bad)
+                }
+            }
+            t.expectThrows(RelayPushRequest.Refusal.badCollapseId, "counts replace nothing") {
+                _ = try RelayPushRequest.make(capability: capability, kind: .background, urgent: false, sealed: sealed, content: content(),
+                                              collapseId: collapse)
+            }
+            t.expect(PushCollapse.isValid(String(repeating: "a", count: 64)) && PushCollapse.isValid("a.b_c:d-e"), "the edges are taken")
+        },
+
+        TestCase("The relay's version, as its /health says it, decides the per-item path") { t in
+            t.expect(RelayVersion("1.0.0")! < RelayVersion.collapse, "1.0.0 takes no collapse id")
+            t.expect(!(RelayVersion("1.1.0")! < RelayVersion.collapse) && !(RelayVersion("1.10")! < RelayVersion.collapse), "1.1.0 and later do")
+            t.expect(RelayVersion("1.0.9")! < RelayVersion("1.1")!, "compared as numbers")
+            t.expect(RelayVersion("2")! > RelayVersion("1.9.9")!, "a major is more")
+            for bad in ["", "1.x", "1..0", "-1.0.0", "1.0.0.0", "v1.1.0"] { t.expectNil(RelayVersion(bad), bad) }
+        },
+
+        TestCase("The app reads a withdraw only with its envelope and a collapse id the relay would take") { t in
+            let id = PushCollapse.id(item: "q1", secret: Data(repeating: 1, count: 32))
+            t.expectEqual(RelayWithdrawal(userInfo: ["lb": ["w": id, "e": "c2VhbGVk"]])?.collapseId, id)
+            t.expectNil(RelayWithdrawal(userInfo: ["lb": ["w": id]]), "no envelope: nobody vouches for it")
+            t.expectNil(RelayWithdrawal(userInfo: ["lb": ["w": "a b", "e": "c2VhbGVk"]]))
+            t.expectNil(RelayWithdrawal(userInfo: ["lb": ["e": "c2VhbGVk"]]), "a background push is not a withdraw")
+            t.expectNil(RelayWithdrawal(userInfo: ["aps": ["content-available": 1]]))
+        },
     ])
 }

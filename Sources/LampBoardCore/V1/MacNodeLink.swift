@@ -177,11 +177,14 @@ public struct NodeToMac: Codable, Equatable, Sendable {
     /// The machine's teams as they run, when they changed and once a minute
     /// (§4.3, §9). A Mac that predates it ignores the field.
     public var teams: TeamsWire?
+    /// The day's readings, when they changed and every few minutes (D4). A Mac
+    /// that predates them ignores the field.
+    public var today: TodayJSON.Payload?
     public var at: Date
 
     public init(serving: Bool? = nil, journal: String? = nil, seq: Int? = nil, reason: String? = nil,
                 hooks: Bool? = nil, preferences: RowPreferencesWire? = nil, inbox: RegistroInboxJSON.Payload? = nil,
-                teams: TeamsWire? = nil, at: Date) {
+                teams: TeamsWire? = nil, today: TodayJSON.Payload? = nil, at: Date) {
         self.serving = serving
         self.journal = journal
         self.seq = seq
@@ -190,6 +193,7 @@ public struct NodeToMac: Codable, Equatable, Sendable {
         self.preferences = preferences
         self.inbox = inbox
         self.teams = teams
+        self.today = today
         self.at = at
     }
 }

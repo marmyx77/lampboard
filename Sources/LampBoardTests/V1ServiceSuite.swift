@@ -49,6 +49,21 @@ enum V1ServiceSuite {
             t.expectEqual(V1WireContract.violations(of: object), [], "the contract's fields")
         },
 
+        TestCase("Today: a source that keeps no readings says so; the reply's wire shape is the contract's") { t in
+            var service = V1Service(source: F.source(), peer: F.reader)
+            _ = service.receive(F.hello(id: 1), at: F.t0)
+            t.expectEqual(F.failure(service.receive(F.frame(.today, id: 2), at: F.t0))?.code, .notFound, "no readings here")
+            let payload = TodayJSON.Payload(day: "2027-01-15", readings: [
+                TodayReading(title: "Weather", kind: "weather", text: "6° clear", link: nil),
+                TodayReading(title: "Digest", kind: "digest", text: "One. Two.", link: "https://example.com/d"),
+            ], skipped: 1)
+            let bytes = (try? V1Codec.encode(V1ServerMessage(re: 3, .today(payload)))) ?? []
+            guard case .today(let back)? = (try? V1Codec.decodeReply(bytes))?.reply else { return t.fail("not read back") }
+            t.expectEqual(back, payload, "round trip")
+            let object = (try? JSONSerialization.jsonObject(with: Data(bytes))) as? [String: Any] ?? [:]
+            t.expectEqual(V1WireContract.violations(of: object), [], "the contract's fields")
+        },
+
         TestCase("Item: an answer needs the action key; a bad one is refused; a source without a Registro says so") { t in
             var reader = V1Service(source: F.source(), peer: F.reader)
             _ = reader.receive(F.hello(id: 1), at: F.t0)

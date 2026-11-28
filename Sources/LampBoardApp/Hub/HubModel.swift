@@ -43,6 +43,8 @@ struct HubDependencies {
     /// The teams: the machines' as they run, this Mac's from the disk, and
     /// the pages that make and change them (§4.3, §4.7).
     var teams: HubTeams? = nil
+    /// The Today page: the day's readings, what happened, where the person left off (D4).
+    var today: HubTodayFeed? = nil
     let endConfirmed: (String) -> Void
 }
 
@@ -60,6 +62,8 @@ final class HubModel: ObservableObject {
     static let lampMasterId = "lampmaster"
     /// The Inbox's row, at the top of the column (ADR-69).
     static let inboxId = "inbox"
+    /// The Today page's row, under the Inbox (D4).
+    static let todayId = "today"
 
     enum Centre: Equatable {
         case none
@@ -73,6 +77,8 @@ final class HubModel: ObservableObject {
         case reading(String)
         /// The Registro's Inbox (ADR-69).
         case inbox
+        /// The Today page (D4).
+        case today
     }
 
     @Published var selected: String?
@@ -118,7 +124,8 @@ final class HubModel: ObservableObject {
     }
 
     var session: SessionState? {
-        guard let selected, selected != Self.lampMasterId, selected != Self.inboxId else { return nil }
+        guard let selected, selected != Self.lampMasterId, selected != Self.inboxId,
+              selected != Self.todayId else { return nil }
         return deps.store.state.session(named: selected)
     }
 
@@ -189,7 +196,7 @@ final class HubModel: ObservableObject {
     /// in while it has no row yet.
     private func showFiles(_ id: String?) {
         let started = id.flatMap { pending[$0] }.map { (root: $0.folder, host: $0.host) }
-        let project = id.flatMap { $0 == Self.lampMasterId || $0 == Self.inboxId ? nil : deps.project($0) } ?? started
+        let project = id.flatMap { $0 == Self.lampMasterId || $0 == Self.inboxId || $0 == Self.todayId ? nil : deps.project($0) } ?? started
         files.show(session: id, root: project?.root, host: project?.host)
     }
 
@@ -205,6 +212,8 @@ final class HubModel: ObservableObject {
         if !arrived.isEmpty { arrived.forEach { pending[$0] = nil } }
         if selected == Self.inboxId {
             next = .inbox
+        } else if selected == Self.todayId {
+            next = .today
         } else if selected == Self.lampMasterId {
             // Its terminal while its conversation runs, or while it is starting.
             let id = conductor?.sessionId
@@ -251,6 +260,7 @@ final class HubModel: ObservableObject {
         case .inWindow(let target): return "inWindow(\(target.key))"
         case .reading(let id): return "reading(\(id.prefix(8)))"
         case .inbox: return "inbox"
+        case .today: return "today"
         }
     }
 
@@ -322,10 +332,14 @@ final class HubModel: ObservableObject {
     /// A new conversation in tmux, in `folder` here or on `host` (R4);
     /// `permissions` chosen for this start (D185), Settings' when `nil`;
     /// `account` the one it signs in with (D187), the default when `nil`.
+    /// `agent`: another agent than Claude Code (r5.3 §21), in tmux.
     func startSession(folder: String, host: String?, name: String? = nil, keepsRunning: Bool = true,
-                      permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil) {
+                      permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil,
+                      agent: SessionAgent? = nil) {
         failure = nil
-        launcher?.launch(folder: folder, host: host, start: .new(sessionId: SessionLauncher.newSessionId(), account: account),
+        let id = SessionLauncher.newSessionId()
+        launcher?.launch(folder: folder, host: host,
+                         start: agent.map { .agent($0, sessionId: id) } ?? .new(sessionId: id, account: account),
                          name: name,
                          keepsRunning: keepsRunning, permissions: permissions) { [weak self] reason in
             if let reason { self?.failed("The session did not start", reason) }

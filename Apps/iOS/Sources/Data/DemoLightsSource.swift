@@ -1,4 +1,5 @@
 import Foundation
+import LampBoardCore
 
 /// The demo's shared world: its clock and what the person did to it.
 ///
@@ -50,6 +51,14 @@ final class DemoWorld {
 
     func markUnread(_ id: String) {
         marks.unread[id] = elapsed
+    }
+
+    /// The demo Inbox's rows the person answered, cleared or put off (DemoInbox).
+    private(set) var inboxGone: [String: DemoInbox.Gone] = [:]
+
+    func act(onInboxItem action: RegistroAction) {
+        guard inboxGone[action.item] == nil else { return }
+        inboxGone[action.item] = DemoInbox.Gone(at: elapsed, toHistory: action.verb != .snooze)
     }
 
     /// The fake Claude in the terminal answered the permission.
@@ -126,6 +135,26 @@ final class DemoLightsSource: LightsSource {
         // phone's own preferences; a real source keeps them too (v1 `cmd`).
         case .rename, .hide, .mute, .calmBlink, .focus, .presence, .order, .dismiss: break
         }
+    }
+
+    /// The demo's Inbox lives on its Linux machine, as `lampd`'s does.
+    func inbox() async -> RegistroInboxJSON.Payload? {
+        guard machine == DemoInbox.machine else { return nil }
+        return DemoInbox.payload(start: world.start, elapsed: world.elapsed, gone: world.inboxGone)
+    }
+
+    var takesItemActions: Bool { machine == DemoInbox.machine }
+
+    /// The demo's readings for the Today tab, kept by the same machine as its Inbox.
+    func today() async -> TodayJSON.Payload? {
+        guard machine == DemoInbox.machine else { return nil }
+        let now = world.start.addingTimeInterval(world.elapsed)
+        return TodayJSON.Payload(day: TodayReadings.day(now, timeZone: .current), readings: DemoInbox.readings)
+    }
+
+    func act(onItem action: RegistroAction) async throws {
+        guard machine == DemoInbox.machine else { throw ActionFailure("\(displayName) keeps no Inbox.") }
+        world.act(onInboxItem: action)
     }
 
     /// Pull-to-refresh: nothing to fetch, only the wait a test asked for.

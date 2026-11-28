@@ -1,44 +1,36 @@
 import LampBoardCore
 import SwiftUI
 
-/// The Registro's Inbox on the phone (ADR-69, D191): every machine's, as one —
-/// the headline and the beat, Broken, Needs you, FYI, and the History folded.
-/// Read only for now: the answer is given in the agent's conversation.
+/// The Registro's Inbox on the phone (ADR-69, D191), a tab of its own: every
+/// machine's, as one — the headline and the beat, Broken, Needs you, FYI, and
+/// the History folded. Each open row carries its answers under its text (the
+/// default in amber, an only-you option never first); a long press and a swipe
+/// reach the same ones.
 struct InboxView: View {
     @Environment(LightsStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var inbox: RegistroInboxJSON.Payload?
-    @State private var loading = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var historyShown = false
 
     var body: some View {
+        let board = store.inboxBoard
         NavigationStack {
             List {
-                if let inbox {
+                if let inbox = board.payload {
                     Section {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(inbox.headline).font(.headline).foregroundStyle(Theme.ink)
                             Text(InboxText.beat(inbox)).font(.footnote)
                                 .foregroundStyle(inbox.cantCheck ? Color.red : Theme.muted)
                         }
+                        .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("inbox.headline")
+                        .listRowBackground(Theme.window)
                     }
                     ForEach(["broken", "needsYou", "fyi"], id: \.self) { section in
                         let rows = inbox.rows.filter { $0.section == section }
                         if !rows.isEmpty {
                             Section(InboxText.sectionTitle(section)) {
-                                ForEach(rows, id: \.id) { row in
-                                    InboxRowView(row: row)
-                                        .contextMenu { actions(row) }
-                                        .swipeActions(edge: .trailing) {
-                                            if row.section == "needsYou" {
-                                                Button("Tomorrow") {
-                                                    Task { if await store.act(onItem: row.id, .snooze, until: InboxText.tomorrowMorning()) { await load() } }
-                                                }
-                                                .tint(Theme.accent)
-                                            }
-                                        }
-                                }
+                                ForEach(rows, id: \.id) { row in openRow(row, state: board.state(row.id)) }
                             }
                         }
                     }
@@ -46,85 +38,207 @@ struct InboxView: View {
                     if !history.isEmpty {
                         Section {
                             Button(historyShown ? "Hide History" : "History (\(history.count))") { historyShown.toggle() }
-                            if historyShown { ForEach(history, id: \.id) { row in InboxRowView(row: row) } }
+                                .listRowBackground(Theme.window)
+                                .accessibilityIdentifier("inbox.history")
+                            if historyShown {
+                                ForEach(history, id: \.id) { row in InboxRowView(row: row, state: nil, buttons: [], press: { _ in }) }
+                            }
                         }
                     }
-                } else if loading {
-                    ProgressView().frame(maxWidth: .infinity)
+                } else if !board.loadedOnce {
+                    ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
                 } else {
                     Text("No machine sends an Inbox yet. It comes from lampd, the service on a Linux machine.")
                         .foregroundStyle(Theme.muted)
+                        .listRowBackground(Theme.window)
                 }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: board)
+            // Flat rows on the window, as the mock's phone draws them (`.pitem`).
+            .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Theme.window)
             .navigationTitle("Inbox")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
-            .refreshable { await load() }
-            .task { await load() }
+            .toolbarBackground(Theme.panel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .refreshable { await store.loadInbox(fresh: true) }
+            // Each time the tab is shown: what waits now.
+            .task { await store.loadInbox(fresh: true) }
         }
         .accessibilityIdentifier("inbox.screen")
     }
 
-    /// The options, the true default first and an only-you option never first (I1);
-    /// tomorrow, done, clear. Each goes to the item's machine with the action key.
-    @ViewBuilder private func actions(_ row: RegistroInboxJSON.RowPayload) -> some View {
-        if store.itemActions(row.id) != nil {
-            let options = (row.options ?? []).filter { !$0.onlyYou } + (row.options ?? []).filter { $0.onlyYou }
-            ForEach(options, id: \.id) { option in
-                Button(option.label + (option.onlyYou ? " · only you" : "") + (option.recommended ? " (default)" : "")) {
-                    Task { if await store.act(onItem: row.id, .answer, option: option.id) { await load() } }
+    /// An open row: its answers under it, and the same ones on a long press;
+    /// a swipe puts a question off until tomorrow.
+    private func openRow(_ row: RegistroInboxJSON.RowPayload, state: InboxBoard.RowState?) -> some View {
+        let takes = store.takesActions(onItem: row.id)
+        let buttons = takes ? InboxButton.buttons(for: row) : []
+        let idle = state != .sending && !isTaken(state)
+        return InboxRowView(row: row, state: state, buttons: buttons, unpaired: !takes,
+                            press: { button in Task { await store.press(button, on: row) } })
+            .contextMenu {
+                if idle {
+                    ForEach(buttons) { button in
+                        Button(button.title) { Task { await store.press(button, on: row) } }
+                    }
                 }
             }
-            if row.section == "needsYou" || row.section == "broken" {
-                Button("Tomorrow 9:00") {
-                    Task { if await store.act(onItem: row.id, .snooze, until: InboxText.tomorrowMorning()) { await load() } }
+            .swipeActions(edge: .trailing) {
+                if idle, let snooze = buttons.first(where: { $0.kind == .snooze }) {
+                    Button("Tomorrow") { Task { await store.press(snooze, on: row) } }
+                        .tint(Theme.accent)
                 }
             }
-            if row.section == "needsYou", options.isEmpty {
-                Button("Done") { Task { if await store.act(onItem: row.id, .done) { await load() } } }
-            }
-            if row.section == "fyi" {
-                let unverified = row.kind == "delivered" && row.verified != true
-                Button(unverified ? "Accept unverified" : "Clear") {
-                    Task { if await store.act(onItem: row.id, unverified ? .acceptUnverified : .clear) { await load() } }
-                }
-            }
-        } else {
-            Text("This machine takes answers only with its action key paired.")
-        }
     }
 
-    private func load() async {
-        loading = true
-        inbox = await store.inbox()
-        loading = false
+    private func isTaken(_ state: InboxBoard.RowState?) -> Bool {
+        if case .taken? = state { return true }
+        return false
     }
 }
 
+/// One row: the mark, the words, then what is happening to it or its buttons.
 private struct InboxRowView: View {
     let row: RegistroInboxJSON.RowPayload
+    let state: InboxBoard.RowState?
+    let buttons: [InboxButton]
+    var unpaired = false
+    let press: (InboxButton) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Circle().fill(InboxText.color(row.mark)).frame(width: 9, height: 9).padding(.top, 5)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).font(.body).foregroundStyle(Theme.ink)
-                Text(row.project + (row.count > 1 ? " · ×\(row.count)" : "") + (row.maybeAnswered ? " · maybe answered" : ""))
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                Text(row.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                // The project and the one time, on one line as the mock has them (`.t2`).
+                Text(InboxText.meta(row)).font(.footnote).foregroundStyle(Theme.muted)
                 if let note = row.directorNote {
                     Text("The director: \(note)").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 if row.directorUnseen {
                     Text("The director has not seen this").font(.footnote).foregroundStyle(Theme.warning)
                 }
+                below
             }
-            Spacer(minLength: 6)
-            Text(InboxText.time(row)).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
         }
-        .listRowBackground(Theme.panel)
+        .padding(.vertical, 6)
+        .listRowBackground(Theme.window)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("inbox.row.\(row.id)")
+    }
+
+    @ViewBuilder private var below: some View {
+        switch state {
+        case .sending?:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small).tint(Theme.muted)
+                Text("Sending…").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            .padding(.top, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("inbox.sending")
+            answers(disabled: true)
+        case .taken(let text)?:
+            Label(text, systemImage: "checkmark.circle.fill")
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.lamp(.ready))
+                .padding(.top, 6)
+                .accessibilityIdentifier("inbox.taken")
+        case .failed(let why)?:
+            answers(disabled: false)
+            Text(why).font(.footnote).foregroundStyle(Color.red).lineLimit(3)
+                .padding(.top, 2)
+                .accessibilityIdentifier("inbox.failed")
+        case nil:
+            answers(disabled: false)
+        }
+    }
+
+    @ViewBuilder private func answers(disabled: Bool) -> some View {
+        if !buttons.isEmpty {
+            InboxFlow(spacing: 6, lineSpacing: 0) {
+                ForEach(buttons) { button in
+                    Button(button.title) { press(button) }
+                        .buttonStyle(InboxAnswerStyle(prominent: button.prominent))
+                        .accessibilityIdentifier("inbox.answer.\(button.id)")
+                }
+            }
+            .disabled(disabled)
+            .opacity(disabled ? 0.5 : 1)
+            .padding(.top, 4)
+        } else if unpaired, row.section != "history" {
+            Text("This machine takes answers only with its action key paired.")
+                .font(.footnote).foregroundStyle(Theme.muted).padding(.top, 4)
+        }
+    }
+}
+
+/// An answer under a row, as the mock draws it (`.pacts`): a quiet chip, the
+/// default one in amber. Tall enough for a thumb.
+struct InboxAnswerStyle: ButtonStyle {
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.footnote.weight(prominent ? .semibold : .regular))
+            .foregroundStyle(prominent ? Theme.answerDefaultInk : Theme.ink)
+            .lineLimit(2)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 11)
+            .frame(minHeight: 34)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(prominent ? Theme.answerDefault : Theme.soft))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            // The chip is drawn small, as the mock's; the finger gets a taller target.
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Buttons side by side, wrapping onto the next line when they do not fit.
+struct InboxFlow: Layout {
+    var spacing: CGFloat = 6
+    var lineSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let lines = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        let width = lines.map { $0.width }.max() ?? 0
+        let height = lines.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(lines.count - 1, 0))
+        return CGSize(width: proposal.width.map { min($0, width) } ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for line in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in line.indices {
+                let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
+                x += min(size.width, bounds.width) + spacing
+            }
+            y += line.height + lineSpacing
+        }
+    }
+
+    private struct Line { var indices: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Line] {
+        var lines: [Line] = []
+        var line = Line()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
+            let itemWidth = min(size.width, width)
+            if !line.indices.isEmpty, line.width + spacing + itemWidth > width {
+                lines.append(line)
+                line = Line()
+            }
+            line.width += (line.indices.isEmpty ? 0 : spacing) + itemWidth
+            line.height = max(line.height, size.height)
+            line.indices.append(index)
+        }
+        if !line.indices.isEmpty { lines.append(line) }
+        return lines
     }
 }
 
@@ -143,6 +257,15 @@ enum InboxText {
         guard let beat = inbox.heartbeat else { return "Can't check: no machine has looked yet" }
         let clock = beat.formatted(date: .omitted, time: .shortened)
         return inbox.cantCheck ? "Can't check since \(clock)" : "Checked \(clock)"
+    }
+
+    /// «search · by 11:41», «infra · ×2 · 5 hours ago»: the row's second line.
+    static func meta(_ row: RegistroInboxJSON.RowPayload) -> String {
+        var parts = [row.project]
+        if row.count > 1 { parts.append("×\(row.count)") }
+        if row.maybeAnswered { parts.append("maybe answered") }
+        parts.append(time(row))
+        return parts.joined(separator: " · ")
     }
 
     static func time(_ row: RegistroInboxJSON.RowPayload) -> String {
