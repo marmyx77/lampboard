@@ -49,11 +49,13 @@ enum TeamSuite {
             _ = FileManager.default.createFile(atPath: team + "/TEAM.md", contents: Data(
                 "---\nname: Mine\ndescription: d\nschema: agentcompanies/v1\nmanager: agents/lead/AGENTS.md\n---\n".utf8))
             _ = FileManager.default.createFile(atPath: team + "/agents/lead/AGENTS.md", contents: Data("---\nname: Lead\n---\n".utf8))
+            try? FileManager.default.createSymbolicLink(atPath: team + "/agents/notes.md", withDestinationPath: "/etc/hostname")
+            // The project's own files are not the team's: a link there is not judged.
             try? FileManager.default.createSymbolicLink(atPath: team + "/notes.md", withDestinationPath: "/etc/hostname")
             let out = TeamCommand.check(folder: team)
             t.expectEqual(out.code, 1)
             t.expectEqual(out.text.split(separator: "\n").map(String.init), [
-                "✗ notes.md: is a link: copy the file into the team folder",
+                "✗ agents/notes.md: is a link: copy the file into the team folder",
                 "✗ agents/lead/AGENTS.md: has no instructions: the text under the header is what the role reads",
                 "✗ .lampboard.yaml: is missing: it says the mode (flat or org), the director, and the account",
                 "3 problems in \(team)",
@@ -116,6 +118,96 @@ enum TeamSuite {
             let bad = RegistroCommand.voce(["new", "--kind", "role_proposal", "--project", "shop", "--title", "Add",
                                             "--proposal", #"{"role":"Growth Team","name":"G","why":"w","instructions":"i","tokens":0}"#], now: t0)
             t.expectEqual(bad, .failed("--proposal: role \"Growth Team\" is not a lowercase slug (words joined by -); the budget is a number of tokens a week, above zero"))
+        },
+
+        // MARK: the Hub's sheets (§4.7): apply, and the team as it runs
+
+        TestCase("team apply: a template written into a new folder, checked, and registered with its folder and roles") { t in
+            let p = home()
+            let folder = p.home + "/projects/shop"
+            let draft = TeamCatalog.template("core-exec-team")!.draft()!
+            let out = TeamCommand.apply(paths: p, folder: folder, change: .init(files: draft.files(slug: "shop")), now: t0)
+            t.expectEqual(out.code, 0, out.text)
+            t.expectEqual(out.text.split(separator: "\n").first.map(String.init),
+                          "✓ Core Exec Team (shop): 3 roles, org chart, director ceo, account default")
+            let entry = TeamsConfig.load(p.teamsFile).projects["shop"]
+            t.expectEqual(entry?.folder, folder)
+            t.expectEqual(entry?.roles, ["ceo", "cto", "qa"])
+            t.expectEqual(entry?.director, "ceo")
+            t.expectEqual(TeamCommand.check(folder: folder).code, 0, "lampd team check agrees")
+        },
+
+        TestCase("team apply: a role that leaves passes its open items to the director, and its folder is kept aside") { t in
+            let p = home()
+            let folder = p.home + "/projects/shop"
+            var draft = TeamCatalog.template("core-exec-team")!.draft()!
+            _ = TeamCommand.apply(paths: p, folder: folder, change: .init(files: draft.files(slug: "shop")), now: t0)
+            write(p, ["new", "--kind", "blocked", "--project", "shop", "--role", "qa", "--title", "Which staging?", "--waiting", "question"], at: t0)
+            draft.roles[draft.roles.firstIndex { $0.slug == "qa" }!].on = false
+            let out = TeamCommand.apply(paths: p, folder: folder, change: .init(files: draft.files(slug: "shop"), remove: ["qa"]),
+                                        now: t0.addingTimeInterval(60))
+            t.expectEqual(out.code, 0, out.text)
+            t.expect(out.text.contains("passed on: shop/qa → ceo"), out.text)
+            t.expectEqual(TeamsConfig.load(p.teamsFile).projects["shop"]?.roles, ["ceo", "cto"])
+            t.expectEqual(RegistroStore(paths: p).state().all.first?.ownerGoneTo, "ceo")
+            t.expect(!FileManager.default.fileExists(atPath: folder + "/agents/qa"), "qa left the folder")
+            let kept = (try? FileManager.default.contentsOfDirectory(atPath: p.stateDirectory + "/removed-roles")) ?? []
+            t.expectEqual(kept, ["shop-qa-\(Int(t0.timeIntervalSince1970) + 60)"])
+            // Flat: the person inherits.
+            draft.mode = .flat
+            draft.roles[draft.roles.firstIndex { $0.slug == "cto" }!].on = false
+            write(p, ["new", "--kind", "blocked", "--project", "shop", "--role", "cto", "--title", "Which host?", "--waiting", "question"], at: t0)
+            let flat = TeamCommand.apply(paths: p, folder: folder, change: .init(files: draft.files(slug: "shop"), remove: ["cto"]), now: t0)
+            t.expect(flat.text.contains("passed on: shop/cto → you"), flat.text)
+        },
+
+        TestCase("team apply: files that do not check write nothing; a relative folder is refused") { t in
+            let p = home()
+            let folder = p.home + "/projects/shop"
+            var files = TeamDraft.blank(name: "shop").files(slug: "shop")
+            files[".lampboard.yaml"] = "mode: tree\naccount: default\n"
+            let out = TeamCommand.apply(paths: p, folder: folder, change: .init(files: files), now: t0)
+            t.expectEqual(out.code, 1)
+            t.expect(out.text.hasSuffix("nothing written in \(folder)"), out.text)
+            t.expect(!FileManager.default.fileExists(atPath: folder), "no folder made")
+            t.expect(!FileManager.default.fileExists(atPath: p.teamsFile), "no teams.json")
+            t.expectEqual(TeamCommand.apply(paths: p, folder: "shop", change: nil, now: t0).code, 2)
+        },
+
+        TestCase("team check reads only the team's files: a project's README, AGENTS.md and .claude skills are its own") { t in
+            let p = home()
+            let folder = p.home + "/projects/shop"
+            _ = TeamCommand.apply(paths: p, folder: folder, change: .init(files: TeamDraft.blank(name: "shop").files(slug: "shop")), now: t0)
+            for (path, text) in ["AGENTS.md": "Codex reads me.", "README.md": "# shop", ".claude/skills/x/SKILL.md": "no header"] {
+                let url = URL(fileURLWithPath: folder + "/" + path)
+                try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? Data(text.utf8).write(to: url)
+            }
+            t.expectEqual(TeamCommand.check(folder: folder).code, 0, TeamCommand.check(folder: folder).text)
+        },
+
+        TestCase("team live: each team with its folder, its proposals and its brake's log; the mac-link sends it when it changes") { t in
+            let p = home()
+            let folder = p.home + "/projects/shop"
+            _ = TeamCommand.apply(paths: p, folder: folder, change: .init(files: TeamCatalog.template("core-exec-team")!.draft()!.files(slug: "shop")), now: t0)
+            let json = #"{"role":"growth","name":"Growth","why":"Nobody follows up.","instructions":"Follow up.","tokens":300000,"reportsTo":"ceo"}"#
+            write(p, ["new", "--kind", "role_proposal", "--project", "shop", "--role", "ceo", "--title", "Add growth", "--proposal", json], at: t0)
+            _ = TeamCommand.wake(paths: p, project: "shop", role: nil, trigger: .timer, now: t0)
+            let live = TeamCommand.live(paths: p, now: t0)
+            t.expectEqual(live.map(\.project), ["shop"])
+            t.expectEqual(live.first?.folder, folder)
+            t.expectEqual(live.first?.roles.map(\.slug), ["ceo", "cto", "qa"])
+            t.expectEqual(live.first?.proposals.map(\.role), ["growth"])
+            t.expectEqual(live.first?.brake.count, 1, "\(live.first?.brake ?? [])")
+            t.expectEqual(TeamCommand.liveJSON(paths: p, now: t0).code, 0)
+            var lines: [String] = []
+            let client = MacLinkClient(paths: p) { lines.append($0); return true }
+            let first = client.teamsDue(at: t0)
+            t.expectEqual(first?.teams.count, 1)
+            t.expect(client.teamsDue(at: t0.addingTimeInterval(5)) == nil, "unchanged: not sent again")
+            t.expect(client.teamsDue(at: t0.addingTimeInterval(61)) != nil, "a minute on: sent again")
+            let line = MacNodeLink.encode(NodeToMac(teams: first, at: t0)).flatMap { MacNodeLink.decode(NodeToMac.self, $0) }
+            t.expectEqual(line?.teams, first)
         },
     ])
 

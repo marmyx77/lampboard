@@ -49,6 +49,8 @@ import Darwin
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
 //   lampd team done --project p [--role r] [--failed] [--progress|--no-progress]   the run it let go ended
 //   lampd team log --project p [--role r]                   the wakes skipped and held, with their reasons
+//   lampd team apply --folder f [--files -]                 a team from the Hub written, checked, put in teams.json
+//   lampd team live                                         every team as it runs, as JSON (what the Mac draws)
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
@@ -233,8 +235,22 @@ case "team":
     case "log":
         guard let project = option("project") else { fail("team log needs --project") }
         output = TeamCommand.log(paths: paths, project: project, role: option("role"))
+    case "apply":
+        guard let folder = option("folder") else { fail("team apply needs --folder") }
+        var change: TeamCommand.Change?
+        if option("files") == "-" {
+            let data = FileHandle.standardInput.readDataToEndOfFile()
+            guard let read = try? JSONDecoder().decode(TeamCommand.Change.self, from: data) else {
+                fail("team apply --files -: standard input is not {\"files\": {path: text}, \"remove\": [role]}")
+            }
+            change = read
+        }
+        output = TeamCommand.apply(paths: paths, folder: folder, change: change, now: Date())
+    case "live":
+        output = TeamCommand.liveJSON(paths: paths, now: Date())
     default:
-        fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p")
+        fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
+             + " | apply --folder f [--files -] | live")
     }
     if output.code == 2 { fail(output.text) }
     print(output.text)

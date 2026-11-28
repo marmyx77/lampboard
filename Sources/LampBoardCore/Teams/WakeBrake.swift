@@ -116,6 +116,11 @@ public enum WakeBrake {
         /// `skip no_work`, `hold min_interval`…
         public var reason: String
         public var wakes: Int
+        public init(at: Date, reason: String, wakes: Int) {
+            self.at = at
+            self.reason = reason
+            self.wakes = wakes
+        }
     }
 
     /// What a director's wakes leave behind: the ones waiting, the run going,

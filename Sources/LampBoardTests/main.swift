@@ -84,6 +84,7 @@ let suites: [TestSuite] = [
     TaskContractSuite.suite,
     TeamsSuite.suite,
     TeamWorkSuite.suite,
+    TeamSheetsSuite.suite,
     TurnCaptureSuite.suite,
     LampStyleSuite.suite,
     HoldSuite.suite,

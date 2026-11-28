@@ -9,6 +9,9 @@ import LampBoardCore
 ///   lampd team done --project p [--role r] [--failed] [--progress|--no-progress]
 ///                                           the run that `wake` let go has ended
 ///   lampd team log --project p [--role r]   the skips and holds, newest first
+///   lampd team apply --folder f [--files -] the team's files written (JSON on stdin), checked, and
+///                                           registered in teams.json; a role that left passes its items on
+///   lampd team live                         every team in teams.json as it runs, as JSON
 ///
 /// lampd launches nothing (D179): whatever wakes the director asks `team wake`
 /// first, starts the director only on `run`, with the digest it prints, and says
@@ -26,49 +29,11 @@ public enum TeamCommand {
 
     // MARK: check
 
-    /// The folder's files, read as `TeamFormat` wants them; what the disk itself
-    /// refuses (a link, a file too large, text that is not UTF-8) comes back as problems.
+    /// The folder's team files, read as `TeamFormat` wants them (`TeamFolder.read`):
+    /// TEAM.md, the sidecar, and what sits under agents/, skills/ and projects/.
+    /// The rest of the project is not the team's.
     public static func read(folder: String) -> (files: [String: String], problems: [TeamProblem]) {
-        var files: [String: String] = [:]
-        var problems: [TeamProblem] = []
-        let fm = FileManager.default
-        var isDirectory: ObjCBool = false
-        guard fm.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue else {
-            return ([:], [TeamProblem(folder, "is not a folder")])
-        }
-        func walk(_ relative: String) {
-            let base = relative.isEmpty ? folder : folder + "/" + relative
-            guard let names = try? fm.contentsOfDirectory(atPath: base) else {
-                problems.append(TeamProblem(relative.isEmpty ? "." : relative, "could not be read"))
-                return
-            }
-            for name in names.sorted() where name != ".git" && name != ".DS_Store" {
-                let path = relative.isEmpty ? name : relative + "/" + name
-                let full = folder + "/" + path
-                guard let attributes = try? fm.attributesOfItem(atPath: full), let type = attributes[.type] as? FileAttributeType else { continue }
-                if type == .typeSymbolicLink {
-                    problems.append(TeamProblem(path, "is a link: copy the file into the team folder"))
-                } else if type == .typeDirectory {
-                    walk(path)
-                } else if type == .typeRegular {
-                    let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
-                    if size > TeamFormat.maxFileBytes {
-                        problems.append(TeamProblem(path, "is larger than \(TeamFormat.maxFileBytes) bytes"))
-                    } else if name.hasSuffix(".md") || name.hasSuffix(".yaml") || name.hasSuffix(".yml") {
-                        if let data = fm.contents(atPath: full), let text = String(data: data, encoding: .utf8) {
-                            files[path] = text
-                        } else {
-                            problems.append(TeamProblem(path, "is not UTF-8 text"))
-                        }
-                    } else {
-                        // Assets and scripts belong to the team, but nothing here reads them.
-                        files[path] = ""
-                    }
-                }
-            }
-        }
-        walk("")
-        return (files, problems)
+        TeamFolder.read(folder: folder)
     }
 
     public static func check(folder: String) -> Output {
@@ -199,5 +164,104 @@ public enum TeamCommand {
         if let run = ledger.running { lines.insert("running since \(iso.string(from: run.startedAt))", at: 0) }
         if lines.isEmpty { lines = ["nothing skipped"] }
         return Output(text: lines.joined(separator: "\n"), code: 0)
+    }
+}
+
+extension TeamCommand {
+
+    /// What `apply --files -` reads on standard input: the team's files, and
+    /// the roles whose folders leave.
+    public struct Change: Codable, Equatable, Sendable {
+        public var files: [String: String]
+        public var remove: [String]
+        public init(files: [String: String], remove: [String] = []) {
+            self.files = files
+            self.remove = remove
+        }
+    }
+
+    /// `lampd team apply`: a team made or changed from the Hub (§4.7). The new
+    /// files are checked before anything is written; written, the folder is
+    /// checked from the disk; then teams.json says the team as the Registro
+    /// routes it, and each role that left passes its open items on — to the
+    /// director in an org chart, to the person otherwise (`TeamDiff.heir`, P14).
+    public static func apply(paths: LampDPaths, folder raw: String, change: Change?, now: Date) -> Output {
+        let folder = raw.count > 1 && raw.hasSuffix("/") ? String(raw.dropLast()) : raw
+        guard folder.hasPrefix("/"), !folder.split(separator: "/").contains("..") else {
+            return Output(text: "\(raw) is not an absolute folder", code: 2)
+        }
+        let name = (folder as NSString).lastPathComponent
+        if let change {
+            let before = TeamFormat.check(files: change.files, folder: name)
+            guard before.isValid else {
+                return Output(text: (before.problems.map { "✗ \($0)" } + ["nothing written in \(folder)"]).joined(separator: "\n"), code: 1)
+            }
+            do {
+                try TeamFolder.write(change.files, to: folder, removing: change.remove,
+                                     keep: paths.stateDirectory + "/removed-roles", now: now)
+            } catch {
+                return Output(text: "✗ not written: \(error)", code: 1)
+            }
+        }
+        let checked = TeamFolder.check(folder: folder)
+        guard let team = checked.team else {
+            return Output(text: (checked.problems.map { "✗ \($0)" } + ["\(checked.problems.count) problems in \(folder)"]).joined(separator: "\n"), code: 1)
+        }
+        let project = name
+        do {
+            let previous = try updateTeams(paths) { config -> TeamsConfig.Team? in
+                let old = config.projects[project]
+                config.projects[project] = TeamsConfig.entry(team, folder: folder, previous: old)
+                return old
+            }
+            let leaving = (previous?.roles ?? []).filter { team.role($0) == nil }
+            let teams = TeamsConfig.load(paths.teamsFile)
+            var lines = ["✓ \(team.name) (\(project)): \(team.roles.count) role\(team.roles.count == 1 ? "" : "s"), "
+                         + (team.mode == .org ? "org chart, director \(team.director ?? "?")" : "flat") + ", account \(team.account)"]
+            var events: [RegistroEvent] = []
+            for role in leaving {
+                if case .wrote(let wrote, let echo) = RegistroCommand.voce(["gone", "--owner", "\(project)/\(role)"], now: now, teams: teams) {
+                    events += wrote
+                    lines.append("passed on: \(echo)")
+                }
+            }
+            if !events.isEmpty { try RegistroStore(paths: paths).append(events) }
+            lines += checked.notes.map { "· \($0)" }
+            return Output(text: lines.joined(separator: "\n"), code: 0)
+        } catch {
+            return Output(text: "✗ teams.json not written: \(error)", code: 1)
+        }
+    }
+
+    /// Reads, changes and writes teams.json under its lock.
+    static func updateTeams<T>(_ paths: LampDPaths, _ body: (inout TeamsConfig) -> T) throws -> T {
+        try LampDPaths.makeDirectory(paths.configDirectory)
+        return try FileLock.with(paths.teamsFile + ".lock") {
+            var config = TeamsConfig.load(paths.teamsFile)
+            let out = body(&config)
+            try AtomicFile.write(try config.encoded(), to: paths.teamsFile)
+            return out
+        }
+    }
+
+    /// Every team of teams.json with a folder, as it runs now (`TeamLive`).
+    public static func live(paths: LampDPaths, now: Date) -> [TeamLive] {
+        let teams = TeamsConfig.load(paths.teamsFile)
+        let state = RegistroStore(paths: paths).state()
+        let ledgers = Ledgers(paths: paths).load()
+        let stopped = RegistroSwitches(paths: paths).stopped
+        return teams.projects.keys.sorted().compactMap { project in
+            guard let folder = teams.projects[project]?.folder else { return nil }
+            return TeamLive.make(folder: folder, check: TeamFolder.check(folder: folder), state: state, ledgers: ledgers,
+                                 stopped: stopped, now: now)
+        }
+    }
+
+    public static func liveJSON(paths: LampDPaths, now: Date) -> Output {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(TeamsWire(live(paths: paths, now: now))) else { return Output(text: "{}", code: 1) }
+        return Output(text: String(decoding: data, as: UTF8.self), code: 0)
     }
 }

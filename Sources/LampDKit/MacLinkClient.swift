@@ -25,6 +25,7 @@ public final class MacLinkClient: @unchecked Sendable {
     private let lock = NSLock()
     private var lastPreferences: Data?
     private var lastInbox: (signature: String, at: Date)?
+    private var lastTeams: (signature: String, at: Date)?
     private var ended = false
 
     /// `write` sends one line up (to standard output); `false` ends the link.
@@ -86,7 +87,33 @@ public final class MacLinkClient: @unchecked Sendable {
                 FileHandle.standardError.write(Data("lampd mac-link: the Inbox is too large for a line, not sent\n".utf8))
             }
         }
+        if let teams = teamsDue(at: now) {
+            if let text = MacNodeLink.encode(NodeToMac(teams: teams, at: now)) {
+                guard write(text) else { return false }
+            } else {
+                FileHandle.standardError.write(Data("lampd mac-link: the teams are too large for a line, not sent\n".utf8))
+            }
+        }
         return true
+    }
+
+    /// The teams as they run, when teams.json, the Registro or the brake's
+    /// ledgers changed, or a minute has passed; nil when there is no team.
+    public func teamsDue(at now: Date) -> TeamsWire? {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: paths.teamsFile) else { return nil }
+        let signature = [paths.teamsFile, RegistroStore(paths: paths).path, TeamCommand.Ledgers(paths: paths).path].map { path -> String in
+            let a = try? fm.attributesOfItem(atPath: path)
+            return "\((a?[.size] as? NSNumber)?.intValue ?? 0):\((a?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+        }.joined(separator: "|")
+        let due = lock.withLock { () -> Bool in
+            guard let last = lastTeams else { return true }
+            return last.signature != signature || now.timeIntervalSince(last.at) >= Self.inboxEvery
+        }
+        guard due else { return nil }
+        let wire = TeamsWire(TeamCommand.live(paths: paths, now: now))
+        lock.withLock { lastTeams = (signature, now) }
+        return wire
     }
 
     /// How often the Inbox is sent again unchanged: its phases move with the

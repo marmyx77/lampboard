@@ -32,6 +32,8 @@ public struct TeamPackage: Sendable, Equatable {
     /// Starter tasks, `TASK.md` files, and how many recur.
     public var tasks: Int
     public var recurring: Int
+    /// The team's budget, in tokens a week, when the sidecar says one.
+    public var budget: Int? = nil
 
     public func role(_ slug: String) -> TeamRole? { roles.first { $0.slug == slug } }
 }
@@ -61,7 +63,9 @@ public struct TeamRole: Sendable, Equatable {
 /// How a role runs (§9). Every field has a default, so a role the sidecar does
 /// not name runs as a task with permissions denied, never asked.
 public struct RoleSettings: Sendable, Equatable {
-    public enum Agent: String, Sendable, CaseIterable, Codable { case claude, codex, consult }
+    /// The program a role runs (§9, §21): `AgentChoice` says which a sheet offers.
+    /// `command` is one of the person's own commands; `consult` runs no tools.
+    public enum Agent: String, Sendable, CaseIterable, Codable { case claude, codex, consult, antigravity, opencode, command }
     /// When it wakes: for a task, or on a timer.
     public enum Wake: String, Sendable, CaseIterable { case task, timer }
     /// How it lives: one task then closed, kept in tmux, or ended with its terminal.
@@ -149,7 +153,8 @@ public enum TeamFormat {
         if team.fields["schema"]?.text != schema { problem(entry, "schema must be \(schema)") }
         let slug = team.fields["slug"]?.text ?? folder ?? ""
         if !isSlug(slug) { problem(entry, "the team's slug \"\(slug)\" is not a lowercase slug (words joined by -)") }
-        if let folder, let explicit = team.fields["slug"]?.text, explicit != folder {
+        // A folder whose name is no slug (a project called `Shop`) says its slug in TEAM.md.
+        if let folder, isSlug(folder), let explicit = team.fields["slug"]?.text, explicit != folder {
             problem(entry, "slug \"\(explicit)\" does not match its folder \"\(folder)\"")
         }
 
@@ -275,10 +280,14 @@ public enum TeamFormat {
         var mode = RegistroRouting.Mode.flat
         var director: String?
         var account = ""
+        var budget: Int?
         if let sidecarText = files[sidecar] {
             let fields = Frontmatter.yaml(sidecarText)
-            for key in fields.keys.sorted() where !["schema", "mode", "director", "account", "roles"].contains(key) {
-                problem(sidecar, "\(key) is not a setting here (schema, mode, director, account, roles)")
+            for key in fields.keys.sorted() where !["schema", "mode", "director", "account", "budget", "roles"].contains(key) {
+                problem(sidecar, "\(key) is not a setting here (schema, mode, director, account, budget, roles)")
+            }
+            if let raw = fields["budget"] {
+                if let n = raw.int, n > 0 { budget = n } else { problem(sidecar, "budget must be a whole number of tokens a week") }
             }
             if let value = fields["schema"], value.text != sidecarSchema { problem(sidecar, "schema must be \(sidecarSchema)") }
             if let text = fields["mode"]?.text, let m = RegistroRouting.Mode(rawValue: text) {
@@ -331,7 +340,7 @@ public enum TeamFormat {
         guard problems.isEmpty else { return TeamCheck(team: nil, problems: problems, notes: notes) }
         let package = TeamPackage(slug: slug, name: name!, description: description!, summary: team.body, manager: manager,
                                   roles: built, mode: mode, director: director, account: account,
-                                  localSkills: skills.sorted(), tasks: tasks.count, recurring: recurring)
+                                  localSkills: skills.sorted(), tasks: tasks.count, recurring: recurring, budget: budget)
         return TeamCheck(team: package, problems: [], notes: notes)
     }
 

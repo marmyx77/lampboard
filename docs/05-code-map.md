@@ -1,13 +1,13 @@
 # Code map
 
-~116,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~117,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  36,059 lines · 247 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    32,315 lines · 175 files   shell: AppKit, network, windows
-  LampBoardTests/  24,702 lines · 161 files   1724 cases, instantaneous
+  LampBoardCore/  37,127 lines · 254 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    32,323 lines · 175 files   shell: AppKit, network, windows
+  LampBoardTests/  25,026 lines · 162 files   1743 cases, instantaneous
   LampBoardE2E/    5,836 lines · 26 files   197 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         5,903 lines · 37 files   lampd: the Linux machine's service
-  LampD/              495 lines · 1 files   lampd's command line
-  LampDTests/         2,267 lines · 12 files   lampd's suite, on Linux
+  LampDKit/         5,975 lines · 37 files   lampd: the Linux machine's service
+  LampD/              511 lines · 1 files   lampd's command line
+  LampDTests/         2,368 lines · 12 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2295,6 +2295,43 @@ a block that says nothing, `in_review_without_action_path`, two roles waiting on
 each other — and becomes one problem with its identity. Ported from Paperclip's
 `evaluateAssignedWork` and its review finding (MIT).
 
+### `TeamWriter.swift`
+The other way from `TeamFormat.check`: a team written as its folder's files, so that
+checking them gives the same team back (`TEAM.md` with its manager and includes, each
+`AGENTS.md`, the sidecar with only the settings that differ). `TeamFolder` reads a
+project's team files and nothing else — `TEAM.md`, the sidecar, `agents/`, `skills/`,
+`projects/` — so a project's README, `CLAUDE.md` or `AGENTS.md` is never judged; it
+writes them whole, and moves a leaving role's folder aside, never deleting it.
+
+### `TeamDraft.swift`
+The team a sheet edits (New project, «Add a team…», «Change team…»): roles on or off,
+Flat or Org chart, the director, the account, the budget; what a role that is off
+owned passes to the manager. `TeamChange`: the diff in the sheet's words, the heir of
+a leaving role's items, and the `project/role` owners `lampd item gone` is given.
+
+### `TeamCatalog.swift`
+The five example teams of `Tests/teams`, carried in the app as templates;
+`TeamSheetsSuite` fails when they and the folders differ.
+
+### `TeamLive.swift`
+A team as it runs: its chart in order, each role's agent, state (working, needs you,
+waiting, resting), how it wakes and runs, its cap; the open role proposals; the
+brake's log; the absences. `lampd` makes it and sends it on the Mac link
+(`NodeToMac.teams`); the Hub's team column draws it.
+
+### `TeamsConfig.swift`
+`teams.json`: each project's mode, director, account, folder and roles, which the
+Registro's routing reads; moved here from `lampd` so the Mac writes the same file.
+
+### `NewProject.swift`
+«New project…» in four parts: what it is, who pays, the rules with a budget in
+tokens, the team. `CLAUDE.md`'s three lines and rules, the `.gitignore`, the POSIX
+script that makes the folder on a machine, and `lampd team apply`'s command line.
+
+### `AgentChoice.swift`
+The agents a role can run: Claude Code, Antigravity, opencode, the person's own
+command, Codex only where it is installed.
+
 ---
 
 # LampBoardApp
@@ -2891,7 +2928,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1724 cases
+## `LampBoardTests/` — 1743 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -2938,6 +2975,7 @@ script, before it was split. The most important ones:
 | `RegistroSuite` | the frozen act's class by rule and its hash; a deadline that runs only seen, switched on, unmoved, with its preconditions, and holds an outward act; a free message that closes nothing; can't tell; owners that survive /clear and an ended session; a drop inside the grace that leaves no trace, broken, back, history, the same item reopened; drops adding up; a chronic problem that stays red; one item for one request; a deadline counting in Needs you; the net's question held for its agent; snooze; what Clear all spares |
 | `TaskContractSuite` | the executor's contract: a spec read with its nulls and refused; a pass with its session, the files written and every key; an empty text a fail, a cut stream can't tell; a quota with its reset, a login on stderr, max turns, a crash; one message counted once, the budget, the per-model ledger of a run with sub-agents and its cost; the items a final text raises |
 | `TeamsSuite` | the header reader; the five example teams valid, read with their chart, settings and notes; each problem of the format word for word — the files, the manager, the includes, the chart, the director, the sidecar, the settings that mean nothing together; the diff of «Change team»; a role proposal checked against its team, with no default, never a role by a deadline or a week, only the person's «add» a yes, its life, its payload through the director and back from a line |
+| `TeamSheetsSuite` | the writer: each template written back checks to the same team, quotes and line breaks and a budget; the catalog file for file; a folder named with no slug; the draft: flat clears the chart, org hangs roles on the director, a role off and its task passing to the manager, blank and added roles, I11; «Change team…» in words, its heir and its owners gone; the agents offered; the folder read for the team only, written whole, a leaving role kept aside; the team as it runs, from the brake and the Registro; New project's CLAUDE.md, its problems, its team, its script |
 | `TeamWorkSuite` | the wake brake: the person's message at once, no work and the same digest skipped and written down, progress lines never a wake (P12), wakes gathered and folded, a run holding the next, the minimum interval, the cooldown and new input, STOP, a run's end and its floor, a run that never ends; the invariant: each path, the grace, the closed list, a review nobody wakes, two roles waiting on each other, an owner gone, STOP, the absence as one item |
 | `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer; the director's digest: classes only, the same fingerprint for nothing new; the handoff's bound, its long entries, the newest kept; the quota's reset read from the provider's words; a conversation's tokens, one message counted once; rotation past 150k, cold, new instructions, never mid-turn; why a run failed, in the order the checks exclude each other |
 | `TurnCaptureSuite` | the question block with its proposal and deadline; a problem block, and a recovery that is a passing probe of the open problem it names, nothing for one not open; a question at the end of a long answer held for its agent; rhetorical, mid-answer or unaddressed questions ignored; a turn the person answered asks nothing again; two conversations' «Procedo?» two items; read twice, one write; English blocks |
@@ -3227,7 +3265,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
-| `TeamCommand.swift` | `lampd team check <folder>`: the folder read from the disk — a link, a file over 1 MB, text not UTF-8 refused — and `TeamFormat`'s verdict, one line per role, exit 1 with each problem; `team wake --project p [--trigger t] [--role r]`: `WakeBrake` on the director's ledger (`team-wakes.json`, under a lock), the digest since the last run, exit 0 with it to run and 3 not to; `team done`: the run's end, its progress read from the digest it left; `team log`: the skips and holds with their reasons |
+| `TeamCommand.swift` | `lampd team check <folder>`: the folder read from the disk — a link, a file over 1 MB, text not UTF-8 refused — and `TeamFormat`'s verdict, one line per role, exit 1 with each problem; `team wake --project p [--trigger t] [--role r]`: `WakeBrake` on the director's ledger (`team-wakes.json`, under a lock), the digest since the last run, exit 0 with it to run and 3 not to; `team done`: the run's end, its progress read from the digest it left; `team log`: the skips and holds with their reasons; `team apply --folder f [--files -]`: the Hub's files checked before anything is written, registered in `teams.json` with folder and roles, a leaving role's items passed on and its folder kept aside; `team live`: every team as it runs, as JSON |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on: the net over the new turns, a role proposal left a week made «Not now», each fallen deadline recorded as held — no executor yet, so nothing runs —, and for an Org chart team whose director's conversation has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the live one with its two pipes apart, a deadline, the run stopped at the line that passes the token budget, and an exit seen in `/proc` when a child left behind keeps Foundation from seeing it; the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |

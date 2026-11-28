@@ -1,0 +1,323 @@
+import LampBoardCore
+import Foundation
+import TestKit
+
+/// What the Hub's team sheets and column stand on (§4.3, §4.7, §9): a team
+/// written back as its folder, the templates, the draft a sheet edits, the diff
+/// of «Change team…» with its heir, the agents offered, and the team as it runs.
+enum TeamSheetsSuite {
+
+    static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    static func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
+
+    static func temp() -> String {
+        let path = NSTemporaryDirectory() + "teamsheets-\(UUID().uuidString)"
+        try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        return path
+    }
+
+    static func write(_ files: [String: String], in folder: String) {
+        for (path, text) in files {
+            let url = URL(fileURLWithPath: folder).appendingPathComponent(path)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(text.utf8).write(to: url)
+        }
+    }
+
+    static func item(_ id: String, _ kind: ItemKind, role: String?, proposal: RoleProposal? = nil, minutes: Double = 0) -> RegistroItem {
+        RegistroItem(id: id, kind: kind, title: "Title of \(id)", owner: ItemOwner(project: "shop", role: role), account: "default",
+                     author: role ?? "agent", source: ItemSource(text: id, via: "lampd item"), createdAt: at(minutes),
+                     proposal: proposal)
+    }
+
+    static let suite = TestSuite("Team sheets", [
+
+        TestCase("The writer: each of the five templates, written back, checks to the same team") { t in
+            t.expectEqual(TeamCatalog.templates.count, 5)
+            for template in TeamCatalog.templates {
+                guard let team = template.team else { t.fail("\(template.slug) does not check"); continue }
+                let written = TeamWriter.files(team)
+                let again = TeamFormat.check(files: written, folder: template.slug)
+                t.expect(again.isValid, "\(template.slug): \(again.problems)")
+                var a = team, b = again.team
+                // Skills and tasks are the template's own files, not the writer's.
+                a.localSkills = []; a.tasks = 0; a.recurring = 0
+                t.expectEqual(b?.roles, a.roles, template.slug)
+                b?.localSkills = []; b?.tasks = 0; b?.recurring = 0
+                t.expectEqual(b, a, template.slug)
+            }
+        },
+
+        TestCase("The catalog is Tests/teams, file for file") { t in
+            for template in TeamCatalog.templates {
+                t.expectEqual(template.files, TeamsSuite.files(template.slug), template.slug)
+            }
+            t.expectEqual(TeamCatalog.templates.map(\.slug), TeamsSuite.fixtures)
+        },
+
+        TestCase("The writer: quotes, line breaks and a budget come back as they went") { t in
+            var settings = RoleSettings()
+            settings.agent = .opencode
+            settings.wake = .timer
+            settings.every = 30
+            settings.tokens = 250_000
+            let team = TeamPackage(slug: "shop", name: "The \"Shop\" team", description: "Sells: things\\more", summary: "# Shop\n\nWhat it is.",
+                                   manager: "lead", roles: [TeamRole(slug: "lead", name: "Lead: one", instructions: "Line one.\n\nLine two.", settings: settings)],
+                                   mode: .flat, director: nil, account: "work@example.com", budget: 3_000_000)
+            let back = TeamFormat.check(files: TeamWriter.files(team), folder: "shop")
+            t.expect(back.isValid, "\(back.problems)")
+            t.expectEqual(back.team, team)
+            t.expect(TeamWriter.sidecar(team).contains("budget: 3000000"), "the budget is in the sidecar")
+        },
+
+        TestCase("The sidecar's budget: a whole number of tokens, or refused") { t in
+            var f = TeamsSuite.files("front-desk")
+            f[".lampboard.yaml"] = f[".lampboard.yaml"]! + "budget: lots\n"
+            t.expectEqual(TeamsSuite.said(TeamFormat.check(files: f, folder: "front-desk")),
+                          [".lampboard.yaml: budget must be a whole number of tokens a week"])
+        },
+
+        TestCase("A folder whose name is no slug says its slug in TEAM.md") { t in
+            let team = TeamDraft.blank(name: "Shop").package(slug: TeamDraft.slug(folder: "My Shop"))
+            t.expectEqual(team.slug, "my-shop")
+            t.expect(TeamFormat.check(files: TeamWriter.files(team), folder: "My Shop").isValid, "My Shop carries my-shop")
+            t.expect(!TeamFormat.check(files: TeamWriter.files(team), folder: "shop").isValid, "a slug folder must match")
+        },
+
+        TestCase("slugify: words joined by -, accents dropped, nothing for a name of signs") { t in
+            t.expectEqual(TeamFormat.slugify("Clip Editor"), "clip-editor")
+            t.expectEqual(TeamFormat.slugify("  Città  2 "), "citta-2")
+            t.expectEqual(TeamFormat.slugify("--"), "")
+        },
+
+        TestCase("The draft: flat clears the chart; org hangs every role on the director") { t in
+            var draft = TeamCatalog.template("core-exec-team")!.draft(account: "work")!
+            t.expectEqual(draft.roles.first?.slug, "ceo", "the manager first")
+            t.expectEqual(draft.mode, .org)
+            draft.mode = .flat
+            let flat = draft.package(slug: "shop")
+            t.expect(flat.roles.allSatisfy { $0.reportsTo == nil }, "flat: nobody reports")
+            t.expectEqual(flat.director, nil)
+            t.expectEqual(flat.account, "work")
+            t.expect(draft.check(folder: "shop").isValid, "\(draft.check(folder: "shop").problems)")
+            draft.mode = .org
+            draft.director = "cto"
+            let org = draft.package(slug: "shop")
+            t.expectEqual(org.manager, "cto")
+            t.expectEqual(org.role("ceo")?.reportsTo, "cto", "a role with nobody above it reports to the director")
+            t.expectEqual(org.role("cto")?.reportsTo, nil)
+            t.expect(draft.check(folder: "shop").isValid, "\(draft.check(folder: "shop").problems)")
+        },
+
+        TestCase("The draft: a role off is not written, and its starter task passes to the manager") { t in
+            var draft = TeamCatalog.template("core-exec-team")!.draft()!
+            draft.director = "cto"
+            draft.roles[draft.roles.firstIndex { $0.slug == "ceo" }!].on = false
+            let files = draft.files(slug: "core-exec-team")
+            t.expect(files["agents/ceo/AGENTS.md"] == nil, "ceo is off")
+            let task = files.first { $0.key.hasSuffix("first-review/TASK.md") }?.value ?? ""
+            t.expect(task.contains("assignee: cto\n"), task)
+            t.expect(TeamFormat.check(files: files, folder: "core-exec-team").isValid,
+                     "\(TeamFormat.check(files: files, folder: "core-exec-team").problems)")
+        },
+
+        TestCase("The draft: blank is one lead; a role added by its name gets a slug of its own") { t in
+            var draft = TeamDraft.blank(name: "shop")
+            t.expectEqual(draft.roles.map(\.slug), ["lead"])
+            t.expectEqual(draft.addRole(name: "Lead"), "lead-2")
+            t.expectEqual(draft.addRole(name: "Clip editor"), "clip-editor")
+            t.expectEqual(draft.addRole(name: "!!"), nil)
+            t.expect(draft.problems.isEmpty, "\(draft.problems)")
+        },
+
+        TestCase("The draft refuses what means nothing (I11) and an org chart with no manager") { t in
+            var draft = TeamDraft.blank(name: "shop")
+            draft.roles[0].settings.permissions = .ask
+            t.expectEqual(draft.problems, ["roles.lead.permissions: ask is only for a role in a session open in front of the person; skip or deny"])
+            draft.roles[0].settings.permissions = .skip
+            draft.mode = .org
+            t.expectEqual(draft.problems.first, "An org chart needs its manager: choose one of the roles on.")
+            draft.director = "lead"
+            t.expect(draft.problems.isEmpty, "\(draft.problems)")
+            draft.roles[0].on = false
+            t.expectEqual(draft.problems.first, "The team has no role: turn one on, or add one.")
+        },
+
+        TestCase("Change team: the diff in words, and a leaving role's items go to the director, or to you") { t in
+            let old = TeamCatalog.template("core-exec-team")!.team!
+            var draft = TeamDraft(old)
+            draft.roles[draft.roles.firstIndex { $0.slug == "qa" }!].on = false
+            draft.roles[draft.roles.firstIndex { $0.slug == "cto" }!].settings.tokens = 2_000_000
+            draft.addRole(name: "Growth")
+            let change = TeamChange(project: "shop", from: old, to: draft.package(slug: "core-exec-team"))
+            t.expectEqual(change.diff.entering, ["growth"])
+            t.expectEqual(change.diff.leaving, ["qa"])
+            t.expectEqual(change.heir, "ceo")
+            t.expectEqual(change.gone, ["shop/qa"])
+            t.expectEqual(change.lines, [
+                "+ Growth joins · Claude Code · wakes by task",
+                "− QA leaves: its open items go to CEO",
+                "~ CTO: cap 1.5 M → 2 M",
+            ])
+            draft.mode = .flat
+            let flat = TeamChange(project: "shop", from: old, to: draft.package(slug: "core-exec-team"))
+            t.expectEqual(flat.heir, "you")
+            t.expectEqual(flat.lines.first, "~ Shape: Org chart → Flat")
+            t.expect(flat.lines.contains("− QA leaves: its open items go to you"), "\(flat.lines)")
+        },
+
+        TestCase("The agents: Claude Code and the person's command always; Codex only when installed") { t in
+            t.expectEqual(AgentChoice.offered(installed: ["claude", "agy", "opencode"]), [.claude, .antigravity, .opencode, .command])
+            t.expectEqual(AgentChoice.offered(installed: ["claude", "codex"]), [.claude, .command, .codex])
+            t.expectEqual(AgentChoice.offered(installed: ["claude"], current: .opencode), [.claude, .opencode, .command])
+            t.expectEqual(AgentChoice.allCases.map(\.label), ["Claude Code", "Antigravity", "opencode", "Your command", "Codex"])
+            var f = TeamsSuite.files("front-desk")
+            f[".lampboard.yaml"] = f[".lampboard.yaml"]!.replacingOccurrences(of: "  front-desk:\n", with: "  front-desk:\n    agent: antigravity\n")
+            t.expectEqual(TeamFormat.check(files: f, folder: "front-desk").team?.role("front-desk")?.settings.agent, .antigravity)
+        },
+
+        TestCase("The folder: only the team's own files are read — a project's README, AGENTS.md and .claude skills are not") { t in
+            let folder = temp() + "/shop"
+            write(TeamWriter.files(TeamDraft.blank(name: "Shop").package(slug: "shop")), in: folder)
+            write(["README.md": "# Shop", "AGENTS.md": "Codex reads me.", ".claude/skills/x/SKILL.md": "no header",
+                   "src/notes.md": "notes"], in: folder)
+            let check = TeamFolder.check(folder: folder)
+            t.expect(check.isValid, "\(check.problems)")
+            t.expect(TeamFolder.hasTeam(folder), "TEAM.md is there")
+            t.expect(!TeamFolder.hasTeam(folder + "/src"), "no TEAM.md in src")
+            write(["agents/stray.md": "", "agents/x/AGENTS.md": "no header"], in: folder)
+            t.expect(!TeamFolder.check(folder: folder).isValid, "what sits under agents/ is still judged")
+        },
+
+        TestCase("The folder written: files whole, a leaving role's folder kept aside, never deleted; nothing outside") { t in
+            let base = temp()
+            let folder = base + "/shop"
+            var draft = TeamCatalog.template("product-engineering")!.draft()!
+            try? TeamFolder.write(draft.files(slug: "shop"), to: folder)
+            t.expect(TeamFolder.check(folder: folder).isValid, "\(TeamFolder.check(folder: folder).problems)")
+            draft.roles[draft.roles.firstIndex { $0.slug == "qa" }!].on = false
+            try? TeamFolder.write(draft.files(slug: "shop"), to: folder, removing: ["qa"], keep: base + "/kept", now: at(0))
+            t.expect(!FileManager.default.fileExists(atPath: folder + "/agents/qa"), "qa left the folder")
+            t.expect(FileManager.default.fileExists(atPath: base + "/kept/shop-qa-1800000000/AGENTS.md"), "kept aside")
+            t.expectEqual(TeamFolder.check(folder: folder).team?.roles.map(\.slug), ["cto", "senior-coder"])
+            do {
+                try TeamFolder.write(["../evil.md": "x"], to: folder)
+                t.fail("a path outside the folder was written")
+            } catch {
+                t.expectEqual("\(error)", "../evil.md is not a path inside the team folder")
+            }
+        },
+
+        TestCase("The team as it runs: chart order, states from the brake and the Registro, proposals, the log, absences") { t in
+            let template = TeamCatalog.template("core-exec-team")!
+            let check = TeamFormat.check(files: template.files)
+            let growth = RoleProposal(role: "growth", name: "Growth", why: "Nobody follows up.", instructions: "Follow up.",
+                                      tokens: 300_000, reportsTo: "ceo")
+            let events = [
+                item("b1", .blocked, role: "qa"),
+                item("q1", .question, role: "cto"),
+                item("p1", .roleProposal, role: "ceo", proposal: growth),
+                item("w1", .problem, role: "qa", minutes: 1),
+            ].map { RegistroEvent(at: $0.createdAt, .created($0)) }
+            var ceo = WakeBrake.Ledger()
+            ceo.running = WakeBrake.Run(startedAt: at(5), fingerprint: "f")
+            ceo.skips = [WakeBrake.Skip(at: at(3), reason: "skip same_digest", wakes: 2), WakeBrake.Skip(at: at(1), reason: "hold gathering", wakes: 1)]
+            let live = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: events),
+                                     ledgers: ["shop/ceo": ceo, "other/ceo": ceo], now: at(10))
+            t.expectEqual(live.project, "shop")
+            t.expectEqual(live.roles.map(\.slug), ["ceo", "cto", "qa"])
+            t.expectEqual(live.roles.map(\.state), [.working, .needsYou, .waiting])
+            t.expectEqual(live.roles.map { live.level($0) }, [0, 1, 2])
+            guard live.roles.count == 3 else { return t.fail("no chart: \(live.problems)") }
+            t.expectEqual(live.roles[1].doing, "Title of q1")
+            t.expectEqual(live.roles[1].how, "wakes by task · kept in tmux")
+            t.expectEqual(live.roles[1].tokens, 1_500_000)
+            t.expectEqual(live.proposals.map(\.item), ["p1"])
+            t.expectEqual(live.proposals.first?.by, "ceo")
+            t.expectEqual(live.brake.count, 2, "only this project's ledgers")
+            t.expect(live.brake.first?.hasSuffix("· ceo · skip same_digest") == true, "\(live.brake)")
+            t.expectEqual(live.absences.count, 2, "a block with no reason, a problem nothing picks up: \(live.absences)")
+            let wire = try? JSONEncoder().encode(TeamsWire([live]))
+            let back = wire.flatMap { try? JSONDecoder().decode(TeamsWire.self, from: $0) }
+            t.expectEqual(back?.teams.first, live)
+        },
+
+        TestCase("The team as it runs: a folder that does not check says so, with no chart") { t in
+            var f = TeamsSuite.files("front-desk")
+            f[".lampboard.yaml"] = nil
+            let live = TeamLive.make(folder: "/srv/front-desk", check: TeamFormat.check(files: f, folder: "front-desk"),
+                                     state: RegistroState(), ledgers: [:], now: at(0))
+            t.expect(live.roles.isEmpty, "no chart")
+            t.expectEqual(live.problems, [".lampboard.yaml: is missing: it says the mode (flat or org), the director, and the account"])
+        },
+
+        TestCase("New project: CLAUDE.md's three lines and its rules; what stops Create") { t in
+            var p = NewProject(name: "Shop Front", parent: "/srv/work/", purpose: "The shop's site", origin: "A client's brief",
+                               audience: "The shop's customers", account: "work", budget: 2_000_000)
+            t.expectEqual(p.folder, "/srv/work/shop-front")
+            t.expect(p.problems.isEmpty, "\(p.problems)")
+            let md = p.claudeMD
+            t.expect(md.hasPrefix("# Shop Front\n\n- What it is: The shop's site\n- Where it comes from: A client's brief\n- Who it is for: The shop's customers\n"), md)
+            t.expect(md.contains("- Agents decide alone: merge to main after green checks and the reviewer's pass; deploy previews.\n"), md)
+            t.expect(md.contains("- Account: work, no fallback"), md)
+            t.expect(md.contains("- Budget: 2 M tokens a week."), md)
+            p.name = "!!"
+            p.parent = "srv"
+            p.fallback = "work"
+            t.expectEqual(p.problems, ["The project needs a name with letters or digits.",
+                                       "The folder goes in an absolute path, on this Mac or on the machine.",
+                                       "The fallback is another account, or none."])
+        },
+
+        TestCase("New project: the team takes the sheet's account and budget, and its folder's slug") { t in
+            var p = NewProject(name: "Shop", parent: "/srv", account: "work", budget: 900_000,
+                               team: TeamCatalog.template("front-desk")!.draft())
+            let files = p.teamFiles ?? [:]
+            let team = TeamFormat.check(files: files, folder: "shop").team
+            t.expectEqual(team?.account, "work")
+            t.expectEqual(team?.budget, 900_000)
+            t.expectEqual(team?.slug, "shop")
+            p.team = nil
+            t.expect(p.teamFiles == nil, "no team, no files")
+            t.expect(p.plan.contains("No team: your conversations only. Add a team later from the project."), "\(p.plan)")
+        },
+
+        TestCase("New project: the machine's script makes the folder and its files, never over one that is there") { t in
+            let base = temp()
+            let p = NewProject(name: "shop", parent: base, purpose: "it's \"quoted\" and $HOME", git: false)
+            try? FileManager.default.createDirectory(atPath: base + "/shop", withIntermediateDirectories: true)
+            try? Data("mine".utf8).write(to: URL(fileURLWithPath: base + "/shop/.gitignore"))
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", p.script]
+            let out = Pipe()
+            process.standardOutput = out
+            try? process.run()
+            process.waitUntilExit()
+            t.expectEqual(process.terminationStatus, 0)
+            t.expectEqual(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self), "made\n")
+            t.expectEqual(try? String(contentsOfFile: base + "/shop/CLAUDE.md", encoding: .utf8), p.claudeMD)
+            t.expectEqual(try? String(contentsOfFile: base + "/shop/.gitignore", encoding: .utf8), "mine", "not overwritten")
+            var g = p
+            g.git = true
+            g.remote = "example/shop"
+            t.expect(g.script.contains("[ -d .git ] || git init -q"), g.script)
+            t.expect(g.script.contains("git remote add origin 'git@github.com:example/shop.git'"), g.script)
+            // The folder reaches lampd as one word, whatever it holds.
+            let home = temp()
+            try? FileManager.default.createDirectory(atPath: home + "/.local/bin", withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: home + "/.local/bin/lampd", contents: Data("#!/bin/sh\nprintf '%s|' \"$@\"\n".utf8),
+                                           attributes: [.posixPermissions: 0o755])
+            let run = Process()
+            run.executableURL = URL(fileURLWithPath: "/bin/sh")
+            run.arguments = ["-c", TeamFolder.applyScript(folder: "/srv/it's here")]
+            run.environment = ["HOME": home, "PATH": "/usr/bin:/bin"]
+            let said = Pipe()
+            run.standardOutput = said
+            try? run.run()
+            run.waitUntilExit()
+            t.expectEqual(String(decoding: said.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self),
+                          "team|apply|--folder|/srv/it's here|--files|-|")
+        },
+    ])
+}

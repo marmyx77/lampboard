@@ -20,7 +20,8 @@ file saying so at its top, and listed here with the source it follows.
 
 Texts adapted, not code: the five example teams in `Tests/teams/` follow the teams of
 Paperclip's catalog (`packages/teams-catalog/catalog/`), with generic names, its own
-keys and words removed, and LampBoard's sidecar added.
+keys and words removed, and LampBoard's sidecar added. The app carries the same texts
+as New project's templates, in `Sources/LampBoardCore/Teams/TeamCatalog.swift`.
 
 Rules taken as rules, not as code (the design is Paperclip's, the code is not):
 the status-card fingerprint before a model call (`RegistroDigest`), the closed list

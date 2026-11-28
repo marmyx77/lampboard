@@ -215,7 +215,7 @@ enum TeamsSuite {
         TestCase("Validator: the sidecar's own words — an unknown setting, a mode, an account") { t in
             let f = mutate("front-desk", ".lampboard.yaml") { _ in "mode: tree\naccount: two words\ncolour: blue\n" }
             t.expectEqual(said(check(f, folder: "front-desk")), [
-                ".lampboard.yaml: colour is not a setting here (schema, mode, director, account, roles)",
+                ".lampboard.yaml: colour is not a setting here (schema, mode, director, account, budget, roles)",
                 ".lampboard.yaml: mode must be flat or org",
                 ".lampboard.yaml: account must name the account the roles run on: letters, digits, . _ @ + -",
             ])
@@ -243,7 +243,7 @@ enum TeamsSuite {
             let ask = mutate("front-desk", ".lampboard.yaml") { _ in
                 "mode: flat\naccount: default\nroles:\n  front-desk:\n    permissions: ask\n    agent: robot\n    every: 5\n    tokens: -3\n" }
             t.expectEqual(said(check(ask, folder: "front-desk")), [
-                ".lampboard.yaml: roles.front-desk.agent must be one of claude, codex, consult",
+                ".lampboard.yaml: roles.front-desk.agent must be one of claude, codex, consult, antigravity, opencode, command",
                 ".lampboard.yaml: roles.front-desk.tokens must be a whole number of tokens a week",
                 ".lampboard.yaml: roles.front-desk.every: only a timer role wakes every so often",
                 ".lampboard.yaml: roles.front-desk.permissions: ask is only for a role in a session open in front of the person; skip or deny",

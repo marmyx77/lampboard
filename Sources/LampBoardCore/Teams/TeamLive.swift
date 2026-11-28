@@ -1,0 +1,220 @@
+import Foundation
+
+/// A team as it runs now (§4.3, §9): its chart with each role's agent, state,
+/// way of running and cost; the role proposals waiting for the person; the
+/// brake's log of the wakes it skipped; and the absences, work nobody will pick
+/// up. Made where the Registro is (`lampd`), sent to the Mac on the link, and
+/// drawn in the Hub's team column.
+public struct TeamLive: Codable, Sendable, Equatable {
+
+    public enum State: String, Codable, Sendable {
+        /// A run is going.
+        case working
+        /// It holds an item that waits on the person.
+        case needsYou = "needs_you"
+        /// It holds a blocked item: it waits on someone.
+        case waiting
+        case resting
+    }
+
+    public struct Role: Codable, Sendable, Equatable {
+        public var slug: String
+        public var name: String
+        public var title: String?
+        public var reportsTo: String?
+        /// `RoleSettings.Agent`'s raw value.
+        public var agent: String
+        /// How it wakes and how it lives, in words: «every 2 hours · per task, then ends».
+        public var how: String
+        public var host: String
+        /// The cap, tokens a week.
+        public var tokens: Int?
+        /// Spent this week, when the machine counted it.
+        public var weekTokens: Int?
+        public var state: State
+        /// What it holds now: the title of its open item.
+        public var doing: String?
+
+        public init(slug: String, name: String, title: String? = nil, reportsTo: String? = nil, agent: String, how: String,
+                    host: String = "node", tokens: Int? = nil, weekTokens: Int? = nil, state: State = .resting, doing: String? = nil) {
+            self.slug = slug
+            self.name = name
+            self.title = title
+            self.reportsTo = reportsTo
+            self.agent = agent
+            self.how = how
+            self.host = host
+            self.tokens = tokens
+            self.weekTokens = weekTokens
+            self.state = state
+            self.doing = doing
+        }
+
+        public var agentLabel: String { AgentChoice(RoleSettings.Agent(rawValue: agent) ?? .claude).label }
+    }
+
+    public struct Proposal: Codable, Sendable, Equatable {
+        /// The Registro item that carries it: «Add» and «Not now» answer it.
+        public var item: String
+        public var role: String
+        public var name: String
+        public var why: String
+        public var tokens: Int
+        public var estimatedTokens: Int?
+        public var reportsTo: String?
+        public var instructions: String
+        public var agent: String
+        /// Who proposed it: a role, or nil for a conversation of the person's.
+        public var by: String?
+    }
+
+    /// The Registro's project: the folder's name.
+    public var project: String
+    /// The folder, absolute, on the machine that sent it.
+    public var folder: String
+    public var name: String
+    public var mode: RegistroRouting.Mode
+    public var director: String?
+    public var account: String
+    public var budget: Int?
+    /// The chart's order: the director, then each role under its boss.
+    public var roles: [Role]
+    public var proposals: [Proposal]
+    /// The brake's skips and holds, newest first: «14:02 · director · skip same_digest».
+    public var brake: [String]
+    /// One sentence each.
+    public var absences: [String]
+    /// What is wrong with the folder: the team cannot run until it is fixed.
+    public var problems: [String]
+    public var at: Date
+
+    public init(project: String, folder: String, name: String, mode: RegistroRouting.Mode, director: String? = nil,
+                account: String, budget: Int? = nil, roles: [Role], proposals: [Proposal] = [], brake: [String] = [],
+                absences: [String] = [], problems: [String] = [], at: Date) {
+        self.project = project
+        self.folder = folder
+        self.name = name
+        self.mode = mode
+        self.director = director
+        self.account = account
+        self.budget = budget
+        self.roles = roles
+        self.proposals = proposals
+        self.brake = brake
+        self.absences = absences
+        self.problems = problems
+        self.at = at
+    }
+
+    /// How many brake lines and proposals travel: the column shows the newest.
+    public static let brakeKept = 8
+
+    /// The team of `folder` as it runs, from what the machine knows.
+    /// - Parameters:
+    ///   - check: the folder checked (`TeamFolder.check`).
+    ///   - ledgers: the brake's ledgers, keyed `project/role`.
+    public static func make(folder: String, check: TeamCheck, state: RegistroState, ledgers: [String: WakeBrake.Ledger],
+                            stopped: Bool = false, now: Date) -> TeamLive {
+        let project = (folder as NSString).lastPathComponent
+        guard let team = check.team else {
+            return TeamLive(project: project, folder: folder, name: project, mode: .flat, account: "", roles: [],
+                            problems: check.problems.map(\.description), at: now)
+        }
+        let open = state.all.filter { $0.isOpen && $0.item.owner.project == project }
+        var roles: [Role] = []
+        var running: [String: String] = [:]
+        var intents: [String: AssignedWork.Intent] = [:]
+        for role in chartOrder(team) {
+            let ledger = ledgers["\(project)/\(role.slug)"]
+            if let run = ledger?.running { running[role.slug] = "since \(clock(run.startedAt))" }
+            if ledger?.pending.isEmpty == false { intents[role.slug] = .queuedWake }
+            if role.settings.wake == .timer { intents[role.slug] = intents[role.slug] ?? .scheduled }
+            let held = open.filter { AssignedWork.assignee($0) == role.slug && $0.item.kind != .roleProposal }
+            let state: State
+            let doing: String?
+            if ledger?.running != nil {
+                state = .working
+                doing = held.first?.item.title
+            } else if let mine = held.first(where: { [.question, .onlyYou].contains($0.item.kind) }) {
+                state = .needsYou
+                doing = mine.item.title
+            } else if let blocked = held.first(where: { $0.item.kind == .blocked }) {
+                state = .waiting
+                doing = blocked.item.title
+            } else {
+                state = .resting
+                doing = nil
+            }
+            roles.append(Role(slug: role.slug, name: role.name, title: role.title, reportsTo: role.reportsTo,
+                              agent: role.settings.agent.rawValue, how: how(role.settings), host: role.settings.host.rawValue,
+                              tokens: role.settings.tokens, state: state, doing: doing))
+        }
+        let proposals = open.compactMap { entry -> Proposal? in
+            guard entry.item.kind == .roleProposal, let p = entry.item.proposal else { return nil }
+            return Proposal(item: entry.item.id, role: p.role, name: p.name, why: p.why, tokens: p.tokens,
+                            estimatedTokens: p.estimatedTokens, reportsTo: p.reportsTo, instructions: p.instructions,
+                            agent: p.agent.rawValue, by: entry.item.owner.role)
+        }
+        var brake: [(Date, String)] = []
+        for (key, ledger) in ledgers where key.hasPrefix(project + "/") {
+            let who = String(key.dropFirst(project.count + 1))
+            brake += ledger.skips.map { ($0.at, "\(clock($0.at)) · \(who) · \($0.reason)") }
+        }
+        let facts = AssignedWork.Facts(now: now, liveRuns: running, intents: intents, stopped: stopped)
+        return TeamLive(project: project, folder: folder, name: team.name, mode: team.mode, director: team.director,
+                        account: team.account, budget: team.budget, roles: roles, proposals: proposals,
+                        brake: brake.sorted { $0.0 > $1.0 }.prefix(brakeKept).map(\.1),
+                        absences: AssignedWork.violations(state, project: project, facts: facts).map(\.detail),
+                        problems: [], at: now)
+    }
+
+    /// The director first, then each role under its boss, depth first; the
+    /// roles of a flat team in their order.
+    public static func chartOrder(_ team: TeamPackage) -> [TeamRole] {
+        guard team.mode == .org else {
+            return team.roles.sorted { ($0.slug == team.manager ? 0 : 1, $0.slug) < ($1.slug == team.manager ? 0 : 1, $1.slug) }
+        }
+        var out: [TeamRole] = []
+        var seen: Set<String> = []
+        func visit(_ role: TeamRole) {
+            guard seen.insert(role.slug).inserted else { return }
+            out.append(role)
+            for child in team.roles where child.reportsTo == role.slug { visit(child) }
+        }
+        if let top = team.role(team.manager) { visit(top) }
+        for role in team.roles { visit(role) }
+        return out
+    }
+
+    /// «every 2 hours · per task, then ends».
+    public static func how(_ s: RoleSettings) -> String {
+        "\(TeamChange.wake(s)) · \(TeamChange.runs(s.runs))" + (s.host == .mac ? " · on the Mac" : "")
+    }
+
+    static func clock(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "HH:mm"
+        return f.string(from: date)
+    }
+
+    /// How deep a role sits under the director: 0 for the director, or for any
+    /// role of a flat team.
+    public func level(_ role: Role) -> Int {
+        guard mode == .org else { return 0 }
+        var depth = 0
+        var current = role.reportsTo
+        var seen: Set<String> = [role.slug]
+        while let boss = current, let next = roles.first(where: { $0.slug == boss }), seen.insert(boss).inserted, depth < TeamFormat.maxLevels {
+            depth += 1
+            current = next.reportsTo
+        }
+        return depth
+    }
+}
+
+/// The teams of a machine, as they travel on the link.
+public struct TeamsWire: Codable, Sendable, Equatable {
+    public var teams: [TeamLive]
+    public init(_ teams: [TeamLive]) { self.teams = teams }
+}

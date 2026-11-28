@@ -174,11 +174,14 @@ public struct NodeToMac: Codable, Equatable, Sendable {
     /// The Registro's Inbox, when it changed and once a minute (ADR-69, D191).
     /// A Mac that predates it ignores the field.
     public var inbox: RegistroInboxJSON.Payload?
+    /// The machine's teams as they run, when they changed and once a minute
+    /// (§4.3, §9). A Mac that predates it ignores the field.
+    public var teams: TeamsWire?
     public var at: Date
 
     public init(serving: Bool? = nil, journal: String? = nil, seq: Int? = nil, reason: String? = nil,
                 hooks: Bool? = nil, preferences: RowPreferencesWire? = nil, inbox: RegistroInboxJSON.Payload? = nil,
-                at: Date) {
+                teams: TeamsWire? = nil, at: Date) {
         self.serving = serving
         self.journal = journal
         self.seq = seq
@@ -186,6 +189,7 @@ public struct NodeToMac: Codable, Equatable, Sendable {
         self.hooks = hooks
         self.preferences = preferences
         self.inbox = inbox
+        self.teams = teams
         self.at = at
     }
 }

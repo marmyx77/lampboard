@@ -1,0 +1,64 @@
+import Foundation
+
+/// The agents a role can run (§9, §21): one list for every sheet that asks.
+/// Each is offered only when the machine has its program; Codex only when it
+/// is installed. A role's lamp reads working, waiting and ready only for the
+/// agents whose transcripts LampBoard reads; the others show open or closed.
+public enum AgentChoice: String, CaseIterable, Sendable, Codable {
+    case claude, antigravity, opencode, command, codex
+
+    public init(_ agent: RoleSettings.Agent) {
+        switch agent {
+        case .claude, .consult: self = .claude
+        case .codex: self = .codex
+        case .antigravity: self = .antigravity
+        case .opencode: self = .opencode
+        case .command: self = .command
+        }
+    }
+
+    /// What the sidecar writes for it.
+    public var agent: RoleSettings.Agent {
+        switch self {
+        case .claude: return .claude
+        case .antigravity: return .antigravity
+        case .opencode: return .opencode
+        case .command: return .command
+        case .codex: return .codex
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .claude: return "Claude Code"
+        case .antigravity: return "Antigravity"
+        case .opencode: return "opencode"
+        case .command: return "Your command"
+        case .codex: return "Codex"
+        }
+    }
+
+    /// The program looked for on the machine; nil for the person's own command.
+    public var program: String? {
+        switch self {
+        case .claude: return "claude"
+        case .antigravity: return "agy"
+        case .opencode: return "opencode"
+        case .command: return nil
+        case .codex: return "codex"
+        }
+    }
+
+    /// Whether its lamp can say more than open or closed.
+    public var readsState: Bool { self == .claude || self == .codex }
+
+    /// The choices for a machine with these programs. Claude Code and the
+    /// person's command are always there; Codex only when it is installed.
+    /// `current` stays in the list, so a team written elsewhere still reads.
+    public static func offered(installed: Set<String>, current: AgentChoice? = nil) -> [AgentChoice] {
+        allCases.filter { choice in
+            choice == current || choice == .claude || choice == .command || choice.program.map(installed.contains) == true
+                || (choice != .codex && installed.isEmpty)
+        }
+    }
+}

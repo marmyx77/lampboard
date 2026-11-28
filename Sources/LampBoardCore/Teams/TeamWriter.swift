@@ -1,0 +1,235 @@
+import Foundation
+
+extension TeamPackage {
+    /// A team made by a sheet, not read from a folder: no skills or tasks of its own.
+    public init(slug: String, name: String, description: String, summary: String, manager: String, roles: [TeamRole],
+                mode: RegistroRouting.Mode, director: String?, account: String, budget: Int? = nil) {
+        self.init(slug: slug, name: name, description: description, summary: summary, manager: manager, roles: roles,
+                  mode: mode, director: director, account: account, localSkills: [], tasks: 0, recurring: 0, budget: budget)
+    }
+}
+
+/// The other way from `TeamFormat.check` (§4.7): a team written as its folder's
+/// files, so that checking them gives the same team back.
+public enum TeamWriter {
+
+    /// `TEAM.md`, each role's `agents/<role>/AGENTS.md`, and `.lampboard.yaml`.
+    public static func files(_ team: TeamPackage) -> [String: String] {
+        var out: [String: String] = [:]
+        var head = [
+            "name: \(quote(team.name))",
+            "description: \(quote(team.description))",
+            "schema: \(TeamFormat.schema)",
+            "slug: \(team.slug)",
+            "manager: agents/\(team.manager)/AGENTS.md",
+        ]
+        let others = team.roles.map(\.slug).filter { $0 != team.manager }
+        if !others.isEmpty { head += ["includes:"] + others.map { "  - agents/\($0)/AGENTS.md" } }
+        out[TeamFormat.entry] = document(head, body: team.summary)
+        for role in team.roles {
+            var fields = ["name: \(quote(role.name))", "slug: \(role.slug)"]
+            if let title = role.title { fields.append("title: \(quote(title))") }
+            fields.append("reportsTo: \(role.reportsTo ?? "null")")
+            if !role.skills.isEmpty { fields += ["skills:"] + role.skills.map { "  - \($0)" } }
+            out["agents/\(role.slug)/AGENTS.md"] = document(fields, body: role.instructions)
+        }
+        out[TeamFormat.sidecar] = sidecar(team)
+        return out
+    }
+
+    /// The sidecar: the mode, the director, the account, the budget, and each
+    /// role's settings that differ from the defaults.
+    public static func sidecar(_ team: TeamPackage) -> String {
+        var lines = ["schema: \(TeamFormat.sidecarSchema)", "mode: \(team.mode.rawValue)"]
+        if team.mode == .org, let director = team.director { lines.append("director: \(director)") }
+        lines.append("account: \(team.account)")
+        if let budget = team.budget { lines.append("budget: \(budget)") }
+        let standard = RoleSettings()
+        var roles: [String] = []
+        for role in team.roles {
+            let s = role.settings
+            var set: [String] = []
+            if s.agent != standard.agent { set.append("agent: \(s.agent.rawValue)") }
+            if s.wake != standard.wake { set.append("wake: \(s.wake.rawValue)") }
+            if let every = s.every { set.append("every: \(every)") }
+            if s.runs != standard.runs { set.append("runs: \(s.runs.rawValue)") }
+            // A consult role runs no tools: it says no permissions at all.
+            if s.permissions != standard.permissions, s.agent != .consult { set.append("permissions: \(s.permissions.rawValue)") }
+            if let tokens = s.tokens { set.append("tokens: \(tokens)") }
+            if s.host != standard.host { set.append("host: \(s.host.rawValue)") }
+            guard !set.isEmpty else { continue }
+            roles.append("  \(role.slug):")
+            roles += set.map { "    " + $0 }
+        }
+        if !roles.isEmpty { lines += ["roles:"] + roles }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    static func document(_ fields: [String], body: String) -> String {
+        let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "---\n" + fields.joined(separator: "\n") + "\n---\n" + (text.isEmpty ? "" : "\n" + text + "\n")
+    }
+
+    /// A one-line string as the header reads it back: in double quotes, with
+    /// its quotes and backslashes escaped and its line breaks as `\n`.
+    static func quote(_ s: String) -> String {
+        var out = "\""
+        for c in s {
+            switch c {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": continue
+            case "\t": out += "\\t"
+            default: out.append(c)
+            }
+        }
+        return out + "\""
+    }
+}
+
+extension TeamFormat {
+    /// A name as a slug: lowercase letters and digits, words joined by `-`.
+    /// Empty when nothing of the name is a letter or a digit.
+    public static func slugify(_ name: String) -> String {
+        var out = ""
+        var dash = false
+        for scalar in name.lowercased().folding(options: .diacriticInsensitive, locale: nil).unicodeScalars {
+            if scalar.isASCII, CharacterSet.alphanumerics.contains(scalar) {
+                if dash, !out.isEmpty { out.append("-") }
+                out.unicodeScalars.append(scalar)
+                dash = false
+            } else {
+                dash = true
+            }
+        }
+        return out
+    }
+}
+
+/// A team's folder on a disk: the project's folder, whose own files the team
+/// leaves alone (§4.7).
+public enum TeamFolder {
+
+    /// Where the team's files live in a project: `TEAM.md` and the sidecar at
+    /// its root, and whatever sits under these three folders.
+    public static let places = ["agents", "skills", "projects"]
+
+    /// Whether the folder has a team.
+    public static func hasTeam(_ folder: String) -> Bool {
+        FileManager.default.fileExists(atPath: folder + "/" + TeamFormat.entry)
+    }
+
+    /// The team's files, as `TeamFormat.check` wants them, and what the disk
+    /// itself refuses: a link, a file too large, text that is not UTF-8. The
+    /// rest of the project — its code, its README, a `CLAUDE.md` or an
+    /// `AGENTS.md` of its own, the skills of `.claude/` — is not read: it is
+    /// not the team's.
+    public static func read(folder: String) -> (files: [String: String], problems: [TeamProblem]) {
+        var files: [String: String] = [:]
+        var problems: [TeamProblem] = []
+        let fm = FileManager.default
+        var isDirectory: ObjCBool = false
+        guard fm.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return ([:], [TeamProblem(folder, "is not a folder")])
+        }
+        func take(_ path: String, _ attributes: [FileAttributeKey: Any]) {
+            let full = folder + "/" + path
+            let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+            let name = (path as NSString).lastPathComponent
+            if size > TeamFormat.maxFileBytes {
+                problems.append(TeamProblem(path, "is larger than \(TeamFormat.maxFileBytes) bytes"))
+            } else if name.hasSuffix(".md") || name.hasSuffix(".yaml") || name.hasSuffix(".yml") {
+                if let data = fm.contents(atPath: full), let text = String(data: data, encoding: .utf8) {
+                    files[path] = text
+                } else {
+                    problems.append(TeamProblem(path, "is not UTF-8 text"))
+                }
+            } else {
+                // Assets and scripts belong to the team, but nothing here reads them.
+                files[path] = ""
+            }
+        }
+        func walk(_ relative: String) {
+            guard let names = try? fm.contentsOfDirectory(atPath: folder + "/" + relative) else {
+                problems.append(TeamProblem(relative, "could not be read"))
+                return
+            }
+            for name in names.sorted() where name != ".git" && name != ".DS_Store" {
+                let path = relative + "/" + name
+                guard let attributes = try? fm.attributesOfItem(atPath: folder + "/" + path),
+                      let type = attributes[.type] as? FileAttributeType else { continue }
+                if type == .typeSymbolicLink {
+                    problems.append(TeamProblem(path, "is a link: copy the file into the team folder"))
+                } else if type == .typeDirectory {
+                    walk(path)
+                } else if type == .typeRegular {
+                    take(path, attributes)
+                }
+            }
+        }
+        for name in [TeamFormat.entry, TeamFormat.sidecar] {
+            let full = folder + "/" + name
+            guard let attributes = try? fm.attributesOfItem(atPath: full), let type = attributes[.type] as? FileAttributeType else { continue }
+            if type == .typeSymbolicLink {
+                problems.append(TeamProblem(name, "is a link: copy the file into the team folder"))
+            } else if type == .typeRegular {
+                take(name, attributes)
+            }
+        }
+        for place in places {
+            var directory: ObjCBool = false
+            let full = folder + "/" + place
+            if let type = (try? fm.attributesOfItem(atPath: full))?[.type] as? FileAttributeType, type == .typeSymbolicLink {
+                problems.append(TeamProblem(place, "is a link: copy the folder into the team folder"))
+            } else if fm.fileExists(atPath: full, isDirectory: &directory), directory.boolValue {
+                walk(place)
+            }
+        }
+        return (files, problems)
+    }
+
+    /// The folder checked: its files, then the format.
+    public static func check(folder: String) -> TeamCheck {
+        let trimmed = folder.count > 1 && folder.hasSuffix("/") ? String(folder.dropLast()) : folder
+        let (files, disk) = read(folder: trimmed)
+        let result = TeamFormat.check(files: files, folder: (trimmed as NSString).lastPathComponent)
+        guard disk.isEmpty else { return TeamCheck(team: nil, problems: disk + result.problems, notes: result.notes) }
+        return result
+    }
+
+    /// Writes a team's files into `folder`, made when missing; each file whole,
+    /// or not at all. The folders of roles in `removing` are moved into
+    /// `keep` (never deleted), under a name of their own.
+    public static func write(_ files: [String: String], to folder: String, removing: [String] = [], keep: String? = nil,
+                             now: Date = Date()) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        for path in files.keys.sorted() {
+            guard !path.hasPrefix("/"), !path.split(separator: "/").contains(".."), !path.isEmpty else {
+                throw TeamWriteError.outside(path)
+            }
+            let url = URL(fileURLWithPath: folder).appendingPathComponent(path)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(files[path]!.utf8).write(to: url, options: .atomic)
+        }
+        guard !removing.isEmpty else { return }
+        let stamp = Int(now.timeIntervalSince1970)
+        let base = keep ?? folder + "/.lampboard-removed"
+        for role in removing where TeamFormat.isSlug(role) {
+            let from = folder + "/agents/" + role
+            guard fm.fileExists(atPath: from) else { continue }
+            try fm.createDirectory(atPath: base, withIntermediateDirectories: true)
+            try fm.moveItem(atPath: from, toPath: base + "/\((folder as NSString).lastPathComponent)-\(role)-\(stamp)")
+        }
+    }
+}
+
+public enum TeamWriteError: Error, Equatable, CustomStringConvertible {
+    case outside(String)
+    public var description: String {
+        switch self {
+        case .outside(let path): return "\(path) is not a path inside the team folder"
+        }
+    }
+}

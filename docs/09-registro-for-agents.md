@@ -166,9 +166,10 @@ schema: lampboard/v1
 mode: org            # or flat: no director, roles wake by task
 director: ceo        # the top of the chart: TEAM.md's manager
 account: default     # every role runs on it; a role never chooses its own
+budget: 3000000      # the team's tokens a week (optional)
 roles:
   qa:
-    agent: claude    # codex, consult
+    agent: claude    # antigravity, opencode, command (your own), codex, consult
     wake: timer      # or task
     every: 120       # minutes, for a timer
     runs: task       # tmux, terminal
@@ -177,6 +178,16 @@ roles:
 ```
 
 `lampd team check <folder>` says what is wrong, one sentence per problem, and exits 1.
+It reads only the team's files: `TEAM.md`, the sidecar, and what sits under
+`agents/`, `skills/` and `projects/`; the project's own README, `CLAUDE.md` or
+`AGENTS.md` are not the team's.
+
+The Hub writes a team with `lampd team apply --folder <abs> --files -` (the files as
+`{"files": {path: text}, "remove": [role]}` on standard input): checked before
+anything is written, then registered in `teams.json` with its folder and roles. A
+role that leaves passes its open items on, as `lampd item gone` does, and its folder
+is kept under the state directory's `removed-roles/`, never deleted.
+`lampd team live` prints every team as it runs, which the Mac draws in the Hub.
 
 To propose a new role, write a `role_proposal` with what the person needs to decide:
 
