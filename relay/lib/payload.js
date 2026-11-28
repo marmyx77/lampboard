@@ -7,6 +7,11 @@
 //   text. The extension sets the category and the interruption level from what it
 //   opened, so an envelope that does not open shows no actions.
 // - background: `content-available` only; the app reads the envelope.
+//   An alert may carry a collapse id: `apns-collapse-id`, so a newer alert of
+//   the same id replaces the one on the phone in place (one per Registro item).
+// - withdraw: a background push with the envelope and the collapse id of an
+//   alert to take away (`lb.w`); the app opens the envelope, and only then
+//   removes the delivered alert of that id. Old apps read it as counts.
 // - liveactivity: the envelope as the activity's content state, which the
 //   widget extension opens; a `stale-date` always, so a source that falls silent
 //   shows as stale instead of as calm.
@@ -44,13 +49,21 @@ export function forPush(push, bundleId, now) {
   const nowSeconds = Math.floor(now / 1000);
   const topic = topics(bundleId);
   switch (push.kind) {
-    case 'alert':
+    case 'alert': {
+      const head = headers({ type: 'alert', topic: topic.app, priority: push.priority, nowSeconds });
+      if (push.collapseId !== undefined) head['apns-collapse-id'] = push.collapseId;
       return {
-        headers: headers({ type: 'alert', topic: topic.app, priority: push.priority, nowSeconds }),
+        headers: head,
         payload: {
           aps: { alert: { ...PLACEHOLDER }, sound: 'default', 'mutable-content': 1 },
           lb: { e: push.envelope },
         },
+      };
+    }
+    case 'withdraw':
+      return {
+        headers: headers({ type: 'background', topic: topic.app, priority: 5, nowSeconds }),
+        payload: { aps: { 'content-available': 1 }, lb: { e: push.envelope, w: push.collapseId } },
       };
     case 'background':
       return {

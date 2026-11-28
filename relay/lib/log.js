@@ -20,13 +20,17 @@ const FIELDS = {
   route: (v) => typeof v === 'string' && /^[a-z0-9./-]{1,40}$/.test(v),
   outcome: (v) => typeof v === 'string' && /^[a-z-]{1,20}$/.test(v),
   reason: (v) => typeof v === 'string' && /^[A-Za-z][A-Za-z0-9 _.-]{0,47}$/.test(v),
-  kind: (v) => typeof v === 'string' && /^(alert|background|liveactivity|challenge)$/.test(v),
+  kind: (v) => typeof v === 'string' && /^(alert|background|liveactivity|withdraw|challenge)$/.test(v),
   env: (v) => v === 'sandbox' || v === 'production',
   status: (v) => Number.isInteger(v) && v >= 100 && v < 600,
   apns: (v) => Number.isInteger(v) && v >= 100 && v < 600,
   ms: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 600000,
   tok: (v) => typeof v === 'string' && /^[0-9a-f]{8}$/.test(v),
   jwt: (v) => v === 'minted' || v === 'shared' || v === 'memory',
+  // APNs's own id for a push it took: a UUID it made, nothing of the request.
+  apnsId: (v) => typeof v === 'string' && /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/.test(v),
+  // Whether the push named a collapse id; never the id.
+  collapse: (v) => v === true,
 };
 
 /** One log line as JSON, from the allowed fields only. */

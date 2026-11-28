@@ -1,13 +1,13 @@
 # Code map
 
-~118,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~118,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  36,329 lines · 248 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  36,418 lines · 248 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    32,315 lines · 175 files   shell: AppKit, network, windows
-  LampBoardTests/  24,702 lines · 161 files   1724 cases, instantaneous
+  LampBoardTests/  24,783 lines · 161 files   1729 cases, instantaneous
   LampBoardE2E/    5,836 lines · 26 files   197 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,628 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         7,192 lines · 41 files   lampd: the Linux machine's service
+  LampDKit/         7,315 lines · 41 files   lampd: the Linux machine's service
   LampD/              557 lines · 1 files   lampd's command line
-  LampDTests/         2,814 lines · 14 files   lampd's suite, on Linux
+  LampDTests/         3,017 lines · 14 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -1977,21 +1977,25 @@ every notification after it into a "replay". The content carries the news
 from), the source's counts for the badge, the widget and the Live Activity, and
 the quiet flag of the other devices' copy (Q9).
 
-### `RelayRequest.swift` · 110
+### `RelayRequest.swift` · 160
 The client side of the push relay: the capability a token was given, the three
 kinds of push, and the request a source hands over — refused before it leaves
 when it is too large, when a background push asks for priority 10, when an
 alert carries a Live Activity's fields, or when its bytes contain what the
 envelope was meant to hide. A Live Activity push always names a stale date
 (fifteen minutes when nothing else is said), its event and, for an end, when it
-leaves the Lock Screen.
+leaves the Lock Screen. An alert may name a collapse id, which replaces it in
+place on the phone, and a `withdraw` (relay 1.1.0) names the alert it takes
+away; `PushCollapse` makes one per Registro item, a keyed hash of the item's id
+so that the relay never sees a project's name. **What you would break**: a
+collapse id written from the item's id puts the project's name in an APNs header.
 
-### `RelayClient.swift` · 256
+### `RelayClient.swift` · 295
 The relay's routes from the side of a source and of the phone: challenge,
 capability, the Live Activity's capability, push, `/health`. Every answer
 becomes one `RelayOutcome` (`ok`, `gone` for APNs 410, `quota` with the seconds
 of `Retry-After`, `refused`, `unreachable`), which a source puts in `hello`
-(`V1RelayHealth`). The bytes go through a `RelayTransport`: `URLSession` on the
+(`V1RelayHealth`). `healthReport` also reads the relay's `RelayVersion`; `RelayWithdrawal` reads a withdraw on the phone. The bytes go through a `RelayTransport`: `URLSession` on the
 Mac and iOS, `curl` in `lampd`. **What you would break**: a 410 read as a plain
 refusal keeps sending to a phone that uninstalled the app, for ever.
 
@@ -2905,7 +2909,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1724 cases
+## `LampBoardTests/` — 1729 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3213,7 +3217,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LocalProbe.swift` | one look: the Core's probe command run here, read back by the Core's parser; the background jobs' files |
 | `NodeRows.swift` | the rows of a look, made by `V1ProbeSource.rows(from:)`, with a job's words and the person's choices; what one rule for the files rests on |
 | `NodeSource.swift` | the `V1Source`: looks absorbed into events, choices applied at once, transcripts, devices, push registrations; serves `live` and `files` alike |
-| `NodePushes.swift` | the relay's client (W4): registrations kept `0600` by whichever process takes them, the envelope key made once under a lock, the Core's planner after each look with its memory on disk, alerts, counts and Live Activity updates sealed per device and sent on a queue of their own; the relay's answer in `hello`, `Retry-After` respected, a gone token dropped. Only the service sends; the Registro's new items as summaries, one per item, to the devices not in use and to none while the person is at the Mac (D191) |
+| `NodePushes.swift` | the relay's client (W4): registrations kept `0600` by whichever process takes them, the envelope key made once under a lock, the Core's planner after each look with its memory on disk, alerts, counts and Live Activity updates sealed per device and sent on a queue of their own; the relay's answer in `hello`, `Retry-After` respected, a gone token dropped. Only the service sends; the Registro as one alert per item (§4.5): rung when the item enters, to the devices not in use and to none while the person is at the Mac (D191), replaced in place quietly by its collapse id when what it says changes, withdrawn silently when it leaves Needs you or Broken, even with the person at the Mac; what each device holds is kept in `push-state.json`. Only against a relay whose `/health` says 1.1.0, asked at most once an hour: before that, each new item rings once as before, with nothing the relay would refuse, and a refused withdraw is never «the relay refused» |
 | `CurlRelayTransport.swift` | the relay's bytes through the machine's `curl`, the body on standard input: certificates and proxies are the system's, nothing secret on a command line |
 | `NodeJournal.swift` | the numbered journal on disk: a restart keeps its name and numbers; events past the rows start a new one |
 | `PreferencesFile.swift` | the person's choices about this machine's rows (`RowPreferences`, in the Core) read and written under a lock |
@@ -3245,7 +3249,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskLedger.swift` | the executor's two tables as JSON lines under the state directory, `tasks.jsonl` and `task-runs.jsonl`, appended under one lock and synced, the latest line of a task or of a run winning: a task's spec, who started it (the person, or a rule — counted against the cumulative cap), its team, and whether it is ready, deferred on items, suspended, done, failed or unknown; a run's unit, its phase — launching, launched, started, finished, launch failed, launch timed out, lost — and its outcome, tokens, cost and items |
 | `TaskExecutor.swift` | `lampd task start --spec`: the task as a transient unit, `systemd-run --user --unit lampboard-task-<id> --collect` with `Restart=no` and a `RuntimeMaxSec`, the run's row written before `systemd-run` is called; a start that times out or a run that never says it ended (`reap`) leaves the task unknown, and it is never started again by itself; the caps asked before each start (`ExecutorCaps`), a hold written as one item; `task exec`, what the unit runs: the adapter, the whole result kept, the items owned by the team's role and routed through its director, a director's `NOTE <item>:` lines as its notes, a rotation's chain relinked, a run past its cap suspended with one blocked item, a task that asks the person deferred with no process left alive, `team done` at its end; `task resume`: on its last session, told the person's answers; `task list`; the account's windows read as `lampd usage` reads them, kept ten minutes (`ExecutorWindows`) |
 | `TeamWaker.swift` | the teams on the Registro's round, with `executor` on and for the projects in `teams` only: each Org chart director offered a wake on a new digest, or once on the digest a run just ended on, which the brake skips; a wake it lets go started as an automatic task with the digest as its instructions, on the director's last session — rotated from the handoff note when `SessionRotation` says so — and `team done` when the start fails; a director whose last start or run was cut short not woken again; the assigned-work invariant over the executor's live runs and the queued wakes, each absence one problem that a passing probe closes |
-| `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`) |
+| `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the live one with its two pipes apart, a deadline, the run stopped at the line that passes the token budget, and an exit seen in `/proc` when a child left behind keeps Foundation from seeing it; the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
 | `AnswerCourier.swift` | the person's answer carried into the asking agent's conversation (§7): one message, «Answer from the person on <id> «<title>»: <answer>. Act on it; …», into the box of the owner's live session (`owner.chain.last`) — Claude Code's own (D81), found under `~/.claude/sessions/` on the terms of `PeerSender`: the process running and started when the file says (`/proc`), the file, the key and the socket the user's, never a link —; right after `item answer`, the phone's or the Mac's answer, and at each Registro round; a claim written before it goes and the result after, under a lock of its own, so it goes once and never again after a restart; a session not running gets nothing and nothing is written, until a round finds it running; a refusal noted on the item and tried again, five times at most; answers older than two weeks left |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |
@@ -3357,5 +3361,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and forty-three violations and demands one hundred and forty-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and forty-five violations and demands one hundred and forty-five catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

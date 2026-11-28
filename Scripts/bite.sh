@@ -1489,6 +1489,27 @@ s = open(p).read()
 open(p, "w").write(s.replace("for alert in plan.alerts where !holds.holds(.alert, at: now) {", "for alert in plan.alerts where !holds.any(at: now) {", 1))
 PY
 
+# Relay 1.0.0 takes no collapse id and no withdraw (relay 1.1.0, 28/11/2026):
+# a lampd that assumes the new relay sends it what it refuses, and the phone's
+# strip says «the relay refused» until the relay is deployed.
+protect Sources/LampDKit/NodePushes.swift
+attack_platform Scripts/test-lampd.sh "the relay's version not asked: 1.0.0 taken for 1.1.0" "Against relay 1.0.0 the Registro rings as before" <<'PY'
+p = "Sources/LampDKit/NodePushes.swift"
+s = open(p).read()
+old = "let perItem = relayTakesCollapse(at: now)"
+open(p, "w").write(s.replace(old, "let perItem = true", 1))
+PY
+
+# A withdraw refused by a relay rolled back within the hour is not the phone's
+# news: shown as «the relay refused», it would cry wolf over nothing lost.
+protect Sources/LampDKit/NodePushes.swift
+attack_platform Scripts/test-lampd.sh "a refused withdraw shown as the relay refusing" "a withdraw it refuses is not the phone's news" <<'PY'
+p = "Sources/LampDKit/NodePushes.swift"
+s = open(p).read()
+old = "} else if kind == .withdraw, case .refused = outcome {"
+open(p, "w").write(s.replace(old, "} else if kind == .withdraw, case .refused = outcome, now < .distantPast {", 1))
+PY
+
 chapter "A phone's actions on a fake node"
 
 # Attachments by SFTP (H1.2-9): a new file only. Without SSH_FXF_EXCL a second

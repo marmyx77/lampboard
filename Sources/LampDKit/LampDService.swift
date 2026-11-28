@@ -196,9 +196,11 @@ public final class LampDService: @unchecked Sendable {
                 // Every two minutes the Inbox is read again: what entered Needs
                 // you or Broken since — by an agent, an adapter, the clock — rings.
                 let inbox = RegistroInbox(state: store.state(), context: .init(now: now, heartbeat: now))
-                let news = RegistroRound.news(before: shown, after: inbox)
+                // Each item's alert is kept as the item is: sent when it enters,
+                // replaced in place when it changes, withdrawn when it leaves.
+                let fresh = Set(RegistroRound.news(before: shown, after: inbox).map(\.id))
                 shown = inbox
-                if !news.isEmpty { source.registroNews(news, at: now) }
+                source.registroPushes(RegistroRound.pushLines(inbox), fresh: fresh, at: now)
             } catch {
                 log.write("registro: \(error)")
             }

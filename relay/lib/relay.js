@@ -19,10 +19,12 @@ import { Counter } from './store.js';
 import { LIMITS, Quotas } from './quota.js';
 import { tokenTag } from './log.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 export const HOBBY_MONTHLY_INVOCATIONS = 1_000_000;
 
 const USAGE_FLUSH_MS = 30_000;
+
+const APNS_ID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
 
 function json(status, body, extra = {}) {
   return { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra }, body };
@@ -30,8 +32,10 @@ function json(status, body, extra = {}) {
 
 /** The status and outcome a source hears for an APNs answer. */
 function fromAPNs(answer) {
-  const { status, reason } = answer;
-  if (status === 200) return json(200, { outcome: 'ok' });
+  const { status, reason, apnsId } = answer;
+  // APNs's id for the push it took, so a source can follow one push (1.1.0);
+  // a source that does not know the field ignores it.
+  if (status === 200) return json(200, typeof apnsId === 'string' && APNS_ID.test(apnsId) ? { outcome: 'ok', apnsId } : { outcome: 'ok' });
   if (status === 410) return json(410, { outcome: 'refused', reason: reason ?? 'Unregistered' });
   if (status === 429) return json(429, { outcome: 'quota', reason: reason ?? 'TooManyRequests' });
   if (status >= 500) return json(503, { outcome: 'unreachable', reason: reason ?? 'APNs unavailable' });
@@ -77,6 +81,7 @@ export function createRelay({ config, apns, store, logger, clock = () => Date.no
     }
     note.apns = answer.status;
     note.reason = answer.reason;
+    note.apnsId = answer.apnsId;
     return answer;
   }
 
@@ -155,7 +160,9 @@ export function createRelay({ config, apns, store, logger, clock = () => Date.no
       throw new Invalid('capability does not belong to this token', 403);
     }
     const envelope = check.envelope(input.envelope);
-    const push = { kind, priority, envelope };
+    const collapseId = check.collapseId(input.collapseId, kind);
+    note.collapse = collapseId !== undefined;
+    const push = { kind, priority, envelope, collapseId };
     if (kind === 'liveactivity') {
       push.staleDate = check.optionalDate(input.staleDate, 'staleDate');
       push.dismissalDate = check.optionalDate(input.dismissalDate, 'dismissalDate');

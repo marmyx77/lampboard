@@ -76,13 +76,22 @@ public struct RegistroRound {
     }
 
     /// What the person is told of, after a round: the items that entered Needs
-    /// you or Broken since the last Inbox — each once, by its id.
-    public static func news(before: RegistroInbox, after: RegistroInbox) -> [(title: String, body: String)] {
-        let had = Set(before.rows.filter { $0.section == .needsYou || $0.section == .broken }.map(\.id))
-        return after.rows.filter { ($0.section == .needsYou || ($0.section == .broken && $0.phase != .back)) && !had.contains($0.id) }
+    /// you or Broken since the last Inbox — each once, by its id. A problem that
+    /// showed «back» and broke again is news again: its alert was withdrawn.
+    public static func news(before: RegistroInbox, after: RegistroInbox) -> [RegistroPushLine] {
+        let had = Set(pushLines(before).map(\.id))
+        return pushLines(after).filter { !had.contains($0.id) }
+    }
+
+    /// Every item the phone may carry an alert for (§4.5): Needs you, and
+    /// Broken while it is broken — never a problem that is back, never green.
+    public static func pushLines(_ inbox: RegistroInbox) -> [RegistroPushLine] {
+        inbox.rows.filter { $0.section == .needsYou || ($0.section == .broken && $0.phase != .back) }
             .map { row in
                 let head = row.section == .broken ? "Broken" : "Needs you"
-                return ("\(head) · \(row.project)", row.title)
+                // Asked again is said as the Hub says it, and replaces the alert.
+                let again = row.count > 1 ? " · ×\(row.count)" : ""
+                return RegistroPushLine(id: row.id, title: "\(head) · \(row.project)\(again)", body: row.title)
             }
     }
 
@@ -178,4 +187,21 @@ public struct RegistroRound {
         }
         return out
     }
+}
+
+/// One Registro item as its alert says it (§4.5): the item's id, which names
+/// the alert on the phone (`PushCollapse`), and the two lines it shows.
+public struct RegistroPushLine: Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let body: String
+
+    public init(id: String, title: String, body: String) {
+        self.id = id
+        self.title = title
+        self.body = body
+    }
+
+    /// What the phone shows: a change of it replaces the alert in place.
+    var shown: String { title + "\u{1F}" + body }
 }
