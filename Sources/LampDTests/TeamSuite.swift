@@ -213,6 +213,36 @@ enum TeamSuite {
             t.expectEqual(line?.teams, first)
         },
 
+        TestCase("stop --project holds one team: its wakes and its guard; the others go on; the global STOP still wins") { t in
+            let p = home()
+            let shop = p.home + "/projects/shop", blog = p.home + "/projects/blog"
+            for folder in [shop, blog] {
+                _ = TeamCommand.apply(paths: p, folder: folder, change: .init(files: TeamCatalog.template("core-exec-team")!.draft()!.files(slug: (folder as NSString).lastPathComponent)), now: t0)
+            }
+            let switches = RegistroSwitches(paths: p)
+            t.expectEqual(TeamCommand.act(paths: p, TeamAction(verb: .stop, project: "shop"), now: t0).code, 0)
+            t.expect(switches.stopped(project: "shop"), "shop is stopped")
+            t.expect(!switches.stopped(project: "blog"), "blog goes on")
+            t.expect(!switches.stopped, "no global STOP")
+            t.expect(switches.stopped(cwd: shop + "/src"), "the guard reads shop's STOP from inside its folder")
+            t.expect(!switches.stopped(cwd: blog), "and not in blog")
+            t.expect(TeamCommand.wake(paths: p, project: "shop", role: nil, trigger: .message, now: t0).code != 0, "a wake of shop is held")
+            t.expect(TeamCommand.act(paths: p, TeamAction(verb: .wake, project: "shop"), now: t0).code != 0, "Run now is held by shop's STOP")
+            t.expectEqual(TeamCommand.act(paths: p, TeamAction(verb: .wake, project: "blog"), now: t0).code, 0, "blog's director wakes")
+            let blogLedger = TeamCommand.Ledgers(paths: p).load().first { $0.key.hasPrefix("blog/") }?.value
+            t.expectEqual(blogLedger?.pending.count, 1, "a wake waits for the round")
+            t.expect(blogLedger?.running == nil, "never a run marked with no process behind it")
+            t.expectEqual(TeamCommand.live(paths: p, now: t0).first { $0.project == "shop" }?.projectStopped, true, "the Mac is told")
+            try? switches.setStopped(true)
+            t.expect(switches.stopped(project: "blog"), "the global STOP wins")
+            try? switches.setStopped(false)
+            t.expectEqual(TeamCommand.act(paths: p, TeamAction(verb: .resume, project: "shop"), now: t0).code, 0)
+            t.expect(!switches.stopped(project: "shop"), "resumed")
+            t.expect(TeamAction(verb: .stop, project: "../x").problem != nil, "a path is not a project")
+            t.expect(MacToNode(team: TeamAction(verb: .stop, project: "shop", role: "qa"), at: t0).problem != nil, "only a wake names a role")
+            t.expect(MacToNode(team: TeamAction(verb: .wake, project: "shop", role: "qa"), at: t0).problem == nil, "a wake names its role")
+        },
+
         TestCase("team live carries the director's conversation, so the project page puts it first") { t in
             let p = home()
             let folder = p.home + "/projects/shop"

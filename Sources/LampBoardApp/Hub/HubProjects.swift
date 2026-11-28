@@ -114,7 +114,7 @@ struct HubProjectsSection: View {
         let open = model.deps.teams?.page?.project
         let directors = model.deps.teams?.directors ?? []
         func one(_ row: ColumnRow) -> [String: Any] {
-            var out: [String: Any] = ["name": row.displayName, "line": RowActivity.line(for: row, now: Date()), "lamp": row.status.rawValue,
+            var out: [String: Any] = ["name": row.displayName, "line": HubProjectRow.line(row.primary), "lamp": row.status.rawValue,
                                       "machine": HubProjectRow.machine(row.workspace.host), "time": HubProjectRow.timeText(row.primary),
                                       "ctx": HubProjectRow.context(row.primary) ?? NSNull(), "tm": HubProjectRow.clock(row.primary),
                                       "selected": open?.root == row.workspace.path && open?.host == row.workspace.host]

@@ -111,8 +111,12 @@ struct HubProjectPage: View {
 
     var body: some View {
         let page = HubProjectPageData(teams: teams, store: store, inbox: inbox, ref: ref, charter: charter)
+        let stopped = teams.team(ref)?.live.projectStopped == true
         VStack(spacing: 0) {
             header
+            // The mock's `.stopbanner` and `.confirm`.
+            if stopped { stopBanner }
+            if teams.stopAsk == ref { stopConfirm }
             ScrollViewReader { reader in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -189,6 +193,35 @@ struct HubProjectPage: View {
             Rectangle().fill(HubPalette.line).frame(height: 1)
         }
         .background(HubPalette.window)
+    }
+
+    private var stopBanner: some View {
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 1.5).strokeBorder(Color(hub: 0xF7C2BB), lineWidth: 1.4).frame(width: 9, height: 9)
+                .frame(width: 14, height: 14)
+            Text("This team is stopped. Nothing new starts in \(ref.name); its deadlines wait.").css(12.5)
+            Spacer(minLength: 8)
+            Button("Resume team") { teams.act(TeamAction(verb: .resume, project: ref.name), ref: ref) }
+                .buttonStyle(MockButtonStyle()).accessibilityIdentifier("hub.project.resumeTeam")
+        }
+        .foregroundStyle(Color(hub: 0xF7C2BB))
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(Color(hub: 0x3A2224))
+        .overlay(alignment: .bottom) { Rectangle().fill(Color(hub: 0x5A3034)).frame(height: 1) }
+        .accessibilityIdentifier("hub.project.stopped")
+    }
+
+    private var stopConfirm: some View {
+        HStack(spacing: 8) {
+            Text("Stop the \(ref.name) team? Nothing new starts there; the other projects go on.").css(12.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Stop this team") { teams.act(TeamAction(verb: .stop, project: ref.name), ref: ref) }
+                .buttonStyle(MockWarnButtonStyle()).accessibilityIdentifier("hub.project.stopTeam")
+            Button("Cancel") { teams.stopAsk = nil }.buttonStyle(MockButtonStyle())
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(Color(hub: 0x2A1C1E))
+        .overlay(alignment: .bottom) { Rectangle().fill(Color(hub: 0x5A3034)).frame(height: 1) }
     }
 
     @ViewBuilder private func goal(_ goal: String?) -> some View {

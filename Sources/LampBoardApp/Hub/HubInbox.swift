@@ -78,6 +78,20 @@ enum HubInboxText {
         return String(count)
     }
 
+    /// The Inbox row's second line, as the mock says it: can't check, the first
+    /// broken thing itself, the next deadline, how many need you, or nothing.
+    static func columnLine(_ inbox: RegistroInboxJSON.Payload?, now: Date = Date()) -> (text: String, bad: Bool) {
+        guard let inbox else { return ("No machine sends an Inbox yet", false) }
+        if inbox.cantCheck { return (beat(inbox), true) }
+        if let broken = inbox.rows.first(where: { $0.section == "broken" && $0.phase != "back" }) { return ("Broken: " + broken.title, true) }
+        if let next = inbox.rows.filter({ $0.section == "needsYou" && $0.deadline != nil }).min(by: { $0.deadline! < $1.deadline! }),
+           let deadline = next.deadline {
+            return ("Next: \(next.title) by \(deadline.formatted(date: .omitted, time: .shortened))", false)
+        }
+        let n = inbox.needsYou
+        return (n > 0 ? "\(n) need\(n == 1 ? "s" : "") you" : "Nothing needs you", false)
+    }
+
     static func sectionTitle(_ section: String) -> String {
         switch section {
         case "broken": return "Broken"
@@ -163,34 +177,19 @@ struct HubInboxRow: View {
 
     var body: some View {
         let inbox = feed.inbox
+        let line = HubInboxText.columnLine(inbox)
         Button(action: open) {
-            HStack(alignment: .top, spacing: 7) {
-                Image(systemName: "tray.full").font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle((inbox?.needsYou ?? 0) > 0 ? HubPalette.amber : HubPalette.muted).padding(.top, 2)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 5) {
-                        Text("Inbox").font(.system(size: 13, weight: .semibold)).foregroundStyle(HubPalette.ink)
-                        Spacer(minLength: 4)
-                        if let count = inbox?.needsYou, count > 0 {
-                            Text("\(count)").font(.system(size: 10, weight: .bold)).monospacedDigit()
-                                .foregroundStyle(HubPalette.window)
-                                .padding(.horizontal, 5).padding(.vertical, 1)
-                                .background(Capsule().fill(HubPalette.amber))
-                        }
-                    }
-                    Text(inbox.map { $0.cantCheck ? HubInboxText.beat($0) : $0.headline } ?? "No machine sends an Inbox yet")
-                        .font(.system(size: 11))
-                        .foregroundStyle(inbox?.cantCheck == true ? HubPalette.red : HubPalette.muted)
-                        .lineLimit(1).truncationMode(.tail)
+            // The mock's `.row.inboxrow`: the tray, «Inbox», the one number, and the
+            // most urgent thing itself on the second line.
+            MockColumnRow(selected: selected, title: "Inbox", line: line.text, bad: line.bad) {
+                MockTray().foregroundStyle(HubPalette.accent).padding(.top, 1)
+            } trailing: {
+                if inbox?.cantCheck == true {
+                    MockCount(text: "!", bad: true)
+                } else if let count = inbox?.needsYou, count > 0 {
+                    MockCount(text: "\(count)", bad: false)
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6).fill(selected ? HubPalette.accentSoft : .clear))
-            .overlay(alignment: .leading) {
-                if selected { Rectangle().fill(HubPalette.accent).frame(width: 3) }
-            }
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("hub.inbox")

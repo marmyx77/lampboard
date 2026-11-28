@@ -79,7 +79,8 @@ enum HubSetup {
             guard let row = rows.first(where: { $0.workspace.key == key }), !panel.preferences.expandedRows.contains(row.id) else { return }
             panel.toggleExpansion(row)
         }
-        deps.teams = HubTeams(nodes: HubTeams.withTestTeams(teams ?? Just([:]).eraseToAnyPublisher()), projects: deps.projects) { host, action in
+        deps.teams = HubTeams(nodes: HubTeams.withTestTeams(teams ?? Just([:]).eraseToAnyPublisher()), projects: deps.projects,
+                              sendTeam: { host, action in sendToNode(MacToNode(team: action, at: Date()), host) }) { host, action in
             sendToNode(MacToNode(item: action, at: Date()), host)
         }
         deps.today = todays.map { publisher in

@@ -190,6 +190,12 @@ public final class MacLinkClient: @unchecked Sendable {
             }
             return
         }
+        // A team stopped, resumed or woken from the project page: files, as the command line writes them.
+        if let team = line.team {
+            let output = TeamCommand.act(paths: paths, team, now: line.at)
+            FileHandle.standardError.write(Data("lampd mac-link: team \(team.verb.rawValue) \(team.project): \(output.text.split(separator: "\n").first ?? "")\n".utf8))
+            return
+        }
         let encoded = Data(trimmed.utf8).base64EncodedString()
         if let answer = LampDStatus.ask(paths.socket, line: "mac \(encoded)", timeout: 5) {
             if answer != "ok" { FileHandle.standardError.write(Data("lampd mac-link: \(answer)\n".utf8)) }

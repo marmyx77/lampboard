@@ -104,6 +104,8 @@ public struct TeamLive: Codable, Sendable, Equatable {
     /// The director's conversation, from `teams.json`: the project page puts
     /// it first among the project's conversations and opens it from its node.
     public var directorSession: String?
+    /// This team alone is stopped (`lampd stop --project`): nothing new starts in it.
+    public var projectStopped: Bool?
 
     public init(project: String, folder: String, name: String, mode: RegistroRouting.Mode, director: String? = nil,
                 account: String, budget: Int? = nil, roles: [Role], proposals: [Proposal] = [], brake: [String] = [],

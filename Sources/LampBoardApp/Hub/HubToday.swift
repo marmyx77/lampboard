@@ -75,32 +75,17 @@ struct HubTodayRow: View {
     var body: some View {
         let today = feed.today
         Button(action: open) {
-            HStack(alignment: .top, spacing: 7) {
-                Image(systemName: "sun.max").font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(HubPalette.accent).padding(.top, 2)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 5) {
-                        Text("Today").font(.system(size: 13, weight: .semibold)).foregroundStyle(HubPalette.ink)
-                        Spacer(minLength: 4)
-                        if today.count > 0 {
-                            // Grey and outlined: something to read, never something to do.
-                            Text("\(today.count)").font(.system(size: 10, weight: .medium)).monospacedDigit()
-                                .foregroundStyle(HubPalette.muted)
-                                .padding(.horizontal, 5).padding(.vertical, 1)
-                                .overlay(Capsule().stroke(HubPalette.muted.opacity(0.45), lineWidth: 1))
-                        }
-                    }
-                    Text(today.columnLine).font(.system(size: 11)).foregroundStyle(HubPalette.muted)
-                        .lineLimit(1).truncationMode(.tail)
+            // The mock's Inbox row style (`.row.inboxrow`): icon, name, one muted line.
+            MockColumnRow(selected: selected, title: "Today", line: today.columnLine, bad: false) {
+                Image(systemName: "sun.max").font(.system(size: 12, weight: .regular)).foregroundStyle(HubPalette.accent)
+            } trailing: {
+                if today.count > 0 {
+                    // Grey and outlined: something to read, never something to do.
+                    Text("\(today.count)").font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(HubPalette.muted)
+                        .frame(minWidth: 20, minHeight: 18).padding(.horizontal, 6 - 6)
+                        .overlay(Capsule().strokeBorder(HubPalette.muted.opacity(0.45), lineWidth: 1))
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6).fill(selected ? HubPalette.accentSoft : .clear))
-            .overlay(alignment: .leading) {
-                if selected { Rectangle().fill(HubPalette.accent).frame(width: 3) }
-            }
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("hub.today")

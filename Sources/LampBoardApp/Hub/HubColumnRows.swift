@@ -52,6 +52,10 @@ struct HubMockBlock: View {
     let now: Date
     @Environment(\.hubSelection) private var hubSelection
     @State private var hovering = false
+    /// The conversation being dragged, while it is: dropped on another line of the
+    /// project it moves there; dropped on a terminal it is mentioned.
+    @State private var dragging: String?
+    @State private var dropTarget: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -106,8 +110,8 @@ struct HubMockBlock: View {
                     Spacer(minLength: 0)
                     HubProjectRow.time(row.primary, host: row.workspace.host)
                 }
-                // The panel's line: the most urgent conversation's, and how many more (+N).
-                Text(RowActivity.line(for: row, now: now)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
+                // The most urgent conversation's line; its others are listed under it, so no «+N».
+                Text(HubProjectRow.line(row.primary)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
             }
         }
         .padding(.leading, 5).padding(.trailing, 9).padding(.vertical, 9)
@@ -155,7 +159,15 @@ struct HubMockBlock: View {
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(hubSelection == member.id ? HubPalette.line2 : .clear, lineWidth: 1))
             .contentShape(Rectangle())
             .onTapGesture { actions.openSession(member) }
-            .modifier(MentionDrag(provide: actions.mention.map { mention in { mention(card) } }))
+            .onDrag {
+                dragging = member.id
+                return actions.mention?(card) ?? NSItemProvider(object: member.id as NSString)
+            }
+            .onDrop(of: [.item], delegate: HubChildDrop(target: member, row: row, shown: shown, dragging: $dragging,
+                                                        hovered: $dropTarget, move: actions.moveSession))
+            .overlay(alignment: .top) {
+                if dropTarget == member.id, dragging != member.id { Rectangle().fill(HubPalette.accent).frame(height: 2) }
+            }
             .contextMenu { childMenu(member) }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("sub.\(member.id.prefix(8))")
@@ -228,5 +240,30 @@ struct HubMockHiddenRow: View {
             .onHover { hovering = $0 }
             .onTapGesture(perform: reveal)
             .accessibilityIdentifier("hub.hidden")
+    }
+}
+
+/// A conversation dropped on another line of its project: it moves to that place
+/// in the project's order (the panel's own `moveSession`). From elsewhere — a
+/// terminal, another project — nothing is taken here.
+struct HubChildDrop: DropDelegate {
+    let target: RowSession
+    let row: ColumnRow
+    let shown: [RowSession]
+    @Binding var dragging: String?
+    @Binding var hovered: String?
+    let move: (ColumnRow, RowSession, Int) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { dragging.map { id in shown.contains { $0.id == id } } ?? false }
+    func dropEntered(info: DropInfo) { if validateDrop(info: info) { hovered = target.id } }
+    func dropExited(info: DropInfo) { if hovered == target.id { hovered = nil } }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: validateDrop(info: info) ? .move : .forbidden) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { dragging = nil; hovered = nil }
+        guard let id = dragging, let from = shown.firstIndex(where: { $0.id == id }),
+              let to = shown.firstIndex(where: { $0.id == target.id }), from != to else { return false }
+        move(row, shown[from], to - from)
+        return true
     }
 }

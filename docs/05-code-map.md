@@ -1,23 +1,23 @@
 # Code map
 
-~127,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~127,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  38,962 lines · 260 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    35,992 lines · 188 files   shell: AppKit, network, windows
+  LampBoardCore/  39,001 lines · 261 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    36,189 lines · 188 files   shell: AppKit, network, windows
   LampBoardTests/  25,826 lines · 165 files   1785 cases, instantaneous
-  LampBoardE2E/    6,157 lines · 27 files   207 cases, the real binary
+  LampBoardE2E/    6,163 lines · 27 files   207 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         7,624 lines · 42 files   lampd: the Linux machine's service
-  LampD/              600 lines · 1 files   lampd's command line
-  LampDTests/         3,412 lines · 15 files   lampd's suite, on Linux
+  LampDKit/         7,719 lines · 42 files   lampd: the Linux machine's service
+  LampD/              614 lines · 1 files   lampd's command line
+  LampDTests/         3,442 lines · 15 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2386,6 +2386,12 @@ brake's log; the absences; the director's conversation from `teams.json`. `lampd
 makes it and sends it on the Mac link (`NodeToMac.teams`); the Hub's project page
 and team column draw it.
 
+### `TeamAction.swift`
+What the person does to a whole team from the Mac's project page — stop it, resume
+it, wake one of its roles now —, carried on the Mac link as `MacToNode.team` and
+applied by `lampd` as `lampd stop|resume --project p` and `lampd team wake` do. A
+project and a role are names, never paths.
+
 ### `ProjectPage.swift`
 What the Hub's project page says (the approved mock's `projView`): the line under the
 name, the chart's nodes with the director on top, the headings, the director's
@@ -2720,9 +2726,10 @@ and the FYI, as the Inbox's rows; the Rules card. Its report is what the tests r
 The panel's own rows in the Hub's column, drawn as the mock's projects: a project
 (`.prj`) whose click opens its page, whose chevron opens its conversations (the
 director first), dragged to reorder, with the panel's row menu and the Hub's
-(Project page, Resume, Change team…, How the team works, Stop this team — shown off:
-lampd has one stop for every agent —, Projects); each conversation (`.row.child`)
-opens on a click, is dragged into a terminal to be asked, and keeps its menu; the
+(Project page, Resume, Change team…, How the team works, Stop this team… or Resume
+this team, Projects); each conversation (`.row.child`) opens on a click, is dragged
+to another line of its project to move there or into a terminal to be asked, and
+keeps its menu; the
 asks waiting on the person under their line, ringed under the keys; «Resting · N
 conversations» and the hidden projects' line.
 
@@ -2730,14 +2737,16 @@ conversations» and the hidden projects' line.
 The mock's «Search or ask…» with ⌘K and «+»: the panel's own command bar — the same
 search of the conversations and the same question to LampMaster —, a conversation
 found opening in the Hub, LampMaster's answer over the centre; «+» starts a
-session, makes a project or attaches one.
+session, makes a project or attaches one. LampMaster has no row in the Hub: its
+cards waiting, or a round that failed, come in the same band, with Open.
 
 ### `HubTeamHow.swift`
 «How it works» (the mock's `teamView`): who reports to whom, the director as the
 filter, and how the manager wakes — the digest and «each wake starts fresh» written
 into the team, LampBoard's fixed rules shown and not switchable —; and a role at rest
-on a click (the mock's `runView`): what the machine said of it, read only, with
-«Run now» off, since the Mac cannot wake a role.
+on a click (the mock's `runView`): what the machine said of it, read only, and
+«Run now», confirmed with what it may spend, which asks its machine for a wake
+through the brake (STOP holds it, the caps bound it).
 
 ### `HubMockStyle.swift`
 The approved mock's measures for the views drawn to match it: its line height of 1.4
@@ -3541,5 +3550,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and forty-eight violations and demands one hundred and forty-eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and forty-nine violations and demands one hundred and forty-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

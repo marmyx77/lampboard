@@ -135,3 +135,35 @@ struct HubAnswerBand: View {
         }
     }
 }
+
+/// What LampMaster's row used to say, where the mock puts LampMaster: the band
+/// over the centre — its cards waiting, or its last round failing — with Open.
+struct HubLampMasterBand: View {
+    @ObservedObject var service: LampMasterService
+    let open: () -> Void
+
+    var body: some View {
+        let snapshot = service.snapshot
+        let failed = snapshot.lastRound?.failure != nil
+        if snapshot.enabled, failed || !snapshot.open.isEmpty {
+            VStack(spacing: 0) {
+                HStack(alignment: .top, spacing: 10) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkle").font(.system(size: 11, weight: .semibold))
+                        Text("LampMaster").css(13, .semibold)
+                    }
+                    .foregroundStyle(Color(hub: 0x40C7B8))
+                    Text(failed ? "Its last round did not finish. Open it to see why."
+                                : "\(snapshot.open.count) card\(snapshot.open.count == 1 ? "" : "s") for you.")
+                        .css(13).foregroundStyle(failed ? Color(hub: 0xF7C2BB) : HubPalette.ink)
+                    Spacer(minLength: 0)
+                    Button("Open", action: open).buttonStyle(MockButtonStyle(kind: .ghost))
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(Color(hub: 0x141C1E))
+                Rectangle().fill(HubPalette.line).frame(height: 1)
+            }
+            .accessibilityIdentifier("hub.lampmaster.band")
+        }
+    }
+}

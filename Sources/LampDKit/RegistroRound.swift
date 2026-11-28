@@ -64,7 +64,8 @@ public struct RegistroRound {
         // only for the projects named in `teams`, the directors' wakes and the
         // invariant over the live runs.
         if config.executor, let waker = waker ?? TeamWaker.live(paths: paths, config: config) {
-            let (_, absences) = waker.round(now: now, enabled: config.teams, teams: teams, stopped: switches.stopped)
+            let (_, absences) = waker.round(now: now, enabled: config.teams, teams: teams, stopped: switches.stopped,
+                                            projectStopped: { switches.projectStopped($0) })
             try store.append(absences)
             events += absences
         }
@@ -72,6 +73,7 @@ public struct RegistroRound {
         // moment, its claim written before anything runs (second review, 2–3).
         events += Self.deadlines(now: now, executor: config.executor, enabled: config.deadlines,
                                  current: { store.state() }, stopped: { switches.stopped },
+                                 projectStopped: { switches.projectStopped($0) },
                                  write: { try store.append($0) })
         return events
     }
@@ -163,6 +165,7 @@ public struct RegistroRound {
     @discardableResult
     public static func deadlines(now: Date, executor: Bool = false, enabled: Set<String> = [],
                                  current: () -> RegistroState, stopped: () -> Bool,
+                                 projectStopped: (String) -> Bool = { _ in false },
                                  write: ([RegistroEvent]) throws -> Void,
                                  run: (FrozenAct) -> ActRunner.Outcome = ActRunner.run,
                                  holds: @escaping @Sendable (ActPrecondition) -> Bool? = ActRunner.holds) -> [RegistroEvent] {
@@ -170,8 +173,10 @@ public struct RegistroRound {
         for id in current().all.map(\.item.id) {
             let state = current()
             guard let entry = state[id] else { continue }
+            // The global STOP, or the item's project's own.
+            func halted() -> Bool { stopped() || projectStopped(entry.item.owner.project) }
             let situation = RegistroDeadline.Situation(now: now, enabledProjects: executor ? enabled : [], brakeReady: executor,
-                                                       stopped: stopped(), seqNow: nil, precondition: holds)
+                                                       stopped: halted(), seqNow: nil, precondition: holds)
             guard let outcome = RegistroDeadline.decide(entry, situation) else { continue }
             if outcome != .executed {
                 let event = RegistroEvent(at: now, .deadline(item: id, outcome: outcome))
@@ -182,7 +187,7 @@ public struct RegistroRound {
             let claim = RegistroEvent(at: now, .deadline(item: id, outcome: .toCheck))
             guard let act = entry.item.act, (try? write([claim])) != nil else { continue }
             out.append(claim)
-            guard !stopped(), case .ran = run(act) else { continue }
+            guard !halted(), case .ran = run(act) else { continue }
             let done = RegistroEvent(at: now, .deadline(item: id, outcome: .executed))
             if (try? write([done])) != nil { out.append(done) }
         }

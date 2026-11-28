@@ -70,26 +70,18 @@ struct HubSidebarView: View {
                 HubInboxRow(feed: feed, selected: model.selected == HubModel.inboxId) {
                     model.selected = HubModel.inboxId
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 6)
             }
-            // Today under it (D4): what to read, never what to do.
+            // Today under it (D4, the Today mock): what to read, never what to do.
             if let feed = model.deps.today {
                 HubTodayRow(feed: feed, selected: model.selected == HubModel.todayId) {
                     model.selected = HubModel.todayId
                 }
-                .padding(.horizontal, 4).padding(.top, 2)
+                .padding(.horizontal, 6)
             }
-            // Its row whether or not its hourly round runs: it can always be talked to.
-            if let service = model.deps.lampMaster {
-                HubLampMasterRow(service: service, selected: model.selected == HubModel.lampMasterId) {
-                    model.selected = HubModel.lampMasterId
-                }
-                .contextMenu {
-                    Button("Talk to LampMaster") { model.startLampMaster() }
-                    Button("New conversation with LampMaster…") { model.restartLampMaster() }
-                }
-                .padding(.horizontal, 4).padding(.vertical, 4)
-            }
+            // LampMaster has no row here, as in the mock: it is «Search or ask…», and
+            // what it has for the person (cards, a failed round) comes in the band over the centre.
+            Color.clear.frame(height: 6)
             // The mock's `.sep`: inset, a little above, more below.
             Rectangle().fill(HubPalette.line).frame(height: 1).padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 6)
             // One scroll, as the mock's `.rows`: the label, the projects with their
@@ -121,6 +113,9 @@ struct HubConversationView: View {
         VStack(spacing: 0) {
             if model.guideShown { HubGuideBand(dismiss: model.dismissGuide) }
             if let bar = model.deps.bar { HubAnswerBand(bar: bar) }
+            if let service = model.deps.lampMaster, model.selected != HubModel.lampMasterId {
+                HubLampMasterBand(service: service) { model.selected = HubModel.lampMasterId }
+            }
             if let teams = model.deps.teams {
                 HubTeamPageSwitch(model: model, teams: teams) { content }
             } else {
@@ -457,8 +452,13 @@ struct HubProjectMenu: View {
         if teams.team(ref) != nil {
             Button("Change team…") { teams.open(.changeTeam(ref), from: teams.page) }
             Button("How the team works") { model.openTeamHow(ref) }
-            // lampd stops every agent at once, never one team alone: nothing to call here yet.
-            Button("Stop this team… (lampd stops all agents at once)") {}.disabled(true)
+            // One team stopped on its machine (`lampd stop --project`); the others go on.
+            if teams.team(ref)?.live.projectStopped == true {
+                Button("Resume this team") { teams.act(TeamAction(verb: .resume, project: ref.name), ref: ref) }
+            } else {
+                Button("Stop this team…") { model.openProject(ref); teams.stopAsk = ref }
+                    .disabled(teams.team(ref)?.host == nil)
+            }
         } else {
             Button("Add a team…") { teams.open(.addTeam(ref), from: teams.page) }
         }

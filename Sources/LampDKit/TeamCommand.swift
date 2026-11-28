@@ -116,7 +116,8 @@ public enum TeamCommand {
         case .refused(let why): return Output(text: why, code: 2)
         }
         let state = RegistroStore(paths: paths).state()
-        let stopped = RegistroSwitches(paths: paths).stopped
+        // The global STOP, or this project's own: nothing new starts.
+        let stopped = RegistroSwitches(paths: paths).stopped(project: project)
         do {
             let (verdict, d) = try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> (WakeBrake.Verdict, RegistroDigest.Digest) in
                 let d = digest(state, project: project, ledger: ledger, now: now)
@@ -264,13 +265,66 @@ extension TeamCommand {
         let teams = TeamsConfig.load(paths.teamsFile)
         let state = RegistroStore(paths: paths).state()
         let ledgers = Ledgers(paths: paths).load()
-        let stopped = RegistroSwitches(paths: paths).stopped
+        let switches = RegistroSwitches(paths: paths)
         return teams.projects.keys.sorted().compactMap { project in
             guard let folder = teams.projects[project]?.folder else { return nil }
             var live = TeamLive.make(folder: folder, check: TeamFolder.check(folder: folder), state: state, ledgers: ledgers,
-                                     stopped: stopped, now: now)
+                                     stopped: switches.stopped(project: project), now: now)
             live.directorSession = teams.projects[project]?.directorSession
+            live.projectStopped = switches.projectStopped(project)
             return live
+        }
+    }
+
+    /// A team action from the Mac (the project page): as `lampd stop|resume
+    /// --project p` and `lampd team wake --project p --role r` do.
+    public static func act(paths: LampDPaths, _ action: TeamAction, now: Date) -> Output {
+        if let problem = action.problem { return Output(text: problem, code: 2) }
+        switch action.verb {
+        case .stop: return stop(paths: paths, project: action.project, now: now)
+        case .resume: return resume(paths: paths, project: action.project, now: now)
+        case .wake: return queueWake(paths: paths, project: action.project, role: action.role, now: now)
+        }
+    }
+
+    /// «Run now» from the Mac: a wake left waiting in the role's ledger, as a
+    /// message from the person; the round's waker takes it through the brake and
+    /// the executor runs it, within the caps. Never a run marked here with no
+    /// process behind it. Refused while STOP holds the project.
+    public static func queueWake(paths: LampDPaths, project: String, role: String?, now: Date) -> Output {
+        let who: String
+        switch wakee(project: project, role: role, teams: TeamsConfig.load(paths.teamsFile)) {
+        case .role(let w): who = w
+        case .refused(let why): return Output(text: why, code: 2)
+        }
+        if RegistroSwitches(paths: paths).stopped(project: project) { return Output(text: "\(project) is stopped: nothing is woken", code: 3) }
+        do {
+            try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> Void in
+                ledger.pending.append(WakeBrake.Wake(.message, at: now))
+            }
+            return Output(text: "a wake of \(who) waits for the next round", code: 0)
+        } catch {
+            return Output(text: "\(error)", code: 1)
+        }
+    }
+
+    /// `lampd stop --project p`: nothing new starts in `p`; the other projects go on.
+    public static func stop(paths: LampDPaths, project: String, now: Date) -> Output {
+        do { try RegistroSwitches(paths: paths).setStopped(project: project, true) } catch { return Output(text: "\(error)", code: 1) }
+        return Output(text: "\(project) is stopped: nothing new starts there. lampd resume --project \(project) to go on.", code: 0)
+    }
+
+    /// `lampd resume --project p`: its passed deadlines get a new one first, then its STOP goes.
+    public static func resume(paths: LampDPaths, project: String, now: Date) -> Output {
+        let store = RegistroStore(paths: paths)
+        do {
+            let state = store.state()
+            let back = RegistroDeadline.afterStop(state, resumedAt: now).filter { state[$0.key]?.item.owner.project == project }
+            try store.append(back.sorted { $0.key < $1.key }.map { RegistroEvent(at: now, .rescheduled(item: $0.key, deadline: $0.value)) })
+            try RegistroSwitches(paths: paths).setStopped(project: project, false)
+            return Output(text: "\(project) resumed: \(back.count) passed deadline\(back.count == 1 ? "" : "s") back with a new one", code: 0)
+        } catch {
+            return Output(text: "\(error)", code: 1)
         }
     }
 

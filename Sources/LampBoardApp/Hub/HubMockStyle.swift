@@ -181,3 +181,76 @@ struct MockSectionHeading<Trailing: View>: View {
         .padding(.bottom, 6)
     }
 }
+
+/// The mock's `.row` in the column (Inbox, Today): an icon, a 13-point name, a
+/// badge on the right, one 12-point line under, muted or in the broken colour.
+struct MockColumnRow<Icon: View, Trailing: View>: View {
+    let selected: Bool
+    let title: String
+    let line: String
+    let bad: Bool
+    @ViewBuilder let icon: () -> Icon
+    @ViewBuilder let trailing: () -> Trailing
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 9) {
+            icon().frame(width: 18, height: 18, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .top, spacing: 9) {
+                    Text(title).css(13, .semibold).foregroundStyle(HubPalette.ink)
+                    Spacer(minLength: 0)
+                    trailing()
+                }
+                Text(line).css(12).foregroundStyle(bad ? Color(hub: 0xF7C2BB) : HubPalette.muted).truncationMode(.tail)
+            }
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 9).fill(selected ? HubPalette.soft : hovering ? Color.white.opacity(0.035) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? HubPalette.line2 : .clear, lineWidth: 1))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
+
+/// `.count`: the amber number, or a red «!» when nothing can be checked.
+struct MockCount: View {
+    let text: String
+    let bad: Bool
+    var body: some View {
+        Text(text).font(.system(size: 11, weight: .bold)).monospacedDigit()
+            .foregroundStyle(bad ? Color.white : Color(hub: 0x1B1206))
+            .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 18)
+            .background(Capsule().fill(bad ? HubPalette.red : HubPalette.amber))
+    }
+}
+
+/// The mock's tray (`IC.tray`), 14 points.
+struct MockTray: View {
+    var body: some View {
+        Path { p in
+            p.move(to: CGPoint(x: 2, y: 9.5)); p.addLine(to: CGPoint(x: 3.8, y: 3.5)); p.addLine(to: CGPoint(x: 12.2, y: 3.5))
+            p.addLine(to: CGPoint(x: 14, y: 9.5)); p.addLine(to: CGPoint(x: 14, y: 12.5))
+            p.addQuadCurve(to: CGPoint(x: 13, y: 13.5), control: CGPoint(x: 14, y: 13.5))
+            p.addLine(to: CGPoint(x: 3, y: 13.5)); p.addQuadCurve(to: CGPoint(x: 2, y: 12.5), control: CGPoint(x: 2, y: 13.5))
+            p.closeSubpath()
+            p.move(to: CGPoint(x: 2, y: 9.5)); p.addLine(to: CGPoint(x: 5.5, y: 9.5)); p.addLine(to: CGPoint(x: 6.5, y: 11))
+            p.addLine(to: CGPoint(x: 9.5, y: 11)); p.addLine(to: CGPoint(x: 10.5, y: 9.5)); p.addLine(to: CGPoint(x: 14, y: 9.5))
+        }
+        .applying(CGAffineTransform(scaleX: 14 / 16, y: 14 / 16))
+        .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        .frame(width: 14, height: 14)
+    }
+}
+
+/// `.btn.warn`: red-soft, the red border, red ink.
+struct MockWarnButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.css(12).foregroundStyle(Color(hub: 0xF7C2BB))
+            .padding(.horizontal, 11).padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color(hub: 0x3A2224)))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color(hub: 0x5A3034), lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.8 : 1).fixedSize()
+    }
+}

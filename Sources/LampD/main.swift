@@ -60,6 +60,7 @@ import Darwin
 //   lampd team files --folder f                             a team's files, as JSON (where «Change team…» starts)
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
+//   lampd stop | resume --project p   the same for one team: its wakes, deadlines and guard; the others go on
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
 //   lampd agents                      the agents a session started here can run: the known ones installed, the configured ones (JSON)
 //   lampd version
@@ -343,12 +344,25 @@ case "guard":
     let input = FileHandle.standardInput.readDataToEndOfFile()
     guard let call = OnlyYouGuard.parseHookInput(input) else { exit(0) }
     let switches = RegistroSwitches(paths: paths)
-    let situation = OnlyYouGuard.Situation(stopped: switches.stopped, away: switches.away,
+    // The global STOP, or the STOP of the project the call is made in.
+    let situation = OnlyYouGuard.Situation(stopped: switches.stopped(cwd: call.cwd), away: switches.away,
                                            settings: switches.guardSettings(cwd: call.cwd))
     if let out = OnlyYouGuard.hookOutput(OnlyYouGuard.check(tool: call.tool, command: call.command, path: call.path, situation)) {
         print(out)
     }
     exit(0)
+
+case "stop" where arguments.dropFirst().first == "--project":
+    guard let project = arguments.dropFirst(2).first else { fail("stop --project p") }
+    let output = TeamCommand.stop(paths: paths, project: project, now: Date())
+    if output.code != 0 { fail(output.text, code: output.code) }
+    print(output.text)
+
+case "resume" where arguments.dropFirst().first == "--project":
+    guard let project = arguments.dropFirst(2).first else { fail("resume --project p") }
+    let output = TeamCommand.resume(paths: paths, project: project, now: Date())
+    if output.code != 0 { fail(output.text, code: output.code) }
+    print(output.text)
 
 case "stop":
     do { try RegistroSwitches(paths: paths).setStopped(true) } catch { fail("\(error)", code: 1) }

@@ -217,6 +217,12 @@ enum HubTeamsE2ESuite {
                 a.expect(wait(4) { teams()["page"] as? String == "teamHow:" + shop }, "\(teams())")
                 a.expectEqual(wish(["roleRun": ["root": shop, "role": "qa"]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "roleRun:" + shop + "#qa" }, "\(teams())")
+                // Stop this team and Run now go to the team's machine (here «test», not connected).
+                a.expectEqual(wish(["teamAct": ["root": shop, "verb": "stop"]]), 204)
+                a.expect(wait(4) { teams()["lastAction"] as? String == "stop shop" }, "\(teams())")
+                a.expectEqual(wish(["teamAct": ["root": shop, "verb": "wake", "role": "qa"]]), 204)
+                a.expect(wait(4) { teams()["lastAction"] as? String == "wake shop/qa" }, "\(teams())")
+                a.expect((teams()["result"] as? String)?.contains("test") == true, "said where it went: \(teams())")
                 let atlas = development + "/atlas-shop"
                 if TeamFolder.hasTeam(atlas) {
                     a.expectEqual(wish(["addRole": ["root": atlas, "name": "Clip editor", "agent": "claude", "every": 60, "tokens": 2_000_000]]), 204)

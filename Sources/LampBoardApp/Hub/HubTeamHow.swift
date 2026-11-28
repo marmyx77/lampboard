@@ -137,7 +137,7 @@ struct HubTeamHowPage: View {
 }
 
 /// A role at rest, on a click (the mock's `runView`): what is known of it, read
-/// only. No session is kept open for it, and the Mac cannot wake it: «Run now» says so.
+/// only, and «Run now», which asks the role's machine to wake it.
 struct HubRoleRunPage: View {
     @ObservedObject var model: HubModel
     @ObservedObject var teams: HubTeams
@@ -156,8 +156,21 @@ struct HubRoleRunPage: View {
                 }
                 Text("\(ref.name) · \(director ? "manager · " : "")last run, read only").css(12).foregroundStyle(HubPalette.muted)
                 Spacer(minLength: 8)
-                Button("Run now") {}.buttonStyle(MockButtonStyle(kind: .primary)).disabled(true)
-                    .help("The Mac cannot wake a role: lampd wakes it on its trigger")
+                // Through lampd's brake (`team wake`): STOP holds it, the caps bound it.
+                let stopped = live?.projectStopped == true
+                Button(role?.state == .working ? "Running…" : "Run now") {
+                    let cap = role?.tokens.map { "within its cap of \(TeamChange.tokens($0)) tokens a week" } ?? "with no cap of its own"
+                    guard AppConfig.isUsingHomeOverride || Alerts.confirm(
+                        title: "Wake \(role?.name ?? slug) now?",
+                        message: "It runs one task on \(teams.team(ref)?.host ?? "its machine"), \(cap); STOP holds it.",
+                        confirmTitle: "Run now") else { return }
+                    teams.act(TeamAction(verb: .wake, project: ref.name, role: director ? nil : slug), ref: ref)
+                }
+                .buttonStyle(MockButtonStyle(kind: .primary))
+                // lampd's round runs a woken director; another role runs from its own trigger only.
+                .disabled(teams.team(ref)?.host == nil || stopped || role?.state == .working || !director)
+                .help(director ? "Wakes the director through lampd's brake: the next round runs it" : "lampd wakes this role on its own trigger only")
+                .accessibilityIdentifier("hub.role.runNow")
                 Button("Project") { model.openProject(ref) }.buttonStyle(MockButtonStyle(kind: .ghost))
             }
             .padding(.horizontal, 16).padding(.vertical, 10)

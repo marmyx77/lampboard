@@ -81,12 +81,19 @@ final class HubTeams: ObservableObject {
 
     let projects: ProjectStore
     private let send: (String, RegistroAction) -> Bool
+    private let sendTeam: (String, TeamAction) -> Bool
     private var watch: AnyCancellable?
+    /// «Stop this team…» asked: the project page shows its confirmation.
+    @Published var stopAsk: HubProjectRef?
+    /// What the last team action sent, for the tests' report.
+    @Published private(set) var lastAction: TeamAction?
 
     init(nodes: AnyPublisher<[String: TeamsWire], Never>, projects: ProjectStore,
+         sendTeam: @escaping (String, TeamAction) -> Bool = { _, _ in false },
          send: @escaping (String, RegistroAction) -> Bool) {
         self.projects = projects
         self.send = send
+        self.sendTeam = sendTeam
         watch = nodes.receive(on: RunLoop.main).sink { [weak self] in self?.nodes = $0 }
     }
 
@@ -305,6 +312,19 @@ final class HubTeams: ObservableObject {
         }
         if let freshEachWake { draft.roles[index].settings.runs = freshEachWake ? .task : .tmux }
         return await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)))
+    }
+
+    /// Stop, resume or wake a team on its machine (`lampd stop|resume --project`,
+    /// `lampd team wake`): over the Mac link, as the Inbox's answers go. A team
+    /// of this Mac's disk runs nothing, so there is nothing to stop or wake there.
+    func act(_ action: TeamAction, ref: HubProjectRef) {
+        stopAsk = nil
+        guard let host = team(ref)?.host else { result = "This Mac runs no team: nothing to \(action.verb.rawValue)."; return }
+        lastAction = action
+        let went = sendTeam(host, action)
+        let what = action.verb == .wake ? "wake \(action.role ?? "the director")" : action.verb.rawValue + " the team"
+        result = went ? "Sent to \(host): \(what)." : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
+        Diagnostics.log("teams: \(action.verb.rawValue) \(action.project)\(action.role.map { "/" + $0 } ?? "") → \(host): \(went ? "sent" : "not sent")")
     }
 
     /// What the tests and the screenshots draw without a `lampd`: under a fake

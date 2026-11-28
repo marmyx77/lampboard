@@ -193,7 +193,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// team in the lines it draws, the last diff and what the last write said.
     private func teamReport() -> [String: Any] {
         guard let teams = model.deps.teams else { return [:] }
-        var out: [String: Any] = ["result": teams.result ?? NSNull(), "busy": teams.busy]
+        var out: [String: Any] = ["result": teams.result ?? NSNull(), "busy": teams.busy,
+                                  "lastAction": teams.lastAction.map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") } ?? NSNull()]
         switch teams.page {
         case .newProject?: out["page"] = "newProject"
         case .attach?: out["page"] = "attach"
@@ -507,6 +508,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
                                        runs: o["runs"] as? String ?? "task", tokens: o["tokens"] as? Int) }
         }
         if let section = wish["projectScroll"] as? String { model.projectScroll = section }
+        if let o = wish["teamAct"] as? [String: Any], let r = ref(o), let verb = (o["verb"] as? String).flatMap(TeamAction.Verb.init(rawValue:)) {
+            teams.act(TeamAction(verb: verb, project: r.name, role: o["role"] as? String), ref: r)
+        }
         if let width = wish["sidebarWidth"] as? Double { split?.splitView.setPosition(width, ofDividerAt: 0) }
         if let o = wish["createProject"] as? [String: Any] {
             var p = NewProject(name: o["name"] as? String ?? "", parent: o["parent"] as? String ?? "", host: o["host"] as? String,

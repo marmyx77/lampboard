@@ -114,6 +114,31 @@ public struct RegistroSwitches {
     public var away: Bool { FileManager.default.fileExists(atPath: paths.awayFile) }
 
     public func setStopped(_ on: Bool) throws { try set(paths.stopFile, on) }
+
+    /// This project alone is stopped: a file beside the global STOP, one a project.
+    public func projectStopped(_ project: String) -> Bool {
+        TeamAction.isName(project) && FileManager.default.fileExists(atPath: paths.projectStopFile(project))
+    }
+
+    /// Whether nothing new may start in `project`: the global STOP wins, then its own.
+    public func stopped(project: String) -> Bool { stopped || projectStopped(project) }
+
+    public func setStopped(project: String, _ on: Bool) throws {
+        guard TeamAction.isName(project) else { throw LampDError.io("not a project's name: \(project)") }
+        if on { try LampDPaths.makeDirectory(paths.stateDirectory + "/stop-projects") }
+        try set(paths.projectStopFile(project), on)
+    }
+
+    /// The project a working directory is in (the team whose folder holds it, the
+    /// longest), stopped or not: what the guard hook reads.
+    public func stopped(cwd: String?) -> Bool {
+        if stopped { return true }
+        guard let cwd else { return false }
+        let teams = TeamsConfig.load(paths.teamsFile).projects
+        let match = teams.filter { _, t in t.folder.map { cwd == $0 || cwd.hasPrefix($0 + "/") } ?? false }
+            .max { ($0.value.folder ?? "").count < ($1.value.folder ?? "").count }
+        return match.map { projectStopped($0.key) } ?? false
+    }
     public func setAway(_ on: Bool) throws { try set(paths.awayFile, on) }
 
     private func set(_ path: String, _ on: Bool) throws {
@@ -141,6 +166,8 @@ public struct RegistroSwitches {
 extension LampDPaths {
     public var registroFile: String { stateDirectory + "/registro.jsonl" }
     public var stopFile: String { stateDirectory + "/stop" }
+    /// One project's STOP (`lampd stop --project p`).
+    public func projectStopFile(_ project: String) -> String { stateDirectory + "/stop-projects/" + project }
     public var awayFile: String { stateDirectory + "/away" }
     public var guardFile: String { configDirectory + "/guard.json" }
     public var teamsFile: String { configDirectory + "/teams.json" }

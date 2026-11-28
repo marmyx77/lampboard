@@ -1356,6 +1356,15 @@ s = open(p).read()
 open(p, "w").write(s.replace(" && ($0.host == host || $0.host == nil)", " && $0.host == host", 1))
 PY
 
+# One team stopped and the others going on: a STOP that only the global file
+# held would let a stopped team's director wake (28 November 2026).
+protect Sources/LampDKit/RegistroStore.swift
+attack_platform Scripts/test-lampd.sh "a project's own STOP not read" "stop --project holds one team" <<'PY'
+p = "Sources/LampDKit/RegistroStore.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("public func stopped(project: String) -> Bool { stopped || projectStopped(project) }", "public func stopped(project: String) -> Bool { stopped }", 1))
+PY
+
 # An answer carried to the agent that asked goes once (§7): a fold that forgets
 # the delivered mark sends it again at every round and after every restart.
 protect Sources/LampBoardCore/Registro/RegistroFold.swift
