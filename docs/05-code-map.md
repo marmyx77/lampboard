@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  33,842 lines · 237 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  33,910 lines · 238 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    32,315 lines · 175 files   shell: AppKit, network, windows
-  LampBoardTests/  23,751 lines · 158 files   1667 cases, instantaneous
+  LampBoardTests/  23,769 lines · 158 files   1668 cases, instantaneous
   LampBoardE2E/    5,836 lines · 26 files   197 cases, the real binary
   ProtocolConformance/  663 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -2177,6 +2177,13 @@ at 4:30 PM (America/Chicago)», «resets 2am (UTC)», «resets Nov 12, 6pm (UTC)
 clock is the next such instant, a date its nearest occurrence, a zone honoured.
 Ported from Paperclip's `parseProviderQuotaClockReset` (MIT; `Ported/PAPERCLIP.md`).
 
+### `TranscriptTokens.swift`
+What a conversation cost, read from its transcript: each assistant message counted
+once, by its id, at the largest usage any of its records reported — Claude Code
+writes one record per content block, each repeating the usage — with input, cache
+written, cache read and output kept apart, and calls and context per call. Ported
+from Paperclip's `createClaudeStreamParser` ledger (MIT; `Ported/PAPERCLIP.md`).
+
 ### `OnlyYouGuard.swift`
 The brake, as Claude Code's `PreToolUse` hook answers: everything while STOP is on;
 root — after any separator, inside a script, over ssh, by its path —, an App Store
@@ -2784,7 +2791,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1667 cases
+## `LampBoardTests/` — 1668 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -2829,7 +2836,7 @@ script, before it was split. The most important ones:
 | `RadarSuite` | another live session's latest write of the file within two hours, never one's own, an old one or a closed session's; the sentence with a flattened name; the request proven for its session and file, the answer signed (D113) |
 | `AwaySuite` | answers, failures and asks counted as they happen; the line on return with how long and only what the rows no longer show — earlier answers, earlier failures, the cost; no line at all when the rows say everything; a session gone since still counted; under a minute not "0m" (D114, D124) |
 | `RegistroSuite` | the frozen act's class by rule and its hash; a deadline that runs only seen, switched on, unmoved, with its preconditions, and holds an outward act; a free message that closes nothing; can't tell; owners that survive /clear and an ended session; a drop inside the grace that leaves no trace, broken, back, history, the same item reopened; drops adding up; a chronic problem that stays red; one item for one request; a deadline counting in Needs you; the net's question held for its agent; snooze; what Clear all spares |
-| `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer; the director's digest: classes only, the same fingerprint for nothing new; the handoff's bound, its long entries, the newest kept; the quota's reset read from the provider's words |
+| `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer; the director's digest: classes only, the same fingerprint for nothing new; the handoff's bound, its long entries, the newest kept; the quota's reset read from the provider's words; a conversation's tokens, one message counted once |
 | `TurnCaptureSuite` | the question block with its proposal and deadline; a problem block, and a recovery that is a passing probe of the open problem it names, nothing for one not open; a question at the end of a long answer held for its agent; rhetorical, mid-answer or unaddressed questions ignored; a turn the person answered asks nothing again; two conversations' «Procedo?» two items; read twice, one write; English blocks |
 | `LampStyleSuite` | dashed while working and stuck on one tool, solid while working otherwise; hollow without the mod only when the mod is in use, the session has had two minutes, and it is on this machine (D115) |
 | `HoldSuite` | away, a destructive command held with what it does, on any line and unmasked, a cut one unread; here or harmless, it goes; the request proven for its session, command and cut, the answer signed (D116) |

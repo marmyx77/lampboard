@@ -132,6 +132,24 @@ enum RegistroTeamSuite {
             t.expectNil(QuotaReset.parse("the build failed", now: now))
         },
 
+        TestCase("Tokens (ported): one message counted once at its largest usage, four counters apart, context per call") { t in
+            func line(_ id: String, _ input: Int, _ write: Int, _ read: Int, _ out: Int, side: Bool = false, at: String = "2027-01-15T08:00:00Z") -> String {
+                #"{"type":"assistant","timestamp":"\#(at)","isSidechain":\#(side),"message":{"id":"\#(id)","usage":{"input_tokens":\#(input),"cache_creation_input_tokens":\#(write),"cache_read_input_tokens":\#(read),"output_tokens":\#(out)}}}"#
+            }
+            let lines = [line("m1", 10, 100, 1000, 5), line("m1", 10, 100, 1000, 50), line("m2", 20, 0, 2000, 7),
+                         line("m3", 1, 1, 1, 1, side: true), #"{"type":"user","message":{"content":"hi"}}"#]
+            let tokens = TranscriptTokens.read(lines: lines)
+            t.expectEqual(tokens.calls, 3)
+            t.expectEqual(tokens.output, 58, "m1 at its largest, once")
+            t.expectEqual(tokens.cacheRead, 3001)
+            t.expectEqual(tokens.cacheWrite, 101)
+            t.expectEqual(tokens.sidechainCalls, 1)
+            t.expectEqual(tokens.contextPerCall, (31 + 101 + 3001) / 3)
+            let later = TranscriptTokens.read(lines: lines + [line("m4", 5, 0, 500, 2, at: "2027-01-16T08:00:00Z")],
+                                              since: ISO8601DateFormatter().date(from: "2027-01-16T00:00:00Z"))
+            t.expectEqual(later.calls, 1, "since a moment")
+        },
+
         // MARK: answering from a device
 
         TestCase("An action from a device is one event: an answer closes, a snooze parks, seen dates the deadline") { t in
