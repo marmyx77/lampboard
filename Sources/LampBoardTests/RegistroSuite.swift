@@ -283,18 +283,19 @@ enum RegistroSuite {
             t.expect(state["d"]!.isOpen && state["d"]!.maybeAnswered, "declared: open, maybe answered")
         },
 
-        TestCase("Review 28/11: a reopened question starts clean — not seen, not snoozed, no old answer") { t in
+        TestCase("Review 28/11: a reopened question starts clean — not seen, not snoozed, not given") { t in
             let q = item("q", .question, identity: "cap", deadline: at(60))
             let again = item("q2", .question, identity: "cap", deadline: at(500), created: at(400))
             let state = RegistroState(events: [ev(0, .created(q)), ev(1, .seen(item: "q", device: "mac")),
                                                ev(2, .snoozed(item: "q", until: at(300))),
-                                               ev(3, .answered(item: "q", option: "keep", text: nil, seq: nil, device: "mac")),
+                                               ev(3, .given(item: "q", to: "director")),
+                                               ev(4, .withdrawn(item: "q", by: "agent")),
                                                ev(400, .created(again))])
             let entry = state["q"]!
             t.expect(entry.isOpen, "reopened")
             t.expectNil(entry.seenAt)
             t.expectNil(entry.snoozedUntil)
-            t.expectNil(entry.answer)
+            t.expectNil(entry.givenTo)
             t.expectEqual(entry.item.deadline, at(500))
         },
 
@@ -315,6 +316,18 @@ enum RegistroSuite {
             let payload = RegistroInboxJSON.payload(inbox(events, now: 100))
             t.expectEqual(payload.rows.filter { $0.section == "history" }.count, RegistroInboxJSON.historyCarried)
             t.expectEqual(payload.rows.first?.id, "d79", "the latest first")
+        },
+
+        TestCase("P16: a question the person answered is not asked again; the answer stands") { t in
+            let q = item("q", .question, identity: "fonte")
+            let again = item("q2", .question, identity: "fonte", created: at(100))
+            let state = RegistroState(events: [ev(0, .created(q)), ev(1, .answered(item: "q", option: "apify", text: nil, seq: nil, device: "mac")),
+                                               ev(100, .created(again))])
+            t.expectEqual(state["q"]?.closed?.reason, .answered)
+            t.expectEqual(state["q"]?.answer, "apify")
+            t.expectEqual(state.all.count, 1)
+            t.expect(inbox([ev(0, .created(q)), ev(1, .answered(item: "q", option: "apify", text: nil, seq: nil, device: "mac")),
+                            ev(100, .created(again))], now: 101).section(.needsYou).isEmpty, "nothing in Needs you")
         },
 
         TestCase("I14: Clear all spares Shipped, unverified") { t in

@@ -269,6 +269,14 @@ enum RegistroStoreSuite {
             t.expect(listed.contains(#""id":"b1""#) && !listed.contains(#""id":"d1""#) && listed.contains(#""role":"live""#), listed)
         },
 
+        TestCase("P16: asking again what was answered gives the answer back") { t in
+            var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "tr", "--title", "Which source for live scores?", "--identity", "fonte", "--id", "f1"], now: t0))
+            events += wrote(RegistroCommand.voce(["answer", "--item", "f1", "--option", "apify", "--device", "mac"], now: t0 + 60))
+            let again = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "tr", "--title", "Which source for live scores?", "--identity", "fonte", "--id", "f2"], now: t0 + 3600))
+            let state = RegistroState(events: events + again)
+            t.expectEqual(RegistroCommand.storedId(again, echo: "f2", in: state), "f1 already answered: apify")
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))

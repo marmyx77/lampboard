@@ -7259,6 +7259,9 @@ and demands each suite fail.
   gestures, sent as `lampd item` over the action key (`NodeAction.item`), each word
   quoted; an action without what it needs is refused before ssh.
 
+- **Not asked twice** (P16): a question the person answered, asked again with the
+  same identity, is not asked again; `lampd item new` gives the answer back.
+
 **Reviewed** the same night by a second reader, in the code: fifteen findings,
 all corrected with a case each — a reply read in a later pass that left the
 question standing, a payload that could outgrow the Mac's link, an Inbox kept green

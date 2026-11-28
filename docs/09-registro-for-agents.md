@@ -24,7 +24,9 @@ lampd item new --kind question --project <folder name> --session <your session i
   preconditions to check again. Only an act the rule calls reversible may ever run
   at a deadline, and only where the project switched it on.
 - The command prints the item's id — the existing one's, when the same request was
-  already there. Later, `lampd item show --item <id>` says
+  already there. Give a question a stable `--identity`: asked again after the person
+  answered, it is not asked again, and the command prints `<id> already answered:
+  <answer>`. Later, `lampd item show --item <id>` says
   whether it is still open, the answer, and «maybeAnswered» when the person wrote
   in the conversation without answering the item: then confirm with
   `lampd item resolve --item <id>`, or ask again.

@@ -154,6 +154,10 @@ public struct RegistroState: Sendable {
         if let key = item.identityKey, let id = byIdentity[key], var entry = entries[id] {
             if entry.isOpen {
                 entry.count += 1
+            } else if entry.closed?.reason == .answered, item.kind == .question || item.kind == .onlyYou {
+                // Asked again after the person answered: not asked again — the
+                // answer stands, and the agent reads it (§3.5, P16).
+                entry.count += 1
             } else if at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow {
                 // The same thing again, a new episode: what the person did to
                 // the last one does not carry over (review, finding 8).
