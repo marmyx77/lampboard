@@ -613,6 +613,26 @@ s = open(p).read().replace(
 open(p, "w").write(s)
 PY
 
+chapter "One name per action"
+
+# The same action under a second name in one menu (D193), as *End this session…*
+# was beside *End session…*.
+protect Sources/LampBoardCore/Menus/ProjectMenus.swift
+attack_swift "an action under a second name in one menu" "a conversation's menu calls endSession something else" 1 <<'PY'
+p = "Sources/LampBoardCore/Menus/ProjectMenus.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(".item(.endSession, ActionName.endSession.label)", '.item(.endSession, "End this session…")', 1))
+PY
+
+# A name changed in the table changes every surface at once: only words written
+# apart can notice.
+protect Sources/LampBoardCore/Menus/ActionNames.swift
+attack_swift "an action renamed in the table" "the name of removeRow" 1 <<'PY'
+p = "Sources/LampBoardCore/Menus/ActionNames.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case removeRow = "Remove this row"', 'case removeRow = "Remove from the list"', 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract

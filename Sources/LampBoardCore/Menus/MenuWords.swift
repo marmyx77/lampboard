@@ -1,0 +1,71 @@
+import Foundation
+
+/// Why an entry cannot be chosen now, in its own words (P10): a menu shows no
+/// tooltip, so a disabled entry that says nothing is a riddle.
+public enum DisabledReason {
+
+    /// Whether the machine that runs a team can be asked anything now.
+    public enum TeamReach: Equatable, Sendable {
+        case reached
+        /// The team runs on this Mac: no `lampd` holds it.
+        case thisMac
+        case notConnected(String)
+
+        /// `host` is the machine that runs the team, nil when none does.
+        public static func of(host: String?, connected: Bool) -> TeamReach {
+            guard let host else { return .thisMac }
+            return connected ? .reached : .notConnected(host)
+        }
+
+        /// What follows a disabled entry's name, in brackets.
+        public var why: String? {
+            switch self {
+            case .reached: return nil
+            case .thisMac: return "its team runs on this Mac: end its sessions"
+            case .notConnected(let host): return "\(host) is not connected"
+            }
+        }
+    }
+
+    /// The tooltip of *Run now*: why it cannot run, or what it does.
+    public static func runNow(stopped: Bool, reach: TeamReach, running: Bool, isManager: Bool) -> (enabled: Bool, words: String) {
+        if stopped { return (false, "This team is stopped: resume it first") }
+        if case .notConnected(let host) = reach { return (false, "\(host) is not connected") }
+        if running { return (false, "Running now") }
+        if reach == .thisMac { return (false, "No lampd runs this team: nothing can wake it from here") }
+        if !isManager { return (false, "lampd wakes this role on its own trigger only") }
+        return (true, "Wakes the manager at the next round")
+    }
+
+    /// Under *Team digest* and *Each wake starts…* while the team is Flat.
+    public static let flatTeam = "Only in Org chart: a flat team has no manager."
+
+    /// Under *Start* and *Look* while the folder is not one.
+    public static let folder = "Choose a folder that exists, as /path/to/project."
+}
+
+/// The question before *Remove from Projects…* (the mock's `removeAsk`): the same
+/// words on the Mac and on the phone. The items stay where they are and a team goes
+/// on: nothing carries either elsewhere yet, so the question says so.
+public enum RemoveProjectQuestion {
+    public static func title(_ name: String) -> String { "Remove “\(name)” from Projects?" }
+
+    public static func message(hasTeam: Bool) -> String {
+        "Its conversations go on and its folder stays. Its items stay in the Inbox."
+            + (hasTeam ? " Its team goes on running: stop it first with \(ActionName.stopTeam.label)." : "")
+    }
+
+    public static let confirm = "Remove"
+    public static let cancel = "Cancel"
+}
+
+/// The questions before a machine or a device is let go (P20, P21).
+public enum ForgetQuestion {
+    public static func disconnect(_ host: String) -> String { "Disconnect \(host)?" }
+    public static func forget(machine host: String) -> (title: String, message: String) {
+        ("Forget \(host)?", "Its rows leave the column. The hooks there stay until you disconnect it.")
+    }
+    public static func forget(device name: String) -> (title: String, message: String) {
+        ("Forget “\(name)”?", "It does not reach this Mac again until it is paired anew.")
+    }
+}

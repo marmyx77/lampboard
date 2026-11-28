@@ -610,7 +610,7 @@ struct PanelRowMenu: View {
             canFork: row.count == 1 && actions.canFork(row.primary),
             accounts: actions.accounts()
         )
-        return MenuEntriesView(entries: Menus.row(state)) { command in
+        return MenuEntriesView(entries: Menus.row(state.lowered(actions.governorOffer(row)?.isOn == true))) { command in
             switch command {
             case .open: actions.showElsewhere(row)
             case .sessionView: actions.openPlancia(row)

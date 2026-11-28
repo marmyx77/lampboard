@@ -1,13 +1,13 @@
 # Code map
 
-~128,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~128,700 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  39,021 lines · 261 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    36,189 lines · 188 files   shell: AppKit, network, windows
-  LampBoardTests/  25,826 lines · 165 files   1785 cases, instantaneous
+  LampBoardCore/  39,393 lines · 264 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    36,193 lines · 188 files   shell: AppKit, network, windows
+  LampBoardTests/  26,128 lines · 166 files   1798 cases, instantaneous
   LampBoardE2E/    6,163 lines · 27 files   207 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -51,9 +51,9 @@ is what makes the e2e tests possible without touching the real `~/.claude`.
 
 ## `Menus/`
 
-### `Menus.swift` · 240
-The three menus as data (U3, D125): the panel's ⋯ with seven entries (an eighth
-while projects are hidden), a row's, which starts with Open in the Hub, offers its starts and its fork (D186)
+### `Menus.swift` · 274
+The menus as data (U3, D125): the panel's ⋯ in the mock's order, with the
+projects' entries where the Hub's forms can be reached, a row's, which starts with Open in the Hub, offers its starts and its fork (D186)
 in the shape of `StartMenus` (D188), and has two more submenus — *Quiet* for the
 ways of keeping it quiet, *More* for the rarer things —, and the lamp's, with what
 waits, the panel, the two ways of keeping quiet, where the panel lives, Settings
@@ -61,6 +61,20 @@ and Quit. The App only draws what it is given (`MenuEntriesView`).
 
 > **Adding an entry here** is adding it to a menu a test counts: the ⋯ had grown to
 > twenty-five entries one reasonable addition at a time.
+
+### `ActionNames.swift` · 101
+One name per action on every device (D193): the words, and the same without «…» for
+a sheet's title or the button that does it. `ActionNamesSuite` holds the table and reads every
+menu against it; `Apps/iOS/Tests/ActionNamesTests.swift` reads the phone's.
+
+### `ProjectMenus.swift` · 180
+A project's one menu and a conversation's one menu (D193), and the Hub's «+»: the
+same order wherever they are drawn. What is done to one conversation is in the
+conversation's menu; what is stored by folder or starts in it is the project's.
+
+### `MenuWords.swift` · 80
+Why an entry cannot be chosen now, said in the entry; the questions before a project
+leaves Projects, or a machine or a device is let go.
 
 ### `StartMenus.swift` · 67
 What a start menu offers, in one shape wherever a session starts from a menu
@@ -3097,7 +3111,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1785 cases
+## `LampBoardTests/` — 1798 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3131,7 +3145,8 @@ script, before it was split. The most important ones:
 | `FocusSuite` | without a focus everything passes, with one only its session; what waits kept once per session and kind; the summary in one line, the most urgent first, nothing when nothing waited, and only what is still so (D110) |
 | `RestingFoldSuite` | rows at rest for twelve hours folded into one line in the user's order, opened under it, a working session keeping its project out, a bound key still finding a folded row, nothing folded without a clock or under the filter, «resting» as the word (D124) |
 | `BarCountSuite` | the bar's count by kind and by session, plural, a held ask counted, the held asks by session for the lines under the rows (D124) |
-| `MenusSuite` | the ⋯'s eight entries with ⌘, on Settings, what is on checked, the hidden projects only when there are some; a row's eight with Quiet and More, nothing needing this Mac's files on a remote row, Don't blink only where something blinks; the lamp's, its summary, the other home (D125) |
+| `MenusSuite` | the ⋯'s entries in the mock's order with ⌘N, ⇧⌘N and ⌘, what is on checked, the hidden projects only when there are some; a row's with Quiet and More, nothing needing this Mac's files on a remote row, Don't blink only where something blinks or while it is on; a project's and a conversation's one menu, losing nothing of a row's; a disabled entry saying why; the lamp's, its summary, the other home (D125) |
+| `ActionNamesSuite` | every action's one name word for word, every Core menu calling an action by it, Settings' labels the same, the name without «…» (D193) |
 | `SettingsCatalogSuite` | ten sections in order, one id and one name per setting and a line for each, the three marked sections, a menu's switch named as Settings names it (D125) |
 | `WelcomeSuite` | the seven screens and their buttons, Codex named only where it is, the samples marked and under their own folder, their colours playing out, added to the column's state and never to the store's (D126) |
 | `DemoScriptSuite` | the demo's script holding nothing real and catching what would be, a beat as the hook's payload, LampMaster's demo card, the allowance line, the permission and the answers it plays (D64, D120) |
@@ -3553,5 +3568,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and fifty-one violations and demands one hundred and fifty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and fifty-three violations and demands one hundred and fifty-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

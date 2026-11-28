@@ -19,7 +19,7 @@ struct MenuEntriesView: View {
                 // here: a switch is a check mark before its name.
                 let button = Button(checked ? "✓ \(title)" : title) { perform(command) }.disabled(!enabled)
                 if let shortcut, let key = shortcut.first {
-                    button.keyboardShortcut(KeyEquivalent(key), modifiers: .command)
+                    button.keyboardShortcut(KeyEquivalent(Character(key.lowercased())), modifiers: key.isUppercase ? [.command, .shift] : .command)
                 } else {
                     button
                 }

@@ -7339,3 +7339,31 @@ this Mac; End session for another agent's row.
 
 **Signal to revisit:** a row of another agent that lies about its state, or an
 agent installed that the form does not offer.
+
+## D193 · One name per action, and one menu per thing
+
+An action has one name on the Mac, the phone and in Settings, in sentence case,
+written once in `ActionNames`; «…» is part of it exactly where something more is
+asked, a question included. A project has one menu and a conversation has one, as
+data (`Menus.project`, `Menus.conversation`): what is done to one conversation is
+in its own menu, and what is stored by folder or starts in the folder is the
+project's. An entry that cannot be chosen now says why in its own words, because a
+menu shows no tooltip. What cannot be taken back is last, after a divider, and
+asks; *Remove this row* does not, because the row comes back with its session's
+next signal.
+
+The names that changed: *Launch at login* is *Open at login*; *Other Macs* is
+*Other machines*; *Acting from the panel* is *Acting on sessions*; *Mute all
+alerts* is *Mute alerts*; *Remove from Projects*, *Disconnect* and *Forget* ask
+first, and their names say so. On the phone *Legend* is *What the lights mean*,
+*Start a new session in this folder* is *New session here…*, *Remove from the list*
+is *Remove this row*.
+
+**Why.** On 28 November 2026 the same action had up to three names, a project had
+three menus (the longest of twenty-five entries, whose *End session…* ended the most
+urgent conversation unsaid), and the phone's words were its own. Asked by the
+person: every menu item by item, coherent with the way the app works now, nothing
+good lost.
+
+**Signal to revisit:** an entry looked for where it is not, or a second name for an
+action in a table of `ActionNamesSuite`.

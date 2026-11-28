@@ -8,7 +8,8 @@ import Foundation
 /// read their words, and the App only draws what it is given.
 public enum MenuEntry: Equatable, Sendable {
     /// A choice: what it does, its words, a check mark when it is a switch that is
-    /// on, whether it can be chosen now, and its key with ⌘, if it has one.
+    /// on, whether it can be chosen now, and its key with ⌘, if it has one: a
+    /// capital letter is the key with ⇧⌘.
     case item(MenuCommand, String, checked: Bool = false, enabled: Bool = true, shortcut: String? = nil)
     case divider
     case submenu(String, [MenuEntry])
@@ -22,6 +23,13 @@ public enum MenuCommand: Equatable, Sendable {
     /// `openConversations` opens the Hub (D165).
     case openConversations, newSession, legend, capabilities, onlyWaiting, muteForAnHour, resumeAlerts, away, showHidden, settings, quit
     case openPanel, toggleHome
+    /// The Hub's: its forms, what is done, LampMaster's conversation.
+    case newProject, attachProject, history, talkToLampMaster, newWithLampMaster
+    // A project (P1)
+    case openConversation(String), resumePast, projectPage, team, addTeam, changeTeam, howTeamWorks, stopTeam, resumeTeam
+    case removeFromProjects, keepInProjects
+    /// The row taken off the column: back when the session says anything.
+    case removeRow
     // A row
     /// `sessionView` is «Open in the Hub» (D162); `open` shows the session where
     /// it runs, VS Code or the Claude app.
@@ -43,6 +51,11 @@ public struct PanelMenuState: Equatable, Sendable {
     public let mutedUntil: Date?
     public let isAway: Bool
     public let hiddenCount: Int
+    /// Whether *New project…*, *Attach a project…* and *History* can be done from
+    /// where the menu is drawn.
+    public var reachesProjects = false
+    /// Drawn inside the Hub, where *Open the Hub* has nothing to open.
+    public var inHub = false
 
     public init(onlyWaiting: Bool, mutedUntil: Date?, isAway: Bool, hiddenCount: Int) {
         self.onlyWaiting = onlyWaiting
@@ -85,6 +98,12 @@ public struct RowMenuState: Equatable, Sendable {
     /// The repository the row's session works in, for its decision board (D105).
     public let repository: String?
     public let pinned: [String]
+    /// Whether there is a place above and below it: at an end the entry is there,
+    /// and cannot be chosen.
+    public var canMoveUp = true
+    public var canMoveDown = true
+    /// `modelOffer` is on: the session runs one model lower.
+    public var modelLowered = false
     /// What reopens a background session in a terminal (D104).
     public let attachCommand: String?
     /// The governor's offer for the row (G3), in its own words.
@@ -130,26 +149,41 @@ public struct RowMenuState: Equatable, Sendable {
     }
 }
 
-/// The three menus of the panel (U3).
+extension RowMenuState {
+    /// The same row with its lighter model on or off.
+    public func lowered(_ on: Bool) -> RowMenuState {
+        var copy = self
+        copy.modelLowered = on
+        return copy
+    }
+}
+
+/// The menus, built here and drawn elsewhere (U3): the panel's ⋯, the lamp's and a
+/// row's; a project's and a conversation's are in `ProjectMenus.swift`.
 public enum Menus {
 
-    /// The panel's ⋯: the things of every day, and Settings for the rest. Eight
-    /// entries, a ninth while some projects are hidden.
+    /// The panel's ⋯ and the foot of the Hub's column (the mock's `panelMenu`):
+    /// what starts, where to look, the two guides; the quiet; Settings and the way
+    /// out. What needs the Hub's forms is there where they can be reached.
     public static func panel(_ state: PanelMenuState, time: (Date) -> String) -> [MenuEntry] {
-        var entries: [MenuEntry] = [
-            .item(.openConversations, "Open the Hub"),
-            .item(.newSession, "New session…", shortcut: "n"),
-            .item(.legend, "What the lights mean…"),
-            .item(.capabilities, "What LampBoard can do…"),
+        var entries: [MenuEntry] = [.item(.newSession, ActionName.newSession.label, shortcut: "n")]
+        if state.reachesProjects {
+            entries += [.item(.newProject, ActionName.newProject.label, shortcut: "N"),
+                        .item(.attachProject, ActionName.attachProject.label)]
+        }
+        entries.append(.divider)
+        if !state.inHub { entries.append(.item(.openConversations, ActionName.openHub.label)) }
+        if state.reachesProjects { entries.append(.item(.history, ActionName.history.label)) }
+        entries += [
+            .item(.legend, ActionName.legend.label),
+            .item(.capabilities, ActionName.capabilities.label),
             .divider,
             .item(.onlyWaiting, SettingsCatalog.item(.onlyWaiting).label, checked: state.onlyWaiting),
             quiet(mutedUntil: state.mutedUntil, time: time),
             .item(.away, SettingsCatalog.item(.away).label, checked: state.isAway),
         ]
-        if state.hiddenCount > 0 {
-            entries.append(.item(.showHidden, state.hiddenCount == 1 ? "Show 1 hidden project" : "Show \(state.hiddenCount) hidden projects"))
-        }
-        entries += [.divider, .item(.settings, "Settings…", shortcut: ","), .item(.quit, "Quit LampBoard")]
+        if state.hiddenCount > 0 { entries.append(.item(.showHidden, ActionName.showHidden(state.hiddenCount))) }
+        entries += [.divider, .item(.settings, ActionName.settings.label, shortcut: ","), .item(.quit, ActionName.quit.label)]
         return entries
     }
 
@@ -207,14 +241,14 @@ public enum Menus {
     }
 
     private static func quiet(mutedUntil: Date?, time: (Date) -> String) -> MenuEntry {
-        if let mutedUntil { return .item(.resumeAlerts, "Resume alerts (muted until \(time(mutedUntil)))") }
-        return .item(.muteForAnHour, "Mute alerts for an hour")
+        if let mutedUntil { return .item(.resumeAlerts, ActionName.resumeAlerts(until: time(mutedUntil))) }
+        return .item(.muteForAnHour, ActionName.muteForAnHour.label)
     }
 
     private static func quietEntries(_ state: RowMenuState) -> [MenuEntry] {
         var entries: [MenuEntry] = []
         if state.notificationsEnabled { entries.append(.item(.dontAlert, "Don't alert me", checked: state.isMuted)) }
-        if state.status == .awaiting { entries.append(.item(.dontBlink, "Don't blink", checked: state.isCalm)) }
+        if state.status == .awaiting || state.isCalm { entries.append(.item(.dontBlink, "Don't blink", checked: state.isCalm)) }
         entries.append(.item(.focus, "Focus on this session", checked: state.isFocused))
         return entries
     }
@@ -223,7 +257,7 @@ public enum Menus {
         var entries: [MenuEntry] = []
         entries.append(.item(.peek, "Open without marking as read"))
         if state.status == .idle { entries.append(.item(.markUnread, "Mark as unread")) }
-        entries += [.item(.moveUp, "Move up"), .item(.moveDown, "Move down")]
+        entries += [.item(.moveUp, "Move up", enabled: state.canMoveUp), .item(.moveDown, "Move down", enabled: state.canMoveDown)]
         if !state.isRemote { entries.append(.item(.revealInFinder, "Show in Finder")) }
         if !state.isRemote, let repository = state.repository {
             entries.append(.item(.pinDecision, "Add a project rule for “\(repository)”…"))
@@ -234,7 +268,7 @@ public enum Menus {
             }
         }
         if let attach = state.attachCommand { entries.append(.item(.copyAttach, "Copy “\(attach)”")) }
-        if let offer = state.modelOffer { entries.append(.item(.toggleModel, offer)) }
+        if let offer = state.modelOffer { entries.append(.item(.toggleModel, offer, checked: state.modelLowered)) }
         return entries
     }
 }
