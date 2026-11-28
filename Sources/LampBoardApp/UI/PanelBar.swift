@@ -116,6 +116,15 @@ extension PanelController {
             NSPasteboard.general.setString(command, forType: .string)
             return "Closed. To resume it, paste in a terminal (copied): \(command)"
         }
+        // What the Hub's field shares; where a conversation opens is the Hub's own (`HubAskModel`).
+        hubBar.onAction = bar.onAction
+        hubBar.onAsk = bar.onAsk
+        hubBar.onSend = bar.onSend
+        hubBar.onHandoff = bar.onHandoff
+        hubBar.onAskSession = bar.onAskSession
+        hubBar.onSearch = bar.onSearch
+        hubBar.onWeek = bar.onWeek
+        hubBar.onConversation = bar.onConversation
         bar.onLayoutChange = { [weak self] in
             guard let self else { return }
             self.resizeToFit(self.store.state)
@@ -205,8 +214,8 @@ extension PanelController {
     }
 
     func refreshBar() {
-        bar.update(rows: currentRendering.rows, lampMasterEnabled: lampMaster?.snapshot.enabled ?? false,
+        for bar in [bar, hubBar] { bar.update(rows: currentRendering.rows, lampMasterEnabled: lampMaster?.snapshot.enabled ?? false,
                    sendingEnabled: preferences.messageSendingEnabled,
-                   askable: TrialStage.mode != nil ? Set(DemoScript.standard.sessions.map(\.id)) : askDesk?.askable ?? [])
+                   askable: TrialStage.mode != nil ? Set(DemoScript.standard.sessions.map(\.id)) : askDesk?.askable ?? []) }
     }
 }

@@ -1,3 +1,4 @@
+import Combine
 import LampBoardCore
 import SwiftUI
 
@@ -7,6 +8,73 @@ enum HubNoBar {
     static let bar = CommandBarModel()
 }
 
+/// The field's state: the bar, what is listed under it, which line is chosen,
+/// and what choosing one does. Apart from the view so that the tests go through
+/// the same list and the same choice a click does.
+@MainActor
+final class HubAskModel: ObservableObject {
+    let bar: CommandBarModel
+    private weak var model: HubModel?
+    @Published var selected = 0
+    private var watch: AnyCancellable?
+    private var typed = ""
+
+    init(model: HubModel, bar: CommandBarModel) {
+        self.model = model
+        self.bar = bar
+        // A conversation opens here, in the Hub; one that runs nowhere is the bar's own answer.
+        bar.onOpenSession = { [weak model] id in model?.selected = id }
+        let elsewhere = bar.onConversation
+        bar.onConversation = { [weak model] id, cwd, host in
+            guard let model, model.deps.store.state.session(named: id) != nil else { return elsewhere(id, cwd, host) }
+            model.selected = id
+            return "Opened."
+        }
+        watch = bar.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.barChanged() }
+    }
+
+    /// Nothing while an answer is shown: the band over the centre says it.
+    var entries: [CommandBar.HubEntry] {
+        bar.answer == nil ? CommandBar.hubEntries(bar.text, isOpen: bar.isEditing, results: bar.shownResults) : []
+    }
+
+    private func barChanged() {
+        if bar.text != typed { typed = bar.text; selected = 0 }
+        selected = min(selected, max(0, entries.count - 1))
+        objectWillChange.send()
+    }
+
+    func move(_ step: Int) { selected = CommandBar.move(selected, by: step, count: entries.count) }
+
+    func submit() {
+        guard entries.indices.contains(selected) else { return }
+        choose(entries[selected])
+    }
+
+    func choose(_ entry: CommandBar.HubEntry) {
+        switch entry {
+        case .talkToLampMaster:
+            bar.clear()
+            model?.startLampMaster()
+        case .ask(let question):
+            bar.ask(question)
+        case .result(let result):
+            bar.choose(result)
+        }
+    }
+
+    /// A line's words: its title, then what it does.
+    func words(_ entry: CommandBar.HubEntry) -> (title: String, detail: String) {
+        switch entry {
+        case .talkToLampMaster: return (CommandBar.talkTitle, "Its conversation, here in the Hub")
+        case .ask(let question):
+            return ("Ask LampMaster: " + question,
+                    bar.lampMasterEnabled ? "LampMaster reads your sessions and answers here" : "LampMaster is switched off in Settings")
+        case .result(let result): return (result.title, result.detail)
+        }
+    }
+}
+
 /// The mock's `.askrow`: «Search or ask…» with ⌘K, and «+». The field is the
 /// panel's own command bar — the same search of the conversations and the same
 /// question to LampMaster —; a conversation found opens in the Hub, LampMaster's
@@ -14,7 +82,8 @@ enum HubNoBar {
 /// project, or attaches one.
 struct HubAskRow: View {
     @ObservedObject var model: HubModel
-    @ObservedObject var bar: CommandBarModel
+    @ObservedObject var ask: HubAskModel
+    private var bar: CommandBarModel { ask.bar }
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -28,12 +97,12 @@ struct HubAskRow: View {
                     .applying(CGAffineTransform(scaleX: 14 / 16, y: 14 / 16))
                     .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
                     .frame(width: 14, height: 14)
-                    TextField("", text: $bar.text, prompt: Text("Search or ask…").foregroundColor(HubPalette.muted))
+                    TextField("", text: Binding(get: { bar.text }, set: { bar.text = $0 }), prompt: Text("Search or ask…").foregroundColor(HubPalette.muted))
                         .textFieldStyle(.plain).css(12, box: 18.8).padding(.leading, 2).foregroundStyle(HubPalette.ink)
                         .focused($focused)
-                        .onSubmit(submit)
-                        .onKeyPress(.downArrow) { bar.move(1); return .handled }
-                        .onKeyPress(.upArrow) { bar.move(-1); return .handled }
+                        .onSubmit { ask.submit() }
+                        .onKeyPress(.downArrow) { ask.move(1); return .handled }
+                        .onKeyPress(.upArrow) { ask.move(-1); return .handled }
                         .onKeyPress(.escape) { bar.clear(); focused = false; return .handled }
                         .accessibilityIdentifier("hub.ask")
                     // `kbd`: 10.5 points, a frame one point wide and two at the bottom.
@@ -48,6 +117,9 @@ struct HubAskRow: View {
                 .background(RoundedRectangle(cornerRadius: 8).fill(HubPalette.window))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(HubPalette.line, lineWidth: 1))
                 Menu {
+                    Button(CommandBar.talkTitle) { model.startLampMaster() }
+                    Button("New conversation with LampMaster…") { model.restartLampMaster() }
+                    Divider()
                     Button("New session…") { model.openNewSession?(nil, nil) }
                     Button("New project…") { model.deps.teams?.page = .newProject }
                     Button("Attach a project…") { model.deps.teams?.page = .attach }
@@ -65,24 +137,26 @@ struct HubAskRow: View {
             .padding(10)
             // ⌘K: into the field, from anywhere in the Hub.
             Button("") { focused = true }.keyboardShortcut("k", modifiers: .command).opacity(0).frame(width: 0, height: 0)
-            if !bar.shownResults.isEmpty { results }
+            if !ask.entries.isEmpty { results }
         }
         .onChange(of: focused) { _, on in if on { bar.focus() } else { bar.blurred() } }
     }
 
     private var results: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(bar.shownResults.prefix(8).enumerated()), id: \.element.id) { index, result in
-                Button { choose(result) } label: {
+            ForEach(Array(ask.entries.prefix(10).enumerated()), id: \.element.id) { index, entry in
+                let words = ask.words(entry)
+                Button { ask.choose(entry) } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(result.title).css(12.5).foregroundStyle(HubPalette.ink)
-                        if !result.detail.isEmpty { Text(result.detail).css(11).foregroundStyle(HubPalette.muted) }
+                        Text(words.title).css(12.5).foregroundStyle(HubPalette.ink)
+                        if !words.detail.isEmpty { Text(words.detail).css(11).foregroundStyle(HubPalette.muted) }
                     }
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(index == bar.selected ? HubPalette.soft : .clear))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(index == ask.selected ? HubPalette.soft : .clear))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("hub.ask.\(entry.id)")
             }
         }
         .padding(6)
@@ -90,22 +164,6 @@ struct HubAskRow: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HubPalette.line2, lineWidth: 1))
         .padding(.horizontal, 10).padding(.bottom, 6)
         .accessibilityIdentifier("hub.ask.results")
-    }
-
-    private func submit() {
-        guard bar.shownResults.indices.contains(bar.selected) else { return }
-        choose(bar.shownResults[bar.selected])
-    }
-
-    /// A conversation opens here, in the Hub; the rest is the bar's own.
-    private func choose(_ result: CommandBar.Result) {
-        if result.kind == .session, let id = result.sessionId {
-            model.selected = id
-            bar.clear()
-            focused = false
-        } else {
-            bar.choose(result)
-        }
     }
 }
 

@@ -184,6 +184,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "teams": teamReport(),
             "projectRows": HubProjectsSection.report(model: model),
             "answer": model.deps.bar?.answer ?? NSNull(),
+            "askEntries": model.ask.entries.map { model.ask.words($0).title },
+            "lampMasterBand": model.deps.lampMaster.map { $0.snapshot.enabled && ($0.snapshot.lastRound?.failure != nil || !$0.snapshot.open.isEmpty) } ?? false,
             "sidebarWidth": split?.splitViewItems.first.map { $0.viewController.view.frame.width } ?? 0,
         ]
         return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
@@ -200,7 +202,12 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case .attach?: out["page"] = "attach"
         case .addTeam(let ref)?: out["page"] = "addTeam:" + ref.root
         case .changeTeam(let ref)?: out["page"] = "changeTeam:" + ref.root
-        case .teamHow(let ref)?: out["page"] = "teamHow:" + ref.root
+        case .teamHow(let ref)?:
+            out["page"] = "teamHow:" + ref.root
+            if let live = teams.team(ref)?.live {
+                let m = ProjectPage.measured(live)
+                out["measured"] = m.lead + m.figures + (m.close.isEmpty ? "" : " " + m.close) + m.rest
+            }
         case .roleRun(let ref, let role)?: out["page"] = "roleRun:" + ref.root + "#" + role
         case .project(let ref)?:
             out["page"] = "project:" + ref.root
@@ -438,6 +445,13 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if wish["guide"] as? Bool == false { model.dismissGuide() }
         if wish["hideLast"] as? Bool == true { setLast(model.files.lastColumn, shown: false) }
         if wish["popOut"] as? Bool == true { model.popOut() }
+        // The field, as hands use it: opened, words typed, a line of its list chosen.
+        if let o = wish["ask"] as? [String: Any] {
+            model.ask.bar.focus()
+            if let text = o["text"] as? String { model.ask.bar.text = text }
+            if let id = o["choose"] as? String, let entry = model.ask.entries.first(where: { $0.id == id }) { model.ask.choose(entry) }
+            if o["submit"] as? Bool == true { model.ask.submit() }
+        }
         if wish["startLampMaster"] as? Bool == true { model.startLampMaster() }
         if wish["restartLampMaster"] as? Bool == true { model.restartLampMaster(confirmed: true) }
         // A drop on the centre's terminal: `{"drop": {"files": [...]}}` or `{"drop": {"text": "..."}}`.

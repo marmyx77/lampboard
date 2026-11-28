@@ -67,7 +67,7 @@ enum HubSetup {
         deps.inbox = inboxes.map { publisher in
             HubInboxFeed(inboxes: publisher) { host, action in sendToNode(MacToNode(item: action, at: Date()), host) }
         }
-        deps.bar = panel.bar
+        deps.bar = panel.hubBar
         deps.column = { [weak panel] in
             guard let panel else { return (.empty, []) }
             return (ColumnLayout.render(store.state, options: panel.columnOptions, now: Date()), panel.preferences.expandedRows)

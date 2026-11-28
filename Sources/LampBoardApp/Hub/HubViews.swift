@@ -64,7 +64,7 @@ struct HubSidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             // The mock's `.askrow`: «Search or ask…» and «+», above everything.
-            HubAskRow(model: model, bar: model.deps.bar ?? HubNoBar.bar)
+            HubAskRow(model: model, ask: model.ask)
             // The Inbox first (ADR-69): where what waits on the person lives.
             if let feed = model.deps.inbox {
                 HubInboxRow(feed: feed, selected: model.selected == HubModel.inboxId) {

@@ -34,6 +34,19 @@ enum CommandBarSuite {
             t.expectEqual(CommandBar.parse("/settings now"), .command(name: "settings", argument: "now"))
         },
 
+        TestCase("open and empty, the Hub's field offers LampMaster; words are searched and can be asked as they are") { t in
+            guard let hit = CommandBar.results(for: .command(name: "settings", argument: ""), rows: [], now: Date(), lampMasterEnabled: false).first
+            else { return t.fail("no result to list") }
+            t.expectEqual(CommandBar.hubEntries("", isOpen: false, results: []), [], "closed: nothing")
+            t.expectEqual(CommandBar.hubEntries("  ", isOpen: true, results: []), [.talkToLampMaster])
+            t.expectEqual(CommandBar.hubEntries("lampm", isOpen: true, results: [hit]), [.talkToLampMaster, .result(hit), .ask("lampm")])
+            t.expectEqual(CommandBar.hubEntries("Talk to", isOpen: true, results: []).first, .talkToLampMaster)
+            t.expectEqual(CommandBar.hubEntries("docs", isOpen: true, results: [hit]), [.result(hit), .ask("docs")], "found first")
+            t.expectEqual(CommandBar.hubEntries("what waits?", isOpen: true, results: [hit]), [.ask("what waits?"), .result(hit)], "a question first")
+            t.expectEqual(CommandBar.hubEntries("nothing like it", isOpen: true, results: []), [.ask("nothing like it")], "Enter asks")
+            t.expectEqual(CommandBar.hubEntries("@a hi", isOpen: true, results: [hit]), [.result(hit)], "a mention is the bar's own")
+        },
+
         TestCase("Names first: exact, then from the start, then from a word, then anywhere") { t in
             t.expectEqual(Array(titles("api").prefix(2)), ["api", "api-gateway"])
             t.expectEqual(titles("gate").first, "api-gateway", "from a word inside the name")

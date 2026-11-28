@@ -197,6 +197,22 @@ enum HubE2ESuite {
                 a.expect(wait(4) { tmuxCalls().contains("attach-session -t =atlas-api:0.0") }, "attached: \(tmuxCalls())")
             },
 
+            TestCase("with no cards and no failed round, LampMaster's conversation opens from the Hub's own field, and from no row") { a in
+                guard ready() else { return a.fail("no instance") }
+                a.expectEqual(report()["lampMasterBand"] as? Bool, false, "nothing of LampMaster's on screen")
+                a.expectEqual(report()["askEntries"] as? [String], [], "the field at rest lists nothing")
+                a.expectEqual(files(#"{"ask":{"text":""}}"#), 204)
+                a.expect(wait(4) { report()["askEntries"] as? [String] == ["Talk to LampMaster"] }, "open and empty: \(report()["askEntries"] ?? "")")
+                a.expectEqual(files(#"{"ask":{"text":"lampm"}}"#), 204)
+                a.expect(wait(4) { (report()["askEntries"] as? [String])?.first == "Talk to LampMaster" }, "typed: \(report()["askEntries"] ?? "")")
+                a.expectEqual(files(#"{"ask":{"text":"","choose":"talk"}}"#), 204)
+                a.expect(wait(10) { report()["centre"] as? String == "lampMaster" && (report()["target"] as? String)?.hasPrefix("tmux") == true },
+                         "its terminal at the centre: \(report()["centre"] ?? "") \(report()["target"] ?? "")")
+                let id = report()["lampMasterSession"] as? String ?? "none"
+                a.expect(tmuxCalls().contains("claude --session-id \(id)"), "started, its own session: \(tmuxCalls().suffix(400))")
+                a.expectEqual(report()["askEntries"] as? [String], [], "the field closed")
+            },
+
             TestCase("another agent starts in tmux as itself, and its row is open, named after it, while its session is (r5.3 §21)") { a in
                 guard ready() else { return a.fail("no instance") }
                 a.expectEqual(files(#"{"start":{"folder":"\#(project)","agent":"opencode"}}"#), 204)

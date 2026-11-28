@@ -1,0 +1,38 @@
+import Foundation
+
+/// What the Hub's «Search or ask…» lists under the field (the plan's lines 58 and
+/// 138: the field is LampMaster). Open and empty: LampMaster's conversation.
+/// With words: what the bar found, and the same words asked of LampMaster, so
+/// that a question needs no `?` before it. Closed: nothing.
+extension CommandBar {
+
+    public enum HubEntry: Equatable, Sendable, Identifiable {
+        case result(Result)
+        case ask(String)
+        case talkToLampMaster
+
+        public var id: String {
+            switch self {
+            case .result(let r): return r.id
+            case .ask: return "ask"
+            case .talkToLampMaster: return "talk"
+            }
+        }
+    }
+
+    public static let talkTitle = "Talk to LampMaster"
+
+    public static func hubEntries(_ raw: String, isOpen: Bool, results: [Result]) -> [HubEntry] {
+        guard isOpen else { return [] }
+        let found = results.map(HubEntry.result)
+        switch parse(raw) {
+        case .empty: return [.talkToLampMaster]
+        case .text(let text):
+            let typed = text.lowercased(), title = talkTitle.lowercased()
+            let talks = typed.count >= 2 && (title.hasPrefix(typed) || "lampmaster".hasPrefix(typed))
+            // A question first when it is written as one; else after what was found.
+            return (talks ? [.talkToLampMaster] : []) + (text.hasSuffix("?") ? [.ask(text)] + found : found + [.ask(text)])
+        default: return found
+        }
+    }
+}

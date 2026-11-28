@@ -30,6 +30,10 @@ final class PanelController {
     let queue = WaitingQueueModel()
     /// The bar at the top of the wide panel (D77). Wired in `PanelBar.swift`.
     let bar = CommandBarModel()
+    /// The Hub's field: the same doors, its own words, so typing there leaves the panel's alone.
+    let hubBar = CommandBarModel()
+    /// The leave the last drag from the Hub's column gave, until it is known to be a move.
+    var mentionGiven: (asker: String, target: String)?
     /// The `⌘K` monitor, kept so it lives as long as the panel.
     var barKeys: Any?
     /// The bar's shortcut from any application, when one is chosen (D77).

@@ -50,7 +50,7 @@ final class CommandBarModel: ObservableObject {
     var onLayoutChange: () -> Void = {}
 
     private var rows: [ColumnRow] = []
-    private var lampMasterEnabled = false
+    private(set) var lampMasterEnabled = false
     private var sendingEnabled = false
     private var askable: Set<String> = []
     private var found: [CommandBar.Found] = []
@@ -176,20 +176,28 @@ final class CommandBarModel: ObservableObject {
                 self.onLayoutChange()
             }
         case .ask:
-            guard lampMasterEnabled, case .ask(let asked) = CommandBar.parse(text), !asking else { return }
-            asking = true
-            answer = "LampMaster is reading your sessions…"
-            onLayoutChange()
-            question = Task { [weak self] in
-                guard let self else { return }
-                let reply = await self.onAsk(asked)
-                // Dropped if the bar closed or the question changed meanwhile:
-                // an answer under a different question reads as its answer.
-                guard !Task.isCancelled, self.isEditing, CommandBar.parse(self.text) == .ask(asked) else { return }
-                self.answer = reply
-                self.asking = false
-                self.onLayoutChange()
-            }
+            guard case .ask(let asked) = CommandBar.parse(text) else { return }
+            ask(asked)
+        }
+    }
+
+    /// A question to LampMaster, whatever the field says around it: `?` in the
+    /// panel, the words themselves in the Hub.
+    func ask(_ asked: String) {
+        guard lampMasterEnabled, !asked.isEmpty, !asking else { return }
+        let typed = CommandBar.parse(text)
+        asking = true
+        answer = "LampMaster is reading your sessions…"
+        onLayoutChange()
+        question = Task { [weak self] in
+            guard let self else { return }
+            let reply = await self.onAsk(asked)
+            // Dropped if the bar closed or the question changed meanwhile:
+            // an answer under a different question reads as its answer.
+            guard !Task.isCancelled, self.isEditing, CommandBar.parse(self.text) == typed else { return }
+            self.answer = reply
+            self.asking = false
+            self.onLayoutChange()
         }
     }
 

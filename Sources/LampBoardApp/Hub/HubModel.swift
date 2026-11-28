@@ -323,6 +323,9 @@ final class HubModel: ObservableObject {
         deps.teams?.reload(ref)
     }
 
+    /// «Search or ask…» and what is under it.
+    lazy var ask = HubAskModel(model: self, bar: deps.bar ?? HubNoBar.bar)
+
     /// Starts sessions in projects; set once the Hub is built.
     var launcher: SessionLauncher?
     /// LampMaster as a session (R10); set once the Hub is built.

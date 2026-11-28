@@ -446,6 +446,32 @@ enum LampMasterE2ESuite {
                 }
             },
 
+            TestCase("a question typed in the Hub's field, with no mark before it, reaches LampMaster, and its answer is the band's") { t in
+                let bench = Bench(binaryURL: binaryURL, port: port)
+                bench.app.headless = false
+                defer { bench.stop() }
+                guard (try? bench.start(reply: askReply)) != nil else { return t.fail("the instance did not come up") }
+                func hub() -> [String: Any] {
+                    let body = bench.app.raw(method: "GET", path: AppConfig.hubPath).body
+                    return (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]) ?? [:]
+                }
+                func wait(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
+                    let end = Date().addingTimeInterval(seconds)
+                    while Date() < end { if condition() { return true }; Thread.sleep(forTimeInterval: 0.2) }
+                    return condition()
+                }
+                func typed(_ wish: String) { _ = bench.app.raw(method: "POST", path: AppConfig.hubFilesPath, body: wish) }
+                t.expect(wait(10) { bench.app.raw(method: "POST", path: AppConfig.hubOpenPath, body: #"{"session":"inbox"}"#).status == 204 }, "the Hub opens")
+                typed(#"{"ask":{"text":"Is anything waiting on the docs build?"}}"#)
+                t.expect(wait(6) { (hub()["askEntries"] as? [String])?.first == "Ask LampMaster: Is anything waiting on the docs build?" }, "\(hub()["askEntries"] ?? "")")
+                let before = bench.calls()
+                typed(#"{"ask":{"submit":true}}"#)
+                t.expect(wait(20) { (hub()["answer"] as? String)?.contains("The docs build waits for a yes") == true }, "the band's answer: \(hub()["answer"] ?? "")")
+                t.expectEqual(bench.calls(), before + 1, "claude ran once")
+                t.expect(bench.read("stdin.txt").contains("Is anything waiting on the docs build?"), "the words themselves reached it")
+                t.expectEqual(hub()["askEntries"] as? [String], [], "the list gives way to the answer")
+            },
+
             TestCase("ask_lampmaster runs claude once, keeps only real sources, and answers a repeat for free") { t in
                 bench(reply: askReply, t) { bench in
                     let question = #"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ask_lampmaster","arguments":{"question":"Is anything waiting on the docs build?"}}}"#
