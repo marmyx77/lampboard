@@ -130,6 +130,27 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(content.userInfo["session"] as? String, session)
     }
 
+    // MARK: - A withdraw
+
+    func testAWithdrawRemovesTheAlertOfItsCollapseIdOnlyWhenItsEnvelopeOpens() throws {
+        try pair("machine-a", key: sourceKey)
+        let id = PushCollapse.id(item: "shop-1764000000-7", secret: Data(repeating: 3, count: 32))
+        let counts = PushContent(source: "build", journal: "j1", seq: 1, at: Date(), title: "counts", body: "", session: nil,
+                                 event: .counts, counts: PushCounts(waiting: 0, failed: 0, ready: 0, working: 1))
+        var removed: [[String]] = []
+        let push: [AnyHashable: Any] = ["aps": ["content-available": 1], "lb": ["e": try sealed(counts, by: sourceKey), "w": id]]
+        XCTAssertTrue(PushWithdrawal.apply(push, vault: vault) { removed.append($0) })
+        XCTAssertEqual(removed, [[id]], "the alert iOS keeps under its apns-collapse-id")
+
+        let foreign: [AnyHashable: Any] = ["lb": ["e": try sealed(counts, by: otherKey), "w": id]]
+        XCTAssertFalse(PushWithdrawal.apply(foreign, vault: vault) { removed.append($0) }, "an unpaired machine takes nothing away")
+        let bare: [AnyHashable: Any] = ["lb": ["w": id]]
+        XCTAssertFalse(PushWithdrawal.apply(bare, vault: vault) { removed.append($0) }, "no envelope, nobody vouches")
+        let countsOnly: [AnyHashable: Any] = ["lb": ["e": try sealed(counts, by: sourceKey)]]
+        XCTAssertFalse(PushWithdrawal.apply(countsOnly, vault: vault) { removed.append($0) }, "a background push is not a withdraw")
+        XCTAssertEqual(removed.count, 1)
+    }
+
     // MARK: - What a tap opens
 
     func testATapOpensTheTerminalOfAnAmberAndTheReadingOfAFinishedTurn() {
