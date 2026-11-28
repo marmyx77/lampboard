@@ -119,10 +119,10 @@ public struct TaskRunRecord: Codable, Equatable, Sendable {
         self.detail = detail
     }
 
-    /// The spending a cap counts: the dollars said, the tokens counted.
+    /// The spending a cap counts: the dollars said, else the tokens counted.
     public var spend: ExecutorCaps.Spend? {
         guard phase == .finished else { return nil }
-        return ExecutorCaps.Spend(at: at, usd: costUsd ?? 0, tokens: tokens?.total ?? 0)
+        return ExecutorCaps.Spend(at: at, usd: costUsd, tokens: tokens?.total ?? 0)
     }
 }
 

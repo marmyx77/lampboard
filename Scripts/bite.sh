@@ -1539,13 +1539,22 @@ s = open(p).read()
 open(p, "w").write(s.replace("set -s focus-events on\n", "", 1))
 PY
 
-# The executor's cap (§10, Q7): a run that spent past one task's share of the
+# The executor's cap (§10, Q7): a run that cost past one task's share of the
 # five-hour window must suspend its task with one item, never let it go on.
 protect Sources/LampBoardCore/Registro/ExecutorCaps.swift
 attack_platform Scripts/test-lampd.sh "a task's cap that never suspends it" "a run past its cap suspends the task" <<'PY'
 p = "Sources/LampBoardCore/Registro/ExecutorCaps.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("guard usd > cap.usd || tokens > cap.tokens else { return nil }", "guard false else { return nil }", 1))
+open(p, "w").write(s.replace("guard usd > cap.usd else { return nil }", "guard false else { return nil }", 1))
+PY
+
+# A deferred task resumed by the round carries the answers it waited on: the
+# courier must not carry them a second time into the same session.
+protect Sources/LampDKit/TaskExecutor.swift
+attack_platform Scripts/test-lampd.sh "a resume that leaves its answers to the courier as well" "the courier has nothing left to send" <<'PY'
+p = "Sources/LampDKit/TaskExecutor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("outcome: .delivered, detail: nil)) })", "outcome: .failed, detail: nil)) })", 1))
 PY
 
 chapter "lampd's contract timer"

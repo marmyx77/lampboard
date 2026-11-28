@@ -176,13 +176,18 @@ cap, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
   again by itself.
 - The unit writes the result, the items of its final text into the Registro, and
   the task's end. A task whose text asks the person something is `deferred`: no
-  process is left alive. `lampd task resume --id <id>` starts it again on its last
-  session, told what the person answered.
-- Caps: one task may spend 5% of the five-hour window (about 2.8 $ or 787k tokens,
-  from a measured run); `--auto` runs together 40% of the five-hour window, or 20%
-  of the week on an account without one. A task past a cap is `suspended` with one
-  item that says why; `task resume` lets it go on. The figures are the `caps`
-  object of `config.json`.
+  process is left alive. With `executor` on, the round starts it again by itself,
+  once, when every item it waits on is answered, on its last session and told the
+  answers; the answer is then not also sent into the session's box. A director's
+  wake is not resumed: its next wake reads the answer in its digest. `lampd task
+  resume --id <id>` does the same by hand.
+- Caps are costs: one task may spend 5% of the five-hour window (about 2.8 $, from
+  a measured run); `--auto` runs together 40% of the five-hour window, or 20% of
+  the week on an account without one. A run that says its cost is held by its
+  dollars; its tokens count only when it says none (about 787k for one task). A
+  task past a cap is `suspended` with one item that says why; a signed-out account
+  holds its tasks with one only-you item. `task resume` lets it go on. The figures
+  are the `caps` object of `config.json`.
 - `lampd task list` shows each task and its last run.
 ## Teams
 

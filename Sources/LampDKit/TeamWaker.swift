@@ -43,6 +43,8 @@ public struct TeamWaker {
     /// One round for the teams; the Registro's events it makes (the absences).
     public func round(now: Date, enabled: Set<String>, teams: TeamsConfig, stopped: Bool) -> (wakes: [String: Wake], events: [RegistroEvent]) {
         executor.reap(now: now)
+        // The deferred tasks whose answers are all in, before any new wake.
+        if !stopped { executor.resumeAnswered(now: now, enabled: enabled) }
         var wakes: [String: Wake] = [:]
         var events: [RegistroEvent] = []
         for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where enabled.contains(project) {
@@ -110,6 +112,9 @@ public struct TeamWaker {
                             command: adapter == .command ? team.command : nil)
         let outcome = executor.start(spec, origin: .auto, team: .init(project: project, role: director),
                                      rotatedFrom: rotatedFrom, instructionsAtStart: instructionsAtStart, now: now)
+        if case .launched = outcome {
+            executor.supersedeDeferred(project: project, role: director, by: spec.id, now: now)
+        }
         switch outcome {
         case .launched, .launchTimedOut:
             // A timed-out start may be running: the brake keeps it as running.
