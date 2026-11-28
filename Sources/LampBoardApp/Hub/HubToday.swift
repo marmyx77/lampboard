@@ -87,7 +87,7 @@ struct HubTodayRow: View {
                             Text("\(today.count)").font(.system(size: 10, weight: .medium)).monospacedDigit()
                                 .foregroundStyle(HubPalette.muted)
                                 .padding(.horizontal, 5).padding(.vertical, 1)
-                                .overlay(Capsule().stroke(HubPalette.line, lineWidth: 1))
+                                .overlay(Capsule().stroke(HubPalette.muted.opacity(0.45), lineWidth: 1))
                         }
                     }
                     Text(today.columnLine).font(.system(size: 11)).foregroundStyle(HubPalette.muted)
