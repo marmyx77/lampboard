@@ -195,9 +195,12 @@ struct HubInboxView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            list.frame(minWidth: 300, idealWidth: 380, maxWidth: 460)
+            list.frame(minWidth: 280, idealWidth: 360, maxWidth: 420)
             Rectangle().fill(HubPalette.line).frame(width: 1)
-            detail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            ScrollView(.vertical) {
+                detail.frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .background(HubPalette.panel)
         .accessibilityIdentifier("hub.inbox.page")
@@ -281,7 +284,8 @@ struct HubInboxView: View {
     @ViewBuilder private func actions(_ row: RegistroInboxJSON.RowPayload) -> some View {
         if row.section != "history" {
             let options = HubInboxText.ordered(row.options ?? [])
-            HStack(spacing: 8) {
+            // One under the other: a label is never squeezed letter by letter.
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(options, id: \.id) { option in
                     Button(option.label + (option.onlyYou ? " · only you" : "")) {
                         feed.act(row.id, .answer, option: option.id)
@@ -313,6 +317,7 @@ struct HubInboxView: View {
                 Text(HubInboxText.sectionTitle(row.section).uppercased())
                     .font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(HubPalette.muted)
                 Text(row.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(HubPalette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let detail = row.detail {
                     Text(detail).font(.system(size: 12.5)).foregroundStyle(HubPalette.ink.opacity(0.9))
                         .fixedSize(horizontal: false, vertical: true)
@@ -324,9 +329,10 @@ struct HubInboxView: View {
                 if let parts = row.actParts, !parts.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("WHAT THE PROPOSAL DOES").font(.system(size: 10, weight: .semibold)).tracking(0.6)
-                            .foregroundStyle(HubPalette.muted)
+                            .foregroundStyle(HubPalette.muted).fixedSize(horizontal: false, vertical: true)
                         ForEach(parts, id: \.self) { part in
                             Text("· " + part).font(.system(size: 12)).foregroundStyle(HubPalette.ink.opacity(0.85))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }

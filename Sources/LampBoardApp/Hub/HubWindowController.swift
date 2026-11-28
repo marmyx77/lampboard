@@ -35,6 +35,29 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     init(model: HubModel) {
         self.model = model
         self.sidebarContent = model.deps.sidebar
+        super.init()
+        // The Inbox is a page of its own: the files and the last column, which
+        // belong to a session, step aside while it is shown, and come back as
+        // the person left them (D191).
+        model.$centre.removeDuplicates().receive(on: RunLoop.main)
+            .sink { [weak self] centre in self?.followCentre(centre) }
+            .store(in: &cancellables)
+    }
+
+    private var inboxShown = false
+
+    private func followCentre(_ centre: HubModel.Centre) {
+        guard let items = split?.splitViewItems, items.count > 3 else { return }
+        let inbox = centre == .inbox
+        guard inbox != inboxShown else { return }
+        inboxShown = inbox
+        if inbox {
+            items[2].isCollapsed = true
+            items[3].isCollapsed = true
+        } else {
+            items[2].isCollapsed = !Preferences.sharedDefaults.bool(forKey: Self.filesShownKey)
+        }
+        refreshToolbar()
     }
 
     /// Open, on screen or minimised to the Dock: either way it is there to come back to.
