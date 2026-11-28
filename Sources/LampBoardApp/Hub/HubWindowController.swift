@@ -49,7 +49,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             self.toggleSessions()
         }
         // Return on a project page opens its most urgent conversation, as a double
-        // click on its row does; never while something is typed, or a button holds the keys.
+        // click on its row does; never while something is typed.
         returnKey = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.keyCode == 36 || event.keyCode == 76, event.window === self.window, self.window?.attachedSheet == nil,
                   event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,

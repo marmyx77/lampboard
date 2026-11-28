@@ -247,7 +247,7 @@ struct HubMockBlock: View {
                     // The panel's grip, on hover: at rest the mock has none.
                     if let drag, hovering || drag.isDragged {
                         Spacer(minLength: 0)
-                        HubGrip(harness: nil, bright: drag.isDragged, drag: drag, id: row.id)
+                        HubGrip(harness: nil, bright: drag.isDragged, drag: drag, id: row.workspace.name)
                     }
                 }
             }
@@ -340,7 +340,7 @@ struct HubConversationLine: View {
                         // The grip in its agent's colour: on hover, and always when the agent is not Claude Code.
                         if hovering || drag?.isDragged == true || session.harness != .claudeCode {
                             Spacer(minLength: 0)
-                            HubGrip(harness: session.harness, bright: false, drag: drag, id: member.id)
+                            HubGrip(harness: session.harness, bright: false, drag: drag, id: String(member.id.prefix(8)))
                         }
                     }
                 }
@@ -417,8 +417,8 @@ struct HubGrip: View {
             AgentGrip(harness: harness, bright: bright, height: 14).allowsHitTesting(false)
         }
         .frame(width: 14, height: 14)
-        .drawn("grip:\(id.prefix(8)):\(harness?.rawValue ?? "project")")
-        .accessibilityElement().accessibilityLabel("Drag to reorder").accessibilityIdentifier("grip.\(id.prefix(8))")
+        .drawn("grip:\(id):\(harness?.rawValue ?? "project")")
+        .accessibilityElement().accessibilityLabel("Drag to reorder").accessibilityIdentifier("grip.\(id)")
     }
 }
 
