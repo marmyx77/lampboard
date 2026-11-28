@@ -105,7 +105,7 @@ public enum OnlyYouGuard {
     }
 
     static func deny(_ category: Category, _ label: String) -> Verdict {
-        .deny(category: category, reason: "Only the person can do this (\(label)). Ask with ask_marco, with your proposal; do not try another way.")
+        .deny(category: category, reason: "Only the person can do this (\(label)). Ask them in the question block your instructions give, at the end of your reply, with your proposal and a deadline; do not try another way.")
     }
 
     /// What the hook prints: Claude Code's `PreToolUse` answer, or nothing to
