@@ -18,6 +18,7 @@ import LampBoardCore
 ///   lampd item close --item id --reason r [--by who]
 ///   lampd item message --session id
 ///   lampd item relink --from id --to id
+///   lampd item gone --owner key        a role removed, a project removed, a session ended
 ///   lampd item note --item id --text t
 public enum RegistroCommand {
 
@@ -145,6 +146,16 @@ public enum RegistroCommand {
         case "relink":
             guard let from = need("from"), let to = need("to") else { return .failed("item relink needs --from and --to") }
             return .wrote([RegistroEvent(at: now, .relinked(from: from, to: to))], echo: to)
+
+        case "gone":
+            // The owner of these items is no more (P14): they pass to the
+            // director in a team, to the person otherwise — never orphaned.
+            guard let owner = need("owner") else { return .failed("item gone needs --owner <project/role | project#session>") }
+            let project = String(owner.prefix { $0 != "/" && $0 != "#" })
+            let team = teams.projects[project]
+            let isRole = owner.contains("/")
+            let to = isRole && team?.mode == .org && team?.director != nil && owner != "\(project)/\(team!.director!)" ? team!.director! : "you"
+            return .wrote([RegistroEvent(at: now, .ownerGone(owner: owner, to: to))], echo: "\(owner) → \(to)")
 
         case "note":
             guard let item = need("item"), let text = need("text") else { return .failed("item note needs --item and --text") }

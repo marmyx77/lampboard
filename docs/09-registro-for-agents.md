@@ -97,3 +97,11 @@ says `"rotate"` (past 150k of context, cold after 55 minutes, or new
 instructions). The fresh session starts from `lampd handoff --session <id>`, and
 the old one's items follow with `lampd item relink`. Keep the `instructions`
 fingerprint the command prints at the start, and pass it back each time.
+
+## When an owner is gone
+
+When a role is removed, a project leaves the team, or a conversation is ended for
+good, its open items are not orphaned: `lampd item gone --owner <project/role |
+project#session>` passes them to the director in an org-chart team, and to the
+person otherwise, or when it is the director that is gone. The Inbox says «Its
+owner is gone: passed to …».

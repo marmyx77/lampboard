@@ -372,6 +372,20 @@ enum RegistroStoreSuite {
             t.expect(first != nil && first != RegistroCollect.instructionsFingerprint(dir), "AGENTS.md counts too")
         },
 
+        TestCase("item gone: a removed role's items pass to the director; the director's own, or a flat project's, to the person") { t in
+            let now = ISO8601DateFormatter().date(from: "2027-01-15T20:00:00Z")!
+            let teams = TeamsConfig(projects: ["mk": .init(mode: .org, director: "director")])
+            func to(_ owner: String) -> String? {
+                guard case .wrote(let events, _) = RegistroCommand.voce(["gone", "--owner", owner], now: now, teams: teams),
+                      case .ownerGone(_, let to)? = events.first?.change else { return nil }
+                return to
+            }
+            t.expectEqual(to("mk/writer"), "director")
+            t.expectEqual(to("mk/director"), "you", "the director gone: the person")
+            t.expectEqual(to("site#d1e2f3a4"), "you", "a conversation in a flat project")
+            if case .failed = RegistroCommand.voce(["gone"], now: now, teams: teams) {} else { t.fail("an owner is needed") }
+        },
+
         TestCase("item show: the asking agent reads its answer") { t in
             var events = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause?", "--id", "q9"], now: t0))
             events += wrote(RegistroCommand.voce(["answer", "--item", "q9", "--option", "pause", "--device", "mac"], now: t0 + 60))
