@@ -113,14 +113,18 @@ public struct RelayClient: Sendable {
     }
 
     /// `GET /health`: `ok`, or why not (`hello` carries it, §2.11).
-    public func health() async -> RelayOutcome {
+    public func health() async -> RelayOutcome { await healthReport().outcome }
+
+    /// `GET /health` with the version the relay says it runs, when it is well
+    /// and says one: what tells a source which requests it may send.
+    public func healthReport() async -> (outcome: RelayOutcome, version: RelayVersion?) {
         let answer = await exchange("GET", "/health", nil)
-        guard case .success(let response) = answer else { return outcome(of: answer) }
+        guard case .success(let response) = answer else { return (outcome(of: answer), nil) }
         guard response.status == 200,
               let object = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any],
               object["status"] as? String == "ok"
-        else { return .unreachable("the relay says it is not well (\(response.status))") }
-        return .ok
+        else { return (.unreachable("the relay says it is not well (\(response.status))"), nil) }
+        return (.ok, (object["version"] as? String).flatMap(RelayVersion.init))
     }
 
     // MARK: - Reading answers
@@ -210,6 +214,25 @@ public struct RelayChallenge: Codable, Equatable, Sendable {
         guard let issued else { return nil }
         self.init(nonce: nonce, issuedAt: issued)
     }
+}
+
+/// The relay's version as its `/health` says it (`major.minor.patch`).
+public struct RelayVersion: Comparable, Sendable, CustomStringConvertible {
+    public let parts: [Int]
+
+    /// The first relay that takes a collapse id and a withdraw.
+    public static let collapse = RelayVersion("1.1.0")!
+
+    public init?(_ text: String) {
+        let pieces = text.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...3).contains(pieces.count), text.count <= 20 else { return nil }
+        let numbers = pieces.compactMap { Int($0) }.filter { $0 >= 0 }
+        guard numbers.count == pieces.count else { return nil }
+        parts = numbers + Array(repeating: 0, count: 3 - numbers.count)
+    }
+
+    public static func < (a: RelayVersion, b: RelayVersion) -> Bool { a.parts.lexicographicallyPrecedes(b.parts) }
+    public var description: String { parts.map(String.init).joined(separator: ".") }
 }
 
 /// What a withdraw carries (`lb.w` and `lb.e`, relay 1.1.0): the collapse id

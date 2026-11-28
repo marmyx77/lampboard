@@ -28,6 +28,8 @@ enum PushSuite {
         var answers: [PushKind: RelayHTTPResponse] = [:]
         private(set) var pushes: [RelayPushRequest] = []
         private(set) var healthChecks = 0
+        /// What its /health says it runs: 1.1.0 takes collapse ids and withdraws.
+        var version: String? = "1.1.0"
 
         init(_ answer: RelayHTTPResponse = RelayHTTPResponse(status: 200, body: Data(#"{"outcome":"ok","status":"ok"}"#.utf8))) {
             self.answer = answer
@@ -56,7 +58,14 @@ enum PushSuite {
         private func record(_ url: URL, _ body: Data?) -> RelayHTTPResponse {
             lock.lock()
             defer { lock.unlock() }
-            if url.path == "/health" { healthChecks += 1 }
+            if url.path == "/health" {
+                healthChecks += 1
+                // The relay's own /health body, at the version the test names.
+                if answer.status == 200 {
+                    let said = version.map { #","version":"\#($0)""# } ?? ""
+                    return RelayHTTPResponse(status: 200, body: Data(#"{"status":"ok","service":"lampboard-relay"\#(said)}"#.utf8))
+                }
+            }
             if url.path == "/v1/push", let body, let request = try? V1Codec.decoder().decode(RelayPushRequest.self, from: body) {
                 pushes.append(request)
                 return answers[request.kind] ?? answer
@@ -430,6 +439,75 @@ enum PushSuite {
             let mine = PushCollapse.id(item: "q1", secret: Data(repeating: 1, count: 32))
             t.expect(PushCollapse.id(item: "q1", secret: Data(SHA256.hash(data: other.rawRepresentation))) != mine,
                      "the secret is the machine's")
+        },
+
+        TestCase("Against relay 1.0.0 the Registro rings as before, with nothing it would refuse; at 1.1.0 it switches on by itself") { t in
+            let paths = F.home("push-registro-old")
+            defer { F.remove(paths) }
+            let relay = FakeRelay()
+            relay.version = "1.0.0"
+            let service = live(paths, relay)
+            guard case .success = service.register(registration(), by: device, at: F.t0) else { return t.fail("refused") }
+            let q = RegistroPushLine(id: "q1", title: "Needs you · shop", body: "Ship it?")
+            service.pushes.registro([q], fresh: [q.id], at: F.t0, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.pushes.map(\.kind), [.alert], "the new item rings, once")
+            t.expectNil(relay.pushes.first?.collapseId, "no collapse id for a relay that does not know it")
+            let edited = RegistroPushLine(id: q.id, title: "Needs you · shop · ×2", body: "Ship it?")
+            service.pushes.registro([edited], fresh: [], at: F.t0 + 120, macHere: false)
+            service.pushes.registro([], fresh: [], at: F.t0 + 240, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.pushes.count, 1, "no update and no withdraw")
+            t.expect(service.pushes.relayHealth?.outcome != "refused", "never «the relay refused»")
+            t.expectEqual(service.pushes.registroShown, [:])
+            t.expectEqual(relay.healthChecks, 1, "its version asked once, then believed for the hour")
+
+            relay.version = "1.1.0"
+            let p = RegistroPushLine(id: "p1", title: "Broken · blog", body: "The feed is down")
+            service.pushes.registro([p], fresh: [p.id], at: F.t0 + 600, macHere: false)
+            _ = service.pushes.drain()
+            t.expectNil(relay.pushes.last?.collapseId, "within the hour: still the old path")
+            let r = RegistroPushLine(id: "r1", title: "Needs you · shop", body: "Pause it?")
+            service.pushes.registro([p, r], fresh: [r.id], at: F.t0 + 3700, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.healthChecks, 2, "asked again after the hour")
+            t.expectNotNil(relay.pushes.last?.collapseId, "1.1.0: one alert per item")
+            service.pushes.registro([p], fresh: [], at: F.t0 + 3820, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.pushes.last?.kind, .withdraw, "and withdrawn when it leaves")
+            t.expectEqual(relay.pushes.last?.collapseId, relay.pushes[relay.pushes.count - 2].collapseId)
+        },
+
+        TestCase("A relay that names no version, or does not answer, is the one before; a withdraw it refuses is not the phone's news") { t in
+            let paths = F.home("push-registro-noversion")
+            defer { F.remove(paths) }
+            let relay = FakeRelay()
+            relay.version = nil
+            let service = live(paths, relay)
+            guard case .success = service.register(registration(), by: device, at: F.t0) else { return t.fail("refused") }
+            let q = RegistroPushLine(id: "q1", title: "Needs you · shop", body: "Ship it?")
+            service.pushes.registro([q], fresh: [q.id], at: F.t0, macHere: false)
+            _ = service.pushes.drain()
+            t.expectNil(relay.pushes.last?.collapseId, "no version said: none assumed")
+
+            relay.version = "1.1.0"
+            let r = RegistroPushLine(id: "r1", title: "Needs you · shop", body: "Pause it?")
+            service.pushes.registro([r], fresh: [r.id], at: F.t0 + 3700, macHere: false)
+            _ = service.pushes.drain()
+            t.expectNotNil(relay.pushes.last?.collapseId)
+            // Rolled back within the hour: the withdraw is refused.
+            relay.answers[.withdraw] = RelayHTTPResponse(status: 400, body: Data(#"{"outcome":"refused","reason":"kind is not alert, background or liveactivity"}"#.utf8))
+            relay.version = "1.0.0"
+            service.pushes.registro([], fresh: [], at: F.t0 + 3820, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.pushes.last?.kind, .withdraw)
+            t.expect(service.pushes.relayHealth?.outcome != "refused", "the strip does not say the relay refused")
+            let checks = relay.healthChecks
+            let s = RegistroPushLine(id: "s1", title: "Needs you · shop", body: "Again?")
+            service.pushes.registro([s], fresh: [s.id], at: F.t0 + 3940, macHere: false)
+            _ = service.pushes.drain()
+            t.expectEqual(relay.healthChecks, checks + 1, "the version asked again at once")
+            t.expectNil(relay.pushes.last?.collapseId, "and the old path taken")
         },
     ])
 }

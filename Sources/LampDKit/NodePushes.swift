@@ -40,6 +40,8 @@ public final class NodePushes: @unchecked Sendable {
     /// Each device's Live Activity updates, under the relay's quota.
     private var liveBudgets: [String: LiveActivityBudget] = [:]
     private var lastHealthCheck: Date?
+    /// The relay's version as its `/health` last said it, and when.
+    private var relayVersion: (version: RelayVersion?, at: Date)?
     private var inFlight = 0
     /// Every push handed to the relay and what came of it, newest last: what
     /// the checks read. Never a token, a capability or an envelope.
@@ -85,6 +87,8 @@ public final class NodePushes: @unchecked Sendable {
     public static let liveActivityQuiet: TimeInterval = 60
     /// How often the relay's `/health` is asked when nothing else was sent.
     public static let healthEvery: TimeInterval = 10 * 60
+    /// How long the relay's version is believed before `/health` is asked again.
+    public static let relayVersionEvery: TimeInterval = 3600
     /// The pause before the one retry of a push the relay did not answer.
     public static let retryPause: TimeInterval = 1
 
@@ -244,8 +248,14 @@ public final class NodePushes: @unchecked Sendable {
     ///   nothing, and takes away what is no longer true.
     ///
     /// `lines` is every item an alert may stand for now, `RegistroRound.pushLines`.
+    ///
+    /// A relay before 1.1.0 takes no collapse id and no withdraw: against one,
+    /// each new item is one alert as before 1.1.0, nothing is replaced and
+    /// nothing withdrawn, and nothing is sent that it would refuse. The path
+    /// switches on by itself once its `/health` says 1.1.0 (`relayTakesCollapse`).
     public func registro(_ lines: [RegistroPushLine], fresh: Set<String>, at now: Date, macHere: Bool) {
         guard let relay, let key else { return }
+        let perItem = relayTakesCollapse(at: now)
         var work: [(device: String, request: RelayPushRequest, kind: PushKind, event: PushEvent?)] = []
         locked {
             reloadDevicesIfChanged()
@@ -260,7 +270,18 @@ public final class NodePushes: @unchecked Sendable {
                 let device = PushDevice(id: id, preferences: registration.preferences ?? .standard,
                                         usedAt: used[id]?.at, focusedSession: used[id]?.session)
                 let rings = !macHere && !device.isPresent(at: now)
-                for line in lines {
+                for line in lines where !perItem {
+                    // Relay 1.0.0: the new items only, each once, as before.
+                    guard fresh.contains(line.id), rings else { continue }
+                    guard !holds.holds(.alert, at: now) else { held += 1; continue }
+                    let content = next(PushContent(source: identity.name, journal: state.journal, seq: 0, at: now, title: line.title,
+                                                   body: line.body, session: nil, event: .summary, counts: counts))
+                    if let request = seal(content, kind: .alert, urgent: false, to: id, registration,
+                                          capability: registration.capability, token: registration.token, key: key, now: now) {
+                        work.append((id, request, .alert, .summary))
+                    }
+                }
+                for line in lines where perItem {
                     let known = shown[line.id]
                     guard known != line.shown, known != nil || fresh.contains(line.id), rings else { continue }
                     guard !holds.holds(.alert, at: now) else { held += 1; continue }
@@ -274,7 +295,7 @@ public final class NodePushes: @unchecked Sendable {
                         shown[line.id] = line.shown
                     }
                 }
-                for item in shown.keys.sorted() where !current.contains(item) && !holds.holds(.withdraw, at: now) {
+                for item in shown.keys.sorted() where perItem && !current.contains(item) && !holds.holds(.withdraw, at: now) {
                     let content = next(PushContent(source: identity.name, journal: state.journal, seq: 0, at: now, title: "counts",
                                                    body: "", session: nil, event: .counts, counts: counts))
                     if let request = seal(content, kind: .withdraw, urgent: false, to: id, registration,
@@ -304,6 +325,21 @@ public final class NodePushes: @unchecked Sendable {
         Data(SHA256.hash(data: Data("lampboard.collapse.v1".utf8) + key.rawRepresentation))
     }
 
+    /// Whether the relay takes collapse ids and withdraws (1.1.0): what its
+    /// `/health` said within the hour, or asks it now. A relay that does not
+    /// answer, or names no version, is taken as the one before.
+    func relayTakesCollapse(at now: Date) -> Bool {
+        guard let relay else { return false }
+        if let known = locked({ relayVersion }), now >= known.at, now.timeIntervalSince(known.at) < Self.relayVersionEvery {
+            return known.version.map { $0 >= RelayVersion.collapse } ?? false
+        }
+        let (outcome, version) = Self.wait { await relay.healthReport() }
+        // Not answered: the old path this round, and asked again at the next.
+        guard case .ok = outcome else { return locked { relayVersion?.version.map { $0 >= RelayVersion.collapse } ?? false } }
+        locked { relayVersion = (version, now) }
+        return version.map { $0 >= RelayVersion.collapse } ?? false
+    }
+
     /// Which Registro items each device holds an alert for, by what it says:
     /// what the checks read.
     public var registroShown: [String: [String: String]] { locked { state.registroShown ?? [:] } }
@@ -313,8 +349,9 @@ public final class NodePushes: @unchecked Sendable {
         guard let relay else { return }
         locked { lastHealthCheck = now }
         queue.async { [self] in
-            let outcome = Self.wait { await relay.health() }
+            let (outcome, version) = Self.wait { await relay.healthReport() }
             locked {
+                if case .ok = outcome { relayVersion = (version, now) }
                 // A push's answer is newer news than a health check's.
                 if inFlight == 0 || health == nil { health = outcome.health(at: now) }
             }
@@ -379,7 +416,15 @@ public final class NodePushes: @unchecked Sendable {
                 // is the device's news, not the relay's: it is dropped below, and
                 // the phone's strip must not say the relay refused (18/10: an
                 // ended Live Activity's `ExpiredToken`).
-                if case .gone = outcome {} else { health = outcome.health(at: now) }
+                if case .gone = outcome {
+                } else if kind == .withdraw, case .refused = outcome {
+                    // A relay that takes no withdraw after all (rolled back
+                    // within the hour): not the phone's news, and its version
+                    // is asked again before the next one.
+                    relayVersion = nil
+                } else {
+                    health = outcome.health(at: now)
+                }
                 holds.heard(outcome, for: kind, at: now)
                 sent.append(Sent(device: device, kind: kind, event: event, session: session, outcome: outcome, at: now))
                 if sent.count > 500 { sent.removeFirst(sent.count - 500) }

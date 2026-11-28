@@ -175,6 +175,14 @@ enum PushEnvelopeSuite {
             t.expect(PushCollapse.isValid(String(repeating: "a", count: 64)) && PushCollapse.isValid("a.b_c:d-e"), "the edges are taken")
         },
 
+        TestCase("The relay's version, as its /health says it, decides the per-item path") { t in
+            t.expect(RelayVersion("1.0.0")! < RelayVersion.collapse, "1.0.0 takes no collapse id")
+            t.expect(!(RelayVersion("1.1.0")! < RelayVersion.collapse) && !(RelayVersion("1.10")! < RelayVersion.collapse), "1.1.0 and later do")
+            t.expect(RelayVersion("1.0.9")! < RelayVersion("1.1")!, "compared as numbers")
+            t.expect(RelayVersion("2")! > RelayVersion("1.9.9")!, "a major is more")
+            for bad in ["", "1.x", "1..0", "-1.0.0", "1.0.0.0", "v1.1.0"] { t.expectNil(RelayVersion(bad), bad) }
+        },
+
         TestCase("The app reads a withdraw only with its envelope and a collapse id the relay would take") { t in
             let id = PushCollapse.id(item: "q1", secret: Data(repeating: 1, count: 32))
             t.expectEqual(RelayWithdrawal(userInfo: ["lb": ["w": id, "e": "c2VhbGVk"]])?.collapseId, id)
