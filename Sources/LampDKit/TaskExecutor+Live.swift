@@ -13,6 +13,8 @@ extension TaskExecutor {
                                     windows: ExecutorWindows.reader(paths: paths, name: config.name), environment: passed(environment))
         if let systemctl = SystemctlControl.locate(environment: environment) { executor.control = SystemctlControl(tool: systemctl) }
         executor.invocation = environment["INVOCATION_ID"].flatMap { $0.isEmpty ? nil : $0 }
+        executor.agents = AgentFolders.load(paths)
+        executor.origins = config.agentOrigins
         executor.circuit()
         return executor
     }

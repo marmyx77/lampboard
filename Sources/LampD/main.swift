@@ -87,7 +87,7 @@ import Darwin
 //   lampd stop | resume --project p   the same for one team: its wakes, its tasks' resumes, its deadlines and its guard;
 //                                     the others go on, and a turn already running is not interrupted
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
-//   lampd agents                      the agents a session started here can run: the known ones installed, the configured ones (JSON)
+//   lampd agents [--runs [--json]] | test --spec f | allow | disallow   the agents a session here can run (JSON); the executor's; a spec tried; what you let a role be run by
 //   lampd version
 
 signal(SIGPIPE, SIG_IGN)
@@ -138,11 +138,9 @@ if case .refused(let why, let code) = LampDArguments.check(arguments) {
 // Inside a run the executor started: its own project's items, and nothing of the person's.
 // `task exec` is the unit's own command, not the run's.
 if arguments.prefix(2) == ["task", "exec"], let why = RunScope.execRefusal(task: option("id")) { fail(why, code: 1) }
-if arguments.prefix(2) != ["task", "exec"],
-   let scope = RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }),
-   let why = scope.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }) {
-    fail(why, code: 1)
-}
+let bound = arguments.prefix(2) == ["task", "exec"] ? nil : RunScope.current(arguments, environment: environment, paths: paths)
+if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) })
+    ?? bound.refusal { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
 
 switch arguments.first {
@@ -269,6 +267,7 @@ case "item", "voce":
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
         exit(0)
     }
+    let asker = RequestAsker.current(environment: environment, scope: bound?.scope)
     if RequestAsker.signing.contains(arguments.dropFirst().first ?? ""),
        let why = asker.refusal(session: option("session"), role: option("role"), author: option("author") ?? option("by")) { fail(why, code: 1) }
     let teams = TeamsConfig.load(paths.teamsFile)
@@ -277,6 +276,8 @@ case "item", "voce":
         mine.flatMap { ItemReach(paths: paths, state: store.state()).filer(session: $0, project: project, role: role) }
     }
     var words = Array(arguments.dropFirst())
+    // A run's item is its role's, said or not.
+    if words.first == "new" || words.first?.hasPrefix("--") == true, option("role") == nil, let role = asker.scope?.role { words += ["--role", role] }
     var asked: ItemRequest?
     func made(_ words: [String]) -> RegistroCommand.Outcome {
         RegistroCommand.voce(words, now: Date(), teams: teams, inSession: mine != nil, state: store.state(),
@@ -501,7 +502,10 @@ case "role":
     switch arguments.dropFirst().first {
     case "test":
         guard let project = option("project") else { fail("role test --project p [--role r] [--no-hello] [--json]") }
-        output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"), json: arguments.contains("--json"), environment: environment)
+        // What runs a role is asked of the agents this machine has (D262).
+        let (probe, unsure) = RoleProbe.live(paths: paths, config: config, environment: environment)
+        output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"),
+                                  json: arguments.contains("--json"), probe: probe, unsure: unsure)
     case "list", "pause", "resume", "terminate", "retry":
         let verb = arguments[1]
         guard let project = option("project") else { fail("role \(verb) needs --project") }
@@ -737,11 +741,7 @@ case "move":
     _ = LampDStatus.ask(paths.socket, line: "look", timeout: 25)
 
 case "agents":
-    // What the Mac and the phone ask before a session starts here (r5.3 §21):
-    // one JSON line. A configuration with an agent written wrong says so on
-    // standard error, and the rest still answer.
-    if let configProblem { FileHandle.standardError.write(Data("lampd: \(configProblem)\n".utf8)) }
-    print(AgentRoster.json(config.offeredAgents(path: environment["PATH"], home: paths.home)))
+    agentsVerb()
 
 case "version", "--version":
     print("lampd \(version)")

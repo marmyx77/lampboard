@@ -5,16 +5,13 @@ import LampDKit
 /// `lampd task`: a run here and now, one of the executor's, and what they left.
 func taskVerb() {
     func readSpec() -> TaskSpec {
-        guard let file = option("spec") else { fail("task \(arguments.dropFirst().first ?? "") --spec <file.json>") }
-        guard let data = FileManager.default.contents(atPath: file) else { fail("cannot read \(file)") }
-        switch TaskContract.spec(data) {
-        case .success(let read): return read
-        case .failure(let error): fail(error.message)
-        }
+        SpecGate.spec(option("spec"), verb: arguments.dropFirst().first ?? "", caller: Caller.current(environment: environment)) { fail($0, code: $1) }
     }
     func executor() -> TaskExecutor {
-        if let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) { return executor }
-        fail("no systemd-run on this machine: the executor needs systemd --user", code: 1)
+        guard let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) else {
+            fail("no systemd-run on this machine: the executor needs systemd --user", code: 1)
+        }
+        return executor
     }
     switch arguments.dropFirst().first {
     case "run":
@@ -23,7 +20,7 @@ func taskVerb() {
         // 1 fail, 3 can't tell.
         RunSignals.shared.listen()
         let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(signals: .shared), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
-                                    home: environment["HOME"] ?? paths.home)
+                                    home: environment["HOME"] ?? paths.home, agents: AgentFolders.load(paths), origins: config.agentOrigins)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
     case "start":

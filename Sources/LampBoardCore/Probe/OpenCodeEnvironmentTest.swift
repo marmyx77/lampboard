@@ -64,7 +64,7 @@ public enum OpenCodeEnvironmentTest {
     // theirs: packages/adapters/opencode-local/src/server/parse.ts#parseOpenCodeJsonl at dadbc495
     static func read(_ stdout: String) -> (summary: String, error: String?, statuses: [Int]) {
         var texts: [String] = [], errors: [String] = [], statuses: [Int] = []
-        for event in ClaudeStreamReader.records(stdout) {
+        for event in JSONLines.records(stdout) {
             switch event["type"] as? String {
             case "text": if let t = (event["part"] as? [String: Any])?["text"] as? String, !t.isEmpty { texts.append(t) }
             case "error":

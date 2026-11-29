@@ -221,6 +221,10 @@ lampd item new --kind question --project <folder name> \
   whether it is still open, the answer, and how far the answer got («delivery»).
   What the person writes in your conversation never touches an item: when it
   settles one, take your question back with `lampd item withdraw`, and say what you did.
+- In a run of the executor's what you write is your role's: `lampd` knows it by the run's token
+  (`LAMPBOARD_RUN_TOKEN`, in your environment; keep it there). Another project, role or name is
+  refused, and so is a write after the run has ended, a write with another run's token, and anything
+  with `--device`, which is the person's.
 - The item is yours: filed from a Claude Code conversation of that project, it
   carries its id without being told (`CLAUDE_CODE_SESSION_ID`); `--session <id>`
   says another. With neither, its words go to its role's conversation (`--role`),

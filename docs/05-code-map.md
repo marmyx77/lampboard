@@ -2545,6 +2545,9 @@ are (D216).
 The text added to Claude Code's system prompt: its limit, and the fingerprint by which a
 session given another is left for a fresh one (D217).
 
+### `JSONLines.swift`
+An output that has an object a line, read as its objects: the probes and Codex's stream.
+
 ### `ClaudeStreamReader.swift`
 A run's stream read line by line, once, with nothing kept that grows with it: the session,
 the model, the result, the API error and the limit it ended on, the tokens, the receipts,
@@ -2608,6 +2611,38 @@ Nothing calls it yet: the claim is lane 2's.
 ### `UsageCheckpoint.swift`
 What a run had spent when it was last looked at, and when a checkpoint is due. Ported from
 Paperclip.
+
+### `AgentDescriptor.swift`, `AgentSetting.swift`, `AgentRegistry.swift`, `AgentManifest.swift`
+The agents the executor can run (D262): `TaskAdapter`, an agent's name, which may be one nobody
+knows; what each takes, its settings by their schema, its session's shape, how it is tested;
+`AgentRegistry.builtIn`, `lampd`'s own, and the folders' (`agent.json`). Break `AgentDescriptor.problem`
+and an agent is asked what it does not do, in silence.
+
+### `AgentGrant.swift`
+What the person lets run, and what an agent may start by itself (D262, D263): pure, the files read by
+`lampd`. Break `startableByAgents` and an agent starts what it likes.
+
+### `AgentVerdict.swift`, `PlainTaskRun.swift`, `HTTPTaskRun.swift`, `RunInactivity.swift`
+What every agent's run leaves, made into the contract in one place: clean words, its items, the
+session the next run must not resume, how it was stopped. A program's by its exit, an address's by its
+answer (D264). How long a run stands still before it is stopped (the monitor of every agent).
+
+### `AgentAddress.swift`
+Where an agent may be asked (D265): public, or a private origin the person named; never link-local.
+Pure: the name's addresses are handed in. Break it and a spec reaches the machine's own network.
+
+### `CodexModels.swift`, `CodexInvocation.swift`, `CodexStreamReader.swift`, `CodexFailure.swift`, `CodexTaskRun.swift`
+Codex (D263), in `Agents/Codex/`, with `CodexQuota.swift` (what its account has left, as its app-server says it): its models and their efforts, `codex exec`'s words and its sandbox,
+its events read line by line, why it failed, its run in the contract. Ported from Paperclip.
+
+### `ClaudeModels.swift`
+Claude's models in the order they are shown. Ported from Paperclip.
+
+### `RunToken.swift`, `WakePayload.swift`
+A run's token and what it proves of its writer (D267); a wake as data, for any agent (D266).
+
+### `RunLogEntry+Codex.swift`
+A record of `codex exec --json` as the log's entries. Ported from Paperclip.
 
 ### `TaskContract.swift`, `TaskSpec.swift`, `TaskResult.swift`, `ClaudeTaskRun.swift`, `TaskTokenMeter.swift`
 The executor's contract (§13 step 7), shared by every adapter: `TaskSpec` (id,
@@ -4079,6 +4114,13 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TeamWaker+Director.swift` · `TeamWaker+Instructions.swift` · `TeamWaker+Absences.swift` | a director's wake, its words, the assigned-work invariant |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the run's own deadline (`timeoutSeconds`); the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
+| `Agents/AgentAdapter.swift` · `ClaudeAgent.swift` · `ProcessAgent.swift` · `HTTPAgent.swift` · `CodexAgent.swift` | the executor's agents (D262): what is asked of each and how each is run; `Agents.builtIn` is the one list. An address is asked with the system's `curl`, its addresses pinned (D265); Codex on the person's own home (D263) |
+| `Agents/AgentFolders.swift` · `Agents/AgentsCommand.swift` | the person's own agents, read from their folders; `lampd agents --runs` (what the executor can run here, installed or not); no sandbox is not an agent's to ask |
+| `Agents/RunTokens.swift` · `Agents/RunBinding.swift` · `Store/StoreMigrations+Agents.swift` | a run's token (D267): made as the unit starts it, told to its process, its digest and its process in the store (steps 80, 82); which run a command is in when its cgroup does not say, and that a token is used in its own |
+| `Agents/AgentGrants.swift` · `TeamWaker+Grants.swift` | what the person lets run (D262, step 81): a role by this agent, a folder's agent as its files are; `lampd agents allow`; the item that asks them |
+| `Agents/AgentProbe.swift` | the environment test of a program, an address, a folder's agent; `lampd agents test --spec f` (E-N1) |
+| `Agents/CodexQuotaProbe.swift` | Codex's windows asked of `codex app-server`, no turn started (E-C8): what the executor's caps read of it |
+| `TeamSpec.swift` | which agent runs a team's director, and the spec it is given |
 | `TaskProcess.swift` · `TaskRunner+Command.swift` | the process a run starts, injected; the `command` adapter's run |
 | `LiveTaskProcess.swift` · `RunSupervision.swift` · `RunSpawn.swift` · `RunProcessTable.swift` · `RunSignals.swift` · `RunLock.swift` · `RunLimits.swift` · `RunEnvironment.swift` | the real process (D216): `posix_spawn` at the head of a group, its streams read as they come and not held, the reason first and then SIGTERM, the grace, SIGKILL to the group and to what carries the run's mark; the cleanup after the last record, the inactivity monitor from `/proc`; what of the environment a run gets; a stop kept from the start of `exec`; the lock by which a run whose process died is known dead |
 | `RunStartFailure.swift` | a process that could not be started, with the system's code under it |

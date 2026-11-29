@@ -59,7 +59,7 @@ public enum SecretRedaction {
     static let nameAtEnd = RunFailure.rx("\(names)$")
     static let hints = ["api", "key", "token", "auth", "bearer", "secret", "pass", "credential", "jwt", "private", "cookie", "connectionstring",
                         "sk-", "sk_live_", "sk_test_", "rk_live_", "rk_test_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
-                        "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "akia", "asia", "aiza", "glpat-"]
+                        "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "akia", "asia", "aiza", "glpat-", "lbrt_"]
 
     // theirs: packages/adapter-utils/src/command-redaction.ts#maybeContainsSecretText at dadbc495
     static func mayHold(_ text: String) -> Bool {
@@ -86,7 +86,8 @@ public enum SecretRedaction {
     static let underscored = #"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16}[A-Za-z0-9]*\b"#
     static let gitHub = #"\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{16}[A-Za-z0-9_]*\b"#
     static let shapes = [openAI, underscored, gitHub, #"\bxox[baprs]-[A-Za-z0-9-]{10}[A-Za-z0-9-]*\b"#, #"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"#,
-                         #"\bAIza[0-9A-Za-z_-]{20}[0-9A-Za-z_-]*\b"#, #"\bglpat-[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*\b"#].map(exact)
+                         #"\bAIza[0-9A-Za-z_-]{20}[0-9A-Za-z_-]*\b"#, #"\bglpat-[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*\b"#,
+                         #"\blbrt_[A-Za-z0-9_-]{43}"#].map(exact)
     static let standalone = exact("\(openAI)|\(gitHub)|\(underscored)")
     static let dotted = exact(#"\b(?<![A-Za-z0-9_]-{0,8})[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*){2}(?:\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*)?\b"#)
     static let pem = exact(#"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z]+ )*PRIVATE KEY-----|$)"#)

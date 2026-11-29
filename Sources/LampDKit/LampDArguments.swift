@@ -206,7 +206,12 @@ public enum LampDArguments {
         Verb(path: ["stop"], values: ["project"], usage: "stop [--project p]   (every agent, or one project's team; a turn already running is not interrupted)"),
         Verb(path: ["resume"], values: ["project"], usage: "resume [--project p]"),
         Verb(path: ["away"], words: 1...1, known: ["on", "off"], usage: "away on|off"),
-        Verb(path: ["agents"], usage: "agents"),
+        Verb(path: ["agents"], flags: ["runs", "json"], usage: "agents [--runs [--json]]"),
+        Verb(path: ["agents", "allow"], values: ["agent", "project", "role"],
+             usage: "agents allow --project p --role r | --agent <type>   (yours alone: what runs a role, or a folder's agent, as it is now)"),
+        Verb(path: ["agents", "disallow"], values: ["agent", "project", "role"], usage: "agents disallow --project p --role r | --agent <type>"),
+        Verb(path: ["agents", "test"], values: ["spec"], flags: ["no-hello", "json"],
+             usage: "agents test --spec <file.json> [--no-hello] [--json]   (starts the agent once and spends; --no-hello does not)"),
         Verb(path: ["version"], usage: "version"),
         Verb(path: ["--version"], usage: "--version"),
     ]

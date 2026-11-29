@@ -26,6 +26,7 @@ public struct RegistroRound {
     public func run(now: Date) throws -> [RegistroEvent] {
         // What the engine posted and a killed process did not write.
         if Store.exists(paths) { _ = try? Store.open(paths).flush() }
+        AgentGrants(paths: paths).seed(now: now)
         let store = RegistroStore(paths: paths)
         let read = store.load()
         let state = RegistroState(events: read.events)

@@ -820,6 +820,106 @@ s = open(p).read()
 open(p, "w").write(s.replace("facts?.session?.live == true || facts?.givenTo != nil", "facts != nil", 1))
 PY
 
+chapter "The agents: what each takes, where each may be asked"
+
+protect Sources/LampBoardCore/Agents/AgentRegistry.swift
+attack_swift "a folder's agent taking the name of one of lampd's own" "lampd's own are there" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentRegistry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let known = find(agent.type) {', 'if let known = find(agent.type), !known.isBuiltIn {', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/AgentDescriptor.swift
+attack_swift "an agent asked what it does not take" "what an agent does not take is refused" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentDescriptor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(.maxTurns, spec.maxTurns != nil),', '', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/AgentManifest.swift
+attack_swift "a folder's executable outside its folder" "a folder's manifest" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentManifest.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('parts.contains(where: { $0 == ".." ||', 'parts.contains(where: {', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/AgentAddress.swift
+attack_swift "a private network opened by one allowed port" "a private origin only when that very one" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentAddress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let open = allowed.contains(endpoint.origin)', 'let open = allowed.contains { $0.contains(endpoint.host) }', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/AgentAddress.swift
+attack_swift "the cloud's own address asked when its origin is named" "a link-local address never" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentAddress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('where isLinkLocal(address) ||', 'where (!open && isLinkLocal(address)) ||', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/AgentAddress.swift
+attack_swift "only the first of a name's addresses looked at" "one private answer" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentAddress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('for address in addresses where', 'for address in addresses.prefix(1) where', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/Codex/CodexInvocation.swift
+attack_swift "Codex let out of its sandbox by default" "a first run and a resumed one" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/Codex/CodexInvocation.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('bypass: bypass ?? false', 'bypass: bypass ?? true', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/Codex/CodexStreamReader.swift
+attack_swift "cached tokens counted twice in a Codex run" "the thread, the answer, the counters apart" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/Codex/CodexStreamReader.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('input: max(0, input - cached)', 'input: max(0, input)', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/Codex/CodexStreamReader.swift
+attack_swift "a turn of Codex's thought over because an earlier one was" "a turn begun again" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/Codex/CodexStreamReader.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            terminal = nil\n', '', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/Codex/CodexFailure.swift
+attack_swift "a thread lost because another's noise was read" "a thread that is no more" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/Codex/CodexFailure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if resumed, stream.session == nil, signal == nil,', 'if resumed, signal == nil,', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/Codex/CodexFailure.swift
+attack_swift "a reason taken from a tool's log around Codex's own error" "what the agent wrote is no reason" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/Codex/CodexFailure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(around?.cls == .loginRequired ? around : nil)', 'around', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/RunToken.swift
+attack_swift "a run's token good after its run" "its run ended" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/RunToken.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard live(record.run) else', 'guard !record.run.isEmpty else', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/RunToken.swift
+attack_swift "a run writing as another role" "what a command says of its writer" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/RunToken.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let role, role != own {', 'if let role, role.isEmpty {', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/RunInactivity.swift
+attack_swift "a run stopped for standing still while it works" "any byte and any work" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/RunInactivity.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('lastActivityAt = max(lastActivityAt, at)\n    }\n\n    /// True once', 'workCount += 0\n    }\n\n    /// True once', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
@@ -2345,9 +2445,9 @@ open(p, "w").write(s.replace("if case .refused(let why, let code) = LampDArgumen
 PY
 
 # The manual in a run's command line by a function nobody calls: the agent told nothing.
-protect Sources/LampD/main.swift
+protect Sources/LampD/TaskVerb.swift
 attack_platform Scripts/test-lampd.sh "a run without the agents' manual" "an agent with the skill alone files an item" <<'PY'
-p = "Sources/LampD/main.swift"
+p = "Sources/LampD/TaskVerb.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("process: SkilledProcess(LiveTaskProcess(", "process: (LiveTaskProcess(", 1).replace("), paths: paths, selfPath: selfPath), claude: TaskRunner", ")), claude: TaskRunner", 1))
 PY
@@ -2461,15 +2561,15 @@ protect Sources/LampD/main.swift
 attack_platform Scripts/test-lampd.sh "a run with no scope" "its own project's items and what its role was given" <<'PY'
 p = "Sources/LampD/main.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("   let scope = RunScope.current(", "   environment[\"NEVER\"] != nil, let scope = RunScope.current(", 1))
+open(p, "w").write(s.replace('let bound = arguments.prefix(2) == ["task", "exec"] ? nil :', 'let bound = environment["NEVER"] == nil ? nil :', 1))
 PY
 
 # What a run made, left in its text: an engine nobody calls.
-protect Sources/LampD/main.swift
+protect Sources/LampD/TaskVerb.swift
 attack_platform Scripts/test-lampd.sh "a run's products written nowhere" "both are on its item, with its run" <<'PY'
-p = "Sources/LampD/main.swift"
+p = "Sources/LampD/TaskVerb.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("do { try ProductDesk(paths: paths).adopt(", "if environment[\"NEVER\"] != nil { do { try ProductDesk(paths: paths).adopt(", 1).replace("is not on its item: \\(error)\\n\".utf8))\n        }", "is not on its item: \\(error)\\n\".utf8))\n        } }", 1))
+open(p, "w").write(s.replace("do { try ProductDesk(paths: paths).adopt(", "if ProcessInfo.processInfo.environment[\"NEVER\"] != nil { do { try ProductDesk(paths: paths).adopt(", 1).replace("is not on its item: \\(error)\\n\".utf8))\n        }", "is not on its item: \\(error)\\n\".utf8))\n        } }", 1))
 PY
 
 # A stopped project's answered task started again by the round: the executor is
