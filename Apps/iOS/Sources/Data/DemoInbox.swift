@@ -84,6 +84,7 @@ enum DemoInbox {
                 "facts": facts(owner: "api", opened: now.addingTimeInterval(-25 * 60), verbs: ["answer", "done", "snooze", "did", "give"], more: [
                     "hand": true, "why": "Keys are yours by rule: no agent holds them.", "step": "keys rotate staging --verify",
                     "link": ["url": "https://example.com/keys", "title": "the dashboard"],
+                    "session": ["id": "demo-api-00002", "live": true, "name": "Retry policy"],
                 ]),
             ])
         row("docs", "fyi", "grey", "Shipped the docs, version 2.4", project: "docs",

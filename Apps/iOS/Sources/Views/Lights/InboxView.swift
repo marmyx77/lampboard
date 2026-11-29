@@ -23,8 +23,8 @@ struct InboxView: View {
                 if let inbox = board.payload {
                     Section {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(inbox.headline).font(.headline).foregroundStyle(Theme.ink)
-                            Text(InboxText.beat(inbox)).font(.footnote)
+                            Text(InboxText.headline(inbox, now: store.clock())).font(.headline).foregroundStyle(Theme.ink)
+                            Text(ItemWords(now: store.clock()).beat(inbox, sessions: store.allSessions.count)).font(.footnote)
                                 .foregroundStyle(inbox.cantCheck ? Color.red : Theme.muted)
                         }
                         .accessibilityElement(children: .combine)
@@ -34,8 +34,12 @@ struct InboxView: View {
                     ForEach(["broken", "needsYou", "fyi"], id: \.self) { section in
                         let rows = inbox.rows.filter { $0.section == section }
                         if !rows.isEmpty {
-                            Section(InboxText.sectionTitle(section)) {
+                            Section {
                                 ForEach(rows, id: \.id) { row in openRow(row, state: board.state(row.id)) }
+                            } header: {
+                                // The mock's `.section`: small capitals in the section's colour.
+                                Text(InboxText.sectionTitle(section).uppercased()).font(.system(size: 11, weight: .semibold)).tracking(0.66)
+                                    .foregroundStyle(section == "broken" ? InboxInk.red : section == "needsYou" ? InboxInk.amber : Theme.muted)
                             }
                         }
                     }
@@ -120,6 +124,7 @@ struct InboxView: View {
 
 /// One row: the mark, the words, then what is happening to it or its buttons.
 private struct InboxRowView: View {
+    @Environment(LightsStore.self) private var store
     let row: RegistroInboxJSON.RowPayload
     let state: InboxBoard.RowState?
     let buttons: [InboxButton]
@@ -130,7 +135,7 @@ private struct InboxRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Circle().fill(InboxText.color(row.mark)).frame(width: 9, height: 9).padding(.top, 5)
+            mark.frame(width: 9, height: 9).padding(.top, 5)
             VStack(alignment: .leading, spacing: 2) {
                 // A tap on the words opens the item's page, as in the mock.
                 Button(action: show) {
@@ -138,7 +143,7 @@ private struct InboxRowView: View {
                         Text(row.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         // The project and the one time, on one line as the mock has them (`.t2`).
-                        Text(InboxText.meta(row)).font(.footnote).foregroundStyle(Theme.muted)
+                        Text(InboxText.meta(row, now: store.clock())).font(.footnote).foregroundStyle(Theme.muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -158,6 +163,17 @@ private struct InboxRowView: View {
         .listRowBackground(Theme.window)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("inbox.row.\(row.id)")
+    }
+
+    /// The mock's `.mk`: a disc, a diamond, a dashed ring, a dot.
+    @ViewBuilder private var mark: some View {
+        switch (row.section, row.phase) {
+        case ("needsYou", _): RoundedRectangle(cornerRadius: 1).fill(InboxInk.amberDot).frame(width: 8, height: 8).rotationEffect(.degrees(45))
+        case ("broken", "back"?): Circle().fill(InboxInk.greenDot)
+        case ("broken", "cant_tell"?): Circle().strokeBorder(InboxInk.redDot, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+        case ("broken", _): Circle().fill(InboxInk.redDot)
+        default: Circle().fill(InboxInk.faint).frame(width: 5, height: 5)
+        }
     }
 
     @ViewBuilder private var below: some View {
@@ -284,43 +300,33 @@ enum InboxText {
         }
     }
 
-    static func beat(_ inbox: RegistroInboxJSON.Payload) -> String {
-        guard let beat = inbox.heartbeat else { return "Can't check: no machine has looked yet" }
-        let clock = beat.formatted(date: .omitted, time: .shortened)
-        return inbox.cantCheck ? "Can't check since \(clock)" : "Checked \(clock)"
+    /// The headline, or that the checks stopped, before it.
+    static func headline(_ inbox: RegistroInboxJSON.Payload, now: Date) -> String {
+        guard inbox.cantCheck, let beat = inbox.heartbeat else { return inbox.headline }
+        return "Can't check since \(ItemWords(now: now).when(beat)) · \(inbox.headline)"
     }
 
     /// «search · by 11:41», «infra · ×2 · 5 hours ago»: the row's second line.
-    static func meta(_ row: RegistroInboxJSON.RowPayload) -> String {
+    static func meta(_ row: RegistroInboxJSON.RowPayload, now: Date = Date()) -> String {
         var parts = [row.project]
         if row.count > 1 { parts.append("×\(row.count)") }
+        if let given = row.facts?.givenTo { parts.append("given to \(given)") }
         if row.maybeAnswered { parts.append("maybe answered") }
-        parts.append(time(row))
+        parts.append(time(row, now: now))
         return parts.joined(separator: " · ")
     }
 
-    static func time(_ row: RegistroInboxJSON.RowPayload) -> String {
-        let clock = row.time.formatted(date: .omitted, time: .shortened)
-        switch (row.section, row.phase) {
-        case ("broken", "back"?): return "back \(clock)"
-        case ("broken", "cant_tell"?): return "no check"
-        case ("needsYou", _) where row.deadline != nil: return "by \(clock)"
-        default: return row.time.formatted(.relative(presentation: .named))
-        }
+    /// As the Hub says it (`ItemWords`); closed, how it left.
+    static func time(_ row: RegistroInboxJSON.RowPayload, now: Date = Date()) -> String {
+        let words = ItemWords(now: now)
+        // «maybe answered» is said beside it: the deadline still holds.
+        var row = row
+        row.maybeAnswered = false
+        return row.section == "history" ? words.closed(row) : words.right(row).text
     }
 
     static func tomorrowMorning(now: Date = Date(), calendar: Calendar = .current) -> Date {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
         return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
-    }
-
-    static func color(_ mark: String) -> Color {
-        switch mark {
-        case "red": return .red
-        case "amber": return Theme.warning
-        case "green": return .green
-        case "hollow": return Color.red.opacity(0.45)
-        default: return Theme.muted
-        }
     }
 }

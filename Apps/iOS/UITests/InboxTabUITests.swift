@@ -79,10 +79,51 @@ final class InboxTabUITests: XCTestCase {
         XCTAssertEqual(scrolledTo("inbox.history").label, "History (2)", "the answered row is History")
     }
 
-    /// A row with no options is Done; FYI keeps Accept unverified.
+    /// A step with no options is «I did it»; FYI keeps Accept unverified.
     func testARowWithNoOptionsIsDone() {
         tab("Inbox").tap()
-        XCTAssertTrue(scrolledTo("inbox.answer.done").exists)
+        XCTAssertTrue(scrolledTo("inbox.answer.did").exists)
         XCTAssertTrue(scrolledTo("inbox.answer.acceptUnverified").exists, "FYI keeps its own")
+    }
+
+    /// 28/11: «if there is no call to action to resolve, only one to postpone».
+    /// A tap on the words opens the item's page: why, the step, the buttons.
+    func testABrokenItemsPageHasItsStepAndWhatMovesItForward() {
+        tab("Inbox").tap()
+        waitFor("inbox.show.demo-build/backup").tap()
+        XCTAssertEqual(waitFor("inbox.item.title").label, "Nightly backup not written since 06:10")
+        XCTAssertTrue(app.staticTexts["backup login --name infra"].exists, "the step, whole")
+        for id in ["did", "give", "snooze"] { XCTAssertTrue(element("inbox.item.\(id)").exists, id) }
+        element("inbox.item.give").tap()
+        XCTAssertTrue(waitFor("inbox.item.give.director").exists)
+        XCTAssertTrue(element("inbox.item.give.builder").label.contains("when it next runs"))
+        waitFor("inbox.item.did").tap()
+        let status = waitFor("inbox.item.status")
+        XCTAssertEqual(status.label, "Not yet: the check still fails.")
+        XCTAssertTrue(element("inbox.item.did").label.contains("check again"))
+    }
+
+    /// Open session from an item's page opens its conversation, on Sessions.
+    func testOpenSessionFromTheItemsPage() {
+        tab("Inbox").tap()
+        scrolledTo("inbox.show.demo-build/key").tap()
+        waitFor("inbox.item.session").tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN {'screen.terminal', 'screen.reading', 'reading.screen'}"))
+            .firstMatch.waitForExistence(timeout: 10) || element("terminal.read").exists, "the conversation is open")
+    }
+
+    /// Reply… on a question: the words go, and the question is History.
+    func testAReplyFromTheItemsPage() {
+        tab("Inbox").tap()
+        waitFor("inbox.show.demo-build/merge").tap()
+        XCTAssertTrue(waitFor("inbox.item.option.merge").label.contains("(default)"), element("inbox.item.option.merge").label)
+        waitFor("inbox.item.reply").tap()
+        let field = waitFor("inbox.item.replyField")
+        field.tap()
+        field.typeText("After Friday")
+        waitFor("inbox.item.send").tap()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: element("inbox.item.reply"))
+        waitForExpectations(timeout: 10)
     }
 }
