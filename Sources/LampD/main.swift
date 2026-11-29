@@ -159,9 +159,16 @@ case "item", "voce":
         // What the person does from a phone or a terminal, carried out here and now.
         let desk = ItemDesk(paths: paths)
         let now = Date()
-        if let why = desk.refusal(action, now: now) { fail(why, code: 1) }
-        do { _ = try desk.write(action, device: device, now: now) } catch { fail("\(error)", code: 1) }
-        desk.follow(action, device: device, now: now)
+        // The iPhone reads what this prints, and nothing of the other stream.
+        func refuse(_ why: String) -> Never {
+            if device == NodeAction.device { print(why) }
+            fail(why, code: 1)
+        }
+        if let why = desk.refusal(action, device: device, now: now) { refuse(why) }
+        do { _ = try desk.write(action, device: device, now: now) } catch { refuse("\(error)") }
+        for event in desk.follow(action, device: device, now: now) {
+            if case .delivery(_, _, .failed, let detail?) = event.change { FileHandle.standardError.write(Data("lampd: \(detail)\n".utf8)) }
+        }
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
         exit(0)
     }
@@ -173,31 +180,24 @@ case "item", "voce":
     }
     switch RegistroCommand.voce(Array(arguments.dropFirst()), now: Date(), teams: teams, inSession: mine != nil, filer: filer) {
     case .failed(let message): fail(message)
-    case .wrote(let events, let echo):
+    case .wrote(let written, let echo):
+        // Another question under a key already used is refused, never dropped in silence.
+        if let why = RegistroCommand.dropped(written, in: store.state()) { fail(why, code: 1) }
+        let events = RegistroCommand.over(written, in: store.state())
         // An action on an item that is not there is an error, not a quiet «done».
         if let missing = RegistroCommand.missingItem(events, in: store.state()) { fail("no such item: \(missing)", code: 1) }
         do { try store.append(events) } catch { fail("\(error)", code: 1) }
         // A write that merged into an existing item answers with that item's id,
         // so that «item show» finds it.
         let state = store.state()
-        print(RegistroCommand.storedId(events, echo: echo, in: state))
+        if let why = RegistroCommand.dropped(written, in: state) { fail(why, code: 1) }
+        print(RegistroCommand.storedId(written, echo: echo, in: state))
         // Asked again and already answered: the agent has just read the answer.
-        if case .created(let item)? = events.first?.change, mine != nil,
+        if case .created(let item)? = written.first?.change, mine != nil,
            let entry = state.all.last(where: { $0.item.identityKey != nil && $0.item.identityKey == item.identityKey }),
            RegistroState.answerStands(entry, again: item, at: item.createdAt),
            let event = RegistroCommand.read(entry, by: mine, route: ItemReach(paths: paths, state: state).route(entry), now: Date()) {
             try? store.append(event)
-        }
-        // The answer is kept; now it goes to the agent that asked, if its
-        // session runs here (§7). Not running: the next round carries it.
-        let answered = Set(events.compactMap { event -> String? in
-            if case .answered(let item, _, _, _, _) = event.change { return item }
-            return nil
-        })
-        if !answered.isEmpty {
-            for event in AnswerCourier(paths: paths).run(now: Date(), only: answered) {
-                if case .delivery(_, _, .failed, let detail?) = event.change { FileHandle.standardError.write(Data("lampd: \(detail)\n".utf8)) }
-            }
         }
     }
 

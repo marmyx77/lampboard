@@ -23,6 +23,7 @@ let suites: [TestSuite] = [
     RegistroStoreSuite.suite,
     AnswerCourierSuite.suite,
     ItemDeskSuite.suite,
+    OneAnswerSuite.suite,
     TaskRunnerSuite.suite,
     TeamSuite.suite,
     ArgumentsSuite.suite,

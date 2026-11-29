@@ -1071,6 +1071,63 @@ s = open(p).read()
 open(p, "w").write(s.replace("if list.count > 1, list.contains", "if list.count > 99, list.contains", 1))
 PY
 
+# The loops bench, 29 November 2026: the net read a turn the executor had read,
+# and the person's answer, given in between, was gone (D206).
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "a question read again after its answer taken for a new one" "the answer stands, whatever the turn's ids" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let closed = entry.closed { return at <= closed.at }', 'if entry.closed != nil { return false }', 1))
+PY
+
+# The same turn by two roads, the net first.
+protect Sources/LampBoardCore/Registro/TurnCapture.swift
+attack_swift "a turn known only by the road it was read by" "the provider's id says it is the same turn" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/TurnCapture.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard let id = turn.providerId else {', 'guard let id = turn.providerId, id.isEmpty else {', 1))
+PY
+
+# And another conversation's, while that answer is on its way.
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "another conversation's same words voiding an answer on its way" "do not void an answer still on its way" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('item.caught && !sameConversation(entry.item, item) && undelivered(entry)', 'item.caught && sameConversation(entry.item, item) && undelivered(entry)', 1))
+PY
+
+# A question answered before the net reads the turn it was asked in is asked again.
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "asked properly judged when it is read" "is judged when its words were said" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('entry.closed.map({ at <= $0.at }) ?? true, at.timeInterval', 'entry.isOpen, at.timeInterval', 1))
+PY
+
+# Q3: two devices, two answers, both said done.
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "a second answer taken in silence" "a second answer is refused with the first one said" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if takesAnswer(seq: seq, at: at), isOpen || stuck {', 'if isOpen || stuck || closed != nil {', 1))
+PY
+
+# Q6: the options changed under the page: the old page's press is not their answer.
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "other options keeping the ids of the old ones" "a press on the old page is not its answer" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('option.id = "\\(option.id)@\\(entry.count + 1)"', 'option.id = "\\(option.id)"', 1))
+PY
+
+# Z1: an item its director had settled stayed broken (D207).
+protect Sources/LampBoardCore/Teams/AssignedWork.swift
+attack_swift "a block its director answered called work nobody picks up" "said by it once it wrote" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/AssignedWork.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('facts.directed || entry.directorNote != nil ?', 'facts.directed ?', 1))
+PY
+
 # And a project named after the worktree its session happened to be in.
 protect Sources/LampBoardCore/Registro/PlainText.swift
 attack_swift "a worktree taken for a project" "a worktree's session belongs to its repository" 1 <<'PY'
@@ -1741,6 +1798,62 @@ attack_platform Scripts/test-lampd.sh "a project's own STOP not read" "stop --pr
 p = "Sources/LampDKit/RegistroStore.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("public func stopped(project: String) -> Bool { stopped || projectStopped(project) }", "public func stopped(project: String) -> Bool { stopped }", 1))
+PY
+
+# The executor's key for a turn, no longer the net's: the question is filed twice (D206).
+protect Sources/LampDKit/TaskExecutor.swift
+attack_platform Scripts/test-lampd.sh "each run's reading of a turn a write of its own" "the net reads the turn before its run ends" <<'PY'
+p = "Sources/LampDKit/TaskExecutor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('$0.hasPrefix("said:") ? $0 : ', '$0.hasPrefix("never:") ? $0 : ', 1))
+PY
+
+# A live session's question, filed with lampd item and again from its last words.
+protect Sources/LampDKit/RegistroRound.swift
+attack_platform Scripts/test-lampd.sh "the net not told what was asked properly" "a live session asks with lampd item" <<'PY'
+p = "Sources/LampDKit/RegistroRound.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('asked: { state.asked(by: $0, at: $1) }, ', '', 1))
+PY
+
+# Q3: the check and the write of an answer are one step, or the second of two devices is not told.
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "two devices' answers both written" "that answer stands" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if action.verb == .answer { return try FileLock', 'if action.verb == .answer, device.isEmpty { return try FileLock', 1))
+PY
+
+# Q2k: exit 0, and nothing written.
+protect Sources/LampDKit/RegistroCommand.swift
+attack_platform Scripts/test-lampd.sh "another write under a used key dropped in silence" "another question under a key already used" <<'PY'
+p = "Sources/LampDKit/RegistroCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('saying != item.saying else { return nil }', 'saying != saying else { return nil }', 1))
+PY
+
+# Q6: put off, and asked with other options.
+protect Sources/LampDKit/RegistroCommand.swift
+attack_platform Scripts/test-lampd.sh "a question put off staying off when it asks something else" "comes back, with lampd itself" <<'PY'
+p = "Sources/LampDKit/RegistroCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let anew = item.askedAnew(over: entry),', 'let anew = item.askedAnew(over: entry), entry.snoozedUntil == nil,', 1))
+PY
+
+# Z1: a director that failed and is not started again is nobody (D207).
+protect Sources/LampDKit/TeamWaker.swift
+attack_platform Scripts/test-lampd.sh "a failed director still counted on" "its failed run is one" <<'PY'
+p = "Sources/LampDKit/TeamWaker.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .failed, .unknown: return false', 'case .unknown: return false', 1))
+PY
+
+# Z1: the one signal per item of 2.6.1 closes.
+protect Sources/LampDKit/TeamWaker.swift
+attack_platform Scripts/test-lampd.sh "2.6.1's signals left for ever" "the ones of 2.6.1 go too" <<'PY'
+p = "Sources/LampDKit/TeamWaker.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if known.hasPrefix(key + ":") {', 'if known.hasPrefix(key + ";") {', 1))
 PY
 
 # An answer carried to the agent that asked goes once (§7): a fold that forgets

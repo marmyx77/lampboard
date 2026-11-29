@@ -41,10 +41,10 @@ public struct RegistroCollect {
 
     /// Reads what is new, and returns the events to append; the memory is
     /// saved by the caller once they are written.
-    /// - Parameter asked: sessions that asked properly (`lampd item new`) in the
-    ///   last half hour: their trailing question is not caught again.
+    /// - Parameter asked: what a session had asked properly when it said its last
+    ///   words (`RegistroState.asked`): they are not caught a second time (finding 1).
     public func scan(now: Date, maxAge: TimeInterval = 6 * 3600, open: [String: [(key: String, title: String)]] = [:],
-                     asked: Set<String> = [], memory: Memory) -> (events: [RegistroEvent], memory: Memory) {
+                     asked: (_ session: String, _ at: Date) -> RegistroState.Asked = { _, _ in .init() }, memory: Memory) -> (events: [RegistroEvent], memory: Memory) {
         var memory = memory
         var out: [RegistroEvent] = []
         let fm = FileManager.default
@@ -79,7 +79,9 @@ public struct RegistroCollect {
                 // a prompt typed into a terminal by something else reads the same.
                 if spoke { out.append(RegistroEvent(at: now, .freeMessage(session: session))) }
                 for var turn in turns where turn.messageId != memory.lastTurn[path] {
-                    turn.askedProperly = asked.contains(session)
+                    let had = asked(session, turn.at)
+                    turn.askedProperly = had.any
+                    turn.asked = had.words
                     out += TurnCapture.events(from: turn, open: open[turn.project] ?? [])
                     memory.lastTurn[path] = turn.messageId
                 }
@@ -222,7 +224,8 @@ public struct RegistroCollect {
                 switch entry.kind {
                 case .assistant:
                     candidate = TurnCapture.Turn(session: session, project: project, account: account,
-                                                 messageId: entry.id, text: entry.text, at: entry.timestamp)
+                                                 messageId: entry.id, text: entry.text, at: entry.timestamp,
+                                                 providerId: (record["message"] as? [String: Any])?["id"] as? String)
                 case .human:
                     if var turn = candidate {
                         turn.replied = true

@@ -27,7 +27,10 @@ lampd item new --kind question --project <folder name> \
 - The command prints the item's id — the existing one's, when the same request was
   already there. Give a question a stable `--identity`: asked again after the person
   answered, it is not asked again, and the command prints `<id> already answered:
-  <answer>`. Later, `lampd item show --item <id>` says
+  <answer>`. Asked again with other options while the person still has it, or put it
+  off, it comes back with the new ones, in the same item. `--idempotency` is for the
+  same write sent twice: another one under a used key is refused, exit 1, with the
+  item that has it. Later, `lampd item show --item <id>` says
   whether it is still open, the answer, and how far the answer got («delivery»).
   What the person writes in your conversation never touches an item: when it
   settles one, close it with `lampd item resolve --item <id>`.

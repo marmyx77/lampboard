@@ -43,7 +43,7 @@ enum ItemDeskSuite {
 
     static func press(_ home: A.Home, _ action: RegistroAction, at: Date, desk: ItemDesk? = nil) -> String? {
         let desk = desk ?? ItemDesk(paths: home.paths)
-        if let why = desk.refusal(action, now: at) { return why }
+        if let why = desk.refusal(action, device: "phone", now: at) { return why }
         _ = try? desk.write(action, device: "phone", now: at)
         desk.follow(action, device: "phone", now: at)
         return nil
@@ -235,10 +235,10 @@ enum ItemDeskSuite {
             let runs = Counter()
             let desk = ItemDesk(paths: h.paths, act: { _ in runs.add(); return .ran })
             let press = RegistroAction(item: id, verb: .run)
-            t.expect(desk.refusal(press, now: t0 + 1)?.contains("no act the person may run") == true, "not before its deadline")
+            t.expect(desk.refusal(press, device: "phone", now: t0 + 1)?.contains("no act the person may run") == true, "not before its deadline")
             try? h.store.append(RegistroEvent(at: t0 + 2, .deadline(item: id, outcome: .toCheck)))
             try? RegistroSwitches(paths: h.paths).setStopped(true)
-            t.expect(desk.refusal(press, now: t0 + 3)?.hasPrefix("STOP is on") == true, "STOP")
+            t.expect(desk.refusal(press, device: "phone", now: t0 + 3)?.hasPrefix("STOP is on") == true, "STOP")
             try? RegistroSwitches(paths: h.paths).setStopped(false)
             desk.follow(press, device: "mac", now: t0 + 4)
             desk.follow(press, device: "mac", now: t0 + 5)
