@@ -249,7 +249,7 @@ extension ItemFacts {
         facts.estimate = item.estimate
         facts.notBetween = item.notBetween
         facts.signals = entry.signals.isEmpty ? nil : entry.signals
-        let filed = item.source.text.trimmed
+        let filed = SecretRedaction.diagnostic(item.source.text.trimmed)
         if !filed.isEmpty, filed != item.title, filed != item.detail { facts.filed = filed.count > filedKept ? filed.prefix(filedKept) + "…" : filed }
         facts.settled = settled(entry, route: route)
         // What its agent said came of it; else what its turn ended on; else its last words.

@@ -1615,7 +1615,111 @@ protect Sources/LampBoardCore/Registro/InboxList.swift
 attack_platform Scripts/test-linux.sh "a badge without what nobody is on" "what nobody is on counts" <<'PY'
 p = "Sources/LampBoardCore/Registro/InboxList.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('public var todoCount: Int { rows.filter { view($0) == .todo }.count }', 'public var todoCount: Int { rows.filter { view($0) == .todo && $0.ask != .know }.count }', 1))
+open(p, "w").write(s.replace('public var todoCount: Int { rows.filter(asks).count }', 'public var todoCount: Int { rows.filter { asks($0) && $0.ask != .know }.count }', 1))
+PY
+
+# Put away ends when the thing changes (D350).
+protect Sources/LampBoardCore/Registro/ItemHide.swift
+attack_platform Scripts/test-linux.sh "a thing put away that never comes back" "its agent wrote to the person" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemHide.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let away = archive, away.print != print {', 'if let away = archive, away.print != print, away.at > at {', 1))
+PY
+
+# Being said again is not a change (D350).
+protect Sources/LampBoardCore/Registro/ItemHide.swift
+attack_platform Scripts/test-linux.sh "a thing back for being said again" "said again" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemHide.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('var parts = [item.kind.rawValue, asked.question,', 'var parts = ["\\(count)", item.kind.rawValue, asked.question,', 1))
+PY
+
+# What the person writes brings nothing back (D350).
+protect Sources/LampBoardCore/Registro/ItemHide.swift
+attack_platform Scripts/test-linux.sh "words of the person's that bring it back" "their own words do not bring it back" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemHide.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('$0.message.by == "agent" && $0.message.read != true && $0.message.what == nil', '$0.message.read != true && $0.message.what == nil', 1))
+PY
+
+# Nothing new in it: not asked, and not counted (D353).
+protect Sources/LampBoardCore/Registro/RegistroInbox.swift
+attack_platform Scripts/test-linux.sh "a badge of what has nothing new" "Aged a month it is out of the badge" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroInbox.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if row.isQuiet { continue }', 'if row.goesOn { continue }', 1))
+PY
+
+# Kept, it is never put away by itself (D351).
+protect Sources/LampBoardCore/Registro/ItemHide.swift
+attack_platform Scripts/test-linux.sh "a kept item put away by itself" "kept" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemHide.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('archive == nil, keptAt == nil, item.deadline == nil', 'archive == nil, item.deadline == nil', 1))
+PY
+
+# A problem never fades (D351).
+protect Sources/LampBoardCore/Registro/ItemHide.swift
+attack_platform Scripts/test-linux.sh "a problem put away by itself" "problem" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemHide.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('item.deadline == nil, item.kind != .problem,', 'item.deadline == nil,', 1))
+PY
+
+# By when is the person's once they said it (D352).
+protect Sources/LampBoardCore/Registro/ItemHide.swift
+attack_platform Scripts/test-linux.sh "an agent's day over the person's" "an agent after the person does not move it" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemHide.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if !said.isPersons, let last', 'if said.by.isEmpty, let last', 1))
+PY
+
+# One refused comes back alone (D350, A-U15).
+protect Sources/LampBoardCore/Registro/InboxHides.swift
+attack_platform Scripts/test-linux.sh "a refused one that brings back the others" "only that one is back" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxHides.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        guard all[id] != nil else { return }\n        all[id] = nil', '        guard all[id] != nil else { return }\n        all = [:]', 1))
+PY
+
+# Nothing of it leaves before its Undo is over (D350).
+protect Sources/LampBoardCore/Registro/InboxHides.swift
+attack_platform Scripts/test-linux.sh "what left before its five seconds" "Put away here: gone at once" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxHides.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('&& now.timeIntervalSince($0.value.at) >= Self.hold', '', 1))
+PY
+
+# A required answer never leaves in bulk (D353).
+protect Sources/LampBoardCore/Registro/InboxClose.swift
+attack_platform Scripts/test-linux.sh "an answer owed, withdrawn in bulk" "one that needs its answer never leaves in bulk" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxClose.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(' && $0.stale != .expiring }', ' }', 1))
+PY
+
+# The order is held while the person works on it (D354).
+protect Sources/LampBoardCore/Registro/InboxList.swift
+attack_platform Scripts/test-linux.sh "a list that moves under the hand" "The list does not move under the hand" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard let pin else {', 'guard let pin, pin.sections.isEmpty else {', 1))
+PY
+
+# The badge is not what is looked for (D354).
+protect Sources/LampBoardCore/Registro/InboxList.swift
+attack_platform Scripts/test-linux.sh "a filter that empties the badge" "the badge is not what is looked for" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('public var todoCount: Int { rows.filter(asks).count }', 'public var todoCount: Int { rows.filter { asks($0) && passes($0) }.count }', 1))
+PY
+
+# A day is the person's own (D352).
+protect Sources/LampBoardCore/Registro/ItemHide.swift
+attack_platform Scripts/test-linux.sh "a day that ends in another zone" "Today ends at midnight" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemHide.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day))', 'Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day).addingTimeInterval(-TimeInterval(calendar.timeZone.secondsFromGMT(for: day))))', 1))
 PY
 
 # Red on Waiting is only what did not arrive (D201).

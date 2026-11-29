@@ -265,6 +265,15 @@ enum InboxDeskSuite {
             t.expectEqual(InboxClose.withdrawTitle(item(row("a"))), "Withdraw it. Closed for everyone, coder is told.")
         },
 
+        TestCase("A gift says who had the item when it was read; to an older lampd it says nothing of it") { t in
+            var held = row("a")
+            let say = InboxSay(.give, text: "Please take this one.", choice: "shop/docs", pressed: now, to: "docs")
+            t.expectEqual(say.action(item: "a", on: held, can: can, files: [])?.holder, "")
+            held.facts?.holder = "shop/writer"
+            t.expectEqual(say.action(item: "a", on: held, can: can, files: [])?.holder, "shop/writer")
+            t.expectEqual(say.action(item: "a", on: held, can: ["say"], files: [])?.holder, nil)
+        },
+
         // theirs: ui/src/lib/attention-views.test.ts › attention views › answers Why me? for your own card from the audience reason
         TestCase("Why it is here, in one line; the first that holds") { t in
             t.expectEqual(InboxClose.why(row("a")), "Sent to you.")

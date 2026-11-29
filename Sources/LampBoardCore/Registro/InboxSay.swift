@@ -68,7 +68,10 @@ public struct InboxSay: Codable, Sendable, Equatable {
         switch kind {
         case .option: return RegistroAction(item: item, verb: verb, option: choice, files: files, version: version)
         // An older machine keeps no words with a gift.
-        case .give: return RegistroAction(item: item, verb: verb, text: can.contains("say") && !text.isEmpty ? text : nil, to: choice)
+        case .give:
+            // Who had it when it was read: the first gift stands (A-A09).
+            return RegistroAction(item: item, verb: verb, text: can.contains("say") && !text.isEmpty ? text : nil, to: choice,
+                                  holder: can.contains(InboxClose.word) ? row.facts?.holder ?? "" : nil)
         default: return RegistroAction(item: item, verb: verb, text: text.isEmpty ? nil : text, files: files, version: verb == .answer ? version : nil)
         }
     }

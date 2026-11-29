@@ -83,7 +83,7 @@ extension InboxButtonStyle {
 struct ListSelect: View {
     let label: String
     let id: String
-    let choices: [(id: String, title: String)]
+    let choices: [(String, String)]
     let chosen: String
     let pick: (String) -> Void
     @State private var hovering = false
@@ -92,14 +92,14 @@ struct ListSelect: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).ink(12).foregroundStyle(HubPalette.muted)
             Menu {
-                ForEach(choices, id: \.id) { choice in
-                    Button { pick(choice.id) } label: {
-                        if choice.id == chosen { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
+                ForEach(choices, id: \.0) { choice in
+                    Button { pick(choice.0) } label: {
+                        if choice.0 == chosen { Label(choice.1, systemImage: "checkmark") } else { Text(choice.1) }
                     }
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(choices.first { $0.id == chosen }?.title ?? chosen).ink(13).foregroundStyle(HubPalette.ink).truncationMode(.tail)
+                    Text(choices.first { $0.0 == chosen }?.1 ?? chosen).ink(13).foregroundStyle(HubPalette.ink).truncationMode(.tail)
                     Spacer(minLength: 0)
                     InboxIconView(.chevron, size: 10).rotationEffect(.degrees(90)).foregroundStyle(InboxInk.faint)
                 }
@@ -110,7 +110,7 @@ struct ListSelect: View {
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             .onHover { hovering = $0 }
-            .accessibilityLabel(label).accessibilityValue(choices.first { $0.id == chosen }?.title ?? chosen).accessibilityIdentifier("hub.inbox.look.\(id)")
+            .accessibilityLabel(label).accessibilityValue(choices.first { $0.0 == chosen }?.1 ?? chosen).accessibilityIdentifier("hub.inbox.look.\(id)")
         }
     }
 }

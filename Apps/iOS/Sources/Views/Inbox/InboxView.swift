@@ -292,8 +292,9 @@ struct InboxListView: View {
 
     private func fold(_ section: InboxList.Section) -> some View {
         Button {
-            router.inbox.foldOpen.toggle()
-            if router.inbox.foldOpen, let first = section.rows.first {
+            // Two feet fold: «No word back», and what has nothing new.
+            if section.isStale { router.inbox.staleOpen.toggle() } else { router.inbox.foldOpen.toggle() }
+            if section.isStale ? router.inbox.staleOpen : router.inbox.foldOpen, let first = section.rows.first {
                 if wide { router.choose(first, in: desk) }
                 if desk.list(router.inbox).uncarried > 0 { desk.pages.askWaiting(desk.machines) }
             }

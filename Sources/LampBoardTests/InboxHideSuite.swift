@@ -252,6 +252,21 @@ enum InboxHideSuite {
             t.expectEqual((try? decoder.decode(RegistroAction.self, from: Data(old.utf8)))?.holder, nil)
         },
 
+        // theirs: server/src/__tests__/issue-blocker-attention.test.ts › issue blocker attention › redacts external wait details from blocked inbox payloads and search
+        TestCase("What a machine said of a failure shows no key of it; an agent's own words are as they were") { t in
+            let key = "sk-live-" + "0123456789abcdef0123456789abcdef"
+            func shown(_ via: String) -> RegistroInboxJSON.RowPayload? {
+                var item = R.item("q", .question, via: via, options: options)
+                item.detail = "exit 137, api_key=" + key
+                item.source.text = "curl -H 'Authorization: Bearer " + key + "'"
+                return M.row([ev(0, .created(item))], 1)
+            }
+            let run = shown("lampd")
+            t.expect(run?.detail?.contains(key) == false && run?.detail?.contains("exit 137") == true, run?.detail ?? "")
+            t.expect(run?.facts?.filed?.contains(key) == false, run?.facts?.filed ?? "")
+            t.expect(shown("lampd item")?.facts?.filed?.contains(key) == false, "as filed, whoever wrote it")
+        },
+
         TestCase("Somebody's work that is stopped: in no list of the person's, asked by the page, yours first") { t in
             func blocked(_ id: String, _ waiting: WaitingReason, _ at: Double) -> RegistroEvent {
                 var item = R.item(id, .blocked)

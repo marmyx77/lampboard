@@ -202,7 +202,8 @@ public struct RegistroInbox: Sendable {
                       account: item.account, count: entry.count, phase: nil, deadline: item.deadline,
                       directorUnseen: false, directorNote: entry.directorNote,
                       ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil,
-                      detail: item.detail,
+                      // What a machine wrote of a failure may hold a key of it (A-A35).
+                      detail: item.source.via == "lampd" ? item.detail.map(SecretRedaction.diagnostic) : item.detail,
                       options: item.options.map { option in var option = option; option.id = entry.rowId(option); return option }, actClass: item.act?.actClass,
                       // What silence would approve, as it would run: the command
                       // and its folder, not only the agent's words (finding 6).

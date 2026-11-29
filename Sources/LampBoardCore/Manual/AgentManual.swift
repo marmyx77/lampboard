@@ -1,4 +1,8 @@
+#if canImport(CryptoKit)
+import CryptoKit
+#else
 import Crypto
+#endif
 import Foundation
 
 /// The agents' manual as a skill: `SKILL.md`, its references, and the twelve lines
