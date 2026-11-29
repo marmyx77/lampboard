@@ -41,7 +41,9 @@ public enum CodexFailure {
     /// When a spent window comes back: Codex writes the machine's own clock.
     public static func retryNotBefore(_ text: String, now: Date, local: TimeZone = .current) -> Date? {
         guard RunFailure.matches(usageLimit, text) else { return nil }
+        // A zone nobody knows is the machine's, as theirs: the Registro's reading takes it for no date.
         return QuotaReset.parse(text, now: now, local: local)
+            ?? QuotaReset.parse(text.replacingOccurrences(of: #"\s*\([A-Za-z_]+(?:/[A-Za-z_]+)+\)"#, with: "", options: .regularExpression), now: now, local: local)
     }
 
     static let upstream = RunFailure.rx(#"(?:we(?:'|’)re\s+currently\s+experiencing\s+high\s+demand|temporary\s+errors|rate[-\s]?limit(?:ed)?|too\s+many\s+requests|\b429\b|server\s+overloaded|service\s+unavailable|try\s+again\s+later)"#)

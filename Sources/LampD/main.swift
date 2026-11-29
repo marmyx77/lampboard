@@ -237,7 +237,7 @@ case "item", "voce":
     // A cap's card is the person's alone: its answer raises the cap.
     if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
        let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
-    let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
+    let asker = RequestAsker.current(environment: environment, scope: bound?.scope)
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), asker: asker, now: Date(),
                                           input: { FileHandle.standardInput.readDataToEndOfFile() }) {
@@ -267,7 +267,6 @@ case "item", "voce":
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
         exit(0)
     }
-    let asker = RequestAsker.current(environment: environment, scope: bound?.scope)
     if RequestAsker.signing.contains(arguments.dropFirst().first ?? ""),
        let why = asker.refusal(session: option("session"), role: option("role"), author: option("author") ?? option("by")) { fail(why, code: 1) }
     let teams = TeamsConfig.load(paths.teamsFile)
