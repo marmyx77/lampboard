@@ -3,6 +3,9 @@ import LampBoardCore
 
 /// The `command` adapter's run.
 extension TaskRunner {
+    /// What this process was given and a run of it must not say.
+    static var secrets: [String] { SecretRedaction.secrets(of: ProcessInfo.processInfo.environment) }
+
     static func runCommand(_ spec: TaskSpec, command: String, process: TaskProcess, deadline: TimeInterval, limits: RunLimits,
                            started: Date, now: () -> Date) -> TaskResult {
         func unrun(_ why: String) -> TaskResult {
@@ -18,6 +21,6 @@ extension TaskRunner {
         }
         let interruption = TaskRunner.interruption(output, deadline: deadline, limits: limits)
         return CommandTaskRun.result(spec: spec, stdout: output.stdout, stderr: output.stderr, exitCode: output.status,
-                                     startedAt: started, endedAt: now(), interruption: interruption, account: account(spec))
+                                     startedAt: started, endedAt: now(), interruption: interruption, account: account(spec), known: secrets)
     }
 }

@@ -93,7 +93,7 @@ struct ClaudeRunner {
         if stream.lines == 0 { stream = ClaudeStreamReader.read(output.stdout, folder: spec.folder) }
         let interruption = TaskRunner.interruption(output, deadline: deadline, limits: limits)
         var result = ClaudeTaskRun.result(spec: spec, stream: stream, stderr: output.stderr, exitCode: output.status, signal: output.signal,
-                                          startedAt: started, endedAt: now(), interruption: interruption, account: account)
+                                          startedAt: started, endedAt: now(), interruption: interruption, account: account, known: TaskRunner.secrets)
         var evidence = result.run ?? RunEvidence()
         evidence.cleanup = output.cleanup
         if stream.lines > 0 {

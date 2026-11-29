@@ -7985,3 +7985,16 @@ what the plan includes, and are said so. The key Claude Code says it signs with 
 is in the environment. A counter that is no number makes the count partial, never a zero.
 
 **Signal to revisit.** A plan's dollars read by anybody as money spent.
+
+## D219 · Credentials are out of a run's words before anything keeps, cuts or shows them
+
+**Decided.** A run's text, its failure, the items of its words and of a turn's, and a handoff go
+through `SecretRedaction.text` first, and are cut after. Out go the values the process was given
+under a name that says secret, in every form they are written; what a name says is a secret; what
+is one by its shape. A link signed for one operation stays usable.
+
+- Not every value under a name nobody knows, as Paperclip has it for diagnostics sent away: here
+  they are the folders and settings of the person's own machine, and what is kept stays on it.
+- Home folders are not masked: they are the person's, and a path that is masked does not open.
+
+**Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.

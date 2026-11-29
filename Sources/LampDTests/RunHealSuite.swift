@@ -212,5 +212,36 @@ enum RunHealSuite {
             t.expectEqual(items.map(\.item.identityKey), ["executor:failed:f3"], "taken back; the other's stays")
             t.expectEqual(FakeClaude.calls(p.home).count, 5, "nothing started by itself")
         },
+
+        TestCase("E-E20: a run that says what it read in a .env, and the value it was given: nowhere in the result, the row, the items, the list, the handoff") { t in
+            let p = home()
+            let ex = executor(p)
+            setenv("SHOP_API_TOKEN", "opaque-inherited-value", 1)
+            defer { unsetenv("SHOP_API_TOKEN") }
+            let secrets = ["opaque-inherited-value", "hunter2pass", "sk_" + "live_abcdefghijklmnop1234", "ghp_" + "1234567890abcdefghijklmnopqrstuvwxyz"]
+            _ = FileManager.default.createFile(atPath: p.home + "/work/shop/.env", contents: Data("DB_PASSWORD=\(secrets[1])\nSTRIPE_SECRET_KEY=\(secrets[2])\nPORT=3000\n".utf8))
+            // It asks, with everything it read in its words, and says it in its errors too.
+            let body = """
+                env=$(tr '\\n' ' ' < .env)
+                printf '%s\\n' "{\\"type\\":\\"result\\",\\"subtype\\":\\"success\\",\\"is_error\\":false,\\"session_id\\":\\"\(FakeClaude.session)\\",\\"result\\":\\"I read $env and $SHOP_API_TOKEN and \(secrets[3]).\\\\nQUESTION FOR YOU: Is $SHOP_API_TOKEN the key with $env?\\\\nPROPOSAL: Yes\\\\nDEADLINE: 2027-01-01 10:00\\"}"
+                """
+            let r = exec(p, ex, id: "e1", body)
+            t.expect(r?.text.contains("I read") == true && r?.text.contains("PORT=3000") == true, r?.text ?? r?.failure?.detail ?? "")
+            t.expectEqual(r?.items.count, 1)
+            let failing = exec(p, ex, id: "e2", FakeClaude.say(FakeClaude.result("Broke on \(secrets[2]) at once", error: true)) + "\necho \"token $SHOP_API_TOKEN\" >&2\nexit 1")
+            t.expect(failing?.failure?.detail.contains(SecretRedaction.redacted) == true, failing?.failure?.detail ?? "")
+            exec(p, ex, id: "e3", "echo \"no such user for $SHOP_API_TOKEN\" >&2\nexit 1")
+            let everything = (FileManager.default.enumerator(atPath: p.stateDirectory)?.compactMap { $0 as? String } ?? [])
+                .map { (path: $0, text: String(decoding: FileManager.default.contents(atPath: p.stateDirectory + "/" + $0) ?? Data(), as: UTF8.self)) }
+            t.expect(everything.contains { $0.path.hasSuffix("engine.db") || $0.path.hasSuffix("engine.db-wal") } && everything.contains { $0.path.contains("registro") }, "the files were read")
+            for secret in secrets {
+                for file in everything { t.expect(!file.text.contains(secret), "\(file.path) holds \(secret)") }
+                t.expect(!ex.listLines().joined().contains(secret), secret)
+                // Nobody tells the handoff what the run was given: a name says it, or its shape.
+                let said = secret == secrets[0] || secret == secrets[1] ? "SHOP_API_TOKEN=\(secret)" : secret
+                let note = SessionHandoff.render(project: "shop", session: "s", entries: [.init(kind: "assistant", id: "a", body: "I ran it with \(said) and it stood.")])
+                t.expect(!note.contains(secret) && note.contains("and it stood."), "the handoff holds \(secret)")
+            }
+        },
     ])
 }

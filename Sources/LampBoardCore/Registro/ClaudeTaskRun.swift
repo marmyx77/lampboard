@@ -31,20 +31,21 @@ public enum ClaudeTaskRun {
     ///   - exitCode: the process's status.
     ///   - interruption: set when the runner stopped the run or never started it.
     ///   - account: the account the items belong to.
+    ///   - known: what the run was given and must not say.
     public static func result(spec: TaskSpec, stdout: String, stderr: String, exitCode: Int32, signal: Int32? = nil,
                               startedAt: Date, endedAt: Date, interruption: Interruption? = nil,
-                              account: String = "default") -> TaskResult {
+                              account: String = "default", known: [String] = []) -> TaskResult {
         result(spec: spec, stream: ClaudeStreamReader.read(stdout, folder: spec.folder), stderr: stderr, exitCode: exitCode,
-               signal: signal, startedAt: startedAt, endedAt: endedAt, interruption: interruption, account: account)
+               signal: signal, startedAt: startedAt, endedAt: endedAt, interruption: interruption, account: account, known: known)
     }
 
     /// The run as the contract says it, from the stream read while it ran.
     public static func result(spec: TaskSpec, stream: ClaudeStreamReader, stderr: String, exitCode: Int32, signal: Int32? = nil,
                               startedAt: Date, endedAt: Date, interruption: Interruption? = nil,
-                              account: String = "default") -> TaskResult {
-        let text = stream.text, tokens = stream.tokens
+                              account: String = "default", known: [String] = []) -> TaskResult {
+        let text = SecretRedaction.text(stream.text, known: known), tokens = stream.tokens
         let (outcome, failure) = judge(spec: spec, stream: stream, text: text, tokens: tokens, stderr: stderr,
-                                       exitCode: exitCode, signal: signal, now: endedAt, interruption: interruption)
+                                       exitCode: exitCode, signal: signal, now: endedAt, interruption: interruption, known: known)
         var evidence = RunEvidence(model: stream.modelName, usageComplete: stream.lines == 0 ? nil : stream.complete && !stream.malformed,
                                    signal: signal.map { RunFailureCause.signalName($0) })
         evidence.receipts = stream.receipts
@@ -99,7 +100,7 @@ public enum ClaudeTaskRun {
     /// after it changes nothing (E27). What the run left unseen is can't tell,
     /// never a pass.
     static func judge(spec: TaskSpec, stream: ClaudeStreamReader, text: String, tokens: TaskTokens, stderr: String,
-                      exitCode: Int32, signal: Int32?, now: Date, interruption: Interruption?) -> (TaskOutcome, TaskFailure?) {
+                      exitCode: Int32, signal: Int32?, now: Date, interruption: Interruption?, known: [String]) -> (TaskOutcome, TaskFailure?) {
         // A result that says success came before the runner's stop: it stands.
         let done = RunFailure.succeeded(stream.result) && !text.isEmpty
         switch interruption {
@@ -118,7 +119,7 @@ public enum ClaudeTaskRun {
             break
         }
         if let found = RunFailure.diagnose(stream.trace(stderr: stderr, exitCode: exitCode, signal: signal), now: now) {
-            return (.fail, describe(found, stream: stream, stderr: stderr, exitCode: exitCode, signal: signal))
+            return (.fail, describe(found, stream: stream, stderr: stderr, exitCode: exitCode, signal: signal, known: known))
         }
         if let budget = spec.tokenBudget, tokens.total > budget { return (.fail, overBudget(spec, tokens)) }
         // A clean exit with no result record: the stream was cut, or was not
@@ -135,12 +136,13 @@ public enum ClaudeTaskRun {
         TaskFailure(code: .overBudget, detail: "token budget of \(spec.tokenBudget ?? 0) exceeded: \(tokens.total) spent")
     }
 
-    static func describe(_ found: RunDiagnosis, stream: ClaudeStreamReader, stderr: String, exitCode: Int32, signal: Int32?) -> TaskFailure {
+    static func describe(_ found: RunDiagnosis, stream: ClaudeStreamReader, stderr: String, exitCode: Int32, signal: Int32?, known: [String]) -> TaskFailure {
         let own = stream.result.map(RunFailure.ownMessages) ?? []
         let lastError = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .last { !$0.isEmpty } ?? stream.plain.last ?? ""
         let said = own.first ?? stream.error.map(\.text).flatMap { $0.isEmpty ? nil : $0 } ?? lastError
-        let evidence = String(said.prefix(300))
+        // Secrets out first, then cut.
+        let evidence = String(SecretRedaction.text(said, known: known).prefix(300))
         let sentence = RunWords.sentence(found.cls, exitCode: exitCode, signal: signal)
         return TaskFailure(code: found.cls, detail: evidence.isEmpty ? sentence : "\(sentence): \(evidence)", resetsAt: found.resetsAt,
                            source: found.source,

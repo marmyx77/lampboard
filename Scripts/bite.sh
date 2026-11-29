@@ -2289,6 +2289,14 @@ s = open(p).read()
 open(p, "w").write(s.replace('run = RunCheckpoints(paths: paths).lost(run)', '_ = RunCheckpoints(paths: paths)', 1))
 PY
 
+# D219: secrets out first, then cut.
+protect Sources/LampBoardCore/Registro/ClaudeTaskRun.swift
+attack_platform Scripts/test-lampd.sh "a run's failure said with the value it was given" "a run that says what it read in a .env" <<'PY'
+p = "Sources/LampBoardCore/Registro/ClaudeTaskRun.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("String(SecretRedaction.text(said, known: known).prefix(300))", "String(SecretRedaction.text(said, known: []).prefix(300))", 1))
+PY
+
 chapter "lampd's contract timer"
 
 # The four defects of the contract check read for the node in W0 (E5), each
