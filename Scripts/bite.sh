@@ -2482,6 +2482,46 @@ s = open(p).read()
 open(p, "w").write(s.replace('asked: { state.asked(by: $0, at: $1) }, ', '', 1))
 PY
 
+# Withdrawn, its agent is told, in the same write (D352).
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "a withdrawal told to nobody" "Withdrawn: its agent is told why" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('var events = [message(ItemMessage.withdrawn, action.text?.trimmed ?? "")]', 'var events: [RegistroEvent] = []', 1))
+PY
+
+# Only the person puts away (D350).
+protect Sources/LampDKit/RegistroCommand+Action.swift
+attack_platform Scripts/test-lampd.sh "a conversation that puts away" "a conversation does not put away" <<'PY'
+p = "Sources/LampDKit/RegistroCommand+Action.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .archive, .withdraw: guard o.value("device") != nil, !inSession else { return nil }', 'case .archive, .withdraw: guard o.value("device") != nil else { return nil }', 1))
+PY
+
+# The first gift stands (D352).
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "a second gift that takes the first" "Given from two devices at once" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let holder = action.holder, let has = entry.givenTo, has != holder, has != action.to {', 'if let holder = action.holder, let has = entry.givenTo, has != holder, has != action.to, has.isEmpty {', 1))
+PY
+
+# A day that has passed is refused (D350).
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "a day that has passed taken" "Put off to a day that has passed is refused" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let until = action.until, until <= now {', 'if let until = action.until, until <= now, action.item.isEmpty {', 1))
+PY
+
+# Opened again after a withdrawal, its agent is told (D352).
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "opened again and nobody told" "Withdrawn: its agent is told why" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if action.verb == .reopen, let entry', 'if action.verb == .reopen, action.item.isEmpty, let entry', 1))
+PY
+
 # Q3: the check and the write of an answer are one step, or the second of two devices is not told.
 protect Sources/LampDKit/ItemDesk.swift
 attack_platform Scripts/test-lampd.sh "two devices' answers both written" "the Mac's link and the phone's v1 say the same" <<'PY'
