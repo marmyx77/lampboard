@@ -1594,6 +1594,62 @@ s = open(p).read()
 open(p, "w").write(s.replace('        RegistroInboxJSON.changed(RegistroAction(item: row.id, verb: .answer, version: version), row)', '        false', 1))
 PY
 
+# A form says what is missing before it is sent (D345).
+protect Sources/LampBoardCore/Cards/CardQuestions.swift
+attack_platform Scripts/test-linux.sh "a number past its limits sent" "a number: a word, a fraction" <<'PY'
+p = "Sources/LampBoardCore/Cards/CardQuestions.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('n < min || n > max { return "Between', 'false, n > max { return "Between', 1))
+PY
+
+# What moved, and what still prepares, takes no yes (D346).
+protect Sources/LampBoardCore/Cards/CardPress.swift
+attack_platform Scripts/test-linux.sh "a yes to what moved" "while its run works" <<'PY'
+p = "Sources/LampBoardCore/Cards/CardPress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return yesOff || isStale ? nil : accepting', 'return accepting', 1))
+PY
+
+# A choice that stops work waits for its word (D348).
+protect Sources/LampBoardCore/Cards/CardPress.swift
+attack_platform Scripts/test-linux.sh "work stopped by one press" "one that stops work" <<'PY'
+p = "Sources/LampBoardCore/Cards/CardPress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard shown.goes else { return nil }', '', 1))
+PY
+
+# Choices that come together leave when all are marked (D349).
+protect Sources/LampBoardCore/Cards/CardBundle.swift
+attack_platform Scripts/test-linux.sh "half of a visit sent" "choices that come together" <<'PY'
+p = "Sources/LampBoardCore/Cards/CardBundle.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('isTogether && chosen == members.count', 'isTogether && chosen > 0', 1))
+PY
+
+# One short question is one press (D345).
+protect Sources/LampBoardCore/Cards/CardQuestions.swift
+attack_platform Scripts/test-linux.sh "a written alternative drawn as a button" "one question with a short list" <<'PY'
+p = "Sources/LampBoardCore/Cards/CardQuestions.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('q.custom == nil, q.options.count <= 9', 'q.options.count <= 9', 1))
+PY
+
+# What ended without its answer is not drawn as done (D347).
+protect Sources/LampBoardCore/Registro/InboxTrip.swift
+attack_platform Scripts/test-linux.sh "a withdrawn question drawn green" "the page of one that ended" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxTrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('ending.map(endedBox) ?? doneBox', 'doneBox', 1))
+PY
+
+# A card answered with no link is sent again with its answer (D345).
+protect Sources/LampBoardApp/Hub/HubInboxPress.swift
+attack_platform Scripts/test-inbox-e2e.sh "a kept answer sent again empty" "kept, sent again by one press" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxPress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('files: local.say.files, response: local.say.response)', 'files: local.say.files)', 1))
+PY
+
 # A crash in the six seconds sends nothing: a choice held is kept, never held again (D201).
 protect Sources/LampBoardCore/Registro/InboxSay.swift
 attack_platform Scripts/test-linux.sh "a held choice that leaves after a crash" "nothing leaves by itself" <<'PY'
