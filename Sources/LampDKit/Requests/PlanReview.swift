@@ -114,7 +114,7 @@ public struct PlanReview {
                                        "idempotencyKey": .string("plan:\(execution):\(sha.prefix(32)):\(before)"), "sourceRun": .string(Engine.Run.id(execution, n))])
         guard let request = ItemRequest.read(json).request else { return .notApplicable }
         let id = "plan-\(execution)-\(sha.prefix(8))-\(before)"
-        var item = RegistroItem(id: id, kind: .question, title: request.heading, detail: RequestWords.plain(request), owner: ItemOwner(project: project, role: role, chain: session.map { [$0] } ?? []),
+        var item = RegistroItem(id: id, kind: .question, title: request.heading, detail: [RequestWords.plain(request), RequestTerminal.words(request, item: id)].compactMap { $0 }.joined(separator: "\n\n"), owner: ItemOwner(project: project, role: role, chain: session.map { [$0] } ?? []),
                                 account: "default", author: role ?? project, source: ItemSource(session: session, text: request.heading, via: "plan"), createdAt: now)
         item.ifNothing = "The plan waits."
         switch try RequestDesk(paths: paths).file(request, item: item, events: [RegistroEvent(at: now, .created(item))], by: RequestAsker(session: session, scope: RunScope(project: project, role: role, run: Engine.Run.id(execution, n))), now: now) {

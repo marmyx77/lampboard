@@ -165,6 +165,9 @@ public struct ItemRequest: Sendable, Equatable {
     /// The payload as it was written.
     public var json: Engine.JSON
 
+    /// A word of the person's on it takes its place (A-I11); no, unless it says so.
+    public var supersedeOnWord: Bool { if case .object(let fields) = json { return fields["supersedeOnUserComment"] == .bool(true) }; return false }
+
     public var kind: Engine.RequestKind { payload.kind }
     public var bundleId: String? { if case .object(let fields)? = bundle, case .string(let id)? = fields["id"] { return id }; return nil }
 

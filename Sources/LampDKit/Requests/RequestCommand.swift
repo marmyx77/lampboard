@@ -30,7 +30,14 @@ public enum RequestCommand {
         }
         add("kind", ItemKind.question.rawValue)
         add("title", heading(request.heading))
-        add("detail", RequestWords.plain(request))
+        // How it is answered, where no app draws it and no button answers: on the item itself (D279).
+        if let terminal = RequestTerminal.words(request, item: o.value("id") ?? "") {
+            let id = o.value("id") ?? RegistroCommand.makeId(project: o.value("project") ?? "", now: Date())
+            if o.value("id") == nil { words += ["--id", id] }
+            let detail = (o.value("detail") ?? RequestWords.plain(request)).map { $0 + "\n\n" } ?? ""
+            if let at = words.firstIndex(of: "--detail") { words.removeSubrange(at...(at + 1)) }
+            words += ["--detail", detail + (o.value("id") == nil ? RequestTerminal.words(request, item: id) ?? "" : terminal)]
+        } else { add("detail", RequestWords.plain(request)) }
         if case .confirmation(let ask) = request.payload {
             add("link", ask.href)
             if ask.href != nil { add("link-title", ask.hrefLabel) }
@@ -62,8 +69,9 @@ public enum RequestCommand {
     }
 
     /// The person's verbs on a request; nil when it is another verb.
-    public static func answer(_ args: [String], desk: ItemDesk, caller: Caller, now: Date, input: () -> Data) -> Result<String, LampDError>? {
+    public static func answer(_ args: [String], desk: ItemDesk, caller: Caller, asker: RequestAsker, now: Date, input: () -> Data) -> Result<String, LampDError>? {
         guard let verb = args.first, ["respond", "skip", "dismiss"].contains(verb) else { return nil }
+        if case .agent = caller, verb == "respond", let word = Options(Array(args.dropFirst())).value("from-word") { return relay(args, word, desk: desk, asker: asker, now: now, input: input) }
         if case .agent(let why) = caller { return .failure(.invalid("item \(verb) is the person's: an agent does not answer for them (\(why))")) }
         let o = Options(Array(args.dropFirst()))
         guard let item = o.value("item") else { return .failure(.invalid("item \(verb) needs --item")) }
@@ -86,5 +94,22 @@ public enum RequestCommand {
         } catch {
             return .failure(.io("\(error)"))
         }
+    }
+
+    /// The agent's own road to an answer: the person's word, by its id (A-I22). In the same step.
+    private static func relay(_ args: [String], _ word: String, desk: ItemDesk, asker: RequestAsker, now: Date, input: () -> Data) -> Result<String, LampDError> {
+        let o = Options(Array(args.dropFirst()))
+        guard let item = o.value("item"), let written = o.value("response"), let response = json(written, input: input) else {
+            return .failure(.invalid("item respond --from-word needs --item and --response: its JSON, or - for the standard input"))
+        }
+        do {
+            let store = RegistroStore(paths: desk.paths)
+            try LampDPaths.makeDirectory((store.path as NSString).deletingLastPathComponent)
+            switch try FileLock.with(store.path + ".desk.lock", { try RequestDesk(paths: desk.paths).relay(item, response, word: word, by: asker, now: now) }) {
+            case .refused(let why): return .failure(.invalid(why))
+            case .already: return .success("\(item): said already")
+            case .taken(let words, _, _): return .success("\(item): \(words)")
+            }
+        } catch { return .failure(.io("\(error)")) }
     }
 }

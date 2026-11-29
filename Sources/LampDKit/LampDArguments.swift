@@ -96,7 +96,7 @@ public enum LampDArguments {
              usage: "item done [--search words] [--by all|you|others] [--project p] [--before cursor] [--limit n]"),
         Verb(path: ["item", "prior"], values: ["project"], words: 1...40, usage: "item prior --project p <words>"),
         Verb(path: ["language"], words: 0...1, usage: "language [system|<tag>]   (the language agents write to the person in)"),
-        Verb(path: ["item", "withdraw"], values: itemBy, usage: "item withdraw --item id [--by who]"),
+        Verb(path: ["item", "withdraw"], values: itemBy.union(["reason"]), freeText: true, usage: "item withdraw --item id [--by who] [--reason w]"),
         Verb(path: ["item", "snooze"], values: ["item", "until"], usage: "item snooze --item id --until <date>|+<n>m"),
         Verb(path: ["item", "give"], values: ["item", "to", "device", "text"], freeText: true,
              usage: "item give --item id --to <project/role|project#session> [--text t --device d]"),
@@ -111,7 +111,7 @@ public enum LampDArguments {
         Verb(path: ["item", "note"], values: ["item", "text"], freeText: true, usage: "item note --item id --text t"),
         Verb(path: ["item", "digest"], values: ["project", "since", "last"], usage: "item digest --project p [--since <date>] [--last <fingerprint>]"),
         Verb(path: ["item", "list"], values: ["project", "kind"], flags: ["open"], usage: "item list [--project p] [--kind k] [--open]"),
-        Verb(path: ["item", "respond"], values: ["item", "response", "device"], freeText: true,
+        Verb(path: ["item", "respond"], values: ["item", "response", "device", "from-word"], freeText: true,
              usage: "item respond --item id --response <json>|- [--device d]   (the person's answer to a request)"),
         Verb(path: ["item", "skip"], values: ["item", "reason", "device"], flags: ["cancel"], freeText: true,
              usage: "item skip --item id [--reason r] [--cancel] [--device d]   (no answer; --cancel: questions only)"),
@@ -123,6 +123,8 @@ public enum LampDArguments {
              usage: "item product add --item id --type preview_url|runtime_service|pull_request|branch|commit|artifact|document --title t [--url u] "
                  + "[--provider p] [--external id] [--summary s] [--status draft|active|ready_for_review] [--health unknown|healthy|unhealthy] [--primary] "
                  + "[--file <path in the folder> [--folder f] [--line n] [--column n]]"),
+        Verb(path: ["item", "review"], values: ["product", "item", "revision", "quote", "text", "device"], freeText: true,
+             usage: "item review --product id [--item id] [--revision n] | --product id --quote <passage> --text t   (a delivered text as it was read, and the person's words on it)"),
         Verb(path: ["item", "resubmit"], values: ["item", "request"], usage: "item resubmit --item id [--request <json>|-]   (what was sent back for changes, sent again)"),
         Verb(path: ["item", "deliver"], values: ["item", "file", "title", "summary"], repeated: ["file"], freeText: true,
              usage: "item deliver --item id --file <path> [--file <path> …] [--title t] [--summary s]   (a file of this folder, once for its bytes)"),

@@ -8986,3 +8986,57 @@ An account is its folder's name in the home, and its name with where it is outsi
 folders of one name are two accounts and two files.
 
 **Signal to revisit.** A provider with no such endpoint.
+## D279 · What no app draws says on its own page how it is answered
+
+**Decided.** A request with no plain button — a list, verdicts, a form of several questions, proposed
+work, a decision that destroys or wants words, a yes or no that needs its reason — ends its page
+with the commands that answer it, whole for a choice, with «…» for what the person writes. Said in
+words, it is answered in words, as ever. The sentence goes when the forms are drawn.
+
+**Why.** An item in To do that no device can answer is an interruption with no way out. Refusing to
+file one would have taken from the agents the five kinds for as long as no form is drawn.
+
+**Signal to revisit.** The first form drawn on the Mac and the iPhone.
+
+## D285 · An answer is the person's, an agent writes it only from their own word
+
+**Decided.** An agent may write a yes, a no or a list's choice as the form's answer when it is the one
+that asked, with the id of the person's word: theirs, from a device of theirs, on this very item,
+after it was asked, and the last they said there. The word is kept beside the answer and said («In
+your words»). Any less is refused, and what a list checks by default is not an answer. The rule that
+would let an agent answer another's request is written (`ResolverPolicy`) and no road uses it: where
+nobody says, a request is the person's.
+
+- A word in a session, an answer, a picture, a word that was kept or taken back is none.
+- What is said of them by another road after is refused; the person answers as ever.
+
+**Why.** A plain «yes, the second one» left the card open, or the agent closed it with no trace of what
+it read as a yes.
+
+**Signal to revisit.** The person undoing answers written from their words.
+
+## D286 · A question is asked once, with what was said since read, and taken back by who asked
+
+**Decided.** The same key hands back its first request only to the agent that asked it; not when what
+it was about moved since it was answered, nor when a newer of the same agent waits. A question
+asked past a word of the person's that conversation has not read is refused with that word, which
+is then read; a yes or a no waits for nothing. An agent takes back its own request, or one given to
+it, with why; not once its effects are being done. A request that says so is over with the person's
+word on it.
+
+**Why.** Each was a way to ask twice, to be answered late, or to take another's question away.
+
+**Signal to revisit.** Agents refused for a word they cannot find.
+
+## D287 · A delivered text is read as it was, and a word on a passage is a word on its item
+
+**Decided.** A Markdown file an agent delivered has a review: a revision each time its bytes, its title
+or its run are others, kept by their sum. The person's comment on a passage is a word of theirs on the
+item, with the passage quoted, so it reaches the agent as every word does; it sits on the newest
+revision that still has the passage. Locked, other bytes are a conflict. `lampd item review` until a
+screen is there; a comment from inside a conversation is refused.
+
+**Why.** Comments beside the text, in a place of their own, would be read by nobody.
+
+**Signal to revisit.** Comments whose passage is always gone by the next revision.
+

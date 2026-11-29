@@ -66,6 +66,9 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampDKit/Decisions/DecisionDesk.swift`, `DecisionDesk+Run.swift`, `DecisionEffects.swift`, `BundleCommand.swift` | `server/src/services/decisions.ts`, `decision-effect-recovery.ts` | an effect is one transaction with its rows, its lines and its outcome; no members; strict past its own earlier effects |
 | `Sources/LampDKit/Decisions/DecisionDesk+Expiry.swift` | `server/src/services/decision-expiry.ts`, `decision-targets.ts` | a look of the round in pages, no queue of hints |
 | `Sources/LampDKit/Requests/PlanReview.swift` | `server/src/services/native-runtime/native-plan-review-card.ts` | a plan is a file; whose a version is, read from what it was when each run began and ended |
+| `Sources/LampBoardCore/Requests/ResolverPolicy.swift` | `server/src/services/issue-thread-interaction-resolution.ts`, `resolveInteractionPolicy` of `issue-thread-interactions.ts` | a role for an agent, the person for a user; the person's where nobody says |
+| `Sources/LampDKit/Requests/RequestDesk+Withdraw.swift`, `RequestDesk+Stale.swift` | `server/src/services/issue-thread-interactions.ts` | a decision at work for a linked action; words on an item, never a session's |
+| `Sources/LampDKit/Requests/RequestDesk+Word.swift` | `server/src/services/confirmation-comment-resolution.ts` | a word on the item by its id |
 | `Sources/LampBoardCore/Requests/Multiline.swift` | `packages/shared/src/validators/text.ts` | none |
 | `Sources/LampDKit/Requests/RequestDesk+Again.swift` | `server/src/services/approvals.ts`, `resubmit` | the same item, its words in its conversation |
 | `Sources/LampBoardCore/Requests/ItemTarget.swift` | `packages/shared/src/validators/issue.ts`, `requestConfirmationTargetSchema` | a file, a commit, a page or a named thing; a document and an attachment of an issue there |
@@ -75,6 +78,8 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampDKit/Requests/PatternChild.swift` | `server/src/services/question-pattern-validation.ts` | a process of `lampd` instead of a worker thread; the same second and the same four at once |
 | `Sources/LampBoardCore/Products/ProductDraft.swift` | `packages/shared/src/validators/work-product.ts` and `workspace-file-resource.ts` | a folder on its machine instead of workspace and task ids; the review read from the state; a path out of its folder refused at writing |
 | `Sources/LampDKit/Products/ProductDeliver.swift` | `skills/paperclip/scripts`, the upload helper of a deliverable | no upload: a file of the folder, summed and written in one transaction; one a bytes on an item, whatever the run |
+| `Sources/LampBoardCore/Products/MarkdownProduct.swift` | `packages/shared/src/markdown-work-products.ts` | a file of this machine, its type its name's |
+| `Sources/LampDKit/Products/ProductReview.swift` | `server/src/services/artifact-review-documents.ts` | a revision is bytes kept by their sum; a comment is the person's word on the item |
 | `Sources/LampBoardCore/Products/LiveProduct.swift` | `server/src/services/work-products.ts`, the pull request and the runtime service | one machine; a service is what answers at its own port |
 | `Sources/LampBoardCore/Products/DiffTotals.swift` | `server/src/services/work-products.ts`, the diff summary | read from git's count, not from an event or a provider |
 | `Sources/LampDKit/Products/ProductDesk.swift` | `server/src/services/work-products.ts`, create, update and list | no telemetry, no workspaces table; the end of a run writes too |

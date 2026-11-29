@@ -30,5 +30,12 @@ extension StoreMigrations {
         StoreMigration(63, "a plan's versions by run", """
         CREATE TABLE planRuns (execution TEXT NOT NULL, n INTEGER NOT NULL, path TEXT NOT NULL, before TEXT, after TEXT, wrote TEXT, PRIMARY KEY (execution, n)) STRICT;
         """),
+        // A delivered text as it was each time it was read, and the person's words on it (A-W10).
+        StoreMigration(64, "reviews of a delivered text", """
+        CREATE TABLE reviews (product TEXT PRIMARY KEY NOT NULL REFERENCES products(id), item TEXT NOT NULL, locked TEXT, createdAt TEXT NOT NULL) STRICT;
+        CREATE TABLE reviewRevisions (product TEXT NOT NULL REFERENCES reviews(product), n INTEGER NOT NULL, sha TEXT NOT NULL, title TEXT NOT NULL, run TEXT, at TEXT NOT NULL, PRIMARY KEY (product, n)) STRICT;
+        CREATE TABLE reviewNotes (id TEXT PRIMARY KEY NOT NULL, product TEXT NOT NULL REFERENCES reviews(product), revision INTEGER NOT NULL, quote TEXT NOT NULL, resolvedAt TEXT, at TEXT NOT NULL) STRICT;
+        CREATE INDEX reviewNotesByProduct ON reviewNotes(product, at);
+        """),
     ]
 }

@@ -222,6 +222,8 @@ public struct ItemDesk {
         let store = RegistroStore(paths: paths)
         switch action.verb {
         case .answer, .give, .undo, .say, .change, .retry, .respond, .skip, .dismiss:
+            // A question that said a word may take its place is over with it (A-I11).
+            if action.verb == .say { _ = try? RequestDesk(paths: paths).supersede(store.state(), only: [action.item], now: now) }
             let carried = AnswerCourier(paths: paths).run(now: now, only: [action.item])
             // A yes to a role proposal makes the role (D234).
             if action.verb == .answer { hire(action.item) }

@@ -38,7 +38,7 @@ import Darwin
 //                                     a session moved to another project by the person (D184)
 //   lampd item <verb> …               the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
 //                                     snooze, give, gone, close, message, relink, note, say, tick, wake, reopen, change,
-//                                     settle, retry, join, attach, file, done, prior, stats, respond, skip, dismiss, revision, deliver, resubmit (ADR-69, docs/10)
+//                                     settle, retry, join, attach, file, done, prior, stats, respond, skip, dismiss, revision, deliver, resubmit, review (ADR-69, docs/10)
 //   lampd language [system|<tag>]     the language agents write to the person in
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd today [--json]              the Today page: the day's readings, the Inbox's news, the sessions (D4)
@@ -239,8 +239,9 @@ case "item", "voce":
     // A cap's card is the person's alone: its answer raises the cap.
     if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
        let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
+    let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
-    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), now: Date(),
+    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), asker: asker, now: Date(),
                                           input: { FileHandle.standardInput.readDataToEndOfFile() }) {
         switch answer {
         case .failure(let error): fail("\(error)", code: 1)
@@ -268,7 +269,6 @@ case "item", "voce":
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
         exit(0)
     }
-    let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
     if RequestAsker.signing.contains(arguments.dropFirst().first ?? ""),
        let why = asker.refusal(session: option("session"), role: option("role"), author: option("author") ?? option("by")) { fail(why, code: 1) }
     let teams = TeamsConfig.load(paths.teamsFile)
@@ -305,6 +305,8 @@ case "item", "voce":
         if let why = RegistroCommand.dropped(events, in: store.state()) { fail(why, code: 1) }
         // An action on an item that is not there is an error, not a quiet «done».
         if let missing = RegistroCommand.missingItem(events, in: store.state()) { fail("no such item: \(missing)", code: 1) }
+        if case .created(let item)? = events.first?.change,
+           let why = (try? RequestDesk(paths: paths).staleContext(item.kind, request: asked?.kind, by: asker, now: Date())) ?? nil { fail("not written: \(why)", code: 1) }
         if let asked, case .created(let item)? = events.first?.change {
             // The request and its item in one write; the same key twice is one.
             switch Result(catching: { try RequestDesk(paths: paths).file(asked, item: item, events: events, by: asker, now: Date()) }) {

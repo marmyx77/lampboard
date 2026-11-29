@@ -103,7 +103,9 @@ public struct RequestDesk {
             let same = ["kind", "payload", "continuation", "resolver", "schemaVersion", "sourceComment"]
             switch try tx.insertOnce(row, unique: ["project", "idempotencyKey"], same: same) {
             case .inserted: break
-            case .same(let known): return .again(item: known.item)
+            case .same(let known):
+                if let why = try sameRefusal(known, item, registro, by: asker, tx) { throw NotProposed(why: why) }
+                return .again(item: known.item)
             case .conflict(let known):
                 throw NotProposed(why: "the key \(request.idempotencyKey ?? "") already asked something else, as \(known.item): "
                                   + "«\(registro[known.item]?.item.title ?? "")». Another question has another idempotencyKey")
@@ -121,6 +123,21 @@ public struct RequestDesk {
         }
         for event in filing.events { try tx.post(event) }
         return .written(replaced: try replace(request, by: item, of: asker, in: registro, tx, now: now))
+    }
+
+    // theirs: server/src/services/issue-thread-interactions.ts#create (idempotent replay) at dadbc495
+    /// Why the same key is not handed its first request: another agent's, one whose thing moved
+    /// since it was answered, or one that a newer of the same agent came after.
+    private func sameRefusal(_ known: Engine.Request, _ item: RegistroItem, _ registro: RegistroState, by asker: RequestAsker, _ tx: StoreTransaction) throws -> String? {
+        guard let entry = registro[known.item] else { return nil }
+        guard asker.owns(entry.item) else { return "the key \(known.idempotencyKey ?? "") is another agent's: another question has another idempotencyKey" }
+        guard known.state != .pending else { return nil }
+        if let whole = RequestBound(known.bound)?.whole, case .moved = look(whole) {
+            return "what \(known.item) was asked of changed since it was answered: ask again with another idempotencyKey"
+        }
+        let newer = try tx.all(Engine.Request.self, where: "project = ? AND kind = ? AND state = 'pending' AND item <> ?", [.text(known.project), .text(known.kind.rawValue), .text(known.item)], order: "createdAt, item")
+            .last { row in row.createdAt >= known.createdAt && registro[row.item].map { Self.sameOwner($0.item, entry.item) && $0.isOpen } ?? false }
+        return newer.map { "\(known.item) was answered, and a newer waits: \($0.item)" }
     }
 
     /// A write undone whole, with why.
@@ -178,21 +195,21 @@ public struct RequestDesk {
         case refused(String)
     }
 
-    public func respond(_ item: String, _ response: Engine.JSON, device: String, now: Date, patternsChecked: Bool = false, again: Int = 0) throws -> Answered {
-        do { return try take(item, response, device: device, now: now, patternsChecked: patternsChecked, again: again) } catch is DecisionDesk.Lost {
+    public func respond(_ item: String, _ response: Engine.JSON, device: String, now: Date, patternsChecked: Bool = false, word: ItemMessage? = nil, again: Int = 0) throws -> Answered {
+        do { return try take(item, response, device: device, now: now, patternsChecked: patternsChecked, word: word, again: again) } catch is DecisionDesk.Lost {
             return .refused("\(item) was answered a moment ago from elsewhere")
         }
     }
 
-    private func take(_ item: String, _ response: Engine.JSON, device: String, now: Date, patternsChecked: Bool, again: Int) throws -> Answered {
+    private func take(_ item: String, _ response: Engine.JSON, device: String, now: Date, patternsChecked: Bool, word: ItemMessage?, again: Int) throws -> Answered {
         switch try judge(item, response, device: device, now: now) {
         case .no(let answered): return answered
         case .go(let store, let row, let outcome, let checks):
             if !patternsChecked, let why = patterns(checks) { return .refused(why) }
-            let wrote = try write(outcome, row, store, device: device, now: now)
+            let wrote = try write(outcome, row, store, device: device, word: word, now: now)
             // What a round wrote beside it meanwhile is no answer of somebody else's.
             if case .refused = wrote, again < 2, try load(item)?.row.state == .pending {
-                return try respond(item, response, device: device, now: now, patternsChecked: true, again: again + 1)
+                return try respond(item, response, device: device, now: now, patternsChecked: true, word: word, again: again + 1)
             }
             return wrote
         }
@@ -228,13 +245,13 @@ public struct RequestDesk {
 
     /// An answer that comes when there is one: the very same, sent again on a link that broke,
     /// is taken as said. Another is refused, and so is what is no answer: nothing was written.
-    private func again(_ item: String, _ row: Engine.Request, _ request: ItemRequest, _ response: Engine.JSON, device: String, now: Date) -> Answered {
+    func again(_ item: String, _ row: Engine.Request, _ request: ItemRequest, _ response: Engine.JSON, device: String, now: Date) -> Answered {
         // A sheet is compared thing by thing: it is given in as many sittings as the person likes.
         let sheet = request.kind == .requestItemVerdicts && row.state == .answered
         switch request.take(response, by: device, at: now, earlier: sheet ? row.result : nil) {
         case .taken(let again, _) where row.kind == .decision && row.state == .answered && Self.choice(again.result) == Self.choice(row.result): return .already
         case .taken(let again, _) where sheet && again.event != .reject: return .already
-        case .taken(let again, _) where again.result == row.result && again.event.map({ RequestState.pending.after($0) }) == .to(row.state): return .already
+        case .taken(let again, _) where again.result == Self.bare(row.result) && again.event.map({ RequestState.pending.after($0) }) == .to(row.state): return .already
         case .refused(let problems) where sheet: return .refused("\(item) is answered already\n" + problems.map(\.description).joined(separator: "\n"))
         default: return .refused("\(item) is \(row.state.rawValue) already")
         }
@@ -247,7 +264,16 @@ public struct RequestDesk {
         words.count <= maxWords ? words : String(words.prefix(maxWords)) + "…\nThe rest: lampd item show --item \(item)"
     }
 
-    private func write(_ outcome: RequestOutcome, _ row: Engine.Request, _ store: Store, device: String, now: Date) throws -> Answered {
+    private func write(_ outcome: RequestOutcome, _ row: Engine.Request, _ store: Store, device: String, word: ItemMessage?, now: Date) throws -> Answered {
+        var outcome = outcome
+        if let word {
+            // Whose words it is, kept beside it and said: the agent wrote it, and they did not.
+            if case .object(var fields) = outcome.result {
+                fields[Self.wordField] = .string(word.id)
+                outcome.result = .object(fields)
+            }
+            outcome.words = "In your words: «\(word.text)»\n" + outcome.words
+        }
         let words = Self.carried(outcome.words, item: row.item)
         let won = try store.write { tx -> Bool in
             guard let event = outcome.event else {
@@ -273,6 +299,13 @@ public struct RequestDesk {
         _ = try? store.flush([.registro])
         return won ? .taken(words: outcome.words, resolved: outcome.resolved, complete: outcome.event != nil)
             : .refused("\(row.item) was answered a moment ago from elsewhere")
+    }
+
+    /// A result without whose words it was: the same answer by another road.
+    static func bare(_ result: Engine.JSON?) -> Engine.JSON? {
+        guard case .object(var fields)? = result else { return result }
+        fields[wordField] = nil
+        return .object(fields)
     }
 
     static func choice(_ result: Engine.JSON?) -> Decision.Choice? {

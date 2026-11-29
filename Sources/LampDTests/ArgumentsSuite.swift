@@ -14,7 +14,7 @@ enum ArgumentsSuite {
         ("stop and resume", [["stop"], ["stop", "--project", "shop"], ["resume"], ["resume", "--project", "shop"]]),
         ("away", [["away", "on"], ["away", "off"]]),
         ("guard", [["guard"]]),
-        ("item", [["item", "deliver", "--item", "q", "--file", "a"], ["item", "revision", "--item", "q"], ["item", "new", "--kind", "question", "--project", "shop", "--title", "x"],
+        ("item", [["item", "review", "--product", "p"], ["item", "deliver", "--item", "q", "--file", "a"], ["item", "revision", "--item", "q"], ["item", "new", "--kind", "question", "--project", "shop", "--title", "x"],
                   ["item", "--kind", "question", "--project", "shop", "--title", "x"],
                   ["voce", "new", "--kind", "question", "--project", "shop", "--title", "x"],
                   ["item", "probe", "--project", "shop", "--identity", "k", "--fail"],
