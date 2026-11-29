@@ -26,6 +26,11 @@ public enum V1Request: Equatable, Sendable {
     case today
     /// What the person did to an item: the action key only.
     case item(RegistroAction)
+    /// The done items, a page at a time. Read by either key, like the Inbox.
+    case done(DoneQuery)
+    /// A picture going up (the action key), and one asked for.
+    case upload(ItemUpload)
+    case fetch(ItemFetch)
 
     /// The `op` each request travels under.
     public var op: String {
@@ -40,10 +45,14 @@ public enum V1Request: Equatable, Sendable {
         case .inbox: return "inbox"
         case .today: return "today"
         case .item: return "item"
+        case .done: return "inbox.done"
+        case .upload: return "item.upload"
+        case .fetch: return "item.fetch"
         }
     }
 
-    public static let ops: Set<String> = ["hello", "state", "events", "transcript", "cmd", "push.register", "devices", "inbox", "today", "item"]
+    public static let ops: Set<String> = ["hello", "state", "events", "transcript", "cmd", "push.register", "devices", "inbox", "today", "item",
+                                           "inbox.done", "item.upload", "item.fetch"]
 }
 
 /// The low-power actions a phone may ask of a source (§2.2). Each is a choice
@@ -51,11 +60,14 @@ public enum V1Request: Equatable, Sendable {
 /// needs the action key. Anything else is refused before the source sees it.
 public enum V1Action: String, Codable, Sendable, CaseIterable {
     case markSeen, markUnread, rename, hide, mute, calmBlink, focus, order, dismiss
+    /// The language agents write to the person in, in `name`: `system`, or a tag.
+    /// About no row. A source that predates it refuses the command.
+    case language
 
     /// The actions about one row, which name it.
     public var needsSession: Bool {
         switch self {
-        case .focus, .order: return false
+        case .focus, .order, .language: return false
         default: return true
         }
     }
@@ -100,6 +112,8 @@ public struct V1Command: Codable, Equatable, Sendable {
                 return "a name is at most \(Self.maxName) characters and \(Self.maxNameBytes) bytes"
             }
             if V1Validation.hasControlCharacters(name) { return "a name has no control characters" }
+        case .language:
+            guard let name, name == ItemLanguage.system || ItemLanguage.isTag(name) else { return "language is system, or a tag like it or en-GB" }
         case .hide, .mute:
             if on == nil { return "\(action.rawValue) needs on" }
         case .focus:

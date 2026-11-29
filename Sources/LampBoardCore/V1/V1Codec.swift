@@ -155,6 +155,7 @@ private struct ClientWire: Codable {
     init(_ message: V1ClientMessage) { self.message = message }
 
     private enum Keys: String, CodingKey {
+        case upload
         case op, id, `protocol`, client, since, journal, ping, session, limit
         case action, name, on, ids, capability, token, environment, envelopeKey, liveActivityToken, device
     }
@@ -188,6 +189,12 @@ private struct ClientWire: Codable {
             request = .today
         case "item":
             request = .item(try RegistroAction(from: decoder))
+        case "inbox.done":
+            request = .done(try DoneQuery(from: decoder))
+        case "item.upload":
+            request = .upload(try c.decode(ItemUpload.self, forKey: .upload))
+        case "item.fetch":
+            request = .fetch(try ItemFetch(from: decoder))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .op, in: c, debugDescription: "unknown op \(other)")
         }
@@ -221,6 +228,13 @@ private struct ClientWire: Codable {
             break
         case .item(let action):
             try action.encode(to: encoder)
+        case .done(let query):
+            try query.encode(to: encoder)
+        case .upload(let upload):
+            // Its own object: a piece has an id of its own.
+            try c.encode(upload, forKey: .upload)
+        case .fetch(let fetch):
+            try fetch.encode(to: encoder)
         }
     }
 }
@@ -231,7 +245,7 @@ private struct ServerWire: Codable {
 
     init(_ message: V1ServerMessage) { self.message = message }
 
-    private enum Keys: String, CodingKey { case type, re, devices, reason }
+    private enum Keys: String, CodingKey { case type, re, devices, reason, piece }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -247,6 +261,8 @@ private struct ServerWire: Codable {
         case "result": reply = .result(try V1Result(from: decoder))
         case "devices": reply = .devices(try c.decode([V1Device].self, forKey: .devices))
         case "inbox": reply = .inbox(try RegistroInboxJSON.Payload(from: decoder))
+        case "done": reply = .done(try DonePage(from: decoder))
+        case "piece": reply = .piece(try c.decode(ItemPiece.self, forKey: .piece))
         case "today": reply = .today(try TodayJSON.Payload(from: decoder))
         case "error": reply = .error(try V1Failure(from: decoder))
         case "bye": reply = .bye(reason: try c.decode(String.self, forKey: .reason))
@@ -270,6 +286,8 @@ private struct ServerWire: Codable {
         case .result(let result): try result.encode(to: encoder)
         case .devices(let devices): try c.encode(devices, forKey: .devices)
         case .inbox(let inbox): try inbox.encode(to: encoder)
+        case .done(let page): try page.encode(to: encoder)
+        case .piece(let piece): try c.encode(piece, forKey: .piece)
         case .today(let today): try today.encode(to: encoder)
         case .error(let failure): try failure.encode(to: encoder)
         case .bye(let reason): try c.encode(reason, forKey: .reason)

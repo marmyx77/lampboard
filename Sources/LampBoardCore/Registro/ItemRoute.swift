@@ -86,18 +86,22 @@ public struct ItemDelivery: Codable, Sendable, Hashable {
     /// The trip of an answered (or undone) item, or nil for any other.
     public static func of(_ entry: RegistroState.Entry, route: ItemRoute?, now: Date) -> ItemDelivery? {
         guard let closed = entry.closed, closed.reason == .answered || closed.reason == .undone else { return nil }
-        let trip = entry.delivery
+        return waiting(entry.delivery, since: closed.at, route: route, now: now)
+    }
+
+    /// The same for any of the person's words: an answer, a message, a gift.
+    static func waiting(_ trip: RegistroState.AnswerDelivery, since: Date, route: ItemRoute?, now: Date) -> ItemDelivery {
         let name = route?.name
-        if trip.delivered { return ItemDelivery(.delivered, since: closed.at, at: trip.at, to: name) }
-        let waited = now.timeIntervalSince(closed.at)
+        if trip.delivered { return ItemDelivery(.delivered, since: since, at: trip.at, to: name) }
+        let waited = now.timeIntervalSince(max(since, trip.from ?? since))
         func said(_ patience: TimeInterval, _ why: String) -> ItemDelivery {
             // Past the window nothing carries it, and the person was told within it.
             let stuck = waited > patience && waited <= RegistroState.answerWindow && !trip.dropped
-            return ItemDelivery(stuck ? .stuck : .waiting, since: closed.at, to: name, why: why)
+            return ItemDelivery(stuck ? .stuck : .waiting, since: since, to: name, why: why)
         }
         if trip.unknown { return said(patience, trip.note ?? "Delivery not confirmed: check the conversation.") }
         if trip.failures >= RegistroState.AnswerDelivery.maxFailures { return said(patience, trip.note ?? "It was refused \(trip.failures) times.") }
-        guard let route else { return ItemDelivery(.waiting, since: closed.at, why: trip.note) }
+        guard let route else { return ItemDelivery(.waiting, since: since, why: trip.note) }
         switch route.kind {
         case .none: return said(patience, "Nobody to send it to: \(route.why ?? "no conversation is known").")
         case .live: return said(patience, trip.note ?? "\(route.name) is running and has not taken it yet.")

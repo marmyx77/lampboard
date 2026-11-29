@@ -414,7 +414,7 @@ final class MobileServer: ObservableObject {
                                                                   : preferences.hiddenWorkspaces.subtracting([key])
         case .calmBlink:
             preferences.calmBlinkWorkspaces = preferences.calmBlinkWorkspaces.union([key])
-        case .focus, .order:
+        case .focus, .order, .language:
             break
         }
         publish()

@@ -511,7 +511,7 @@ final class MachineSource: LightsSource {
                 let waiting = inboxWaiters
                 inboxWaiters = []
                 for waiter in waiting { waiter.continuation.resume(returning: inbox) }
-            case .bye, .reconnect, .incompatible, .refused, .done:
+            case .bye, .reconnect, .incompatible, .refused, .done, .donePage, .piece:
                 break
             }
             if probe == nil, await link.status == .live, condition != Self.condition(for: hello), !(await link.isStale) {

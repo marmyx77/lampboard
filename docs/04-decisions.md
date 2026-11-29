@@ -7691,3 +7691,133 @@ verdict ends as a turn does: whether its row should read otherwise needs one see
 
 **Signal to revisit:** a start that shows the line on a Claude Code that has Auto (the
 help changed its shape); a row green over a session that Auto stopped.
+
+
+## D197 · An item is a conversation, and only a word or a check closes it
+
+**Decided.** What the new Inbox needs is in the Registro, and [docs/10](10-inbox-payload.md)
+is its contract. Every item, of every kind there was, asks one of three things (decide, do,
+know), derived and never stored, and stands in one of three views (to do, waiting, done),
+worked out in Core. It carries its steps, the pictures it asks for, how long it takes, when
+not to do it, a decision already taken, the other signs of the same cause, and who could
+take it. It has a conversation, the person's words and the agents', with pictures.
+
+- **The trip says what is proved.** *Delivered* is the box taking the message whole. *Picked
+  up* is our message in the transcript and the agent's work after it. A stage with no proof
+  is not drawn, and each message has its own.
+- **Time closes nothing.** An answer stays with its agent until the agent resolves it, its
+  check passes, or the person closes it on their word. Two hours after it was picked up the
+  agent is reminded, once, while its conversation runs; a day later the row says *no word
+  back*, is folded, and is still there. The turn's closing words are kept in the
+  conversation, as read from it: they close nothing.
+- **The six seconds are the app's**, with the words kept as a draft.
+- **Pictures**: PNG, JPEG, GIF, WebP, HEIC, told by their bytes; 4 MB each, four to a
+  message, `0600` under the state folder, refused under 5 GB free, kept ninety days after
+  the item is done.
+- **The format warns.** A title of more than ten words, a choice with no options, a task with
+  no steps, no word on what happens if it is left, a machine's time or an id: the item is
+  accepted, marked, and its agent told. `"itemFormat": "enforce"` refuses it.
+- **The language** is a preference with its date; `system` is what the Mac says it is, and
+  with no Mac heard none is asked for.
+- **Nobody speaks as the person.** The new verbs are behind the guard; a device said from
+  inside a conversation is refused; the courier names no command the guard denies where the
+  agent works.
+
+**Why.** Approved by the person on 29 November 2026 on a mock, after an answer that never
+left and an Inbox of twenty-eight items of which none said what came of it.
+
+**Signal to revisit.** Waiting filling with *no word back*; a picture somebody looks for
+after ninety days; an agent refused a true alarm by its format.
+
+## D198 · An agent settles an item only after the person's words
+
+**Decided.** `lampd item resolve --item <id> [--result <line>]` is how an agent says that what
+the person told it is done. The guard lets it through, and nothing else changes in the
+guard. The limit is in the engine: resolve is taken only on an item that is open or waiting
+and whose last words are the person's.
+
+- **The rule.** *The person spoke last* becomes true when they answer, write in the item's
+  conversation, give it to an agent, or undo it. It becomes false when the item is asked:
+  when it is created, when it opens again as a new episode, when it is written again with its
+  identity while open and **what it asks changed**, and when an agent writes `item say --back`. It becomes false too when the person
+  takes their answer back or opens the item again, and when it is settled. An agent's reply
+  without `--back` changes nothing: an agent that replies first can settle after.
+- What it asks is its question, its options (id, words, only-you), its steps (words, command,
+  link, who) and its pictures, with case, spaces and punctuation left out. Numbers count. The
+  detail, a line under an option and the order of the options do not, and what a writing
+  leaves out is as it was: the same words from a check that runs every hour ask nothing new.
+  The row and the page carry what it asks now (D200).
+- A problem is never settled by a word, and an item closed already is refused. Each refusal
+  says why; a question of its own an agent takes back with `item withdraw`.
+- A message typed in a terminal is not the person's word on an item: nothing says who typed
+  it (D196). The one exception is D199's.
+- **Done says which it was**: *verified by the check*, *says <agent>*, *on your word*. They
+  are never drawn alike, and each can be opened again. The line shown is `--result`; with
+  none, the closing words of the agent's turn.
+
+**Why.** Only a word or a check closes an item (D197), and the guard denied the word. The
+person allowed it on 29 November 2026, as relayed by the session that asked them; the
+proposal was this narrowing.
+
+**Signal to revisit.** An item settled that the person had not settled; an agent refused
+where the person had spoken.
+
+## D199 · What the person writes in the conversation opened from an item is their word on it
+
+**Decided.** The Hub knows which keys the person pressed in its own terminal, which no
+transcript does. When they send a line there, in the conversation they opened from an item,
+the app says so (`spoke`: the item and the device, no words). It counts as the last word for
+an agent's resolve (D198), is drawn as *you wrote in the conversation*, holds back the item's
+act, and has no trip, because nothing carried it. It closes nothing and opens nothing. The
+guard denies it to agents, and from inside a conversation it is refused.
+
+With it, three things the approved mock has:
+
+- **The same visit** (`--with`, at most three): told by either item, dropped when the other is
+  done.
+- **After the window**: `--not-between "15:00-22:00 after the final"` has a label, and the
+  moment the window ends is worked out in Core for the Mac and the phone: in the window's own
+  zone, said in the person's. An hour the clocks skip is the moment after it, and one that
+  comes twice is the second.
+- **The language from the phone**: the `cmd` the other preferences use, with no Mac needed.
+
+**Why.** Without it an item settled in its conversation, as the mock has it, could never be
+resolved by its agent.
+
+**Signal to revisit.** A `spoke` for a line the person did not press: the app that sent it is
+wrong, and the resolve after it was not theirs to allow.
+
+## D200 · An item asked anew is the new question, and an old answer is not its answer
+
+**Decided.** When an open item is written again and what it asks changed (D198), its row and
+its page carry the latest question, options, steps and pictures, and it has a new version.
+What it asked before stays in its conversation, with the time it was asked.
+
+- An answer says which version it read. One to an earlier version is refused, with the reason,
+  on every road; its words are kept in the conversation as *answered what it asked before*,
+  once, sent nowhere, and are no word to settle on.
+- An app of 2.6 knows nothing of versions. From the second version on, a row's option ids
+  carry it (`a@2`), so its press says which row it read; a plain id is the first version's.
+  The agent always gets its own id. Words alone with no version are taken: the message the
+  agent reads names the question as it is now.
+- An answer already given keeps its own stage in the conversation, and if it arrives after,
+  its arrival is its own. The person's words with an agent were about the question before: it
+  is their turn again.
+- The frozen act, the deadline and *seen* are the new question's: nothing agreed to for the
+  old one runs for the new.
+- An answered item written again within two weeks: with other **options, steps or pictures**
+  it is asked anew, in the same item, its new version, and the earlier answer stays in the
+  conversation with its stage. With other words or numbers only, the answer stands (§3.5), so
+  that a title with a counter does not ask the person at every run, and it says what it
+  answered: `item new`, `item show` and the courier's message carry *Answered on 28 Nov to:
+  «…»*, for the agent to tell whether that was its question. One that was not asks with
+  another `--identity`.
+- Only lines written by this `lampd` (`edition`) ask anew: the Registro's old lines read as
+  they always did. A problem asks nothing with options: its line is only the latest.
+- Coming back within the week, an item keeps its conversation; the words of the last episode
+  are not the trip of this one.
+
+**Why.** A change counted as asked again (D198) while the page still showed the first
+question: the person would have answered one question and the agent read another.
+
+**Signal to revisit.** An adapter whose title has a counter, asking anew at every run.

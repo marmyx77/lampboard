@@ -14,6 +14,9 @@ public enum V1Reply: Equatable, Sendable {
     case devices([V1Device])
     /// The Registro's Inbox (ADR-69, D191).
     case inbox(RegistroInboxJSON.Payload)
+    /// A page of the done items; and what became of a picture.
+    case done(DonePage)
+    case piece(ItemPiece)
     /// The day's readings (D4). A client that predates it passes it over.
     case today(TodayJSON.Payload)
     case error(V1Failure)
@@ -22,7 +25,7 @@ public enum V1Reply: Equatable, Sendable {
 
     /// Every `type` this build knows.
     public static let types: Set<String> = [
-        "hello", "state", "events", "event", "ping", "transcript", "result", "devices", "inbox", "today", "error", "bye",
+        "hello", "state", "events", "event", "ping", "transcript", "result", "devices", "inbox", "done", "piece", "today", "error", "bye",
     ]
 
     public var type: String {
@@ -36,6 +39,8 @@ public enum V1Reply: Equatable, Sendable {
         case .result: return "result"
         case .devices: return "devices"
         case .inbox: return "inbox"
+        case .done: return "done"
+        case .piece: return "piece"
         case .today: return "today"
         case .error: return "error"
         case .bye: return "bye"

@@ -177,6 +177,19 @@ public enum NodeAction: Equatable, Sendable {
             if let option = action.option { words += ["--option", q(option)] }
             if let text = action.text { words += ["--text", q(text)] }
             if let seq = action.seq { words += ["--seq", String(seq)] }
+            if let version = action.version { words += ["--version", String(version)] }
+            for file in action.files ?? [] { words += ["--file", q(file)] }
+        case .say:
+            words = ["say", "--item", q(action.item), "--device", device]
+            if let text = action.text { words += ["--text", q(text)] }
+            for file in action.files ?? [] { words += ["--file", q(file)] }
+        case .tick:
+            words = ["tick", "--item", q(action.item), "--step", String(action.step ?? 0), "--device", device] + (action.on == false ? ["--off"] : [])
+        case .wake, .reopen, .change, .spoke: words = [action.verb.rawValue, "--item", q(action.item), "--device", device]
+        // `item close` is 2.6's, with a reason: the person's word is `settle` on the command line.
+        case .close: words = ["settle", "--item", q(action.item), "--device", device]
+        case .retry: words = ["retry", "--item", q(action.item), "--device", device] + (action.to.map { ["--to", q($0)] } ?? [])
+        case .join: words = ["join", "--item", q(action.item), "--to", q(action.to ?? ""), "--device", device]
         case .snooze:
             words = ["snooze", "--item", q(action.item), "--until", q(ISO8601DateFormatter().string(from: action.until ?? Date()))]
         case .give: words = ["give", "--item", q(action.item), "--to", q(action.to ?? "you")]

@@ -37,6 +37,7 @@ public enum RegistroCommand {
     ///   from, for a project and a role (`ItemReach.filer`).
     /// - Parameter inSession: written from inside a conversation: an agent's word.
     public static func voce(_ args: [String], now: Date, teams: TeamsConfig = .init(), inSession: Bool = false,
+                            state: RegistroState = .init(), format: ItemFormat.Mode = .warn, language: String? = nil,
                             filer: (String, String?) -> String? = { _, _ in nil }) -> Outcome {
         var list = args
         let verb = list.first.map { $0.hasPrefix("--") ? "new" : $0 } ?? "new"
@@ -56,12 +57,20 @@ public enum RegistroCommand {
             // An option written wrong is refused, never dropped: a question that
             // lost its options in silence reached the phone with nothing to tap
             // (28/11/2026, `yes:Yes` for `yes=Yes`).
+            for pair in o.values("option-detail") where pair.split(separator: "=", maxSplits: 1).count != 2 {
+                return .failed("--option-detail \"\(pair)\" is not id=words")
+            }
             if let bad = o.values("option").first(where: { $0.split(separator: "=", maxSplits: 1).count != 2 }) {
                 return .failed("--option \"\(bad)\" is not id=label")
             }
             var options = o.values("option").compactMap { pair -> ItemOption? in
                 let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
                 return parts.count == 2 ? ItemOption(id: parts[0], label: parts[1]) : nil
+            }
+            for pair in o.values("option-detail") {
+                let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                guard let i = options.firstIndex(where: { $0.id == parts[0] }) else { return .failed("--option-detail \(parts[0]) is not an --option") }
+                options[i].detail = String(parts[1].prefix(200))
             }
             if let rec = need("recommended") {
                 guard let i = options.firstIndex(where: { $0.id == rec }) else { return .failed("--recommended \(rec) is not an --option") }
@@ -105,6 +114,7 @@ public enum RegistroCommand {
                 waiting: need("waiting").flatMap(WaitingReason.init(rawValue:)),
                 probeEvery: need("every").flatMap(TimeInterval.init), gesture: o.flag("gesture"), verified: o.flag("verified"),
                 why: need("why"), step: need("step")?.trimmed.nilIfEmpty, check: need("check"), link: link, ifNothing: need("if-nothing"))
+            if let why = shape(&item, o, state: state) { return .failed(why) }
             if kind == .question, item.recommended != nil, item.deadline == nil {
                 return .failed("a question with a proposal carries its deadline (--deadline)")
             }
@@ -138,8 +148,23 @@ public enum RegistroCommand {
             case .accepted(let accepted): item = accepted
             case .toDirector(let blocked): item = blocked
             }
+            let lacks = ItemFormat.lacks(item)
+            if !lacks.isEmpty, format == .enforce {
+                return .failed(([language.map { "not written. \($0)" } ?? "not written."] + lacks).joined(separator: "\n  "))
+            }
+            item.lacks = lacks.isEmpty ? nil : lacks
+            // A decision already taken that says the same is put beside the question.
+            if item.prior == nil, ItemAsk.of(item) == .decide,
+               let best = ItemPriors.find(item.title + " " + (item.detail ?? ""), project: project, in: state, except: item.id).first, best.strong {
+                item.prior = best.prior
+            }
             let echo = item.kind == .blocked && kind != .blocked ? "\(item.id) (to the director)" : item.id
-            return .wrote([RegistroEvent(at: now, .created(item))], echo: echo)
+            var events = [RegistroEvent(at: now, .created(item))]
+            if let cause = need("cause") {
+                guard state[cause]?.isOpen == true else { return .failed("--cause \(cause) is not an open item") }
+                events.append(RegistroEvent(at: now, .joined(item: item.id, into: cause, by: ItemActor.agentPrefix + item.author)))
+            }
+            return .wrote(events, echo: echo)
 
         case "probe":
             guard let identity = need("identity"), let project = need("project") else {
@@ -154,17 +179,31 @@ public enum RegistroCommand {
             guard let item = need("item"), let device = need("device") else { return .failed("item answer needs --item and --device") }
             guard need("option") != nil || need("text") != nil else { return .failed("item answer needs --option or --text") }
             return .wrote([RegistroEvent(at: now, .answered(item: item, option: need("option"), text: need("text"),
-                                                           seq: need("seq").flatMap(Int.init), device: device))], echo: item)
+                                                           seq: need("seq").flatMap(Int.init), device: device,
+                                                           version: need("version").flatMap(Int.init)))], echo: item)
 
         case "seen", "resolve", "withdraw":
             guard let item = need("item") else { return .failed("voce \(verb) needs --item") }
             let change: RegistroEvent.Change
             switch verb {
             case "seen": change = .seen(item: item, device: need("device") ?? "unknown")
-            case "resolve": change = .resolved(item: item, by: need("by") ?? "agent")
+            case "resolve":
+                let result = need("result")?.trimmed.nilIfEmpty
+                if let result, result.count > 500 { return .failed("--result is at most 500 characters") }
+                change = .resolved(item: item, by: need("by") ?? "agent", result: result)
             default: change = .withdrawn(item: item, by: need("by") ?? "agent")
             }
+            // The limit on an agent's word is here, not in the guard (D198).
+            if verb == "resolve", let why = state[item]?.settleRefusal { return .failed("\(item): \(why)") }
             return .wrote([RegistroEvent(at: now, change)], echo: item)
+
+        case "say":
+            // An agent's reply: the person's own goes through `ItemDesk`.
+            if need("device") != nil { return .failed("a device is the person's: from inside a conversation, item say takes none") }
+            guard let item = need("item"), let text = need("text")?.trimmed.nilIfEmpty else { return .failed("item say needs --item and --text") }
+            guard text.count <= ItemMessage.maxText else { return .failed("--text is at most \(ItemMessage.maxText) characters") }
+            return .wrote([RegistroEvent(at: now, .said(item: item, message: spoken(item, text, by: need("by") ?? state[item]?.item.owner.role, now: now),
+                                                        back: o.flag("back") ? true : nil))], echo: item)
 
         case "snooze":
             guard let item = need("item"), let until = at(need("until")) else { return .failed("item snooze needs --item and --until") }
@@ -174,7 +213,7 @@ public enum RegistroCommand {
             guard let item = need("item"), let to = need("to") else { return .failed("item give needs --item and --to") }
             return .wrote([RegistroEvent(at: now, .given(item: item, to: to))], echo: item)
 
-        case "did", "undo", "run", "split":
+        case "did", "undo", "run", "split", "tick", "wake", "reopen", "change", "settle", "retry", "join", "spoke":
             // Carried out by `ItemDesk`: here only the words are checked.
             guard need("item") != nil else { return .failed("item \(verb) needs --item") }
             return .failed("item \(verb) is carried out where the Registro is")
@@ -223,14 +262,76 @@ public enum RegistroCommand {
         }
     }
 
-    /// The person's action on an item in the command's words (`answer`, `give`,
-    /// `did`, `undo`, `run`, `split`), or nil when the verb is another kind.
-    public static func action(_ args: [String]) -> (action: RegistroAction, device: String)? {
-        guard let verb = args.first.flatMap(RegistroAction.Verb.init(rawValue:)),
-              [.give, .did, .undo, .run, .split].contains(verb) else { return nil }
+    /// An agent's message, as its conversation writes it.
+    static func spoken(_ item: String, _ text: String, by name: String?, now: Date) -> ItemMessage {
+        ItemMessage(id: "a-" + UUID().uuidString.lowercased(), by: "agent", name: name, text: text, at: now)
+    }
+
+    /// The new Inbox's options read into the item; why one is wrong, or nil.
+    static func shape(_ item: inout RegistroItem, _ o: Options, state: RegistroState) -> String? {
+        var steps: [ItemStep] = []
+        for json in o.values("do") {
+            guard let step = try? JSONDecoder().decode(ItemStep.self, from: Data(json.utf8)) else {
+                return #"--do is a step: {"text":…,"note":…,"command":…,"link":{"url":…,"title":…},"who":"person"|"agent"}"#
+            }
+            if let why = step.problem { return "--do: \(why)" }
+            steps.append(step)
+        }
+        let slots = o.values("ask-file").map(\.trimmed)
+        if steps.count > 20 { return "at most 20 --do" }
+        if slots.count > ItemFile.maxPerMessage || slots.contains(where: { $0.isEmpty || $0.count > 120 }) {
+            return "at most \(ItemFile.maxPerMessage) --ask-file, each named in 120 characters"
+        }
+        if let text = o.value("estimate") {
+            guard let minutes = Int(text), (1...600).contains(minutes) else { return "--estimate is minutes, 1 to 600" }
+            item.estimate = minutes
+        }
+        if let text = o.value("not-between") {
+            guard let window = ItemWindow(text, zone: TimeZone.current.identifier) else { return "--not-between is HH:mm-HH:mm, and what it is in at most 40 characters" }
+            item.notBetween = window
+        }
+        if let words = o.value("closes-when") {
+            guard words.count <= 200 else { return "--closes-when is at most 200 characters" }
+            item.closesWhen = words
+        }
+        if let id = o.value("prior") {
+            guard let entry = state[id] else { return "--prior \(id) is not an item" }
+            item.prior = ItemPrior(item: id, text: entry.result ?? entry.answer ?? entry.item.title, at: entry.closed?.at ?? entry.openedAt)
+        }
+        let with = o.values("with")
+        if with.count > RegistroInbox.relatedShown { return "at most \(RegistroInbox.relatedShown) --with" }
+        for id in with {
+            guard let entry = state[id], entry.isOpen || entry.isPending else { return "--with \(id) is not an item still in the Inbox" }
+        }
+        item.related = with.isEmpty ? nil : with
+        item.edition = 1
+        item.suggested = o.value("suggest")
+        item.steps = steps.isEmpty ? nil : steps
+        item.slots = slots.isEmpty ? nil : slots
+        return nil
+    }
+
+    /// The person's action on an item in the command's words (`give`, `did`, `say`
+    /// with a device…), or nil when the verb is another kind.
+    public static func action(_ args: [String], inSession: Bool = false) -> (action: RegistroAction, device: String)? {
         let o = Options(Array(args.dropFirst()))
-        guard let item = o.value("item") else { return nil }
-        return (RegistroAction(item: item, verb: verb, to: o.value("to")), o.value("device") ?? "lampd item")
+        // `settle` is the person's `close`; `close` is 2.6's, with a reason.
+        let name = args.first == "settle" ? "close" : args.first == "close" ? nil : args.first
+        guard let verb = name.flatMap(RegistroAction.Verb.init(rawValue:)), let item = o.value("item") else { return nil }
+        let files = o.values("file")
+        switch verb {
+        case .give, .did, .undo, .run, .split, .wake, .reopen, .change, .retry, .join, .close, .tick: break
+        // Words with a device are the person's, from outside a conversation; an
+        // agent's are `item say` without one.
+        case .say, .spoke: guard o.value("device") != nil, !inSession else { return nil }
+        // With pictures, an answer needs the desk; without, it is `voce`'s as ever.
+        case .answer: guard !files.isEmpty else { return nil }
+        default: return nil
+        }
+        return (RegistroAction(item: item, verb: verb, option: o.value("option"), text: o.value("text"), to: o.value("to"),
+                               seq: o.value("seq").flatMap(Int.init), files: files.isEmpty ? nil : files,
+                               step: o.value("step").flatMap(Int.init), on: o.flag("off") ? false : nil,
+                               version: o.value("version").flatMap(Int.init)), o.value("device") ?? "lampd item")
     }
 
     /// What `lampd item did` says it came to, from the item as it stands.
@@ -255,12 +356,12 @@ public enum RegistroCommand {
     /// `lampd item show`: what the agent that asked needs — open or closed, why,
     /// the answer and how far it got, the deadline's outcome.
     public static func showJSON(_ entry: RegistroState.Entry, route: ItemRoute? = nil, now: Date = Date()) -> String {
-        // «maybeAnswered» stays for who reads it: a message in the conversation answers nothing.
         var object: [String: Any] = ["id": entry.item.id, "kind": entry.item.kind.rawValue, "title": entry.item.title,
                                      "open": entry.isOpen, "count": entry.count, "maybeAnswered": false]
         if let at = entry.messageAt { object["messageInConversation"] = ISO8601DateFormatter().string(from: at) }
         if let closed = entry.closed { object["closed"] = closed.reason.rawValue }
         if let answer = entry.answer { object["answer"] = answer }
+        if let to = entry.answeredTo(now) { object["answered"] = to }
         if let outcome = entry.deadlineOutcome { object["deadline"] = outcome.rawValue }
         if let until = entry.snoozedUntil { object["snoozedUntil"] = ISO8601DateFormatter().string(from: until) }
         if let given = entry.givenTo {
@@ -268,6 +369,15 @@ public enum RegistroCommand {
             object["given"] = entry.gift.delivered ? "delivered to the conversation" : entry.gift.note ?? "waiting for the session to run"
         }
         if let delivery = ItemDelivery.of(entry, route: route, now: now) { object["delivery"] = deliveryText(delivery) }
+        if !entry.thread.isEmpty {
+            object["thread"] = entry.thread.suffix(20).map { word -> [String: Any] in
+                ["by": word.message.by == "you" ? "the person" : word.message.name ?? word.message.by,
+                 "text": word.message.what == "spoke" ? "wrote in your conversation" : word.message.text,
+                 "at": ISO8601DateFormatter().string(from: word.message.at)]
+            }
+        }
+        if entry.version > 1 { object["version"] = entry.version }
+        if let lacks = entry.item.lacks { object["lacks"] = lacks }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
@@ -314,10 +424,12 @@ public enum RegistroCommand {
         for event in events {
             let id: String?
             switch event.change {
-            case .answered(let item, _, _, _, _), .resolved(let item, _), .withdrawn(let item, _), .snoozed(let item, _),
+            case .answered(let item, _, _, _, _, _), .resolved(let item, _, _), .withdrawn(let item, _), .snoozed(let item, _),
                  .given(let item, _), .seen(let item, _), .closed(let item, _, _), .directorNote(let item, _),
                  .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _), .handed(let item, _, _, _),
-                 .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _), .reopened(let item, _):
+                 .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _), .reopened(let item, _),
+                 .said(let item, _, _), .carried(let item, _, _, _, _), .picked(let item, _), .nudged(let item, _), .settled(let item, _),
+                 .ticked(let item, _, _, _), .woken(let item, _), .changed(let item, _), .retried(let item, _, _), .spoke(let item, _):
                 id = item
             case .ownerGone(let owner, _):
                 // An owner with nothing open is a name mistyped, not a success.
@@ -344,7 +456,7 @@ public enum RegistroCommand {
         // Already answered: the agent gets the answer, not a new question (P16)
         // — by the fold's own rule, so the two never disagree (finding 8).
         if RegistroState.answerStands(entry, again: item, at: item.createdAt), let answer = entry.answer {
-            return "\(id) already answered: \(answer)"
+            return "\(id) already answered: \(answer)" + (entry.answeredTo(item.createdAt).map { "\n" + $0 } ?? "")
         }
         return echo.hasSuffix("(to the director)") ? "\(id) (to the director)" : id
     }

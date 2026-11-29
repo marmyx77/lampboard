@@ -237,6 +237,10 @@ public final class NodeSource: V1Source, @unchecked Sendable {
         NodeToday.payload(folder: readingsFolder, at: now)
     }
 
+    public func done(_ query: DoneQuery, at now: Date) -> DonePage? { ItemReach.done(paths: paths, query, now: now) }
+    public func upload(_ upload: ItemUpload, at now: Date) -> ItemPiece { ItemFiles(paths: paths).take(upload) }
+    public func fetch(_ fetch: ItemFetch) -> ItemPiece { ItemFiles(paths: paths).give(fetch) }
+
     /// The Registro's alerts on the phones (§4.5): one per item, none rung
     /// while the person is at the Mac.
     public func registroPushes(_ lines: [RegistroPushLine], fresh: Set<String>, at now: Date) {
@@ -247,7 +251,10 @@ public final class NodeSource: V1Source, @unchecked Sendable {
     /// Written to the Registro's file at once, with the device that did it.
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
         let desk = ItemDesk(paths: paths)
-        if let why = desk.refusal(action, now: now) { return V1Failure(.badRequest, why) }
+        if let why = desk.refusal(action, now: now) {
+            desk.keep(action, device: peer.device, now: now)
+            return V1Failure(.badRequest, why)
+        }
         do {
             _ = try desk.write(action, device: peer.device, now: now)
             // Kept: the phone has its reply. The agent's message, the check and

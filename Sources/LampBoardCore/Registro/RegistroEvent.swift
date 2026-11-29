@@ -18,7 +18,8 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         case probe(identityKey: String, ok: Bool?)
         /// An answer bound to the item's id: an option, the item's Reply…, the
         /// marker. `seq` is the conversation's position the person read.
-        case answered(item: String, option: String?, text: String?, seq: Int?, device: String)
+        /// `version` is the one of what it asks the person read (D200).
+        case answered(item: String, option: String?, text: String?, seq: Int?, device: String, version: Int? = nil)
         /// A message came into the conversation, bound to no item. Typed by the
         /// person or by something that types for them: a transcript does not say
         /// which (`promptSource` is `typed` for both). It closes the net's own
@@ -26,7 +27,8 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         /// on one after it.
         case freeMessage(session: String)
         /// The agent says its question is settled, after a free message.
-        case resolved(item: String, by: String)
+        /// With what came of it, the line its done row shows.
+        case resolved(item: String, by: String, result: String? = nil)
         /// The agent takes its item back: it leaves as superseded.
         case withdrawn(item: String, by: String)
         /// Parked until a date; it comes back by itself.
@@ -69,6 +71,29 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         case split(item: String, by: String)
         /// Taken back by the person: an item closed on their word is open again.
         case reopened(item: String, by: String)
+        /// A message in the item's conversation, the person's or an agent's.
+        /// `back`, an agent's: it is the person's turn again.
+        case said(item: String, message: ItemMessage, back: Bool?)
+        /// The trip of a message of the person's, as `delivery` is an answer's.
+        case carried(item: String, message: String, session: String, outcome: DeliveryOutcome, detail: String?)
+        /// Their last words seen taken up: in the transcript, with the agent's work after them.
+        case picked(item: String, session: String)
+        /// The agent reminded, once, of words it took up and did not settle.
+        case nudged(item: String, session: String)
+        /// The person says it is settled, on their word; `reopened` takes it back.
+        case settled(item: String, by: String)
+        case ticked(item: String, step: Int, on: Bool, by: String)
+        /// Put off no longer.
+        case woken(item: String, by: String)
+        /// The answer taken back: the item is open again.
+        case changed(item: String, by: String)
+        /// What did not arrive is sent again, to `to` when it is named.
+        case retried(item: String, to: String?, by: String)
+        /// The same as another item, which keeps it as a signal.
+        case joined(item: String, into: String, by: String)
+        /// The person sent a line of their own in the conversation they had opened
+        /// from the item, in the Hub's own terminal: the app passed on the keys.
+        case spoke(item: String, device: String)
     }
 }
 
@@ -100,6 +125,12 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case acceptUnverified = "accept_unverified"
         /// «I did it», «Undo», «Run it now», «Split»: an older `lampd` refuses them.
         case did, undo, run, split
+        /// The new Inbox's: an older `lampd` refuses them (`payload.can`).
+        case say, tick, wake, reopen, change, retry, join
+        /// Settled on the person's word.
+        case close
+        /// They wrote in the conversation opened from the item (`RegistroEvent.Change.spoke`).
+        case spoke
     }
 
     public var item: String
@@ -111,9 +142,16 @@ public struct RegistroAction: Codable, Equatable, Sendable {
     /// The conversation's position the person read: an answer to an older one
     /// does not go (loopjacking).
     public var seq: Int?
+    /// The pictures that go with the words, by id (`ItemFile`).
+    public var files: [String]?
+    /// For `tick`: which step, and whether it is done.
+    public var step: Int?
+    public var on: Bool?
+    /// For `answer`: the version the person read (`facts.version`).
+    public var version: Int?
 
     public init(item: String, verb: Verb, option: String? = nil, text: String? = nil, until: Date? = nil,
-                to: String? = nil, seq: Int? = nil) {
+                to: String? = nil, seq: Int? = nil, files: [String]? = nil, step: Int? = nil, on: Bool? = nil, version: Int? = nil) {
         self.item = item
         self.verb = verb
         self.option = option
@@ -121,14 +159,28 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         self.until = until
         self.to = to
         self.seq = seq
+        self.files = files
+        self.step = step
+        self.on = on
+        self.version = version
     }
 
     /// Why it cannot be taken, or nil.
     public var problem: String? {
         if item.isEmpty || item.count > 200 { return "not an item id" }
+        if let files, files.count > ItemFile.maxPerMessage || !files.allSatisfy(ItemFile.isId) {
+            return "at most \(ItemFile.maxPerMessage) pictures, by their ids"
+        }
         switch verb {
+        case .say:
+            if (text ?? "").trimmed.isEmpty && (files ?? []).isEmpty { return "a message carries words or pictures" }
+            if let text, text.count > ItemMessage.maxText { return "a message is at most \(ItemMessage.maxText) characters" }
+        case .tick:
+            if step == nil || step! < 0 { return "tick says which step" }
+        case .join:
+            if (to ?? "").isEmpty || to == item { return "join says with which other item" }
         case .answer:
-            if option == nil && (text ?? "").isEmpty { return "an answer carries an option or words" }
+            if option == nil && (text ?? "").isEmpty && (files ?? []).isEmpty { return "an answer carries an option or words" }
             if let text, text.count > 4000 { return "an answer is at most 4000 characters" }
         case .snooze:
             if until == nil { return "a snooze carries its date" }
@@ -144,7 +196,7 @@ public struct RegistroAction: Codable, Equatable, Sendable {
     public func event(at now: Date, device: String) -> RegistroEvent? {
         switch verb {
         case .seen: return RegistroEvent(at: now, .seen(item: item, device: device))
-        case .answer: return RegistroEvent(at: now, .answered(item: item, option: option, text: text, seq: seq, device: device))
+        case .answer: return RegistroEvent(at: now, .answered(item: item, option: option, text: text, seq: seq, device: device, version: version))
         case .snooze: return RegistroEvent(at: now, .snoozed(item: item, until: until ?? now))
         case .done: return RegistroEvent(at: now, .closed(item: item, reason: .done, by: device))
         case .give: return RegistroEvent(at: now, .given(item: item, to: to ?? "you"))
@@ -155,6 +207,16 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         // What ran is written after it ran; asking is not an event.
         case .run: return nil
         case .split: return RegistroEvent(at: now, .split(item: item, by: device))
+        case .close: return RegistroEvent(at: now, .settled(item: item, by: device))
+        case .spoke: return RegistroEvent(at: now, .spoke(item: item, device: device))
+        case .tick: return RegistroEvent(at: now, .ticked(item: item, step: step ?? 0, on: on ?? true, by: device))
+        case .wake: return RegistroEvent(at: now, .woken(item: item, by: device))
+        case .reopen: return RegistroEvent(at: now, .reopened(item: item, by: device))
+        case .change: return RegistroEvent(at: now, .changed(item: item, by: device))
+        case .retry: return RegistroEvent(at: now, .retried(item: item, to: to, by: device))
+        case .join: return RegistroEvent(at: now, .joined(item: item, into: to ?? "", by: device))
+        // Written with its pictures, which are the machine's to name (`ItemDesk`).
+        case .say: return nil
         }
     }
 }

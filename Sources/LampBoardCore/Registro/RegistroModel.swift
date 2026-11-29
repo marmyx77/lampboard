@@ -73,12 +73,15 @@ public struct ItemOption: Codable, Sendable, Hashable {
     /// A step only the person can take: never first, never highlighted,
     /// biometrics on the phone.
     public var onlyYou: Bool
+    /// What choosing it does, in a line.
+    public var detail: String?
 
-    public init(id: String, label: String, recommended: Bool = false, onlyYou: Bool = false) {
+    public init(id: String, label: String, recommended: Bool = false, onlyYou: Bool = false, detail: String? = nil) {
         self.id = id
         self.label = label
         self.recommended = recommended
         self.onlyYou = onlyYou
+        self.detail = detail
     }
 }
 
@@ -192,6 +195,25 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     public var link: ItemLink?
     /// What happens if the person does nothing, in the agent's words.
     public var ifNothing: String?
+    /// What to do, in order; and the pictures asked for, by name.
+    public var steps: [ItemStep]?
+    public var slots: [String]?
+    /// Minutes it takes the person.
+    public var estimate: Int?
+    public var notBetween: ItemWindow?
+    /// A decision already taken that may settle it.
+    public var prior: ItemPrior?
+    /// The agent offered first when nobody is on it: an id `GiveTarget` has.
+    public var suggested: String?
+    /// What is done in the same visit: other items, by id.
+    public var related: [String]?
+    /// Written by a `lampd` whose second writing with a real change asks anew
+    /// (D200): older lines read as they always did.
+    public var edition: Int?
+    /// What closes it, in words.
+    public var closesWhen: String?
+    /// What it lacks of its kind's format, accepted all the same (`ItemFormat`).
+    public var lacks: [String]?
 
     public init(id: String, kind: ItemKind, title: String, detail: String? = nil, owner: ItemOwner,
                 account: String, author: String, source: ItemSource, createdAt: Date,
@@ -230,7 +252,7 @@ public struct RegistroItem: Codable, Sendable, Hashable {
 
     /// Whether its author says the person has something to do: a gesture, a
     /// step, a reason only they can, or something to open.
-    public var asksAHand: Bool { gesture || step != nil || why != nil || link != nil }
+    public var asksAHand: Bool { gesture || step != nil || why != nil || link != nil || steps?.isEmpty == false || slots?.isEmpty == false }
 
     /// The proposal: the option marked recommended, if any.
     public var recommended: ItemOption? { options.first { $0.recommended } }

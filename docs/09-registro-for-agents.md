@@ -27,10 +27,12 @@ lampd item new --kind question --project <folder name> \
 - The command prints the item's id — the existing one's, when the same request was
   already there. Give a question a stable `--identity`: asked again after the person
   answered, it is not asked again, and the command prints `<id> already answered:
-  <answer>`. Later, `lampd item show --item <id>` says
+  <answer>` and, on a line of its own, `Answered on 28 Nov to: «…»`: read it, because other words
+  alone do not ask anew. With other options, steps or pictures it is asked anew; a question that
+  is another one has another `--identity`. Later, `lampd item show --item <id>` says
   whether it is still open, the answer, and how far the answer got («delivery»).
   What the person writes in your conversation never touches an item: when it
-  settles one, close it with `lampd item resolve --item <id>`.
+  settles one, take your question back with `lampd item withdraw`, and say what you did.
 - The item is yours: filed from a Claude Code conversation of that project, it
   carries its id without being told (`CLAUDE_CODE_SESSION_ID`); `--session <id>`
   says another. With neither, its words go to its role's conversation (`--role`),
@@ -73,7 +75,29 @@ An item's page offers the person a way forward. Write it, do not describe it:
 - `--check "<command>"`: one command that only looks, and exits 0 once it is done.
   The page shows it, and «I did it» runs it at once: done, or «Not yet». Without it a step closes on the
   person's word, the page says so, and they may take it back for a week; a problem waits for its own probe.
-- `--if-nothing "<words>"`: what happens if they do nothing.
+- `--if-nothing "<words>"`: what happens if they do nothing. Always.
+- `--do '<json>'`, once a step, in order: `text`, and when they help `note`, `command`,
+  `link` (`url`, `title`), `who` (`agent` for a step you do). `--ask-file "<name>"` asks for a
+  picture, once each.
+- `--with <item>`, at most three: done in the same visit, each is shown beside the other.
+- `--estimate <minutes>`, `--not-between "15:00-22:00 after the final"`, `--closes-when "<words>"`,
+  `--suggest <project/role>` (who could take it), `--option-detail id="<what it does>"`.
+- `--cause <item>`: another sign of an open item's cause. It becomes a signal of that item.
+
+A title is at most ten words. `lampd item new --help` has an example per kind. What an item
+lacks is said when it is written, and `itemFormat: enforce` in `config.json` refuses it.
+
+Before asking, look for what was decided: `lampd item prior --project <folder> <words>`. A
+strong match is put beside the question by itself.
+
+The person's words on an item come as `Message from the person on <id>…`, with the path of
+each picture. Answer with `lampd item say --item <id> --text "…"`, and `--back` when it is
+their turn again. `lampd item resolve --item <id> --result "<what came of it>"` settles it:
+it is taken only after the person's words on that item, and refused once you asked
+something else. Written again with its `--identity` and other words, options or steps, an open
+item asks the new thing: the person sees it, and an answer to the old one is refused. Time settles nothing: with no word you are reminded once, two
+hours after you took it up, and the person sees *no word back*. Reply in the language of
+their message; a new item is written in the language the command asks for.
 
 They go on every kind. A problem with none of them, and no `--gesture`, tells the
 person there is nothing for them to do: when it is a login or a merge only they can

@@ -1264,6 +1264,83 @@ s = open(p).read()
 open(p, "w").write(s.replace("        guard row.count == 1 else { return nil }\n", "", 1))
 PY
 
+# An answer is done when something settles it, never because time passed (D197):
+# an absence is not a green.
+protect Sources/LampBoardCore/Registro/ItemShape.swift
+attack_platform Scripts/test-linux.sh "an answer that time moves to done" "after 180.0 min" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemShape.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if entry.isPending { return ItemPlace(ask, .waiting, .agent, folded: folded) }\n            if [', 'if entry.isPending, now.timeIntervalSince(closed.at) < 7200 { return ItemPlace(ask, .waiting, .agent, folded: folded) }\n            if [', 1))
+PY
+
+# A picture's id names only what it holds (D197): one that may be a path is a file
+# read or written anywhere.
+protect Sources/LampBoardCore/Registro/ItemThread.swift
+attack_platform Scripts/test-linux.sh "a picture's id that may be a path" "../../etc/passwd" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemThread.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('#"^[0-9a-f]{32}\\.(png|jpg|gif|webp|heic)$"#', '#"^.+$"#', 1))
+PY
+
+# An answer to what an item asked before is not an answer to what it asks now (D200).
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "an answer to the old question taken for the new one" "the words as they were read" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('said < self.version else { return nil }', 'said < 0 else { return nil }', 1))
+PY
+
+# An app of 2.6 says which version it read by the option's id (D200): the same id on
+# both versions, and its old press answers the new question.
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "one option id for two questions" "a@2" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('version > 1 ? "\\(option.id)@\\(version)" : option.id', 'option.id', 1))
+PY
+
+# What would run at a deadline is the question that is asked now (D200).
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "the old question's act kept for the new one" "the old question's act does not run for the new one" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            item.act = again.act\n            item.deadline = again.deadline\n            deadlineOutcome = nil\n            seenAt = nil\n', '', 1))
+PY
+
+# An agent never gets the answer to another question (D200): with other options,
+# steps or pictures the person is asked anew.
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "an answer given to a question with other options" "an option's words: expected" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        return asked.shapeChanged(by: again)', '        return false', 1))
+PY
+
+# The same words written again ask nothing new (D198): counted as a question, an
+# adapter that runs every hour keeps an agent from settling anything.
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-linux.sh "the same words taken for a new question" "the same words" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if entry.asked.changed(by: item) {', 'if true {', 1))
+PY
+
+# A line of the person's in the conversation has no trip (D199): nothing carried it.
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-linux.sh "a trip for words nothing carried" "no trip" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('thread.last(where: { $0.message.by == "you" && $0.message.what == nil })', 'thread.last(where: { $0.message.by == "you" && $0.message.what != "answer" })', 1))
+PY
+
+# An hour the clocks give twice: the window is over at the second (D199).
+protect Sources/LampBoardCore/Registro/ItemShape.swift
+attack_platform Scripts/test-linux.sh "a window that ends before it is over" "an hour that comes twice" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemShape.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('repeatedTimePolicy: .last', 'repeatedTimePolicy: .first', 1))
+PY
+
 # A message in a conversation answers nothing (D196), but no act runs by itself
 # after one: the person may have said no there.
 protect Sources/LampBoardCore/Registro/RegistroRules.swift
@@ -1760,7 +1837,7 @@ protect Sources/LampDKit/AnswerCourier.swift
 attack_platform Scripts/test-lampd.sh "an answer carried only to the item's own conversation" "the words arrived in the conversation the page named" <<'PY'
 p = "Sources/LampDKit/AnswerCourier.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("guard let session = reach.route(entry).session, let message", "guard let session = entry.item.owner.liveSession, reach.route(entry).session != nil, let message", 1))
+open(p, "w").write(s.replace("            guard let session = route.session,\n", "            guard let session = entry.item.owner.liveSession, route.session != nil,\n", 1))
 PY
 
 # An answer that did not arrive is told once, whatever conversation it was for.
@@ -1769,6 +1846,58 @@ attack_platform Scripts/test-lampd.sh "an answer that did not arrive and is neve
 p = "Sources/LampBoardCore/Registro/ItemRoute.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("let stuck = waited > patience &&", "let stuck = false && waited > patience &&", 1))
+PY
+
+# Picked up is our message in the transcript and work after it (D197), never the
+# message alone.
+protect Sources/LampDKit/ItemPickup.swift
+attack_platform Scripts/test-lampd.sh "picked up on the message alone" "taken, not worked on" <<'PY'
+p = "Sources/LampDKit/ItemPickup.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('                found = true\n                seen = Seen()\n', '                found = true\n                seen = Seen()\n                seen.picked = at\n', 1))
+PY
+
+# The agent is reminded once (D197): at every round it is a nag in a conversation
+# the person reads.
+protect Sources/LampDKit/AnswerCourier.swift
+attack_platform Scripts/test-lampd.sh "a reminder at every round" "one reminder" <<'PY'
+p = "Sources/LampDKit/AnswerCourier.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('entry.isWithAgent, let way = entry.way, way.nudged == nil,', 'entry.isWithAgent, let way = entry.way,', 1))
+PY
+
+# No agent speaks as the person (D197): a device said from inside a conversation is
+# not theirs.
+protect Sources/LampDKit/RegistroCommand.swift
+attack_platform Scripts/test-lampd.sh "an agent that speaks as the person" "inside a conversation nobody speaks as the person" <<'PY'
+p = "Sources/LampDKit/RegistroCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .say, .spoke: guard o.value("device") != nil, !inSession else { return nil }', 'case .say, .spoke: guard o.value("device") != nil else { return nil }', 1))
+PY
+
+# The limit on an agent's resolve is the engine's, not the guard's (D198): without it
+# an agent closes a question nobody answered.
+protect Sources/LampDKit/RegistroCommand.swift
+attack_platform Scripts/test-lampd.sh "an agent that closes what nobody answered" "an agent closes no question nobody answered" <<'PY'
+p = "Sources/LampDKit/RegistroCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if verb == "resolve", let why = state[item]?.settleRefusal {', 'if verb == "resolve", false, let why = state[item]?.settleRefusal {', 1))
+PY
+
+# Where the answer stands, the agent is told which question it answered (D200).
+protect Sources/LampDKit/RegistroCommand.swift
+attack_platform Scripts/test-lampd.sh "an answer that does not say what it answered" "Cap at 60?" <<'PY'
+p = "Sources/LampDKit/RegistroCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(entry.answeredTo(item.createdAt).map { "\\n" + $0 } ?? "")', '""', 1))
+PY
+
+# A picture is refused before the disk is short (D197).
+protect Sources/LampDKit/ItemFiles.swift
+attack_platform Scripts/test-lampd.sh "a picture that fills the disk" "disk is nearly full: under 5 GB would be left, got kept" <<'PY'
+p = "Sources/LampDKit/ItemFiles.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('free - Int64(bytes) < Self.floor', 'free - Int64(bytes) < 0', 1))
 PY
 
 # A problem given to an agent stays until its check passes, and the gift goes
