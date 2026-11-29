@@ -457,7 +457,8 @@ enum BudgetBookSuite {
                 t.expectEqual(try b.see { try $0.incident(hard.id)?.observed }, 100, "its history stays")
                 try b.write { try $0.evaluateAll() }
                 t.expectEqual(refused { try b.cap(role, 500) }, "shop/ceo is gone: its cap is kept only to be read")
-                try b.write { try $0.close(.project("shop"), by: "person") }
+                for _ in 0..<2 { try b.write { try $0.close(.project("shop"), by: "person") } }
+                t.expectEqual(try b.see { try $0.tx.query("SELECT count(*) AS n FROM budgetLog WHERE action = 'closed'").first?["n"]?.int }, 2, "each once")
                 t.expectEqual(try b.see { try $0.policies().filter(\.closed).count }, 2, "a project takes its own caps")
                 t.expectEqual(try b.see { try $0.policies().first { $0.scope == .machine }?.closed }, false)
             }

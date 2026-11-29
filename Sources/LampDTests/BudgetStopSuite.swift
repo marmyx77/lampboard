@@ -57,6 +57,10 @@ enum BudgetStopSuite {
                 try b.charge("y", 100)
                 t.expectEqual(try b.stops("r")?.state, .asked, "reached again, stopped again")
                 t.expectEqual(try b.stops("r")?.enforcement, 2)
+                try b.store.write { try $0.query("UPDATE budgetStops SET enforcement = 1") }
+                t.expectNil(try b.write { try $0.owed("r#1") }, "the word of an older cap is not delivered, reached or not")
+                t.expectEqual(try b.stops("r")?.state, .void)
+                try b.write { try $0.evaluateAll() }
                 try b.cap(role, 200, .tokens, .week, zone: "UTC", .init(warnPercent: 70))
                 t.expectEqual(try b.stops("r")?.enforcement, 3, "a cap changed and still reached asks for its own")
                 b.clock.tick(BudgetRound.grace)
@@ -85,12 +89,14 @@ enum BudgetStopSuite {
                 try b.charge("x", 100)
                 b.clock.tick(BudgetRound.grace)
                 b.stopper.fails = ["r0#1", "r1#1"]
-                t.expectEqual(b.round().stopped.count, BudgetRound.perRound - 2)
-                t.expectEqual(b.round().stopped.count, 4, "the ones not tried yet, first")
-                t.expectEqual(b.stopper.units.suffix(4).contains("r0#1"), false)
+                t.expectEqual(b.round().stopped.count, BudgetRound.perRound - 2, "two could not be")
+                let first = Set(b.stopper.units)
+                t.expectEqual(first.count, BudgetRound.perRound)
                 b.clock.tick(BudgetRound.grace)
                 _ = b.round()
-                t.expectEqual(Set(b.stopper.units.suffix(BudgetRound.perRound)).isSuperset(of: ["r0#1", "r1#1"]), true, "then the failed ones again")
+                let second = b.stopper.units.dropFirst(BudgetRound.perRound)
+                t.expect(first.isDisjoint(with: second.prefix(4)), "the ones not tried yet, first: \(second.prefix(4))")
+                t.expect(Set(second).isSuperset(of: ["r0#1", "r1#1"]), "then the failed ones again")
             }
         },
         TestCase("a run that ended by itself first was not stopped, and is owed nothing (budget-cancellation :323)") { t in
@@ -135,12 +141,13 @@ enum BudgetStopSuite {
         TestCase("not a run a person stopped, before the raise or after it; not one that went on by hand (:162 :220 :338 :348)") { t in
             with(t) { b in
                 try b.cap(.project("shop"), 100)
-                for id in ["before", "after", "byhand", "budget"] { try b.run(id) }
+                for id in ["before", "after", "byhand", "budget", "other"] { try b.run(id) }
                 try b.charge("x", 100)
-                try b.write { for id in ["before", "after", "byhand", "budget"] { try $0.told(id + "#1") } }
+                try b.write { for id in ["before", "after", "byhand", "budget", "other"] { try $0.told(id + "#1") } }
                 try b.end("before", .cancelled, by: "person"); try b.suspend("before")
                 try b.end("byhand", .cancelled); try b.suspend("byhand")
                 try b.end("budget", .cancelled, by: "budget"); try b.suspend("budget")
+                try b.end("other", .cancelled); try b.suspend("other")
                 _ = b.round()
                 guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
                 try b.write { try $0.raise(hard, to: 500, by: "person") }
@@ -148,9 +155,10 @@ enum BudgetStopSuite {
                 t.expectEqual(try b.stops("after")?.claim, .pending, ":118 its stop still on its way")
                 try b.end("after", .cancelled, by: "person"); try b.suspend("after")
                 try b.run("byhand", .succeeded, n: 2)
+                try b.suspend("other", "the provider said the quota is spent")
                 let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
                 t.expectEqual(b.round(b.executor(launcher)).resumed, ["budget"])
-                t.expectEqual(try ["after", "byhand"].map { id in try b.stops(id)?.outcome }, ["stopped_by_person", "work_continued_or_task_changed"])
+                t.expectEqual(try ["after", "byhand", "other"].map { id in try b.stops(id)?.outcome }, ["stopped_by_person", "work_continued_or_task_changed", "work_continued_or_task_changed"])
                 t.expectEqual(launcher.units.map(\.name), ["lampboard-task-budget"])
             }
         },
@@ -205,6 +213,7 @@ enum BudgetStopSuite {
                 try b.cap(.project("shop"), 50, .tokens, .lifetime)
                 try b.charge("x", 60)
                 t.expectNil(try holds(), "a project's cap is the project's")
+                t.expectEqual(try b.store.read { try $0.all(Engine.Role.self).map(\.id) }, [], "and makes no role of any name")
                 try b.cap(role, 60, .tokens, .lifetime)
                 t.expectEqual(try holds(), [.budget])
                 t.expectEqual(try b.store.read { try $0.get(Engine.Role.self, "shop/ceo") }?.state, .pausing)

@@ -128,6 +128,7 @@ enum CostAccountSuite {
                 t.expect(reading.own == nil, "nothing of its own")
                 t.expectEqual(reading.reports.map { $0.limits.limits.first?.percent }, [3], "the hosted one was seen")
                 t.expectEqual(ExecutorWindows.read(paths: p, name: "n", account: "claude:default", configDir: nil), .unknown)
+                t.expectEqual(LampDUsage.read(paths: p, name: "n", configDir: p.home + "/.claude-work").reports.count, 0, "of another account's folder nothing hosted is told")
             }
         },
     ])
