@@ -8528,3 +8528,74 @@ An account is its folder's name in the home, and its name with where it is outsi
 folders of one name are two accounts and two files.
 
 **Signal to revisit.** A provider with no such endpoint.
+
+## D339 · One run at a time in a folder, in the order they came
+
+**Decided.** Two runs never work in the same checkout at once, unless the person said `allow`
+for both. The second waits, queued: it is not refused, not charged, its wakes are kept, and it
+goes when the first ends, the earliest first. A folder is the top of its checkout, by its bytes;
+one of no repository is everything inside it. A worktree and a submodule are folders of their own.
+
+**Why.** Paperclip lets runs overlap in a folder of the person's own machine and tells the second
+so in its prompt; there the folder is a server's copy. Here it is the person's. An item that a run
+waits for is no failure, so the wait is a queue and no retry: nothing starts by itself for it.
+
+**Signal to revisit.** A team whose roles only read.
+
+## D340 · A holder silent for an hour holds nothing, unless its process is there
+
+**Decided.** As theirs, sixty minutes; a process proven alive holds for as long as it lives. What
+something else runs (`external`) holds nothing: nobody here can say when it is over.
+
+**Why.** A dead holder must park nobody for ever; a quiet one must not be overtaken.
+
+**Signal to revisit.** A run of hours with no output whose process nobody recorded.
+
+## D341 · A task's worktree is taken up as its last run left it, or left as it is and another is made
+
+**Decided.** The same commit, the same changes not committed, nobody inside, nothing half done,
+the branch written down: it is taken up, its own work and all. Anything else is left exactly as it
+is and said, and the task has another worktree, whose run is told where the old one is. On another
+branch, or of another repository, nothing runs: the person is told. Work a run left that nobody saw
+end is not gone on from. What it begins from is what is here: nothing is fetched.
+
+**Why.** Paperclip resets an unstarted worktree to its base, moves a branch forward, and can put a
+dirty one aside: each writes over a folder that may be somebody's.
+
+**Signal to revisit.** A task that has three worktrees.
+
+## D342 · What this engine made and wrote down, and nothing else, is taken away, by the person's word
+
+**Decided.** A worktree's line is written before git is asked; git keeps the engine's mark as the
+reason it is locked, which is the proof it made it and what keeps `prune` off one on a disk that is
+not there. Nothing is taken away by itself. `lampd folder remove` is the person's: never forced, and
+refused with every reason there is: a change, a file git has not, ignored ones too, a commit no
+remote has when asked now, a stash of its branch or of nobody's, something half done, a process in
+it, a live run, another disk, another mark. Its branch stays. A folder, a branch or a worktree that
+was there is never taken over: another name is.
+
+**Why.** Folders of people. An ignored file may be the only copy of a key.
+
+**Signal to revisit.** Twenty worktrees that all say they may go.
+
+## D343 · Nothing a repository's own settings name is run when its folder is made ready
+
+**Decided.** Hooks, the file watcher and the filters of the repository's own configuration are off
+for git when `lampd` asks it, and a remote is not asked where that configuration names a program.
+
+**Why.** An agent can write them, and `lampd`'s service is not in its run: a hook it left would run
+as the person.
+
+**Signal to revisit.** A repository whose filters are its own and not the machine's: its files come
+out unfiltered in a worktree.
+
+## D344 · Every task in its project's folder, until the person says worktrees
+
+**Decided.** The machine, a project, a folder or a task is set with `lampd folder set`, by the person
+alone. With nothing set a task works where it always did. A role's own files stay in the project
+(`agents/<role>/`, under git): no separate home (E-K6), so what waits for it is the role's one run at a
+time (E-T17). What makes and unmakes a dev server is the project's own (E-K7).
+
+**Why.** A worktree by default would move every team's work out of sight the day it is installed.
+
+**Signal to revisit.** The person asking for worktrees twice.

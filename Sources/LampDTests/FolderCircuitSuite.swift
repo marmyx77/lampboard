@@ -1,0 +1,299 @@
+import Foundation
+import LampBoardCore
+@testable import LampDKit
+import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+/// Folders with the real `lampd`, a systemd of scripts and an agent that is a process.
+enum FolderCircuitSuite {
+
+    typealias F = FolderF
+
+    static func with(_ t: Assertions, _ body: (CostCircuit) throws -> Void) { CostCircuitSuite.with(t, body) }
+
+    /// An agent that says when it begins and ends and that it is alone, and waits for `go` when told.
+    static func agent(_ c: CostCircuit, _ body: String = "", waits: Bool = false) {
+        _ = TaskRunnerSuite.script(in: c.home + "/bin", "claude", """
+        cat > "\(c.home)/told.$$"
+        echo "start $(date +%s%N) $(pwd)" >> "\(c.home)/log"
+        env | grep ^LAMPBOARD_WORKSPACE_ | sort > "\(c.home)/variables"
+        mkdir "\(c.home)/inside" 2>/dev/null || echo "overlap" >> "\(c.home)/log"
+        \(body)
+        \(waits ? "while [ ! -f \"\(c.home)/go\" ]; do sleep 0.02; done" : "")
+        rmdir "\(c.home)/inside" 2>/dev/null
+        echo "end $(date +%s%N)" >> "\(c.home)/log"
+        \(CostCircuit.ended(1))
+        """)
+    }
+    static func log(_ c: CostCircuit) -> [String] { (F.text(c.home + "/log") ?? "").split(separator: "\n").map(String.init) }
+    static func moment(_ line: String?) -> Double { line.flatMap { $0.split(separator: " ").dropFirst().first }.flatMap { Double($0) }.map { $0 / 1e9 } ?? 0 }
+    static func go(_ c: CostCircuit) { F.write(c.home + "/go", "") }
+    static func told(_ c: CostCircuit) -> String {
+        ((try? FileManager.default.contentsOfDirectory(atPath: c.home)) ?? []).filter { $0.hasPrefix("told.") }.compactMap { F.text(c.home + "/" + $0) }.joined(separator: "\n---\n")
+    }
+    static func items(_ c: CostCircuit) -> [String] { RegistroStore(paths: c.paths).state().all.filter(\.isOpen).map { "\($0.item.kind.rawValue): \($0.item.title)" } }
+    static func start(_ c: CostCircuit, _ id: String, _ extra: [String: Any] = [:]) -> (code: Int32, out: String, err: String) { c.lampd(["task", "start", "--spec", c.spec(id, extra)]) }
+    static func waiting(_ c: CostCircuit) -> Int { Int((try? Store.open(c.paths).read { try $0.query("SELECT count(*) AS n FROM folderWaits w JOIN runs r ON r.id = w.run WHERE r.state = 'queued'").first?["n"]?.int }).flatMap { $0 } ?? 0) }
+
+    static let suite = TestSuite("lampd folders: with real processes", [
+
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › settles the agent after a %s deferral cannot keep its issue lock
+        TestCase("E-T13: two tasks in one folder: the second waits, queued and uncharged, and starts within two seconds of the first's end; nobody told it to") { t in
+            with(t) { c in
+                agent(c, waits: true)
+                t.expectEqual(start(c, "one").code, 0)
+                guard c.until(20, { log(c).count == 1 }) else { return t.fail("the first did not start: \(log(c))") }
+                let second = start(c, "two")
+                t.expectEqual(second.code, 3, second.out + second.err)
+                t.expect((second.out + second.err).contains("one#1 works in"), second.out + second.err)
+                t.expectEqual(c.run("two")?.state, .queued)
+                t.expect(c.lampd(["folder", "list"]).out.contains("two#1 waits for its folder"))
+                t.expectEqual(waiting(c), 1)
+                c.lampd(["round"])
+                t.expectEqual(c.run("two")?.state, .queued, "nor by a round")
+                t.expectEqual(log(c).count, 1)
+                go(c)
+                t.expect(c.ended("two"), "it ended: \(c.run("two").map { "\($0.state)" } ?? "-")")
+                let lines = log(c)
+                t.expectEqual(lines.map { String($0.prefix(5)) }, ["start", "end 1", "start", "end 1"].map { String($0.prefix(5)) }.enumerated().map { $0.offset % 2 == 0 ? "start" : String(lines[$0.offset].prefix(5)) })
+                t.expect(!lines.contains("overlap"), "\(lines)")
+                let gap = moment(lines.count > 2 ? lines[2] : nil) - moment(lines.count > 1 ? lines[1] : nil)
+                t.expect(gap > 0 && gap <= 2, "\(gap) s after")
+                t.expectEqual(c.runs("two"), 1, "one run, its own")
+                t.expectEqual(c.costs()?.total.events, 2, "each charged once, the wait nothing")
+                t.expectEqual(waiting(c), 0)
+            }
+        },
+
+        TestCase("E-T13: eight queued in one folder, a folder inside it and a link to it go one at a time in the order they came; the first killed whole lets the next go at the next look") { t in
+            with(t) { c in
+                F.repository(c.folder); F.write(c.folder + "/apps/x", "x")
+                try Data(#"{"executor":true,"registro":true}"#.utf8).write(to: URL(fileURLWithPath: c.paths.configFile))
+                try FileManager.default.createSymbolicLink(atPath: c.home + "/link", withDestinationPath: c.folder)
+                agent(c, "sleep 0.1", waits: true)
+                t.expectEqual(start(c, "t0").code, 0)
+                guard c.until(20, { log(c).count == 1 }) else { return t.fail("not started") }
+                for n in 1...7 {
+                    t.expectEqual(start(c, "t\(n)", ["folder": [c.folder, c.folder + "/apps", c.home + "/link"][n % 3]]).code, 3, "t\(n)")
+                    usleep(20_000)
+                }
+                guard let pid = (try? String(contentsOfFile: c.home + "/pids/\(c.run("t0")!.unit)", encoding: .utf8)).flatMap({ Int32($0.trimmed) }) else { return t.fail("no pid") }
+                go(c)
+                kill(pid, SIGKILL); kill(-pid, SIGKILL)
+                for file in (try? FileManager.default.contentsOfDirectory(atPath: c.home)) ?? [] where file == "inside" { rmdir(c.home + "/" + file) }
+                t.expect(c.until(60) { c.lampd(["round"]); return c.run("t7")?.state.isEnded == true }, "\((0...7).map { c.run("t\($0)")?.state.rawValue ?? "-" })")
+                t.expect(!log(c).contains("overlap"), "\(log(c))")
+                let order = ((try? Store.open(c.paths).read { try $0.all(Engine.Run.self, order: "startedAt") }) ?? []).map(\.execution)
+                t.expectEqual(order, (0...7).map { "t\($0)" })
+            }
+        },
+
+        TestCase("E-K3: «allow» of the project lets both in at once; said of one task alone it does not; a folder of another project waits for nobody") { t in
+            with(t) { c in
+                agent(c, waits: true)
+                let other = c.home + "/work/other"
+                try FileManager.default.createDirectory(atPath: other, withIntermediateDirectories: true)
+                t.expectEqual(start(c, "one").code, 0)
+                t.expectEqual(c.lampd(["folder", "set", "--task", "two", "--together", "allow"]).code, 0)
+                t.expectEqual(start(c, "two").code, 3, "the first never said so")
+                t.expectEqual(start(c, "three", ["folder": other]).code, 0)
+                t.expectEqual(c.lampd(["folder", "set", "--project", "shop", "--together", "allow"]).code, 0)
+                go(c)
+                t.expect(c.ended("one") && c.ended("two") && c.ended("three"))
+                unlink(c.home + "/go"); unlink(c.home + "/log")
+                for id in ["a", "b"] { t.expectEqual(start(c, id).code, 0, id) }
+                t.expect(c.until(20) { log(c).filter { $0.hasPrefix("start") }.count == 2 }, "\(log(c))")
+                t.expect(log(c).contains("overlap"), "both inside")
+                go(c)
+                t.expect(c.ended("a") && c.ended("b"))
+            }
+        },
+
+        TestCase("E-T13: fifty starts at once in one folder: one at a time, each once, none lost") { t in
+            with(t) { c in
+                agent(c, "sleep 0.02")
+                let specs = (0..<50).map { c.spec("f\($0)") }
+                DispatchQueue.concurrentPerform(iterations: 50) { n in
+                    let said = c.lampd(["task", "start", "--spec", specs[n]])
+                    if said.code != 0 && said.code != 3 { t.fail("f\(n): \(said.code) \(said.out)\(said.err)") }
+                }
+                let done = c.until(180) {
+                    let runs = (try? Store.open(c.paths).read { try $0.all(Engine.Run.self) }) ?? []
+                    return runs.count == 50 && runs.allSatisfy(\.state.isEnded)
+                }
+                let runs = (try? Store.open(c.paths).read { try $0.all(Engine.Run.self) }) ?? []
+                t.expect(done, "ended \(runs.filter(\.state.isEnded).count) of \(runs.count), waiting \(waiting(c))")
+                t.expectEqual(Set(runs.map(\.state)), [.succeeded])
+                t.expectEqual(log(c).filter { $0.hasPrefix("start") }.count, 50)
+                t.expect(!log(c).contains("overlap"), "two inside at once")
+            }
+        },
+
+        TestCase("nothing starts by itself: not under STOP, not a project nobody switched on, not a run that failed, with the folder free") { t in
+            EngineCircuitSuite.with(t) { c in
+                let folder = c.home + "/work/" + EngineCircuitSuite.project
+                agent(c, waits: true)
+                t.expectEqual(start(c, "one", ["folder": folder]).code, 0)
+                guard c.until(20, { log(c).count == 1 }) else { return t.fail("not started") }
+                TeamSuite.write(c.paths, ["new", "--kind", "question", "--project", EngineCircuitSuite.project, "--role", "qa", "--title", "Which staging?", "--id", "b1"], at: Date().addingTimeInterval(-300))
+                EngineCircuitSuite.round(c)
+                // What is gathered for a minute, gathered.
+                _ = try Store.open(c.paths).write { try $0.query("UPDATE wakes SET holdUntil = '2026-01-01T00:00:00.000Z', requestedAt = '2026-01-01T00:00:00.000Z' WHERE state = 'held'") }
+                t.expect(c.until(20) { EngineCircuitSuite.round(c); return waiting(c) == 1 }, "the director waits for its folder: \(EngineCircuitSuite.wakes(c))")
+                try Data(#"{"executor":false,"registro":true,"teams":[]}"#.utf8).write(to: URL(fileURLWithPath: c.paths.configFile))
+                t.expectEqual(start(c, "two", ["folder": folder]).code, 3)
+                t.expectEqual(c.lampd(["stop"]).code, 0)
+                go(c)
+                t.expect(c.ended("one"))
+                usleep(1_500_000)
+                t.expectEqual(log(c).filter { $0.hasPrefix("start") }.count, 1, "under STOP nothing goes")
+                t.expectEqual(c.lampd(["resume"]).code, 0)
+                c.lampd(["task", "start", "--spec", c.spec("three", ["folder": folder])])
+                t.expect(c.until(30) { c.run("two")?.state.isEnded == true && c.run("three")?.state.isEnded == true }, "the person's own go on, the first first: \(c.run("two").map { "\($0.state)" } ?? "-") \(c.run("three").map { "\($0.state)" } ?? "-")")
+                let order = log(c).filter { $0.hasPrefix("start") }.count
+                t.expectEqual(order, 3)
+                t.expect((c.run("two")?.startedAt ?? .distantFuture) < (c.run("three")?.startedAt ?? .distantPast), "in order")
+                usleep(1_500_000)
+                let director = EngineCircuitSuite.runs(c).filter { $0.role == "ceo" }
+                t.expectEqual(director.map(\.state), [.queued], "its project is not on")
+                t.expectEqual(director.first?.predecessor, nil)
+                t.expect(EngineCircuitSuite.runs(c).allSatisfy { $0.state != .scheduled && $0.n == 1 }, "and nothing was tried again")
+            }
+        },
+
+        TestCase("E-K4, E-K5, E-K8: the person says worktrees; the agent works in its own, is told where it is, and what it left is there to see; the project's folder has none of it; an agent may say none of this") { t in
+            with(t) { c in
+                F.repository(c.folder)
+                F.git(c.folder, ["remote", "add", "origin", "https://user:secret@example.com/shop.git"])
+                let before = F.print(c.folder)
+                agent(c, "echo done > done.txt; git -c user.name=T -c user.email=t@example.com add done.txt; git -c user.name=T -c user.email=t@example.com commit -q -m 'Did it'; echo half > half.txt")
+                for words in [["folder", "set", "--project", "shop", "--work", "worktree"], ["folder", "remove", "--id", "x"]] {
+                    let refused = c.lampd(words, environment: ["CLAUDECODE": "1"])
+                    t.expect(refused.code == 2 && refused.err.contains("only the person"), refused.err)
+                }
+                t.expectEqual(c.lampd(["folder", "list"]).out.trimmed, "every task works in its project's folder, one at a time")
+                t.expectEqual(c.lampd(["folder", "set", "--project", "shop", "--work", "worktree"]).code, 0)
+                t.expectEqual(start(c, "job").code, 0); t.expect(c.ended("job"), "\(c.run("job").map { "\($0.state) \($0.detail ?? "")" } ?? "-")")
+                let path = WorktreeGit.real(c.folder) + "/.claude/worktrees/job-job"
+                t.expect(log(c).first?.hasSuffix(" " + path) == true, "\(log(c))")
+                let variables = F.text(c.home + "/variables") ?? ""
+                for line in ["LAMPBOARD_WORKSPACE_CWD=\(path)", "LAMPBOARD_WORKSPACE_BRANCH=job-job", "LAMPBOARD_WORKSPACE_STRATEGY=git_worktree", "LAMPBOARD_WORKSPACE_REPO_URL=https://example.com/shop.git", "LAMPBOARD_WORKSPACE_WORKTREE_PATH=\(path)"] {
+                    t.expect(variables.contains(line + "\n"), "\(line): \(variables)")
+                }
+                t.expect(told(c).contains("on branch `job-job`. Do not switch") && told(c).contains("Tidy."), told(c))
+                t.expectEqual(F.print(c.folder).filter { !$0.key.hasPrefix(".claude") }, before, "none of it")
+                let id = F.worktrees(c.paths).first?.id ?? "-"
+                let shown = c.lampd(["folder", "show", "--id", "job#1"]).out
+                t.expect(shown.contains("Did it") && shown.contains("not committed: half.txt"), shown)
+                t.expect(c.lampd(["folder", "show", "--id", id, "--json"]).out.contains("Did it"))
+                t.expectEqual(c.lampd(["folder", "remove", "--id", String(id.prefix(8))]).code, 3)
+                t.expectEqual(F.text(path + "/half.txt"), "half\n")
+                // Its next run goes on there; the session is told nothing twice.
+                agent(c, "cat half.txt >> \"\(c.home)/seen\"")
+                t.expectEqual(c.lampd(["task", "resume", "--id", "job"]).code, 0); t.expect(c.ended("job", 2))
+                t.expectEqual(F.text(c.home + "/seen"), "half\n")
+                t.expectEqual(told(c).components(separatedBy: "on branch `job-job`").count, 2, "said once")
+                // And a task of its own at the same time is in its own.
+                t.expectEqual(start(c, "other").code, 0); t.expect(c.ended("other"))
+                t.expect(log(c).last { $0.hasPrefix("start") }?.hasSuffix("/other-other") == true, "\(log(c))")
+            }
+        },
+
+        TestCase("E-K2: its branch switched under it: no process, one item however often it is asked, nothing touched; switched between its unit and its first word, the same; put right, it goes") { t in
+            with(t) { c in
+                F.repository(c.folder)
+                agent(c)
+                c.lampd(["folder", "set", "--project", "shop", "--work", "worktree"])
+                t.expectEqual(start(c, "job").code, 0); t.expect(c.ended("job"))
+                let path = WorktreeGit.real(c.folder) + "/.claude/worktrees/job-job"
+                F.git(path, ["checkout", "-q", "-b", "hers"]); F.write(path + "/hers.txt", "hers")
+                let kept = F.print(path), units = BudgetCircuitSuite.units(c)
+                for _ in 0..<3 {
+                    let said = c.lampd(["task", "resume", "--id", "job"])
+                    t.expect(said.code == 1 && (said.out + said.err).contains("«hers»"), said.out + said.err)
+                }
+                t.expectEqual(BudgetCircuitSuite.units(c), units, "no unit")
+                t.expectEqual(log(c).filter { $0.hasPrefix("start") }.count, 1, "no process")
+                t.expectEqual(items(c), ["blocked: job has no folder to work in"])
+                t.expectEqual(c.run("job", 2).map { "\($0.state.rawValue) \($0.errorCode ?? "-") \($0.workStarted.map { "\($0)" } ?? "-")" }, "failed workspace_validation_failed false")
+                t.expectEqual(c.task("job")?.status, .suspended)
+                t.expectEqual(F.print(path), kept)
+                t.expect(EngineCircuitSuite.runs(c).allSatisfy { $0.state != .scheduled }, "nothing is tried again")
+                unlink(path + "/hers.txt"); F.git(path, ["checkout", "-q", "job-job"])
+                // Between its unit and its first word.
+                F.write(c.home + "/wait", "")
+                t.expectEqual(c.lampd(["task", "resume", "--id", "job"]).code, 0)
+                F.git(path, ["checkout", "-q", "hers"])
+                unlink(c.home + "/wait")
+                t.expect(c.ended("job", 5), "\(EngineCircuitSuite.runs(c).map { "\($0.id) \($0.state)" })")
+                t.expectEqual(c.run("job", 5).map { "\($0.state.rawValue) \($0.errorCode ?? "-")" }, "cancelled workspace_validation_failed")
+                t.expectEqual(log(c).filter { $0.hasPrefix("start") }.count, 1, "no process")
+                t.expectEqual(items(c).count, 1)
+                F.git(path, ["checkout", "-q", "job-job"])
+                t.expectEqual(c.lampd(["task", "resume", "--id", "job"]).code, 0); t.expect(c.ended("job", 6))
+                t.expectEqual(c.run("job", 6)?.state, .succeeded)
+            }
+        },
+
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › assertPushCapabilityCheckoutValid › rejects a GitHub PR workflow checkout without a configured push remote
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › assertPushCapabilityCheckoutValid › allows a GitHub PR workflow checkout when a push remote is configured
+        TestCase("E-K8: work that ends in a pull request is refused where nothing can be pushed, before any process; with a remote it runs") { t in
+            with(t) { c in
+                F.repository(c.folder)
+                agent(c)
+                c.lampd(["folder", "set", "--project", "shop", "--pull-request", "yes"])
+                let said = start(c, "job")
+                t.expect(said.code == 1 && (said.out + said.err).contains("no remote to push to"), said.out + said.err)
+                t.expectEqual(log(c), []); t.expectEqual(items(c), ["blocked: job has no folder to work in"])
+                F.git(c.folder, ["remote", "add", "origin", c.home + "/remote.git"])
+                t.expectEqual(c.lampd(["task", "resume", "--id", "job"]).code, 0); t.expect(c.ended("job", 2))
+                t.expectEqual(log(c).filter { $0.hasPrefix("start") }.count, 1)
+            }
+        },
+
+        TestCase("E-K1: the folder is there when it is asked and gone when it starts, and gone before: each said by name, and no agent anywhere else") { t in
+            with(t) { c in
+                agent(c)
+                F.write(c.home + "/wait", "")
+                t.expectEqual(start(c, "job").code, 0)
+                try FileManager.default.moveItem(atPath: c.folder, toPath: c.folder + "-moved")
+                unlink(c.home + "/wait")
+                t.expect(c.ended("job"), "\(c.run("job").map { "\($0.state)" } ?? "-")")
+                t.expectEqual(c.run("job")?.errorCode, "workspace_validation_failed")
+                t.expect(c.run("job")?.detail?.contains("not there any more") == true, c.run("job")?.detail ?? "-")
+                t.expectEqual(log(c), [])
+                t.expect(!FileManager.default.fileExists(atPath: c.folder), "not made again")
+            }
+        },
+
+        TestCase("what the person says of folders is checked when it is said, and said back") { t in
+            with(t) { c in
+                F.repository(c.folder)
+                for (words, why) in [(["--work", "worktree"], "needs one of"), (["--project", "nope", "--work", "worktree"], "not a project"), (["--project", "shop", "--work", "tree"], "shared or worktree"),
+                                     (["--project", "shop", "--together", "parallel"], "auto, serialize, allow"), (["--project", "shop", "--base", "x"], "of a worktree"),
+                                     (["--task", "j", "--work", "worktree", "--branch", "a..b"], "no branch's name"), (["--project", "shop", "--work", "worktree", "--branch", "x"], "one task's"),
+                                     (["--project", "shop", "--work", "worktree", "--base", "-x"], "no branch's name"), (["--folder", "x", "--work", "worktree"], "absolute path"), (["--machine", "--together", "allow"], "only --work")] {
+                    let said = c.lampd(["folder", "set"] + words)
+                    t.expect(said.code == 2 && (said.out + said.err).contains(why), "\(words): \(said.code) \(said.out)\(said.err)")
+                }
+                t.expectEqual(c.lampd(["folder", "list"]).out.trimmed, "every task works in its project's folder, one at a time", "nothing was kept of them")
+                let set = c.lampd(["folder", "set", "--task", "j", "--work", "worktree", "--branch", "fix", "--in", c.home + "/trees"])
+                t.expect(set.out.contains("each task in a worktree of its own") && set.out.contains("on «fix»") && set.out.contains("in \(c.home)/trees"), set.out + set.err)
+                t.expectEqual(c.lampd(["folder", "set", "--task", "j", "--clear"]).code, 0)
+                t.expectEqual(c.lampd(["folder", "set", "--machine", "--work", "worktree"]).code, 0)
+                t.expect(c.lampd(["folder", "list"]).out.contains("machine: each task in a worktree"))
+                t.expectEqual(c.lampd(["folder", "set", "--machine", "--off"]).code, 0)
+                agent(c)
+                c.lampd(["folder", "set", "--project", "shop", "--work", "worktree"])
+                t.expectEqual(start(c, "job").code, 0); t.expect(c.ended("job"))
+                t.expect(log(c).first?.hasSuffix(" " + WorktreeGit.real(c.folder)) == true, "worktrees are off everywhere: \(log(c))")
+            }
+        },
+    ])
+}

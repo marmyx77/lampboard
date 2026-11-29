@@ -2813,6 +2813,35 @@ s = open(p).read()
 open(p, "w").write(s.replace("if stopping { return true }", "if stopping { return false }", 1))
 PY
 
+# The folders of people (D339-D343).
+protect Sources/LampBoardCore/Folders/FolderFreshness.swift
+attack_platform Scripts/test-lampd.sh "a run on work somebody else left" "its own work not committed goes on in it" <<'PY'
+p = "Sources/LampBoardCore/Folders/FolderFreshness.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if seen.head != left.head || seen.changes != left.changes {", "if seen.head == \"never\" {", 1))
+PY
+
+protect Sources/LampDKit/WorktreeKeeper.swift
+attack_platform Scripts/test-lampd.sh "a folder taken away with a file git has not" "each thing in it keeps it" <<'PY'
+p = "Sources/LampDKit/WorktreeKeeper.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("git.changes(ignored: true)", "git.changes()", 1))
+PY
+
+protect Sources/LampDKit/WorktreeGit.swift
+attack_platform Scripts/test-lampd.sh "a hook of the repository's run by lampd" "nothing a repository's own settings name is run" <<'PY'
+p = "Sources/LampDKit/WorktreeGit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('"-c", "core.hooksPath=/dev/null", ', "", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Folder.swift
+attack_platform Scripts/test-lampd.sh "two runs in one folder" "fifty starts at once in one folder" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Folder.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("folder: plan.base.path, now: tx.at) { return why }", "folder: plan.base.path, now: tx.at) { _ = why }", 1))
+PY
+
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════

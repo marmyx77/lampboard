@@ -15,6 +15,7 @@ import Darwin
 
 if CommandLine.arguments.dropFirst().first == "--store-child" { exit(StoreChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
 if CommandLine.arguments.dropFirst().first == "--work-child" { exit(WorkChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
+if CommandLine.arguments.dropFirst().first == "--folder-child" { exit(FolderChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
 // As lampd itself: what a process that has gone is written is an error, not an end.
 signal(SIGPIPE, SIG_IGN)
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -80,6 +81,11 @@ let suites: [TestSuite] = [
     BudgetRoadsSuite.suite,
     BudgetEdgeSuite.suite,
     CostEdgeSuite.suite,
+    FolderSuite.suite,
+    FolderCaseSuite.suite,
+    FolderRemovalSuite.suite,
+    FolderCircuitSuite.suite,
+    FolderCrashSuite.suite,
     NodeTodaySuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),

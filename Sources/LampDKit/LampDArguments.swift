@@ -168,6 +168,13 @@ public enum LampDArguments {
         Verb(path: ["role", "read"], values: ["project", "role", "path"], usage: "role read --project p --role r --path f   (the file on standard output)"),
         Verb(path: ["role", "write"], values: ["project", "role", "path"], usage: "role write --project p --role r --path f   (its text on standard input)"),
         Verb(path: ["role", "remove"], values: ["project", "role", "path"], usage: "role remove --project p --role r --path f"),
+        Verb(path: ["folder", "set"], values: ["project", "folder", "task", "work", "together", "pull-request", "base", "branch", "branch-template", "in"], flags: ["machine", "off", "clear"],
+             usage: "folder set --project p | --folder <path> | --task <id> | --machine  [--work shared|worktree] [--together auto|serialize|allow] "
+                 + "[--pull-request yes|no] [--base <ref>] [--branch-template t] [--branch <one there is>] [--in <folder>] [--off | --clear]"),
+        Verb(path: ["folder", "list"], flags: ["json"], usage: "folder list [--json]"),
+        Verb(path: ["folder", "show"], values: ["id"], flags: ["json"], usage: "folder show --id <worktree or run> [--json]"),
+        Verb(path: ["folder", "check"], values: ["id"], usage: "folder check --id <worktree>   (why it stays, or that it may go)"),
+        Verb(path: ["folder", "remove"], values: ["id"], usage: "folder remove --id <worktree>   (git worktree remove; only one lampd made, with nothing in it git has not)"),
         Verb(path: ["goal", "show"], values: ["project"], flags: ["json"], usage: "goal show --project p [--json]"),
         Verb(path: ["goal", "set"], values: ["project", "text", "measure", "target", "current", "by", "status", "owner", "expect"], freeText: true,
              usage: "goal set --project p [--text t] [--measure m] [--target n] [--current n] [--by yyyy-MM-dd] "

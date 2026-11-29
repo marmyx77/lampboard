@@ -1,13 +1,13 @@
 # Code map
 
-~184,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~187,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  54,369 lines · 365 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  55,142 lines · 372 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,243 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  34,428 lines · 199 files   2244 cases, instantaneous
+  LampBoardTests/  34,833 lines · 201 files   2285 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         21,013 lines · 180 files   lampd: the Linux machine's service
-  LampD/              800 lines · 1 files   lampd's command line
-  LampDTests/         17,309 lines · 64 files   lampd's suite, on Linux
+  LampDKit/         22,428 lines · 186 files   lampd: the Linux machine's service
+  LampD/              799 lines · 1 files   lampd's command line
+  LampDTests/         18,599 lines · 69 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2748,6 +2748,21 @@ The rules of work and wakes: pure, ported from Paperclip (MIT; `Ported/PAPERCLIP
 | `ContinuationPolicy.swift` | whether a settled request wakes the role that made it, and with what. **No caller yet**: the requests are lane 6's |
 | `RetryPlan.swift` | whether a run is tried again, when and in which lane; and the switch, off (D242). **Touching it** can start runs nobody asked for |
 
+## `Folders/`
+
+Where tasks work: pure (docs/11, part D; D339–D344). Ported from Paperclip (MIT;
+`Ported/PAPERCLIP.md`) where it says so.
+
+| File | What it holds |
+|---|---|
+| `FolderPolicy.swift` | a project's policy and a task's own settings, as the person set them, and why one cannot be kept |
+| `FolderRules.swift` | what the two come to: where, how it is made, how many at once |
+| `FolderBranch.swift` | a branch's name from its template, what git would refuse, and the folder it has |
+| `FolderFreshness.swift` | whether a task's worktree is still the one its settings ask for, and whether it is as its last run left it. **Touching it** can put a run on somebody's work |
+| `FolderGuard.swift` | what was written down of a folder against what it is now; the reasons a run has no folder |
+| `FolderTurn.swift` | whose turn it is in a folder; a folder's name is its bytes |
+| `FolderHints.swift` | what a run is told of where it works: its variables, its branch, the folder it had before |
+
 ## `Costs/`
 
 What was spent and what may be: pure (docs/11, lane 4; D255–D261). Ported from Paperclip
@@ -3511,7 +3526,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2244 cases
+## `LampBoardTests/` — 2285 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4039,5 +4054,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and seventy-six violations and demands two hundred and seventy-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and eighty violations and demands two hundred and eighty catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |
