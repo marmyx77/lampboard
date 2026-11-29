@@ -121,6 +121,41 @@ enum CodexAgentSuite {
             let late = FakeCodex.run(f, deadline: 1)
             t.expectEqual([late.failure?.code?.rawValue, late.session], ["timeout", nil])
         },
+        // theirs: server/src/__tests__/heartbeat-retry-scheduling.test.ts › heartbeat bounded retry scheduling › advances codex transient fallback stages across bounded retry attempts
+        TestCase("heartbeat-retry-scheduling.test.ts:2127 through the executor: a first run as it is, the second retry without fast mode, the third in a fresh session from a note (E-T10)") { t in
+            let p = ExecutorSuite.home()
+            let f = FakeCodex.folder(FakeCodex.passes("Done."))
+            defer { try? FileManager.default.removeItem(atPath: p.home); try? FileManager.default.removeItem(atPath: f) }
+            let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+            setenv("PATH", f + "/bin:" + path, 1)
+            defer { setenv("PATH", path, 1) }
+            let ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+            func run(_ id: String, lane: Engine.RetryLane?, attempt: Int) -> (args: [String], stdin: String, notes: [String]) {
+                let spec = TaskSpec(id: id, adapter: .codex, folder: ExecutorSuite.folder(p), instructions: "Tidy.", session: FakeCodex.session,
+                                    model: "gpt-5.4", settings: ["fastMode": .bool(true)])
+                guard case .launched = ex.start(spec, origin: .person, now: ExecutorSuite.t0) else { t.fail("not started"); return ([], "", []) }
+                try? Store.open(p).write { tx in
+                    guard var row = try tx.get(Engine.Run.self, id + "#1") else { return }
+                    row.lane = lane
+                    row.attempt = attempt
+                    try tx.update(row)
+                }
+                let r = ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: nil, home: p.home)
+                t.expectEqual(r?.outcome, .pass, r?.failure?.detail ?? "")
+                return (FakeCodex.args(f), FakeCodex.read(f, "stdin"), r?.run?.notes ?? [])
+            }
+            let first = run("c0", lane: nil, attempt: 0)
+            t.expect(first.args.contains("service_tier=\"fast\"") && first.args.contains(FakeCodex.session) && first.notes.allSatisfy { !$0.hasPrefix("Codex retry") }, "\(first)")
+            let again = run("c1", lane: .transient, attempt: 1)
+            t.expect(again.args.contains("service_tier=\"fast\"") && again.notes.contains("Codex retry: same_session"), "\(again)")
+            let safer = run("c2", lane: .transient, attempt: 2)
+            t.expect(!safer.args.contains("service_tier=\"fast\"") && safer.args.contains(FakeCodex.session) && safer.notes.contains("Codex retry: safer_invocation"), "\(safer)")
+            let fresh = run("c3", lane: .transient, attempt: 3)
+            t.expect(fresh.args.contains("service_tier=\"fast\"") && !fresh.args.contains(FakeCodex.session), "\(fresh.args)")
+            t.expect(fresh.stdin.contains("Previous session: \(FakeCodex.session)") && fresh.stdin.contains("Tidy."), fresh.stdin)
+            let quota = run("c4", lane: .quota, attempt: 2)
+            t.expect(quota.args.contains("service_tier=\"fast\""), "a spent window's retry is the run again")
+        },
         TestCase("a run through the executor: its row, its log as a person reads it, the thread the next run goes on from") { t in
             let p = ExecutorSuite.home()
             let f = FakeCodex.folder(FakeCodex.passes("First."))

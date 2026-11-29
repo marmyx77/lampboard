@@ -488,6 +488,36 @@ enum CodexRunSuite {
     }
     static func item(_ phase: String, _ item: [String: Any]) -> [[String]] { entries(["type": "item.\(phase)", "item": item]) }
 
+    static let fallback = TestSuite("Codex: tried again after a passing failure", [
+        // theirs: server/src/__tests__/heartbeat-retry-scheduling.test.ts › heartbeat bounded retry scheduling › advances codex transient fallback stages across bounded retry attempts
+        TestCase("heartbeat-retry-scheduling.test.ts:2127 the ladder: its session, then no fast mode, then a fresh session, then both; only Codex, only a passing failure's retry") { t in
+            t.expectEqual((1...6).map { CodexFallback.of(adapter: .codex, lane: .transient, attempt: $0)?.rawValue ?? "-" },
+                          ["same_session", "safer_invocation", "fresh_session", "fresh_session_safer_invocation", "fresh_session_safer_invocation", "fresh_session_safer_invocation"])
+            t.expectNil(CodexFallback.of(adapter: .codex, lane: nil, attempt: 0), "a first run is no retry")
+            t.expectNil(CodexFallback.of(adapter: .codex, lane: .transient, attempt: 0))
+            for lane in Engine.RetryLane.allCases where lane != .transient { t.expectNil(CodexFallback.of(adapter: .codex, lane: lane, attempt: 2), lane.rawValue) }
+            t.expectNil(CodexFallback.of(adapter: .claude, lane: .transient, attempt: 2), "Claude Code has its own")
+        },
+        TestCase("the safer invocation asks no fast mode, whatever the role said; a fresh session resumes nothing and starts from a note of the one it leaves") { t in
+            let spec = TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "Write it.", session: "019c775d-967c-7ef1-acc7-e396dc2c87cc",
+                                model: "gpt-5.4", settings: ["fastMode": .bool(true), "search": .bool(true)])
+            func argv(_ s: TaskSpec) -> [String] { CodexInvocation.of(s, environment: [:], insideRepository: true).arguments }
+            t.expect(argv(spec).contains("service_tier=\"fast\""), "\(argv(spec))")
+            let same = CodexFallback.sameSession.applied(spec)
+            t.expectEqual(same, spec, "the first retry is the run again")
+            let safer = CodexFallback.saferInvocation.applied(spec)
+            t.expect(!argv(safer).contains("service_tier=\"fast\"") && safer.session == spec.session && safer.instructions == spec.instructions, "\(argv(safer))")
+            t.expectEqual(safer.flag("search"), true, "only fast mode is taken away")
+            let fresh = CodexFallback.freshSession.applied(spec)
+            t.expectNil(fresh.session)
+            t.expect(argv(fresh).contains("service_tier=\"fast\""))
+            t.expect(fresh.instructions.hasSuffix("Write it.") && fresh.instructions.contains(spec.session!) && fresh.instructions.contains("fresh_session"), fresh.instructions)
+            let both = CodexFallback.freshSessionSaferInvocation.applied(spec)
+            t.expect(both.session == nil && !argv(both).contains("service_tier=\"fast\""))
+            t.expect(!CodexFallback.freshSession.applied(TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x")).instructions.contains("Previous session"), "no session, none named")
+        },
+    ])
+
     static let log = TestSuite("Codex: its run's log, as a person reads it", [
         // theirs: server/src/__tests__/codex-local-adapter.test.ts › codex_local ui stdout parser › parses turn and reasoning lifecycle events
         TestCase("codex-local-adapter.test.ts:37 a turn's beginning says nothing here; what it thinks and what it says are its own") { t in

@@ -118,6 +118,7 @@ let suites: [TestSuite] = [
     CodexRunSuite.suite,
     CodexRunSuite.verdict,
     CodexRunSuite.log,
+    CodexRunSuite.fallback,
     CodexQuotaSuite.suite,
     CodexQuotaSuite.models,
     CodexQuotaSuite.credentials,

@@ -33,7 +33,10 @@ extension TaskExecutor {
         }
         let checkpoints = RunCheckpoints(paths: paths)
         let (heard, left) = Self.heard(record.spec, in: ledger.snapshot())
-        let spec = placed(heard, run)
+        var spec = placed(heard, run)
+        // A Codex retry after a passing failure goes down its ladder (E-T10).
+        let fallback = CodexFallback.of(adapter: spec.adapter, lane: run.lane, attempt: run.attempt)
+        spec = fallback?.applied(spec) ?? spec
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: agents.find(spec.adapter)?.descriptor.streams != true)
         recorder.start()
@@ -49,6 +52,11 @@ extension TaskExecutor {
                               agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
         // Closed before anything says the run ended: its last words are in it.
         recorder.finish()
+        if let fallback {
+            var evidence = result.run ?? RunEvidence()
+            evidence.note(fallback.note)
+            result.run = evidence
+        }
         if let left {
             var evidence = result.run ?? RunEvidence()
             evidence.replacedSession = left
