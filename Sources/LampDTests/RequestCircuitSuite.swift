@@ -305,7 +305,7 @@ enum RequestCircuitSuite {
             t.expectEqual(row(lampd, "c")?.state, .cancelled)
         },
 
-        TestCase("svc :2227 and attention :635, :685: a sweep settles what another road closed, once; one row it cannot read stops no other") { t in
+        TestCase("attention :635, :685: a sweep settles what another road closed, once; one row it cannot read stops no other") { t in
             guard let lampd = RealLampD(t), let paths = Optional(LampDPaths.current(environment: ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home])) else { return }
             for id in ["a", "b", "c"] { t.expectEqual(file(lampd, id, boxes).code, 0) }
             let registro = RegistroStore(paths: paths)

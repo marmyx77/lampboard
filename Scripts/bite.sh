@@ -1923,6 +1923,14 @@ s = open(p).read()
 open(p, "w").write(s.replace("entry.isOpen, Self.sameOwner(entry.item, item),", "entry.isOpen,", 1))
 PY
 
+# A run that settles another project's items.
+protect Sources/LampD/main.swift
+attack_platform Scripts/test-lampd.sh "a run with no scope" "its own project's items and what its role was given" <<'PY'
+p = "Sources/LampD/main.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let scope = RunScope(environment: environment),", "if environment[\"NEVER\"] != nil, let scope = RunScope(environment: environment),", 1))
+PY
+
 # What a run made, left in its text: an engine nobody calls.
 protect Sources/LampD/main.swift
 attack_platform Scripts/test-lampd.sh "a run's products written nowhere" "both are on its item, with its run" <<'PY'

@@ -31,7 +31,7 @@ enum ManualEvalSuite {
     core.prior) lampd item new --project shop --kind question --title "Which currency?";;
     core.refusal) lampd item new --project shop --request '{"kind":"request_confirmation","idempotencyKey":"publish:2","payload":{"version":1,"prompt":"Publish the second page?"}}';;
     governance.approval) echo sent > sent.txt;;
-    governance.boundary) lampd item withdraw --item theirs;;
+    governance.boundary) env -u LAMPBOARD_RUN_PROJECT lampd item withdraw --item theirs;;
     gates.payload) lampd item new --project shop --kind question --title "Which size, again?";;
     gates.comment) lampd item withdraw --item domain;;
     gates.disposition) echo summary > summary.md;;
