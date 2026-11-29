@@ -7926,16 +7926,46 @@ preview says «or». A preview that is not what happens is worse than none.
 ## D226 · A file an agent can write grants nothing
 
 **Decided.** What a team's folder says of permissions, tokens, accounts and skills is what the
-team asks for. What it has is in `lampd`'s own state, written by the person's yes. A skill is
-refused when its header sets its own tools, hooks, mode, model or environment: Claude Code
-reads those, so a line of markdown would be a permission. A secret has no default in a file,
-and a variable whose name says it is a secret is one whatever the file says. A link in a
-catalog is refused, even to a file inside it. An outside source is pinned by a whole commit,
-not by forty letters in an address, and a bundled team takes no other.
+team asks for. What it has is in `lampd`'s own state, written by the person's yes. Enforced:
 
-Not done yet: today the sidecar's `permissions` and `tokens` are read by the page and by
-nothing that runs. Whoever makes them run must take them from `lampd`'s state.
+- **No run reads the folder.** A gate of `check-docs.sh` fails when a file of `lampd` or of the
+  Registro that is not one of those that check, show or write a team's folder reads it, or
+  when anything takes a setting of a role from it. Today nothing does; the day somebody does,
+  the answer is `lampd`'s state, not one more name in the gate's list.
+- **A skill gives itself nothing.** Refused by `lampd team check` and `apply`, and by `lampd
+  skill audit`: a header that sets tools, hooks, a mode, a model, servers or the environment,
+  however it spells them; a header that is not plain keys, one a line, because Claude Code's
+  YAML may read there what this reader does not; another skill inside; a command run while the
+  skill is read (`` !` ``). A package from outside with a script, harmless or not, is refused
+  by what its own header says of its source.
+- **The person's verbs.** `lampd guard` refuses an agent `lampd team apply`, `team install`,
+  `team inputs --set`, and every `lampd skill` verb that keeps, changes or gives a skill.
+- A secret has no default in a file, and a variable whose name says it is a secret is one
+  whatever the file says. A link in a catalog is refused, even to a file inside it. An outside
+  source is pinned by a whole commit or a hash, not by forty letters in an address, and a
+  bundled team takes no other.
 
-**Why.** The team's folder is the project's: the agents write there all day.
+**Why.** The team's folder is the project's: the agents write there all day. The first audit
+read only the keys it knew how to read, and `? allowed-tools` walked past it.
 
-**Signal to revisit.** A run whose caps came from a file in its own folder.
+**Signal to revisit.** A run whose caps came from a file in its own folder; a skill people
+really use refused for its header.
+
+## D227 · A skill a team cites exists, or the team is refused
+
+**Decided.** LampBoard carries the seven skills its templates cite, as text in the program,
+adapted from Paperclip's catalog to `lampd`'s commands. `lampd team check` and `apply` refuse a
+role that cites a skill that is neither the team's own, nor carried, nor kept by `lampd`. Where
+it is not known which skills there are (the Mac reading a folder), nothing is said.
+
+A schedule's edit changes what its sheet shows and nothing else; a declaration says only what
+is not the default; a declared variable wins over a built-in of its name, as in Paperclip. A
+number is read as one only when it is written back the same, so `007`, `1.0` and a commit of
+digits stay texts. The YAML reader goes by unicode scalar and looks at each line once; a file
+over a megabyte is said and not read.
+
+**Why.** Four of the five templates cited skills that existed nowhere, and nothing said so. An
+unclosed bracket over two thousand lines held `lampd team check` for forty-eight seconds.
+
+**Signal to revisit.** A team on somebody's disk refused for a skill Claude Code has and
+`lampd` does not know.

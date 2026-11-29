@@ -130,9 +130,10 @@ public enum CatalogCommand {
     static func audit(_ folder: String) -> Output {
         let source = CatalogFolder.read(folder)
         let audit = SkillAudit.run(source.files)
-        let lines = source.problems.map { "✗ \($0)" }
+        let refused = SkillAudit.refusal(slug: (folder as NSString).lastPathComponent, files: source.files)
+        let lines = (source.problems + [refused].compactMap { $0 }).map { "✗ \($0)" }
             + audit.findings.map { "\($0.severity == .error ? "✗" : "·") \($0.path.map { $0 + ": " } ?? "")\($0.message) (\($0.code))" }
-        let failed = !source.problems.isEmpty || audit.verdict == .fail
+        let failed = !source.problems.isEmpty || refused != nil || audit.verdict == .fail
         return Output(text: ([failed ? "refused" : audit.verdict == .pass ? "nothing found" : "may be used, look first"] + lines).joined(separator: "\n"),
                       code: failed ? 1 : 0)
     }

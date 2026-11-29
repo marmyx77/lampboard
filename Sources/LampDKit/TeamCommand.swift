@@ -37,11 +37,11 @@ public enum TeamCommand {
         TeamFolder.read(folder: folder)
     }
 
-    public static func check(folder: String) -> Output {
+    public static func check(folder: String, skills: Set<String> = CarriedSkills.slugs) -> Output {
         let trimmed = folder.hasSuffix("/") && folder.count > 1 ? String(folder.dropLast()) : folder
         let (files, disk) = read(folder: trimmed)
         let name = URL(fileURLWithPath: trimmed).lastPathComponent
-        let result = TeamFormat.check(files: files, folder: name)
+        let result = TeamFormat.check(files: files, folder: name, skills: skills)
         let problems = disk + result.problems
         var lines = problems.map { "✗ \($0)" } + result.notes.map { "· \($0)" }
         if problems.isEmpty, let team = result.team {
@@ -206,7 +206,7 @@ extension TeamCommand {
         }
         let name = (folder as NSString).lastPathComponent
         let applied = TeamFolder.apply(folder: folder, files: change?.files, removing: change?.remove ?? [],
-                                       keep: paths.stateDirectory + "/removed-roles", now: now)
+                                       keep: paths.stateDirectory + "/removed-roles", skills: CarriedSkills.slugs, now: now)
         guard let team = applied.team else {
             let tail = change != nil && !applied.wrote ? "nothing written in \(folder)" : "\(applied.problems.count) problems in \(folder)"
             return Output(text: (applied.problems.map { "✗ \($0)" } + [tail]).joined(separator: "\n"), code: 1)

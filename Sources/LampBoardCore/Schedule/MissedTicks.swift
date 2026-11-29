@@ -30,12 +30,24 @@ public struct Schedule: Codable, Sendable, Equatable {
 
     public func clock() throws -> CronClock { try CronClock(Cron(cron), zone: zone) }
 
-    /// An edit from a sheet: the zone stays the one it has; without one, the
-    /// sheet's own.
-    public static func edited(zone: String?, cron: String, label: String, fallbackZone: String) -> Schedule {
+    /// What is not written is what it is by default: a schedule with no catch-up skips.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cron = try c.decode(String.self, forKey: .cron)
+        zone = try c.decodeIfPresent(String.self, forKey: .zone) ?? ""
+        label = try c.decodeIfPresent(String.self, forKey: .label)
+        catchUp = try c.decodeIfPresent(CatchUp.self, forKey: .catchUp) ?? .skip
+    }
+
+    /// An edit from a sheet: the expression and the label it shows. What it does
+    /// not show stays, the zone too; a schedule with none takes the sheet's own.
+    public func edited(cron: String, label: String, fallbackZone: String) -> Schedule {
+        var out = self
         let name = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Schedule(cron: cron.trimmingCharacters(in: .whitespacesAndNewlines), zone: zone ?? fallbackZone,
-                        label: name.isEmpty ? nil : name)
+        out.cron = cron.trimmingCharacters(in: .whitespacesAndNewlines)
+        out.label = name.isEmpty ? nil : name
+        if zone.isEmpty { out.zone = fallbackZone }
+        return out
     }
 }
 
@@ -49,12 +61,13 @@ public struct MissedTicks: Sendable, Equatable {
 
     /// - Parameters:
     ///   - due: the tick that was being waited for.
-    ///   - suppressed: the project is paused: the tick is claimed, and nothing
-    ///     missed is run when it goes on.
+    ///   - suppressed: the project is paused: the tick is claimed, nothing runs, and
+    ///     nothing missed is run when it goes on.
     public static func after(_ schedule: Schedule, due: Date, now: Date, suppressed: Bool = false) throws -> MissedTicks {
         let clock = try schedule.clock()
         guard due <= now else { return MissedTicks(runs: 0, next: due) }
-        guard schedule.catchUp == .each, !suppressed, try !subHourly(clock, after: now) else {
+        if suppressed { return MissedTicks(runs: 0, next: try clock.next(after: now)) }
+        guard schedule.catchUp == .each, try !subHourly(clock, after: now) else {
             return MissedTicks(runs: 1, next: try clock.next(after: now))
         }
         var walk = try CronWalk(clock, after: due)

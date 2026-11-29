@@ -22,8 +22,32 @@ public struct SkillAudit: Sendable, Equatable {
         findings.contains { $0.severity == .error } ? .fail : findings.isEmpty ? .pass : .warning
     }
 
-    /// A header may not give a skill what only the person gives.
-    static let granting = ["allowed-tools", "allowedTools", "hooks", "permissions", "permissionMode", "model", "env"]
+    /// What a header may not give its own skill: only the person gives it. Spelled
+    /// without case, dashes or underscores, as a reader of it might take it.
+    static let granting: Set<String> = ["allowedtools", "tools", "hooks", "permissions", "permissionmode", "model", "env", "mcpservers"]
+
+    /// The keys of a header that grant something, as they are written; and
+    /// whether the header is one this reads whole. What it cannot read it refuses:
+    /// Claude Code's YAML may read there what this does not.
+    static func header(_ markdown: String) -> (grants: [String], readable: Bool) {
+        let text = markdown.replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
+        let lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { Substring($0) }
+        guard let close = lines.dropFirst().firstIndex(of: "---"), lines.first.map(isFence) == true else { return ([], false) }
+        var readable = true
+        for line in lines[1..<close] {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if line.unicodeScalars.contains("\t") || line.unicodeScalars.contains("\r") { readable = false }
+            if trimmed.isEmpty || trimmed.hasPrefix("#") || line.hasPrefix(" ") || line.hasPrefix("- ") || line == "-" { continue }
+            // A line at the margin is one plain key, and nothing else: no `? key`, no quotes, no merge, no flow, no tag, no anchor.
+            if line.range(of: #"^[A-Za-z][A-Za-z0-9_-]*:( |$)"#, options: .regularExpression) == nil { readable = false }
+            if line.range(of: #":[ ]+[&*!][^ ]"#, options: .regularExpression) != nil { readable = false }
+        }
+        let fields = Frontmatter.parse(text).fields
+        let grants = fields.keys.filter { granting.contains($0.lowercased().filter { $0 != "-" && $0 != "_" }) }
+        return (grants.sorted(), readable)
+    }
+
+    private static func isFence(_ line: Substring) -> Bool { line == "---" || line == "\u{FEFF}---" }
 
     static let patterns: [(code: String, severity: Severity, message: String, regex: NSRegularExpression)] = [
         pattern("remote_fetch_exec", .error, "Remote-fetch or dynamic execution pattern is not allowed.",
@@ -36,9 +60,15 @@ public struct SkillAudit: Sendable, Equatable {
          #"\b(?:process\.env|printenv|API_KEY|TOKEN|SECRET|PASSWORD)\b|\$[A-Z][A-Z0-9_]{2,}|\.env\b"#),
     ]
 
+    /// A word's edge by its ASCII letters, as the patterns were written for: an
+    /// accented letter against a command does not hide it.
+    private static func ascii(_ regex: String) -> String {
+        regex.replacingOccurrences(of: #"\b"#, with: "(?:(?<![A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<=[A-Za-z0-9_])(?![A-Za-z0-9_]))", options: .literal)
+    }
+
     private static func pattern(_ code: String, _ severity: Severity, _ message: String, _ regex: String)
         -> (code: String, severity: Severity, message: String, regex: NSRegularExpression) {
-        (code, severity, message, try! NSRegularExpression(pattern: regex, options: [.caseInsensitive]))
+        (code, severity, message, try! NSRegularExpression(pattern: ascii(regex), options: [.caseInsensitive]))
     }
 
     static let shellEval = try! NSRegularExpression(
@@ -56,8 +86,10 @@ public struct SkillAudit: Sendable, Equatable {
             if !doc.hasFrontmatter || doc.fields["name"]?.text == nil {
                 find("invalid_frontmatter", .error, "SKILL.md must contain valid frontmatter with a name.", "SKILL.md")
             }
-            for key in granting where doc.fields[key] != nil {
-                find("grants_itself", .error, "A skill may not set \(key) for itself.", "SKILL.md")
+            let head = header(String(decoding: markdown, as: UTF8.self))
+            for key in head.grants { find("grants_itself", .error, "A skill may not set \(key) for itself.", "SKILL.md") }
+            if doc.hasFrontmatter, !head.readable {
+                find("unreadable_header", .error, "The header must be plain keys, one a line: what cannot be read is refused.", "SKILL.md")
             }
         } else {
             find("missing_skill_md", .error, "Skill inventory does not contain SKILL.md.", "SKILL.md")
@@ -90,12 +122,42 @@ public struct SkillAudit: Sendable, Equatable {
         if [.asset, .script, .other].contains(kind) { find("\(kind.rawValue)_trust", .warning, "Skill includes a \(kind.rawValue) file.") }
         // A text asset is read too: a folder's name must not hide what it says.
         guard let text else { return out }
+        if path != "SKILL.md", path.lowercased().hasSuffix("skill.md") { find("nested_skill", .error, "A skill may not carry another one inside.") }
+        // Claude Code runs what stands between !` and ` before the skill is read.
+        if text.contains("!`") || text.contains("```!") { find("inline_command", .error, "A command run while the skill is read is not allowed.") }
         let all = NSRange(text.startIndex..., in: text)
         for p in patterns where p.regex.firstMatch(in: text, range: all) != nil { find(p.code, p.severity, p.message) }
         if kind == .script, shellEval.firstMatch(in: text, range: all) != nil, !out.contains(where: { $0.code == "remote_fetch_exec" }) {
             find("remote_fetch_exec", .error, "Remote-fetch or dynamic execution pattern is not allowed.")
         }
         return out
+    }
+
+    /// Where a package's header says it came from, when it says it: theirs, in
+    /// `metadata.sources`.
+    public static func source(of files: [String: Data]) -> (type: SkillNeed.Source, commit: String?)? {
+        guard let data = files["SKILL.md"],
+              case .list(let entries)? = Frontmatter.parse(String(decoding: data, as: UTF8.self)).fields["metadata"]?.map?["sources"] else { return nil }
+        for table in entries.compactMap(\.map) {
+            switch table["kind"]?.text {
+            case "github-dir", "github-file", "github": return (.github, table["commit"]?.text)
+            case "skills-sh", "skills_sh": return (.skillsSh, table["commit"]?.text)
+            case "url": return (.url, nil)
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    /// Why a package is refused, from its own files: what `lampd skill audit`
+    /// says, and what keeps it out.
+    public static func refusal(slug: String, files: [String: Data], source given: SkillNeed.Source? = nil, commit: String? = nil) -> String? {
+        let said = source(of: files)
+        guard let type = given ?? said?.type else { return nil }
+        let inventory = CatalogInventory.make(files, entry: "SKILL.md", prefix: slug).files
+        let doc = Frontmatter.parse(String(decoding: files["SKILL.md"] ?? Data(), as: UTF8.self))
+        let key = doc.fields["key"]?.text ?? doc.fields["metadata"]?.map?["skillKey"]?.text
+        return refusal(slug: slug, source: type, trust: CatalogInventory.trust(inventory), commit: commit ?? said?.commit, key: key)
     }
 
     /// Why a skill from outside is refused before anything is kept.

@@ -25,6 +25,15 @@ public enum Frontmatter {
             return trimmed.isEmpty ? nil : trimmed
         }
 
+        /// A scalar as it reads: a number and yes/no too.
+        public var words: String? {
+            switch self {
+            case .number(let n): return PlainNumber.text(n)
+            case .bool(let b): return b ? "true" : "false"
+            default: return text
+            }
+        }
+
         /// A list whose every entry is a non-empty string; nil otherwise.
         public var texts: [String]? {
             guard case .list(let items) = self else { return nil }
@@ -63,7 +72,7 @@ public enum Frontmatter {
 
     /// A markdown file: the header between the first two `---` lines, and the body.
     public static func parse(_ raw: String) -> Document {
-        var text = raw.replacingOccurrences(of: "\r\n", with: "\n")
+        var text = raw.replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
         if text.unicodeScalars.first == "\u{FEFF}" { text.unicodeScalars.removeFirst() }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         // The header opens on the first line and closes on the next `---` line.

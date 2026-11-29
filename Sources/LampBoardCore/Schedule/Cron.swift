@@ -44,7 +44,8 @@ public struct Cron: Sendable, Equatable {
     ]
 
     public init(_ raw: String) throws {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Only what is white space: Foundation's set takes an invisible space away too.
+        let trimmed = String(raw.drop { $0.isWhitespace }.reversed().drop { $0.isWhitespace }.reversed())
         guard !trimmed.isEmpty else { throw Problem.cron("Cron expression must not be empty") }
         let tokens = trimmed.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard tokens.count == 5 else {

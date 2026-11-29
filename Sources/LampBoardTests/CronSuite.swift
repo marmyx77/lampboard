@@ -13,6 +13,11 @@ enum CronSuite {
         guard let clock = try? CronClock(Cron(cron), zone: zone), let ticks = try? clock.next(count, after: at(after)) else { return ["?"] }
         return ticks.map { iso.string(from: $0) }
     }
+    static func cost(_ cron: String, after: String, zone: String = "UTC") -> Int {
+        guard let clock = try? CronClock(Cron(cron), zone: zone), var walk = try? CronWalk(clock, after: at(after)) else { return -1 }
+        _ = walk.next()
+        return walk.steps
+    }
     static func missed(_ cron: String, due: String, now: String, catchUp: Schedule.CatchUp = .each, suppressed: Bool = false) -> (Int, String?) {
         let s = Schedule(cron: cron, zone: "UTC", catchUp: catchUp)
         guard let m = try? MissedTicks.after(s, due: at(due), now: at(now), suppressed: suppressed) else { return (-1, nil) }
@@ -57,11 +62,11 @@ enum CronSuite {
 
         TestCase("formatter-cache :10 :23 a sparse schedule is found by its date, not by its minutes") { t in
             t.expectEqual(fires("0 12 1 1 *", 1, after: "2020-01-01T12:00:00Z"), ["2021-01-01T12:00:00Z"])
-            // Theirs counts parses and formats. Here a search of five years that ends in nothing is the budget: it
-            // visits months, not minutes (2.6 million of them a search in theirs).
-            let start = Date()
-            for _ in 0..<50 { t.expectEqual(fires("0 12 31 2 *", 1, after: "2020-01-01T12:00:00Z"), []) }
-            t.expect(Date().timeIntervalSince(start) < 2, "fifty impossible schedules took \(Date().timeIntervalSince(start)) s")
+            // Theirs counts parses and formats; ours counts days looked at and instants worked out. Five years that
+            // end in nothing: the other eleven months are one step each, February's days one each, and the
+            // December before and the January after one each.
+            t.expectEqual(cost("0 12 31 2 *", after: "2020-01-01T12:00:00Z"), 5 * 28 + 2 + 5 * 11 + 2)
+            t.expect(cost("0 12 1 1 *", after: "2020-01-01T12:00:00Z") <= 48, "theirs allows 48 formats here")
         },
         TestCase("formatter-cache :36 rejects invalid search dates in every zone") { t in
             for zone in ["UTC", "America/New_York"] {
@@ -75,21 +80,22 @@ enum CronSuite {
         TestCase("formatter-cache :41 computes the next occurrence of a sparse monthly cron correctly") { t in
             t.expectEqual(fires("30 6 1 * *", 1, after: "2026-06-02T00:00:00Z", zone: "America/New_York"), ["2026-07-01T10:30:00Z"])
         },
-        TestCase("formatter-cache :52 a month's search in a zone, and two hundred of them, stay under a second") { t in
+        TestCase("formatter-cache :52 a month's search in a zone is a month of days") { t in
             t.expectEqual(fires("0 12 1 * *", 1, after: "2026-06-01T12:01:00Z", zone: "Pacific/Kiritimati"), ["2026-06-30T22:00:00Z"])
-            let start = Date()
-            for _ in 0..<200 { _ = fires("0 12 1 * *", 1, after: "2026-06-01T12:01:00Z", zone: "Pacific/Kiritimati") }
-            t.expect(Date().timeIntervalSince(start) < 1, "two hundred took \(Date().timeIntervalSince(start)) s")
+            // Thirty-two days looked at, two of them with one instant: never the 43,200 minutes of a month.
+            t.expect(cost("0 12 1 * *", after: "2026-06-01T12:01:00Z", zone: "Pacific/Kiritimati") <= 36, "a month by the day")
         },
 
         // MARK: routine-trigger-patch.test.ts, routines-service.test.ts
 
         TestCase("routine-trigger-patch :34 preserves an existing schedule timezone when saving edits") { t in
-            t.expectEqual(Schedule.edited(zone: "UTC", cron: "0 10 * * *", label: "Daily label edit", fallbackZone: "America/Chicago"),
-                          Schedule(cron: "0 10 * * *", zone: "UTC", label: "Daily label edit"))
+            let had = Schedule(cron: "0 9 * * *", zone: "UTC", label: "Daily", catchUp: .each)
+            // What the sheet does not show stays: the zone, and what happens to the missed ones.
+            t.expectEqual(had.edited(cron: "0 10 * * *", label: "  Daily label edit ", fallbackZone: "America/Chicago"),
+                          Schedule(cron: "0 10 * * *", zone: "UTC", label: "Daily label edit", catchUp: .each))
         },
         TestCase("routine-trigger-patch :53 falls back to the local timezone when a schedule has none") { t in
-            t.expectEqual(Schedule.edited(zone: nil, cron: " 15 9 * * 1-5 ", label: "", fallbackZone: "America/Chicago"),
+            t.expectEqual(Schedule(cron: "", zone: "").edited(cron: " 15 9 * * 1-5 ", label: " ", fallbackZone: "America/Chicago"),
                           Schedule(cron: "15 9 * * 1-5", zone: "America/Chicago", label: nil))
         },
         TestCase("routines-service :1537 persists custom schedule cron expressions exactly") { t in
@@ -159,6 +165,32 @@ enum CronSuite {
             // Samoa had no 30 December 2011: the day's run is the first moment of the 31st.
             t.expectEqual(fires("0 9 30 12 *", 1, after: "2011-12-29T00:00:00Z", zone: "Pacific/Apia"), ["2011-12-30T10:00:00Z"])
         },
+        TestCase("cron: the first of a month after one of thirty days, of twenty-eight, of thirty-one") { t in
+            for (cron, after, wanted) in [("0 0 1 7 *", "2026-06-15T00:00:00Z", "2026-07-01T00:00:00Z"), ("0 0 1 5 *", "2026-04-30T12:00:00Z", "2026-05-01T00:00:00Z"),
+                                          ("0 0 1 10 *", "2026-02-10T00:00:00Z", "2026-10-01T00:00:00Z"), ("0 0 1 12 *", "2026-11-02T00:00:00Z", "2026-12-01T00:00:00Z"),
+                                          ("0 0 1 3 *", "2026-01-31T00:00:00Z", "2026-03-01T00:00:00Z"), ("0 0 1 3 *", "2028-02-29T12:00:00Z", "2028-03-01T00:00:00Z")] {
+                t.expectEqual(fires(cron, 1, after: after), [wanted], cron)
+            }
+        },
+        TestCase("cron: one day short of every day is a restriction, for the month and for the week") { t in
+            // Six weekdays of seven and the 15th: the 15th runs even on the Saturday left out.
+            t.expectEqual(fires("0 9 15 8 0-5", 40, after: "2026-08-01T00:00:00Z").filter { $0.hasPrefix("2026-08-15") }, ["2026-08-15T09:00:00Z"])
+            // The 1st to the 30th and Friday: every day, and not the 31st unless it is one.
+            t.expectEqual(fires("0 9 1-30 8 5", 40, after: "2026-08-01T00:00:00Z").prefix(2).map { $0 }, ["2026-08-01T09:00:00Z", "2026-08-02T09:00:00Z"])
+            t.expect(!fires("0 9 1-30 8 5", 40, after: "2026-08-01T00:00:00Z").contains("2026-08-31T09:00:00Z"), "a Monday, the 31st")
+        },
+        TestCase("DST: twenty-three hours of twenty-four follow the wall clock: the hour that comes twice runs once") { t in
+            let day = fires("30 0-22 * * *", 30, after: "2026-10-24T22:00:00Z", zone: "Europe/Rome").filter { $0 < "2026-10-25T23:00:00Z" }
+            t.expectEqual(day.count, 23)
+            t.expectEqual(fires("30 0-11 * * *", 30, after: "2026-10-24T22:00:00Z", zone: "Europe/Rome").filter { $0 < "2026-10-25T23:00:00Z" }.count, 12)
+        },
+        TestCase("cron: an invisible letter is no space, and no part of a zone's name") { t in
+            t.expectNotNil(Cron.problem("* * * * *\u{200B}"))
+            t.expectNil(Cron.problem("\u{A0}* * * *\t*\n"))
+            for bad in ["America/New_York\0", "Europe/Rome\n", "/Rome", "Europe/", "../Rome"] {
+                t.expectThrows(Cron.Problem.zone(bad)) { _ = try CronClock(Cron("* * * * *"), zone: bad) }
+            }
+        },
         TestCase("cron: a leap day, a minute asked at its own instant, and the end of the search") { t in
             t.expectEqual(fires("0 0 29 2 *", 1, after: "2026-06-01T00:00:00Z"), ["2028-02-29T00:00:00Z"])
             t.expectEqual(fires("0 14 * * *", 1, after: "2026-06-09T14:00:00Z"), ["2026-06-10T14:00:00Z"])
@@ -196,9 +228,31 @@ enum CronSuite {
             m = missed("0 * * * *", due: "2026-07-16T03:00:00Z", now: "2026-07-16T02:30:00Z")
             t.expectEqual(m.0, 0)
             t.expectEqual(m.1, "2026-07-16T03:00:00Z")
-            m = missed("0 * * * *", due: "2026-07-16T00:00:00Z", now: "2026-07-18T02:30:00Z", suppressed: true)
+            // Paused: the tick is claimed and nothing runs (routines.ts:3655), for either catch-up.
+            for catchUp in Schedule.CatchUp.allCases {
+                m = missed("0 * * * *", due: "2026-07-16T00:00:00Z", now: "2026-07-18T02:30:00Z", catchUp: catchUp, suppressed: true)
+                t.expectEqual(m.0, 0)
+                t.expectEqual(m.1, "2026-07-18T03:00:00Z")
+            }
+            // Due at this very instant: it runs.
+            m = missed("0 * * * *", due: "2026-07-16T03:00:00Z", now: "2026-07-16T03:00:00Z")
             t.expectEqual(m.0, 1)
+            t.expectEqual(m.1, "2026-07-16T04:00:00Z")
+            m = missed("0 * * * *", due: "2026-07-16T00:00:00Z", now: "2026-07-18T02:30:00Z", suppressed: true)
+            t.expectEqual(m.0, 0)
             t.expectEqual(m.1, "2026-07-18T03:00:00Z")
+        },
+        TestCase("catch-up: a schedule that says nothing skips, decoded or made; one that says each is each") { t in
+            t.expectEqual(Schedule(cron: "0 * * * *", zone: "UTC").catchUp, .skip)
+            func decoded(_ s: String) -> Schedule? { try? JSONDecoder().decode(Schedule.self, from: Data(s.utf8)) }
+            t.expectEqual(decoded(#"{"cron":"0 * * * *","zone":"UTC"}"#), Schedule(cron: "0 * * * *", zone: "UTC"))
+            t.expectEqual(decoded(#"{"cron":"0 * * * *","zone":"UTC","catchUp":"each","label":"x"}"#)?.catchUp, .each)
+            t.expectNil(decoded(#"{"cron":"0 * * * *","zone":"UTC","catchUp":"sometimes"}"#))
+            t.expectNil(decoded(#"{"zone":"UTC"}"#))
+        },
+        TestCase("catch-up: twenty-five ticks in a day are more than one an hour, twenty-four are not") { t in
+            t.expectEqual(missed("0,1,2,3,4 0-4 * * *", due: "2026-07-14T00:00:00Z", now: "2026-07-15T23:00:00Z").0, 1)
+            t.expectEqual(missed("0,1,2,3 0-5 * * *", due: "2026-07-14T00:00:00Z", now: "2026-07-14T23:00:00Z").0, 24)
         },
         TestCase("catch-up: the cap is 25, and the tick after it is still to come") { t in
             let m = missed("0 * * * *", due: "2026-07-16T00:00:00Z", now: "2026-07-18T02:30:00Z")

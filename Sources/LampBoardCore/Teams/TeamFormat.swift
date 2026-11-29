@@ -128,16 +128,19 @@ public enum TeamFormat {
     /// - Parameters:
     ///   - files: each file's path inside the folder (`agents/qa/AGENTS.md`) and its text.
     ///   - folder: the folder's own name, which is the team's slug unless TEAM.md says one.
-    public static func check(files: [String: String], folder: String? = nil) -> TeamCheck {
+    ///   - skills: the skills there are, besides the team's own; nil when that is not known here.
+    public static func check(files given: [String: String], folder: String? = nil, skills known: Set<String>? = nil) -> TeamCheck {
+        // What is too large is said, and is not read.
+        let files = given.mapValues { $0.utf8.count > maxFileBytes ? "" : $0 }
         var problems: [TeamProblem] = []
         var notes: [TeamProblem] = []
         func problem(_ file: String, _ message: String) { problems.append(TeamProblem(file, message)) }
 
-        for path in files.keys.sorted() {
+        for path in given.keys.sorted() {
             if path.hasPrefix("/") || path.split(separator: "/").contains("..") {
                 problem(path, "is not a path inside the team folder")
             }
-            if files[path]!.utf8.count > maxFileBytes { problem(path, "is larger than \(maxFileBytes) bytes") }
+            if given[path]!.utf8.count > maxFileBytes { problem(path, "is larger than \(maxFileBytes) bytes") }
         }
 
         guard let teamText = files[entry] else {
@@ -183,6 +186,10 @@ public enum TeamFormat {
                 if doc.fields["name"]?.text == nil { problem(path, "the header needs a name") }
                 if doc.fields["description"]?.text == nil { problem(path, "the header needs a description") }
                 if !isSlug(parts[1]) { problem(path, "the skill's folder \"\(parts[1])\" is not a lowercase slug") }
+                // Claude Code reads these from a skill: a line of a file an agent writes would be a permission (D226).
+                let head = SkillAudit.header(files[path]!)
+                for key in head.grants { problem(path, "a skill may not set \(key) for itself") }
+                if doc.hasFrontmatter, !head.readable { problem(path, "the header must be plain keys, one a line: what cannot be read is refused") }
                 skills.append(parts[1])
             case "PROJECT.md":
                 let doc = Frontmatter.parse(files[path]!)
@@ -218,6 +225,14 @@ public enum TeamFormat {
                 if let list = value.texts { roleSkills = list } else { problem(path, "skills must be a list of names") }
             }
             for skill in roleSkills where !isSlug(skill) { problem(path, "skill \"\(skill)\" is not a lowercase slug") }
+            if let known {
+                for skill in roleSkills where isSlug(skill) && !known.contains(skill) && !skills.contains(skill) {
+                    problem(path, "skill \"\(skill)\" exists nowhere: not in the team's skills/, not among those LampBoard carries or has kept")
+                }
+            }
+            var inputs: [String] = []
+            _ = EnvInput.read(doc.fields, role: slug, project: nil, file: path, &inputs)
+            for said in inputs { problems.append(TeamProblem(path, String(said.dropFirst(path.count + 1)))) }
             var reportsTo: String?
             if let value = doc.fields["reportsTo"], !value.isNull {
                 if let text = value.text, text != "null" { reportsTo = text } else if value.text == nil {

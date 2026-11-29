@@ -3,7 +3,7 @@
 // the inventory, `deriveTrustLevel`, `buildContentHash` and the manifest, at dadbc495.
 // MIT, Copyright (c) 2025 Paperclip AI.
 // Changed: files handed in, no disk; one inventory for teams and skills; LampBoard's ids;
-// a sidecar is not an asset; the hash is over lines, not JSON. See Ported/PAPERCLIP.md.
+// the hash is over lines, not JSON. See Ported/PAPERCLIP.md.
 import Foundation
 #if canImport(CryptoKit)
 import CryptoKit
@@ -93,7 +93,7 @@ public enum CatalogInventory {
     public static func trust(_ files: [CatalogFile], external: Bool = false) -> CatalogTrust {
         if external { return .external }
         if files.contains(where: { $0.kind == .script }) { return .scripts }
-        return files.contains { $0.kind == .asset || $0.kind == .other } ? .assets : .markdown
+        return files.contains { $0.kind == .asset || $0.kind == .other || $0.kind == .sidecar } ? .assets : .markdown
     }
 
     /// The same for the same files, whatever order they came in.
@@ -165,6 +165,8 @@ public struct CatalogManifest: Codable, Sendable, Equatable {
     public var schemaVersion = 1
     public var teams: [CatalogTeam] = []
     public var skills: [CatalogSkill] = []
+
+    public init() {}
 
     /// The file kept beside the catalog: the same bytes for the same catalog.
     public func encoded() throws -> Data {

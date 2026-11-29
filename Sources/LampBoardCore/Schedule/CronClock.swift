@@ -56,7 +56,7 @@ public struct CronClock {
 
     /// A zone by its name; an abbreviation Foundation would guess is refused.
     public static func zone(_ name: String) -> TimeZone? {
-        guard !name.isEmpty, name == "UTC" || name == "GMT" || name.contains("/") else { return nil }
+        guard name.range(of: #"^(UTC|GMT|[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)+)\z"#, options: .regularExpression) != nil else { return nil }
         return TimeZone(identifier: name)
     }
 
@@ -124,14 +124,18 @@ public struct CronClock {
 
 /// The ticks one after the other: each day is worked out once, however many
 /// ticks it has and however many are asked.
-struct CronWalk {
+public struct CronWalk {
+    /// What the search has cost: days looked at, and instants worked out on the
+    /// days that match. A search by the minute would be in the millions.
+    public private(set) var steps = 0
+
     private let clock: CronClock
     private var day: CivilDay
     private let last: Int
     private var pending: ArraySlice<Int> = []
     private var after: Int
 
-    init(_ clock: CronClock, after: Date) throws {
+    public init(_ clock: CronClock, after: Date) throws {
         let seconds = after.timeIntervalSince1970
         guard seconds.isFinite, abs(seconds) < 1e11 else { throw Cron.Problem.date }
         self.clock = clock
@@ -142,7 +146,7 @@ struct CronWalk {
         last = first + 366 * CronClock.years
     }
 
-    mutating func next() -> Date? {
+    public mutating func next() -> Date? {
         while true {
             while let tick = pending.popFirst() {
                 guard tick > after else { continue }
@@ -150,11 +154,15 @@ struct CronWalk {
                 return Date(timeIntervalSince1970: TimeInterval(tick))
             }
             guard day.number <= last else { return nil }
+            steps += 1
             if !clock.cron.months.contains(day.month) {
                 day = day.firstOfNextMonth
                 continue
             }
-            if clock.cron.matches(day) { pending = clock.ticks(day)[...] }
+            if clock.cron.matches(day) {
+                pending = clock.ticks(day)[...]
+                steps += clock.cron.hours.count * clock.cron.minutes.count
+            }
             day = CivilDay(number: day.number + 1)
         }
     }

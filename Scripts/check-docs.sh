@@ -1035,6 +1035,48 @@ verdict "$STATUS" \
     "a retired name is back on a surface" \
     "the strings could not be read"
 
+head_ "No run takes its grants from the project's folder"
+
+# The team's folder is the project's, and the agents write there: what it says of
+# permissions and tokens is what the team asks for (D226). Today nothing that runs
+# reads it. The day something does, this turns red, and the answer is lampd's own
+# state, not one more name in the list below.
+STATUS=0
+python3 - <<'GRANTS' || STATUS=$?
+import glob, os, re, sys
+
+# Where a team's folder may be read at all: what checks it, shows it or writes it.
+READERS = {"CatalogCommand.swift", "CatalogFolder.swift", "TeamCommand.swift", "SkillCommand.swift", "SkillStore.swift", "SkillStore+Edit.swift",
+           "TeamInputs.swift", "TeamExportCommand.swift"}
+FOLDER = re.compile(r"\b(TeamFolder|TeamFormat|TeamPackage|TeamRole|RoleSettings|Frontmatter|YamlReader)\b|lampboard\.yaml|TEAM\.md|AGENTS\.md")
+GRANT = re.compile(r"\bsettings\.(permissions|tokens|agent|runs|host)\b")
+# The three lines of `team check` that show a role as its folder says it.
+SHOWN = {"TeamCommand.swift": 3}
+files = glob.glob("Sources/LampDKit/**/*.swift", recursive=True) + glob.glob("Sources/LampD/**/*.swift", recursive=True) \
+    + glob.glob("Sources/LampBoardCore/Registro/**/*.swift", recursive=True)
+problems, seen = [], 0
+for path in sorted(files):
+    name, grants = os.path.basename(path), 0
+    for number, line in enumerate(open(path), 1):
+        if line.lstrip().startswith("//"): continue
+        # The instructions' fingerprint, for the rotation: a hash, no grant.
+        if name == "RegistroCollect.swift" and '["CLAUDE.md", "AGENTS.md"' in line: continue
+        if FOLDER.search(line):
+            seen += 1
+            if name not in READERS: problems.append(f"{path}:{number} reads the team's folder where work is run: what a run may do is lampd's own state")
+        if GRANT.search(line):
+            grants += 1
+            if grants > SHOWN.get(name, 0): problems.append(f"{path}:{number} takes a grant from the team's folder: it is lampd's own state (D226)")
+if seen < 4:
+    problems.append(f"{seen} readers of the team's folder found, at least 4 expected - this check went blind")
+for problem in problems: print(f"    {problem}", file=sys.stderr)
+sys.exit(1 if problems else 0)
+GRANTS
+verdict "$STATUS" \
+    "what a run may do is not read from a file an agent can write" \
+    "a run takes its grants from the project's folder" \
+    "the sources could not be read"
+
 head_ "The mutation count in the documents is the one bite.sh runs"
 
 # The register of the gates became readable when its case counts were checked

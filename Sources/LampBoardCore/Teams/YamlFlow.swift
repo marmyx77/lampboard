@@ -42,23 +42,25 @@ enum YamlEscape {
 /// A list or a map written on one line: `[a, "b", {c: 1}]`, JSON's too.
 struct YamlFlow {
 
-    private var rest: Substring
+    private var rest: YamlReader.Text
 
     /// The value of a whole text, or nil when it is not one flow value.
-    static func value(_ s: String) -> Frontmatter.Value? {
-        var reader = YamlFlow(rest: Substring(s))
+    static func value(_ s: YamlReader.Text) -> Frontmatter.Value? {
+        var reader = YamlFlow(rest: s)
         guard let value = reader.collection(0), YamlReader.isComment(reader.rest) else { return nil }
         return value
     }
 
     private mutating func spaces() { rest = rest.drop { $0 == " " || $0 == "\t" } }
 
-    private mutating func take(_ c: Character) -> Bool {
+    private mutating func take(_ c: Unicode.Scalar) -> Bool {
         spaces()
         guard rest.first == c else { return false }
         rest = rest.dropFirst()
         return true
     }
+
+    private static func stops(_ c: Unicode.Scalar) -> Bool { c == "," || c == "]" || c == "}" || c == "[" || c == "{" }
 
     private mutating func item(_ depth: Int) -> Frontmatter.Value? {
         spaces()
@@ -69,28 +71,32 @@ struct YamlFlow {
             rest = after
             return .string(text)
         }
-        let text = rest.prefix { !",]}[{".contains($0) }
+        let text = rest.prefix { !Self.stops($0) }
         rest = rest[text.endIndex...]
-        return YamlReader.plain(text.trimmingCharacters(in: .whitespaces))
+        return YamlReader.plain(String(YamlReader.trimmed(text)))
     }
 
     private mutating func collection(_ depth: Int) -> Frontmatter.Value? {
         guard depth < YamlReader.maxDepth else { return nil }
-        if take("[") {
-            var values: [Frontmatter.Value] = []
-            if take("]") { return .list([]) }
-            while true {
-                guard let value = item(depth) else { return nil }
-                values.append(value)
-                if take("]") { return .list(values) }
-                guard take(",") else { return nil }
-                if take("]") { return .list(values) }
-            }
-        }
+        if take("[") { return list(depth) }
         guard take("{") else { return nil }
+        return map(depth)
+    }
+
+    private mutating func list(_ depth: Int) -> Frontmatter.Value? {
+        var values: [Frontmatter.Value] = []
+        while !take("]") {
+            guard let value = item(depth) else { return nil }
+            values.append(value)
+            if take("]") { break }
+            guard take(",") else { return nil }
+        }
+        return .list(values)
+    }
+
+    private mutating func map(_ depth: Int) -> Frontmatter.Value? {
         var record: [String: Frontmatter.Value] = [:]
-        if take("}") { return .map([:]) }
-        while true {
+        while !take("}") {
             guard let key = key() else { return nil }
             spaces()
             if rest.first == "," || rest.first == "}" {
@@ -99,10 +105,10 @@ struct YamlFlow {
                 guard let value = item(depth) else { return nil }
                 record[key] = value
             }
-            if take("}") { return .map(record) }
+            if take("}") { break }
             guard take(",") else { return nil }
-            if take("}") { return .map(record) }
         }
+        return .map(record)
     }
 
     private mutating func key() -> String? {
@@ -112,9 +118,9 @@ struct YamlFlow {
             rest = after
             return take(":") ? text : nil
         }
-        let text = rest.prefix { !":,]}[{".contains($0) }
+        let text = rest.prefix { $0 != ":" && !Self.stops($0) }
         rest = rest[text.endIndex...]
-        let name = text.trimmingCharacters(in: .whitespaces)
+        let name = String(YamlReader.trimmed(text))
         return !name.isEmpty && take(":") ? name : nil
     }
 }

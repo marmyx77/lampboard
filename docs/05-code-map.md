@@ -1,13 +1,13 @@
 # Code map
 
-~150,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~152,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  47,686 lines · 312 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  48,531 lines · 314 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  29,323 lines · 179 files   2030 cases, instantaneous
+  LampBoardTests/  29,658 lines · 179 files   2058 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         11,152 lines · 101 files   lampd: the Linux machine's service
+  LampDKit/         11,153 lines · 101 files   lampd: the Linux machine's service
   LampD/              717 lines · 1 files   lampd's command line
-  LampDTests/         5,783 lines · 24 files   lampd's suite, on Linux
+  LampDTests/         5,825 lines · 24 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2424,6 +2424,9 @@ TestFlight upload, reading mail — goes on.
 When something runs by the clock. Pure: no timer is on, and nothing here starts anything;
 the scheduler's tick, when it comes, is the caller.
 
+### `PlainNumber.swift`
+A number as JSON and YAML write it, and when a text is one.
+
 ### `Cron.swift`, `CronClock.swift`, `MissedTicks.swift`
 Five fields, read strictly, each refusal with its field; the next tick in a zone, found by
 walking days; what a change of the clocks does (D225); and how many runs the ticks missed
@@ -2449,6 +2452,10 @@ name only; found by id, key or slug; an installed team against the catalog as it
 
 ### `SkillAudit.swift`
 A skill's files looked at before anything is kept: an error stops it (D226).
+
+### `CarriedSkills.swift`
+The skills the templates cite, as text (D227). Written by `Scripts/carry-skills.py` from
+`Tests/skills`; the suite fails when the two differ.
 
 ## `Skills/`
 
@@ -2481,7 +2488,7 @@ what it cannot read stays a string for the validator to name. Ported from Paperc
 The part of YAML those files and the skills' use: maps at any indent, lists, quoted
 strings with YAML's escapes, block scalars with their chomping, lists and maps on one
 line, a plain text over several. Nesting stops at 64. What the writer writes the reader
-gives back as it was: the suite checks it on every text that is hard to quote.
+gives back as it was: the suite checks it on a thousand texts made to be hard, and on numbers.
 
 ### `TeamFormat.swift`
 A team folder in the Agent Companies format: `TEAM.md` (name, description, schema,
@@ -3342,7 +3349,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2030 cases
+## `LampBoardTests/` — 2058 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3801,6 +3808,7 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 
 | File | What |
 |---|---|
+| `Scripts/carry-skills.py` | writes `CarriedSkills.swift` from `Tests/skills`: the skills are in the program, because `lampd` is one binary (D227) |
 | `Scripts/build-app.sh` | bundle into `dist/`, stable signature when available, with a deadline |
 | `Scripts/create-signing-identity.sh` | persistent certificate, **idempotent and self-verifying** |
 | `Scripts/make-icon.py` | draws the icon at every size macOS asks for and writes `Resources/LampBoard.icns`; `--preview` adds the small-size contact sheet |
@@ -3834,5 +3842,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and thirty-three violations and demands two hundred and thirty-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and thirty-eight violations and demands two hundred and thirty-eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

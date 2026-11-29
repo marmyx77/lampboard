@@ -81,10 +81,25 @@ enum RoutineVariablesSuite {
             t.expectNil(V.filled(nil, ["a": .text("b")]))
         },
 
+        TestCase("a number is written as JSON writes it") { t in
+            for (n, said) in [(3.0, "3"), (2.5, "2.5"), (1e15, "1000000000000000"), (1e20, "100000000000000000000"), (1e21, "1e+21"), (1e-6, "0.000001"),
+                              (1e-7, "1e-7"), (123_456_789.12345679, "123456789.12345679"), (0.1 + 0.2, "0.30000000000000004"), (-1.5e-10, "-1.5e-10"),
+                              (1.2345678901234568e20, "123456789012345680000"), (0, "0"), (-0.0, "0"), (100, "100"), (Double.leastNonzeroMagnitude, "5e-324")] {
+                t.expectEqual(V.filled("{{n}}", ["n": .number(n)]), said)
+            }
+        },
+        TestCase("a name ends where it ends; spaces of any kind around it are read") { t in
+            for no in ["a\n", "a b", "", "1a", "é"] { t.expect(!V.isName(no), no.debugDescription) }
+            t.expectEqual(V.names(in: ["{{\u{B}a\u{B}}} {{\u{FEFF}b }} {{\u{A0}c\t}}"]), ["a", "b", "c"])
+        },
+
         // MARK: packages/shared/src/validators/routine.test.ts
 
         TestCase("validators/routine :109 accepts date variables with valid YYYY-MM-DD defaults") { t in
-            t.expectNil(why { try V.check([v("startDate", .date, .text("2024-02-29"))]) })
+            // Their input, as it is written: a name, a type and a default.
+            let parsed = try? JSONDecoder().decode(RoutineVariable.self, from: Data(#"{"name":"startDate","type":"date","defaultValue":"2024-02-29"}"#.utf8))
+            t.expectEqual(parsed, v("startDate", .date, .text("2024-02-29")))
+            t.expectNil(why { try V.check([parsed ?? v("?")]) })
         },
         TestCase("validators/routine :121 rejects date variables with non-calendar or non-string defaults") { t in
             t.expectEqual(why { try V.check([v("startDate", .date, .text("2024-02-30"))]) }, "Variable \"startDate\" must be a valid YYYY-MM-DD date")
@@ -100,6 +115,28 @@ enum RoutineVariablesSuite {
             t.expectEqual(run?.title, "repo triage for shop")
             t.expectEqual(run?.text, "Review shop for high bugs")
             t.expectEqual(run?.values, ["repo": .text("shop"), "priority": .text("high")])
+        },
+        TestCase("routines-e2e :855 runs routines with variable inputs as they are sent") { t in
+            let sent = #"[{"name":"repo","type":"text","required":true},{"name":"priority","type":"select","required":true,"defaultValue":"high","options":["high","low"]}]"#
+            guard let variables = try? JSONDecoder().decode([RoutineVariable].self, from: Data(sent.utf8)) else { return t.fail("their input is not read") }
+            let run = try? V.run(title: "Repository triage", text: "Review {{repo}} for {{priority}} bugs", variables: variables,
+                                 given: ["repo": .text("shop")], now: now)
+            t.expectEqual(run?.text, "Review shop for high bugs")
+            t.expectEqual(run?.values, ["repo": .text("shop"), "priority": .text("high")])
+            t.expectEqual(try? JSONDecoder().decode(RoutineVariable.self, from: Data(#"{"name":"x"}"#.utf8)), v("x"))
+        },
+        TestCase("routines.ts:1836 what the person gave beats the default, and a declared variable a built-in of its name") { t in
+            t.expectEqual(try? V.resolved([v("a", .text, .text("default"))], given: ["a": .text("given")]), ["a": .text("given")])
+            t.expectEqual(try? V.run(title: "{{date}}", text: nil, variables: [v("date", .text, .text("someday"))], now: now).title, "someday")
+            t.expectEqual(why { _ = try V.resolved([v("a", .text, .text("default"))], given: ["a": .text("  ")]) }, "Missing routine variables: a")
+            t.expectEqual(try? V.resolved([v("a", .textarea)], given: ["a": .text("two\nlines")]), ["a": .text("two\nlines")])
+            t.expectEqual(V.synced(["{{repository}}"], existing: [v("repo", label: "Short")]), [v("repository")])
+        },
+        TestCase("validators/routine.ts: options only of a select, a select's default a text of them, a name once") { t in
+            t.expectEqual(why { try V.check([v("a", .text, nil, ["x"])]) }, "Variable \"a\": only a select has options")
+            t.expectEqual(why { try V.check([v("a", .select, .number(1), ["1"])]) }, "Variable \"a\" must match one of: 1")
+            t.expectEqual(why { try V.check([v("a", .select, .text("z"), ["x"])]) }, "Variable \"a\" must match one of: x")
+            t.expectEqual(why { try V.check([v("a"), v("b"), v("a", .number)]) }, "Variable \"a\" is declared twice")
         },
         TestCase("routines-service :2171 infers capital-Date variables, preserves builtin date, and validates submitted date values") { t in
             let title = "date check {{startDate}} on {{date}}", text = "Range {{startDate}} to {{endDate}}"
@@ -133,7 +170,8 @@ enum RoutineVariablesSuite {
             t.expectEqual(try? b.normalized(.number(0)), .bool(false))
             t.expectEqual(why { _ = try b.normalized(.number(2)) }, "Variable \"b\" must be a boolean")
             t.expectEqual(try? n.normalized(.text(" 2.5 ")), .number(2.5))
-            for bad in ["", "nan", "inf", "x"] { t.expectEqual(why { _ = try n.normalized(.text(bad)) }, "Variable \"n\" must be a number", bad) }
+            for (raw, n) in [("0x10", 16.0), ("1e3", 1000), (" .5 ", 0.5), ("5.", 5)] { t.expectEqual(try? v("n", .number).normalized(.text(raw)), .number(n), raw) }
+            for bad in ["", "nan", "inf", "x", "0x1p4", "1_000", "١"] { t.expectEqual(why { _ = try n.normalized(.text(bad)) }, "Variable \"n\" must be a number", bad) }
             t.expectEqual(try? s.normalized(.number(1)), .text("1"))
             t.expectEqual(why { _ = try s.normalized(.text("b")) }, "Variable \"s\" must match one of: a, 1")
             t.expectEqual(why { try V.check([v("s", .select)]) }, "Variable \"s\" must define at least one option")

@@ -25,12 +25,12 @@ public enum InterviewText {
         var out = template
         let name = agent?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if name.isEmpty {
-            for place in ["{{agentName}}, ", "{{agentName}} ", "{{agentName}}"] { out = out.replacingOccurrences(of: place, with: "") }
+            for place in ["{{agentName}}, ", "{{agentName}} ", "{{agentName}}"] { out = out.replacingOccurrences(of: place, with: "", options: .literal) }
         } else {
-            out = out.replacingOccurrences(of: "{{agentName}}", with: name)
+            out = out.replacingOccurrences(of: "{{agentName}}", with: name, options: .literal)
         }
         let org = organization?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return out.replacingOccurrences(of: "{{organizationName}}", with: org.isEmpty ? "your organization" : org)
+        return out.replacingOccurrences(of: "{{organizationName}}", with: org.isEmpty ? "your organization" : org, options: .literal)
     }
 
     /// The greeting: no model wrote it.
@@ -68,11 +68,14 @@ public struct OpeningQuestion: Codable, Sendable, Equatable {
     public static let task = "task"
 
     public var prompt: String
+    /// A line under the question.
+    public var helpText: String?
     public var submitLabel: String?
     public var options: [Option]
 
-    public init(prompt: String, submitLabel: String? = nil, options: [Option]) {
+    public init(prompt: String, helpText: String? = nil, submitLabel: String? = nil, options: [Option]) {
         self.prompt = prompt
+        self.helpText = helpText
         self.submitLabel = submitLabel
         self.options = options
     }
@@ -89,6 +92,9 @@ public struct OpeningQuestion: Codable, Sendable, Equatable {
     public var problems: [String] {
         var out: [String] = []
         if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append("the question needs its words") }
+        if prompt.utf16.count > 4000 || (helpText ?? "").utf16.count > 4000 { out.append("the question is longer than 4000 characters") }
+        if (submitLabel ?? "").utf16.count > 120 { out.append("the button is longer than 120 characters") }
+        if Set(options.map(\.id)).count != options.count { out.append("two options have the same id") }
         if options.count != 2 { out.append("the question has two options, not \(options.count)") }
         for option in options where option.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             out.append("the option \"\(option.id)\" needs its words")
@@ -104,9 +110,10 @@ public struct OpeningQuestion: Codable, Sendable, Equatable {
 
     /// A card read from its file; every problem at once.
     public static func read(_ data: Data) -> (question: OpeningQuestion?, problems: [String]) {
-        guard let question = try? JSONDecoder().decode(OpeningQuestion.self, from: data) else {
+        guard var question = try? JSONDecoder().decode(OpeningQuestion.self, from: data) else {
             return (nil, ["is not a question with a prompt and its options"])
         }
+        question.prompt = question.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let problems = question.problems
         return (problems.isEmpty ? question : nil, problems)
     }

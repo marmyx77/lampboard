@@ -75,7 +75,7 @@ public enum YamlWriter {
     static func scalar(_ value: Frontmatter.Value) -> String {
         switch value {
         case .string(let s): return quote(s)
-        case .number(let n): return n == n.rounded() && abs(n) < 1e15 ? String(Int64(n)) : String(n)
+        case .number(let n): return PlainNumber.text(n)
         case .bool(let b): return b ? "true" : "false"
         case .null: return "null"
         case .list: return "[]"

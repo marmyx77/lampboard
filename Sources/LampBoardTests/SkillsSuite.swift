@@ -74,7 +74,7 @@ enum SkillsSuite {
             t.expectEqual(SkillSource.directory(".", fallback: "x"), "", "company-skills-service :2530: '.' is the root")
         },
         TestCase("a machine of the local network is never a source, however its address is written; a path of dots neither") { t in
-            for host in ["localhost", "127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "[::1]", "[fd00::1]",
+            for host in ["localhost", "127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.\(64).0.1", "0.0.0.0", "[::1]", "[fd00::1]",
                          "[::ffff:7f00:1]", "2130706433", "127.1", "nas.local", "db.internal", "printer"] {
                 t.expectEqual(refused("https://\(host)/a/b"), "Remote skill source URLs cannot name a machine of the local network.", host)
                 t.expectEqual(why { _ = try RepositoryAddress.parse("https://\(host)/a/b") }, "A source URL cannot name a machine of the local network.", host)

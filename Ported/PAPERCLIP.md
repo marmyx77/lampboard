@@ -14,18 +14,18 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Registro/RunFailure.swift` | `packages/adapters/claude-local/src/server/parse.ts`, the failure classifiers | one function, one category, in the order their checks exclude each other; the quota's reset read by `QuotaReset` |
 | `Sources/LampBoardCore/Registro/RunFailurePatterns.swift` | the same file, its patterns | beside `RunFailure`, which reads them |
 | `Sources/LampBoardCore/Teams/Frontmatter.swift` | `packages/teams-catalog/src/frontmatter.ts`, `parseFrontmatterMarkdown` | the YAML is `YamlReader`'s; a byte order mark is not a missing header |
-| `Sources/LampBoardCore/Teams/YamlReader.swift` | `packages/shared/src/frontmatter.ts` and `server/src/services/company-portability.ts`, `parseYamlBlock` and `parseYamlScalar` | a nested block at the indent it is written at; quotes and their escapes as YAML's; flow lists and maps without JSON; a plain text over several lines; a link is not a key; a number that would lose a digit stays a text; a limit to the nesting |
+| `Sources/LampBoardCore/Teams/YamlReader.swift` | `packages/shared/src/frontmatter.ts` and `server/src/services/company-portability.ts`, `parseYamlBlock` and `parseYamlScalar` | a nested block at the indent it is written at; quotes and their escapes as YAML's; flow lists and maps without JSON; a plain text over several lines; a link is not a key; a number not written back the same stays a text; by unicode scalar; each line looked at once; a limit to the nesting |
 | `Sources/LampBoardCore/Teams/YamlWriter.swift` | `server/src/services/company-portability.ts`, `renderYamlBlock` and `renderFrontmatter` | keys in the order given, then by name; an odd key quoted |
 | `Sources/LampBoardCore/Schedule/Cron.swift` | `server/src/services/cron.ts`, `parseCron`; `ui/src/lib/cron-fires.ts`, `matches` | one reading for the tick and its preview; digits only |
 | `Sources/LampBoardCore/Schedule/CronClock.swift` | `server/src/services/routines.ts`, `nextCronTickInTimeZone`: what it answers | days walked, not minutes; a change of the clocks has an answer (D225) |
 | `Sources/LampBoardCore/Schedule/MissedTicks.swift` | `server/src/services/routines.ts`, the catch-up of `tickScheduledTriggers`, `isSubHourlyCronExpression`; `ui/src/lib/routine-trigger-patch.ts` | pure, no trigger and no claim |
 | `Sources/LampBoardCore/Schedule/RoutineVariables.swift` | `packages/shared/src/routine-variables.ts`; the variable rules of `server/src/services/routines.ts` | text, numbers and yes/no only; the clock handed in |
-| `Sources/LampBoardCore/Catalog/CatalogEntry.swift` | `packages/teams-catalog/src/catalog-builder.ts` and `packages/skills-catalog/src/catalog-builder.ts`, the inventory, `deriveTrustLevel`, `buildContentHash`, the manifest | no disk; teams and skills together; LampBoard's ids; a sidecar is not an asset; the hash over lines |
+| `Sources/LampBoardCore/Catalog/CatalogEntry.swift` | `packages/teams-catalog/src/catalog-builder.ts` and `packages/skills-catalog/src/catalog-builder.ts`, the inventory, `deriveTrustLevel`, `buildContentHash`, the manifest | no disk; teams and skills together; LampBoard's ids; the hash over lines |
 | `Sources/LampBoardCore/Catalog/CatalogBuilder.swift` | the same two files, `buildCatalogManifest`, `discoverTeamCandidates` and `buildCatalogTeam` | a catalog's files handed in; teams and skills in one |
 | `Sources/LampBoardCore/Catalog/CatalogTeamReader.swift` | `packages/teams-catalog/src/catalog-builder.ts`, `readTeamPackageGraph`, `validateLocalReferences`, `collectRequiredSkills`, `collectSourceRefs` | a recurring task needs its project; an unpinned outside source of a bundled team is a problem where it is read |
 | `Sources/LampBoardCore/Catalog/SkillNeed.swift` | the same file, the skill requirements and `readEnvInputs`; `server/src/services/teams-catalog.ts`, `collectCatalogTeamSkillPreparations` | pinned is a commit of its own; a secret has no default in a file |
 | `Sources/LampBoardCore/Catalog/CatalogLookup.swift` | `server/src/services/teams-catalog.ts`, the listing, `readCatalogTeamProvenance`, `listInstalledCatalogTeams` | one lookup for teams and skills |
-| `Sources/LampBoardCore/Catalog/SkillAudit.swift` | `server/src/services/company-skills.ts`, `auditInstalledSkillBytes`, `assertImportedSkillSourceAllowed`, `assertImportedSkillKeyAllowed` | files handed in; what a header grants its own skill is a hard stop; broken links not looked for |
+| `Sources/LampBoardCore/Catalog/SkillAudit.swift` | `server/src/services/company-skills.ts`, `auditInstalledSkillBytes`, `assertImportedSkillSourceAllowed`, `assertImportedSkillKeyAllowed` | files handed in; what a header grants its own skill, a header this does not read whole, a skill inside and an inline command are hard stops; a word's edge is ASCII; broken links not looked for |
 | `Sources/LampBoardCore/Skills/SkillSource.swift` | `server/src/services/company-skills.ts`, `parseSkillImportSourceInput` and what it calls; `server/src/services/company-portability.ts`, `parseGitHubSourceUrl` | nothing fetched; addresses of the local network refused; a team's entry is TEAM.md |
 | `Sources/LampBoardCore/Skills/SkillRoster.swift` | `server/src/routes/agents.ts`, the skill sync's modes; `ui/src/lib/agent-skills-state.ts`; `ui/src/pages/agent-skills/agent-skill-filter.ts` and `agent-skill-source.ts` | one selection, no versions; LampBoard's words |
 | `Sources/LampBoardCore/Interview/InterviewText.swift` | `server/src/services/onboarding-first-task-assets.ts`; the texts of `server/src/onboarding-assets/first-task/` | the texts in the program; LampBoard's words; the persona without Paperclip's tools |
@@ -39,6 +39,11 @@ Texts adapted, not code: the five example teams in `Tests/teams/` follow the tea
 Paperclip's catalog (`packages/teams-catalog/catalog/`), with generic names, its own
 keys and words removed, and LampBoard's sidecar added. The app carries the same texts
 as New project's templates, in `Sources/LampBoardCore/Teams/TeamCatalog.swift`.
+
+The skills carried (`Tests/skills`, `Sources/LampBoardCore/Catalog/CarriedSkills.swift`) are
+texts adapted from `packages/skills-catalog/catalog/`: `github-pr-workflow`, `task-planning`,
+`issue-triage`, `qa-acceptance`, `doc-maintenance`, `wireframe` (its text alone) and
+`design-critique`, with LampBoard's keys, words and commands.
 
 Rules taken as rules, not as code (the design is Paperclip's, the code is not):
 the status-card fingerprint before a model call (`RegistroDigest`), the closed list

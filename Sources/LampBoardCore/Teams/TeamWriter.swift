@@ -178,10 +178,10 @@ public enum TeamFolder {
     }
 
     /// The folder checked: its files, then the format.
-    public static func check(folder: String) -> TeamCheck {
+    public static func check(folder: String, skills: Set<String>? = nil) -> TeamCheck {
         let trimmed = folder.count > 1 && folder.hasSuffix("/") ? String(folder.dropLast()) : folder
         let (files, disk) = read(folder: trimmed)
-        let result = TeamFormat.check(files: files, folder: (trimmed as NSString).lastPathComponent)
+        let result = TeamFormat.check(files: files, folder: (trimmed as NSString).lastPathComponent, skills: skills)
         guard disk.isEmpty else { return TeamCheck(team: nil, problems: disk + result.problems, notes: result.notes) }
         return result
     }

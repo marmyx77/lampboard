@@ -164,7 +164,7 @@ struct CatalogTeamReader {
         }
         guard let ref = ["ref", "key", "slug", "url", "path"].compactMap({ table[$0]?.text }).first else {
             problems.append("\(place.path)/TEAM.md requiredSkills \(said) entry must include a ref, key, slug, url, or path.")
-            return nil
+            return SkillNeed(type: type, ref: "", resolved: false)
         }
         let roles = (table["agentSlugs"]?.texts ?? []).filter { slugs(.agent).contains($0) }.sorted()
         if type == .catalog || type == .local {
@@ -180,10 +180,10 @@ struct CatalogTeamReader {
 
     private mutating func sourceRefs(_ fields: [String: Frontmatter.Value]) -> [CatalogTeam.SourceRef] {
         var refs = includes(fields).filter(Self.isExternal).map { ref in
-            CatalogTeam.SourceRef(type: "include", ref: ref, pinned: ref.split(whereSeparator: { "/@#?=&".contains($0) }).contains { SkillNeed.isCommit(String($0)) })
+            CatalogTeam.SourceRef(type: "include", ref: ref, pinned: SkillNeed.isPinned(ref))
         }
         for need in needs where need.type != .catalog && need.type != .local {
-            refs.append(.init(type: need.type.rawValue, ref: need.ref, pinned: SkillNeed.isCommit(need.commit)))
+            refs.append(.init(type: need.type.rawValue, ref: need.ref, pinned: SkillNeed.isPin(need.commit)))
         }
         for ref in refs where !ref.pinned && place.kind == .bundled {
             problems.append("\(place.path)/TEAM.md outside source \"\(ref.ref)\" must be pinned to a commit.")
@@ -195,6 +195,7 @@ struct CatalogTeamReader {
         var out: [EnvInput] = []
         for part in parts[.agent] ?? [] { out += EnvInput.read(part.fields, role: part.slug, project: nil, file: "\(place.path)/\(part.path)", &problems) }
         for part in parts[.project] ?? [] { out += EnvInput.read(part.fields, role: nil, project: part.slug, file: "\(place.path)/\(part.path)", &problems) }
-        return out
+        var seen: Set<String> = []
+        return out.filter { seen.insert("\($0.role ?? ""):\($0.project ?? ""):\($0.key)").inserted }
     }
 }

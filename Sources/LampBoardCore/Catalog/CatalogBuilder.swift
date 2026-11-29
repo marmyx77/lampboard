@@ -36,6 +36,19 @@ public struct CatalogSource: Sendable {
     }
 }
 
+extension CarriedSkills {
+    /// Read once, as any catalog is.
+    static let built = CatalogBuilder.build(CatalogSource(files: files.mapValues { Data($0.utf8) }))
+    public static var skills: [CatalogSkill] { built.manifest.skills }
+    public static var problems: [String] { built.problems }
+    public static var slugs: Set<String> { Set(skills.map(\.slug)) }
+
+    /// A carried skill's own files, by their path inside it.
+    public static func contents(_ skill: CatalogSkill) -> [String: Data] {
+        CatalogSource(files: files.mapValues { Data($0.utf8) }).inside(skill.place.path)
+    }
+}
+
 public enum CatalogBuilder {
 
     static let entries = ["TEAM.md", "SKILL.md"]

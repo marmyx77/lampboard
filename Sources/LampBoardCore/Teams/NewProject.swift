@@ -208,10 +208,10 @@ extension TeamFolder {
     /// The new files checked before anything is written, written, then the
     /// folder checked from the disk. `files` nil: only the check.
     public static func apply(folder: String, files: [String: String]?, removing: [String] = [], keep: String? = nil,
-                             now: Date = Date()) -> Applied {
+                             skills: Set<String>? = nil, now: Date = Date()) -> Applied {
         let name = (folder as NSString).lastPathComponent
         if let files {
-            let before = TeamFormat.check(files: files, folder: name)
+            let before = TeamFormat.check(files: files, folder: name, skills: skills)
             guard before.isValid else { return Applied(team: nil, problems: before.problems.map(\.description), notes: [], wrote: false) }
             do {
                 try write(files, to: folder, removing: removing, keep: keep, now: now)
@@ -219,7 +219,7 @@ extension TeamFolder {
                 return Applied(team: nil, problems: ["not written: \(error)"], notes: [], wrote: false)
             }
         }
-        let checked = check(folder: folder)
+        let checked = check(folder: folder, skills: skills)
         return Applied(team: checked.team, problems: checked.problems.map(\.description), notes: checked.notes.map(\.description),
                        wrote: files != nil)
     }

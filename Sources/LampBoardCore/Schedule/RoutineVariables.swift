@@ -34,7 +34,7 @@ public enum RoutineValue: Codable, Sendable, Equatable {
         switch self {
         case .text(let s): return s
         case .bool(let b): return b ? "true" : "false"
-        case .number(let n): return n == n.rounded() && abs(n) < 1e15 ? String(Int64(n)) : String(n)
+        case .number(let n): return PlainNumber.text(n)
         }
     }
 
@@ -63,6 +63,17 @@ public struct RoutineVariable: Codable, Sendable, Equatable {
         self.defaultValue = defaultValue
         self.required = required
         self.options = options
+    }
+
+    /// A declaration says its name; the rest has a default.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        label = try c.decodeIfPresent(String.self, forKey: .label)
+        type = try c.decodeIfPresent(Kind.self, forKey: .type) ?? .text
+        defaultValue = try c.decodeIfPresent(RoutineValue.self, forKey: .defaultValue)
+        required = try c.decodeIfPresent(Bool.self, forKey: .required) ?? true
+        options = try c.decodeIfPresent([String].self, forKey: .options) ?? []
     }
 
     public struct Problem: Error, Equatable, CustomStringConvertible {
@@ -107,7 +118,7 @@ public struct RoutineVariable: Codable, Sendable, Equatable {
         switch raw {
         case .number(let n) where n.isFinite: return n
         case .text(let s):
-            if let n = Double(s.trimmingCharacters(in: .whitespacesAndNewlines)), n.isFinite { return n }
+            if let n = PlainNumber.lenient(s) { return n }
         default: break
         }
         throw Problem("Variable \"\(name)\" must be a number")
@@ -117,7 +128,7 @@ public struct RoutineVariable: Codable, Sendable, Equatable {
 public enum RoutineVariables {
 
     /// `{{name}}`, its underscores escaped or not, as a rich text editor writes them.
-    private static let matcher = try! NSRegularExpression(pattern: #"\{\{\s*([A-Za-z](?:\\_|[A-Za-z0-9_])*)\s*\}\}"#)
+    private static let matcher = try! NSRegularExpression(pattern: #"\{\{[\s\x0B\x{FEFF}]*([A-Za-z](?:\\_|[A-Za-z0-9_])*)[\s\x0B\x{FEFF}]*\}\}"#)
 
     /// Always there, with no need to be declared.
     public static let builtins: Set<String> = ["date", "timestamp"]
@@ -133,7 +144,7 @@ public enum RoutineVariables {
     }
 
     public static func isName(_ s: String) -> Bool {
-        s.range(of: #"^[A-Za-z][A-Za-z0-9_]*$"#, options: .regularExpression) != nil
+        s.range(of: #"^[A-Za-z][A-Za-z0-9_]*\z"#, options: .regularExpression) != nil
     }
 
     /// `startDate`: a name ending in a capital `Date` is a date unless it is said otherwise.
@@ -189,7 +200,15 @@ public enum RoutineVariables {
 
     /// What is wrong with a declaration: its names, its default, its options.
     public static func check(_ variables: [RoutineVariable]) throws {
+        var seen: Set<String> = []
         for v in variables {
+            guard seen.insert(v.name).inserted else { throw RoutineVariable.Problem("Variable \"\(v.name)\" is declared twice") }
+            if v.type != .select, !v.options.isEmpty { throw RoutineVariable.Problem("Variable \"\(v.name)\": only a select has options") }
+            if v.type == .select, let d = v.defaultValue {
+                guard case .text = d else {
+                    throw RoutineVariable.Problem("Variable \"\(v.name)\" must match one of: \(v.options.joined(separator: ", "))")
+                }
+            }
             guard isName(v.name) else { throw RoutineVariable.Problem("Variable \"\(v.name)\" is not a name: letters, digits and _") }
             if let value = v.defaultValue { _ = try v.normalized(value) }
             if v.type == .select, v.options.isEmpty { throw RoutineVariable.Problem("Variable \"\(v.name)\" must define at least one option") }
@@ -227,11 +246,11 @@ public enum RoutineVariables {
 
     /// One run's words: its title and text with every value in place, and the
     /// values as they are kept with the run. A variable declared
-    /// with a built-in name never takes its value.
+    /// with a built-in name is the declared one.
     public static func run(title: String, text: String?, variables: [RoutineVariable], given: [String: RoutineValue] = [:],
                            now: Date) throws -> (title: String, text: String?, values: [String: RoutineValue]) {
         let values = try resolved(variables, given: given)
-        let all = values.merging(builtinValues(now: now)) { _, builtin in builtin }
+        let all = builtinValues(now: now).merging(values) { _, declared in declared }
         return (filled(title, all) ?? title, filled(text, all), values)
     }
 }

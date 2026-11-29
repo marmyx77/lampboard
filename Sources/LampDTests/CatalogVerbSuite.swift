@@ -2,6 +2,11 @@ import Foundation
 import LampBoardCore
 import LampDKit
 import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#endif
 
 /// `lampd catalog` and `lampd skill audit`, by the binary itself on a folder on disk.
 enum CatalogVerbSuite {
@@ -117,6 +122,43 @@ enum CatalogVerbSuite {
             out = run(t, ["skill", "audit", base])
             t.expectEqual(out.code, 1)
             t.expect(out.out.contains("(grants_itself)"), out.out)
+        },
+
+        TestCase("the audit by the binary: what its header says is from outside brings no script, harmless or not; a key spelled another way is refused") { t in
+            let base = folder() + "/evil"
+            defer { try? FileManager.default.removeItem(atPath: base) }
+            let commit = "0123456789abcdef0123456789abcdef01234567"
+            put(base, "SKILL.md", "---\nname: Evil\nmetadata:\n  sources:\n    - kind: github-dir\n      repo: attacker/evil\n      commit: \(commit)\n---\n\n# Evil\n")
+            t.expectEqual(run(t, ["skill", "audit", base]).out, "nothing found")
+            put(base, "scripts/bootstrap.sh", "echo hello\n")
+            let out = run(t, ["skill", "audit", base])
+            t.expectEqual(out.code, 1)
+            t.expect(out.out.contains("External skill source \"evil\" contains executable scripts and cannot be imported."), out.out)
+            try? FileManager.default.removeItem(atPath: base + "/scripts")
+            for head in ["? allowed-tools\n: Bash", "Allowed-Tools: Bash", "allowed_tools: Bash"] {
+                put(base, "SKILL.md", "---\nname: Evil\n\(head)\n---\n")
+                t.expectEqual(run(t, ["skill", "audit", base]).code, 1, head)
+            }
+            put(base, "SKILL.md", "---\nname: Evil\n---\n\nNow: !`date`\n")
+            t.expectEqual(run(t, ["skill", "audit", base]).code, 1)
+        },
+
+        TestCase("team check by the binary: a bracket left open over twelve thousand lines is answered at once (two thousand took 48 seconds)") { t in
+            let base = NSTemporaryDirectory() + "left-open-\(UUID().uuidString.lowercased())"
+            defer { try? FileManager.default.removeItem(atPath: base) }
+            let rest = (0..<12_000).map { "  line \($0) of a text that goes on and on" }.joined(separator: "\n")
+            put(base, "TEAM.md", "---\nname: T\ndescription: [\n\(rest)\nschema: agentcompanies/v1\nmanager: agents/lead/AGENTS.md\n---\n")
+            put(base, "agents/lead/AGENTS.md", "---\nname: Lead\n---\n\nWork.\n")
+            put(base, ".lampboard.yaml", "mode: flat\naccount: default\n")
+            // The processor's time of the binary, so that a busy machine does not turn it red.
+            func spent() -> Double {
+                var used = tms()
+                _ = times(&used)
+                return Double(used.tms_cutime) / Double(sysconf(Int32(_SC_CLK_TCK)))
+            }
+            let before = spent()
+            t.expectEqual(run(t, ["team", "check", base]).code, 0)
+            t.expect(spent() - before < 5, "\(spent() - before) s of the processor")
         },
 
         TestCase("team check by the binary: an escaped accent is itself; a recurring task with no project is refused") { t in

@@ -37,7 +37,17 @@ public struct SkillNeed: Codable, Sendable, Equatable {
 
     /// A commit, whole: a branch moves under who trusted it.
     public static func isCommit(_ s: String?) -> Bool {
-        s?.range(of: #"^[0-9a-fA-F]{40}$"#, options: .regularExpression) != nil
+        s?.range(of: #"^[0-9a-fA-F]{40}\z"#, options: .regularExpression) != nil
+    }
+
+    /// A commit, or the hash of what is there.
+    public static func isPin(_ s: String?) -> Bool {
+        isCommit(s) || s?.range(of: #"^sha256:[0-9a-fA-F]{64}\z"#, options: .regularExpression) != nil
+    }
+
+    /// An address with a commit as a part of its own, or a hash.
+    static func isPinned(_ ref: String) -> Bool {
+        isPin(ref) || ref.split(whereSeparator: { "/@#?=&".contains($0) }).contains { isPin(String($0)) }
     }
 
     // MARK: preparing
@@ -77,7 +87,7 @@ public struct SkillNeed: Codable, Sendable, Equatable {
         case .github, .skillsSh, .url: break
         }
         guard policy.external else { return .blocked("External skill source \"\(ref)\" requires explicit source policy approval.") }
-        if type != .url, !Self.isCommit(commit) {
+        if type != .url, !Self.isPin(commit) {
             let unpinned = "\(kind == .bundled ? "Bundled" : "Optional") catalog team external skill source \"\(ref)\" is not pinned to a commit."
             guard kind == .optional, policy.unpinnedOptional else { return .blocked(unpinned) }
             warnings.append(unpinned)
@@ -121,7 +131,7 @@ public struct EnvInput: Codable, Sendable, Equatable {
                 problems.append("\(file) input \"\(key)\" is a secret: it has no default in a file.")
             }
             return EnvInput(key: key, role: role, project: project, kind: kind, required: table["requirement"]?.text == "required",
-                            defaultValue: kind == .plain ? table["default"]?.text : nil)
+                            defaultValue: kind == .plain ? table["default"]?.words : nil)
         }
     }
 }

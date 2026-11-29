@@ -35,10 +35,23 @@ enum InterviewSuite {
             t.expect(greeting.contains("Welcome to LampBoard! I'm Ada, your first agent teammate."), greeting)
             t.expect(!greeting.contains("What would you like to do?"), "the question is the card's")
             t.expect(!greeting.contains("{{"), greeting)
+            // The row's «name dropped cleanly», on the greeting itself.
+            for none in [nil, "", " "] {
+                t.expectEqual(InterviewText.greeting(agent: none),
+                              "Welcome to LampBoard! I'm your first agent teammate. Pick how you'd like to start and I'll take it from there.")
+            }
+            t.expectEqual(InterviewText.filled("{{agentName}} here, with {{organizationName}}", agent: nil, organization: " Acme "), "here, with Acme")
+            t.expectEqual(InterviewText.filled("{{agentName}}\u{301} {{organizationName}}\u{301}", agent: "Ada", organization: "Acme"), "Ada\u{301} Acme\u{301}")
         },
         TestCase("first-task-assets :49 builds the two-option opening card with a free-text task option") { t in
             let q = OpeningQuestion.standard
             t.expectEqual(q.problems, [])
+            // Theirs is `id`, single and required: ours is the item's identity, one choice of two, and no answer without one.
+            t.expectEqual(OpeningQuestion.identity, "first-task-opening")
+            t.expectEqual(q.options.count, 2)
+            t.expectNil(OpeningQuestion.choice(option: nil, text: nil))
+            t.expectEqual(q.options[0].description, "A few questions about what you're building, then a short plan and the team to carry it out, for you to approve.")
+            t.expectEqual(q.options[1].description, "Describe it and I'll propose how to get it done.")
             t.expectEqual(q.submitLabel, "Continue")
             t.expectEqual(q.prompt, "What would you like to do?")
             t.expectEqual(q.options.map(\.id), ["interview", "task"])
@@ -55,6 +68,17 @@ enum InterviewSuite {
                           ["the question needs its words", "the question has two options, not 1", "an option must keep the id \"interview\""])
             t.expectEqual(OpeningQuestion.read(Data("{}".utf8)).problems, ["is not a question with a prompt and its options"])
             t.expectEqual(card { _ in }, [])
+            t.expectEqual(card { $0.options[0].label = " " }, ["the option \"interview\" needs its words"])
+            t.expectEqual(card { $0.options[1].id = "interview" }, ["two options have the same id", "an option must keep the id \"task\""])
+            t.expectEqual(card { $0.prompt = String(repeating: "x", count: 4001) }, ["the question is longer than 4000 characters"])
+            t.expectEqual(card { $0.helpText = String(repeating: "x", count: 4001) }, ["the question is longer than 4000 characters"])
+            t.expectEqual(card { $0.submitLabel = String(repeating: "x", count: 121) }, ["the button is longer than 120 characters"])
+            var q = OpeningQuestion.standard
+            q.prompt = " What? "
+            q.helpText = "Help"
+            let read = OpeningQuestion.read((try? JSONEncoder().encode(q)) ?? Data()).question
+            t.expectEqual(read?.prompt, "What?")
+            t.expectEqual(read?.helpText, "Help")
         },
         TestCase("the task option takes words; words alone are a task; none is no answer yet") { t in
             t.expectEqual(OpeningQuestion.choice(option: "interview", text: nil), .interview)
@@ -70,7 +94,11 @@ enum InterviewSuite {
             t.expect(!persona.contains("{{"), persona)
         },
         TestCase("first-task-assets :174 returns an AGENTS.md-keyed bundle for the first agent") { t in
-            t.expectEqual(Array(InterviewText.persona(agent: "Ada", organization: "Acme").keys), ["AGENTS.md"])
+            t.expectEqual(InterviewText.persona(agent: "Ada", organization: "Acme"), ["AGENTS.md": """
+            You are Ada, chief of staff for Acme. You are the person's main point of contact for carrying out requests and coordinating the project's work.
+
+            Speak to the person in plain language: say what happened, what it means for them, and what comes next. Never narrate internal mechanics (receipts, policies, runs, commands) or show raw ids; name an item by its title.
+            """])
         },
     ])
 }

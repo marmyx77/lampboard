@@ -521,6 +521,32 @@ s = open(p).read()
 open(p, "w").write(s.replace("NSApp.", "shared.").replace("NSApplication.shared.", "shared."))
 PY
 
+gate "No run takes its grants from the project's folder"
+
+protect Sources/LampDKit/TeamWaker+Director.swift
+attack "a run that takes its cap from the project's folder" "reads the team's folder where work is run" <<'PY'
+p = "Sources/LampDKit/TeamWaker+Director.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("tokenBudget: team.tokens,", "tokenBudget: TeamFolder.check(folder: folder).team?.role(director)?.settings.tokens,", 1))
+PY
+
+protect Sources/LampDKit/TeamCommand.swift
+attack "a file that may read the folder taking a permission from it" "takes a grant from the team's folder" <<'PY'
+p = "Sources/LampDKit/TeamCommand.swift"
+s = open(p).read()
+open(p, "w").write(s + "\nfunc granted(_ role: TeamRole) -> Bool { role.settings.permissions == .skip }\n")
+PY
+
+protect Sources/LampDKit/*.swift Sources/LampD/*.swift Sources/LampBoardCore/Registro/*.swift
+attack "the readers renamed so the search matches nothing" "this check went blind" <<'PY'
+import glob
+for p in glob.glob("Sources/LampDKit/*.swift") + glob.glob("Sources/LampD/*.swift") + glob.glob("Sources/LampBoardCore/Registro/*.swift"):
+    s = before = open(p).read()
+    for name in ("TeamFolder", "TeamFormat", "TeamPackage", "TeamRole", "RoleSettings", "Frontmatter", "TEAM.md", "AGENTS.md", "lampboard.yaml"):
+        s = s.replace(name, "Renamed")
+    if s != before: open(p, "w").write(s)
+PY
+
 gate "Every file is on the map"
 
 protect docs/05-code-map.md
@@ -724,6 +750,22 @@ attack_swift "a bundled team with a source pinned to nothing" "an outside one un
 p = "Sources/LampBoardCore/Catalog/CatalogTeamReader.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("where !ref.pinned && place.kind == .bundled", "where !ref.pinned && place.kind == .optional", 1))
+PY
+
+# A skill nobody has, cited by a role and taken for granted.
+protect Sources/LampBoardCore/Teams/TeamFormat.swift
+attack_swift "a team citing a skill that exists nowhere" "a skill that exists nowhere is refused" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamFormat.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("!known.contains(skill) && !skills.contains(skill)", "known.isEmpty && !skills.contains(skill)", 1))
+PY
+
+# The team's file applied, a skill kept, a secret set: the person's, never an agent's.
+protect Sources/LampBoardCore/Registro/OnlyYouGuard.swift
+attack_swift "an agent let apply its own team" "what a team or a skill may do is the person's" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/OnlyYouGuard.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\\blampd\\s+team\\s+(apply|", "\\blampd\\s+team\\s+(", 1))
 PY
 
 chapter "One protocol, every source"

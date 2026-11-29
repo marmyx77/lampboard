@@ -104,6 +104,68 @@ enum YamlSuite {
             t.expectEqual(yaml(["a: 0039", "b: 12345678901234567890", "c: -1.25", "d: 1.2.3"]),
                           ["a": .string("0039"), "b": .string("12345678901234567890"), "c": .number(-1.25), "d": .string("1.2.3")])
         },
+        TestCase("null by its sign, a comment's line, a block in a list, a comment after a quoted text, a comma at the end") { t in
+            t.expectEqual(yaml(["a: ~", "# b: 1", "  # c: 2", "d: 1"]), ["a": .null, "d": .number(1)])
+            t.expectEqual(yaml(["a:", "  - k: |", "      one", "    j: 2", "  - |", "    two"])["a"],
+                          .list([.map(["k": .string("one\n"), "j": .number(2)]), .string("two\n")]))
+            t.expectEqual(yaml(["a: |+", "", "", "b: 1"]), ["a": .string("\n\n"), "b": .number(1)])
+            t.expectEqual(yaml(["a: |", "", "b: 1"]), ["a": .string(""), "b": .number(1)])
+            t.expectEqual(yaml([#"a: "x" # why"#, "b: 'y'\t# why", "c: [1] # why", ##"d: "x"# no"##]),
+                          ["a": .string("x"), "b": .string("y"), "c": .list([.number(1)]), "d": .string(##""x"# no"##)])
+            t.expectEqual(yaml(["a: [1, 2,]", "b: {c: 1,}", "c: [it's, b]", "d: 'it''s", "  long'"]),
+                          ["a": .list([.number(1), .number(2)]), "b": .map(["c": .number(1)]), "c": .list([.string("it's"), .string("b")]), "d": .string("it's long")])
+            t.expectEqual(yaml(["a: 12345678901234567", "b: 9007199254740993", "c: 1e-7", "d: 1e10"]),
+                          ["a": .string("12345678901234567"), "b": .string("9007199254740993"), "c": .number(1e-7), "d": .string("1e10")])
+        },
+        TestCase("a text that starts with a mark that joins the letter before it keeps its own quotes out") { t in
+            for mark in ["\u{301}", "\u{200D}", "\u{FE0F}", "\u{1F3FD}", "\u{300}\u{301}x"] {
+                t.expectEqual(back(["k": .string(mark)]), ["k": .string(mark)], mark.debugDescription)
+                t.expectEqual(back([mark: .number(1)]), [mark: .number(1)], mark.debugDescription)
+                t.expectEqual(back(["k": .list([.string(mark), .map([mark: .string(mark)])])]), ["k": .list([.string(mark), .map([mark: .string(mark)])])])
+                t.expectEqual(yaml(["a: [\"\(mark)\", '\(mark)']"])["a"], .list([.string(mark), .string(mark)]))
+                t.expectEqual(yaml(["#\(mark) a: 1", "b: 2"]), ["b": .number(2)])
+                let team = TeamPackage(slug: "t", name: mark + "n", description: mark + "d", summary: "", manager: "lead",
+                                       roles: [TeamRole(slug: "lead", name: "L", instructions: "Work.")], mode: .flat, director: nil, account: "default")
+                t.expectEqual(TeamFormat.check(files: TeamWriter.files(team)).team?.description, mark + "d")
+            }
+        },
+        TestCase("every number, and a thousand texts made to be hard, are read back as they were written") { t in
+            // As another reader needs it: no line is broken by a letter inside a text.
+            t.expectEqual(YamlWriter.text(.map(["k": .string("a\rb\u{85}c\u{2028}d\u{0}")])), "k: \"a\\rb\\u0085c\\u2028d\\u0000\"\n")
+            for n in [0.1 + 0.2, 1e15, 1e20, 1e21, 1e-7, 123_456_789.12345679, -2.5, .leastNonzeroMagnitude, 1.7976931348623157e308, 3] {
+                t.expectEqual(back(["k": .number(n)]), ["k": .number(n)], "\(n)")
+            }
+            let pieces: [String] = ["\"", "'", "\\", ":", ": ", "#", " #", "\n", "\r", "\r\n", "\t", "- ", "[", "]", "{", "}", ",", "|", ">", "~", "null", "1", "é", "\u{301}", "\u{200D}",
+                                    "\u{85}", "\u{2028}", "\u{FEFF}", "\u{0}", " ", "---", "a", "🚀", "&x", "*x", "!x", "%", "@", "`", "?"]
+            var seed: UInt64 = 42
+            func next(_ n: Int) -> Int {
+                seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return Int((seed >> 33) % UInt64(n))
+            }
+            for _ in 0..<1000 {
+                let s = (0..<(1 + next(6))).map { _ in pieces[next(pieces.count)] }.joined()
+                let value: [String: Y] = ["k": .string(s), s + "k": .list([.string(s), .map(["i": .string(s)])])]
+                t.expect(back(value) == value, s.debugDescription)
+            }
+        },
+        TestCase("what is left open, over two thousand lines, costs no more than the lines (the processor's time, not the clock's)") { t in
+            // Read again at each line it took 48 seconds here; a megabyte is refused before it is read.
+            let rest = (0..<2000).map { "  line \($0) of a text that goes on" }.joined(separator: "\n")
+            for open in ["[", "{", "\"", "'", "[\"", "plain"] {
+                let before = clock()
+                let value = Frontmatter.yaml("a: \(open)\n" + rest + "\nb: 1")
+                let seconds = Double(clock() - before) / Double(CLOCKS_PER_SEC)
+                t.expectEqual(value["b"], .number(1), open)
+                t.expect(seconds < 3, "\(open) took \(seconds) s of the processor")
+            }
+            var files = TeamsSuite.minimal()
+            files["agents/lead/AGENTS.md"] = "---\nname: [\n" + String(repeating: "  x\n", count: 300_000) + "---\n"
+            let before = clock()
+            let said = TeamsSuite.said(TeamsSuite.check(files))
+            t.expect(said.contains("agents/lead/AGENTS.md: is larger than 1048576 bytes"), "\(said)")
+            t.expect(said.contains { $0.contains("agents/lead/AGENTS.md: must start with a YAML header") }, "too large is not read: \(said)")
+            t.expect(Double(clock() - before) / Double(CLOCKS_PER_SEC) < 3, "a file too large is read anyway")
+        },
         TestCase("a byte order mark is not a missing header") { t in
             t.expectEqual(Frontmatter.parse("\u{FEFF}---\r\nname: x\r\n---\r\nbody").fields["name"], .string("x"))
         },
