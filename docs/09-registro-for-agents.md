@@ -27,7 +27,9 @@ lampd item new --kind question --project <folder name> \
 - The command prints the item's id — the existing one's, when the same request was
   already there. Give a question a stable `--identity`: asked again after the person
   answered, it is not asked again, and the command prints `<id> already answered:
-  <answer>`. Later, `lampd item show --item <id>` says
+  <answer>` and, on a line of its own, `Answered on 28 Nov to: «…»`: read it, because other words
+  alone do not ask anew. With other options, steps or pictures it is asked anew; a question that
+  is another one has another `--identity`. Later, `lampd item show --item <id>` says
   whether it is still open, the answer, and how far the answer got («delivery»).
   What the person writes in your conversation never touches an item: when it
   settles one, take your question back with `lampd item withdraw`, and say what you did.

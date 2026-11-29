@@ -85,6 +85,27 @@ extension RegistroState.Entry {
         public var options: [ItemOption]
     }
 
+    /// Written again after it was answered, with other options, steps or pictures:
+    /// another question, which the old answer does not answer. Other words or
+    /// numbers alone are not: the answer stands, and says what it answered.
+    public func askedAnew(by again: RegistroItem, at: Date) -> Bool {
+        guard let closed, closed.reason == .answered, item.kind != .problem, again.edition != nil,
+              at.timeIntervalSince(closed.at) <= RegistroState.answerWindow else { return false }
+        return asked.shapeChanged(by: again)
+    }
+
+    /// «Answered on 28 Nov to: «…»», so that an agent can tell which question it
+    /// was; nil while nothing is answered.
+    public func answeredTo(_ now: Date = Date(), calendar: Calendar = .current) -> String? {
+        guard let closed, closed.reason == .answered else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.dateFormat = calendar.isDate(closed.at, equalTo: now, toGranularity: .year) ? "d MMM" : "d MMM yyyy"
+        return "Answered on \(f.string(from: closed.at)) to: «\(PlainText.line(item.title))»"
+    }
+
     /// The answer that stood keeps its stage in the conversation when it stands no more.
     mutating func freezeAnswer() {
         guard closed?.reason == .answered, let i = thread.lastIndex(where: { $0.message.what == "answer" }) else { return }

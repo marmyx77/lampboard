@@ -361,6 +361,7 @@ public enum RegistroCommand {
         if let at = entry.messageAt { object["messageInConversation"] = ISO8601DateFormatter().string(from: at) }
         if let closed = entry.closed { object["closed"] = closed.reason.rawValue }
         if let answer = entry.answer { object["answer"] = answer }
+        if let to = entry.answeredTo(now) { object["answered"] = to }
         if let outcome = entry.deadlineOutcome { object["deadline"] = outcome.rawValue }
         if let until = entry.snoozedUntil { object["snoozedUntil"] = ISO8601DateFormatter().string(from: until) }
         if let given = entry.givenTo {
@@ -455,7 +456,7 @@ public enum RegistroCommand {
         // Already answered: the agent gets the answer, not a new question (P16)
         // — by the fold's own rule, so the two never disagree (finding 8).
         if RegistroState.answerStands(entry, again: item, at: item.createdAt), let answer = entry.answer {
-            return "\(id) already answered: \(answer)"
+            return "\(id) already answered: \(answer)" + (entry.answeredTo(item.createdAt).map { "\n" + $0 } ?? "")
         }
         return echo.hasSuffix("(to the director)") ? "\(id) (to the director)" : id
     }

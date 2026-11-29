@@ -58,7 +58,8 @@ public struct AnswerCourier: Sendable {
         let with = pictures.isEmpty ? "" : "\nPictures: " + pictures.joined(separator: ", ")
         let stop = said.last.map { ".!?".contains($0) } == true ? "" : "."
         return "Answer from the person on \(entry.item.id) «\(title)»: \(said)\(stop) "
-            + "Act on it; if it no longer applies, say so with lampd item note." + late + with + closing(entry.item.id)
+            + "Act on it; if it no longer applies, say so with lampd item note." + late + with
+            + (entry.answeredTo(now ?? Date()).map { "\n" + $0 } ?? "") + closing(entry.item.id)
     }
 
     /// What every message of the person's ends with: how to answer it, how to say

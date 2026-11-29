@@ -1212,6 +1212,15 @@ s = open(p).read()
 open(p, "w").write(s.replace('            item.act = again.act\n            item.deadline = again.deadline\n            deadlineOutcome = nil\n            seenAt = nil\n', '', 1))
 PY
 
+# An agent never gets the answer to another question (D200): with other options,
+# steps or pictures the person is asked anew.
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "an answer given to a question with other options" "an option's words: expected" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        return asked.shapeChanged(by: again)', '        return false', 1))
+PY
+
 # The same words written again ask nothing new (D198): counted as a question, an
 # adapter that runs every hour keeps an agent from settling anything.
 protect Sources/LampBoardCore/Registro/RegistroFold.swift
@@ -1738,6 +1747,14 @@ attack_platform Scripts/test-lampd.sh "an agent that closes what nobody answered
 p = "Sources/LampDKit/RegistroCommand.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('if verb == "resolve", let why = state[item]?.settleRefusal {', 'if verb == "resolve", false, let why = state[item]?.settleRefusal {', 1))
+PY
+
+# Where the answer stands, the agent is told which question it answered (D200).
+protect Sources/LampDKit/RegistroCommand.swift
+attack_platform Scripts/test-lampd.sh "an answer that does not say what it answered" "Cap at 60?" <<'PY'
+p = "Sources/LampDKit/RegistroCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(entry.answeredTo(item.createdAt).map { "\\n" + $0 } ?? "")', '""', 1))
 PY
 
 # A picture is refused before the disk is short (D197).

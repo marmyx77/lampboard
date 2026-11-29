@@ -7666,8 +7666,13 @@ What it asked before stays in its conversation, with the time it was asked.
   is their turn again.
 - The frozen act, the deadline and *seen* are the new question's: nothing agreed to for the
   old one runs for the new.
-- An answered item asked again within two weeks is still not asked again: the answer stands
-  (§3.5), whatever the new words, as before this.
+- An answered item written again within two weeks: with other **options, steps or pictures**
+  it is asked anew, in the same item, its new version, and the earlier answer stays in the
+  conversation with its stage. With other words or numbers only, the answer stands (§3.5), so
+  that a title with a counter does not ask the person at every run, and it says what it
+  answered: `item new`, `item show` and the courier's message carry *Answered on 28 Nov to:
+  «…»*, for the agent to tell whether that was its question. One that was not asks with
+  another `--identity`.
 - Only lines written by this `lampd` (`edition`) ask anew: the Registro's old lines read as
   they always did. A problem asks nothing with options: its line is only the latest.
 - Coming back within the week, an item keeps its conversation; the words of the last episode

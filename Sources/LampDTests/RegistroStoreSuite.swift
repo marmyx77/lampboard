@@ -306,7 +306,7 @@ enum RegistroStoreSuite {
             events += wrote(RegistroCommand.voce(["answer", "--item", "f1", "--option", "apify", "--device", "mac"], now: t0 + 60))
             let again = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "tr", "--title", "Which source for live scores?", "--identity", "fonte", "--id", "f2"], now: t0 + 3600))
             let state = RegistroState(events: events + again)
-            t.expectEqual(RegistroCommand.storedId(again, echo: "f2", in: state), "f1 already answered: apify")
+            t.expectEqual(RegistroCommand.storedId(again, echo: "f2", in: state).split(separator: "\n").first.map(String.init), "f1 already answered: apify")
         },
 
         TestCase("P9: the executor off holds; on, in an enabled project, a reversible act runs once, claimed first") { t in

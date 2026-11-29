@@ -149,6 +149,12 @@ public struct ItemAsked: Sendable, Hashable {
     }
 
     func changed(by item: RegistroItem) -> Bool { told(item) != self }
+
+    /// Other options, steps or pictures: another question, whatever its words.
+    func shapeChanged(by item: RegistroItem) -> Bool {
+        let next = told(item)
+        return next.options != options || next.steps != steps || next.slots != slots
+    }
 }
 
 extension RegistroItem {

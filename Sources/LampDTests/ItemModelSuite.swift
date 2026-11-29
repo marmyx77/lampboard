@@ -346,6 +346,33 @@ enum ItemModelSuite {
             t.expect(phoneWords.contains("--version 2"), phoneWords)
         },
 
+        TestCase("An agent that asks again is told which question was answered and when, by new, show and the courier; with other options it is asked anew") { t in
+            let h = A.home()
+            guard let box = A.FakeBox(path: h.socket) else { return t.fail("no fake box") }
+            defer { box.stop() }
+            A.startSession(h)
+            func write(_ title: String, _ options: [String], _ at: Double) -> String {
+                guard case .wrote(let events, let id) = RegistroCommand.voce(["new", "--kind", "question", "--project", "shop", "--title", title, "--identity", "cap", "--session", A.session]
+                                                                             + options.flatMap { ["--option", $0] }, now: t0 + at, state: h.store.state()) else { return "" }
+                try? h.store.append(events)
+                return RegistroCommand.storedId(events, echo: id, in: h.store.state())
+            }
+            let id = write("Cap at 60?", ["a=Sixty", "b=No"], 0)
+            t.expectNil(D.press(h, RegistroAction(item: id, verb: .answer, option: "a", version: 1), at: t0 + 60))
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "d MMM"
+            let day = f.string(from: t0 + 60)
+            t.expect(texts(box, 1).first?.contains("\nAnswered on \(day) to: «Cap at 60?»\n") == true, "\(texts(box, 1))")
+            t.expectEqual(write("Cap at 80?", ["a=Sixty", "b=No"], 120), "\(id) already answered: a\nAnswered on \(day) to: «Cap at 60?»")
+            let shown = A.shown(h, id, now: t0 + 130)
+            t.expect(shown.contains("\"answered\":\"Answered on \(day) to: «Cap at 60?»\""), shown)
+            t.expectEqual(write("Cap at 80?", ["a=Eighty", "b=No"], 180), id, "asked anew, in the same item")
+            t.expectEqual(h.store.state()[id]?.isOpen, true)
+            t.expect(!A.shown(h, id, now: t0 + 190).contains("Answered on"), "nothing answers it yet")
+            t.expectEqual(box.settle(2).count, 1, "and nothing is carried for it")
+        },
+
         TestCase("They wrote in the conversation: from the Mac's link, written once, for resolve; an agent cannot say it for them") { t in
             let h = A.home()
             guard let id = ask(h) else { return t.fail("not written") }

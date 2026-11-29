@@ -136,7 +136,9 @@ by `agent` with `what: "asked"`, its `version`, its `at`, its lines in `text`. F
 option's id in the row carries it (`a@2`): send it back as it is, show the label. An answer to
 an earlier version is refused with `the question changed after you read it: your words are
 kept here, not sent`, and is in `thread` by `you` with `what: "stale"` and its `version`, with no
-`stage`: draw it as kept, with a way to send the words again. **Two duties of the app.** An
+`stage`: draw it as kept, with a way to send the words again. An answered item written again
+with other options, steps or slots is asked anew the same way, back in To do, its earlier
+answer in `thread` with the stage it had; with other words only, it stays answered. **Two duties of the app.** An
 answer in its six seconds whose row arrives with a higher version (`RegistroInboxJSON.changed`)
 does not leave: the app stops it, says that the question changed, and puts the words back in
 the field. And a refused answer's words go back to the field too, never away.

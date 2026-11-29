@@ -384,6 +384,53 @@ enum InboxModelSuite {
             t.expect(RegistroInboxJSON.changed(held, after) && !RegistroInboxJSON.changed(held, before), "it stops and says so")
         },
 
+        TestCase("Written again after it was answered: other options, steps or pictures ask anew, other words leave the answer, which says what it answered") { t in
+            let old = [ItemOption(id: "a", label: "Cap at 60 $"), ItemOption(id: "b", label: "Accept 115 $")]
+            func q(_ id: String, _ change: (inout RegistroItem) -> Void = { _ in }, edition: Int? = 1) -> RegistroItem {
+                var item = R.item(id, .question, via: "lampd item", identity: "cap", options: old)
+                item.title = "Cap at 60 $?"
+                item.steps = [ItemStep(text: "Open the bill")]
+                item.slots = ["The bill"]
+                item.edition = edition
+                change(&item)
+                return item
+            }
+            let given = [R.ev(0, .created(q("q"))), answered()] + delivered(2)
+            func again(_ minutes: Double = 10, _ change: @escaping (inout RegistroItem) -> Void) -> RegistroState.Entry? {
+                RegistroState(events: given + [R.ev(minutes, .created(q("q2", change)))])["q"]
+            }
+            // The answer stands, and says which question it was.
+            for (name, change) in [("the same", { _ in }), ("its words", { $0.title = "Cap at 80 $ this month?" }), ("its detail", { $0.detail = "9 $ so far" }),
+                                   ("not said", { $0.options = []; $0.steps = nil; $0.slots = nil })] as [(String, (inout RegistroItem) -> Void)] {
+                let entry = again(10, change)
+                t.expectEqual(entry?.closed?.reason, .answered, name)
+                t.expectEqual(entry?.version, 1, name)
+                t.expectEqual(entry?.answeredTo(R.at(20), calendar: ItemPageSuite.utc), "Answered on 15 Jan to: «Cap at 60 $?»", name)
+            }
+            t.expectEqual(again { _ in }?.answeredTo(R.at(400 * day), calendar: ItemPageSuite.utc), "Answered on 15 Jan 2027 to: «Cap at 60 $?»")
+            // Asked anew, and the earlier answer stays in the conversation with its stage.
+            for (name, change) in [("an option's words", { $0.options[0].label = "Cap at 80 $" }), ("an option less", { $0.options.removeLast() }),
+                                   ("a step", { $0.steps = [ItemStep(text: "Open the forecast")] }), ("a picture", { $0.slots = ["The bill", "The forecast"] })]
+                as [(String, (inout RegistroItem) -> Void)] {
+                let events = given + [R.ev(10, .created(q("q2", change)))]
+                let entry = RegistroState(events: events)["q"]
+                t.expectEqual(entry?.isOpen, true, name)
+                t.expectEqual(entry?.version, 2, name)
+                t.expectNil(entry?.answer, name)
+                t.expectNil(entry?.answeredTo(R.at(20)), name)
+                t.expectEqual(row(events, 11)?.facts?.thread?.map { "\($0.message.what ?? "-"):\($0.stage ?? "-")" }, ["answer:delivered", "asked:-"], name)
+                t.expectEqual(place(events, 11), "todo/decide", name)
+                t.expectNotNil(entry?.settleRefusal, name)
+            }
+            t.expectEqual(again { $0.slots = ["The forecast"]; $0.options = [] }?.item.options.map(\.id), ["a", "b"], "what it does not say is as it was")
+            t.expectEqual(again(10 * day) { $0.slots = ["The forecast"] }?.version, 2, "for as long as the answer would stand")
+            let past = RegistroState(events: given + [R.ev(15 * day, .created(q("q2", { $0.slots = ["The forecast"] })))])
+            t.expectEqual(past["q"]?.closed?.reason, .answered, "past two weeks it is an item of its own")
+            t.expectEqual(past["q2"]?.isOpen, true)
+            let legacy = RegistroState(events: given + [R.ev(10, .created(q("q2", { $0.slots = ["The forecast"] }, edition: nil)))])
+            t.expectEqual(legacy["q"]?.closed?.reason, .answered, "a line of an older lampd reads as it did")
+        },
+
         TestCase("The same visit: told by either, at most three, only what is in a view and not done") { t in
             func item(_ id: String, with: [String] = []) -> RegistroEvent {
                 var item = R.item(id, .onlyYou)

@@ -222,7 +222,7 @@ public struct RegistroState: Sendable {
         guard let closed = entry.closed, closed.reason == .answered,
               item.kind == .question || item.kind == .onlyYou,
               item.source.via != "net", item.source.via != "block",
-              at.timeIntervalSince(closed.at) <= answerWindow else { return false }
+              at.timeIntervalSince(closed.at) <= answerWindow, !entry.askedAnew(by: item, at: at) else { return false }
         return true
     }
 
@@ -654,7 +654,11 @@ public struct RegistroState: Sendable {
                 // Asked again after the person answered: not asked again — the
                 // answer stands, and the agent reads it (§3.5, P16).
                 entry.count += 1
-            } else if at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow {
+            } else if at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow || entry.askedAnew(by: item, at: at) {
+                // Asked anew, what this writing does not say is as it was.
+                let anew = entry.askedAnew(by: item, at: at)
+                let (options, steps, slots) = (entry.item.options, entry.item.steps, entry.item.slots)
+                let told = anew ? entry.asked.told(item) : ItemAsked(item)
                 // The same thing again, a new episode: what the person did to
                 // the last one does not carry over (review, finding 8).
                 entry.freezeAnswer()
@@ -667,7 +671,7 @@ public struct RegistroState: Sendable {
                 entry.settledBy = nil
                 entry.personSpokeLast = false
                 if item.edition != nil, entry.asked.changed(by: item) { entry.ask(item, at: at) }
-                entry.asked = ItemAsked(item)
+                entry.asked = told
                 entry.result = nil
                 entry.wroteBackAt = nil
                 entry.ticks = [:]
@@ -689,7 +693,7 @@ public struct RegistroState: Sendable {
                 entry.ownerGoneTo = nil
                 entry.item.deadline = item.deadline
                 entry.item.act = item.act
-                entry.item.options = item.options
+                entry.item.options = anew && item.options.isEmpty ? options : item.options
                 entry.item.seq = item.seq
                 entry.item.createdAt = item.createdAt
                 entry.item.owner = item.owner
@@ -700,8 +704,8 @@ public struct RegistroState: Sendable {
                 entry.item.check = item.check
                 entry.item.link = item.link
                 entry.item.ifNothing = item.ifNothing
-                entry.item.steps = item.steps
-                entry.item.slots = item.slots
+                entry.item.steps = item.steps ?? (anew ? steps : nil)
+                entry.item.slots = item.slots ?? (anew ? slots : nil)
                 entry.item.estimate = item.estimate
                 entry.item.notBetween = item.notBetween
                 entry.item.prior = item.prior
