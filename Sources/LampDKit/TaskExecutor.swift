@@ -26,6 +26,13 @@ public struct TaskExecutor {
     /// What the unit's process gets of this one's environment.
     public var environment: [String: String]
     public var deadline: TimeInterval
+    /// Who asks about the plan a run leaves.
+    public var plan = RunPlan.none
+    /// What is left of a conversation, for a fresh one to start from; nil for none.
+    public var history: ((String) -> String?)?
+    /// The skills a task's runs have, from where the person keeps them; injected,
+    /// since who gives a role its skills is not who runs it.
+    public var skills: (TaskRecord) -> [RunBundle.Skill] = { _ in [] }
     /// The grace, the inactivity limit and the rest of a run's process.
     public var limits = RunLimits()
     /// Looks at a run's unit and stops it.

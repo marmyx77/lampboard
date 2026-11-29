@@ -150,6 +150,13 @@ public enum LampDArguments {
         Verb(path: ["task", "resume"], values: ["id"], usage: "task resume --id <task>"),
         Verb(path: ["task", "stop"], values: ["id", "project", "role", "reason"], usage: "task stop --id <task> | --project p --role r  [--reason r]"),
         Verb(path: ["task", "exec"], values: ["id", "run"], usage: "task exec --id <task> --run <n>"),
+        Verb(path: ["grant", "list"], usage: "grant list"),
+        Verb(path: ["grant", "set"], values: ["project", "role", "permissions", "tools", "folders", "mcp", "confine"],
+             usage: "grant set --project <p> --role <r> [--permissions edits|plan|auto|list|skip] [--tools <a,b>] [--folders <f,g>] [--mcp all|none|<a,b>] "
+                 + "[--confine none|folder]   (the person's alone)"),
+        Verb(path: ["grant", "revoke"], values: ["project", "role"], usage: "grant revoke --project <p> --role <r>   (the person's alone)"),
+        Verb(path: ["task", "say"], values: ["id", "text"], flags: ["now"], usage: "task say --id <task> --text <words> [--now]   (the person's alone)"),
+        Verb(path: ["task", "guard"], values: ["group", "mark", "grace"], usage: "task guard --group <n> --mark <word>"),
         Verb(path: ["task", "list"], usage: "task list"),
         Verb(path: ["skill"], values: ["reference"], words: 0...1, known: ["path", "list", "hook"],
              usage: "skill [--reference tasks|teams|commands|examples] | skill path | skill list | skill hook"),

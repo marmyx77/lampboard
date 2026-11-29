@@ -22,7 +22,7 @@ func taskVerb() {
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
         RunSignals.shared.listen()
-        let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(signals: .shared), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
+        let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(signals: .shared, guardian: RunGuard.here), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
                                     home: environment["HOME"] ?? paths.home)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
@@ -50,7 +50,7 @@ func taskVerb() {
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
         RunSignals.shared.listen()
         guard let result = executor().exec(id: id, run: run,
-                                           process: SkilledProcess(LiveTaskProcess(signals: .shared), paths: paths, selfPath: selfPath,
+                                           process: SkilledProcess(LiveTaskProcess(signals: .shared, guardian: RunGuard.here), paths: paths, selfPath: selfPath,
                                                                    scope: RunScope.of(task: id, paths: paths)),
                                            claude: TaskRunner.locateClaude(environment: environment),
                                            home: environment["HOME"] ?? paths.home, interrupted: { RunSignals.shared.asked != nil }) else {
@@ -64,6 +64,17 @@ func taskVerb() {
         // One line for the unit's journal; the whole result is kept in the state directory.
         print("run \(run) of \(id): \(result.outcome.rawValue)\(result.failure.map { ", " + $0.detail } ?? ""), \(result.tokens.total) tokens")
         exit(result.outcome.exitCode)
+    case "say":
+        guard let id = option("id"), let text = option("text") else { fail("task say --id <task> --text <words> [--now]") }
+        if let refusal = GrantCommand(paths: paths, environment: environment).refusal { fail(refusal.replacingOccurrences(of: "gives a role more", with: "speaks to a run"), code: 1) }
+        let said = executor().say(text, to: id, now: arguments.contains("--now"), at: Date())
+        if !said.hasPrefix("said ") { fail(said, code: 1) }
+        print(said)
+    case "guard":
+        // Beside a run, for when whoever runs it is killed outright; not for the person.
+        guard let group = option("group").flatMap(pid_t.init), group > 1, let mark = option("mark"), !mark.isEmpty else { fail("task guard --group <n> --mark <word>") }
+        RunGuard.watch(group: group, mark: mark, grace: option("grace").flatMap(Double.init) ?? RunLimits().grace)
+        exit(0)
     case "list":
         let executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "",
                                     settings: config.caps, windows: { _ in .unknown })

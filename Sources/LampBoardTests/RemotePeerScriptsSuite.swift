@@ -72,7 +72,7 @@ enum RemotePeerScriptsSuite {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return [:] }
-        input.fileHandleForWriting.write(Data(RemotePeerScripts.send(payloadBase64: data.base64EncodedString()).utf8))
+        try? input.fileHandleForWriting.write(contentsOf: Data(RemotePeerScripts.send(payloadBase64: data.base64EncodedString()).utf8))
         try? input.fileHandleForWriting.close()
         let printed = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()

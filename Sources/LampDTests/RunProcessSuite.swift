@@ -339,5 +339,83 @@ enum RunProcessSuite {
                 t.expect(out?.stdout.hasSuffix("aend") == true, "its end")
             }
         },
+
+        TestCase("E-E14: a guard dismissed stops nobody; one whose word never comes stops what carries the mark, and not a group that is another's; one that cannot start is said") { t in
+            with { folder in
+                func sleeper(_ name: String, mark: String?) -> pid_t? {
+                    let p = Process()
+                    p.executableURL = URL(fileURLWithPath: "/usr/bin/setsid")
+                    p.arguments = ["sh", "-c", "echo $$ > '\(folder)/\(name)'; exec sleep 60"]
+                    p.environment = ["PATH": "/usr/bin:/bin"].merging(mark.map { ["LAMPBOARD_RUN_MARK": $0] } ?? [:]) { $1 }
+                    try? p.run()
+                    return FakeClaude.pid(folder + "/" + name)
+                }
+                func guarded(_ group: pid_t, _ mark: String, word: String?) {
+                    let pipe = Pipe()
+                    if let word { pipe.fileHandleForWriting.write(Data(word.utf8)) }
+                    try? pipe.fileHandleForWriting.close()
+                    let fd = dup(pipe.fileHandleForReading.fileDescriptor)
+                    defer { close(fd) }
+                    RunGuard.watch(group: group, mark: mark, grace: 0.5, input: fd)
+                }
+                guard let mine = sleeper("mine", mark: "m-1"), let other = sleeper("other", mark: "m-2"), let bare = sleeper("bare", mark: nil) else { return t.fail("not running") }
+                guarded(mine, "m-1", word: ".")
+                t.expect(FakeClaude.alive(mine), "dismissed")
+                guarded(other, "m-1", word: nil)
+                t.expect(FakeClaude.alive(other), "a group whose number is another's now is left alone")
+                t.expect(FakeClaude.gone(mine, within: 1), "what carries the mark is stopped, wherever it is")
+                guarded(bare, "m-1", word: nil)
+                t.expect(FakeClaude.alive(bare), "so is one with no mark")
+                guarded(other, "m-2", word: "x")
+                t.expect(FakeClaude.gone(other, within: 1), "another word is no dismissal")
+                kill(bare, SIGKILL)
+                let claude = FakeClaude.write(in: folder, finished)
+                let spec = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: "x")
+                let r = TaskRunner.run(spec, process: LiveTaskProcess(guardian: "/no/such/lampd"), claude: claude, home: "/home/dev", limits: RunLimits(grace: 1, terminalGrace: 0.3))
+                t.expectEqual(r.outcome, .pass)
+                t.expect(r.run?.notes?.contains { $0.contains("guard could not start (No such file") } == true, "\(r.run?.notes ?? [])")
+            }
+        },
+
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › does not crash when the child closes stdin before a delayed write
+        TestCase("E-E2: a child that closes its input at once is judged by what it says") { t in
+            with { folder in
+                let script = TaskRunnerSuite.script(in: folder, "closes", "exec 0<&-\nsleep 0.5\n" + finished)
+                var spec = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: String(repeating: "word ", count: 400_000))
+                t.expectEqual(TaskRunner.run(spec, process: LiveTaskProcess(), claude: script, home: "/home/dev", limits: RunLimits(grace: 1, terminalGrace: 0.3)).outcome, .pass)
+                let dies = TaskRunnerSuite.script(in: folder, "dies", "exec 0<&-\nexit 23")
+                spec.id = "t2"
+                t.expectEqual(TaskRunner.run(spec, process: LiveTaskProcess(), claude: dies, home: "/home/dev", limits: RunLimits(grace: 1, terminalGrace: 0.3)).failure?.cause, "exit_code_23")
+            }
+        },
+
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › waits for onSpawn before sending stdin to the child
+        TestCase("E-E2: who it is is written before it reads a word") { t in
+            final class Slow: RunOutputTap, @unchecked Sendable {
+                let folder: String
+                var before: Bool?
+                init(_ folder: String) { self.folder = folder }
+                func attached() {}
+                func began(_ invocation: TaskInvocation, pid: pid_t) {
+                    usleep(400_000)
+                    before = !FileManager.default.fileExists(atPath: folder + "/stdin.read")
+                    t0 = pid
+                }
+                var t0: pid_t = 0
+                func took(_ stream: RunStream, _ bytes: ArraySlice<UInt8>) {}
+                func ended(_ stream: RunStream) {}
+            }
+            with { folder in
+                let slow = Slow(folder)
+                var live = LiveTaskProcess()
+                live.tap = slow
+                let claude = TaskRunnerSuite.script(in: folder, "claude", "IFS= read -r first\necho \"$first\" > '\(folder)/stdin.read'\necho $$ > '\(folder)/me'\ncat > /dev/null\n" + finished)
+                let spec = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: "Tidy.")
+                let r = TaskRunner.run(spec, process: live, claude: claude, home: "/home/dev", limits: RunLimits(grace: 1, terminalGrace: 0.3))
+                t.expectEqual(r.outcome, .pass)
+                t.expectEqual(slow.before, true, "nothing had been read")
+                t.expectEqual(FakeClaude.pid(folder + "/me"), slow.t0)
+            }
+        },
     ])
 }

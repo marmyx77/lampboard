@@ -32,21 +32,37 @@ extension TaskExecutor {
             return nil
         }
         let checkpoints = RunCheckpoints(paths: paths)
-        let (heard, left) = Self.heard(record.spec, in: ledger.snapshot())
+        let bundle = RunBundle.prepare(instructions: record.spec.appendSystemPrompt, skills: record.spec.adapter == .claude ? skills(record) : [],
+                                       in: paths.stateDirectory + "/run-bundles")
+        let (heard, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
         let spec = placed(heard, run)
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: spec.adapter == .command)
         recorder.start()
-        var result = TaskRunner.run(spec, process: placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), claude: claude, home: home, deadline: deadline, limits: limits,
-                                    checkpoint: { try checkpoints.save($0, task: id, run: n) }, now: now)
+        let unplanned = planBegan(record, run: n)
+        let (told, scratch) = told(placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), record: record, run: n, home: home, bundle: bundle, now: run.startedAt ?? now())
+        var result = TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
+                                    checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
+                                    mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history, now: now)
+        // Nothing of it lives: its supervision saw to it, or says what it left.
+        scratch?.clean()
         // Closed before anything says the run ended: its last words are in it.
         recorder.finish()
+        var evidence = result.run ?? RunEvidence()
+        bundle.notes.forEach { evidence.note($0) }
+        [unplanned, planEnded(record, run: n, session: result.session, at: now())].forEach { why in why.map { evidence.note($0) } }
+        if !bundle.skills.isEmpty { (evidence.skills, evidence.bundle) = (bundle.skills, bundle.key) }
+        evidence.granted = grant(record)?.line
         if let left {
-            var evidence = result.run ?? RunEvidence()
             evidence.replacedSession = left
-            evidence.note("«\(left)» was given another system prompt: a fresh session")
-            result.run = evidence
+            evidence.note("«\(left)» was given another system prompt, or other skills: a fresh session")
         }
+        let unheard = RunMailbox(paths: paths, task: id, run: n).settle(paths, owner: Self.mailOwner(record))
+        if !unheard.isEmpty {
+            evidence.unheard = unheard.count
+            evidence.note(unheard.count == 1 ? "one message to it was not taken: it is kept for its next run" : "\(unheard.count) messages to it were not taken: they are kept for its next run")
+        }
+        result.run = evidence.isEmpty ? nil : evidence
         WorkFault.reach(.answered)
         let end = now()
         keep(result, run: n)

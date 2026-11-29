@@ -8158,9 +8158,10 @@ its own, one problem of its account with the evidence, taken back by the next ru
 - **A result that says success is a success**, whatever the process exits with or is killed
   by after it. Paperclip's rule empties the error and still wants exit 0.
 - **The words are the provider's.** Not what a model said, where the result repeats it; nor
-  what `error_during_execution` carries but Claude Code's own sentences: 2.1.332 puts in its
-  `errors` a diagnostic and every error logged while it ran, tools' and MCP servers' included
-  (read in the binary). Standard error and plain output are read only of a run that had done
+  what `error_during_execution` carries after work, where what it ended on is on its last record;
+  before any, Claude Code's own sentences alone and whole, since a tool's may begin the same
+  («Credit balance is too low (OpenAI)»): 2.1.332 puts in its `errors` a diagnostic and every
+  error logged while it ran, tools' and MCP servers' included (read in the binary). Standard error and plain output are read only of a run that had done
   nothing, ended by itself and whose records say nothing. Paperclip reads them all. A real
   class missed this way is `unclassified` and surfaces; a tool's «401» signs nobody out.
 - A window that only warns takes back no refusal of another. A result with no text is the
@@ -8176,6 +8177,13 @@ its own, one problem of its account with the evidence, taken back by the next ru
   no exit.
 - A limit that names its reset is waited for. One that does not is the person's, as Paperclip
   has it: one item an account (`executor:account:`), with a link, and nothing is tried again.
+- **A setup that is wrong holds its task** with one item of its role and its remedy (a model the
+  account has not, an account's folder that is not there, a program missing, a version too old, a
+  tool the provider does not take): the next try would fail the same way. A run that passes takes
+  it back. An account's folder that is not there is not made by starting Claude Code in it.
+- **What a run moved is read from what it left**: items, files, tools that do something. A run
+  that only planned says so (`plan_only`); nothing is started by it. Paperclip counts every event
+  of a run as an action; here a tool that only reads, or was refused, is none.
 - **No failed task is silent.** One that holds nothing leaves one problem, of its role or of the
   task, with its class and its cause, taken back by the next run of it that passes.
 - A signed-out account's item has the address to open, on the provider's own site over https
@@ -8243,6 +8251,8 @@ which session it replaced.
   one. Claude Code 2.1.332 records it at the first request and sends the record whatever a later
   start passes, until it compacts (read in the binary, not run). Paperclip does not pass it on a
   resume: after a compaction it would be gone.
+- The conversation the provider refuses for ever is moved out of the account's projects into
+  `lampd`'s trash, and kept. Paperclip deletes it. A link is left alone.
 - An id that is not Claude Code's (a UUID) never reaches `--resume`: a title would be searched for.
 
 **Signal to revisit.** A fresh start that repeated work; a session dropped that was sound.
@@ -8267,6 +8277,20 @@ is one by its shape. A link signed for one operation stays usable.
 - Not every value under a name nobody knows, as Paperclip has it for diagnostics sent away: here
   they are the folders and settings of the person's own machine, and what is kept stays on it.
 - Home folders are not masked: they are the person's, and a path that is masked does not open.
+
+- A token begins at a letter of ours and after the escape of a line in JSON, whose letter is not
+  its own: a run's output is kept for thirty days. A header's value, the password of an address and
+  of `curl -u`, and a password beside its name are out too; Paperclip keeps those. Not found: a
+  token cut across two lines of standard error.
+
+- What follows `Authorization`, under any name that holds it, with a colon or without, quoted or
+  not, and what follows `Bearer` alone, is out; a quote that closes wrong closes nothing, to the
+  end of the text. Every call of Paperclip's own cases is a case here (2272, in
+  `Ported/paperclip/cases/redaction.jsonl`); where ours answers another thing it is named with why.
+- **A log written before this** keeps what its rule left: a Bearer with no Authorization before it,
+  a quoted or colon-less one, a secret's name in capitals or single quotes before a quoted value, a
+  token at the start of a tool's line or stuck to a letter of another alphabet, a password in an
+  address. Nothing rewrites it; it goes at its thirty days.
 
 **Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.
 
@@ -8487,6 +8511,67 @@ at a time; a yes or a no may still come. A note's written-out line breaks are br
 **Why.** A no with a reason closed the question, and the next one had another id and no history.
 
 **Signal to revisit.** A question sent back more than twice.
+
+## D305 · What a role's runs may do is the person's word, kept by `lampd` and read from nowhere else
+
+**Decided.** A grant (`lampd grant`) says of a role its permissions, the folders it may work in
+besides its own, which of its account's MCP servers it has, and whether it can write only in its
+folders. It is a row of `lampd`'s own store. No file of a project says any of it (D226), an agent
+that asks is refused, and one that cannot be read is none.
+
+- With no grant a run is what it always was: edits accepted, five tools, nothing skipped.
+  Paperclip bypasses by default; here bypassing is given, to a role, by the person. Given, it is
+  asked of Claude Code as it is and never made a list of tools on the way.
+- A folder that is the home, above it, or holds what decides what an agent may do (`~/.claude`,
+  `~/.ssh`, `lampd`'s own) cannot be given.
+- **Its skills and its instructions make a bundle** named by its content. The skills are copied,
+  so that a folder changed later changes nothing that runs; a link out of a skill is not copied.
+  Another bundle than the conversation's starts a fresh one. A skill that is not there is said and
+  fails nothing.
+- **Its MCP servers** are written, for its one run, in a file only its account reads, strict: the
+  named ones and no other. Nothing said is all its account has, as ever.
+- **Confined**, it starts in bubblewrap with a root made for it: the system to read, its folders to
+  write, its account. Where there is no bubblewrap it is not started, and says why. The network is
+  left as it is, and `lampd`'s own state is not there: what it raises is in its last words.
+- The grace of a stop holds inside: no namespace of processes and no session of its own, unlike
+  Paperclip's, whose death is at once.
+
+**Why.** A role that may do nothing but edit does not work; one that may do all because a file in
+its own folder says so is nobody's decision.
+
+**Signal to revisit.** A program of the same account that writes the store: this is a fence.
+
+## D306 · The person may speak to a run while it goes, when its task says so
+
+**Decided.** The engine is the CLI with `stream-json`. A task that says `steer` has its instructions
+as the first message of `--input-format stream-json`, and its input stays open. `lampd task say`
+puts a message by; the run's `exec` writes it, and it is delivered when Claude Code says it again
+with its id (`--replay-user-messages`), by nothing else. `--now` interrupts the turn it is in, and
+leaves what is queued in line. When a turn is over with nothing written after it, the input is
+closed and the run ends.
+
+- A message is the run's or is told at once that the run is over: whoever says and whoever runs
+  take one lock. What nobody took is on the row and kept for the role's next run.
+- The person's alone, and off unless the task says it: how 2.1.332 takes it was read in the binary,
+  and was not run.
+- The run's row says what it was waiting for when it was stopped.
+
+**Signal to revisit.** A live run: the echo, the interrupt and the end of input, seen.
+
+## D307 · A check to come is a row, and nobody looks at it until the brakes are in
+
+**Decided.** An item may have one monitor: when to look again, how many times, until when, and what
+is done at its end. A sweep takes up what is due, one sweep alone, for five minutes, and asks its
+caller; put off, it waits from thirty seconds to an hour; held, it is parked until the hold changes.
+Set again while it was looked at, the new one stays.
+
+- **Nothing calls the sweep**, and a case says so: a check wakes an agent, and that ships with its
+  brakes.
+- A watchdog is a role that only checks. Its mandate comes first; whatever is asked beside it is
+  fenced after it and takes nothing away. A stop is looked at once: the same leaves, states, waits
+  and runs are the same stop.
+
+**Signal to revisit.** A monitor somebody needed and that did not fire.
 
 ## D250 · A run's log is a file that says by itself how it stands
 

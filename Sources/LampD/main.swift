@@ -95,6 +95,8 @@ setvbuf(stdout, nil, _IOLBF, 0)
 
 let version = LampDVersion.current
 let arguments = Array(CommandLine.arguments.dropFirst())
+// A run's stop may come before its first line: kept from here.
+if arguments.first == "task", arguments.dropFirst().first == "exec" { RunSignals.shared.listen() }
 let environment = ProcessInfo.processInfo.environment
 let paths = LampDPaths.current(environment: environment)
 /// Where this binary is, on Linux; the words it was started with elsewhere.
@@ -434,6 +436,13 @@ case "today":
     let page = NodeToday.page(paths: paths, config: config, rows: rows, at: now)
     print(NodeToday.text(page.today, skipped: page.skipped))
 
+case "grant":
+    let output = GrantCommand(paths: paths, environment: environment).run(
+        Array(arguments.dropFirst().prefix { !$0.hasPrefix("-") }),
+        options: ["project", "role", "permissions", "tools", "folders", "mcp", "confine"].reduce(into: [:]) { $0[$1] = option($1) },
+        home: environment["HOME"] ?? paths.home, now: Date())
+    if output.code != 0 { fail(output.text, code: output.code) }
+    print(output.text)
 case "task":
     taskVerb()
 

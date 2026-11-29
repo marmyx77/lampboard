@@ -1,13 +1,13 @@
 # Code map
 
-~213,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~218,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  62,177 lines · 415 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  63,513 lines · 426 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,833 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  38,298 lines · 214 files   2509 cases, instantaneous
+  LampBoardTests/  38,961 lines · 219 files   2534 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         27,265 lines · 228 files   lampd: the Linux machine's service
-  LampD/              881 lines · 3 files   lampd's command line
-  LampDTests/         24,912 lines · 89 files   lampd's suite, on Linux
+  LampDKit/         28,476 lines · 240 files   lampd: the Linux machine's service
+  LampD/              901 lines · 3 files   lampd's command line
+  LampDTests/         26,094 lines · 94 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2537,6 +2537,31 @@ Which model a run is started with (the spec's, the environment's, Bedrock's own 
 under Bedrock) and the Claude Code it needs: one too old is refused before a process and
 before a token (E6). Ported from Paperclip.
 
+### `RunStopReason.swift`
+Why a run ended, in one word, and how long it was given (D216).
+
+### `RunLiveness.swift` · `RunLivenessWords.swift`
+What a run moved, from what it left; the words of one that only planned (D215).
+
+### `RunVariables.swift`
+What a run's process is told of itself, and the names it never inherits.
+
+### `ItemMonitor.swift` · `TaskWatchdog.swift`
+A check to come on an item, when it is due and how it is put off; a role that only checks, its
+mandate and the stop it looks at once (D307).
+
+### `AuthorizationScan.swift`
+The credentials a text says are ones, after `Authorization` and after `Bearer` (D219).
+
+### `RunPrompt.swift`
+What a run is told, its parts in one order; what only a fresh conversation hears.
+
+### `RunGrant.swift` · `RunConfinement.swift`
+What the person lets a role's runs do, as a command line; the root one confined sees (D305).
+
+### `RunMail.swift`
+A message to a run that goes: its line, its echo; a tool that had not answered (D306).
+
 ### `RunActivity.swift`
 Whether a silent run works: two samples of its processes compared, time, disk and who they
 are (D216).
@@ -3705,7 +3730,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2509 cases
+## `LampBoardTests/` — 2534 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4121,6 +4146,12 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the run's own deadline (`timeoutSeconds`); the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
 | `TaskProcess.swift` · `TaskRunner+Command.swift` | the process a run starts, injected; the `command` adapter's run |
 | `LiveTaskProcess.swift` · `RunSupervision.swift` · `RunSpawn.swift` · `RunProcessTable.swift` · `RunSignals.swift` · `RunLock.swift` · `RunLimits.swift` · `RunEnvironment.swift` | the real process (D216): `posix_spawn` at the head of a group, its streams read as they come and not held, the reason first and then SIGTERM, the grace, SIGKILL to the group and to what carries the run's mark; the cleanup after the last record, the inactivity monitor from `/proc`; what of the environment a run gets; a stop kept from the start of `exec`; the lock by which a run whose process died is known dead |
+| `RunGuard.swift` · `RunScratch.swift` · `PoisonedSession.swift` | who stops a run whose `exec` was killed; a run's temporary folder; the conversation the provider refuses, put by (D216, D217) |
+| `RunGrants.swift` · `GrantCommand.swift` · `GrantedProcess.swift` · `RunBundle.swift` · `ToldProcess.swift` | the roles' grants in the store and their verb; a run's process with its grant, its skills, and who it is (D305) |
+| `MonitorDesk.swift` | the monitors' rows and their sweep, which nothing calls yet (D307) |
+| `RunPlan.swift` | who is told when a run that plans begins and ends, whatever its end (A-I43); nobody by default |
+| `RunMailbox.swift` | the messages for one run (D306) |
+| `TaskExecutor+Ended.swift` | what a run is told, and what its row says of its end |
 | `RunStartFailure.swift` | a process that could not be started, with the system's code under it |
 | `ClaudeRunner.swift` | one Claude Code run read while it goes, and started once more on a fresh session when the one it was to go on from is dead and nothing was done (D217) |
 | `TaskExecutor+Failure.swift` | what a failed run leaves the person: one item an account for a sign-in, for what no reset brings back, for a window, and one problem for a failure nobody can name (D215); the session the next run goes on from |

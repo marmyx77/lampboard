@@ -33,6 +33,10 @@ public enum SecretRedaction {
             let quoted = String(decoding: data, as: UTF8.self).dropFirst(2).dropLast(2)
             if quoted != value { out.append(String(quoted)) }
         }
+        // As another writer of JSON may: each «/» escaped, each letter not of ASCII by its number.
+        let slashed = (out.last ?? value).replacingOccurrences(of: "/", with: "\\/")
+        func numbered(_ text: String, _ format: String) -> String { text.utf16.map { $0 < 0x80 ? String(UnicodeScalar(UInt8($0))) : String(format: format, $0) }.joined() }
+        for form in [slashed, numbered(out.last ?? value, "\\u%04x"), numbered(out.last ?? value, "\\u%04X"), numbered(slashed, "\\u%04x")] where !out.contains(form) { out.append(form) }
         if let encoded = value.addingPercentEncoding(withAllowedCharacters: .alphanumerics), encoded != value { out.append(encoded) }
         return out
     }
@@ -45,21 +49,26 @@ public enum SecretRedaction {
         return signed.restore(tokens(named(signed.text, json: false)))
     }
 
-    /// `redactDiagnosticText`: the same, and JSON's fields, escaped or not.
+    /// `redactSensitiveText` and `redactDiagnosticText` in one: the credentials a text
+    /// says are ones, JSON's fields, escaped or not, names before a value in any quote,
+    /// and what `command` takes out.
+    // theirs: server/src/redaction.ts#redactSensitiveText at dadbc495
     // theirs: packages/adapter-utils/src/command-redaction.ts#redactDiagnosticText at dadbc495
     public static func diagnostic(_ text: String) -> String {
         guard mayHold(text) else { return text }
-        let signed = SignedLinks.protect(text, holdsSecret: holdsToken)
+        // JSON's own strings first, whole: a quote inside one ends nothing.
+        var loose = SecretScan(Array(AuthorizationScan.redact(text).scanned(json: true).utf8))
+        let signed = SignedLinks.protect(String(decoding: loose.looseFields(), as: UTF8.self), holdsSecret: holdsToken)
         return signed.restore(tokens(named(signed.text, json: false))).scanned(json: true)
     }
 
     // MARK: names
 
-    static let names = #"(?:api[-_]?key|(?:access[-_]?|auth[-_]?)?token|token|authorization(?:[-_]?code)?|bearer|secrets?|passwd|passwords?|credentials?|jwt|private[-_]?key|cookie|connectionstring)(?:[-_]?(?:value|header|prod(?:uction)?|dev(?:elopment)?|test|staging|primary|secondary))*"#
+    static let names = #"(?:api[-_]?key|(?:access[-_]?|auth[-_]?)?token|token|authorization(?:[-_]?code)?|bearer|secrets?|passwd|passwords?|credentials?|jwt|private[-_]?key|access[-_]?key|cookie|connectionstring)(?:[-_]?(?:value|header|prod(?:uction)?|dev(?:elopment)?|test|staging|primary|secondary))*"#
     static let nameAtEnd = RunFailure.rx("\(names)$")
     static let hints = ["api", "key", "token", "auth", "bearer", "secret", "pass", "credential", "jwt", "private", "cookie", "connectionstring",
                         "sk-", "sk_live_", "sk_test_", "rk_live_", "rk_test_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
-                        "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "akia", "asia", "aiza", "glpat-"]
+                        "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "akia", "asia", "aiza", "glpat-", "hf_", "npm_", "_v1_", "://", "curl"]
 
     // theirs: packages/adapter-utils/src/command-redaction.ts#maybeContainsSecretText at dadbc495
     static func mayHold(_ text: String) -> Bool {
@@ -75,20 +84,45 @@ public enum SecretRedaction {
         return RunFailure.matches(nameAtEnd, tail)
     }
 
+    static let fieldAtEnd = RunFailure.rx("(?:\(names)|(?:auth|browser[-_]?code|login[-_]?url)(?:[-_]?(?:value|header|prod(?:uction)?|dev(?:elopment)?|test|staging|primary|secondary))*)$")
+
+    /// The same before a colon and a quoted value.
+    // theirs: server/src/redaction.ts#SECRET_FIELD_NAME_PATTERN at dadbc495
+    static func isFieldName<S: Sequence>(_ name: S) -> Bool where S.Element == UInt8 {
+        RunFailure.matches(fieldAtEnd, String(decoding: Array(name).suffix(160), as: UTF8.self))
+    }
+
     static func named(_ text: String, json: Bool) -> String { text.scanned(json: json) }
 
     // MARK: shapes
 
-    static let bearer = RunFailure.rx(#"(\bAuthorization\s*:?\s*(?:Bearer|Basic)\s+)[^\s"'`]+"#)
-    static let standaloneBearer = RunFailure.rx(#"(\bBearer\s+)(?=[^\s"'`]*\d)[A-Za-z0-9._~+/=-]{16}[A-Za-z0-9._~+/=-]*"#)
+    /// Where a token may begin and end: at a letter of ours, not of any alphabet («è» ends
+    /// no word here), and after the escape of a line inside a JSON string («\\n»), whose
+    /// letter is not the token's.
+    static let opens = #"(?:(?<![A-Za-z0-9_])|(?<=\\[nrtbf]))"#
+    static let closes = "(?![A-Za-z0-9_])"
+    static func token(_ body: String) -> String { opens + body + closes }
+
+    static let bearer = RunFailure.rx(opens + #"(Authorization\s*:?\s*(?:Bearer|Basic)\s+)[^\s"'`\\]+"#)
+    static let standaloneBearer = RunFailure.rx(opens + #"(Bearer\s+)(?=[^\s"'`]*\d)[A-Za-z0-9._~+/=-]{16}[A-Za-z0-9._~+/=-]*"#)
     static func exact(_ pattern: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: pattern) }
-    static let openAI = #"\bsk-[A-Za-z0-9_-]{12}[A-Za-z0-9_-]*\b"#
-    static let underscored = #"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16}[A-Za-z0-9]*\b"#
-    static let gitHub = #"\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{16}[A-Za-z0-9_]*\b"#
-    static let shapes = [openAI, underscored, gitHub, #"\bxox[baprs]-[A-Za-z0-9-]{10}[A-Za-z0-9-]*\b"#, #"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"#,
-                         #"\bAIza[0-9A-Za-z_-]{20}[0-9A-Za-z_-]*\b"#, #"\bglpat-[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*\b"#].map(exact)
+    static let openAI = token(#"sk-[A-Za-z0-9_-]{12}[A-Za-z0-9_-]*"#)
+    static let underscored = token(#"(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16}[A-Za-z0-9]*"#)
+    static let gitHub = token(#"(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{16}[A-Za-z0-9_]*"#)
+    /// The last four are LampBoard's.
+    static let shapes = [openAI, underscored, gitHub, token(#"xox[baprs]-[A-Za-z0-9-]{10}[A-Za-z0-9-]*"#), token(#"(?:AKIA|ASIA)[0-9A-Z]{16}"#),
+                         token(#"AIza[0-9A-Za-z_-]{20}[0-9A-Za-z_-]*"#), token(#"glpat-[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*"#),
+                         token(#"hf_[A-Za-z0-9]{20}[A-Za-z0-9]*"#), token(#"npm_[A-Za-z0-9]{20}[A-Za-z0-9]*"#), token(#"do[opr]_v1_[a-f0-9]{32}[a-f0-9]*"#),
+                         token(#"SG\.[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*"#)].map(exact)
+    /// A header's value, a password beside its name, the password of an address and of
+    /// `curl -u`: LampBoard's, since a run's output is kept here on one person's machine.
+    static let header = RunFailure.rx(opens + #"((?:x-api-key|x-auth-token|x-access-token|api-key|proxy-authorization)\s*:\s*)[^\s"'`\\,;]{8}[^\s"'`\\,;]*"#)
+    static let cookie = RunFailure.rx(opens + #"((?:set-)?cookie\s*:\s*)(?=[^\s=;]{1,64}=)[^\s"'`\\][^"'`\\\r\n]{7}[^"'`\\\r\n]*"#)
+    static let password = RunFailure.rx(opens + #"((?:password|passwd|passphrase)\s*:\s*)(?=[^\s"'`\\,;]*[0-9!@#$%^&*?+=~])[^\s"'`\\,;]{6}[^\s"'`\\,;]*"#)
+    static let addressed = RunFailure.rx(#"([a-z][a-z0-9+.-]{1,30}://[^\s/:@"'`\\]{0,128}:)[^\s/@"'`\\]{1,256}(?=@)"#)
+    static let curlUser = RunFailure.rx(#"((?<![A-Za-z0-9_])curl\b[^\n\r]{0,400}?\s(?:-u|--user)[ =]['"]?[^\s:'"`\\]{1,80}:)[^\s'"`\\]+"#)
     static let standalone = exact("\(openAI)|\(gitHub)|\(underscored)")
-    static let dotted = exact(#"\b(?<![A-Za-z0-9_]-{0,8})[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*){2}(?:\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*)?\b"#)
+    static let dotted = exact(#"(?:(?<![A-Za-z0-9_\\])|(?<=\\[nrtbf])|(?<=\\)(?![nrtbf]))(?=[A-Za-z0-9_])(?<![A-Za-z0-9_]-{1,8})[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*){2}(?:\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*)?"# + closes)
     static let pem = exact(#"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z]+ )*PRIVATE KEY-----|$)"#)
 
     static func replace(_ re: NSRegularExpression?, in text: String, with template: String) -> String {
@@ -100,6 +134,7 @@ public enum SecretRedaction {
         var out = replace(bearer, in: text, with: "$1\(redacted)")
         out = replace(standaloneBearer, in: out, with: "$1\(redacted)")
         for shape in shapes { out = replace(shape, in: out, with: redacted) }
+        for named in [header, cookie, password, addressed, curlUser] { out = replace(named, in: out, with: "$1\(redacted)") }
         out = replace(pem, in: out, with: redacted)
         return replaceJWTs(out)
     }
@@ -152,6 +187,16 @@ public enum SecretRedaction {
                                                   "CREDENTIALS", "PRIVATE", "BEARER", "AUTHORIZATION", "APIKEY"]
     static let publicNames: Set<String> = ["PUBLIC_KEY_PATH", "PUBLIC_KEY", "SORT_KEY", "CACHE_KEY", "ROUTING_KEY", "PARTITION_KEY", "IDEMPOTENCY_KEY", "KEYBOARD_LAYOUT"]
 
+    /// A setting whose name and whose value both say it is one: a count is a number.
+    // theirs: packages/adapter-utils/src/command-redaction.ts#isOrdinaryDiagnosticEnvSetting at dadbc495
+    static func isOrdinary(_ key: String, _ value: String) -> Bool {
+        let name = key.uppercased()
+        if publicNames.contains(name) { return true }
+        func ends(_ pattern: String) -> Bool { name.range(of: "(?:^|_)(?:\(pattern))$", options: .regularExpression) != nil }
+        if ends("FLAG|ENABLED|DISABLED|DEBUG"), ["0", "1", "true", "false"].contains(value.lowercased()) { return true }
+        return ends("COUNT|WORKERS|PORT|MAX_TOKENS") && !value.isEmpty && value.utf8.allSatisfy { $0 >= 0x30 && $0 <= 0x39 }
+    }
+
     /// The values of an environment a run must not say: under a name that says
     /// secret, or a secret by their shape, and the password of an address. Not
     /// every value under a name nobody knows, as Paperclip's: here those are
@@ -163,8 +208,7 @@ public enum SecretRedaction {
             let segments = key.uppercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
             let named = segments.contains { credentialSegments.contains($0) }
                 || segments.last == "KEY" || (segments.last == "ID" && segments.dropLast().last == "KEY") || isSecretName(key.utf8)
-            let known = publicNames.contains(key.uppercased())
-            if (named && !known) || SignedLinks.holds(value) || diagnostic(value) != value || looksLikeJWT(value) { out.insert(value) }
+            if (named && !isOrdinary(key, value)) || SignedLinks.holds(value) || diagnostic(value) != value || looksLikeJWT(value) { out.insert(value) }
             if let password = URLComponents(string: value)?.percentEncodedPassword, !password.isEmpty {
                 out.formUnion([value, password, password.removingPercentEncoding ?? password])
             }

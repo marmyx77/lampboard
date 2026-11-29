@@ -377,7 +377,7 @@ lampd task run --spec task.json
  "instructions": "Write the summary in summary.md.", "session": null,
  "maxTurns": 20, "tokenBudget": 2000000, "configDir": null, "timeoutSeconds": null,
  "inactivitySeconds": null, "model": null, "effort": null,
- "appendSystemPrompt": null}
+ "appendSystemPrompt": null, "steer": null, "planFile": null}
 ```
 
 - With `"adapter": "claude"` it runs `claude -p --output-format stream-json --verbose` in the folder, the

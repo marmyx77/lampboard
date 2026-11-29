@@ -73,7 +73,7 @@ struct RemoteSessionReader {
             return nil
         }
 
-        input.fileHandleForWriting.write(Data(RemoteProbeScript.script.utf8))
+        try? input.fileHandleForWriting.write(contentsOf: Data(RemoteProbeScript.script.utf8))
         input.fileHandleForWriting.closeFile()
 
         // Read before waiting: a pipe that fills up while we wait deadlocks, and

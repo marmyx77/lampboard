@@ -164,7 +164,7 @@ enum LampMasterE2ESuite {
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice
             guard (try? process.run()) != nil else { return [:] }
-            input.fileHandleForWriting.write(Data(lines.map { $0 + "\n" }.joined().utf8))
+            try? input.fileHandleForWriting.write(contentsOf: Data(lines.map { $0 + "\n" }.joined().utf8))
             try? input.fileHandleForWriting.close()
             let data = output.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
