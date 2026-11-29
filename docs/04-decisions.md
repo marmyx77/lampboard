@@ -7907,3 +7907,123 @@ not allowed by a missing `if`.
 
 **Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
 to ask for: the line is missing from its table.
+
+## D240 · A cause is a wake, and a digest is only what it reads
+
+**Decided.** Each thing of class in the Registro — a blocked item, a problem broken or back,
+an answer, a gift — is one wake with a key of its own, written before anything runs. What a
+run reads is made when it starts, from the Registro as it is then, and every wake whose cause
+is in it is that run's. The fingerprint of the digest decides nothing any more.
+
+**Why.** «The same digest as the last run» was asked of the digest a run had *left*, so what
+came while a director worked, and what came under STOP, was dropped as already read (bench of
+29 November 2026: I1, W2, X2, none of three).
+
+**Discarded.** Keeping the fingerprint and taking it at the start: it still folds two causes
+that read the same.
+
+**Signal to revisit.** A cause whose key changes while nothing happened: a wake too many.
+
+## D241 · Delivered by a run that ended well, and nothing else
+
+**Decided.** A wake, and the answer or the gift it carries, is delivered when the run that read
+it ended well. A run that read it and did not gives it back. Given back, it asks for no run of
+its own while retries are off: it goes with the next cause, or when the person says so.
+
+**Why.** Marked at the launch, an answer whose run met a 529 was gone and shown as delivered
+(Q4).
+
+**Signal to revisit.** A person's answer that waits a day for another cause: then retries are
+what is missing.
+
+## D242 · Nothing is tried again by itself; a start that never was is not a retry
+
+**Decided.** Whether, when and in which lane a run is tried again is `RetryPlan`; that it is
+acted on is `RetrySwitch`: a word in lampd's own store that no verb, no socket and no
+configuration writes, and every brake built (`RetrySwitch.built`, a list in the code). A case
+is red if either alone turns it on. With the switch off the plan is noted in the run's events
+and nothing is scheduled.
+
+A run in which nothing was spawned — the process killed between the row and `systemd-run`, a
+unit gone before its exec claimed it, STOP pressed in between — has not been tried: its wakes
+go again by themselves, at most six times in an hour.
+
+**Why.** A 529 that retries is the first thing lampd would do that spends money with nobody
+asking; its brakes (E-T9, E-R19, E-Q3, E-B1, Stop) come in the same release. A start that
+provably never happened is the one the person, or a rule of theirs, asked for.
+
+**Signal to revisit.** The release that ships the brakes: the list is filled there, with the
+gesture that writes the word.
+
+## D243 · The end of a run is read from its unit, and a Stop is done when the unit is gone
+
+**Decided.** A live row is compared with systemd: a unit it does not have, or another boot of
+the machine, is proof; no answer is none. With proof the run is ended — from the result it
+kept, when it kept one. Without proof, past any end, it is `unknown` and the person's. A Stop
+is written first, with who and why; a second one is the first; it is called done when the unit
+is gone and the end is written, and «not proven yet» otherwise. `SIGTERM` is noted by the
+unit's own process, which writes its end: cancelled when a Stop was written, interrupted when
+none was.
+
+**Why.** A machine that died in the middle of a run left it «started» for seventy minutes and
+then unknown (S1b); nobody could stop a run at all (X1).
+
+**Signal to revisit.** A host without systemd.
+
+## D244 · What something else runs is a run too, and an older lampd does not see it
+
+**Decided.** For a role that lampd does not run itself, `lampd team wake` hands over a run whose
+unit is `external`; `lampd team done` ends it. It is not looked for in systemd, and its line is
+not written to the older files.
+
+**Why.** Told of it, an older `lampd` put back would find a run with no unit, call it lost, and
+refuse to wake that director again.
+
+**Signal to revisit.** The day every role is lampd's own.
+
+## D245 · The prompt is made at the claim, and the task keeps its own words
+
+**Decided.** An execution's `spec` holds what it was asked. The digest, the answers, the handoff
+note and the session are put together by the unit's exec, when it claims the run, and kept
+nowhere. A conversation that is gone is handed over once, at the start that finds it gone.
+
+**Why.** A task resumed hours later read the digest of hours before, and one resumed three
+times carried three prompts, each inside the next.
+
+**Signal to revisit.** A person who needs the prompt of a run that is over: it belongs in its log.
+
+## D246 · An answer's trip is a row, made from the answer that is already there
+
+**Decided.** Each of the person's words on its way — an answer, an undo, a message, a gift — is
+a row: claimed for thirty seconds, fenced by its generation, five errors at most, none spent
+by a conversation that is not running. The row is derived from the Registro's event, which is
+the durable cause, and not written with it. The Registro still says «delivered» when a box has
+taken the message whole, as the pages show it; the row says it when the conversation's own
+transcript has our words, or when a run that read them ended well. A conversation that ended
+before taking them gives them back, and so does one at rest for a minute that has nothing of a
+claim whose process died. Written and not proven, they are never written again while that
+conversation's process lives.
+
+One answer has one road: a run that reads it claims the row, and the courier writes nothing;
+the courier claims it, and the wake that waited to carry it is let go.
+
+**Why.** A claim left by a killed process stranded the answer for good; one marked at the
+launch was lost with the run. And one answer said twice to an agent at work is an order given
+twice.
+
+**Discarded.** The row written in the answer's own transaction: every place that answers would
+have to open the store, and a store that cannot be opened would hold the answer back (D211).
+
+**Signal to revisit.** A Claude Code that answers a box: that is a better proof.
+
+## D247 · A line of before never takes a run out of its end
+
+**Decided.** An imported line, or any write of a whole row, that says another state for a run
+that has ended changes nothing and is kept in `casLosses`; so is one that calls unknown a task
+whose runs have all ended.
+
+**Why.** With its file's disk full, a run ended well only in the store; an older `lampd` put
+back reaped it, and its «lost» was read over the end.
+
+**Signal to revisit.** None known.
+

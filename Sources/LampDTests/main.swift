@@ -7,6 +7,7 @@ import TestKit
 // in the pinned toolchain's container; it builds and runs on the Mac too.
 
 if CommandLine.arguments.dropFirst().first == "--store-child" { exit(StoreChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
+if CommandLine.arguments.dropFirst().first == "--work-child" { exit(WorkChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
 setvbuf(stdout, nil, _IOLBF, 0)
 Instrument.prove()
 
@@ -23,12 +24,19 @@ let suites: [TestSuite] = [
     SmallSuites.replay,
     RegistroStoreSuite.suite,
     AnswerCourierSuite.suite,
+    DeliverySuite.suite,
     ItemDeskSuite.suite,
     ItemModelSuite.suite,
     TaskRunnerSuite.suite,
     TeamSuite.suite,
     ArgumentsSuite.suite,
     ExecutorSuite.suite,
+    WorkSuite.wakes,
+    RunSuite.moves,
+    StopSuite.suite,
+    RetrySuite.suite,
+    SessionSuite.suite,
+    WorkCrashSuite.suite,
     StoreSuite.suite,
     StoreImportSuite.suite,
     StoreCrashSuite.suite,

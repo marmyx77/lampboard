@@ -123,7 +123,19 @@ public struct RegistroCollect {
                 entries.append(SessionHandoff.Entry(kind: "person", id: record["uuid"] as? String ?? "", body: prompt))
             }
         }
-        return SessionHandoff.render(project: project ?? "unknown", session: session, entries: entries)
+        return SessionHandoff.render(project: project ?? "unknown", session: session, entries: entries + answers(session: session))
+    }
+
+    /// What the person answered to this conversation's own questions, the latest last.
+    private func answers(session: String) -> [SessionHandoff.Entry] {
+        let state = RegistroStore(paths: paths).state()
+        return state.all.filter { $0.item.owner.chain.contains(session) && $0.closed?.reason == .answered }
+            .sorted { ($0.closed?.at ?? .distantPast) < ($1.closed?.at ?? .distantPast) }.suffix(8).compactMap { entry in
+                entry.answer.map { answer in
+                    let said = entry.item.options.first { $0.id == answer }?.label ?? answer
+                    return SessionHandoff.Entry(kind: "answer", id: entry.item.id, body: "\(entry.item.title) → \(said)")
+                }
+            }
     }
 
     /// The prompt of a headless run (`claude -p`, `entrypoint: sdk-cli`): a user

@@ -9,6 +9,9 @@ public struct TransientUnit: Equatable, Sendable {
     public var environment: [String: String]
     /// systemd stops it past this, whatever the run does.
     public var maxSeconds: Int
+
+    /// How long a unit asked to stop may take before what is left of it is killed.
+    public static let stopSeconds: TimeInterval = 20
 }
 
 public enum LaunchOutcome: Equatable, Sendable {
@@ -48,6 +51,7 @@ public struct SystemdRunLauncher: UnitLauncher {
         var out = ["--user", "--unit", unit.name, "--collect", "--quiet",
                    "--description", "LampBoard task \(unit.name.dropFirst(TaskExecutor.unitPrefix.count))",
                    "--property=Restart=no", "--property=RuntimeMaxSec=\(unit.maxSeconds)",
+                   "--property=TimeoutStopSec=\(Int(TransientUnit.stopSeconds))",
                    "--working-directory=\(unit.directory)"]
         for key in unit.environment.keys.sorted() { out.append("--setenv=\(key)=\(unit.environment[key]!)") }
         return out + ["--"] + unit.command

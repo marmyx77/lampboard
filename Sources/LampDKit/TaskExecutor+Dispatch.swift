@@ -1,0 +1,257 @@
+import Foundation
+import LampBoardCore
+
+/// From a queued run to a unit systemd has: the row says `launching` before
+/// `systemd-run` is asked, and what it answered after.
+extension TaskExecutor {
+
+    /// Why a queued run does not start now.
+    enum Held: Error, Equatable {
+        case stopped
+        case role(String)
+        case predecessor(String)
+        case cap(ExecutorCaps.Park)
+        case rejected(String)
+        case gone(RunState?)
+    }
+
+    /// One queued run, started: the gates again at the moment of the claim (E-Q10,
+    /// E-Q11), the row, the unit. A run somebody else has moved is left to them.
+    func dispatch(_ run: String, windows read: ExecutorCaps.Windows? = nil, now: Date) -> Outcome {
+        let claimed: (Engine.Run, TaskRecord)
+        do {
+            guard let known = try Store.open(paths).read({ tx in try tx.get(Engine.Run.self, run).flatMap { try tx.record($0.execution) } }) else {
+                return .refused("no run \(run)")
+            }
+            // The windows may be asked of the provider: never inside a transaction.
+            let windows = read ?? self.windows(known.spec)
+            let gate = known.team.flatMap { roleGate($0.project, $0.role) }
+            claimed = try ledger.transact(now: now) { tx in try claimForLaunch(tx, run, windows: windows, gate: gate) }
+        } catch let held as Held {
+            return refused(run, held, now: now)
+        } catch {
+            return .refused("\(error)")
+        }
+        let (row, record) = claimed
+        // Between the row and the unit: a check may stop the process here.
+        WorkFault.reach(.launching)
+        let unit = TransientUnit(name: row.unit, command: [selfPath, "task", "exec", "--id", record.id, "--run", String(row.n)],
+                                 directory: record.spec.folder, environment: environment, maxSeconds: Int(deadline.rounded()) + 300)
+        let outcome = launcher.launch(unit)
+        WorkFault.reach(.launched)
+        return settle(launch: row, record: record, outcome, now: now)
+    }
+
+    /// The queued runs nobody started, oldest first, and the scheduled ones whose
+    /// time came while retries are on (`RetrySwitch`); off, they wait.
+    /// - Parameter enabled: the projects whose teams' runs start; a task of no team always may.
+    @discardableResult
+    func dispatchDue(now: Date, enabled: Set<String>) -> [String: Outcome] {
+        guard Store.exists(paths), let store = try? Store.open(paths) else { return [:] }
+        if retriesOn(store) { promote(now: now) } else { unschedule(now: now) }
+        let queued = (try? store.read { tx in try line(tx, now: now) }) ?? []
+        var out: [String: Outcome] = [:]
+        for one in queued where one.run.project.map(enabled.contains) ?? true {
+            guard out.count < ClaimBackoff.attemptsPerPass else { break }
+            let person = one.place.byPerson || one.place.reason?.isPerson == true
+            guard Self.backoff.allows(one.run.id, mark: mark(one.run), person: person, now: now) else { continue }
+            let outcome = dispatch(one.run.id, now: now)
+            if case .refused = outcome { Self.backoff.note(one.run.id, mark: mark(one.run), at: now) } else { Self.backoff.forget(one.run.id) }
+            out[one.run.id] = outcome
+        }
+        return out
+    }
+
+    /// The claims refused, as this process remembers them (E-Q6).
+    static let backoff = Backoff()
+    final class Backoff: @unchecked Sendable {
+        private let lock = NSLock()
+        private var memory = ClaimBackoff()
+        func allows(_ run: String, mark: String, person: Bool, now: Date) -> Bool { lock.withLock { memory.allows(run, mark: mark, person: person, now: now) } }
+        func note(_ run: String, mark: String, at: Date) { lock.withLock { memory.note(run, mark: mark, at: at) } }
+        func forget(_ run: String) { lock.withLock { memory.forget(run) } }
+    }
+
+    /// What a refusal depends on: the run as it is, and STOP, which is no change of it.
+    private func mark(_ run: Engine.Run) -> String { "\(paths.stateDirectory)@\(run.version)@\(RegistroSwitches(paths: paths).stopped(project: run.project ?? ""))" }
+
+    /// The queued runs in the order they start, with each one's place (E-Q13).
+    func line(_ tx: StoreTransaction, now: Date) throws -> [(run: Engine.Run, place: QueueLine.Run)] {
+        let queued = try tx.all(Engine.Run.self, where: "state = 'queued'", order: "queuedAt, createdAt, id")
+        let places = try queued.map { run -> QueueLine.Run in
+            let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued])
+            let origin = try tx.get(Engine.Execution.self, run.execution)?.origin
+            let reasons = wakes.map(WakeDesk.reason)
+            return QueueLine.Run(id: run.id, createdAt: run.queuedAt ?? run.createdAt, reason: reasons.first { $0.isPerson } ?? reasons.first,
+                                 byPerson: origin == TaskRecord.Origin.person.rawValue || wakes.contains { $0.actorKind == RewakeThrottle.Actor.person.rawValue })
+        }
+        return QueueLine.order(places, now: now).compactMap { place in queued.first { $0.id == place.id }.map { ($0, place) } }
+    }
+
+    /// `lampd task list`'s lines for what waits: next, or after whom, or why.
+    func waitingLines(now: Date) -> [String] {
+        guard Store.exists(paths), let store = try? Store.open(paths), let line = try? store.read({ try line($0, now: now) }) else { return [] }
+        return QueueLine.places(line.map(\.place)).map { "queued  " + $0 }
+    }
+
+    /// The scheduled runs whose time came, queued: each once.
+    private func promote(now: Date) {
+        _ = try? ledger.transact(now: now) { tx in
+            for run in try tx.all(Engine.Run.self, where: "state = 'scheduled' AND notBefore <= ?", [.text(EngineRowCodec.stamp(now))], order: "notBefore, id") {
+                _ = try tx.move(Engine.Run.self, run.id, seen: .scheduled, event: .due, by: "dispatcher") { $0.queuedAt = tx.at }
+            }
+        }
+    }
+
+    func retriesOn(_ store: Store) -> Bool { (try? store.read { RetrySwitch.isOn(word: try $0.setting(RetrySwitch.name), built: brakes) }) ?? false }
+
+    static let retriesOffCode = "retries_off"
+
+    /// Retries switched off: what was scheduled is cancelled, and what it carried
+    /// waits for another cause, or the person.
+    private func unschedule(now: Date) {
+        guard let store = try? Store.open(paths), ((try? store.read { try $0.query("SELECT 1 FROM runs WHERE state = 'scheduled' LIMIT 1") }) ?? []).isEmpty == false else { return }
+        _ = try? ledger.transact(now: now) { tx in
+            for run in try tx.all(Engine.Run.self, where: "state = 'scheduled'") {
+                guard try tx.move(Engine.Run.self, run.id, seen: .scheduled, event: .cancel, by: "dispatcher", change: {
+                    $0.errorCode = Self.retriesOffCode
+                    $0.endedAt = tx.at
+                    $0.workStarted = false
+                }).won != nil, var record = try tx.record(run.execution) else { continue }
+                record.status = .failed
+                record.reason = "retries are off"
+                record.at = tx.at
+                try tx.put(record)
+            }
+        }
+    }
+
+    /// A scheduled run started now, at somebody's word: the same run, the same gates.
+    func startNow(_ run: String, now: Date) -> Outcome {
+        _ = try? ledger.transact(now: now) { tx in
+            try tx.move(Engine.Run.self, run, seen: .scheduled, event: .due, by: "person") { $0.queuedAt = tx.at }
+        }
+        return dispatch(run, now: now)
+    }
+
+    /// `queued` → `launching`, with every gate asked in the same transaction.
+    private func claimForLaunch(_ tx: StoreTransaction, _ id: String, windows: ExecutorCaps.Windows, gate: String?) throws -> (Engine.Run, TaskRecord) {
+        guard let run = try tx.get(Engine.Run.self, id), run.state == .queued else { throw Held.gone(try tx.get(Engine.Run.self, id)?.state) }
+        guard let record = try tx.record(run.execution) else { throw Held.rejected("its task's line cannot be read") }
+        if isStopped(record) { throw Held.stopped }
+        if let why = try held(tx, record) ?? gate { throw Held.role(why) }
+        // E-Q11: nothing starts behind a run whose process may still be there.
+        let before = try tx.openRuns(of: run.execution).filter { $0.id != id && ($0.state.isLive || $0.n < run.n) }
+        if let one = before.first { throw Held.predecessor(one.id) }
+        if let project = run.project, let role = run.role,
+           let one = try tx.openRuns(project: project, role: role).first(where: { $0.id != id && $0.state.isLive }) { throw Held.predecessor(one.id) }
+        // E-Q7: what can never start is said now, not at every pass.
+        if let problem = rejection(record) { throw Held.rejected(problem) }
+        if case .park(let park) = try admit(record, windows: windows, tx: tx, now: tx.at) { throw Held.cap(park) }
+        let moved = try tx.move(Engine.Run.self, id, seen: .queued, event: .dispatch, by: "dispatcher")
+        guard let won = moved.won else { throw Held.gone(nil) }
+        try tx.tell(won)
+        return (won, record)
+    }
+
+    /// A reason that will not pass by waiting.
+    func rejection(_ record: TaskRecord) -> String? {
+        if let problem = record.spec.problem { return problem }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: record.spec.folder, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return "\(record.spec.folder) is not a folder here"
+        }
+        return nil
+    }
+
+    /// STOP, the machine's or the project's own.
+    func isStopped(_ record: TaskRecord) -> Bool { RegistroSwitches(paths: paths).stopped(project: Self.project(record)) }
+
+    private func refused(_ run: String, _ held: Held, now: Date) -> Outcome {
+        switch held {
+        case .stopped: return .refused("STOP is on: \(run) waits; lampd resume to go on")
+        case .role(let why): return .refused("\(run) waits: \(why)")
+        case .predecessor(let other): return .refused("\(run) waits for \(other) to end")
+        case .gone(let state): return .refused("\(run) is \(state?.rawValue ?? "not there")")
+        case .cap(let park):
+            guard let record = try? cancelQueued(run, status: .suspended, reason: park.reason, code: "cap", now: now) else { return .refused("\(run) was moved by somebody else") }
+            let item = (try? writePark(park, record: record, now: now)) ?? "?"
+            return .parked(item: item, reason: park.reason)
+        case .rejected(let why):
+            guard let record = try? cancelQueued(run, status: .failed, reason: why, code: "queued_run_claim_rejected", now: now) else { return .refused("\(run) was moved by somebody else") }
+            try? RegistroStore(paths: paths).append([RegistroEvent(at: now, .created(rejectedItem(record, why: why, now: now)))])
+            return .refused(why)
+        }
+    }
+
+    /// A queued run that will not start: cancelled with its code, its execution as it is left.
+    private func cancelQueued(_ run: String, status: TaskRecord.Status, reason: String, code: String, now: Date) throws -> TaskRecord? {
+        try ledger.transact(now: now) { tx in
+            let moved = try tx.move(Engine.Run.self, run, seen: .queued, event: .cancel, by: "dispatcher") {
+                $0.errorCode = code
+                $0.detail = reason
+                $0.workStarted = false
+                $0.endedAt = tx.at
+            }
+            guard let won = moved.won, var record = try tx.record(won.execution) else { return nil }
+            record.status = status
+            record.reason = reason
+            record.at = tx.at
+            try tx.put(record)
+            return record
+        }
+    }
+
+    func rejectedItem(_ record: TaskRecord, why: String, now: Date) -> RegistroItem {
+        RegistroItem(id: "start-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .blocked, title: "\(record.id) cannot start",
+                     detail: "\(why). lampd task resume --id \(record.id) to try it again.", owner: ItemOwner(project: Self.project(record), role: record.team?.role),
+                     account: TaskRunner.account(record.spec), author: record.team?.role ?? "lampd", source: ItemSource(text: why, via: "executor"), createdAt: now,
+                     identityKey: "\(Self.project(record)):start:\(record.id)", waiting: .dependency, gesture: record.team == nil)
+    }
+
+    /// What `systemd-run` answered, over the row this start wrote and no other:
+    /// the unit's own exec may have moved it on already.
+    private func settle(launch run: Engine.Run, record: TaskRecord, _ outcome: LaunchOutcome, now: Date) -> Outcome {
+        switch outcome {
+        case .launched:
+            try? ledger.transact(now: now) { tx in
+                if let won = try tx.move(Engine.Run.self, run.id, seen: .launching, event: .accepted, by: "dispatcher", change: { $0.launchedAt = tx.at }).won {
+                    try tx.tell(won)
+                }
+            }
+            return .launched(run: run.n, unit: run.unit)
+        case .timedOut:
+            try? ledger.transact(now: now) { tx in
+                guard let won = try tx.move(Engine.Run.self, run.id, seen: .launching, event: .unanswered, by: "dispatcher",
+                                            change: { $0.detail = "systemd-run did not answer" }).won else { return }
+                try tx.tell(won)
+                guard var after = try tx.record(run.execution) else { return }
+                after.status = .unknown
+                after.reason = "its start timed out"
+                after.at = tx.at
+                try tx.put(after)
+            }
+            return .launchTimedOut
+        case .failed(let why):
+            var after = record
+            after.status = record.waitingOn.isEmpty ? .failed : .deferred
+            after.reason = why
+            end(run, seen: .launching, event: .launchRefused, by: "dispatcher", record: after, result: nil, now: now) {
+                $0.errorCode = TaskRunRecord.launchFailedCode
+                $0.detail = why
+                $0.workStarted = false
+            }
+            return .launchFailed(why)
+        }
+    }
+}
+
+/// Points between the steps of a run where a check may stop the process.
+/// Nothing sets it outside the checks.
+package enum WorkFault: String, CaseIterable, Sendable {
+    case cause, receipt, admitted, launching, launched, claimed, answered, kept, exited, ended
+    case courierClaimed, courierSaid, courierWritten, courierNoted
+
+    nonisolated(unsafe) package static var at: ((WorkFault) -> Void)?
+    @inline(__always) static func reach(_ point: WorkFault) { at?(point) }
+}

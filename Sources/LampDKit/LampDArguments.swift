@@ -120,6 +120,7 @@ public enum LampDArguments {
         Verb(path: ["task", "run"], values: ["spec"], usage: "task run --spec <file.json>"),
         Verb(path: ["task", "start"], values: ["spec"], flags: ["auto"], usage: "task start --spec <file.json> [--auto]"),
         Verb(path: ["task", "resume"], values: ["id"], usage: "task resume --id <task>"),
+        Verb(path: ["task", "stop"], values: ["id", "project", "role", "reason"], usage: "task stop --id <task> | --project p --role r  [--reason r]"),
         Verb(path: ["task", "exec"], values: ["id", "run"], usage: "task exec --id <task> --run <n>"),
         Verb(path: ["task", "list"], usage: "task list"),
         Verb(path: ["round"], usage: "round"),

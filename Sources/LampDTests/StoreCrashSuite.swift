@@ -75,7 +75,8 @@ enum StoreCrashSuite {
                 var all = Set<String>(), killed = 0
                 for i in 0..<30 {
                     let child = StoreChild.spawn(["write", p.home, "o", "\(i * 100_000)", "100000"])
-                    usleep(UInt32.random(in: 20_000...90_000))
+                    // Later and later: a machine at work starts a process and syncs a disk slowly.
+                    usleep(UInt32.random(in: 20_000...90_000) + UInt32(i) * 20_000)
                     kill(child.processIdentifier, SIGKILL)
                     let out = StoreChild.finish(child)
                     if out.signalled { killed += 1 }
@@ -202,7 +203,7 @@ enum StoreCrashSuite {
                     let applied = try raw.run("SELECT number FROM migrations ORDER BY number").compactMap { $0["number"]?.int }
                     let there = try !raw.run("SELECT 1 FROM sqlite_schema WHERE name = 'later'").isEmpty
                     t.expectEqual(there, applied.contains(90), "\(point.rawValue): the step and its name go together")
-                    t.expectEqual(applied, point == .migrationCommitted ? [1, 90] : [1], "\(point.rawValue)")
+                    t.expectEqual(applied, StoreMigrations.all.map(\.number) + (point == .migrationCommitted ? [90] : []), "\(point.rawValue)")
                     let copies = try FileManager.default.contentsOfDirectory(atPath: Store.backups(p)).filter { $0.hasSuffix(".db") }
                     t.expect(!copies.isEmpty, "\(point.rawValue): the copy was made first")
                     for copy in copies {
@@ -213,7 +214,7 @@ enum StoreCrashSuite {
                     t.expectEqual(StoreChild.finish(StoreChild.spawn(["migrate", p.home])).said, ["migrated"], "\(point.rawValue): finished by the next start")
                     let after = try Store.open(p, migrations: StoreMigrations.all + StoreSuite.later)
                     try after.check()
-                    t.expectEqual(try after.appliedSteps(), [1, 90, 91], "\(point.rawValue): all of it")
+                    t.expectEqual(try after.appliedSteps(), StoreMigrations.all.map(\.number) + [90, 91], "\(point.rawValue): all of it")
                     t.expectEqual(try after.read { try $0.query("SELECT id FROM executions") }.count, 1, "\(point.rawValue): with its rows")
                 }
             }

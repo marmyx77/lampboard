@@ -51,6 +51,7 @@ import Darwin
 //   lampd task start --spec <file.json> [--auto]   the same task as a transient systemd unit, its row written first
 //                                     (exit 0 launched, 3 held by a cap, 1 refused or failed)
 //   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
+//   lampd task stop --id <task>       its run stopped: written first, done only when its process is gone
 //   lampd task list                   the tasks and their last runs
 //   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
@@ -92,7 +93,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list | round | team | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -365,12 +366,25 @@ case "task":
         let outcome = executor().resume(id: id, now: Date())
         print(outcome.line)
         exit(outcome.exitCode)
+    case "stop":
+        // Stop: written first, with who and why; done only when nothing of it is alive. Exit 0 done, 3 not proven yet.
+        let runner = executor()
+        guard let id = option("id") ?? option("project").flatMap({ project in option("role").flatMap { runner.openExecution(project: project, role: $0) } }) else {
+            fail("task stop --id <task> | --project p --role r (with a run open)", code: 1)
+        }
+        let session = environment["CLAUDE_CODE_SESSION_ID"].flatMap { $0.isEmpty ? nil : $0 }
+        let request = RunCancellation.requested(by: session == nil ? .user : .agent, id: session ?? "lampd task stop", reason: option("reason") ?? "Stop", at: Date())
+        let stopped = runner.stop(id: id, request)
+        print(stopped.line)
+        exit(stopped.exitCode)
     case "exec":
         // What the unit runs; not for the person.
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
+        // Told to stop, by systemd: the run is ended by this process, not with it.
+        UnitSignal.listen()
         guard let result = executor().exec(id: id, run: run, process: LiveTaskProcess(),
                                            claude: TaskRunner.locateClaude(environment: environment),
-                                           home: environment["HOME"] ?? paths.home) else {
+                                           home: environment["HOME"] ?? paths.home, interrupted: { UnitSignal.heard }) else {
             fail("run \(run) of \(id) is not waiting to start", code: 1)
         }
         // One line for the unit's journal; the whole result is kept in the state directory.
@@ -379,10 +393,9 @@ case "task":
     case "list":
         let executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "",
                                     settings: config.caps, windows: { _ in .unknown })
-        executor.reap(now: Date())
         print(executor.listLines().joined(separator: "\n"))
     default:
-        fail("task run --spec f | start --spec f [--auto] | resume --id t | list")
+        fail("task run --spec f | start --spec f [--auto] | resume --id t | stop --id t | list")
     }
 
 case "round":

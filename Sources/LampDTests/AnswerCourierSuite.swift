@@ -1,6 +1,6 @@
 import Foundation
 import LampBoardCore
-import LampDKit
+@testable import LampDKit
 import TestKit
 #if canImport(Glibc)
 import Glibc

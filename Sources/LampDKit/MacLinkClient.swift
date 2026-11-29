@@ -110,12 +110,12 @@ public final class MacLinkClient: @unchecked Sendable {
         return true
     }
 
-    /// The teams as they run, when teams.json, the Registro or the brake's
-    /// ledgers changed, or a minute has passed; nil when there is no team.
+    /// The teams as they run, when teams.json, the Registro or the engine's
+    /// store changed, or a minute has passed; nil when there is no team.
     public func teamsDue(at now: Date) -> TeamsWire? {
         let fm = FileManager.default
         guard fm.fileExists(atPath: paths.teamsFile) else { return nil }
-        let signature = [paths.teamsFile, RegistroStore(paths: paths).path, TeamCommand.Ledgers(paths: paths).path].map { path -> String in
+        let signature = [paths.teamsFile, RegistroStore(paths: paths).path, Store.file(paths), Store.file(paths) + "-wal"].map { path -> String in
             let a = try? fm.attributesOfItem(atPath: path)
             return "\((a?[.size] as? NSNumber)?.intValue ?? 0):\((a?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
         }.joined(separator: "|")

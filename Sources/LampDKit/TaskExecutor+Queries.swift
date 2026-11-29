@@ -20,17 +20,6 @@ extension TaskExecutor {
         ledger.snapshot().all.last { $0.team == TaskRecord.TeamRef(project: project, role: role) }
     }
 
-    /// A role's last session, and the instructions' fingerprint when it began.
-    public func lastSession(project: String, role: String) -> (session: String, instructionsAtStart: String?)? {
-        let snapshot = ledger.snapshot()
-        for record in snapshot.all.reversed() where record.team == TaskRecord.TeamRef(project: project, role: role) {
-            if let session = snapshot.runs[record.id]?.reversed().compactMap(\.session).first {
-                return (session, record.instructionsAtStart)
-            }
-        }
-        return nil
-    }
-
     /// When a role's last run ended.
     public func lastFinished(project: String, role: String) -> Date? {
         let snapshot = ledger.snapshot()
@@ -55,6 +44,7 @@ extension TaskExecutor {
             if let reason = record.reason { line += "  — \(reason)" }
             return line
         }
-        return lines.isEmpty ? ["no task"] : lines
+        let waiting = waitingLines(now: Date())
+        return lines.isEmpty ? ["no task"] : lines + waiting
     }
 }

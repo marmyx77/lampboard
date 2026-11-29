@@ -86,7 +86,14 @@ roles, deliveries, requests, products, costs and routines; it sees `stopping` an
 lost. **When this one comes back** it reads what the older one appended before it reads or
 writes anything else, the latest line winning; its own lines are known and never taken for
 the older one's. What the older one did to a task the store held in a finer state is then
-the truth, with a `run.state` event by `import`.
+the truth, with a `run.state` event by `import`; a run that has ended stays ended, and what the
+line said is in `casLosses` (D247).
+
+`team-wakes.json` was taken over once and is left as it was: an older `lampd` put back finds
+there the wakes it had, looks at them again (at most one run too many, which reads a digest
+that says nothing new), and adds its own, which are taken when the newer is back; the wakes
+written meanwhile in the store wait there unseen. A run that something else runs (`external`)
+is not told to it (D244).
 
 Two things do not survive going back: a wake held or queued waits where it is, unseen, until
 this `lampd` is back; and a `lampd` **of this kind but older**, with fewer steps, refuses the
@@ -134,10 +141,10 @@ One try. `id` is `<execution>#<n>`.
 | `id` `execution` `n` `project` `role` `account` `unit` `predecessor` | admission (lane 2), at birth |
 | `state` `version` | `move` |
 | `lane` `attempt` `notBefore` | admission and the retry plan (lane 2) |
-| `invocation` `launchedAt` `queuedAt` | the dispatcher (lane 2) |
-| `pid` `pgid` `processStart` `bootId` `startedAt` `sessionBefore` | exec, at its claim (lane 1) |
-| `workStarted` `lastOutputAt` `liveness` | exec, while it runs (lane 1) |
-| `stopRequestedAt` `stopBy` `stopSource` `stopReason` | Stop (lane 1), in the write that moves it |
+| `launchedAt` `queuedAt` | the dispatcher (lane 2) |
+| `invocation` `bootId` `startedAt` `sessionBefore` | exec, at its claim (lane 2); `bootId` is the kernel's boot id |
+| `pid` `pgid` `processStart` `workStarted` `lastOutputAt` `liveness` | exec, while it runs (lane 1), over the row and no other column: no `version`, no `updatedAt`, no older line. `processStart` is `<ticks> pid:[n]` |
+| `stopRequestedAt` `stopBy` `stopSource` `stopReason` | Stop (lane 2, E-X1), in the write that moves it; `stopSource` and `stopReason` again at the end of one that nobody asked to stop |
 | `errorCode` `errorFamily` `cause` `outcome` `failure` `session` `tokens` `costUsd` `items` `detail` `endedAt` | the run's end (lane 1 judges, lane 2 writes it with `Store.end`) |
 | `sessionDecision` | the session's rule (lane 2, E-S5) |
 | `createdAt` `updatedAt` | the store |
@@ -157,12 +164,12 @@ Append-only: the file refuses a change and a deletion. `seq` starts at 1 and has
 |---|---|---|
 | `run.state` | `from`, `to`, `event` | `move`, by itself |
 | `run.cas_lost` | `wanted`, `expected`, `found` | `move`, by itself |
-| `run.stop_asked` | `by`, `source`, `reason` | Stop (lane 1) |
+| `run.stop_asked` | `by`, `source`, `reason` | Stop (lane 2) |
 | `run.invocation` | `invocation`, `pid`, `bootId` | exec (lane 1) |
 | `run.usage` | the four counters | exec (lane 1) |
 | `run.log` | `path`, `bytes`, `sha256` | exec (lane 1) |
 
-A lane's own kinds begin with its name: `retry.…`, `role.…`.
+A lane's own kinds begin with its name: `retry.…`, `work.…`, `role.…`.
 
 ### `runLogs`
 
@@ -174,8 +181,8 @@ The index of a run's log (E-E19); the NDJSON file is the log.
 
 ### `sessions`
 
-The session a role takes up for a piece of work (E-S5). `scope` is `<project>/<role>`, or
-`<project>/<role>#<item>`.
+The session a role takes up for a piece of work (E-S5). `scope` is `<project>/<role>`,
+`<project>/<role>#<item>`, or `task:<execution>` for a task of no team.
 
 | columns | who |
 |---|---|
@@ -195,8 +202,10 @@ was skipped or cancelled.
 | `claimedAt` | exec, when the run reads it (lane 1 calls lane 2's function) |
 | `error` `endedAt` `updatedAt` | the run's end (lane 2) |
 
-`source` is `timer`, `assignment`, `on_demand`, `automation`. The vocabulary of `reason` is
-lane 2's (E-W2).
+`source` is `timer`, `assignment`, `on_demand`, `automation`. `reason` is one of `WakeReason`
+(E-W2). `role` is a role, or `task:<execution>` for a task of no team. `holdReason` is one of
+`WakeAdmission.Hold`: `retry_off` and `stopped_by_person` wait for another cause or the
+person, the others for what they name.
 
 ### `work`
 
@@ -224,12 +233,12 @@ one trip.
 
 | columns | who |
 |---|---|
-| `id` `item` `kind` `subject` `correlation` `payloadSha256` `sourceRun` | the answer's own write (lane 6) |
+| `id` `item` `kind` `subject` `correlation` `payloadSha256` `sourceRun` | whoever first carries it (lane 2, D246): the courier, or the claim of the run that reads it. `correlation` is the words an agent's transcript has, and the id |
 | `state` `version` | `move` |
-| `generation` `leaseOwner` `leaseUntil` `lastAttemptAt` | the courier, at a claim (lane 6); every later write names the generation it claimed |
-| `mode` `targetSession` `targetRun` `wake` | the courier (lane 6) |
-| `errors` `errorCode` | the courier (lane 6); waiting spends nothing |
-| `acknowledgedAt` | the proof (lane 6), or `Store.end` |
+| `generation` `leaseOwner` `leaseUntil` `lastAttemptAt` | the courier, at a claim (lane 2); every later write names the generation it claimed |
+| `mode` `targetSession` `targetRun` `wake` | the courier, or the run's claim (lane 2) |
+| `errors` `errorCode` | the courier (lane 2); waiting spends nothing |
+| `acknowledgedAt` | the proof (lane 2), or `Store.end` |
 | `createdAt` `updatedAt` | the store |
 
 ### `requests`
@@ -294,6 +303,15 @@ One firing; a trigger and its `dueAt` are one.
 ### The store's own
 
 `migrations`, `imports`, `outbox`, `casLosses`: nobody else writes them.
+
+### Lane 2's own
+
+`engineSettings` (step 20): `name`, `value`, `by`, `at`. `automaticRetries`, which nothing in
+lampd writes (D242), and `taken:team-wakes.json`, up to when that file was taken over.
+
+A writer of one column beside a state (lane 1's recorder) names that column alone. A `move`
+writes the whole row from the one it has just read in its own transaction, never from an older
+copy, so neither undoes the other.
 
 ## The states
 
@@ -463,14 +481,18 @@ and `suggest_tasks` take `accept` and `reject`; `request_item_verdicts` takes `a
 
 ## What is live
 
-- `TaskLedger` — every start, end and resume of the executor of today — is rows of
-  `executions` and `runs`, with their `run.state` events and the older lines. It writes
-  phases over, not by `move`: **lane 2 replaces it**, caller by caller.
+- **Runs** — admission, dispatch, claim, end, sweep and Stop are moves; an end is `Store.end`.
+  `TaskLedger` reads, and writes rows over for nobody but a check.
+- **Wakes** — every cause of a director's, the person's «Run now», the answers a task waits
+  for. `team-wakes.json` is taken over once and not written any more.
+- **Answers' trips** — `answerDeliveries`: the courier's claims, their proof, and the runs that
+  read them (D246).
+- **Sessions** — one per role, or per task of no team.
 - The service opens and reads the store whole; `doctor` and `status` speak of it; the round
-  flushes the outbox.
-- **Engine only, no caller yet**: `move`, `claim`, `insertOnce` (lanes 1 to 6), `Store.end`
-  (lane 2, E-Q1), `post(RegistroEvent)` (lane 2), every table but `executions`, `runs`,
-  `runEvents`.
+  flushes the outbox; between two rounds `EngineClock` looks when something is due.
+- **Engine only, no caller yet**: `insertOnce`, and every table but `executions`, `runs`,
+  `runEvents`, `wakes`, `sessions`, `answerDeliveries`, and `roles` (read for its holds). `RetryPlan`'s verdict is
+  noted and not acted on.
 
 ## A page per lane
 
@@ -487,8 +509,8 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
   `LiveTaskProcess.swift`, `TaskExecutor+Exec.swift`, `TaskUnits.swift`; in the Core
   `ClaudeTaskRun.swift`, `TaskTokenMeter.swift`, `RunFailure.swift`,
   `RunFailurePatterns.swift`, `TaskSpec.swift`, `TaskResult.swift`.
-- **Writes**: `runLogs`; on `runs` the columns of exec and of Stop, with `move(.claim)`,
-  `move(.stop)`, `move(.exited)`; `runEvents` of its kinds.
+- **Writes**: `runLogs`; on `runs` the columns it has while a run runs; `runEvents` of its
+  kinds. The claim, `exited` and Stop's `move` are lane 2's (E-Q1, E-X1).
 - **Not**: how a run is admitted, scheduled, retried or ended in the store (lane 2 calls
   `Store.end` with what lane 1 judged); wakes; `TaskLedger`.
 - **Order**: until lane 2 has moved the starts, exec still goes through `TaskLedger`.

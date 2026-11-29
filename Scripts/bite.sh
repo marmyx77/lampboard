@@ -1808,7 +1808,7 @@ protect Sources/LampDKit/TaskExecutor+Resume.swift
 attack_platform Scripts/test-lampd.sh "a stopped project's task started again" "a project's own STOP holds the resume" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Resume.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("|| entries.contains(where: { projectStopped($0.item.owner.project) }) { continue }", "{ continue }", 1))
+open(p, "w").write(s.replace("        facts.stopped = isStopped(record)\n", "", 1))
 PY
 
 # One team stopped and the others going on: a STOP that only the global file
@@ -1837,7 +1837,7 @@ protect Sources/LampDKit/AnswerCourier+Trips.swift
 attack_platform Scripts/test-lampd.sh "an answer carried only to the item's own conversation" "the words arrived in the conversation the page named" <<'PY'
 p = "Sources/LampDKit/AnswerCourier+Trips.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("            guard let session = route.session,\n", "            guard let session = entry.item.owner.liveSession, route.session != nil,\n", 1))
+open(p, "w").write(s.replace("            guard let session = route.session, let word = DeliveryDesk.answer(entry),\n", "            guard let session = entry.item.owner.liveSession, route.session != nil, let word = DeliveryDesk.answer(entry),\n", 1))
 PY
 
 # An answer that did not arrive is told once, whatever conversation it was for.
@@ -1902,11 +1902,11 @@ PY
 
 # A problem given to an agent stays until its check passes, and the gift goes
 # once (28 November 2026): without the delivered mark every round gives it again.
-protect Sources/LampDKit/AnswerCourier+Due.swift
+protect Sources/LampDKit/DeliveryDesk.swift
 attack_platform Scripts/test-lampd.sh "a problem given again at every round" "given to its agent once" <<'PY'
-p = "Sources/LampDKit/AnswerCourier+Due.swift"
+p = "Sources/LampDKit/DeliveryDesk.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("&& !entry.gift.delivered && !entry.gift.unknown", "&& !entry.gift.unknown", 1))
+open(p, "w").write(s.replace("subject: stamp(entry.givenAt)", "subject: UUID().uuidString", 1).replace("return !way.delivered && !way.unknown }", "return true }", 1))
 PY
 
 # An item given to an agent leaves the list when its conversation has it: one
@@ -2151,11 +2151,84 @@ PY
 
 # A deferred task resumed by the round carries the answers it waited on: the
 # courier must not carry them a second time into the same session.
-protect Sources/LampDKit/TaskExecutor+Resume.swift
+protect Sources/LampDKit/WakeDesk+Read.swift
 attack_platform Scripts/test-lampd.sh "a resume that leaves its answers to the courier as well" "the courier has nothing left to send" <<'PY'
-p = "Sources/LampDKit/TaskExecutor+Resume.swift"
+p = "Sources/LampDKit/WakeDesk+Read.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("outcome: .delivered, detail: nil)) })", "outcome: .failed, detail: nil)) })", 1))
+open(p, "w").write(s.replace("case .personAnswered where hears(scope, entry, reach):", "case .personAnswered where false:", 1))
+PY
+
+# What was read by a run that failed is given back (D241): delivered at the end whatever
+# the end is how an answer met a 529 and was gone.
+protect Sources/LampDKit/TaskExecutor+End.swift
+attack_platform Scripts/test-lampd.sh "a failed run that delivers what it read" "not delivered, kept, and in the next run" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+End.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('out.delivered = well ? before.claimed : []', 'out.delivered = before.claimed', 1))
+PY
+
+# What comes while a director works waits for the run behind it (D240).
+protect Sources/LampBoardCore/Work/WakeAdmission.swift
+attack_platform Scripts/test-lampd.sh "a wake folded into the turn that is going" "read by the run behind it" <<'PY'
+p = "Sources/LampBoardCore/Work/WakeAdmission.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return .behind(live.id) }\n        return .coalesce', 'return .coalesce(live.id) }\n        return .coalesce', 1))
+PY
+
+# Nothing is tried again by itself (D242): the word in the store is not enough.
+protect Sources/LampBoardCore/Work/RetryPlan.swift
+attack_platform Scripts/test-lampd.sh "retries turned on by their word alone" "off as it comes" <<'PY'
+p = "Sources/LampBoardCore/Work/RetryPlan.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('word == on && Set(Brake.allCases).isSubset(of: built)', 'word == on', 1))
+PY
+
+# A run is ended by proof, never by silence (D243).
+protect Sources/LampDKit/TaskExecutor+Reap.swift
+attack_platform Scripts/test-lampd.sh "no answer from systemd taken as a death" "ended only with proof" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Reap.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .unknown: return .none', 'case .unknown: return .dead("?")', 1))
+PY
+
+# A Stop is done when nothing is alive, not when it was asked.
+protect Sources/LampDKit/TaskExecutor+Stop.swift
+attack_platform Scripts/test-lampd.sh "a Stop said done on a guess" "a Stop that fails keeps" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Stop.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard case .dead = proof(row) else { return false }', '', 1))
+PY
+
+# STOP between systemd-run and the spawn: no agent.
+protect Sources/LampDKit/TaskExecutor+Claim.swift
+attack_platform Scripts/test-lampd.sh "STOP not read again before the spawn" "STOP between systemd-run and the spawn" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Claim.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if isStopped(record) { return .stopped }', '', 1))
+PY
+
+# A dead session is not taken up again (E-S5).
+protect Sources/LampDKit/TaskExecutor+Session.swift
+attack_platform Scripts/test-lampd.sh "a dead session kept" "a dead session is not taken up again" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Session.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('.init(clear: gone,', '.init(clear: false,', 1))
+PY
+
+# One answer is never written twice into a conversation that may have it (D246).
+protect Sources/LampDKit/DeliveryDesk.swift
+attack_platform Scripts/test-lampd.sh "a claim given back while its conversation lives" "killed at any point between the claim and the result" <<'PY'
+p = "Sources/LampDKit/DeliveryDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard row.mode == nil, !box.busy, now', 'guard now', 1))
+PY
+
+# A line of before never takes a run out of its end (D247).
+protect Sources/LampDKit/Store/Store+Tasks.swift
+attack_platform Scripts/test-lampd.sh "an older lampd's line read over an end" "stays ended" <<'PY'
+p = "Sources/LampDKit/Store/Store+Tasks.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('known.state.isEnded, known.state != next {', 'known.state.isEnded, known.state != next, false {', 1))
 PY
 
 # The engine's store (D210). A state moved without looking at what it is now

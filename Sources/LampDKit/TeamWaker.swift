@@ -44,19 +44,30 @@ public struct TeamWaker {
     /// One round for the teams; the Registro's events it makes (the absences).
     public func round(now: Date, enabled: Set<String>, teams: TeamsConfig, stopped: Bool,
                       projectStopped: (String) -> Bool = { _ in false }) -> (wakes: [String: Wake], events: [RegistroEvent]) {
-        executor.reap(now: now)
-        // The deferred tasks whose answers are all in, before any new wake.
-        if !stopped { executor.resumeAnswered(now: now, enabled: enabled, projectStopped: projectStopped) }
-        var wakes: [String: Wake] = [:]
+        let wakes = start(now: now, enabled: enabled, teams: teams, stopped: stopped, projectStopped: projectStopped)
         var events: [RegistroEvent] = []
         for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where enabled.contains(project) {
             // A project stopped alone wakes nobody; the others go on.
-            let halted = stopped || projectStopped(project)
-            if team.mode == .org, let director = team.director {
-                wakes[project] = halted && !stopped ? .none("\(project) is stopped") : wake(project: project, team: team, director: director, now: now)
-            }
-            events += absences(project: project, team: team, now: now, stopped: halted)
+            events += absences(project: project, team: team, now: now, stopped: stopped || projectStopped(project))
         }
         return (wakes, events)
+    }
+
+    /// What is due of the engine's, now: the runs a killed process left, the answers
+    /// for a task at rest, what was queued and never started, the directors' wakes.
+    @discardableResult
+    public func start(now: Date, enabled: Set<String>, teams: TeamsConfig, stopped: Bool,
+                      projectStopped: (String) -> Bool = { _ in false }) -> [String: Wake] {
+        executor.reap(now: now)
+        _ = try? WakeDesk(paths: paths).takeOver(now: now)
+        // The deferred tasks whose answers are all in, before any new wake.
+        if !stopped { executor.resumeAnswered(now: now, enabled: enabled, projectStopped: projectStopped) }
+        // What was queued and never asked of systemd: the process that had it is gone.
+        executor.dispatchDue(now: now, enabled: enabled)
+        var wakes: [String: Wake] = [:]
+        for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where enabled.contains(project) {
+            if team.mode == .org, let director = team.director { wakes[project] = wake(project: project, team: team, director: director, now: now) }
+        }
+        return wakes
     }
 }

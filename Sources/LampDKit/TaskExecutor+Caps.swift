@@ -12,9 +12,17 @@ extension TaskExecutor {
         }
     }
 
-    /// The one item a hold writes: per account for a quota, per task for its own cap.
+    /// The one item a hold writes, written.
     @discardableResult
     func writePark(_ park: ExecutorCaps.Park, record: TaskRecord, now: Date) throws -> String {
+        let item = parkItem(park, record: record, now: now)
+        let store = RegistroStore(paths: paths)
+        try store.append([RegistroEvent(at: now, .created(item))])
+        return RegistroCommand.storedId([RegistroEvent(at: now, .created(item))], echo: item.id, in: store.state())
+    }
+
+    /// The one item a hold writes: per account for a quota, per task for its own cap.
+    func parkItem(_ park: ExecutorCaps.Park, record: TaskRecord, now: Date) -> RegistroItem {
         let project = Self.project(record)
         let account = TaskRunner.account(record.spec)
         let resume = "lampd task resume --id \(record.id) to go on"
@@ -49,9 +57,7 @@ extension TaskExecutor {
                 author: record.team?.role ?? "lampd", source: ItemSource(text: park.reason, via: "executor"), createdAt: now,
                 identityKey: "\(project):task-cap:\(record.id)", waiting: .budget, gesture: toPerson)
         }
-        let store = RegistroStore(paths: paths)
-        try store.append([RegistroEvent(at: now, .created(item))])
-        return RegistroCommand.storedId([RegistroEvent(at: now, .created(item))], echo: item.id, in: store.state())
+        return item
     }
 
     static func slug(_ text: String) -> String {

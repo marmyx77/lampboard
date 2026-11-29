@@ -19,6 +19,8 @@ public struct SessionBoxes: Sendable {
     public struct Box: Equatable, Sendable {
         public let socketPath: String
         public let token: String
+        /// Its conversation is at work.
+        public var busy = false
     }
 
     /// Why a box did not take the message, in a few words.
@@ -37,7 +39,7 @@ public struct SessionBoxes: Sendable {
                   let key = readOwn(keyName, private: true),
                   let token = PeerBox.token(fromKeyFile: key, procStart: address.procStart),
                   Self.isOwnSocket(address.socketPath) else { continue }
-            return Box(socketPath: address.socketPath, token: token)
+            return Box(socketPath: address.socketPath, token: token, busy: address.busy)
         }
         return nil
     }

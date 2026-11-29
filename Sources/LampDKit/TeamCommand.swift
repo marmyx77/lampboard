@@ -58,115 +58,6 @@ public enum TeamCommand {
         lines.append("\(problems.count) problem\(problems.count == 1 ? "" : "s") in \(trimmed)")
         return Output(text: lines.joined(separator: "\n"), code: 1)
     }
-
-    // MARK: the brake
-
-    /// The ledgers of the wakes, one per `project/role`, in `team-wakes.json`.
-    public struct Ledgers {
-        public let path: String
-        public let lockPath: String
-        public init(paths: LampDPaths) {
-            path = paths.stateDirectory + "/team-wakes.json"
-            lockPath = paths.stateDirectory + "/team-wakes.lock"
-        }
-
-        public func load() -> [String: WakeBrake.Ledger] {
-            guard let data = FileManager.default.contents(atPath: path) else { return [:] }
-            return (try? JSONDecoder().decode([String: WakeBrake.Ledger].self, from: data)) ?? [:]
-        }
-
-        /// Reads, changes and writes one ledger under the lock.
-        public func update<T>(_ key: String, _ body: (inout WakeBrake.Ledger) -> T) throws -> T {
-            try LampDPaths.makeDirectory(URL(fileURLWithPath: path).deletingLastPathComponent().path)
-            return try FileLock.with(lockPath) {
-                var all = load()
-                var ledger = all[key] ?? WakeBrake.Ledger()
-                let out = body(&ledger)
-                all[key] = ledger
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = [.sortedKeys]
-                try AtomicFile.write(try encoder.encode(all), to: path)
-                return out
-            }
-        }
-    }
-
-    /// Who is woken: `--role`, or the project's director.
-    enum Wakee { case role(String), refused(String) }
-
-    static func wakee(project: String, role: String?, teams: TeamsConfig) -> Wakee {
-        if let role { return .role(role) }
-        guard let team = teams.projects[project] else { return .refused("\(project) has no team in teams.json: say --role") }
-        guard team.mode == .org, let director = team.director else {
-            return .refused("\(project) is a flat team: it has no director to wake (say --role)")
-        }
-        return .role(director)
-    }
-
-    /// The digest the next run would read: since the last run started.
-    static func digest(_ state: RegistroState, project: String, ledger: WakeBrake.Ledger, now: Date, role: String? = nil) -> RegistroDigest.Digest {
-        let since = ledger.running?.startedAt ?? ledger.runs.first?.startedAt
-        return RegistroDigest.make(state, project: project, since: since, now: now, director: role)
-    }
-
-    public static func wake(paths: LampDPaths, project: String, role: String?, trigger: WakeBrake.Trigger?, now: Date) -> Output {
-        let who: String
-        switch wakee(project: project, role: role, teams: TeamsConfig.load(paths.teamsFile)) {
-        case .role(let w): who = w
-        case .refused(let why): return Output(text: why, code: 2)
-        }
-        let state = RegistroStore(paths: paths).state()
-        // The global STOP, or this project's own: nothing new starts.
-        let stopped = RegistroSwitches(paths: paths).stopped(project: project)
-        do {
-            let (verdict, d) = try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> (WakeBrake.Verdict, RegistroDigest.Digest) in
-                let d = digest(state, project: project, ledger: ledger, now: now, role: who)
-                let fresh = WakeBrake.newInput(state, project: project, since: ledger.runs.first?.finishedAt, wakee: who)
-                let (after, verdict) = WakeBrake.request(ledger, trigger, .init(now: now, digest: d, newInput: fresh, stopped: stopped))
-                ledger = after
-                return (verdict, d)
-            }
-            guard verdict.runs else { return Output(text: verdict.line, code: 3) }
-            return Output(text: ([verdict.line, "fingerprint \(d.fingerprint)"] + d.lines).joined(separator: "\n"), code: 0)
-        } catch {
-            return Output(text: "\(error)", code: 1)
-        }
-    }
-
-    public static func done(paths: LampDPaths, project: String, role: String?, failed: Bool, progress: Bool?, now: Date) -> Output {
-        let who: String
-        switch wakee(project: project, role: role, teams: TeamsConfig.load(paths.teamsFile)) {
-        case .role(let w): who = w
-        case .refused(let why): return Output(text: why, code: 2)
-        }
-        let state = RegistroStore(paths: paths).state()
-        do {
-            let line = try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> String? in
-                guard ledger.running != nil else { return nil }
-                let left = digest(state, project: project, ledger: ledger, now: now, role: who)
-                ledger = WakeBrake.finished(ledger, at: now, succeeded: !failed, progress: progress, fingerprint: left.fingerprint)
-                return ledger.runs.first?.progress == true ? "ended, it moved something" : "ended, it moved nothing"
-            }
-            guard let line else { return Output(text: "no run of \(who) in \(project) is going", code: 1) }
-            return Output(text: line, code: 0)
-        } catch {
-            return Output(text: "\(error)", code: 1)
-        }
-    }
-
-    public static func log(paths: LampDPaths, project: String, role: String?) -> Output {
-        let who: String
-        switch wakee(project: project, role: role, teams: TeamsConfig.load(paths.teamsFile)) {
-        case .role(let w): who = w
-        case .refused(let why): return Output(text: why, code: 2)
-        }
-        let ledger = Ledgers(paths: paths).load()["\(project)/\(who)"] ?? WakeBrake.Ledger()
-        let iso = ISO8601DateFormatter()
-        var lines = ledger.skips.map { "\(iso.string(from: $0.at))  \($0.reason)  (\($0.wakes) wake\($0.wakes == 1 ? "" : "s"))" }
-        if let run = ledger.running { lines.insert("running since \(iso.string(from: run.startedAt))", at: 0) }
-        if lines.isEmpty { lines = ["nothing skipped"] }
-        return Output(text: lines.joined(separator: "\n"), code: 0)
-    }
 }
 
 extension TeamCommand {
@@ -264,7 +155,7 @@ extension TeamCommand {
     public static func live(paths: LampDPaths, now: Date, spend: TeamSpend = .shared) -> [TeamLive] {
         let teams = TeamsConfig.load(paths.teamsFile)
         let state = RegistroStore(paths: paths).state()
-        let ledgers = Ledgers(paths: paths).load()
+        let ledgers = WakeDesk(paths: paths).ledgers()
         let switches = RegistroSwitches(paths: paths)
         let tasks = TaskLedger(paths: paths).snapshot()
         return teams.projects.keys.sorted().compactMap { project in
@@ -299,27 +190,6 @@ extension TeamCommand {
         case .stop: return stop(paths: paths, project: action.project, now: now)
         case .resume: return resume(paths: paths, project: action.project, now: now)
         case .wake: return queueWake(paths: paths, project: action.project, role: action.role, now: now)
-        }
-    }
-
-    /// «Run now» from the Mac: a wake left waiting in the role's ledger, as a
-    /// message from the person; the round's waker takes it through the brake and
-    /// the executor runs it, within the caps. Never a run marked here with no
-    /// process behind it. Refused while STOP holds the project.
-    public static func queueWake(paths: LampDPaths, project: String, role: String?, now: Date) -> Output {
-        let who: String
-        switch wakee(project: project, role: role, teams: TeamsConfig.load(paths.teamsFile)) {
-        case .role(let w): who = w
-        case .refused(let why): return Output(text: why, code: 2)
-        }
-        if RegistroSwitches(paths: paths).stopped(project: project) { return Output(text: "\(project) is stopped: nothing is woken", code: 3) }
-        do {
-            try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> Void in
-                ledger.pending.append(WakeBrake.Wake(.message, at: now))
-            }
-            return Output(text: "a wake of \(who) waits for the next round", code: 0)
-        } catch {
-            return Output(text: "\(error)", code: 1)
         }
     }
 

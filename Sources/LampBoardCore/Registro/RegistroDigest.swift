@@ -31,50 +31,76 @@ public enum RegistroDigest {
     ///   - now: the moment of this one.
     ///   - director: the role whose digest it is, to read what the person gave it.
     public static func make(_ state: RegistroState, project: String, since: Date?, now: Date, director: String? = nil) -> Digest {
-        var lines: [String] = []
+        let lines = lines(entries(state, project: project, since: since, now: now, director: director))
+        let text = lines.joined(separator: "\n")
+        let fingerprint = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        return Digest(lines: lines, fingerprint: fingerprint)
+    }
+
+    public static func lines(_ entries: [Entry]) -> [String] {
+        let blocked = entries.filter { $0.reason == .itemBlocked }.count
+        return (blocked == 0 ? [] : ["Blocked, waiting for you (\(blocked)):"]) + entries.map(\.line)
+    }
+
+    /// One thing of class in a project, with the key that makes it one wake.
+    public struct Entry: Sendable, Equatable {
+        public var reason: WakeReason
+        public var item: String
+        public var key: String
+        public var line: String
+        /// When it became so.
+        public var at: Date
+    }
+
+    /// What a digest says, one by one. A thing that happens again has another key;
+    /// one that only stands has the same.
+    public static func entries(_ state: RegistroState, project: String, since: Date?, now: Date, director: String? = nil) -> [Entry] {
+        var out: [Entry] = []
+        func add(_ reason: WakeReason, _ entry: RegistroState.Entry, _ line: String, at: Date, occurrence: String? = nil) {
+            let key = occurrence.map { WakeKey.item(reason, entry.item.id, $0) } ?? WakeKey.item(reason, entry.item.id, at: at)
+            out.append(Entry(reason: reason, item: entry.item.id, key: key, line: line, at: at))
+        }
         func after(_ date: Date) -> Bool { since.map { date > $0 } ?? true }
         let mine = state.all.filter { $0.item.owner.project == project }
 
-        let blocked = mine.filter { $0.isOpen && $0.item.kind == .blocked && $0.directorNote == nil }
-        if !blocked.isEmpty {
-            lines.append("Blocked, waiting for you (\(blocked.count)):")
-            for entry in blocked {
-                let who = entry.item.owner.role.map { "\($0): " } ?? ""
-                let why = entry.item.waiting.map { " [\($0.rawValue)]" } ?? ""
-                let gesture = entry.item.gesture ? " — only the person can do it; theirs after 30 minutes" : ""
-                lines.append("- \(entry.item.id) \(who)\(entry.item.title)\(why)\(gesture)")
-            }
+        for entry in mine where entry.isOpen && entry.item.kind == .blocked && entry.directorNote == nil {
+            let who = entry.item.owner.role.map { "\($0): " } ?? ""
+            let why = entry.item.waiting.map { " [\($0.rawValue)]" } ?? ""
+            let gesture = entry.item.gesture ? " — only the person can do it; theirs after 30 minutes" : ""
+            add(.itemBlocked, entry, "- \(entry.item.id) \(who)\(entry.item.title)\(why)\(gesture)", at: entry.askedAt, occurrence: "v\(entry.version)#\(entry.count)")
         }
         // A problem broken now is in every digest, like a blocked role: it turns
-        // broken after its grace, maybe after the last digest, and the
-        // fingerprint keeps an unchanged one from waking anybody twice.
+        // broken after its grace, maybe after the last digest, and its key keeps
+        // an unchanged one from waking anybody twice.
         for entry in mine where entry.item.kind == .problem {
             let phase = entry.probe.phase(now: now, every: entry.item.probeEvery, closed: !entry.isOpen)
             switch phase {
-            case .broken, .cantTell: lines.append("Broken: \(entry.item.title)\(entry.count > 1 ? " (×\(entry.count))" : "")")
-            case .history where entry.closed?.reason == .recovered && after(entry.closed!.at): lines.append("Back: \(entry.item.title)")
+            case .broken, .cantTell:
+                add(.problemBroken, entry, "Broken: \(entry.item.title)\(entry.count > 1 ? " (×\(entry.count))" : "")", at: entry.openedAt, occurrence: "#\(entry.count)")
+            case .history where entry.closed?.reason == .recovered && after(entry.closed!.at):
+                add(.problemBack, entry, "Back: \(entry.item.title)", at: entry.closed!.at)
             default: break
             }
         }
         for entry in mine where entry.isOpen && entry.ownerGoneTo != nil && entry.ownerGoneTo != "you" {
-            lines.append("Passed to you, its owner gone: \(entry.item.id) \(entry.item.title)")
+            add(.itemPassedOn, entry, "Passed to you, its owner gone: \(entry.item.id) \(entry.item.title)", at: entry.openedAt, occurrence: entry.ownerGoneTo!)
         }
         // Given by the person to the director, not carried into its conversation yet.
         for entry in mine where RegistroDigest.givenToDirector(entry, director: director) {
-            lines.append("The person gave you \(entry.item.id): \(entry.item.title)\(entry.item.detail.map { " — \($0.prefix(400))" } ?? "")")
+            add(.itemGiven, entry, "The person gave you \(entry.item.id): \(entry.item.title)\(entry.item.detail.map { " — \($0.prefix(400))" } ?? "")",
+                at: entry.givenAt ?? entry.openedAt)
         }
         for entry in mine where entry.item.kind == .delivered && after(entry.openedAt) {
-            lines.append("Delivered\(entry.item.verified ? "" : ", not verified"): \(entry.item.title)")
+            add(.itemDelivered, entry, "Delivered\(entry.item.verified ? "" : ", not verified"): \(entry.item.title)", at: entry.openedAt)
         }
         for entry in mine where entry.deadlineOutcome != nil && entry.item.deadline.map(after) == true {
-            lines.append("Deadline fell (\(entry.deadlineOutcome!.rawValue)): \(entry.item.title)")
+            add(.deadlineFell, entry, "Deadline fell (\(entry.deadlineOutcome!.rawValue)): \(entry.item.title)", at: entry.item.deadline!,
+                occurrence: "\(entry.deadlineOutcome!.rawValue)@\(WakeKey.stamp(entry.item.deadline!))")
         }
         for entry in answered(state, project: project, since: since) {
-            lines.append("The person answered: \(entry.item.title) → \(entry.answer ?? "")")
+            add(.personAnswered, entry, "The person answered: \(entry.item.title) → \(entry.answer ?? "")", at: entry.closed?.at ?? entry.openedAt)
         }
-        let text = lines.joined(separator: "\n")
-        let fingerprint = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
-        return Digest(lines: lines, fingerprint: fingerprint)
+        return out
     }
 
     /// The person's answers a digest since then says.

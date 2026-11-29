@@ -78,7 +78,8 @@ enum StoreChild {
                 guard let event = RunState.Event(rawValue: args[2]) else { return 64 }
                 _ = FileManager.default.createFile(atPath: home + "/ready-" + args[2], contents: nil)
                 while !FileManager.default.fileExists(atPath: home + "/go") { usleep(200) }
-                for i in 0..<n(3) {
+                // From the two ends: each wins those the other has not come to, and they meet.
+                for i in args[2] == "exited" ? Array((0..<n(3)).reversed()) : Array(0..<n(3)) {
                     // Each at its own pace: neither has the file to itself.
                     usleep(UInt32.random(in: 0...3000))
                     let out = try store.write { try $0.move(Engine.Run.self, "r\(i)#1", seen: .running, event: event, by: args[2]) }

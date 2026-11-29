@@ -1,6 +1,6 @@
 import Foundation
 import LampBoardCore
-import LampDKit
+@testable import LampDKit
 import TestKit
 
 /// The full executor (§10, §13 steps 7–8): a task as a transient unit with its
@@ -17,10 +17,12 @@ enum ExecutorSuite {
         var units: [TransientUnit] = []
         var runsAtLaunch: [String] = []
         var outcome: LaunchOutcome = .launched
+        var onLaunch: (TransientUnit) -> Void = { _ in }
         let runsPath: String
         init(paths: LampDPaths) { runsPath = paths.stateDirectory + "/task-runs.jsonl" }
         func launch(_ unit: TransientUnit) -> LaunchOutcome {
             units.append(unit)
+            onLaunch(unit)
             runsAtLaunch.append((try? String(contentsOfFile: runsPath, encoding: .utf8)) ?? "")
             return outcome
         }
@@ -126,7 +128,7 @@ enum ExecutorSuite {
             let other = executor(p, fake)
             t.expectEqual(other.start(spec(p, id: "t2"), origin: .auto, now: t0), .launched(run: 1, unit: "lampboard-task-t2"))
             t.expect(other.reap(now: t0 + 60).isEmpty, "not yet")
-            t.expectEqual(other.reap(now: t0 + TaskRunner.defaultDeadline + TaskExecutor.lostAfter + 1), ["t2"])
+            t.expectEqual(other.reap(now: t0 + TaskRunner.defaultDeadline + TaskExecutor.lostAfter + 1), ["t1", "t2"], "the one that never answered is given up too")
             t.expectEqual(runs(p, "t2").last?.phase, .lost)
             if case .launched = other.start(spec(p, id: "t2"), origin: .auto, now: t0 + 9000) { t.fail("a lost run started again") }
             t.expectEqual(fake.units.count, 1)
@@ -212,10 +214,10 @@ enum ExecutorSuite {
             t.expectEqual(RegistroStore(paths: p).state()[item]?.item.kind, .question)
             try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 60, .answered(item: item, option: "proposal", text: nil, seq: nil, device: "phone"))])
             t.expectEqual(ex.resume(id: "t1", now: t0 + 90), .launched(run: 2, unit: "lampboard-task-t1"))
-            let resumed = task(p, "t1")
-            t.expectEqual(resumed?.spec.session, "ses_1", "on its last session")
-            t.expect(resumed?.spec.instructions.contains("Pay the invoice? → the person answered: Pay it") == true,
-                     resumed?.spec.instructions ?? "")
+            let given = ran(p, ex, "t1", 2)
+            t.expectEqual(given?.session, "ses_1", "on its last session")
+            t.expect(given?.instructions.contains("Pay the invoice? → the person answered: Pay it") == true, given?.instructions ?? "")
+            t.expect(task(p, "t1")?.spec.instructions == "Tidy the notes.", "the task keeps its own words")
         },
 
         TestCase("caps by cost: a cheap model's millions of cached tokens at a few cents pass; with no cost said, the tokens hold it") { t in
@@ -271,8 +273,10 @@ enum ExecutorSuite {
             try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 60, .answered(item: item, option: "proposal", text: nil, seq: nil, device: "phone"))])
             _ = try? round.run(now: t0 + 120)
             t.expectEqual(fake.units.count, 2, "answered: resumed by the round")
-            t.expectEqual(task(p, "t1")?.spec.session, "ses_1")
-            t.expect(task(p, "t1")?.spec.instructions.contains("the person answered: Pay it") == true, task(p, "t1")?.spec.instructions ?? "")
+            t.expectEqual(RegistroStore(paths: p).state()[item]?.delivery.delivered, false, "a launch is not a delivery")
+            let given = ran(p, ex, "t1", 2, at: t0 + 130)
+            t.expectEqual(given?.session, "ses_1")
+            t.expect(given?.instructions.contains("the person answered: Pay it") == true, given?.instructions ?? "")
             let state = RegistroStore(paths: p).state()
             t.expectEqual(state[item]?.delivery.delivered, true, "the resume carried it")
             t.expect(AnswerCourier.due(state, now: t0 + 130).isEmpty, "the courier has nothing left to send")
@@ -301,6 +305,7 @@ enum ExecutorSuite {
             try? RegistroSwitches(paths: p).setStopped(project: "shop", true)
             _ = try? round.run(now: t0 + 120)
             t.expectEqual(fake.units.count, 1, "shop is stopped: its task is not started again")
+            t.expectEqual(task(p, "t1")?.status, .deferred, "its answers wait, and are nobody's run")
             try? RegistroSwitches(paths: p).setStopped(project: "shop", false)
             _ = try? round.run(now: t0 + 240)
             t.expectEqual(fake.units.count, 2, "resumed")
@@ -351,8 +356,9 @@ enum ExecutorSuite {
             _ = try? round.run(now: t0 + 320)
             t.expectEqual(fake.units.count, 2, "one new wake, no resume beside it")
             guard let next = TaskLedger(paths: p).snapshot().all.last, next.id != "shop-ceo-1" else { return t.fail("no new wake") }
-            t.expect(next.spec.instructions.contains("The person answered: Sign the lease?"), next.spec.instructions)
-            t.expectEqual(next.spec.session, "ses_1", "on the director's session")
+            let given = ran(p, ex, next.id, 1, at: t0 + 330)
+            t.expect(given?.instructions.contains("The person answered: Sign the lease?") == true, given?.instructions ?? "")
+            t.expectEqual(given?.session, "ses_1", "on the director's session")
             t.expectEqual(task(p, "shop-ceo-1")?.status, .done)
         },
 
@@ -370,16 +376,14 @@ enum ExecutorSuite {
             guard let id = TaskLedger(paths: p).snapshot().all.last?.id, let woken = task(p, id) else { return t.fail("no task") }
             t.expectEqual(woken.team, TaskRecord.TeamRef(project: "shop", role: "ceo"))
             t.expectEqual(woken.origin, .auto)
-            t.expect(woken.spec.instructions.contains("- b1 qa: Which staging? [question]"), woken.spec.instructions)
             t.expect(fake.units.first?.command.suffix(5) == ["exec", "--id", id, "--run", "1"], "\(fake.units)")
-            ex(p, fake).exec(id: id, run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer(id, text: "Looked at it.")]),
-                             claude: nil, home: p.home, now: { t0 + 150 })
-            t.expectNil(TeamCommand.Ledgers(paths: p).load()["shop/ceo"]?.running, "team done said")
+            let given = ran(p, ex(p, fake), id, 1, text: "Looked at it.", at: t0 + 150)
+            t.expect(given?.instructions.contains("- b1 qa: Which staging? [question]") == true, given?.instructions ?? "")
+            t.expect(given?.instructions.contains("(item_blocked)") == true, "and why it was woken")
+            t.expectNil(WakeDesk(paths: p).ledgers()["shop/ceo"]?.running, "ended")
             _ = try? round.run(now: t0 + 240)
             _ = try? round.run(now: t0 + 360)
-            t.expectEqual(fake.units.count, 1, "the same digest wakes nobody")
-            let log = TeamCommand.log(paths: p, project: "shop", role: nil).text
-            t.expectEqual(log.components(separatedBy: "skip same_digest").count - 1, 1, "skipped once, and said: \(log)")
+            t.expectEqual(fake.units.count, 1, "what was read wakes nobody again")
             // Something new of class: woken again.
             TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which logo?", "--id", "b2"], at: t0 + 400)
             _ = try? round.run(now: t0 + 480)
@@ -403,7 +407,7 @@ enum ExecutorSuite {
                 for i in 0..<4 { _ = try? round.run(now: t0 + Double(i) * 120) }
                 t.expectEqual(fake.units.count, 0, json)
                 t.expect(!FileManager.default.fileExists(atPath: p.stateDirectory + "/tasks.jsonl"), "no task written: \(json)")
-                t.expect(!FileManager.default.fileExists(atPath: p.stateDirectory + "/team-wakes.json"), "no wake asked: \(json)")
+                t.expect(!FileManager.default.fileExists(atPath: p.stateDirectory + "/team-wakes.json") && WakeDesk(paths: p).ledgers().isEmpty, "no wake asked: \(json)")
             }
         },
 
@@ -451,18 +455,26 @@ enum ExecutorSuite {
             _ = try? round.run(now: t0)
             _ = try? round.run(now: t0 + 120)
             guard let id = TaskLedger(paths: p).snapshot().all.last?.id, let woken = task(p, id), id != "shop-ceo-0" else { return t.fail("not woken") }
-            t.expectNil(woken.spec.session, "a fresh session: the context was past 150k")
-            t.expectEqual(woken.rotatedFrom, old)
-            t.expect(woken.spec.instructions.contains("handoff note") && woken.spec.instructions.contains("Reviewed: two blocked"),
-                     woken.spec.instructions)
-            ex(p, fake).exec(id: id, run: 1, process: TaskRunnerSuite.FakeProcess(lines: TaskRunnerSuite.stream), claude: "/bin/true",
-                             home: p.home, now: { t0 + 150 })
+            t.expectEqual(woken.spec.session, nil)
+            let process = TaskRunnerSuite.FakeProcess(lines: TaskRunnerSuite.stream)
+            ex(p, fake).exec(id: id, run: 1, process: process, claude: "/bin/true", home: p.home, now: { t0 + 150 })
+            let said = process.invocations.last.map { String(decoding: $0.input, as: UTF8.self) } ?? ""
+            t.expect(process.invocations.last?.arguments.contains("--resume") == false, "a fresh session: the context was past 150k")
+            t.expectEqual(task(p, id)?.rotatedFrom, old)
+            t.expect(said.contains("handoff note") && said.contains("Reviewed: two blocked"), said)
             let relinked = RegistroStore(paths: p).state()["b1"]
             t.expect(relinked != nil, "the item is there")
             let file = (try? String(contentsOfFile: p.registroFile, encoding: .utf8)) ?? ""
             t.expect(file.contains(#""from":"\#(old)""#) && file.contains(#""to":"s-7""#), "the chain of ids is written")
         },
     ])
+
+    /// A run run by the fake adapter: the spec it was given.
+    static func ran(_ p: LampDPaths, _ ex: TaskExecutor, _ id: String, _ n: Int, text: String = "Done.", at: Date = t0 + 100) -> TaskSpec? {
+        let process = TaskRunnerSuite.FakeProcess(lines: [answer(id, text: text)])
+        ex.exec(id: id, run: n, process: process, claude: nil, home: p.home, now: { at })
+        return process.invocations.last.flatMap { try? TaskContract.decoder.decode(TaskSpec.self, from: $0.input) }
+    }
 
     static func ex(_ p: LampDPaths, _ launcher: UnitLauncher) -> TaskExecutor { executor(p, launcher) }
 }

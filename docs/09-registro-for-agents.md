@@ -199,7 +199,7 @@ lampd task run --spec task.json
   `null`.
 - `pass` (exit 0) is a clean exit with a text and no failure. `fail` (exit 1): a
   failure with its category — `loginRequired` is the person's, `quotaExhausted`
-  waits for `resetsAt`, `transient` is retried, an empty text is «empty result».
+  waits for `resetsAt`, `transient` is the provider's, an empty text is «empty result».
   `cantTell` (exit 3): the run could not start, ran past its hour, or left no
   result record. A malformed spec exits 2 and runs nothing.
 - With `"adapter": "command"` the spec also has `command`, the absolute path of an
@@ -228,14 +228,16 @@ lampd task run --spec task.json
 user unit, `lampboard-task-<id>`, and returns at once (exit 0 launched, 3 held by a
 cap, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
 
-- Its row is written before `systemd-run` is called. A start that times out, or a
-  run that never says it ended, leaves the task `unknown`: it is never started
-  again by itself.
+- Its row is written before `systemd-run` is called. A run whose unit is gone is ended
+  with what it left; a start that times out, or a run that cannot be proven dead, leaves
+  the task `unknown`. Nothing is tried again by itself.
+- `lampd task stop --id <id>` (or `--project p --role r`) stops its run: what was asked is
+  written first; exit 0 when nothing of it is alive, 3 when that is not proven yet.
 - The unit writes the result, the items of its final text into the Registro, and
   the task's end. A task whose text asks the person something is `deferred`: no
   process is left alive. With `executor` on, the round starts it again by itself,
   once, when every item it waits on is answered, on its last session and told the
-  answers; the answer is then not also sent into the session's box. A director's
+  answers; they are delivered when that run ends well, and go with the next one otherwise. A director's
   wake is not resumed: its next wake reads the answer in its digest. `lampd task
   resume --id <id>` does the same by hand.
 - Caps are costs: one task may spend 5% of the five-hour window (about 2.8 $, from
@@ -296,8 +298,9 @@ goes to the director first, like its questions.
 Whatever wakes a director asks the brake first:
 `lampd team wake --project <folder> --trigger message|blocked|digest|timer`. It
 prints `run …` with the digest to start the director with (exit 0), or `skip …` /
-`hold …` with the reason (exit 3): nothing of class, the same digest as the last
-run, wakes gathered into one, too soon, or slowed after runs that moved nothing.
-The person's message always runs. When the director's turn ends, say
-`lampd team done --project <folder>` (`--failed` if it failed); `lampd team log`
-shows every skip and hold.
+`hold …` with the reason (exit 3): nothing that no run has read, wakes gathered into one,
+too soon, or slowed after runs that moved nothing. The person's message always runs.
+When the director's turn ends, say `lampd team done --project <folder>` (`--failed` if it
+failed: what it had read is then read again by the next); `lampd team log` shows every
+skip and hold. A director that lampd runs itself (`executor` on, its project in `teams`) is
+never handed over: the answer is `queued …`, exit 3, and lampd starts it.

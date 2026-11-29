@@ -1,0 +1,173 @@
+import Foundation
+import LampBoardCore
+
+/// The wakes of this machine (E-W1): each a receipt written before anything runs,
+/// what it waits for, the run that has it, and what became of it. A cause is one
+/// wake however many times it is seen; a wake is delivered only by a run that read
+/// it and ended well.
+public struct WakeDesk {
+
+    public let paths: LampDPaths
+    public init(paths: LampDPaths) { self.paths = paths }
+
+    /// Whose wakes: a role of a project, or a task of no team.
+    public struct Scope: Hashable, Sendable {
+        public var project: String
+        public var role: String
+        public init(project: String, role: String) {
+            self.project = project
+            self.role = role
+        }
+        static let taskPrefix = "task:"
+        static func task(_ record: TaskRecord) -> Scope { Scope(project: TaskExecutor.project(record), role: taskPrefix + record.id) }
+        static func of(_ record: TaskRecord) -> Scope { record.team.map { Scope(project: $0.project, role: $0.role) } ?? task(record) }
+        /// The task it is, when it is one.
+        var task: String? { role.hasPrefix(Self.taskPrefix) ? String(role.dropFirst(Self.taskPrefix.count)) : nil }
+    }
+
+    /// Waiting for a run, in whatever way.
+    static let waiting: [WakeState] = [.requested, .held, .returned]
+
+    // MARK: a cause
+
+    /// A wake asked for, written before anything else is done with it. The same key
+    /// again is the wake there is, unless that one was skipped or its cause had gone.
+    /// - Returns: the wake, and whether this call made it.
+    @discardableResult
+    static func request(_ tx: StoreTransaction, _ wake: Engine.Wake) throws -> (wake: Engine.Wake, made: Bool) {
+        if let key = wake.idempotencyKey,
+           let known = try tx.all(Engine.Wake.self, where: "idempotencyKey = ? AND state NOT IN ('skipped', 'cancelled')", [.text(key)]).first {
+            return (known, false)
+        }
+        try tx.insert(wake)
+        return (wake, true)
+    }
+
+    static func make(_ scope: Scope, _ reason: WakeReason, source: Engine.WakeSource, item: String? = nil, payload: Engine.JSON? = nil,
+                     by actor: RewakeThrottle.Actor, _ name: String, key: String? = nil, at: Date) -> Engine.Wake {
+        Engine.Wake(id: "w-" + UUID().uuidString.lowercased(), project: scope.project, role: scope.role, source: source, reason: reason.rawValue,
+                    item: item, payload: payload, actorKind: actor.rawValue, actor: name, idempotencyKey: key, at: at)
+    }
+
+    /// What the Registro says now, each thing of class one wake.
+    static func derive(_ tx: StoreTransaction, _ scope: Scope, _ entries: [RegistroDigest.Entry], since: Date?) throws {
+        // What stands is always there; what happened is taken from the last run that read it on.
+        for entry in entries where [.itemBlocked, .problemBroken, .itemPassedOn, .itemGiven].contains(entry.reason) || since.map({ entry.at > $0 }) ?? true {
+            try request(tx, make(scope, entry.reason, source: .automation, item: entry.item, by: .lampd, "registro", key: entry.key, at: tx.at))
+        }
+    }
+
+    // MARK: reading
+
+    static func wakes(_ tx: StoreTransaction, _ scope: Scope, _ states: [WakeState]) throws -> [Engine.Wake] {
+        try tx.all(Engine.Wake.self, where: "project = ? AND role = ? AND state IN (\(states.map { "'\($0.rawValue)'" }.joined(separator: ", ")))",
+                   [.text(scope.project), .text(scope.role)], order: "requestedAt, rowid")
+    }
+
+    static func wakes(_ tx: StoreTransaction, of run: String, _ states: [WakeState]) throws -> [Engine.Wake] {
+        try tx.all(Engine.Wake.self, where: "run = ? AND state IN (\(states.map { "'\($0.rawValue)'" }.joined(separator: ", ")))",
+                   [.text(run)], order: "requestedAt, rowid")
+    }
+
+    /// The items a run's wakes were about.
+    static func items(of run: Engine.Run, _ tx: StoreTransaction) throws -> [String] {
+        try tx.all(Engine.Wake.self, where: "run = ?", [.text(run.id)], order: "requestedAt, rowid").compactMap(\.item)
+    }
+
+    static func reason(_ wake: Engine.Wake) -> WakeReason { WakeReason(rawValue: wake.reason) ?? .digest }
+    static func hold(_ wake: Engine.Wake) -> WakeAdmission.Hold? { wake.holdReason.flatMap(WakeAdmission.Hold.init) }
+
+    /// The words a wake brings, when somebody wrote them.
+    static func words(_ wake: Engine.Wake) -> String? {
+        guard case .object(let fields)? = wake.payload, case .string(let text)? = fields["text"] else { return nil }
+        return text.trimmed.nilIfEmpty
+    }
+
+    static func pending(_ wake: Engine.Wake) -> WakeBrake.Pending {
+        WakeBrake.Pending(id: wake.id, reason: reason(wake), at: wake.requestedAt, comment: words(wake) != nil,
+                          actor: RewakeThrottle.Actor(rawValue: wake.actorKind) ?? .lampd, held: wake.state == .held ? hold(wake) : nil)
+    }
+
+    // MARK: moving
+
+    /// Held, with its reason; the same reason again only moves the moment.
+    static func hold(_ tx: StoreTransaction, _ wake: Engine.Wake, _ reason: WakeAdmission.Hold, until: Date? = nil) throws {
+        if wake.state == .held {
+            guard wake.holdReason != reason.rawValue || wake.holdUntil != until else { return }
+            let untilValue: SQLValue = until.map { .text(EngineRowCodec.stamp($0)) } ?? .null
+            _ = try tx.claim(Engine.Wake.self, wake.id, column: "holdReason", seen: wake.holdReason.map { .text($0) } ?? .null,
+                             set: ["holdReason": .text(reason.rawValue), "holdUntil": untilValue], by: "wakes")
+            return
+        }
+        _ = try tx.move(Engine.Wake.self, wake.id, seen: wake.state, event: .hold, by: "wakes") {
+            $0.holdReason = reason.rawValue
+            $0.holdUntil = until
+            $0.run = nil
+            $0.claimedAt = nil
+        }
+    }
+
+    static func attach(_ tx: StoreTransaction, _ wake: Engine.Wake, to run: String) throws {
+        _ = try tx.move(Engine.Wake.self, wake.id, seen: wake.state, event: .queue, by: "wakes") {
+            $0.run = run
+            $0.holdReason = nil
+            $0.holdUntil = nil
+            $0.claimedAt = nil
+        }
+    }
+
+    static func cancel(_ tx: StoreTransaction, _ wake: Engine.Wake, _ why: String) throws {
+        _ = try tx.move(Engine.Wake.self, wake.id, seen: wake.state, event: .cancel, by: "wakes") {
+            $0.error = why
+            $0.endedAt = tx.at
+        }
+    }
+
+    static func skip(_ tx: StoreTransaction, _ wake: Engine.Wake, _ why: WakeAdmission.Skip) throws {
+        _ = try tx.move(Engine.Wake.self, wake.id, seen: wake.state, event: .skip, by: "wakes") {
+            $0.error = why.rawValue
+            $0.endedAt = tx.at
+        }
+    }
+
+    /// It brings nothing a run going has not: that run is its answer, and it says so.
+    static func coalesce(_ tx: StoreTransaction, _ wake: Engine.Wake, into run: String) throws {
+        guard let first = try wakes(tx, of: run, [.queued, .claimed]).first else { return }
+        let moved = try tx.move(Engine.Wake.self, wake.id, seen: wake.state, event: .coalesce, by: "wakes") {
+            $0.into = first.id
+            $0.run = run
+            $0.endedAt = tx.at
+        }
+        guard moved.won != nil else { return }
+        try tx.query("UPDATE wakes SET coalescedCount = coalescedCount + 1, version = version + 1, updatedAt = ? WHERE id = ?",
+                     [.text(EngineRowCodec.stamp(tx.at)), .text(first.id)])
+    }
+
+    /// The wakes of runs that ended without saying it, or that never started: given
+    /// back, or let go of, so that nothing holds a wake that nobody has (E-Q16).
+    static func release(_ tx: StoreTransaction, _ scope: Scope) throws {
+        for wake in try wakes(tx, scope, [.queued, .claimed]) {
+            let run = try wake.run.flatMap { try tx.get(Engine.Run.self, $0) }
+            guard run == nil || run?.state.isEnded == true else { continue }
+            if wake.state == .claimed {
+                guard let back = try tx.move(Engine.Wake.self, wake.id, seen: .claimed, event: .giveBack, by: "wakes").won else { continue }
+                try hold(tx, back, after(run))
+            } else {
+                try hold(tx, wake, after(run))
+            }
+        }
+        for wake in try wakes(tx, scope, [.returned]) {
+            try hold(tx, wake, after(try wake.run.flatMap { try tx.get(Engine.Run.self, $0) }))
+        }
+    }
+
+    /// What a wake waits for after its run: nothing more when the run never reached
+    /// it, the person when they stopped it, another cause when it failed.
+    static func after(_ run: Engine.Run?) -> WakeAdmission.Hold {
+        guard let run else { return .gathering }
+        if run.errorCode == TaskExecutor.retriesOffCode { return .retryOff }
+        // Nothing read it: it goes again by itself, as what never happened.
+        if run.stopRequestedAt != nil { return run.stopSource == RunCancellation.Source.operator.rawValue ? .stoppedByPerson : .retryOff }
+        return run.startedAt == nil || run.workStarted == false ? .gathering : .retryOff
+    }
+}

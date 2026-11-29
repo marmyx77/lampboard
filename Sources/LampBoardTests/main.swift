@@ -223,7 +223,7 @@ let suites: [TestSuite] = [
     NodeActionsSuite.suite,
     MacNodeLinkSuite.suite,
     MacNodeSyncSuite.suite,
-]
+] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites
 
 let filter = CommandLine.arguments.dropFirst().first
 exit(TestRunner.runAndReport(suites, filter: filter))

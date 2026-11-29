@@ -195,6 +195,8 @@ public struct RegistroState: Sendable {
                 note = nil
             case .failed:
                 unknown = false
+                // In a box whose conversation ended before taking it up.
+                delivered = false
                 failures += 1
                 note = detail
             }

@@ -11,6 +11,8 @@ import LampBoardCore
 public struct TaskExecutor {
 
     public static let unitPrefix = "lampboard-task-"
+    /// The unit of a run that something else runs: `lampd team wake` said so, and `team done` ends it.
+    static let externalUnit = "external"
     /// How long past its deadline a run that never said it ended is given up.
     public static let lostAfter: TimeInterval = 600
 
@@ -24,6 +26,26 @@ public struct TaskExecutor {
     /// What the unit's process gets of this one's environment.
     public var environment: [String: String]
     public var deadline: TimeInterval
+    /// Looks at a run's unit and stops it.
+    public var control: UnitControl = NoUnitControl()
+    /// This boot of the machine.
+    public var bootId: String? = BootId.current()
+    /// What systemd calls the unit this process is, when it is one.
+    public var invocation: String?
+    /// What the process a run spawned says of itself, when something recorded it: alive
+    /// is never called gone, whatever systemd says. Gone is no proof that the run is over:
+    /// its own exec outlives it to write the end.
+    public var spawnedAlive: (Engine.Run) -> Bool = { _ in false }
+    /// Why a role may not run now, as its life says (lane 3: `RoleGate`); nil when it may.
+    /// What its row in the store says is asked whatever this answers.
+    public var roleGate: (_ project: String, _ role: String) -> String? = { _, _ in nil }
+    /// What a role reads before anything else: its own file, the project's goal (lane 3:
+    /// `RoleFiles.preamble`, `ProjectGoal.line`). Read outside every transaction.
+    public var preamble: (TaskRecord) -> String? = { _ in nil }
+    /// The brakes there are, for retries (`RetrySwitch`); another set only in a check.
+    package var brakes = RetrySwitch.built
+    /// The dice of a retry's delay.
+    package var dice: () -> Double = { Double.random(in: 0...1) }
 
     public init(paths: LampDPaths, launcher: UnitLauncher, selfPath: String, settings: ExecutorCaps.Settings = .init(),
                 windows: @escaping (TaskSpec) -> ExecutorCaps.Windows, environment: [String: String] = [:],

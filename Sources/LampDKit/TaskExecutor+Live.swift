@@ -13,7 +13,10 @@ extension TaskExecutor {
         for key in ["HOME", "PATH", "LANG", AppConfig.homeOverrideVariable] {
             if let value = environment[key], !value.isEmpty { passed[key] = value }
         }
-        return TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: tool), selfPath: me, settings: config.caps,
-                            windows: ExecutorWindows.reader(paths: paths, name: config.name), environment: passed)
+        var executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: tool), selfPath: me, settings: config.caps,
+                                    windows: ExecutorWindows.reader(paths: paths, name: config.name), environment: passed)
+        if let systemctl = SystemctlControl.locate(environment: environment) { executor.control = SystemctlControl(tool: systemctl) }
+        executor.invocation = environment["INVOCATION_ID"].flatMap { $0.isEmpty ? nil : $0 }
+        return executor
     }
 }
