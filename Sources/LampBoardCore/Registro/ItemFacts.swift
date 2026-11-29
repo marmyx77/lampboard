@@ -131,6 +131,10 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     /// The items done in the same visit: told by either, none of them done.
     public var related: [String]?
     public var closesWhen: String?
+    /// The version of what it asks, and when that was asked (D200): an answer says
+    /// which it read.
+    public var version: Int?
+    public var askedAt: Date?
     public var result: String?
     /// What made it done: `check`, `agent` (with its name: only its word),
     /// `person`, or `rule`. The four are never drawn alike.
@@ -181,6 +185,8 @@ extension ItemFacts {
         facts.route = route
         facts.delivery = row.delivery
         facts.trip = trip
+        facts.version = entry.version
+        facts.askedAt = entry.askedAt
         facts.estimate = item.estimate
         facts.notBetween = item.notBetween
         facts.signals = entry.signals.isEmpty ? nil : entry.signals
@@ -261,10 +267,14 @@ extension ItemFacts {
             var message = word.message
             if message.text.count > ItemMessage.maxText { message.text = String(message.text.prefix(ItemMessage.maxText)) + "…" }
             // Said there, or carried with its answer: it has no way of its own.
-            guard message.by == "you", message.what != "spoke", message.what != "files" else { return Message(message: message) }
+            guard message.by == "you", message.what != "spoke", message.what != "files",
+                  message.what != "stale" else { return Message(message: message) }
             // The last answer's way is the item's; an earlier one was replaced.
-            let way: RegistroState.AnswerDelivery? = message.what == "answer" ? (message.id == answer && entry.closed != nil ? entry.delivery : nil) : word.way
-            guard let way else { return Message(message: message) }
+            // One that stands no more keeps the stage it had.
+            let way = message.what == "answer" && message.id == answer && entry.closed?.reason == .answered ? entry.delivery : word.way
+            if way.dropped, !way.delivered, message.what == "answer", entry.closed?.reason != .answered || message.id != answer {
+                return Message(message: message, stage: ItemTrip.Stage.sent.rawValue, why: "It stands no more, and had not arrived.")
+            }
             if way.picked != nil { return Message(message: message, stage: ItemTrip.Stage.picked.rawValue) }
             let stand = ItemDelivery.waiting(way, since: message.at, route: route, now: now)
             switch stand.kind {

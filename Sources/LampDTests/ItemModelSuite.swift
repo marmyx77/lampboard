@@ -313,6 +313,39 @@ enum ItemModelSuite {
             if case .piece(let piece)? = reply(.fetch(ItemFetch(item: id, file: file.id)), .read) { t.expectEqual(piece.last, true) } else { t.fail("a picture down") }
         },
 
+        TestCase("An answer to what it asked before is refused on every road, kept once, and nothing is carried; the right one is, with the agent's own id") { t in
+            let h = A.home()
+            guard let box = A.FakeBox(path: h.socket) else { return t.fail("no fake box") }
+            defer { box.stop() }
+            A.startSession(h)
+            func write(_ title: String, _ label: String, _ at: Double) -> String? {
+                guard case .wrote(let events, let id) = RegistroCommand.voce(["new", "--kind", "question", "--project", "shop", "--title", title, "--identity", "cap", "--session", A.session,
+                                                                              "--option", "a=\(label)", "--option", "b=No"], now: t0 + at, state: h.store.state()) else { return nil }
+                try? h.store.append(events)
+                return RegistroCommand.storedId(events, echo: id, in: h.store.state())
+            }
+            guard let id = write("Cap at 60?", "Sixty", 0), write("Cap at 80?", "Eighty", 5) == id else { return t.fail("not written") }
+            let why = RegistroState.Entry.staleWhy
+            let said = D.Lines()
+            let link = MacLinkClient(paths: h.paths, write: { said.add($0); return true })
+            link.follow = { $0() }
+            link.take(MacNodeLink.encode(MacToNode(item: RegistroAction(item: id, verb: .answer, option: "a", version: 1), at: t0 + 6)) ?? "")
+            t.expectEqual(said.all.compactMap { MacNodeLink.decode(NodeToMac.self, $0)?.refused }, [ItemRefusal(item: id, why: why)])
+            // A 2.6 app: its row's plain id, and no version.
+            let source = NodeSource(identity: F.node, mode: .files, paths: h.paths, version: "test", startedAt: t0)
+            let phone = V1Peer(device: "phone", role: .action)
+            t.expectEqual(source.act(RegistroAction(item: id, verb: .answer, option: "a"), by: phone, at: t0 + 7)?.message, why)
+            t.expectEqual(h.store.state()[id]?.thread.filter { $0.message.what == "stale" }.map(\.message.text), ["Sixty"], "kept, once")
+            t.expectEqual(AnswerCourier(paths: h.paths).run(now: t0 + 8).count, 0)
+            t.expectEqual(box.settle(1).count, 0, "nothing carried")
+            let row = source.inbox(at: t0 + 9)?.rows.first { $0.id == id }
+            t.expectEqual(row?.title, "Cap at 80?")
+            t.expectNil(D.press(h, RegistroAction(item: id, verb: .answer, option: row?.options?.first?.id), at: t0 + 10))
+            t.expect(texts(box, 1).first?.hasPrefix("Answer from the person on \(id) «Cap at 80?»: Eighty (option a).") == true, "\(texts(box, 1))")
+            let phoneWords = NodeAction.itemArguments(RegistroAction(item: id, verb: .answer, option: "a@2", version: 2))
+            t.expect(phoneWords.contains("--version 2"), phoneWords)
+        },
+
         TestCase("They wrote in the conversation: from the Mac's link, written once, for resolve; an agent cannot say it for them") { t in
             let h = A.home()
             guard let id = ask(h) else { return t.fail("not written") }

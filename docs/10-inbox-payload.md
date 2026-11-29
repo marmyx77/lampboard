@@ -25,7 +25,7 @@ new app reads `row.place` and nothing else:
 the history carried are at most eighty there, the folded last, and the rest are asked by the
 page (`done` with `view` `waiting`). Conversations are cut to fit a line of the Mac's link. `payload.counts` has `decide`, `do`, `know`, `minutes`,
 `stuck`, `agent`, `check`, `later`; the badge is `decide + do + know`. `payload.can` lists what this
-`lampd` takes: `say`, `files`, `trip`, `done`, `spoke`, `language`. A button whose word is not there is not drawn.
+`lampd` takes: `say`, `files`, `trip`, `done`, `spoke`, `language`, `version`. A button whose word is not there is not drawn.
 
 | item kind | asks | when |
 |---|---|---|
@@ -103,10 +103,11 @@ from its conversation is not `lampd item say`: it does not stop the clock.
 | `suggested` | the agent offered first for «Nobody is on it», an id of `facts.give` |
 | `closesWhen` | «It closes when: …» |
 | `ifNothing`, `why`, `link`, `check`, `options` | as in 2.6; an option may have a `detail` |
+| `version`, `askedAt` | the version of what it asks, and when that was asked (D200) |
 | `result` | what came of it: `--result`, else the closing words of its agent's turn |
 | `settled` | what made it done: `by` is `check`, `agent` (only its word: draw «says `name`»), `person` or `rule`; `name`, `at`. Never drawn alike |
 | `format` | what the item lacks of its kind's format, in warn mode |
-| `thread` | the messages, oldest first: `id`, `by` (`you`, `agent`, `rule`), `name`, `text`, `at`, `device`, `files`, `stage`, `why`, `read` |
+| `thread` | the messages, oldest first: `id`, `by` (`you`, `agent`, `rule`), `name`, `text`, `at`, `device`, `files`, `stage`, `why`, `read`, `what` (`answer`, `asked`, `stale`, `spoke`, `takeback`, `files`), `version` |
 
 The thread carries the last twenty messages of an open or waiting item and the last four
 of a done one, each cut at 4000 characters.
@@ -119,7 +120,7 @@ is `MacToNode.item`; over `v1` the op `item`, action key; over ssh `lampd item <
 | verb | carries | |
 |---|---|---|
 | `say` | `text`, `files` | a message in the item's conversation; on a done item it opens it again |
-| `answer` | `option` or `text`, `files` | as today, with pictures |
+| `answer` | `option` or `text`, `files`, `version` | as today, with pictures; `version` is `facts.version` as the row read it, always |
 | `tick` | `step`, `on` | one step, by its place |
 | `wake` | | put off no longer |
 | `reopen` | | a done item back to To do; `undo` stays the decision's |
@@ -128,6 +129,17 @@ is `MacToNode.item`; over `v1` the op `item`, action key; over ssh `lampd item <
 | `close` | | done on the person's word; `reopen` takes it back (`lampd item settle`) |
 | `spoke` | | they wrote in the conversation opened from the item (D199) |
 | `join` | `to` | the same as another item: one stays, the other is its signal |
+
+**The question may change under the person's hands.** An item asked anew (D200) has a higher
+`facts.version`, its new question and options, and in `thread` what it asked before: a message
+by `agent` with `what: "asked"`, its `version`, its `at`, its lines in `text`. From version 2 an
+option's id in the row carries it (`a@2`): send it back as it is, show the label. An answer to
+an earlier version is refused with `the question changed after you read it: your words are
+kept here, not sent`, and is in `thread` by `you` with `what: "stale"` and its `version`, with no
+`stage`: draw it as kept, with a way to send the words again. **Two duties of the app.** An
+answer in its six seconds whose row arrives with a higher version (`RegistroInboxJSON.changed`)
+does not leave: the app stops it, says that the question changed, and puts the words back in
+the field. And a refused answer's words go back to the field too, never away.
 
 **`spoke` is the app's word, and the app's duty.** It is sent when the person sends a line in
 the app's own terminal, with the conversation opened from that item and still on it, and only

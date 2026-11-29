@@ -1,13 +1,13 @@
 # Code map
 
-~140,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~141,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  43,523 lines · 280 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  43,675 lines · 281 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    39,580 lines · 202 files   shell: AppKit, network, windows
-  LampBoardTests/  27,487 lines · 170 files   1874 cases, instantaneous
+  LampBoardTests/  27,584 lines · 170 files   1876 cases, instantaneous
   LampBoardE2E/    7,237 lines · 29 files   240 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         9,176 lines · 49 files   lampd: the Linux machine's service
-  LampD/              701 lines · 1 files   lampd's command line
-  LampDTests/         4,495 lines · 18 files   lampd's suite, on Linux
+  LampDKit/         9,194 lines · 49 files   lampd: the Linux machine's service
+  LampD/              710 lines · 1 files   lampd's command line
+  LampDTests/         4,528 lines · 18 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2244,6 +2244,11 @@ What an item can carry for the person to act (`ItemStep`, `ItemWindow`, `ItemPri
 (`ItemWindow.nextEnd`), what it asks of them (`ItemAsk`, derived for every kind) and where it stands
 (`ItemPlace`): time moves nothing to done (D197).
 
+### `ItemVersion.swift`
+The version of what an item asks (D200): asked anew, what it asked before kept in its
+conversation, an answer to it refused and its words kept, an option's id that says which
+version it is of, and `RegistroInboxJSON.changed` for an app that holds words.
+
 ### `ItemThread.swift`
 An item's conversation: `ItemFile`, a picture told by its first bytes, `ItemMessage`, and
 `ItemTrip`, how far the last words got, each stage with what proves it. `HeldWords`: the six
@@ -3247,7 +3252,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1874 cases
+## `LampBoardTests/` — 1876 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3716,5 +3721,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and ninety-nine violations and demands one hundred and ninety-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and two violations and demands two hundred and two catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

@@ -251,7 +251,10 @@ public final class NodeSource: V1Source, @unchecked Sendable {
     /// Written to the Registro's file at once, with the device that did it.
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
         let desk = ItemDesk(paths: paths)
-        if let why = desk.refusal(action, now: now) { return V1Failure(.badRequest, why) }
+        if let why = desk.refusal(action, now: now) {
+            desk.keep(action, device: peer.device, now: now)
+            return V1Failure(.badRequest, why)
+        }
         do {
             _ = try desk.write(action, device: peer.device, now: now)
             // Kept: the phone has its reply. The agent's message, the check and

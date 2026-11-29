@@ -195,7 +195,10 @@ case "item", "voce":
         // What the person does from a phone or a terminal, carried out here and now.
         let desk = ItemDesk(paths: paths)
         let now = Date()
-        if let why = desk.refusal(action, now: now) { fail(why, code: 1) }
+        if let why = desk.refusal(action, now: now) {
+            desk.keep(action, device: device, now: now)
+            fail(why, code: 1)
+        }
         do { _ = try desk.write(action, device: device, now: now) } catch { fail("\(error)", code: 1) }
         desk.follow(action, device: device, now: now)
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
@@ -212,7 +215,13 @@ case "item", "voce":
     case .wrote(let events, let echo):
         // An action on an item that is not there is an error, not a quiet «done».
         if let missing = RegistroCommand.missingItem(events, in: store.state()) { fail("no such item: \(missing)", code: 1) }
+        // An answer to what it asked before is kept, and said as refused (D200).
+        let refused: String? = events.compactMap { event -> String? in
+            guard case .answered(let item, let option, _, _, _, let version) = event.change else { return nil }
+            return store.state()[item].flatMap { $0.isOpen ? $0.stale(option: option, version: version) : nil }
+        }.first
         do { try store.append(events) } catch { fail("\(error)", code: 1) }
+        if let refused { fail(refused, code: 1) }
         // A write that merged into an existing item answers with that item's id,
         // so that «item show» finds it.
         let state = store.state()
@@ -232,7 +241,7 @@ case "item", "voce":
         // The answer is kept; now it goes to the agent that asked, if its
         // session runs here (§7). Not running: the next round carries it.
         let answered = Set(events.compactMap { event -> String? in
-            if case .answered(let item, _, _, _, _) = event.change { return item }
+            if case .answered(let item, _, _, _, _, _) = event.change { return item }
             return nil
         })
         if !answered.isEmpty {

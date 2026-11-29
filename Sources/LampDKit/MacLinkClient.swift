@@ -197,6 +197,7 @@ public final class MacLinkClient: @unchecked Sendable {
         if let action = line.item {
             let desk = ItemDesk(paths: paths)
             if let why = desk.refusal(action, now: line.at) {
+                desk.keep(action, device: "mac", now: line.at)
                 FileHandle.standardError.write(Data("lampd mac-link: \(action.verb.rawValue) refused: \(why)\n".utf8))
                 // Said back, so that the page never shows «sent» for something refused.
                 if let text = MacNodeLink.encode(NodeToMac(refused: ItemRefusal(item: action.item, why: why), at: line.at)) { _ = write(text) }

@@ -18,7 +18,8 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         case probe(identityKey: String, ok: Bool?)
         /// An answer bound to the item's id: an option, the item's Reply…, the
         /// marker. `seq` is the conversation's position the person read.
-        case answered(item: String, option: String?, text: String?, seq: Int?, device: String)
+        /// `version` is the one of what it asks the person read (D200).
+        case answered(item: String, option: String?, text: String?, seq: Int?, device: String, version: Int? = nil)
         /// A message came into the conversation, bound to no item. Typed by the
         /// person or by something that types for them: a transcript does not say
         /// which (`promptSource` is `typed` for both). It closes the net's own
@@ -146,9 +147,11 @@ public struct RegistroAction: Codable, Equatable, Sendable {
     /// For `tick`: which step, and whether it is done.
     public var step: Int?
     public var on: Bool?
+    /// For `answer`: the version the person read (`facts.version`).
+    public var version: Int?
 
     public init(item: String, verb: Verb, option: String? = nil, text: String? = nil, until: Date? = nil,
-                to: String? = nil, seq: Int? = nil, files: [String]? = nil, step: Int? = nil, on: Bool? = nil) {
+                to: String? = nil, seq: Int? = nil, files: [String]? = nil, step: Int? = nil, on: Bool? = nil, version: Int? = nil) {
         self.item = item
         self.verb = verb
         self.option = option
@@ -159,6 +162,7 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         self.files = files
         self.step = step
         self.on = on
+        self.version = version
     }
 
     /// Why it cannot be taken, or nil.
@@ -192,7 +196,7 @@ public struct RegistroAction: Codable, Equatable, Sendable {
     public func event(at now: Date, device: String) -> RegistroEvent? {
         switch verb {
         case .seen: return RegistroEvent(at: now, .seen(item: item, device: device))
-        case .answer: return RegistroEvent(at: now, .answered(item: item, option: option, text: text, seq: seq, device: device))
+        case .answer: return RegistroEvent(at: now, .answered(item: item, option: option, text: text, seq: seq, device: device, version: version))
         case .snooze: return RegistroEvent(at: now, .snoozed(item: item, until: until ?? now))
         case .done: return RegistroEvent(at: now, .closed(item: item, reason: .done, by: device))
         case .give: return RegistroEvent(at: now, .given(item: item, to: to ?? "you"))

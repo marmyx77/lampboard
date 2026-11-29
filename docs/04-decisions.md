@@ -7607,8 +7607,7 @@ and whose last words are the person's.
   link, who) and its pictures, with case, spaces and punctuation left out. Numbers count. The
   detail, a line under an option and the order of the options do not, and what a writing
   leaves out is as it was: the same words from a check that runs every hour ask nothing new.
-  The page keeps the question and the options it was first asked with, as it always did: to
-  change them, take the item back and ask again.
+  The row and the page carry what it asks now (D200).
 - A problem is never settled by a word, and an item closed already is refused. Each refusal
   says why; a question of its own an agent takes back with `item withdraw`.
 - A message typed in a terminal is not the person's word on an item: nothing says who typed
@@ -7648,3 +7647,33 @@ resolved by its agent.
 
 **Signal to revisit.** A `spoke` for a line the person did not press: the app that sent it is
 wrong, and the resolve after it was not theirs to allow.
+
+## D200 · An item asked anew is the new question, and an old answer is not its answer
+
+**Decided.** When an open item is written again and what it asks changed (D198), its row and
+its page carry the latest question, options, steps and pictures, and it has a new version.
+What it asked before stays in its conversation, with the time it was asked.
+
+- An answer says which version it read. One to an earlier version is refused, with the reason,
+  on every road; its words are kept in the conversation as *answered what it asked before*,
+  once, sent nowhere, and are no word to settle on.
+- An app of 2.6 knows nothing of versions. From the second version on, a row's option ids
+  carry it (`a@2`), so its press says which row it read; a plain id is the first version's.
+  The agent always gets its own id. Words alone with no version are taken: the message the
+  agent reads names the question as it is now.
+- An answer already given keeps its own stage in the conversation, and if it arrives after,
+  its arrival is its own. The person's words with an agent were about the question before: it
+  is their turn again.
+- The frozen act, the deadline and *seen* are the new question's: nothing agreed to for the
+  old one runs for the new.
+- An answered item asked again within two weeks is still not asked again: the answer stands
+  (§3.5), whatever the new words, as before this.
+- Only lines written by this `lampd` (`edition`) ask anew: the Registro's old lines read as
+  they always did. A problem asks nothing with options: its line is only the latest.
+- Coming back within the week, an item keeps its conversation; the words of the last episode
+  are not the trip of this one.
+
+**Why.** A change counted as asked again (D198) while the page still showed the first
+question: the person would have answered one question and the agent read another.
+
+**Signal to revisit.** An adapter whose title has a counter, asking anew at every run.

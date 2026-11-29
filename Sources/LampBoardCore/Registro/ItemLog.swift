@@ -38,7 +38,10 @@ public enum ItemLog {
         case .checked(_, let ok):
             if let was, was.item.kind == .problem, let line = probe(ok: ok, was: was, now: now) { return line }
             return checked(ok)
-        case .answered(_, _, _, _, let device):
+        case .answered(_, _, _, _, let device, _):
+            if let was, was.thread.count < now.thread.count, now.thread.last?.message.what == "stale" {
+                return ("You answered what it asked before: kept, not sent", "bad")
+            }
             guard was?.closed?.at != now.closed?.at, now.closed?.reason == .answered, let answer = now.answer else { return nil }
             return ("Answered \"\(label(answer, now))\" from \(ItemWords.device(device))", nil)
         case .freeMessage:

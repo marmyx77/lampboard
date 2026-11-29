@@ -49,14 +49,17 @@ public struct ItemMessage: Codable, Sendable, Hashable {
     public var device: String?
     public var files: [ItemFile]?
     /// Nothing for words; `answer` for an answer; `takeback` for an answer taken
-    /// back; `files` for an answer's pictures; `spoke` for a line of theirs in the
+    /// back; `asked`, an agent's, for what the item asked before; `stale` for an
+    /// answer to what it asked before, kept and not sent; `files` for an answer's pictures; `spoke` for a line of theirs in the
     /// conversation, whose words are there and not here.
     public var what: String?
     /// An agent's closing words, read from its conversation: they close nothing.
     public var read: Bool?
+    /// The version it asked, or answered (D200).
+    public var version: Int?
 
     public init(id: String, by: String, name: String? = nil, text: String, at: Date, device: String? = nil,
-                files: [ItemFile]? = nil, what: String? = nil, read: Bool? = nil) {
+                files: [ItemFile]? = nil, what: String? = nil, read: Bool? = nil, version: Int? = nil) {
         self.id = id
         self.by = by
         self.name = name
@@ -66,6 +69,7 @@ public struct ItemMessage: Codable, Sendable, Hashable {
         self.files = files
         self.what = what
         self.read = read
+        self.version = version
     }
 
     public static let maxText = 4000

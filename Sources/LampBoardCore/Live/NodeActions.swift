@@ -177,6 +177,7 @@ public enum NodeAction: Equatable, Sendable {
             if let option = action.option { words += ["--option", q(option)] }
             if let text = action.text { words += ["--text", q(text)] }
             if let seq = action.seq { words += ["--seq", String(seq)] }
+            if let version = action.version { words += ["--version", String(version)] }
             for file in action.files ?? [] { words += ["--file", q(file)] }
         case .say:
             words = ["say", "--item", q(action.item), "--device", device]

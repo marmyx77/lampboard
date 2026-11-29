@@ -61,6 +61,7 @@ public struct ItemDesk {
         case .say, .answer:
             let files = ItemFiles(paths: paths)
             if (action.files ?? []).contains(where: { files.path(item: action.item, file: $0) == nil }) { return "a picture that is not here: send it again" }
+            if action.verb == .answer, entry.isOpen, let why = entry.stale(option: action.option, version: action.version) { return why }
         case .tick:
             guard entry.isOpen, entry.item.steps?.indices.contains(action.step ?? -1) == true else { return "\(action.item) has no such step" }
         case .wake:
@@ -85,6 +86,15 @@ public struct ItemDesk {
             break
         }
         return nil
+    }
+
+    /// The words of an answer refused because the question changed: kept in the
+    /// item's conversation, and sent nowhere.
+    public func keep(_ action: RegistroAction, device: String, now: Date) {
+        let store = RegistroStore(paths: paths)
+        guard action.verb == .answer, let entry = store.state()[action.item], entry.isOpen,
+              entry.stale(option: action.option, version: action.version) != nil, let event = action.event(at: now, device: device) else { return }
+        try? store.append(event)
     }
 
     /// The action written. The slow part (a message, a check, an act) is

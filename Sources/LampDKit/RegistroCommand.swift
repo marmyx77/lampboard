@@ -179,7 +179,8 @@ public enum RegistroCommand {
             guard let item = need("item"), let device = need("device") else { return .failed("item answer needs --item and --device") }
             guard need("option") != nil || need("text") != nil else { return .failed("item answer needs --option or --text") }
             return .wrote([RegistroEvent(at: now, .answered(item: item, option: need("option"), text: need("text"),
-                                                           seq: need("seq").flatMap(Int.init), device: device))], echo: item)
+                                                           seq: need("seq").flatMap(Int.init), device: device,
+                                                           version: need("version").flatMap(Int.init)))], echo: item)
 
         case "seen", "resolve", "withdraw":
             guard let item = need("item") else { return .failed("voce \(verb) needs --item") }
@@ -303,6 +304,7 @@ public enum RegistroCommand {
             guard let entry = state[id], entry.isOpen || entry.isPending else { return "--with \(id) is not an item still in the Inbox" }
         }
         item.related = with.isEmpty ? nil : with
+        item.edition = 1
         item.suggested = o.value("suggest")
         item.steps = steps.isEmpty ? nil : steps
         item.slots = slots.isEmpty ? nil : slots
@@ -328,7 +330,8 @@ public enum RegistroCommand {
         }
         return (RegistroAction(item: item, verb: verb, option: o.value("option"), text: o.value("text"), to: o.value("to"),
                                seq: o.value("seq").flatMap(Int.init), files: files.isEmpty ? nil : files,
-                               step: o.value("step").flatMap(Int.init), on: o.flag("off") ? false : nil), o.value("device") ?? "lampd item")
+                               step: o.value("step").flatMap(Int.init), on: o.flag("off") ? false : nil,
+                               version: o.value("version").flatMap(Int.init)), o.value("device") ?? "lampd item")
     }
 
     /// What `lampd item did` says it came to, from the item as it stands.
@@ -372,6 +375,7 @@ public enum RegistroCommand {
                  "at": ISO8601DateFormatter().string(from: word.message.at)]
             }
         }
+        if entry.version > 1 { object["version"] = entry.version }
         if let lacks = entry.item.lacks { object["lacks"] = lacks }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
@@ -419,7 +423,7 @@ public enum RegistroCommand {
         for event in events {
             let id: String?
             switch event.change {
-            case .answered(let item, _, _, _, _), .resolved(let item, _, _), .withdrawn(let item, _), .snoozed(let item, _),
+            case .answered(let item, _, _, _, _, _), .resolved(let item, _, _), .withdrawn(let item, _), .snoozed(let item, _),
                  .given(let item, _), .seen(let item, _), .closed(let item, _, _), .directorNote(let item, _),
                  .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _), .handed(let item, _, _, _),
                  .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _), .reopened(let item, _),

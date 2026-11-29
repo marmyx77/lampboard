@@ -92,7 +92,8 @@ The person's words on an item come as `Message from the person on <id>…`, with
 each picture. Answer with `lampd item say --item <id> --text "…"`, and `--back` when it is
 their turn again. `lampd item resolve --item <id> --result "<what came of it>"` settles it:
 it is taken only after the person's words on that item, and refused once you asked
-something else. Time settles nothing: with no word you are reminded once, two
+something else. Written again with its `--identity` and other words, options or steps, an open
+item asks the new thing: the person sees it, and an answer to the old one is refused. Time settles nothing: with no word you are reminded once, two
 hours after you took it up, and the person sees *no word back*. Reply in the language of
 their message; a new item is written in the language the command asks for.
 

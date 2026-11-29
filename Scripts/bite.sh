@@ -1187,6 +1187,31 @@ s = open(p).read()
 open(p, "w").write(s.replace('#"^[0-9a-f]{32}\\.(png|jpg|gif|webp|heic)$"#', '#"^.+$"#', 1))
 PY
 
+# An answer to what an item asked before is not an answer to what it asks now (D200).
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "an answer to the old question taken for the new one" "the words as they were read" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('said < self.version else { return nil }', 'said < 0 else { return nil }', 1))
+PY
+
+# An app of 2.6 says which version it read by the option's id (D200): the same id on
+# both versions, and its old press answers the new question.
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "one option id for two questions" "a@2" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('version > 1 ? "\\(option.id)@\\(version)" : option.id', 'option.id', 1))
+PY
+
+# What would run at a deadline is the question that is asked now (D200).
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "the old question's act kept for the new one" "the old question's act does not run for the new one" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            item.act = again.act\n            item.deadline = again.deadline\n            deadlineOutcome = nil\n            seenAt = nil\n', '', 1))
+PY
+
 # The same words written again ask nothing new (D198): counted as a question, an
 # adapter that runs every hour keeps an agent from settling anything.
 protect Sources/LampBoardCore/Registro/RegistroFold.swift

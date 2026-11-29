@@ -287,6 +287,103 @@ enum InboxModelSuite {
             t.expectEqual(RegistroState(events: ticked)["q"]?.ticks, [:], "and not other ones")
         },
 
+        TestCase("Asked anew: the row and the page carry the latest, the earlier stays readable with its time, and an answer to it is refused and kept") { t in
+            func q(_ id: String, _ title: String, _ options: [ItemOption], edition: Int? = 1, deadline: Double? = nil) -> RegistroItem {
+                var item = R.item(id, .question, identity: "cap", deadline: deadline.map(R.at), options: options)
+                item.title = title
+                item.edition = edition
+                return item
+            }
+            let old = [ItemOption(id: "a", label: "Cap at 60 $"), ItemOption(id: "b", label: "Accept 115 $")]
+            let new = [ItemOption(id: "a", label: "Cap at 80 $"), ItemOption(id: "c", label: "Turn it off")]
+            let one = R.ev(0, .created(q("q", "Cap at 60 $?", old)))
+            let two = R.ev(5, .created(q("q2", "Cap at 80 $?", new)))
+            func press(_ at: Double, _ option: String?, _ version: Int?, text: String? = nil) -> RegistroEvent {
+                R.ev(at, .answered(item: "q", option: option, text: text, seq: nil, device: "mac", version: version))
+            }
+            guard let was = row([one], 1), let now = row([one, two], 6) else { return t.fail("gone") }
+            t.expectEqual(was.options?.map(\.id), ["a", "b"], "the first version's ids are the plain ones")
+            t.expectEqual(was.facts?.version, 1)
+            t.expectEqual(now.title, "Cap at 80 $?")
+            t.expectEqual(now.options?.map(\.label), ["Cap at 80 $", "Turn it off"])
+            t.expectEqual(now.options?.map(\.id), ["a@2", "c@2"])
+            t.expectEqual(now.facts?.version, 2)
+            t.expectEqual(now.facts?.askedAt, R.at(5))
+            t.expectEqual(now.facts?.thread?.map { "\($0.message.what ?? "-") \($0.message.text) \($0.message.at == R.at(0)) \($0.stage ?? "-")" },
+                          ["asked Cap at 60 $?\nOptions: Cap at 60 $ / Accept 115 $ true -"])
+            // Refused, by what the app says, and by what an app of 2.6 presses: the old row's plain id.
+            for stale in [press(6, "a", 1), press(6, "a@1", nil), press(6, "a", nil), press(6, "b", nil)] {
+                let state = RegistroState(events: [one, two, stale])
+                t.expectEqual(state["q"]?.isOpen, true, "\(stale)")
+                let label = { if case .answered(_, "b"?, _, _, _, _) = stale.change { return "Accept 115 $" } else { return "Cap at 60 $" } }()
+                let kept = state["q"]?.thread.last?.message
+                t.expectEqual("\(kept?.what ?? "-") \(kept?.text ?? "-") \(kept?.version ?? 0)", "stale \(label) 1", "the words as they were read")
+                t.expectNil(row([one, two, stale], 7)?.facts?.trip, "sent nowhere")
+                t.expectNotNil(state["q"]?.settleRefusal, "and not a word to settle on")
+                t.expectEqual(place([one, two, stale], 7), "todo/decide")
+            }
+            t.expectEqual(RegistroState(events: [one, two, press(6, nil, 1, text: "Sixty"), press(7, nil, 1, text: "Sixty")])["q"]?.thread.filter { $0.message.what == "stale" }.count, 1, "pressed twice, kept once")
+            // Taken: the version it asks now, in both apps' words; and in the first version, as always.
+            for good in [press(6, "a", 2), press(6, "a@2", nil), press(6, "c@2", 2)] {
+                let entry = RegistroState(events: [one, two, good])["q"]
+                t.expectEqual(entry?.closed?.reason, .answered, "\(good)")
+                t.expect(["a", "c"].contains(entry?.answer ?? ""), "the agent's own id: \(entry?.answer ?? "-")")
+            }
+            t.expectEqual(RegistroState(events: [one, press(6, "a", nil)])["q"]?.answer, "a")
+            t.expectEqual(RegistroState(events: [one, two, press(6, nil, nil, text: "Eighty then")])["q"]?.closed?.reason, .answered, "words with no version say nothing of which")
+            // Not asked anew: the same words, and a line of an older lampd.
+            t.expectEqual(row([one, R.ev(5, .created(q("q2", "cap at 60 $", old)))], 6)?.facts?.version, 1)
+            let legacy = row([R.ev(0, .created(q("q", "Cap at 60 $?", old, edition: nil))), R.ev(5, .created(q("q2", "Cap at 80 $?", new, edition: nil)))], 6)
+            t.expectEqual(legacy?.title, "Cap at 60 $?", "old lines read as they did")
+            t.expectEqual(legacy?.facts?.version, 1)
+            t.expectEqual(legacy?.options?.map(\.id), ["a", "b"])
+        },
+
+        TestCase("An answer already given keeps its stage when it is asked anew; its deadline, its act and its step ticks are the new question's") { t in
+            func q(_ id: String, _ title: String, act: FrozenAct? = nil, deadline: Double? = nil) -> RegistroItem {
+                var item = R.item(id, .question, identity: "cap", deadline: deadline.map(R.at), act: act, options: [ItemOption(id: "a", label: "A", recommended: true)])
+                item.title = title
+                item.edition = 1
+                return item
+            }
+            let given = [R.ev(0, .created(q("q", "First?"))), answered()] + delivered(2) + [R.ev(3, .picked(item: "q", session: "s1"))]
+            let back = given + [agent("a", 4, back: true), R.ev(5, .created(q("q2", "Second?")))]
+            guard let facts = row(back, 6)?.facts else { return t.fail("gone") }
+            t.expectEqual(facts.thread?.map { "\($0.message.what ?? "-"):\($0.stage ?? "-")" }, ["answer:picked", "-:-", "asked:-"])
+            t.expectEqual(facts.version, 2)
+            // Still on its way when it was asked anew: its arrival is its own, and does not touch the new one.
+            let flying = [R.ev(0, .created(q("q", "First?"))), answered(), R.ev(2, .delivery(item: "q", session: "s1", outcome: .sending, detail: nil)), agent("a", 4, back: true),
+                          R.ev(5, .created(q("q2", "Second?")))]
+            t.expectEqual(row(flying, 6)?.facts?.thread?.first?.why, "It stands no more, and had not arrived.")
+            let landed = flying + [R.ev(6, .delivery(item: "q", session: "s1", outcome: .delivered, detail: nil))]
+            t.expectEqual(row(landed, 7)?.facts?.thread?.first?.stage, "delivered")
+            t.expectEqual(RegistroState(events: landed)["q"]?.delivery.delivered, false)
+            // With the person's message at its agent, asked anew is the person's turn.
+            let said = [R.ev(0, .created(q("q", "First?"))), you("m", 1), R.ev(2, .created(q("q2", "Second?")))]
+            t.expectEqual(place(said, 3), "todo/decide")
+            // What would run, and by when, is the new one's, and waits to be seen again.
+            let act = FrozenAct(parts: R.reversible.parts, preconditions: [ActPrecondition(id: "c", summary: "c", check: "true")])
+            let timed = [R.ev(0, .created(q("q", "First?", act: act, deadline: 10))), R.ev(1, .seen(item: "q", device: "mac")), R.ev(2, .created(q("q2", "Second?")))]
+            let entry = RegistroState(events: timed)["q"]!
+            t.expectNil(entry.item.act)
+            t.expectNil(entry.item.deadline)
+            t.expectNil(entry.seenAt)
+            t.expectNil(RegistroDeadline.decide(entry, R.situation(now: 20)), "the old question's act does not run for the new one")
+            // Closed and asked again within the week: the conversation stays, the old message is not its trip.
+            let week = given + [R.ev(4, .resolved(item: "q", by: "x")), R.ev(5, .reopened(item: "q", by: "mac")), you("m", 6), R.ev(7, .withdrawn(item: "q", by: "x")), R.ev(100, .created(q("q3", "Third?")))]
+            t.expectEqual(row(week, 101)?.title, "Third?")
+            t.expectNil(row(week, 101)?.facts?.trip)
+            t.expect(row(week, 101)?.facts?.thread?.contains { $0.message.text == "And when?" } == true, "kept for good")
+            // Many changes with nothing said between them leave the last few.
+            let many = [R.ev(0, .created(q("q", "Number 0?")))] + (1...12).map { R.ev(Double($0), .created(q("n\($0)", "Number \($0)?"))) }
+            t.expectEqual(row(many, 20)?.facts?.version, 13)
+            t.expectEqual(row(many, 20)?.facts?.thread?.count, 5)
+            // The app that holds words while this happens.
+            let held = RegistroAction(item: "q", verb: .answer, option: "a", version: 1)
+            guard let after = row(back, 6), let before = row([R.ev(0, .created(q("q", "First?")))], 1) else { return t.fail("gone") }
+            t.expect(RegistroInboxJSON.changed(held, after) && !RegistroInboxJSON.changed(held, before), "it stops and says so")
+        },
+
         TestCase("The same visit: told by either, at most three, only what is in a view and not done") { t in
             func item(_ id: String, with: [String] = []) -> RegistroEvent {
                 var item = R.item(id, .onlyYou)

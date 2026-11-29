@@ -184,7 +184,8 @@ public struct RegistroInbox: Sendable {
                       account: item.account, count: entry.count, phase: nil, deadline: item.deadline,
                       directorUnseen: false, directorNote: entry.directorNote,
                       ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil,
-                      detail: item.detail, options: item.options, actClass: item.act?.actClass,
+                      detail: item.detail,
+                      options: item.options.map { option in var option = option; option.id = entry.rowId(option); return option }, actClass: item.act?.actClass,
                       // What silence would approve, as it would run: the command
                       // and its folder, not only the agent's words (finding 6).
                       actParts: item.act?.parts.map { part in
@@ -362,7 +363,7 @@ public enum RegistroInboxJSON {
     }
 
     /// What this `lampd` takes beyond 2.6: a button whose word is missing is not drawn.
-    public static let can = ["say", "files", "trip", "done", "spoke", "language"]
+    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version"]
 
     public struct RowPayload: Codable, Sendable, Equatable {
         public var id: String

@@ -207,6 +207,9 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     public var suggested: String?
     /// What is done in the same visit: other items, by id.
     public var related: [String]?
+    /// Written by a `lampd` whose second writing with a real change asks anew
+    /// (D200): older lines read as they always did.
+    public var edition: Int?
     /// What closes it, in words.
     public var closesWhen: String?
     /// What it lacks of its kind's format, accepted all the same (`ItemFormat`).
