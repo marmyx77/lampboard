@@ -1567,7 +1567,7 @@ protect Sources/LampBoardCore/Models/ProjectColumn.swift
 attack_platform Scripts/test-linux.sh "a heading that hides what waits for the person" "red and orange over everything" <<'PY'
 p = "Sources/LampBoardCore/Models/ProjectColumn.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("guard hot.isEmpty else { return hot }", "", 1))
+open(p, "w").write(s.replace("guard hot.isEmpty else { return hot }", "guard hot.count < 100 else { return hot }", 1))
 PY
 
 # A machine that does not answer, read as «no session».
