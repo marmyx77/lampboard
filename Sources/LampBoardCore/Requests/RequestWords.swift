@@ -30,7 +30,7 @@ public enum RequestWords {
     static func accepted(_ ask: Confirmation) -> String { "Accepted: \(line(ask.prompt) ?? "")" }
     static func rejected(_ ask: Confirmation) -> String { "Rejected: \(line(ask.prompt) ?? "")" }
 
-    static func with(reason: String?, _ words: String) -> String { reason.map { "\(words)\nReason: \($0)" } ?? words }
+    public static func with(reason: String?, _ words: String) -> String { reason.map { "\(words)\nReason: \($0)" } ?? words }
 
     static func selected(_ box: CheckboxConfirmation, _ chosen: [String]) -> String {
         // The agent acts on the ids: each with its label.
@@ -89,6 +89,8 @@ public enum RequestWords {
             if request.title != nil { lines.append(list.prompt) }
             if let details = list.details { lines.append(details) }
             lines += list.things.map { "· \($0.label)" + ($0.description.map { " — \($0)" } ?? "") }
+        case .decision(let decision):
+            lines += decision.plain
         case .tasks(let tasks):
             lines += tasks.drafts.map { ($0.parent == nil ? "· " : "    · ") + $0.title }
         }

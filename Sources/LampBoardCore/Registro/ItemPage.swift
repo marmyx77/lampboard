@@ -587,6 +587,7 @@ public struct ItemWords: Sendable {
         case .expiredExecuted?: return "no answer\(at): the frozen act ran"
         case .expiredHeld?: return "no answer\(at): nothing ran"
         case .taskClosed?: return "closed with its task"
+        case .lapsed?: return "expired\(at): nobody chose, and nothing happened"
         case .staleTarget?: return "what it was about changed before it was answered"
         case .seenInConversation?: return "a message came into its conversation after it\(at)"
         case nil: return "closed\(at)" + (row.closeReason.map { ": \($0.replacingOccurrences(of: "_", with: " "))" } ?? "")

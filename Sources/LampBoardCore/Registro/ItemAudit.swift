@@ -124,7 +124,7 @@ public struct ItemAudit: Codable, Sendable, Hashable {
         case .undone: return .rejected
         case .superseded, .seenInConversation: return .withdrawn
         case .given: return .given
-        case .expiredExecuted, .expiredHeld, .taskClosed, .staleTarget: return .expired
+        case .expiredExecuted, .expiredHeld, .taskClosed, .staleTarget, .lapsed: return .expired
         }
     }
 }

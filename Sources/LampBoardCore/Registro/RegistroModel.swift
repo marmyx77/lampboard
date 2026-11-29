@@ -118,6 +118,8 @@ public enum CloseReason: String, Codable, Sendable {
     case taskClosed = "task_closed"
     /// What it was about changed before it was answered: not done, not answered. It opens again.
     case staleTarget = "stale_target"
+    /// A choice nobody made in its time: not done, nothing happened. It opens again.
+    case lapsed
 }
 
 /// Why a role waits: a closed list (Paperclip's assigned-work invariant). Open

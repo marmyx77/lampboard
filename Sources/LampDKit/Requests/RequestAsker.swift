@@ -17,7 +17,7 @@ public struct RequestAsker: Sendable, Equatable {
     }
 
     /// The verbs that sign what they write.
-    public static let signing: Set<String> = ["new", "probe", "say", "note", "resolve", "withdraw", "product", "deliver"]
+    public static let signing: Set<String> = ["new", "probe", "say", "note", "resolve", "withdraw", "product", "deliver", "resubmit"]
 
     public static let sessionVariable = "CLAUDE_CODE_SESSION_ID"
 

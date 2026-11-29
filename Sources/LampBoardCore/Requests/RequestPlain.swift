@@ -17,6 +17,11 @@ extension ItemRequest {
             return question.options.map { ItemOption(id: $0.id, label: $0.name, detail: $0.description?.trimmed.nilIfEmpty) }
         case .confirmation(let ask) where !ask.rejectRequiresReason:
             return [ItemOption(id: Self.acceptOption, label: ask.acceptLabel ?? "Yes"), ItemOption(id: Self.rejectOption, label: ask.rejectLabel ?? "No")]
+        // What each does is in the words; one that stops work, or wants words of its own, is
+        // chosen only where its form is drawn.
+        case .decision(let decision) where !decision.inputs.contains(where: \.required) && !decision.options.contains { $0.style == .destructive }
+            && decision.options.allSatisfy { fits($0.label) && fits($0.id) && !$0.id.contains("=") }:
+            return decision.options.map { ItemOption(id: $0.id, label: $0.label, detail: $0.description?.trimmed.nilIfEmpty) }
         default:
             return []
         }
@@ -33,6 +38,8 @@ extension ItemRequest {
             response = .object(["answers": .array([.object(row)])])
         case .confirmation:
             if option == Self.acceptOption || option == Self.rejectOption { response = .object(["decision": .string(option!)]) }
+        case .decision:
+            if let option, plainOptions.contains(where: { $0.id == option }) { response = .object(["optionId": .string(option)]) }
         case .checkbox, .verdicts, .tasks:
             response = nil
         }

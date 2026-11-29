@@ -16,6 +16,7 @@ extension RequestDesk {
 
     public func leave(_ item: String, _ how: Leave, reason: String?, device: String, now: Date) throws -> Answered {
         guard let (store, row, request) = try load(item) else { return .refused("\(item) asks nothing with a form") }
+        if request.kind == .decision, how != .dismiss, RegistroStore(paths: paths).state()[item]?.isOpen == true { return try DecisionDesk(paths: paths).dismiss(item, reason: reason, device: device, now: now) }
         guard row.state == .pending else { return .refused("\(item) is \(row.state.rawValue) already") }
         guard RegistroStore(paths: paths).state()[item]?.isOpen == true else { return .refused("\(item) is closed already") }
         if how == .cancel, request.kind != .askUserQuestions { return .refused("only questions are cancelled: skip it") }
@@ -82,14 +83,25 @@ extension RequestDesk {
         for row in pending {
             guard let entry = state[row.item], let closed = entry.closed else { continue }
             let (event, result) = Self.read(entry, closed.reason, row)
+            let desk = DecisionDesk(paths: paths)
+            let barred = row.kind == .decision ? try desk.refusal(row.item, now: now) : nil
             let moved = try? store.write { tx in
-                try tx.move(Engine.Request.self, row.item, seen: .pending, version: row.version, event: event, by: "reconcile", change: {
+                if row.kind == .decision {
+                    // Pressed on a plain page: the same choice, unless nothing of it may be done.
+                    if event == .answer, let choice = Self.choice(result), barred == nil {
+                        guard try desk.chosen(row.item, choice, device: entry.closedBy ?? "lampd", tx, now: now) else { throw DecisionDesk.Lost() }
+                    } else { try desk.cancelled(row.item, reason: closed.reason.rawValue, tx, now: now) }
+                }
+                return try tx.move(Engine.Request.self, row.item, seen: .pending, version: row.version, event: event, by: "reconcile", change: {
                     $0.result = result
                     $0.resolvedBy = entry.closedBy ?? entry.settledBy
                     $0.resolvedAt = closed.at
                 }).won != nil
             }
-            if moved == true { out.append(row.item) }
+            if moved == true {
+                out.append(row.item)
+                if row.kind == .decision { _ = try? desk.run(row.item, now: now) }
+            }
         }
         return out
     }
@@ -112,6 +124,7 @@ extension RequestDesk {
         case .expiredHeld, .expiredExecuted: return closed("expired", .expire)
         case .taskClosed: return closed(closedOutcome, .expire)
         case .staleTarget: return closed(staleOutcome, .expire)
+        case .lapsed: return closed("expired", .expire)
         default:
             // Put away by the person, settled by its agent, seen in its conversation.
             return ItemAudit.actor(entry.closedBy ?? "") == .rule ? closed("expired", .expire) : closed("skipped", .cancel)

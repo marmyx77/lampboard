@@ -100,6 +100,20 @@ extension ProductCommand {
             case .success(.refused(let why)): return (Data(), why)
             case .success(.bytes(let data)): return (data, nil)
             }
+        case "resubmit":
+            let o = Options(rest), desk = RequestDesk(paths: paths)
+            var request: ItemRequest?
+            if let written = o.value("request") {
+                let read = ItemRequest.read(RequestCommand.json(written, input: { FileHandle.standardInput.readDataToEndOfFile() }) ?? .null)
+                guard let made = read.request else { return (Data(), "--request is not written:\n  " + read.problems.map(\.description).joined(separator: "\n  ")) }
+                request = made
+            }
+            let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
+            switch Result(catching: { try desk.resubmit(o.value("item") ?? "", request, by: asker, now: now) }) {
+            case .failure(let error): return (Data(), "\(error)")
+            case .success(.refused(let why)): return (Data(), why)
+            case .success: return (Data("\(o.value("item") ?? "")\n".utf8), nil)
+            }
         default: return nil
         }
     }

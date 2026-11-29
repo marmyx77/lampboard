@@ -146,7 +146,7 @@ enum AgentSkillSuite {
             let process = SkilledProcess(Inner(), skill: AgentSkill(paths: paths("/h")), selfPath: "/opt/l/lampd") { _ in }
             let fresh = process.equipped(invocation(), folder: "/h/skill/v1")
             t.expectEqual(Array(fresh.arguments.suffix(2)), ["--add-dir", "/h/skill/v1"])
-            t.expect(fresh.arguments.contains { $0.hasPrefix("Read,Edit,Bash(lampd item new:*),") }, "\(fresh.arguments)")
+            t.expect(fresh.arguments.contains { $0.hasPrefix("Read,Edit,Bash(lampd item ") && $0.contains("Bash(lampd item new:*),") }, "\(fresh.arguments)")
             t.expectEqual(fresh.environment["PATH"] ?? nil, "/opt/l:/usr/bin")
             let text = String(decoding: fresh.input, as: UTF8.self)
             t.expect(text.hasPrefix("Do it.") && text.contains("## The contract"), "the work first")
@@ -291,7 +291,11 @@ enum AgentSkillSuite {
                 let why = scope.refusal(verb.path, state: { RegistroState() }, product: { _ in nil })
                 t.expectEqual(why == nil, theirs.contains(verb.path.first ?? ""), "\(verb.path): \(why ?? "let in")")
             }
-            let named = RunScope.byItem.union(RunScope.byProject).union(["product"])
+            let named = Set(RunScope.itemVerbs)
+            let page = (try? String(contentsOfFile: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path + "/docs/09-registro-for-agents.md", encoding: .utf8)) ?? ""
+            let said = page.components(separatedBy: "What a run may call is this and no more:").last?.components(separatedBy: ".\n").first ?? ""
+            t.expectEqual(said.components(separatedBy: "`").enumerated().filter { $0.offset % 2 == 1 }.map(\.element).filter { !$0.hasPrefix("lampd ") }, RunScope.itemVerbs, "the page has the list, in its order")
+            t.expectEqual(AgentCommands.allowed, RunScope.itemVerbs.map { "Bash(lampd item \($0):*)" } + ["Bash(lampd skill:*)", "Skill"], "and its program may call those without asking")
             for verb in LampDArguments.verbs where verb.path.first == "item" && !named.contains(verb.path.dropFirst().first ?? "") {
                 t.expect(scope.refusal(verb.path + ["--item", "q", "--project", "shop"], state: { RegistroState() }, product: { _ in nil }) != nil, "\(verb.path)")
             }

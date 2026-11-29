@@ -10,5 +10,21 @@ extension StoreMigrations {
         """),
         // What a request is about, at the version it was asked of (A-I09).
         StoreMigration(61, "what a request is bound to", "ALTER TABLE requests ADD COLUMN bound TEXT"),
+        // A choice with effects beside its request, and what came of each (A-D01 to A-D11).
+        StoreMigration(62, "decisions and their effects", """
+        CREATE TABLE decisions (
+            item TEXT PRIMARY KEY NOT NULL REFERENCES requests(item), project TEXT NOT NULL, role TEXT, session TEXT, run TEXT, ruleKey TEXT, bundle TEXT,
+            state TEXT NOT NULL, snapshots TEXT NOT NULL, signature TEXT NOT NULL, chosen TEXT, inputs TEXT, decidedBy TEXT, decidedAt TEXT, reason TEXT,
+            tellsOrigin TEXT, expiresAt TEXT NOT NULL, version INTEGER NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX decisionsOpen ON decisions(expiresAt, item) WHERE state = 'open';
+        CREATE INDEX decisionsRunning ON decisions(updatedAt, item) WHERE state = 'running';
+        CREATE TABLE decisionEffects (
+            item TEXT NOT NULL REFERENCES decisions(item), n INTEGER NOT NULL, type TEXT NOT NULL, target TEXT NOT NULL, status TEXT NOT NULL,
+            error TEXT, result TEXT, at TEXT NOT NULL, PRIMARY KEY (item, n)
+        ) STRICT;
+        CREATE TABLE itemLinks (item TEXT PRIMARY KEY NOT NULL, parent TEXT NOT NULL, project TEXT NOT NULL, createdAt TEXT NOT NULL) STRICT;
+        CREATE INDEX itemLinksByParent ON itemLinks(parent);
+        """),
     ]
 }

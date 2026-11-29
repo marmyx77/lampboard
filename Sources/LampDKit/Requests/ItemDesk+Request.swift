@@ -42,9 +42,19 @@ extension ItemDesk {
         if let refused = try requestPatterns(action, device: device, now: now) { return (.refused(refused.why), refused) }
         let store = RegistroStore(paths: paths)
         try LampDPaths.makeDirectory((store.path as NSString).deletingLastPathComponent)
-        return try FileLock.with(store.path + ".desk.lock") {
+        let taken = try FileLock.with(store.path + ".desk.lock") { () -> (answered: RequestDesk.Answered, refused: ItemRefusal?) in
             let answered = try request(action, device: device, now: now)
             return (answered, refusal(of: answered, action))
+        }
+        // The effects of a choice, past the step: killed here, the next look goes on with them.
+        switch taken.answered {
+        case .refused: return taken
+        case .already:
+            _ = try DecisionDesk(paths: paths).run(action.item, now: now)
+            return taken
+        case .taken(_, let resolved, let complete):
+            guard let done = try DecisionDesk(paths: paths).run(action.item, now: now) else { return taken }
+            return (.taken(words: done.words, resolved: resolved, complete: complete), nil)
         }
     }
 }

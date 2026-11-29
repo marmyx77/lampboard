@@ -13,8 +13,15 @@ public enum RequestCommand {
         guard let json = json(written, input: input) else { return .failure(.invalid("--request is not JSON")) }
         let (request, problems) = ItemRequest.read(json)
         guard let request else { return .failure(.invalid("--request is not written:\n  " + problems.map(\.description).joined(separator: "\n  "))) }
+        var rest = args
+        if let at = rest.firstIndex(of: "--request") { rest.removeSubrange(at...(at + 1)) }
+        return .success((request, words(request, rest)))
+    }
+
+    /// The words `item new` is given for a request: what it says of itself, where the command does not.
+    static func words(_ request: ItemRequest, _ args: [String]) -> [String] {
+        let o = Options(args)
         var words = args
-        if let at = words.firstIndex(of: "--request") { words.removeSubrange(at...(at + 1)) }
         if words.first.map({ $0.hasPrefix("--") }) ?? true { words.insert("new", at: 0) }
         words.append("--form")
         func add(_ name: String, _ value: String?) {
@@ -35,7 +42,7 @@ public enum RequestCommand {
             }
             add("recommended", o.value("deadline") == nil ? nil : recommended(request))
         }
-        return .success((request, words))
+        return words
     }
 
     /// A title is one line; the whole is in the detail.

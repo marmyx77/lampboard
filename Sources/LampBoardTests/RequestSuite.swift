@@ -138,10 +138,10 @@ enum RequestSuite {
             refuses(t, confirm(#","prompt":"Go?""#, #","title":"\#(marks)""#), "title: is longer than 240")
             refuses(t, boxes(#","options":[{"id":"x","label":"\#(marks)"}]"#), "label: is longer than 120")
             refuses(t, boxes(#","options":[{"id":"x","label":"X"}],"defaultSelectedOptionIds":["\#(marks)"]"#), "is text of at most 120")
-            // A pair of units is two where theirs counts units, one where it counts code points.
+            // A pair of units is two, in the form too: theirs bounds both its length and its code points.
             refuses(t, boxes(#","options":[{"id":"x","label":"\#(String(repeating: "\u{1F600}", count: 61))"}]"#), "label: is longer than 120")
-            t.expect(read(form(#"{"id":"\#(String(repeating: "\u{1F600}", count: 160))","prompt":"P","required":true,"answerMode":"text"}"#)).request != nil, "a form's id, in code points")
-            refuses(t, form(#"{"id":"\#(String(repeating: "\u{1F600}", count: 161))","prompt":"P","required":true,"answerMode":"text"}"#), "id: is longer than 160")
+            t.expect(read(form(#"{"id":"\#(String(repeating: "\u{1F600}", count: 80))","prompt":"P","required":true,"answerMode":"text"}"#)).request != nil, "a form's id, in the same units")
+            refuses(t, form(#"{"id":"\#(String(repeating: "\u{1F600}", count: 81))","prompt":"P","required":true,"answerMode":"text"}"#), "id: is longer than 160")
             refuses(t, confirm(#","prompt":"Go?","detailsMarkdown":"\#(String(repeating: "\u{1F600}", count: 10_001))""#), "detailsMarkdown: is longer than 20000")
             let bound = form(#"{"id":"v","prompt":"V?","required":true,"answerMode":"text","textValidation":{"maxLength":3}}"#)
             t.expect(why(take(bound, #"{"answers":[{"questionId":"v","otherText":"\#(marks)"}]}"#)).contains("takes at most 3"), "an answer too")
@@ -271,6 +271,32 @@ enum RequestSuite {
     // MARK: answered
 
     static let answering: [TestCase] = [
+
+        // theirs: packages/shared/src/validators/approval.test.ts › approval validators › passes real line breaks through unchanged
+        // theirs: packages/shared/src/validators/approval.test.ts › approval validators › accepts null and omitted optional decision notes
+        // theirs: packages/shared/src/validators/approval.test.ts › approval validators › normalizes escaped line breaks in approval comments and decision notes
+        TestCase("a note keeps its line breaks, and has those that came written out, unless it has its own; none is none") { t in
+            func reason(_ written: String) -> Engine.JSON? { fields(outcome(take(confirm(#","prompt":"Go?""#), #"{"decision":"reject"\#(written)}"#))?.result)["reason"] }
+            t.expectEqual(reason(#","reason":"Looks good\n\nApproved.""#), .string("Looks good\n\nApproved."))
+            t.expectEqual(reason(#","reason":"Decision\\r\\nRevise.\\nMore\\rEnd""#), .string("Decision\nRevise.\nMore\nEnd"))
+            t.expectEqual(reason(#","reason":"Own\nand C:\\new""#), .string("Own\nand C:\\new"))
+            for none in ["", #","reason":null"#] { t.expectEqual(reason(none), nil, none) }
+        },
+
+        TestCase("sent back for changes: with what to change, once, and the same again is no harm; a yes or a no may still come; only a confirmation and a list") { t in
+            for text in [confirm(#","prompt":"Go?""#), boxed] {
+                t.expect(why(take(text, #"{"decision":"revise"}"#)).contains("say what to change"), text)
+                let back = outcome(take(text, #"{"decision":"revise","reason":"Shorter"}"#))
+                t.expectEqual([back?.event.map { "\($0)" } ?? "none", "\(back?.resolved ?? [])"], ["none", #"["revision_requested"]"#])
+                t.expect(back?.words.hasPrefix("Changes asked, no yes and no no:") == true && back?.words.hasSuffix("Reason: Shorter") == true, back?.words ?? "")
+                t.expectEqual(outcome(take(text, #"{"decision":"revise","reason":"Shorter"}"#, earlier: back?.result))?.resolved, [])
+                t.expect(why(take(text, #"{"decision":"revise","reason":"Longer"}"#, earlier: back?.result)).contains("asked already"), "another")
+                t.expectEqual(outcome(take(text, #"{"decision":"accept"}"#, earlier: back?.result))?.event, .accept)
+                t.expectEqual(outcome(take(text, #"{"decision":"reject"}"#, earlier: back?.result))?.event, .reject)
+            }
+            let work = #"{"kind":"suggest_tasks","payload":{"version":1,"tasks":[{"clientKey":"a","title":"First"}]}}"#
+            for text in [work, three] { t.expect(outcome(take(text, #"{"decision":"revise","reason":"x"}"#)) == nil, text) }
+        },
 
         // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › persists and answers a canonical-only mixed question form
         TestCase("svc :309: a mixed form answered: what is needed is needed, and all of it is one answer") { t in

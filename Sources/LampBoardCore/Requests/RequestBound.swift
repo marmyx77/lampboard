@@ -9,12 +9,15 @@ public struct RequestBound: Sendable, Equatable {
         public var isKept: Bool
         /// The file's size and time then: the same is not read again by a round.
         public var stamp: String?
+        /// It is at another version now, as the last round saw it.
+        public var isChanged: Bool
 
-        public init(place: String, target: ItemTarget, isKept: Bool = false, stamp: String? = nil) {
+        public init(place: String, target: ItemTarget, isKept: Bool = false, stamp: String? = nil, isChanged: Bool = false) {
             self.place = place
             self.target = target
             self.isKept = isKept
             self.stamp = stamp
+            self.isChanged = isChanged
         }
     }
 
@@ -29,6 +32,7 @@ public struct RequestBound: Sendable, Equatable {
             var out: [String: Engine.JSON] = ["place": .string(row.place), "target": row.target.json]
             if row.isKept { out["kept"] = .bool(true) }
             if let stamp = row.stamp { out["stamp"] = .string(stamp) }
+            if row.isChanged { out["changed"] = .bool(true) }
             return .object(out)
         })
     }
@@ -39,7 +43,7 @@ public struct RequestBound: Sendable, Equatable {
             guard case .object(let fields) = item, case .string(let place)? = fields["place"], let target = fields["target"].flatMap(ItemTarget.read) else { return nil }
             var stamp: String?
             if case .string(let text)? = fields["stamp"] { stamp = text }
-            return Row(place: place, target: target, isKept: fields["kept"] == .bool(true), stamp: stamp)
+            return Row(place: place, target: target, isKept: fields["kept"] == .bool(true), stamp: stamp, isChanged: fields["changed"] == .bool(true))
         }
     }
 }

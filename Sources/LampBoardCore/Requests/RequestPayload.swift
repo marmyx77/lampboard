@@ -134,6 +134,7 @@ public struct ItemRequest: Sendable, Equatable {
         case checkbox(CheckboxConfirmation)
         case verdicts(ItemVerdicts)
         case tasks(SuggestedTasks)
+        case decision(Decision)
 
         public var kind: Engine.RequestKind {
             switch self {
@@ -142,6 +143,7 @@ public struct ItemRequest: Sendable, Equatable {
             case .checkbox: return .requestCheckboxConfirmation
             case .verdicts: return .requestItemVerdicts
             case .tasks: return .suggestTasks
+            case .decision: return .decision
             }
         }
     }
@@ -157,11 +159,14 @@ public struct ItemRequest: Sendable, Equatable {
     public var subject: String?
     /// Beside the older one, not in its place.
     public var parallel: Bool
+    /// The visit it is part of: `id`, `title`, `summary` (A-D11).
+    public var bundle: Engine.JSON?
     public var payload: Payload
     /// The payload as it was written.
     public var json: Engine.JSON
 
     public var kind: Engine.RequestKind { payload.kind }
+    public var bundleId: String? { if case .object(let fields)? = bundle, case .string(let id)? = fields["id"] { return id }; return nil }
 
     /// What the person reads as its title when it has none of its own.
     public var heading: String {
@@ -172,6 +177,7 @@ public struct ItemRequest: Sendable, Equatable {
         case .checkbox(let box): return box.ask.prompt
         case .verdicts(let list): return list.prompt
         case .tasks(let tasks): return "\(tasks.drafts.count) proposed task\(tasks.drafts.count == 1 ? "" : "s")"
+        case .decision(let decision): return decision.title
         }
     }
 }

@@ -32,6 +32,8 @@ let suites: [TestSuite] = [
     RequestTaskSuite.suite,
     RequestTargetSuite.suite,
     ProductDeliverSuite.suite,
+    DecisionCircuitSuite.suite,
+    DecisionEndSuite.suite,
     ProductCircuitSuite.suite,
     ManualEvalSuite.suite,
     TaskRunnerSuite.suite,

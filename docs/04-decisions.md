@@ -8139,13 +8139,13 @@ verbs, move it and post what the Registro has to say in the same write.
 - **What it is about.** A request may name a file, a commit, a page or a thing (`target`). `lampd`
   reads a file's and a commit's version when it is asked, never as the agent says, and again when
   it is answered: moved, the answer is refused with both versions, the request expires with the
-  verdicts given, and its agent is told to ask anew. One that cannot be looked at is neither the
+  verdicts given, and its agent is told to ask anew (D277). One that cannot be looked at is neither the
   same nor another: nothing is decided. A page and a named thing are as their author says.
 - A yes to a confirmation or a list waits for the run that asks to end; a no never does.
 - A verdict that stands is not changed by a second one, and the second is refused with what
   stands: a person told «said already» takes it for written. So is whatever comes after the end
   and is not that very answer.
-- A length is counted as Paperclip's is, in units, or code points in the form.
+- A length is counted as Paperclip's is, in UTF-16 units.
 - The phone and the Mac read a form beside its row (`facts.request`, versioned, docs/10) and
   answer it in the desk's own step, the one the terminal takes; what is slow in it — a form's
   patterns — is done before the step. An app that knows no forms reads what it always read.
@@ -8216,3 +8216,72 @@ other run. Its own hooks (`guard`, `skill`) run inside it whoever it is.
 2026, a verifier's real run).
 
 **Signal to revisit.** A director that has to act on another project's item by its work.
+
+## D275 · A choice with effects: typed, signed, and shown before it is made
+
+**Decided.** An agent may propose a decision (`item new --request`, kind `decision`): one to
+eight options, each with up to ten effects `lampd` does itself when the person chooses it. Six,
+and no other: say on an item, make a task for a role, set a piece of work's status, give an item
+to a role, stop a tree of work, let a task go on without something it waits for. No shell: what a
+command does stays the frozen act's.
+
+- What each item it names was is written when it is proposed, and the whole is signed with a key
+  of this machine's (0600 in a 0700 folder, made once, never made where a signature is verified):
+  altered in the file, nothing of it is done.
+- Its proposer may do each of them then, and no more than fifty of one agent are open. It stands a
+  week unless it says, and thirty days at most.
+- An option that stops work says that it destroys, and is chosen only where its form is drawn. On
+  a plain page what each option does is in the words.
+- What an effect says is signed with the proposer's name: the person let it be said.
+- A bundle (`--bundle`) is up to fifty of them of one visit: all written, or none.
+
+**Why.** The only thing an item could do was one frozen command; a tap that gives work to a role
+or lets it go on had to be an agent reading an answer and doing it.
+
+**Signal to revisit.** A decision whose effects are all «say»: a question was enough.
+
+## D276 · Each effect is done once, with its rights read there, and says what came of it
+
+**Decided.** The choice is written first; then each effect is one transaction of the store, with
+the rows it changes, its Registro lines and what came of it. In it are read the rights of the
+proposer (its project and role, the role's state, STOP) and the items as they are: strict, and one
+moved, it is skipped. One that fails stops no other. The answer reaches the agent at the end, with
+«1 of 2 done» and why.
+
+- Killed between any two, the round (after a minute) or the person's own retry does the rest, and
+  nothing twice: two hundred kills at every point are a case.
+- An item an earlier strict effect of the same choice changed is not held to have moved.
+- A run at work is not stopped here: it is named. Its Stop is the executor's (D240).
+- A task let go on is made ready and not started.
+- Set aside by the person it is a no, and counts as one; its agent is told.
+
+**Why.** An effect done twice is worse than one not done, and a person told «done» reads no logs.
+
+**Signal to revisit.** Stopping a tree that mostly says «still running».
+
+## D277 · A choice nobody made expires, with why, and is not Done
+
+**Decided.** Its time came (`lapsed`), or every item its strict effects name is done since, or one
+is cancelled, withdrawn or gone (`stale_target`): it goes to the Expired place, nothing is done, and
+the question opens again in words. Lenient effects stand. Its agent is told only when it asked to
+be (`tellsOrigin`). Looked at by the round, in pages of a hundred.
+
+- What an asked thing became is shown beside the row before the tap (`changed`, and `changed` in
+  `bound`), and closes nothing. A request whose thing moved expires when the person answers it,
+  and only then is its agent told, once: with no answer refused, the question is the person's.
+
+**Why.** An agent told of every edit of its own file is noise; one never told waits for ever.
+
+**Signal to revisit.** Rows that say «changed» for days.
+
+## D278 · Sent back for changes is neither a yes nor a no
+
+**Decided.** A confirmation or a list may be answered `revise`, with what to change. It stays the
+person's question: its agent has the note as a word of theirs, makes the changes and sends the same
+question again (`item resubmit`), in a new version, bound to what it is about then. It is asked once
+at a time; a yes or a no may still come. A note's written-out line breaks are breaks.
+
+**Why.** A no with a reason closed the question, and the next one had another id and no history.
+
+**Signal to revisit.** A question sent back more than twice.
+

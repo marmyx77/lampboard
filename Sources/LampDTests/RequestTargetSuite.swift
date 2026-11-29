@@ -112,10 +112,13 @@ enum RequestTargetSuite {
                 t.expectEqual((result["staleTarget"] as? [String: Any])?["sha256"] as? String, sha("v1 of \(id)"), "the old one is kept")
                 t.expectEqual(bound(lampd, id)?.whole?.target.revision, sha("v2 of \(id)"), "and the one it is at")
                 t.expectEqual(Q.state(lampd)[id]?.closed?.reason, .staleTarget)
-                t.expect(Q.state(lampd)[id].flatMap { AnswerCourier.message($0) }?.contains("read that thing again and ask anew") == true, "its agent")
-                t.expect(Q.respond(lampd, id, response).err.contains("expired already"), "and again")
+                for _ in 0..<2 { t.expect(Q.respond(lampd, id, response).err.contains("expired already"), "and again") }
+                t.expectEqual(lampd.run(["round"]).code, 0)
+                let told = AnswerCourier.messages(Q.state(lampd), now: Date(), only: [id])
+                t.expectEqual(told.count, 1, "its agent is told once, whatever is sent after")
+                t.expect(told.first.map { AnswerCourier.note($0.word.message, in: $0.entry, paths: Q.desk(lampd).paths) }?.contains("read that thing again and ask anew") == true, "what it reads")
+                t.expect(AnswerCourier.due(Q.state(lampd), now: Date(), only: [id]).isEmpty, "and it is no answer of theirs")
             }
-            t.expect(Set(AnswerCourier.due(Q.state(lampd), now: Date()).map(\.item.id)).isSuperset(of: ["yes", "no", "junk"]), "carried by the courier")
             let row = ItemReach.inbox(paths: Q.desk(lampd).paths, state: Q.state(lampd), now: Date(), heartbeat: Date()).rows.first { $0.id == "yes" }
             t.expectEqual(row?.place?.view, "expired", "not Done")
         },
@@ -136,9 +139,9 @@ enum RequestTargetSuite {
             try? FileManager.default.moveItem(atPath: folder, toPath: folder + "-away")
             t.expect(Q.respond(lampd, "lost", #"{"decision":"accept"}"#).err.contains("cannot be looked at now"), "its folder is away")
             t.expectEqual(Q.row(lampd, "lost")?.state, .pending, "neither the same nor another: nothing is decided")
-            t.expectEqual(try? Q.desk(lampd).expireStale(Q.state(lampd), now: Date()), [])
+            t.expectEqual(try? Q.desk(lampd).markMoved(Q.state(lampd)), [])
             write("a file where the folder was", folder)
-            t.expectEqual(try? Q.desk(lampd).expireStale(Q.state(lampd), now: Date()), [])
+            t.expectEqual(try? Q.desk(lampd).markMoved(Q.state(lampd)), [])
             t.expectEqual(Q.row(lampd, "lost")?.state, .pending)
             try? FileManager.default.removeItem(atPath: folder)
             try? FileManager.default.moveItem(atPath: folder + "-away", toPath: folder)
@@ -203,7 +206,7 @@ enum RequestTargetSuite {
             t.expectEqual(Q.row(lampd, "p2")?.state, .pending, "v2 asks anew")
         },
 
-        TestCase("the round expires what moved, once, reads no file that kept its size and time, and one that cannot be looked at stops no other") { t in
+        TestCase("the round says what moved and closes nothing: nobody is told, the question stays the person's, and one that cannot be looked at stops no other") { t in
             guard let lampd = RealLampD(t) else { return }
             let folder = folder(lampd)
             for name in ["a", "b", "c"] {
@@ -212,21 +215,29 @@ enum RequestTargetSuite {
             }
             let looked = Q.Said()
             let desk = RequestDesk(paths: Q.desk(lampd).paths, reader: TargetReader { target in looked.add(target.path ?? ""); return target.path == "a.md" ? .cannotTell("busy") : TargetReader.read(target) })
-            t.expectEqual(try? desk.expireStale(Q.state(lampd), now: Date()), [])
+            t.expectEqual(try? desk.markMoved(Q.state(lampd)), [])
             t.expectEqual(looked.all, [], "none is read")
             for name in ["a", "b"] { write(name + " changed", folder + "/\(name).md") }
-            t.expectEqual(try? desk.expireStale(Q.state(lampd), now: Date()), ["b"])
+            t.expectEqual(try? desk.markMoved(Q.state(lampd)), ["b"])
             t.expectEqual(looked.all, ["a.md", "b.md"])
+            func changed(_ id: String) -> Bool? { bound(lampd, id)?.whole?.isChanged }
+            t.expectEqual(["a", "b", "c"].map(changed), [false, true, false])
             t.expectEqual(lampd.run(["round"]).code, 0)
-            t.expectEqual(["a", "b", "c"].map { Q.row(lampd, $0)?.state }, [.expired, .expired, .pending])
+            t.expectEqual(["a", "b", "c"].map(changed), [true, true, false], "with nothing busy")
+            t.expectEqual(["a", "b", "c"].map { Q.row(lampd, $0)?.state }, [.pending, .pending, .pending])
+            t.expect(["a", "b", "c"].allSatisfy { Q.state(lampd)[$0]?.isOpen == true && Q.state(lampd)[$0]?.thread.isEmpty == true }, "nothing is closed, nothing is said")
+            t.expectEqual(AnswerCourier.messages(Q.state(lampd), now: Date()).count, 0, "with no answer refused, nobody is told")
+            guard case .array(let rows)? = RequestRoadsSuite.facts(RequestRoadsSuite.source(lampd), "b")?.bound, case .object(let first)? = rows.first else { return t.fail("no facts") }
+            t.expectEqual(first["changed"], .bool(true), "the row says so before the tap")
+            write("b", folder + "/b.md")
+            t.expectEqual(try? desk.markMoved(Q.state(lampd)), ["b"])
+            t.expectEqual(changed("b"), false, "put back as it was")
             // Put away by another road, and its row not settled yet: it is that road's.
             write("c changed", folder + "/c.md")
             try? RegistroStore(paths: desk.paths).append([RegistroEvent(at: Date(), .closed(item: "c", reason: .archived, by: "mac"))])
-            t.expectEqual(try? desk.expireStale(Q.state(lampd), now: Date()), [])
-            t.expectEqual(Q.row(lampd, "c")?.state, .pending)
-            let events = RegistroStore(paths: desk.paths).load().events.count
-            t.expectEqual(try? desk.expireStale(Q.state(lampd), now: Date()), [])
-            t.expectEqual(RegistroStore(paths: desk.paths).load().events.count, events)
+            t.expectEqual(try? desk.markMoved(Q.state(lampd)), [])
+            t.expectEqual(changed("c"), false)
+            t.expectEqual(Q.respond(lampd, "b", #"{"decision":"accept"}"#).code, 0, "a mark of a moment ago takes no answer away")
         },
 
         // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › exact document revision reads › returns the requested immutable revision for an authorized $name
@@ -243,7 +254,7 @@ enum RequestTargetSuite {
             write("Something else.", folder + "/PLAN.md")
             func revision(_ words: [String]) -> RealLampD.Out { lampd.run(["item", "revision"] + words) }
             for words in [["--item", "p"], ["--item", "p", "--sha", was]] { t.expectEqual(revision(words).out, "The exact version that was reviewed.", "\(words)") }
-            t.expectEqual(lampd.run(["round"]).code, 0)
+            t.expectEqual(Q.respond(lampd, "p", #"{"decision":"accept"}"#).code, 1)
             t.expectEqual(Q.row(lampd, "p")?.state, .expired)
             t.expectEqual(revision(["--item", "p"]).out, "The exact version that was reviewed.", "expired, it is still the one it was asked of")
             for (words, sentence) in [(["--item", "nope"], "no such item"), (["--item", "p", "--sha", sha("other")], "was not asked of that version"),

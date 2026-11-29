@@ -250,7 +250,7 @@ public enum WakePrompt {
     public static let longestLine = 500
 
     /// On one line of its own: a break in a name is no new line of the prompt.
-    static func line(_ text: String) -> String {
+    public static func line(_ text: String) -> String {
         let one = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return one.count <= longestLine ? one : String(one.prefix(longestLine - 1)) + "…"
     }

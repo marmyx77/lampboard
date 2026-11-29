@@ -244,7 +244,9 @@ The engine's side of an item that asks. `payload` is what the kind adds (A-I02 t
 | `createdAt` `updatedAt` | the store |
 
 Step 61 adds `bound`: what the request is about at the version it was asked of, written by
-`item new --request`, and by what finds it moved (lane 6).
+`item new --request`, and by what finds it moved (lane 6). Step 62 adds `decisions`,
+`decisionEffects` and `itemLinks`, lane 6's own (D275). Their effects write `work` (a row made, its
+state by `move`, its `role`) and an execution's `status` and `waitingOn`, which are lane 2's.
 
 ### `products`
 

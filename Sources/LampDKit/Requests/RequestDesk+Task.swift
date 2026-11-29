@@ -46,6 +46,7 @@ extension RequestDesk {
                         $0.resolvedBy = "lampd"
                         $0.resolvedAt = now
                     }).won != nil else { return false }
+                    try DecisionDesk(paths: paths).cancelled(row.item, reason: Self.closedOutcome, tx, now: now)
                     try tx.post(RegistroEvent(at: now, .closed(item: row.item, reason: .taskClosed, by: "lampd")))
                     return true
                 }

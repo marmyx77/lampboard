@@ -69,6 +69,7 @@ back in the same shape.
 | `request_checkbox_confirmation` | any of a known list, then yes or no | a verdict for each |
 | `request_item_verdicts` | a verdict for each thing of a list, in one sitting or more | a choice made once |
 | `suggest_tasks` | work you propose, as a tree | a plan to approve |
+| `decision` | a choice whose options `lampd` carries out | a question: an answer you act on |
 
 ```sh
 lampd item new --project shop --request - <<'JSON'
@@ -102,13 +103,25 @@ JSON
   key with another request is refused, and says which. Make it from what it is about.
 - A newer form, or a newer confirmation, of yours takes the older one's place; on another
   `subject` it does not, and `"parallel": true` keeps both.
+- A `decision` does what its options say, when the person chooses one, and you read what came of
+  each: `{"kind":"decision","payload":{"version":1,"title":"…","body":"…","options":[{"id":"go",
+  "label":"Go","style":"primary","effects":[…]},{"id":"no","label":"No","effects":[]}]}}`. An effect
+  has a `type`, the `item` it is on and its `staleness`: `strict`, not done when that item moved, or
+  `lenient`. `say_on_item` (`text`), `create_task` (`draft` with `title`, `role`), `set_status`
+  (`status`), `give` (`role`), `stop_tree` (`reason`; strict, in an option of style `destructive`),
+  `unblock` (`removes`). Up to four `inputs` are written by the person and go in as `{{input.id}}`.
+  Only what you may do yourself, now: it is refused otherwise. It stands a week, or until
+  `expiresAt`; `"tellsOrigin": true` tells you if nobody chose. Several of one visit:
+  `lampd item new --project shop --bundle -` with `title`, `summary` and `decisions`.
 - When you ask about a thing, say which: `"target"` in a confirmation, a list or a verdict
   request, or on one of its `items`: `{"type":"file","folder":"/abs","path":"PLAN.md"}`,
   `{"type":"commit","folder":"/abs","ref":"main"}`, `{"type":"artifact","url":"…","version":"7"}`
   or `{"type":"custom","key":"…","revisionId":"…"}`. `lampd` reads a file's and a commit's
   version itself; name the one you read (`sha256`, `sha`) and an older one is refused. If it
-  changes before the answer, the request expires (`stale_target`), you are told, and you ask
+  changed, the answer is refused, the request expires (`stale_target`), you are told, and you ask
   anew. `lampd item revision --item <id>` prints a file as it was asked of.
+- Sent back for changes (`revision_requested`, with `reason`) it is neither a yes nor a no: make them
+  and send the same question again, `lampd item resubmit --item <id> --request -`.
 - A yes to a confirmation or a list waits for the run that asked it to end. Ask, then end.
 - A verdict stands: a second, different one is refused.
 - The answer comes as every answer does, and whole in `lampd item show --item <id>`, under
@@ -132,7 +145,9 @@ Verify writes — never infer them.
   at most, with the same `--idempotency`, so that two are one.
 - Read it back when the next step depends on it: `lampd item show --item <id>`.
 - In a run `lampd` started, only your project's items are yours, and what was given to your
-  role: say `--project`, and take a refusal as one.
+  role: say `--project`, and take a refusal as one. What a run may call is this and no more:
+  `lampd skill`, and `lampd item` `deliver`, `list`, `new`, `note`, `prior`, `probe`, `product`,
+  `resolve`, `resubmit`, `revision`, `say`, `show`, `stats`, `withdraw`.
 - A key is never in an item, a file, a commit or a message: ask for the step that saves it,
   `--do '{"text":"Save it","command":"gh secret set NAME"}'`.
 

@@ -10,6 +10,10 @@ import LampBoardCore
 extension RequestDesk {
 
     static let staleOutcome = "stale_target"
+    /// The word of a thread that tells an agent its question was answered too late.
+    static let changedWord = "changed"
+    /// What a choice came to, beside its answer; by an agent, words the person let it say.
+    static let outcomeWord = "outcome"
 
     enum Binding {
         case bound(RequestBound)
@@ -117,6 +121,9 @@ extension RequestDesk {
                 $0.resolvedBy = "lampd"
                 $0.resolvedAt = now
             }).won != nil else { return false }
+            // Told once, and only here: the person answered, and its agent would wait for ever.
+            let told = ItemMessage(id: "m-" + UUID().uuidString.lowercased(), by: "rule", name: "lampd", text: Self.words(whole.target, now: version), at: now, what: Self.changedWord)
+            try tx.post(RegistroEvent(at: now, .said(item: row.item, message: told, back: nil)))
             try tx.post(RegistroEvent(at: now, .closed(item: row.item, reason: .staleTarget, by: "lampd")))
             return true
         }
@@ -124,20 +131,35 @@ extension RequestDesk {
         return won
     }
 
-    /// The pending ones whose target moved, each in a write of its own: one that cannot be
-    /// looked at, or written, stops no other. A file that kept its size and time is not read.
+    /// Which of the pending ones moved, written beside what they are bound to, so that a row
+    /// says so before the person answers. Nothing closes here and nobody is told: the question
+    /// is the person's until they answer it. A file that kept its size and time is not read.
+    /// - Returns: the items whose word changed.
     @discardableResult
-    public func expireStale(_ state: RegistroState, now: Date) throws -> [String] {
+    public func markMoved(_ state: RegistroState) throws -> [String] {
         guard Store.exists(paths) else { return [] }
         let store = try Store.open(paths)
         var out: [String] = []
         for row in try store.read({ try $0.all(Engine.Request.self, where: "state = 'pending' AND bound IS NOT NULL", order: "createdAt, item") }) {
-            guard state[row.item]?.isOpen == true, let bound = RequestBound(row.bound), let whole = bound.whole else { continue }
-            if let stamp = whole.stamp, Self.stamp(whole.target) == stamp { continue }
-            guard case .moved(let version) = look(whole) else { continue }
-            if (try? expireStale(row, bound, whole, now: version, store, at: now)) == true { out.append(row.item) }
+            guard state[row.item]?.isOpen == true, var bound = RequestBound(row.bound), let before = row.bound else { continue }
+            for at in bound.rows.indices { bound.rows[at].isChanged = isMoved(bound.rows[at]) }
+            guard bound.json != before else { continue }
+            let won = try? store.write { tx in
+                try tx.claim(Engine.Request.self, row.item, column: "bound", seen: .text(try Self.text(before)), set: ["bound": .text(try Self.text(bound.json))], by: "target moved")
+            }
+            if won == true { out.append(row.item) }
         }
         return out
+    }
+
+    private func isMoved(_ row: RequestBound.Row) -> Bool {
+        if let stamp = row.stamp, Self.stamp(row.target) == stamp { return false }
+        // One that cannot be looked at is as it was said last.
+        switch look(row) {
+        case .same: return false
+        case .moved: return true
+        case .cannotTell: return row.isChanged
+        }
     }
 
     // MARK: the version that was asked of

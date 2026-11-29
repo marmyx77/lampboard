@@ -38,7 +38,7 @@ import Darwin
 //                                     a session moved to another project by the person (D184)
 //   lampd item <verb> …               the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
 //                                     snooze, give, gone, close, message, relink, note, say, tick, wake, reopen, change,
-//                                     settle, retry, join, attach, file, done, prior, stats, respond, skip, dismiss, revision, deliver (ADR-69, docs/10)
+//                                     settle, retry, join, attach, file, done, prior, stats, respond, skip, dismiss, revision, deliver, resubmit (ADR-69, docs/10)
 //   lampd language [system|<tag>]     the language agents write to the person in
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd today [--json]              the Today page: the day's readings, the Inbox's news, the sessions (D4)
@@ -158,7 +158,7 @@ case "item", "voce":
                                        openOnly: arguments.contains("--open")))
         exit(0)
     }
-    if let done = ProductCommand.files(arguments, paths: paths, environment: environment) {
+    if let done = ItemFilesCommand.run(arguments, paths: paths) ?? ProductCommand.files(arguments, paths: paths, environment: environment) {
         FileHandle.standardOutput.write(done.output)
         if let problem = done.problem { fail(problem, code: 1) }
         exit(0)
@@ -207,21 +207,6 @@ case "item", "voce":
         }
         exit(0)
     }
-    if arguments.dropFirst().first == "attach" {
-        guard let item = option("item"), RegistroStore(paths: paths).state()[item] != nil else { fail("no such item", code: 1) }
-        let data = FileHandle.standardInput.readData(ofLength: ItemFile.maxBytes + 1)
-        do { print(try ItemFiles(paths: paths).store(data, item: item, name: option("name") ?? "").id) } catch let refusal as ItemFiles.Refusal {
-            fail(refusal.why, code: 1)
-        } catch { fail("\(error)", code: 1) }
-        exit(0)
-    }
-    if arguments.dropFirst().first == "file" {
-        guard let item = option("item"), let file = option("file"), let data = ItemFiles(paths: paths).read(item: item, file: file) else {
-            fail("that picture is not kept here", code: 1)
-        }
-        FileHandle.standardOutput.write(data)
-        exit(0)
-    }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), now: Date(),
                                           input: { FileHandle.standardInput.readDataToEndOfFile() }) {
@@ -254,6 +239,17 @@ case "item", "voce":
     }
     var words = Array(arguments.dropFirst())
     var asked: ItemRequest?
+    func made(_ words: [String]) -> RegistroCommand.Outcome {
+        RegistroCommand.voce(words, now: Date(), teams: teams, inSession: mine != nil, state: store.state(),
+                             format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), filer: filer)
+    }
+    if arguments.dropFirst().first == "new", option("bundle") != nil {
+        switch BundleCommand.run(words, desk: RequestDesk(paths: paths), asker: asker, now: Date(), input: { FileHandle.standardInput.readDataToEndOfFile() }, item: made) {
+        case .failure(let error): fail("\(error)", code: 1)
+        case .success(let ids): ids.forEach { print($0) }
+        }
+        exit(0)
+    }
     if option("request") != nil {
         switch RequestCommand.read(words, input: { FileHandle.standardInput.readDataToEndOfFile() }) {
         case .failure(let error): fail("\(error)", code: 1)
@@ -263,8 +259,7 @@ case "item", "voce":
             if let run = asker.scope?.run { asked?.sourceRun = run }
         }
     }
-    switch RegistroCommand.voce(words, now: Date(), teams: teams, inSession: mine != nil, state: store.state(),
-                                format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), filer: filer) {
+    switch made(words) {
     case .failed(let message): fail(message)
     case .wrote(let events, let echo):
         // An action on an item that is not there is an error, not a quiet «done».

@@ -294,6 +294,54 @@ enum RequestCircuitSuite {
         },
 
         // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › leaves exactly one pending ask_user_questions on the onboarding first task after probe cards and the real question arrive
+        // theirs: server/src/__tests__/approvals-service.test.ts › approvalService resolution idempotency › treats repeated approve retries as no-ops after another worker resolves the approval
+        // theirs: server/src/__tests__/approvals-service.test.ts › approvalService resolution idempotency › treats repeated reject retries as no-ops after another worker resolves the approval
+        // theirs: server/src/__tests__/approvals-service.test.ts › approvalService resolution idempotency › does not notify the adapter when the approval transaction fails to commit
+        TestCase("approved or refused twice is once; a write that fails tells nobody") { t in
+            guard let lampd = RealLampD(t) else { return }
+            for (id, words) in [("yes", #"{"decision":"accept"}"#), ("no", #"{"decision":"reject","reason":"Not now"}"#)] {
+                t.expectEqual(file(lampd, id, confirm.replacingOccurrences(of: "Publish the", with: id), more: []).code, 0)
+                t.expectEqual(respond(lampd, id, words).code, 0)
+                let before = RegistroStore(paths: desk(lampd).paths).load().events.count
+                t.expect(respond(lampd, id, words).out.contains("said already"), id)
+                t.expectEqual(RegistroStore(paths: desk(lampd).paths).load().events.count, before)
+            }
+            t.expectEqual(file(lampd, "c", confirm).code, 0)
+            try? store(lampd)?.write { tx in _ = try tx.query("CREATE TRIGGER broken BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'broken'); END") }
+            t.expect(respond(lampd, "c", #"{"decision":"accept"}"#).code != 0, "not written")
+            t.expectEqual(row(lampd, "c")?.state, .pending, "and the row is as it was")
+            t.expect(state(lampd)["c"]?.isOpen == true, "its agent is told nothing")
+        },
+
+        TestCase("sent back, changed and sent again: the same item, by its own agent, bound to what it is now; then approved, and done once") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let folder = lampd.home + "/shop"
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            func plan(_ text: String) { try? Data(text.utf8).write(to: URL(fileURLWithPath: folder + "/PLAN.md")) }
+            func ask(_ prompt: String) -> String { #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"\#(prompt)","target":{"type":"file","folder":"\#(folder)","path":"PLAN.md"}}}"# }
+            plan("v1")
+            t.expectEqual(file(lampd, "p", ask("Approve the plan?")).code, 0)
+            func again(_ request: String?, session: String = agent) -> RealLampD.Out { lampd.run(["item", "resubmit", "--item", "p"] + (request.map { ["--request", $0] } ?? []), session: session) }
+            t.expect(again(ask("x")).err.contains("was not sent back"), "not asked")
+            let back = respond(lampd, "p", #"{"decision":"revise","reason":"Shorter,\\nplease"}"#)
+            t.expect(back.code == 0 && back.out.contains("Changes asked"), back.out + back.err)
+            t.expectEqual(row(lampd, "p")?.state, .pending)
+            t.expectEqual(result(lampd, "p")["outcome"] as? String, "revision_requested")
+            t.expect(state(lampd)["p"]?.isWithAgent == true, "its agent's turn")
+            t.expectEqual(AnswerCourier.messages(state(lampd), now: Date(), only: ["p"]).map { $0.word.message.text.contains("Reason: Shorter,\nplease") }, [true], "which has the note")
+            plan("v2")
+            t.expect(again(ask("Approve?"), session: other).err.contains("another agent's"), "another's")
+            t.expect(again(boxes).err.contains("is a request_confirmation"), "another kind")
+            t.expectEqual(again(ask("Approve the shorter plan?")).code, 0)
+            t.expect(state(lampd)["p"]?.isWithAgent == false, "the person's turn again")
+            t.expect(state(lampd)["p"]?.thread.last?.message.by == "agent", "said as its agent's")
+            t.expect((RequestDesk.request(row(lampd, "p")!)?.heading) == "Approve the shorter plan?", "its new words")
+            t.expectEqual(RequestBound(row(lampd, "p")?.bound)?.whole?.target.revision, TargetReader.sha256(Data("v2".utf8)), "bound to what it is now")
+            t.expect(again(ask("x")).err.contains("was not sent back"), "once")
+            t.expectEqual(respond(lampd, "p", #"{"decision":"accept"}"#).code, 0)
+            t.expectEqual([row(lampd, "p")?.state.rawValue, row(lampd, "p")?.resolvedBy], ["accepted", "iphone"])
+        },
+
         TestCase("svc :2149: many probes and then the real question: one is left to answer") { t in
             guard let lampd = RealLampD(t) else { return }
             for n in 0..<4 { t.expectEqual(file(lampd, "p\(n)", question("q", "Probe \(n)?"), role: "ceo").code, 0) }

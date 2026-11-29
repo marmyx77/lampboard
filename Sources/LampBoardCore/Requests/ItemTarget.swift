@@ -139,7 +139,7 @@ extension ItemRequest {
         case .verdicts(let list):
             return (list.target.map { [PlacedTarget(place: PlacedTarget.whole, target: $0)] } ?? [])
                 + list.things.compactMap { thing in thing.target.map { PlacedTarget(place: PlacedTarget.thing(thing.id), target: $0) } }
-        case .questions, .tasks: return []
+        case .questions, .tasks, .decision: return []
         }
     }
 }

@@ -92,8 +92,13 @@ public struct RunScope: Sendable, Equatable {
     /// What a run may call: the rest of `lampd` is the person's or the machine's, and a command
     /// added to it is refused here until it is put here.
     static let machine: Set<String> = ["guard", "skill", "version", "--version"]
-    static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver"]
+    static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver", "resubmit"]
     static let byProject: Set<String> = ["new", "probe", "list", "prior", "stats"]
+    /// By an item or by a product of one.
+    static let byProduct: Set<String> = ["product"]
+    /// The one list: what a run is refused, what its program may call without asking, and what
+    /// docs/09 says are read from here.
+    public static let itemVerbs: [String] = byItem.union(byProject).union(byProduct).sorted()
 
     /// Why this command is not the run's, or nil. Looks at nothing it does not have to.
     /// - Parameters:
@@ -109,7 +114,7 @@ public struct RunScope: Sendable, Equatable {
             return "\(name) is not a run's: it is the person's, or the machine's"
         }
         let o = Options(rest), what = verb.path.dropFirst().first ?? ""
-        if what == "product" {
+        if Self.byProduct.contains(what) {
             let item = o.value("item") ?? o.value("product").flatMap(product)
             return item.flatMap { refusal(item: $0, state()) }
         }

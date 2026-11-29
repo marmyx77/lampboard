@@ -1992,7 +1992,7 @@ protect Sources/LampBoardCore/Registro/ItemShape.swift
 attack_platform Scripts/test-lampd.sh "closed with its task, as done" "closed with its task is not Done" <<'PY'
 p = "Sources/LampBoardCore/Registro/ItemShape.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if closed.reason == .taskClosed ||", "if closed.reason == .recovered ||", 1))
+open(p, "w").write(s.replace("if [.taskClosed, .staleTarget, .lapsed]", "if [.staleTarget, .lapsed]", 1))
 PY
 
 # A yes to a file that changed while the person read it.
@@ -2009,6 +2009,30 @@ attack_platform Scripts/test-lampd.sh "a file delivered twice" "is asked again a
 p = "Sources/LampDKit/Products/ProductDeliver.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("\"sha256:\" + sha),", "\"sha256:\" + sha + UUID().uuidString),", 1))
+PY
+
+# An effect done twice: killed between two, done again from the first.
+protect Sources/LampDKit/Decisions/DecisionDesk+Run.swift
+attack_platform Scripts/test-lampd.sh "an effect done twice" "killed at any moment, two hundred times" <<'PY'
+p = "Sources/LampDKit/Decisions/DecisionDesk+Run.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("for n in option.effects.indices {", "try store.write { tx in _ = try tx.query(\"DELETE FROM decisionEffects WHERE item = ?\", [.text(item)]) }\n            for n in option.effects.indices {", 1))
+PY
+
+# A decision altered in the file, done as it was altered.
+protect Sources/LampDKit/Decisions/DecisionSigning.swift
+attack_platform Scripts/test-lampd.sh "an altered decision done" "altered in the file" <<'PY'
+p = "Sources/LampDKit/Decisions/DecisionSigning.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return zip(expected, actual)", "return true || zip(expected, actual)", 1))
+PY
+
+# The rights of a proposer not read again when an effect is done.
+protect Sources/LampDKit/Decisions/DecisionEffects.swift
+attack_platform Scripts/test-lampd.sh "an effect past its proposer's rights" "a right lost since is a no" <<'PY'
+p = "Sources/LampDKit/Decisions/DecisionEffects.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let why = try rights.refusal(effect.items + tree", "if n > 90, let why = try rights.refusal(effect.items + tree", 1))
 PY
 
 # A run that settles another project's items.

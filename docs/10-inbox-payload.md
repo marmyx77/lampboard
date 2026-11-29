@@ -22,7 +22,7 @@ new app reads `row.place` and nothing else:
 
 A fourth view, `expired` (group `expired`), is no place of the three and is drawn by no app
 until its mock is approved: an item **closed with its task** (`closeReason` `task_closed`), or **whose thing changed** before
-it was answered (`stale_target`). It is
+it was answered (`stale_target`), or that **nobody chose in its time** (`lapsed`). It is
 not Done: nothing was decided. It opens again (`reopen`); its page is `inbox.done` with `view`
 `expired`; an app of 2.6 finds it in its History.
 
@@ -168,12 +168,14 @@ press there answers the form; words there close the item and are no yes and no n
 | field of `facts.request` | |
 |---|---|
 | `v` | 1: the shape of this value. A reader that does not know the number draws no form |
-| `kind` | `ask_user_questions`, `request_confirmation`, `request_checkbox_confirmation`, `request_item_verdicts`, `suggest_tasks` |
+| `kind` | `ask_user_questions`, `request_confirmation`, `request_checkbox_confirmation`, `request_item_verdicts`, `suggest_tasks`, `decision` |
 | `state` | `pending`, `accepted`, `rejected`, `answered`, `cancelled`, `expired`, `failed` |
 | `title`, `summary` | as the agent wrote them |
 | `payload` | the kind's own (docs/09), or absent when it would not fit |
-| `result` | what was answered; while `pending`, the verdicts so far, or `outcome` `dismissed` |
+| `result` | what was answered; of a `decision`, also `execution` and `effects`, with what came of each; while `pending`, the verdicts so far, or `outcome` `dismissed` |
 | `bound` | what it is about, at the version it was asked of: a list of `place` (`target`, `items.<id>`) and `target` (docs/09) |
+| `bundle` | the visit it is part of: `id`, `title`, `summary` |
+| `changed` | of a `decision`, the items that moved since it was proposed: what is strict about them is not done. In `bound`, `changed` is the same of one thing |
 | `preparing` | `true`: the run that asks is still at work. A yes is refused until it ends; a no is taken |
 | `cut` | `true`: a text was shortened, or the payload is absent: ask for it whole |
 
@@ -184,7 +186,7 @@ the JSON of the same value. `lampd item show` says it too.
 
 | verb | carries | |
 |---|---|---|
-| `respond` | `response` | the answer in the form's shape, at most 512 KB: `answers`, or `decision` with `selectedOptionIds`, `selectedClientKeys` or `reason`, or `verdicts` |
+| `respond` | `response` | the answer in the form's shape, at most 512 KB: `answers`, or `decision` (`accept`, `reject`, and of a confirmation or a list `revise`, sent back with its `reason`) with `selectedOptionIds`, `selectedClientKeys` or `reason`, or `verdicts`; of a `decision`, `optionId` and `inputs` |
 | `skip` | `text`, `cancel` | no answer: told to the agent; `cancel` is for questions only |
 | `dismiss` | `text` | out of To do, still answerable; its agent told once |
 
