@@ -302,7 +302,6 @@ final class LampBoardUITests: XCTestCase {
     func testSettingsShowTheVersionAndTakeAMachine() {
         waitFor("bar.more").tap()
         app.buttons["Settings"].firstMatch.tap()
-        XCTAssertTrue(waitFor("settings.version").exists)
         waitFor("settings.addMachine").tap()
         let save = waitFor("machine.save")
         XCTAssertFalse(save.isEnabled, "nothing to save yet")
@@ -316,6 +315,11 @@ final class LampBoardUITests: XCTestCase {
         // does not answer is said, and the entry stays to be corrected.
         XCTAssertTrue(waitFor("machine.failed", timeout: 30).label.contains("did not show its key"))
         XCTAssertEqual(waitFor("machine.save").label, "Try again")
+        app.buttons["Cancel"].firstMatch.tap()
+        // The version is at the foot of a form longer than the screen: drawn once scrolled to.
+        _ = waitFor("settings.addMachine")
+        for _ in 0..<5 where !element("settings.version").exists { app.swipeUp() }
+        XCTAssertTrue(waitFor("settings.version").exists)
     }
 
     // MARK: - Starts, turns, windows
