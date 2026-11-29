@@ -6,7 +6,7 @@ enum HubTeamText {
 
     static func state(_ role: TeamLive.Role) -> String { ProjectPage.state(role) }
 
-    static func how(_ role: TeamLive.Role, in team: TeamLive, lampd: Bool) -> String { ProjectPage.how(role, in: team, lampd: lampd) }
+    static func how(_ role: TeamLive.Role, in team: TeamLive, place: TeamStanding.Place) -> String { ProjectPage.how(role, in: team, place: place) }
 
     static func cost(_ role: TeamLive.Role) -> String? {
         let cap = role.tokens.map { "cap \(TeamChange.tokens($0)) tokens a week, not enforced yet" }
@@ -18,14 +18,14 @@ enum HubTeamText {
         TeamStanding.badge(role, in: team)
     }
 
-    static func header(_ team: TeamLive?, lampd: Bool = true) -> String {
-        team.map { ProjectPage.teamHeading($0, lampd: lampd) } ?? "Team · only your conversations"
+    static func header(_ team: TeamLive?, place: TeamStanding.Place) -> String {
+        team.map { ProjectPage.teamHeading($0, place: place) } ?? "Team · only your conversations"
     }
 
     /// One line a role, as the column draws it: for the tests' report.
-    static func lines(_ team: TeamLive, lampd: Bool) -> [String] {
+    static func lines(_ team: TeamLive, place: TeamStanding.Place) -> [String] {
         team.roles.map { role in
-            String(repeating: "  ", count: team.level(role)) + "\(role.name) [\(badge(role, in: team))] \(state(role)) · \(how(role, in: team, lampd: lampd))"
+            String(repeating: "  ", count: team.level(role)) + "\(role.name) [\(badge(role, in: team))] \(state(role)) · \(how(role, in: team, place: place))"
                 + (cost(role).map { " · \($0)" } ?? "")
         }
     }
@@ -67,7 +67,7 @@ struct HubTeamColumn: View {
             if let ref {
                 let found = teams.team(ref)
                 HStack {
-                    Text(HubTeamText.header(found?.live, lampd: found?.host != nil).uppercased())
+                    Text(HubTeamText.header(found?.live, place: teams.place(ref)).uppercased())
                         .font(.system(size: 11, weight: .semibold)).tracking(0.6).foregroundStyle(HubPalette.faint)
                     Spacer()
                     Text(ref.name + (ref.host.map { " · \($0)" } ?? "")).font(.system(size: 11)).foregroundStyle(HubPalette.muted).lineLimit(1)
@@ -126,7 +126,7 @@ struct HubTeamColumn: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("hub.team.problems")
         }
-        ForEach(team.roles, id: \.slug) { role in node(role, in: team, lampd: host != nil) }
+        ForEach(team.roles, id: \.slug) { role in node(role, in: team, place: teams.place(ref)) }
         legend
         HStack(spacing: 8) {
             Button("+ Add role") { addRole(ref) }.buttonStyle(HubButtonStyle()).accessibilityIdentifier("hub.team.addRole")
@@ -151,7 +151,7 @@ struct HubTeamColumn: View {
         }
     }
 
-    private func node(_ role: TeamLive.Role, in team: TeamLive, lampd: Bool) -> some View {
+    private func node(_ role: TeamLive.Role, in team: TeamLive, place: TeamStanding.Place) -> some View {
         let level = team.mode == .org ? team.level(role) + 1 : 1
         return HStack(alignment: .top, spacing: 8) {
             Group {
@@ -167,7 +167,7 @@ struct HubTeamColumn: View {
                     + Text("  " + HubTeamText.badge(role, in: team)).font(.system(size: 11)).foregroundColor(HubPalette.faint))
                     .lineLimit(1).truncationMode(.tail)
                 Text(HubTeamText.state(role)).font(.system(size: 11.5)).foregroundStyle(HubTeamText.color(role.state)).lineLimit(2)
-                Text(HubTeamText.how(role, in: team, lampd: lampd)).font(.system(size: 10.5)).foregroundStyle(HubPalette.faint).lineLimit(2)
+                Text(HubTeamText.how(role, in: team, place: place)).font(.system(size: 10.5)).foregroundStyle(HubPalette.faint).lineLimit(2)
                 if let cost = HubTeamText.cost(role) {
                     Text(cost).font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(role.weekTokens == nil ? HubPalette.greenInk : HubPalette.amberInk)

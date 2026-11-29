@@ -1,14 +1,14 @@
 # Code map
 
-~147,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~148,100 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  45,488 lines · 297 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    40,166 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  28,287 lines · 173 files   1912 cases, instantaneous
-  LampBoardE2E/    7,370 lines · 29 files   246 cases, the real binary
+  LampBoardCore/  45,837 lines · 298 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    40,165 lines · 207 files   shell: AppKit, network, windows
+  LampBoardTests/  28,487 lines · 174 files   1921 cases, instantaneous
+  LampBoardE2E/    7,389 lines · 29 files   246 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -17,7 +17,7 @@ Sources/
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
   LampDKit/         10,953 lines · 99 files   lampd: the Linux machine's service
   LampD/              710 lines · 1 files   lampd's command line
-  LampDTests/         5,645 lines · 23 files   lampd's suite, on Linux
+  LampDTests/         5,881 lines · 24 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2485,6 +2485,14 @@ project's team files and nothing else — `TEAM.md`, the sidecar, `agents/`, `sk
 `projects/` — so a project's README, `CLAUDE.md` or `AGENTS.md` is never judged; it
 writes them whole, and moves a leaving role's folder aside, never deleting it.
 
+### `TeamMerge.swift`
+A team written over the files it came from: a key edited is the only line that changes;
+the keys LampBoard has no name for (`tags`, `requiredSkills`, `owner`, `model`), comments,
+order, quotes and line ends stay as they were. A team's scripts and pictures are never
+written.
+
+> **Touching here** can lose what a person wrote by hand: `TeamMergeSuite` compares bytes.
+
 ### `TeamDraft.swift`
 The team a sheet edits (New project, «Add a team…», «Change team…»): roles on or off,
 Flat or Org chart, the director; the account, the budget and each role's settings
@@ -2499,7 +2507,8 @@ in one vocabulary for the team's sheets and *Add role* (D193). `TeamChange.runs`
 ### `TeamStanding.swift`
 What of a team's settings acts today and what is only kept (D220): each inactive one
 with its plain reason, a role's kept values in the pickers' words, what of a template
-has no effect, the manager's badge.
+has no effect, the manager's badge, the rules of «How it works»; each said for who
+holds the team (`Place`): a lampd, or nobody, as a folder of this Mac.
 
 > **Touching here** takes a setting back to life or puts it to rest: its control, its
 > line in `Contracts/team-keys.json` and its reader move together, and
@@ -3300,7 +3309,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1912 cases
+## `LampBoardTests/` — 1921 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3772,7 +3781,7 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/test.sh` | both suites, the Mac as a source, the Core and NodeLink built for iOS, what the Mac app links, the pins, then the documentation check |
 | `Scripts/test-ios.sh` | builds the Core, then NodeLink, for the iOS simulator with warnings as errors (D173, D175); the packages' clones are kept between runs. Exits 3 where there is no iOS SDK. Part of `test.sh`, attacked by `bite.sh` with an `import AppKit` |
 | `Scripts/check-app-links.sh` | reads the manifest as a Mac does and fails if the Mac app reaches a product of another package but the ssh server's four (swift-nio-ssh, swift-nio, swift-crypto) through `LampBoardMacSource` (D175, D180): Citadel stays NodeLink's. Exits 3 off a Mac. Part of `test.sh`, attacked by `bite.sh --links` with the app naming NodeLink |
-| `Scripts/check-team-keys.py` | the keys the team pages write, found in their source, against `Contracts/team-keys.json` and the code it names as their reader (D222); part of `check-docs.sh`, attacked by `bite.sh` |
+| `Scripts/check-team-keys.py` | the keys of a team against `Contracts/team-keys.json` and their readers, the locks in the Core, and every Swift file of the apps read for a control that does nothing (D222); part of `check-docs.sh`, attacked by `bite.sh` |
 | `Scripts/check-pins.sh` | every package the dependency graph reaches has a pin in the committed `Package.resolved`, at the version the graph uses, and the build did not move one. SwiftPM itself says nothing when a pin is missing (measured). Exits 3 where there is no swift. Part of `test.sh`, attacked by `bite.sh --pins` with BigInt's pin removed |
 | `Scripts/test-mac-source.sh` | the Mac as a source for the phone (W5): `MacSourceTests` on a Mac, or in the pinned `swift` image elsewhere (no AppKit needed); exits 3 with neither. Part of `test.sh`, attacked by `bite.sh --macsource` |
 | `Scripts/test-nodelink.sh` | NodeLink over a real OpenSSH (D175): builds NodeLink and `V1ReferenceNode` in the pinned `swift` image, starts a node in a second container with the read key forced to the reference node's `stdio`, and runs `NodeLinkCheck` — the conformance battery and the key bites — on a network of its own. Needs docker, so not on the test Mac: exits 3 there. Attacked by `bite.sh --nodelink`: the forced command dropped, any host key let in, a row's field renamed |
@@ -3793,5 +3802,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and thirty-one violations and demands two hundred and thirty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and thirty-three violations and demands two hundred and thirty-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

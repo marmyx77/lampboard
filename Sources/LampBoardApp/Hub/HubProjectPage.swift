@@ -41,14 +41,14 @@ struct HubProjectPageData {
     let rules: [(label: String, value: String)]
 
     init(teams: HubTeams, store: StateStore, inbox: HubInboxFeed?, ref: HubProjectRef, charter: ProjectPage.Charter) {
-        let found = teams.team(ref), live = found?.live, lampd = found?.host != nil
+        let found = teams.team(ref), live = found?.live, place = teams.place(ref)
         let rows = (inbox?.inbox?.rows ?? []).filter { $0.project == ref.name }
         let needs = rows.filter { $0.section == "needsYou" }
         let broken = rows.filter { $0.section == "broken" }
         meta = ProjectPage.meta(host: ref.host, team: live, account: charter.account, folder: ref.root,
                                 home: ref.host == nil ? AppConfig.homeDirectory.path : nil)
         goal = charter.goal
-        teamHeading = ProjectPage.teamHeading(live, lampd: lampd)
+        teamHeading = ProjectPage.teamHeading(live, place: place)
         hasTeam = live != nil
         let here = store.state.sessions.values.filter { $0.workspace.path == ref.root && $0.workspace.host == ref.host }
             .sorted { $0.updatedAt > $1.updatedAt }
@@ -60,7 +60,7 @@ struct HubProjectPageData {
             .map { Conversation(id: $0.id, name: $0.displayName, status: $0.status,
                                 line: live == nil ? ProjectPage.state($0.status) : HubProjectRow.line($0), mine: live != nil) }
         nodes = live.map { live in
-            ProjectPage.nodes(live, lampd: lampd).map { node in
+            ProjectPage.nodes(live, place: place).map { node in
                 // The director's node is its conversation while it runs, as the mock draws it.
                 let id = node.isDirector ? live.directorSession : live.roles.first { $0.slug == node.slug }?.session
                 let session = id.flatMap { store.state.sessions[$0] }
@@ -76,7 +76,7 @@ struct HubProjectPageData {
         needsHeading = ProjectPage.needsHeading(needs: needs.count, broken: broken.filter { $0.phase != "back" }.count)
         open = broken + needs
         fyi = rows.filter { $0.section == "fyi" }
-        rules = ProjectPage.rules(team: live, charter: charter)
+        rules = ProjectPage.rules(team: live, charter: charter, place: place)
     }
 
     /// The page in words and measures, for the tests' report and the screenshots' mock.
@@ -608,8 +608,8 @@ struct HubAddRoleForm: View {
         VStack(alignment: .leading, spacing: 6) {
             TextField("", text: $name, prompt: Text("Role name, e.g. clip editor")).textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("hub.addRole.name")
-            HubKeptSettings(settings: RoleSettings())
-            Text(TeamStanding.roles).css(11.5, lines: nil).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true)
+            HubKeptSettings(settings: RoleSettings(), place: teams.place(ref))
+            Text(TeamStanding.roles(teams.place(ref))).css(11.5, lines: nil).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Add role") {
                     Task { if await teams.addRole(ref, name: name) { done() } else { failed = teams.result } }

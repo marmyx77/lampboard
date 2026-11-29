@@ -9,6 +9,16 @@ public enum TeamStanding {
 
     public static let notActive = "Not active yet"
 
+    /// Where a team is held: by the `lampd` of its machine, or by nobody, as a folder of
+    /// this Mac, which keeps no Registro and runs no team. Every sentence that says what
+    /// happens is said for one of the two.
+    public enum Place: Equatable, Sendable, CaseIterable {
+        case lampd, thisMac
+
+        /// `host` is the machine whose `lampd` holds the team, or will; nil, this Mac.
+        public static func of(host: String?) -> Place { host == nil ? .thisMac : .lampd }
+    }
+
     /// A setting nothing reads to run, hold or refuse anything.
     public enum Inactive: String, CaseIterable, Sendable {
         // The project's
@@ -19,37 +29,81 @@ public enum TeamStanding {
         case digest, fresh
 
         /// The plain reason, after «Not active yet».
-        public var reason: String {
-            switch self {
-            case .account: return "a run uses the account lampd is signed in to, or `configDir` in its teams.json. The name is kept in the team's file and on its items."
-            case .fallback: return "nothing changes account when one runs out."
-            case .budget: return "nothing compares it with what was spent. A task waits while its account's window is at 80%, whatever the budget."
-            case .agent: return "lampd runs the manager alone, with Claude Code or the command in its teams.json."
-            case .when: return "no timer starts a role."
-            case .runs: return "lampd runs the manager as a task that ends."
-            case .permissions: return "lampd runs the manager with edits accepted and five tools: Read, Write, Edit, Glob and Grep."
-            case .cap: return "nothing compares it with what was spent."
-            case .host: return "nothing starts a role on the Mac."
-            case .digest: return "there is no timer. lampd looks at the digest at each of its rounds and wakes the manager when its class changed."
-            case .fresh: return "a wake takes up the manager's last session, with what changed since."
+        public func reason(_ place: Place) -> String {
+            switch (self, place) {
+            case (.fallback, _): return "nothing changes account when one runs out."
+            case (.when, _): return "no timer starts a role."
+            case (.cap, _), (.budget, .thisMac): return "nothing compares it with what was spent."
+            case (.host, _): return "nothing starts a role on the Mac."
+            case (.account, .thisMac): return "nothing runs a team of this Mac. The name is kept in the team's file."
+            case (.agent, .thisMac), (.runs, .thisMac), (.permissions, .thisMac), (.digest, .thisMac), (.fresh, .thisMac):
+                return "nothing runs a team of this Mac."
+            case (.account, .lampd):
+                return "a run uses the account lampd is signed in to, or `configDir` in its teams.json. The name is kept in the team's file and on its items."
+            case (.budget, .lampd): return "nothing compares it with what was spent. A task waits while its account's window is at 80%, whatever the budget."
+            case (.agent, .lampd): return "lampd runs the manager alone, with Claude Code or the command in its teams.json."
+            case (.runs, .lampd): return "lampd runs the manager as a task that ends."
+            case (.permissions, .lampd): return "lampd runs the manager with edits accepted and five tools: Read, Write, Edit, Glob and Grep."
+            case (.digest, .lampd): return "there is no timer. lampd looks at the digest at each of its rounds and wakes the manager when its class changed."
+            case (.fresh, .lampd): return "a wake takes up the manager's last session, with what changed since."
             }
         }
 
-        public var sentence: String { TeamStanding.notActive + ": " + reason }
+        public func sentence(_ place: Place) -> String { TeamStanding.notActive + ": " + reason(place) }
+    }
+
+    /// What a control that acts where a lampd holds the team does on this Mac, where none
+    /// does: written and drawn, and nothing follows.
+    public enum ThisMac: String, CaseIterable, Sendable {
+        case shape, manager, conversation, leaving, rule, you, news, lead, roles
+
+        public var sentence: String {
+            switch self {
+            case .shape: return "Written, and drawn as a chart. No lampd holds a team of this Mac: nothing routes its questions and nothing wakes it."
+            case .manager: return "Written, and drawn at the top. On this Mac nothing goes to it."
+            case .conversation: return "The chart and the column put the conversation chosen first. Nothing is delivered to it: this Mac keeps no Registro."
+            case .leaving: return "This Mac keeps no Registro: there are no items to pass on."
+            case .rule: return "not here: no lampd holds this team"
+            case .you: return "Nothing of this team comes to your Inbox: this Mac keeps no Registro"
+            case .news: return "on Today, from its conversations · nothing of it comes to the Inbox: this Mac keeps no Registro"
+            case .lead: return "No lampd holds this team: it is a folder of this Mac, and its chart is drawn from its files. This Mac keeps no Registro, "
+                + "so nothing routes its roles' questions, nothing wakes its manager, and nothing of it comes to your Inbox."
+            case .roles: return "\(notActive): a role's agent, when it wakes, how it runs, its permissions and its cap. "
+                + "They are kept in the team's file. No lampd holds a team of this Mac: nothing starts its roles or its manager."
+            }
+        }
     }
 
     /// Where lampd wakes a manager at all.
     public static let wakesWhere = "where lampd's config.json has `executor` on and names this project in `teams`"
 
     /// Under a team's roles, in the sheets.
-    public static let roles = "\(notActive): a role's agent, when it wakes, how it runs, its permissions and its cap. "
-        + "They are kept in the team's file. No role starts by itself; in an org chart lampd wakes the manager, \(wakesWhere)."
+    public static func roles(_ place: Place) -> String {
+        guard place == .lampd else { return ThisMac.roles.sentence }
+        return "\(notActive): a role's agent, when it wakes, how it runs, its permissions and its cap. "
+            + "They are kept in the team's file. No role starts by itself; in an org chart lampd wakes the manager, \(wakesWhere)."
+    }
+
+    /// Under *Shape*.
+    public static func shape(_ mode: RegistroRouting.Mode, _ place: Place) -> String {
+        guard place == .lampd else { return ThisMac.shape.sentence }
+        return mode == .org
+            ? "A role's questions and the steps only you can take go to the manager first. lampd wakes the manager when its digest changes of class, \(wakesWhere)."
+            : "No manager: a role's questions come straight to you. lampd starts no role of a flat team."
+    }
+
+    /// Under the choice of the manager's conversation.
+    public static func conversation(_ place: Place) -> String {
+        guard place == .lampd else { return ThisMac.conversation.sentence }
+        return "The manager's items go to the conversation chosen, and you are told when it is silent for half an hour with blocked items waiting. "
+            + "A wake by lampd does not use it yet: the first one opens a conversation of its own."
+    }
 
     /// Beside a role nothing starts.
     public static let notStarted = "nothing starts it by itself yet"
     /// Beside the manager of an org chart a lampd holds, and of one read from its files.
-    public static func manager(lampd: Bool) -> String {
-        lampd ? "lampd wakes it on a class change, if set to" : "no lampd holds this team: nothing wakes it"
+    public static func manager(_ place: Place) -> String {
+        place == .lampd ? "lampd wakes it on a class change, if set to" : "no lampd holds this team: nothing wakes it"
     }
 
     /// A template's pieces that are written and have no effect: the skills its roles
@@ -106,5 +160,76 @@ extension TeamStanding {
     public static func badge(_ role: TeamLive.Role, in team: TeamLive) -> String {
         guard team.mode == .org, role.slug == team.director else { return role.agentLabel }
         return "manager · " + role.agentLabel + (role.agent == RoleSettings.Agent.claude.rawValue ? "" : ", not active yet")
+    }
+}
+
+/// «How it works», worked out for who holds the team: what is so is ticked, what is
+/// not is not, each with its reason.
+extension TeamStanding {
+
+    public enum Rule: String, CaseIterable, Sendable {
+        case write, blocked, everyMessage, fresh, reads, progress, propose
+
+        public var text: String {
+            switch self {
+            case .write: return "Wakes when you write to it"
+            case .blocked: return "Wakes when a role is blocked and goes up to it"
+            case .everyMessage: return "Wakes on every message from a role"
+            case .fresh: return "Each wake starts from the project brief plus what changed since the last one"
+            case .reads: return "A wake reads in one turn what changed, what you gave the manager and the answers to its items, each marked delivered"
+            case .progress: return "Roles report progress into the Registro, not into the manager's chat"
+            case .propose: return "The manager and roles may propose new roles"
+            }
+        }
+
+        /// Nothing of it is so where no lampd holds the team.
+        public func isSo(_ place: Place) -> Bool {
+            place == .lampd && [.blocked, .reads, .propose].contains(self)
+        }
+
+        public func note(_ place: Place) -> String? {
+            guard place == .lampd else { return ThisMac.rule.sentence }
+            switch self {
+            case .write: return "not yet: your words reach its conversation, and Run now leaves a wake for lampd's next round"
+            case .blocked: return "at lampd's next round, \(wakesWhere)"
+            case .everyMessage: return "LampBoard's brake reads a role's message with the next digest, never one wake each"
+            case .fresh: return Inactive.fresh.sentence(.lampd)
+            case .reads: return wakesWhere
+            case .progress: return "asked of agents in docs/09; nothing enforces it"
+            case .propose: return "a role's proposal goes to the manager first; nothing is added without you; there is no switch for it"
+            }
+        }
+    }
+
+    public static func lead(_ place: Place) -> String {
+        guard place == .lampd else { return ThisMac.lead.sentence }
+        return "The manager is the filter. A blocked role writes a \"blocked\" item addressed to the manager, never to your Inbox; "
+        + "a role that tries to write \"only you\" is refused and its item becomes \"blocked\" for the manager. A step only you can take "
+        + "reaches you after the manager's thirty minutes, with its note. If a manager lampd knows (its conversation, or a run it made) is "
+        + "silent for more than 30 minutes you get one Broken item, «Director not responding since …», with the count of blocked items "
+        + "waiting: never the roles' questions in its place. In Flat mode there is no manager, so a role's \"only you\" comes straight to you."
+    }
+
+    /// Under «You», at the top of the chart.
+    public static func you(_ place: Place) -> String {
+        place == .lampd ? "Needs you, Broken and FYI come to your Inbox" : ThisMac.you.sentence
+    }
+
+    public static func digestHint(_ place: Place) -> String {
+        Inactive.digest.sentence(place)
+            + (place == .lampd ? " A class change is a block, a failure, a delivery or a deadline. Progress rows never wake it." : "")
+    }
+
+    /// «New session with a handoff past»: lampd's own rule, shown.
+    public static func handoff(_ place: Place) -> (value: String, hint: String) {
+        guard place == .lampd else { return ("—", "Nothing wakes a manager of this Mac.") }
+        return ("150k", "LampBoard's own rule, not a setting: between two wakes, a Claude Code manager that wrote a handoff note "
+                + "goes on in a new session past 150k of context, after 55 minutes at rest, or when its instructions changed.")
+    }
+
+    /// The whole page in lines, as the tests read it.
+    public static func how(_ place: Place) -> [String] {
+        [lead(place), you(place)] + Rule.allCases.map { ($0.isSo(place) ? "[x] " : "[ ] ") + $0.text + ($0.note(place).map { " · " + $0 } ?? "") }
+            + [digestHint(place), handoff(place).value + " · " + handoff(place).hint]
     }
 }

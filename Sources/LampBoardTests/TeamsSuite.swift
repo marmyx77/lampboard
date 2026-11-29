@@ -1,4 +1,4 @@
-import LampBoardCore
+@testable import LampBoardCore
 import Foundation
 import TestKit
 

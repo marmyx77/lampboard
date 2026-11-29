@@ -253,19 +253,31 @@ A team is a folder: `TEAM.md` names it and its manager, each role is
 `reportsTo` its place in the chart), and `.lampboard.yaml` says how it runs:
 
 ```yaml
+# A comment has a line of its own: after a value it would be read as part of it.
 schema: lampboard/v1
-mode: org            # or flat: no director
-director: ceo        # the top of the chart: TEAM.md's manager
-account: default     # a name on the team's items; a role never chooses its own
-budget: 3000000      # kept: tokens a week (optional)
-roles:               # kept, each of them
+# org, or flat: no director
+mode: org
+# the top of the chart: TEAM.md's manager
+director: ceo
+# a name on the team's items; a role never chooses its own
+account: default
+# kept: tokens a week (optional)
+budget: 3000000
+# kept, each of them
+roles:
   qa:
-    agent: claude    # antigravity, opencode, command (your own), codex, consult
-    wake: timer      # or task
-    every: 120       # minutes, for a timer
-    runs: task       # tmux, terminal
-    permissions: deny  # skip; ask only for a role in a session open in front of the person
-    tokens: 500000   # a week
+    # claude, antigravity, opencode, command (your own), codex, consult
+    agent: claude
+    # timer, or task
+    wake: timer
+    # minutes, for a timer
+    every: 120
+    # task, tmux, terminal
+    runs: task
+    # deny, skip; ask only for a role in a session open in front of the person
+    permissions: deny
+    # a week
+    tokens: 500000
 ```
 
 **Not active yet** (D220): `agent`, `wake`, `every`, `runs`, `permissions`, `tokens`,
@@ -282,7 +294,8 @@ It reads only the team's files: `TEAM.md`, the sidecar, and what sits under
 
 The Hub writes a team with `lampd team apply --folder <abs> --files -` (the files as
 `{"files": {path: text}, "remove": [role]}` on standard input): checked before
-anything is written, then registered in `teams.json` with its folder and roles. A
+anything is written, then registered in `teams.json` with its folder and roles. What was not edited keeps its text:
+keys LampBoard has no name for, comments, order (D220). A
 role that leaves passes its open items on, as `lampd item gone` does, and its folder
 is kept under the state directory's `removed-roles/`, never deleted.
 `lampd team live` prints every team as it runs, which the Mac draws in the Hub.

@@ -1,4 +1,4 @@
-import LampBoardCore
+@testable import LampBoardCore
 import Foundation
 import TestKit
 
@@ -91,7 +91,8 @@ enum TeamSheetsSuite {
         },
 
         TestCase("The draft: flat clears the chart; org hangs every role on the director") { t in
-            var draft = TeamCatalog.template("core-exec-team")!.draft(account: "work")!
+            var draft = TeamCatalog.template("core-exec-team")!.draft()!
+            draft.account = "work"
             t.expectEqual(draft.roles.first?.slug, "ceo", "the manager first")
             t.expectEqual(draft.mode, .org)
             draft.mode = .flat
@@ -265,12 +266,40 @@ enum TeamSheetsSuite {
             t.expectEqual(kept.map(\.label), ["Agent", "When", "Runs", "Permissions", "Cap, tokens a week", "Where"])
             t.expectEqual(kept.map(\.value), ["Claude Code, no tools", "every 30 min", "Per task, then ends",
                                               "Settings' mode, deny instead of asking", "200k", "on the Mac"])
-            t.expect(TeamStanding.Inactive.allCases.allSatisfy { $0.sentence.hasPrefix("Not active yet: ") && $0.reason.hasSuffix(".") }, "a reason each")
+            t.expect(TeamStanding.Inactive.allCases.allSatisfy { s in
+                TeamStanding.Place.allCases.allSatisfy { s.sentence($0).hasPrefix("Not active yet: ") && s.reason($0).hasSuffix(".") }
+            }, "a reason each")
             // The sheet's own round: read, shown, written again, read back the same.
             let template = TeamCatalog.template("product-engineering")!
             let back = TeamFormat.check(files: template.draft()!.files(slug: "product-engineering"), folder: "product-engineering").team
             t.expectEqual(back?.roles.map(\.settings), template.team?.roles.map(\.settings))
             t.expectEqual(back?.account, template.team?.account)
+        },
+
+        TestCase("A team of this Mac, which no lampd holds, is promised nothing a lampd does (D220)") { t in
+            let place = TeamStanding.Place.of(host: nil)
+            t.expectEqual(place, .thisMac)
+            t.expectEqual(TeamStanding.Place.of(host: "devmachine"), .lampd)
+            // What acts with a lampd says so there, and says here that nothing follows.
+            let said = [RegistroRouting.Mode.org, .flat].map { TeamStanding.shape($0, place) }
+                + [TeamStanding.roles(place), TeamStanding.conversation(place), TeamStanding.manager(place)]
+                + TeamStanding.Inactive.allCases.map { $0.sentence(place) } + [NewProject.alwaysYoursHow(place)]
+            for line in said + TeamStanding.how(place) + TeamStanding.ThisMac.allCases.map(\.sentence) {
+                for promise in ["lampd runs", "lampd wakes", "lampd looks", "lampd's", "`executor`", "`teams`", "goes to the manager first", "go to the manager first",
+                                "you are told", "your Inbox, ", "Run now"] {
+                    t.expect(!line.contains(promise), "«\(promise)» on this Mac: \(line)")
+                }
+            }
+            t.expect(TeamStanding.shape(.org, .lampd).contains("go to the manager first") && TeamStanding.conversation(.lampd).contains("items go to the conversation"), "and with a lampd it is said")
+            t.expect(TeamStanding.Rule.allCases.allSatisfy { !$0.isSo(place) && $0.note(place) == "not here: no lampd holds this team" }, "no rule is ticked here")
+            t.expectEqual(TeamStanding.Rule.allCases.filter { $0.isSo(.lampd) }, [.blocked, .reads, .propose], "and with a lampd, these")
+            // A leaving role leaves nothing to anyone here.
+            let old = TeamCatalog.template("core-exec-team")!.team!
+            var draft = TeamDraft(old)
+            draft.roles[draft.roles.firstIndex { $0.slug == "qa" }!].on = false
+            let here = TeamChange(project: "shop", from: old, to: draft.package(slug: "core-exec-team"), items: false)
+            t.expectEqual(here.lines, ["− QA leaves"])
+            t.expectEqual(here.gone, [])
         },
 
         TestCase("A template says what of it has no effect: skills nobody has, skills nothing loads, tasks nothing starts") { t in

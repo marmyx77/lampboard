@@ -103,11 +103,13 @@ struct HubInactive: View {
     let setting: TeamStanding.Inactive
     let label: String
     let value: String
+    let place: TeamStanding.Place
 
-    init(_ setting: TeamStanding.Inactive, label: String, value: String) {
+    init(_ setting: TeamStanding.Inactive, label: String, value: String, place: TeamStanding.Place) {
         self.setting = setting
         self.label = label
         self.value = value
+        self.place = place
     }
 
     var body: some View {
@@ -116,9 +118,9 @@ struct HubInactive: View {
             .background(RoundedRectangle(cornerRadius: 5).fill(HubPalette.window))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(HubPalette.line2, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
             .opacity(0.7)
-            .help(setting.sentence)
+            .help(setting.sentence(place))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(label): \(value). \(setting.sentence)")
+            .accessibilityLabel("\(label): \(value). \(setting.sentence(place))")
             .accessibilityIdentifier("hub.inactive.\(setting.rawValue)")
     }
 }
@@ -126,13 +128,14 @@ struct HubInactive: View {
 /// A role's kept settings, in a row (the mock's `.opts`), each not active.
 struct HubKeptSettings: View {
     let settings: RoleSettings
+    let place: TeamStanding.Place
 
     var body: some View {
         HubFlow(spacing: 6) {
             ForEach(TeamStanding.kept(settings), id: \.label) { kept in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(kept.label).font(.system(size: 10.5)).foregroundStyle(HubPalette.faint)
-                    HubInactive(kept.setting, label: kept.label, value: kept.value).fixedSize()
+                    HubInactive(kept.setting, label: kept.label, value: kept.value, place: place).fixedSize()
                 }
             }
         }
@@ -160,6 +163,8 @@ struct HubTeamEditor: View {
     @Binding var draft: TeamDraft?
     @Binding var start: HubTeamStart
     let starts: [HubTeamStart]
+    /// Who holds the team: what each of its choices does is said for that.
+    let place: TeamStanding.Place
     /// The team the sheet starts from, when it is not a template.
     var current: TeamPackage? = nil
     @State private var newRole = ""
@@ -190,9 +195,7 @@ struct HubTeamEditor: View {
 
     @ViewBuilder
     private func editor(_ draft: Binding<TeamDraft>) -> some View {
-        HubPageField(label: "Shape", hint: draft.wrappedValue.mode == .org
-                     ? "A role's questions and the steps only you can take go to the manager first. lampd wakes the manager when its digest changes of class, \(TeamStanding.wakesWhere)."
-                     : "No manager: a role's questions come straight to you. lampd starts no role of a flat team.") {
+        HubPageField(label: "Shape", hint: TeamStanding.shape(draft.wrappedValue.mode, place)) {
             Picker("", selection: draft.mode) {
                 Text("Flat").tag(RegistroRouting.Mode.flat)
                 Text("Org chart").tag(RegistroRouting.Mode.org)
@@ -200,7 +203,7 @@ struct HubTeamEditor: View {
             .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityIdentifier("hub.team.mode")
         }
         if draft.wrappedValue.mode == .org {
-            HubPageField(label: "Manager") {
+            HubPageField(label: "Manager", hint: place == .thisMac ? TeamStanding.ThisMac.manager.sentence : nil) {
                 Picker("", selection: draft.director) {
                     Text("Choose a role").tag(String?.none)
                     ForEach(draft.wrappedValue.on) { Text($0.name).tag(String?.some($0.slug)) }
@@ -208,7 +211,7 @@ struct HubTeamEditor: View {
                 .labelsHidden().fixedSize().accessibilityIdentifier("hub.team.manager")
             }
         }
-        Text(TeamStanding.roles)
+        Text(TeamStanding.roles(place))
             .font(.system(size: 11.5)).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(draft.roles) { role in roleRow(role, mode: draft.wrappedValue.mode, manager: draft.wrappedValue.manager) }
@@ -236,7 +239,7 @@ struct HubTeamEditor: View {
             }
             .opacity(r.on ? 1 : 0.55)
             if r.on {
-                HubKeptSettings(settings: r.settings).padding(.leading, 24)
+                HubKeptSettings(settings: r.settings, place: place).padding(.leading, 24)
             }
         }
         .padding(.vertical, 8)
@@ -267,6 +270,8 @@ struct HubTeamChangePage: View {
     @State private var reviewing = false
     @State private var managerFrom: String = ""
     @State private var loaded = false
+    /// A team of a machine is held by its lampd; one of this Mac's folders, by nobody.
+    private var place: TeamStanding.Place { teams.place(ref) }
 
     var body: some View {
         HubPage(title: (change ? "Change team · " : "Add a team to ") + ref.name,
@@ -278,7 +283,7 @@ struct HubTeamChangePage: View {
             } else if change && original == nil {
                 Text("The team of \(ref.name) could not be read: \(teams.result ?? "no answer").").foregroundStyle(HubPalette.muted)
             } else if reviewing, let original, let draft {
-                review(TeamChange(project: ref.name, from: original, to: draft.package(slug: TeamDraft.slug(folder: ref.name))))
+                review(TeamChange(project: ref.name, from: original, to: draft.package(slug: TeamDraft.slug(folder: ref.name)), items: place == .lampd))
             } else {
                 form
             }
@@ -292,18 +297,18 @@ struct HubTeamChangePage: View {
                     : "The same team section as a new project. Your conversations stay where they are; the roles below are written into the project's folder.")
             .font(.system(size: 12.5)).foregroundStyle(HubPalette.muted)
         if !change, draft?.mode == .org, !conversations.isEmpty {
-            HubPageSection(title: "Manager", sub: "where the manager's items go") {
+            HubPageSection(title: "Manager", sub: place == .lampd ? "where the manager's items go" : "first in the chart and the column") {
                 Picker("", selection: $managerFrom) {
                     ForEach(conversations, id: \.id) { Text("Make “\($0.name)” the manager").tag($0.id) }
                     Text("A new manager").tag("")
                 }
                 .pickerStyle(.radioGroup).labelsHidden().accessibilityIdentifier("hub.team.managerFrom")
-                Text("The manager's items go to the conversation chosen, and you are told when it is silent for half an hour with blocked items waiting. A wake by lampd does not use it yet: the first one opens a conversation of its own.")
+                Text(TeamStanding.conversation(place))
                     .font(.system(size: 11.5)).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true)
             }
         }
         HubPageSection(title: "Team") {
-            HubTeamEditor(draft: $draft, start: $start, starts: change ? [.current] : [.blank] + TeamCatalog.templates.map { .template($0.slug) },
+            HubTeamEditor(draft: $draft, start: $start, starts: change ? [.current] : [.blank] + TeamCatalog.templates.map { .template($0.slug) }, place: place,
                           current: original)
         }
         if let result = teams.result, !teams.busy { Text(result).font(.system(size: 12)).foregroundStyle(HubPalette.muted) }
@@ -331,9 +336,9 @@ struct HubTeamChangePage: View {
                         Text(String(line.dropFirst(2))).font(.system(size: 12.5))
                     }
                 }
-                if !diff.gone.isEmpty {
-                    Text("On apply, \(diff.gone.count == 1 ? "its" : "their") open items go to \(diff.heir == "you" ? "you" : diff.heir)."
-                         + (ref.host == nil ? " This Mac keeps no Registro: nothing to pass on here." : ""))
+                if !diff.diff.leaving.isEmpty {
+                    Text(diff.gone.isEmpty ? TeamStanding.ThisMac.leaving.sentence
+                         : "On apply, \(diff.gone.count == 1 ? "its" : "their") open items go to \(diff.heir == "you" ? "you" : diff.heir).")
                         .font(.system(size: 11)).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -353,7 +358,7 @@ struct HubTeamChangePage: View {
         if change {
             guard let read = await teams.package(ref) else { return }
             original = read.team
-            draft = TeamDraft(read.team, extra: read.extra)
+            draft = TeamDraft(read.team, files: read.files)
             start = .current
             if let preset = teams.preset {
                 teams.preset = nil

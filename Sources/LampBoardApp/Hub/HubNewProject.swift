@@ -13,6 +13,7 @@ struct HubNewProjectPage: View {
     @State private var p = NewProject(parent: HubNewProjectPage.defaultParent, team: TeamDraft.blank(name: "project"))
     @State private var start: HubTeamStart = .blank
     @State private var machine = ""
+    private var place: TeamStanding.Place { .of(host: machine.isEmpty ? nil : machine) }
 
     static var defaultParent: String {
         let development = AppConfig.homeDirectory.appendingPathComponent("Development").path
@@ -66,25 +67,25 @@ struct HubNewProjectPage: View {
                 HubPageField(label: "Will be created") { HubPageValue(text: project.folderName.isEmpty ? "—" : project.folder) }
             }
             HubPageSection(title: "2 · Who pays and who signs", sub: "not active yet") {
-                HubPageField(label: "Claude account", hint: TeamStanding.Inactive.account.sentence) {
-                    HubInactive(.account, label: "Claude account", value: p.account)
+                HubPageField(label: "Claude account", hint: TeamStanding.Inactive.account.sentence(place)) {
+                    HubInactive(.account, label: "Claude account", value: p.account, place: place)
                 }
-                HubPageField(label: "When it runs out", hint: TeamStanding.Inactive.fallback.sentence) {
-                    HubInactive(.fallback, label: "When it runs out", value: "none")
+                HubPageField(label: "When it runs out", hint: TeamStanding.Inactive.fallback.sentence(place)) {
+                    HubInactive(.fallback, label: "When it runs out", value: "none", place: place)
                 }
             }
             HubPageSection(title: "3 · Rules", sub: "lines of CLAUDE.md, instructions to the agents: nothing enforces them") {
                 Toggle("Merge to main after green checks and the reviewer's pass", isOn: $p.alone.merge).toggleStyle(.checkbox)
                 Toggle("Deploy previews", isOn: $p.alone.previews).toggleStyle(.checkbox)
                 Toggle("Deploy to production (it can be rolled back)", isOn: $p.alone.production).toggleStyle(.checkbox)
-                (Text("Always yours: ").bold() + Text(NewProject.alwaysYours) + Text(" · with a step and a reason; " + NewProject.alwaysYoursHow).foregroundColor(HubPalette.faint))
+                (Text("Always yours: ").bold() + Text(NewProject.alwaysYours) + Text(" · with a step and a reason; " + NewProject.alwaysYoursHow(place)).foregroundColor(HubPalette.faint))
                     .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
-                HubPageField(label: "Weekly budget", hint: TeamStanding.Inactive.budget.sentence) {
-                    HubInactive(.budget, label: "Weekly budget", value: "none")
+                HubPageField(label: "Weekly budget", hint: TeamStanding.Inactive.budget.sentence(place)) {
+                    HubInactive(.budget, label: "Weekly budget", value: "none", place: place)
                 }
             }
             HubPageSection(title: "4 · Team", sub: "start from a template, from blank, or from none") {
-                HubTeamEditor(draft: $p.team, start: $start, starts: [.none, .blank] + TeamCatalog.templates.map { .template($0.slug) })
+                HubTeamEditor(draft: $p.team, start: $start, starts: [.none, .blank] + TeamCatalog.templates.map { .template($0.slug) }, place: place)
             }
             HubPageSection(title: "What happens when you press Create") {
                 VStack(alignment: .leading, spacing: 3) {
