@@ -1,11 +1,11 @@
 # Code map
 
-~165,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~165,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  51,673 lines · 344 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  51,712 lines · 345 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,166 lines · 207 files   shell: AppKit, network, windows
   LampBoardTests/  31,418 lines · 187 files   2094 cases, instantaneous
   LampBoardE2E/    7,370 lines · 29 files   246 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         15,111 lines · 138 files   lampd: the Linux machine's service
+  LampDKit/         15,118 lines · 138 files   lampd: the Linux machine's service
   LampD/              793 lines · 1 files   lampd's command line
-  LampDTests/         10,364 lines · 43 files   lampd's suite, on Linux
+  LampDTests/         10,505 lines · 44 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2268,6 +2268,9 @@ The plain options of a request, for a page with no form, and what a press of one
 
 ### `Multiline.swift`
 A note whose line breaks came written out.
+
+### `RequestTerminal.swift`
+How a request no app draws is answered in a terminal, said on its item (D279).
 
 ### `RequestStanding.swift`
 A request overtaken by a newer word of the person's, and what its task's end does to it.

@@ -8285,3 +8285,15 @@ at a time; a yes or a no may still come. A note's written-out line breaks are br
 
 **Signal to revisit.** A question sent back more than twice.
 
+## D279 · What no app draws says on its own page how it is answered
+
+**Decided.** A request with no plain button — a list, verdicts, a form of several questions, proposed
+work, a decision that destroys or wants words, a yes or no that needs its reason — ends its page
+with the commands that answer it, whole for a choice, with «…» for what the person writes. Said in
+words, it is answered in words, as ever. The sentence goes when the forms are drawn.
+
+**Why.** An item in To do that no device can answer is an interruption with no way out. Refusing to
+file one would have taken from the agents the five kinds for as long as no form is drawn.
+
+**Signal to revisit.** The first form drawn on the Mac and the iPhone.
+

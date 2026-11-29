@@ -180,7 +180,8 @@ press there answers the form; words there close the item and are no yes and no n
 | `cut` | `true`: a text was shortened, or the payload is absent: ask for it whole |
 
 One row's form is at most 24 KB there, and all of a list's at most 100 KB, the first rows'
-first. Whole: the `v1` op `item.request` (`item`, `offset`; either key) answered by `piece`, or
+first. An item with no plain choices ends its `detail` with the terminal's commands (D279): an app that
+draws the form draws `payload` and not the `detail`. Whole: the `v1` op `item.request` (`item`, `offset`; either key) answered by `piece`, or
 `MacToNode.request` answered by `NodeToMac.piece`, in pieces as a picture comes; the bytes are
 the JSON of the same value. `lampd item show` says it too.
 

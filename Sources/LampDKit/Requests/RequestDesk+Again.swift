@@ -21,7 +21,7 @@ extension RequestDesk {
         case .refused(let why): return .refused(why)
         case .bound(let rows): bound = next.targets.isEmpty ? nil : rows.json
         }
-        let words = "Sent again" + (RequestWords.plain(next).map { ":\n\($0)" } ?? ".")
+        let words = (["Sent again" + (RequestWords.plain(next).map { ":\n\($0)" } ?? ".")] + [RequestTerminal.words(next, item: item)].compactMap { $0 }).joined(separator: "\n\n")
         let message = ItemMessage(id: "m-" + UUID().uuidString.lowercased(), by: "agent", name: entry.item.owner.role ?? entry.item.author, text: String(words.prefix(ItemMessage.maxText)), at: now)
         let won = try store.write { tx -> Bool in
             guard try tx.claim(Engine.Request.self, item, column: "version", seen: .int(Int64(row.version)),

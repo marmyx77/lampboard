@@ -30,7 +30,14 @@ public enum RequestCommand {
         }
         add("kind", ItemKind.question.rawValue)
         add("title", heading(request.heading))
-        add("detail", RequestWords.plain(request))
+        // How it is answered, where no app draws it and no button answers: on the item itself (D279).
+        if let terminal = RequestTerminal.words(request, item: o.value("id") ?? "") {
+            let id = o.value("id") ?? RegistroCommand.makeId(project: o.value("project") ?? "", now: Date())
+            if o.value("id") == nil { words += ["--id", id] }
+            let detail = (o.value("detail") ?? RequestWords.plain(request)).map { $0 + "\n\n" } ?? ""
+            if let at = words.firstIndex(of: "--detail") { words.removeSubrange(at...(at + 1)) }
+            words += ["--detail", detail + (o.value("id") == nil ? RequestTerminal.words(request, item: id) ?? "" : terminal)]
+        } else { add("detail", RequestWords.plain(request)) }
         if case .confirmation(let ask) = request.payload {
             add("link", ask.href)
             if ask.href != nil { add("link-title", ask.hrefLabel) }
