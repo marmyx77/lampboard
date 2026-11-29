@@ -1,6 +1,7 @@
 // Each class of change, produced on purpose, is found and called by its name.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { beside, compare, followed } from "../lib/compare.mjs";
 import { BASE, edit, planted, said } from "./planted.mjs";
 
 const found = (name, change, expected, check) => test(name, () => {
@@ -115,3 +116,14 @@ test("what changed beside is listed and is not a finding; what is hooked is not 
 
 found("a function born inside a factory we follow", edit("src/service.ts", "  return {\n    list,", "  async function drain() { return db.drain(); }\n  return {\n    list, drain,"),
   ["new near: src/service.ts#makeService.drain"]);
+
+test("a declaration followed in part is listed when it changed elsewhere", () => {
+  const { used } = planted(edit("src/service.ts", "if (!row) throw", "if (!row && id) throw"), { use: ({ reader, register, from, to }) => {
+    const only = { ...register, lines: register.lines.filter((l) => l.id === "T-P1") };
+    only.lines[0].theirs[0].parts = [only.lines[0].theirs[0].parts.at(-1)];
+    const changes = reader.mirror.changes(from, to), follow = followed(only, reader, from);
+    const findings = compare(only, reader, from, to, { changes, followed: follow });
+    return { findings: said(findings), beside: beside(follow, reader, from, to, changes, findings).functions.map((b) => b.names) };
+  } });
+  assert.deepEqual(used, { findings: [], beside: [["makeService.update"]] });
+});

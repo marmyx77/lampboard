@@ -174,6 +174,7 @@ class Places {
       now.forEach((x, at) => {
         const left = old.get(x.path ?? x.title) ?? 0;
         if (left) { old.set(x.path ?? x.title, left - 1); return; }
+        if (x.depth > 4) return;
         list.push({ path, at, name: x.path ?? x.title, last: x.path ? x.path.split(".").pop() : x.name, kind: x.kind ?? "case", depth: x.depth ?? 0, size: x.end - x.start });
       });
     }
@@ -185,15 +186,27 @@ class Places {
   #index(kind) {
     const key = `_${kind}Index`;
     if (this[key]) return this[key];
-    const bySize = new Map(), byName = new Map();
+    const bySize = new Map(), byName = new Map(), byFile = new Map();
     for (const f of this.#fresh(kind)) {
       const k = `${f.kind} ${f.size}`;
       if (!bySize.has(k)) bySize.set(k, []);
       bySize.get(k).push(f);
       if (!byName.has(f.last)) byName.set(f.last, []);
       byName.get(f.last).push(f);
+      if (!byFile.has(f.path)) byFile.set(f.path, []);
+      byFile.get(f.path).push(f);
     }
-    return (this[key] = { bySize, byName });
+    return (this[key] = { bySize, byName, byFile });
+  }
+
+  // All the newcomers of a file are hashed when one is: a month has thousands of files,
+  // and reading one again for each is most of the time.
+  #hash(kind, f) {
+    if (f.hash === undefined) {
+      const items = this.reader.view(this.to, f.path)[kind];
+      for (const g of this.#index(kind).byFile.get(f.path)) g.hash = items[g.at].hash;
+    }
+    return f.hash;
   }
 
   #exact(kind, gone) {
@@ -201,7 +214,7 @@ class Places {
     const size = gone.end - gone.start, room = 2 + Math.round(size / 10);
     for (let d = 0; d <= room; d += 1) {
       for (const n of d ? [size - d, size + d] : [size]) {
-        const found = (bySize.get(`${gone.kind ?? "case"} ${n}`) ?? []).find((f) => this.reader.view(this.to, f.path)[kind][f.at].hash === gone.hash);
+        const found = (bySize.get(`${gone.kind ?? "case"} ${n}`) ?? []).find((f) => this.#hash(kind, f) === gone.hash);
         if (found) return found;
       }
     }
@@ -364,7 +377,7 @@ export function beside(follow, reader, from, to, changes, findings) {
     if (!hooks) continue;
     const a = reader.view(from, home), b = reader.view(to, change.path);
     if (!a || !b) continue;
-    const hooked = new Set(hooks.map((h) => h.decl));
+    const hooked = new Set(hooks.filter((h) => !h.parts).map((h) => h.decl));
     const names = [];
     for (const d of b.declarations) {
       if (d.depth > 2 || !isFunction(reader.ts, d) || hooked.has(d.path) || found.has(`${change.path}#${d.path}`)) continue;
