@@ -24,6 +24,8 @@ public struct RegistroRound {
     /// The events of one round, already appended; the collector's memory saved.
     @discardableResult
     public func run(now: Date) throws -> [RegistroEvent] {
+        // What the engine posted and a killed process did not write.
+        if Store.exists(paths) { _ = try? Store.open(paths).flush() }
         let store = RegistroStore(paths: paths)
         let state = store.state()
         var open: [String: [(key: String, title: String)]] = [:]

@@ -1,0 +1,556 @@
+# The engine's contract
+
+What the engine of `lampd` keeps, what its words mean, and who may write them. Version 1
+(`Engine.version`). The pure types and the transition tables are in
+`Sources/LampBoardCore/Engine/`; the store is in `Sources/LampDKit/Store/`. A check reads
+this document (`EngineContractSuite`): a column or a transition said here that the code
+does not have, or the other way round, is red.
+
+Only what a lane writes is a behaviour. What is here and live today is said under
+[What is live](#what-is-live); everything else is a place kept for a lane.
+
+## The rules
+
+1. **The Registro is not in the store.** `registro.jsonl`, its events and the `v1` payloads
+   (docs/10) keep their shape. There is no second task object: an **item** is what is to be
+   done, an **execution** (what the executor calls a task) is an item — or a spec of the
+   person's — being carried out, a **run** is one try of it. `work` is an item's place in
+   the work: whose it is, where it stands, which run has it.
+2. **One transaction or nothing.** A write that a reader could see half of is one
+   `Store.write`. The end of a run is one `Store.end`.
+3. **A state changes by `move`, from the state its writer saw.** Never by `save`. The one
+   that lost is told, writes nothing else, and its loss is in `casLosses` (for a run, in its
+   events too). A column that is not `state` — a trigger's `nextAt`, a piece of work's
+   `run` — is taken with `claim`.
+4. **A key is unique in the file, not in the code.** `insertOnce` says inserted, the same,
+   or a conflict; a conflict is never written over.
+5. **Nothing slow inside a transaction**: no process, no network, no file lock. The order is
+   file lock → transaction, never the other way. `systemd-run` is called between two
+   transactions, with the row written by the first (`launching`).
+6. **What the engine has to say to a file goes through the outbox** (`tx.post`), in the same
+   transaction, and is written there after the commit, once.
+7. **Every writer of `executions` and `runs` posts the older line too** (`tx.mirror`), until
+   going back is given up by a decision of its own.
+8. **A step of the schema is never edited once it is on any machine.** Its words have a
+   checksum; another one with the same number is refused.
+9. Nothing here starts anything. No retry, no wake, no pause happens because a row exists.
+
+## The file
+
+`~/.local/state/lampd/engine.db` (D210): SQLite 3.54.1, in `lampd` alone
+(`Vendor/SQLite`). WAL; `synchronous=FULL`, so the journal is synced before a commit is
+told; foreign keys on; `BEGIN IMMEDIATE` for a write, so that there is one writer at a time
+and it knows it before it reads; a writer waits ten seconds for another. Mode `0600`, and
+its two companions with it.
+
+- **Opening.** The service opens it before it says it is ready, reads it whole
+  (`integrity_check`, `foreign_key_check`), and writes what was waiting in the outbox. Any
+  other `lampd` opens it without reading it whole.
+- **A store that cannot be opened** — damaged, not `lampd`'s, with a step this `lampd` does
+  not know, or with a step edited since — **stops the engine and not the lights**: no task
+  starts, no wake is let go, every change is refused with the reason; `lampd status` and
+  `lampd doctor` say it. What the phone and the Mac read does not come from it. Nothing is
+  repaired by itself. What is shown of tasks comes from the older files.
+- **Migrations.** Named steps with a number, each in one transaction with its own row in
+  `migrations`. Before the first step applied to a store that has any, the store is read
+  whole and copied to `backups/engine-<when>-before-<n>.db` (SQLite's own backup, synced,
+  renamed into place; never deleted by `lampd`). A step killed halfway is not applied; the
+  next start applies it.
+- **The numbers belong to the lanes**, a file each, so that two lanes never meet: a step
+  depends on the contract's tables and on its own lane's. Steps are applied in the order of
+  their numbers whenever they come, gaps and all. A `lampd` that does not know a step that
+  was applied does not open the store.
+
+| numbers | lane | file |
+|---|---|---|
+| 1–9 | the contract | `Store/StoreMigrations+Contract.swift` |
+| 10–19 | 1 the run | `Store/StoreMigrations+Run.swift` |
+| 20–29 | 2 work and wakes | `Store/StoreMigrations+Queue.swift` |
+| 30–39 | 3 roles | `Store/StoreMigrations+Roles.swift` |
+| 40–49 | 4 costs | `Store/StoreMigrations+Costs.swift` |
+| 50–59 | 5 schedules | `Store/StoreMigrations+Schedules.swift` |
+| 60–69 | 6 requests and products | `Store/StoreMigrations+Requests.swift` |
+
+### The files of before, and going back
+
+`tasks.jsonl` and `task-runs.jsonl` are read in once, under `tasks.lock`, in one
+transaction; `imports` keeps how far. A line that cannot be read is counted, shown by
+`doctor`, and left in the file. Read again, nothing changes. After that they are **written
+after every commit**, in their own shape, so they stay readable by anyone.
+
+**An older `lampd` put back** reads those two files, which are current, and knows nothing
+of `engine.db`. It goes on as it always did: it starts, ends and resumes tasks, and appends
+its lines. It does not see a run that has not been launched (`queued`, `scheduled`), wakes,
+roles, deliveries, requests, products, costs and routines; it sees `stopping` and
+`settling` as started, `timed_out`, `cancelled` and `interrupted` as finished, `unknown` as
+lost. **When this one comes back** it reads what the older one appended before it reads or
+writes anything else, the latest line winning; its own lines are known and never taken for
+the older one's. What the older one did to a task the store held in a finer state is then
+the truth, with a `run.state` event by `import`.
+
+Two things do not survive going back: a wake held or queued waits where it is, unseen, until
+this `lampd` is back; and a `lampd` **of this kind but older**, with fewer steps, refuses the
+store. For that one, either install the newer again, or stop `lampd` and put the copy from
+`backups/` in the place of `engine.db` (with `engine.db-wal` and `engine.db-shm` put aside):
+what was written since the copy is then in the JSONL and nowhere else.
+
+### The outbox
+
+`tx.post(event)` for the Registro, `tx.mirror(run)` and `tx.mirror(execution)` for the older
+files. The line is in the transaction. After the commit `flush` takes the file's own lock,
+looks for the same bytes past the point the file had when the line was posted, appends and
+syncs what is missing, and forgets. Killed anywhere in between, the next flush — after the
+next write, at the service's start, and at every round of the Registro — finishes it: each
+line is there once. A file that cannot be written keeps its lines waiting, and undoes
+nothing; `doctor` counts them.
+
+## The tables
+
+A column is named as the property of its Swift type (`Engine.Run.stopBy` is `runs.stopBy`).
+Dates are text, UTC, milliseconds, always 24 characters, so text order is time order. Lists
+and objects are JSON text. `version` is 1 at birth and one more at every `move`.
+`createdAt` is written once; `updatedAt` by every write; neither is said again below. **Who**
+is the part of `lampd` that may write the column; a lane writes only through it.
+
+### `executions`
+
+The executor's task. Today's `tasks.jsonl` rows are here, with no `item`.
+
+| columns | who |
+|---|---|
+| `id` `item` `project` `role` `origin` `spec` `rotatedFrom` `instructionsAtStart` | admission (lane 2), at birth; `spec` and `instructionsAtStart` again at a new session |
+| `status` `reason` `waitingOn` | admission and the run's end (lane 2) |
+| `version` `createdAt` `updatedAt` | the store |
+
+`origin` is `person` or `auto`; `lost` for one only its runs name. `status` is `ready`,
+`deferred`, `suspended`, `done`, `failed`, `unknown`.
+
+### `runs`
+
+One try. `id` is `<execution>#<n>`.
+
+| columns | who |
+|---|---|
+| `id` `execution` `n` `project` `role` `account` `unit` `predecessor` | admission (lane 2), at birth |
+| `state` `version` | `move` |
+| `lane` `attempt` `notBefore` | admission and the retry plan (lane 2) |
+| `invocation` `launchedAt` `queuedAt` | the dispatcher (lane 2) |
+| `pid` `pgid` `processStart` `bootId` `startedAt` `sessionBefore` | exec, at its claim (lane 1) |
+| `workStarted` `lastOutputAt` `liveness` | exec, while it runs (lane 1) |
+| `stopRequestedAt` `stopBy` `stopSource` `stopReason` | Stop (lane 1), in the write that moves it |
+| `errorCode` `errorFamily` `cause` `outcome` `failure` `session` `tokens` `costUsd` `items` `detail` `endedAt` | the run's end (lane 1 judges, lane 2 writes it with `Store.end`) |
+| `sessionDecision` | the session's rule (lane 2, E-S5) |
+| `createdAt` `updatedAt` | the store |
+
+`lane` is the retry lane: `transient`, `quota`, `max_turns`, `restart`, `preparation`,
+`workspace_busy`, `monitor`.
+
+### `runEvents`
+
+Append-only: the file refuses a change and a deletion. `seq` starts at 1 and has no gap.
+
+| columns | who |
+|---|---|
+| `run` `seq` `at` `kind` `sourceEvent` `by` `payload` | `tx.note`, whoever moves the run |
+
+| kind | payload | who |
+|---|---|---|
+| `run.state` | `from`, `to`, `event` | `move`, by itself |
+| `run.cas_lost` | `wanted`, `expected`, `found` | `move`, by itself |
+| `run.stop_asked` | `by`, `source`, `reason` | Stop (lane 1) |
+| `run.invocation` | `invocation`, `pid`, `bootId` | exec (lane 1) |
+| `run.usage` | the four counters | exec (lane 1) |
+| `run.log` | `path`, `bytes`, `sha256` | exec (lane 1) |
+
+A lane's own kinds begin with its name: `retry.…`, `role.…`.
+
+### `runLogs`
+
+The index of a run's log (E-E19); the NDJSON file is the log.
+
+| columns | who |
+|---|---|
+| `run` `attempt` `path` `bytes` `records` `sha256` `startedAt` `finalizedAt` | exec (lane 1) |
+
+### `sessions`
+
+The session a role takes up for a piece of work (E-S5). `scope` is `<project>/<role>`, or
+`<project>/<role>#<item>`.
+
+| columns | who |
+|---|---|
+| `scope` `adapter` `session` `params` `run` `error` `version` `updatedAt` | the run's end (lane 2) |
+
+### `wakes`
+
+A receipt written before anything runs. An `idempotencyKey` is free again only when its wake
+was skipped or cancelled.
+
+| columns | who |
+|---|---|
+| `id` `project` `role` `source` `reason` `item` `payload` `actorKind` `actor` `idempotencyKey` `requestedAt` | whoever causes it, through admission (lane 2) |
+| `state` `version` | `move` |
+| `holdReason` `holdUntil` `into` `coalescedCount` | admission (lane 2) |
+| `run` | admission (lane 2); the successor's, at a run's end |
+| `claimedAt` | exec, when the run reads it (lane 1 calls lane 2's function) |
+| `error` `endedAt` `updatedAt` | the run's end (lane 2) |
+
+`source` is `timer`, `assignment`, `on_demand`, `automation`. The vocabulary of `reason` is
+lane 2's (E-W2).
+
+### `work`
+
+| columns | who |
+|---|---|
+| `item` `project` `role` `priority` | assignment (lane 2) |
+| `state` `version` | `move` |
+| `run` `lockedAt` | `claim` at the checkout (lane 2); `Store.end` lets it go |
+| `createdAt` `updatedAt` | the store |
+
+### `roles`
+
+| columns | who |
+|---|---|
+| `id` `project` `role` | hiring (lane 3) |
+| `state` `version` | `move(role:)` |
+| `holds` `pauseReason` `pausedAt` | pause and resume (lane 3); `budget` by the budgets (lane 4) through lane 3's function |
+| `operation` `error` | the lifecycle's worker (lane 3) |
+| `createdAt` `updatedAt` | the store |
+
+### `answerDeliveries`
+
+The trip of an answer, an undo, a message or a gift; `kind` and `subject` with the item are
+one trip.
+
+| columns | who |
+|---|---|
+| `id` `item` `kind` `subject` `correlation` `payloadSha256` `sourceRun` | the answer's own write (lane 6) |
+| `state` `version` | `move` |
+| `generation` `leaseOwner` `leaseUntil` `lastAttemptAt` | the courier, at a claim (lane 6); every later write names the generation it claimed |
+| `mode` `targetSession` `targetRun` `wake` | the courier (lane 6) |
+| `errors` `errorCode` | the courier (lane 6); waiting spends nothing |
+| `acknowledgedAt` | the proof (lane 6), or `Store.end` |
+| `createdAt` `updatedAt` | the store |
+
+### `requests`
+
+The engine's side of an item that asks. `payload` is what the kind adds (A-I02 to A-I08).
+
+| columns | who |
+|---|---|
+| `item` `project` `kind` `schemaVersion` `payload` `continuation` `resolver` `addressee` `sourceRun` `sourceComment` `idempotencyKey` | `item new --request` (lane 6) |
+| `state` `version` | `move`, and `RequestKind.after` first |
+| `result` `resolvedBy` `resolvedAt` | the person's answer (lane 6) |
+| `createdAt` `updatedAt` | the store |
+
+### `products`
+
+| columns | who |
+|---|---|
+| `id` `item` `project` `type` `provider` `externalId` `run` | the agent's verb, or the run's end (lane 6) |
+| `title` `url` `summary` `metadata` `isPrimary` `health` | the same (lane 6) |
+| `state` `version` | `move` |
+| `createdAt` `updatedAt` | the store |
+
+### `costEvents`
+
+Append-only: the file refuses a change and a deletion. A better word is another event that
+`supersedes` the first, once. A total leaves out what was superseded.
+
+| columns | who |
+|---|---|
+| `id` `idempotencyKey` `receiptHash` `supersedes` `run` `execution` `item` `project` `role` `goal` `account` `provider` `biller` `billing` `state` `model` `input` `cacheWrite` `cacheRead` `output` `microUsd` `source` `providerRequest` `occurredAt` `createdAt` | lane 4, with `insertOnce` on `idempotencyKey` over `receiptHash` |
+
+`microUsd` is millionths of a dollar; nil is not priced, zero is a price.
+
+### `routines`
+
+| columns | who |
+|---|---|
+| `id` `project` `title` `description` `role` `goal` `parent` `priority` `concurrency` `catchUp` `activityGate` `variables` `revision` `createdBy` | lane 5 |
+| `state` `version` | `move` |
+| `lastTriggeredAt` `lastEnqueuedAt` | the tick (lane 5) |
+| `createdAt` `updatedAt` | the store |
+
+### `routineTriggers`
+
+| columns | who |
+|---|---|
+| `id` `routine` `kind` `label` `enabled` `cron` `timezone` | lane 5 |
+| `nextAt` `lastFiredAt` `lastResult` `version` | the tick (lane 5), with `claim` on `nextAt` |
+| `createdAt` `updatedAt` | the store |
+
+### `routineRuns`
+
+One firing; a trigger and its `dueAt` are one.
+
+| columns | who |
+|---|---|
+| `id` `routine` `trigger` `dueAt` `payload` `idempotencyKey` | the tick (lane 5), in the transaction of the `claim` |
+| `state` `version` | `move` |
+| `item` `into` `error` `endedAt` | the dispatch (lane 5) |
+| `createdAt` `updatedAt` | the store |
+
+### The store's own
+
+`migrations`, `imports`, `outbox`, `casLosses`: nobody else writes them.
+
+## The states
+
+Every pair of state and event has one answer. What is not in a state's line is refused, so a
+new state or a new event is refused everywhere until its line is written. «No change» is the
+event heard again.
+
+### A run
+
+`live` — a process may be alive — is `launching`, `launched`, `launch_unsure`, `running`,
+`stopping`, `settling`.
+
+<!-- states RunState -->
+| state | what it takes |
+|---|---|
+| `queued` | `dispatch` → `launching` · `stop` → `cancelled` · `cancel` → `cancelled` |
+| `scheduled` | `due` → `queued` · `stop` → `cancelled` · `cancel` → `cancelled` |
+| `launching` | `accepted` → `launched` · `unanswered` → `launch_unsure` · `launch_refused` → `failed` · `claim` → `running` · `stop` → `stopping` · `interrupt` → `interrupted` · `proven_dead` → `failed` · `unsure` → `unknown` |
+| `launched` | `accepted` no change · `claim` → `running` · `stop` → `stopping` · `interrupt` → `interrupted` · `proven_dead` → `failed` · `unsure` → `unknown` |
+| `launch_unsure` | `claim` → `running` · `stop` → `stopping` · `interrupt` → `interrupted` · `proven_dead` → `failed` · `unsure` → `unknown` |
+| `running` | `stop` → `stopping` · `exited` → `settling` · `interrupt` → `interrupted` · `proven_dead` → `failed` · `unsure` → `unknown` |
+| `stopping` | `stop` no change · `exited` → `settling` · `proven_dead` → `cancelled` · `unsure` → `unknown` |
+| `settling` | `exited` no change · `succeed` → `succeeded` · `fail` → `failed` · `time_out` → `timed_out` · `cancel` → `cancelled` · `interrupt` → `interrupted` · `proven_dead` → `failed` · `unsure` → `unknown` |
+| `succeeded` | nothing |
+| `failed` | nothing |
+| `timed_out` | nothing |
+| `interrupted` | nothing |
+| `cancelled` | `cancel` no change |
+| `unknown` | `succeed` → `succeeded` · `fail` → `failed` · `time_out` → `timed_out` · `cancel` → `cancelled` · `interrupt` → `interrupted` · `requeue` → `queued` · `unsure` no change |
+
+- `due`: its time came, or the person said now. `stop` on one that never started ends it; on
+  one that may have, it is written first and the kill follows. `claim` is the unit's exec.
+- `exited` is said when the process group is empty, and only then; `settle` ends are `exec`'s,
+  in one `Store.end`. A natural end and a Stop that race are two `move`s from `running`: one
+  wins.
+- `proven_dead` needs proof: the unit inactive with no result, or another boot id. Without
+  proof it is `unsure`, and the person is asked once.
+- `interrupt` is the machine shutting down (the unit's `ExecStop`).
+
+### A wake
+
+<!-- states WakeState -->
+| state | what it takes |
+|---|---|
+| `requested` | `skip` → `skipped` · `hold` → `held` · `coalesce` → `coalesced` · `queue` → `queued` · `cancel` → `cancelled` |
+| `held` | `hold` no change · `skip` → `skipped` · `coalesce` → `coalesced` · `queue` → `queued` · `cancel` → `cancelled` |
+| `queued` | `queue` no change · `hold` → `held` · `claim` → `claimed` · `cancel` → `cancelled` |
+| `claimed` | `claim` no change · `deliver` → `delivered` · `give_back` → `returned` |
+| `returned` | `give_back` no change · `hold` → `held` · `coalesce` → `coalesced` · `queue` → `queued` · `cancel` → `cancelled` |
+| `delivered` | `deliver` no change |
+| `skipped` | `skip` no change |
+| `coalesced` | `coalesce` no change |
+| `cancelled` | `cancel` no change |
+
+A wake is `delivered` only by a run that read it and ended well. `give_back` is everything
+else; what it carried goes to the successor, or is held.
+
+### A piece of work
+
+<!-- states WorkState -->
+| state | what it takes |
+|---|---|
+| `backlog` | `plan` → `todo` · `checkout` → `in_progress` · `cancel` → `cancelled` |
+| `todo` | `plan` no change · `checkout` → `in_progress` · `release` no change · `block` → `blocked` · `finish` → `done` · `cancel` → `cancelled` |
+| `in_progress` | `checkout` no change · `release` → `todo` · `review` → `in_review` · `block` → `blocked` · `finish` → `done` · `cancel` → `cancelled` |
+| `in_review` | `checkout` → `in_progress` · `review` no change · `block` → `blocked` · `finish` → `done` · `cancel` → `cancelled` |
+| `blocked` | `checkout` → `in_progress` · `block` no change · `finish` → `done` · `cancel` → `cancelled` |
+| `done` | `finish` no change · `reopen` → `todo` |
+| `cancelled` | `cancel` no change · `reopen` → `todo` |
+
+### A role
+
+Paperclip's table, 1:1. `reconcile` is never a move of its own: what the holds say is decided
+by lane 3 (T-L02). `complete` from `resuming` goes where the operation says (`preparing`,
+`verifying`, `ready`); `ready` is shown here.
+
+<!-- states RoleState -->
+| state | what it takes |
+|---|---|
+| `pending_approval` | `approve` → `preparing` · `reject` → `rejected` · `terminate` → `terminating` |
+| `preparing` | `pause` → `pausing` · `terminate` → `terminating` · `complete` → `verifying` · `retry` no change |
+| `verifying` | `pause` → `pausing` · `terminate` → `terminating` · `complete` → `ready` · `retry` no change |
+| `ready` | `pause` → `pausing` · `resume` no change · `terminate` → `terminating` |
+| `pausing` | `pause` no change · `terminate` → `terminating` · `complete` → `paused` · `retry` no change |
+| `paused` | `pause` no change · `resume` → `resuming` · `terminate` → `terminating` |
+| `resuming` | `pause` → `pausing` · `resume` no change · `terminate` → `terminating` · `complete` → `ready` · `retry` no change |
+| `terminating` | `terminate` no change · `complete` → `cleaning_up` · `retry` no change |
+| `cleaning_up` | `terminate` no change · `complete` → `terminated` · `retry` no change |
+| `terminated` | `terminate` no change |
+| `rejected` | `reject` no change · `terminate` no change |
+
+Holds: `manual`, `budget`, `stop`, `project_stop`, `setup`. The person's resume takes away
+every one but `budget`, `stop` and `project_stop`.
+
+### An answer's trip
+
+<!-- states DeliveryState -->
+| state | what it takes |
+|---|---|
+| `pending` | `claim` → `delivering` · `release` no change · `wake_returned` no change · `fail` → `failed` |
+| `delivering` | `deliver` → `delivered` · `fall_back` → `fallback_queued` · `release` → `pending` · `expire_lease` → `pending` · `fail` → `failed` |
+| `fallback_queued` | `deliver` → `delivered` · `fall_back` no change · `wake_returned` → `pending` · `fail` → `failed` |
+| `delivered` | `deliver` no change |
+| `failed` | `fail` no change · `retry` → `pending` |
+
+### A request
+
+<!-- states RequestState -->
+| state | what it takes |
+|---|---|
+| `pending` | `accept` → `accepted` · `reject` → `rejected` · `answer` → `answered` · `cancel` → `cancelled` · `expire` → `expired` · `fail` → `failed` |
+| `accepted` | `accept` no change |
+| `rejected` | `reject` no change |
+| `answered` | `answer` no change |
+| `cancelled` | `cancel` no change |
+| `expired` | `expire` no change |
+| `failed` | `fail` no change |
+
+`ask_user_questions` takes `answer`; `request_confirmation`, `request_checkbox_confirmation`
+and `suggest_tasks` take `accept` and `reject`; `request_item_verdicts` takes `answer` and
+`reject`. All of them take `cancel`, `expire` and `fail`.
+
+### A product
+
+<!-- states ProductState -->
+| state | what it takes |
+|---|---|
+| `draft` | `activate` → `active` · `ask_review` → `ready_for_review` · `merge` → `merged` · `close` → `closed` · `fail` → `failed` · `archive` → `archived` |
+| `active` | `activate` no change · `ask_review` → `ready_for_review` · `merge` → `merged` · `close` → `closed` · `fail` → `failed` · `archive` → `archived` |
+| `ready_for_review` | `ask_review` no change · `approve` → `approved` · `ask_changes` → `changes_requested` · `merge` → `merged` · `close` → `closed` · `fail` → `failed` · `archive` → `archived` |
+| `approved` | `approve` no change · `ask_changes` → `changes_requested` · `merge` → `merged` · `close` → `closed` · `fail` → `failed` · `archive` → `archived` |
+| `changes_requested` | `ask_review` → `ready_for_review` · `approve` → `approved` · `ask_changes` no change · `merge` → `merged` · `close` → `closed` · `fail` → `failed` · `archive` → `archived` |
+| `merged` | `merge` no change · `archive` → `archived` |
+| `closed` | `close` no change · `reopen` → `active` · `archive` → `archived` |
+| `failed` | `fail` no change · `reopen` → `active` · `archive` → `archived` |
+| `archived` | `archive` no change |
+
+### A cost
+
+<!-- states CostState -->
+| state | what it takes |
+|---|---|
+| `unpriced` | `estimate` → `estimated` · `report` → `reported` |
+| `estimated` | `estimate` no change · `report` → `reported` |
+| `reported` | nothing |
+
+### A routine
+
+<!-- states RoutineState -->
+| state | what it takes |
+|---|---|
+| `active` | `pause` → `paused` · `resume` no change · `archive` → `archived` |
+| `paused` | `pause` no change · `resume` → `active` · `archive` → `archived` |
+| `archived` | `archive` no change · `restore` → `paused` |
+
+### A routine's run
+
+<!-- states RoutineRunState -->
+| state | what it takes |
+|---|---|
+| `received` | `coalesce` → `coalesced` · `skip` → `skipped` · `create` → `item_created` · `complete` → `completed` · `fail` → `failed` |
+| `item_created` | `create` no change · `complete` → `completed` · `fail` → `failed` |
+| `coalesced` | `coalesce` no change |
+| `skipped` | `skip` no change |
+| `completed` | `complete` no change |
+| `failed` | `fail` no change |
+
+## What is live
+
+- `TaskLedger` — every start, end and resume of the executor of today — is rows of
+  `executions` and `runs`, with their `run.state` events and the older lines. It writes
+  phases over, not by `move`: **lane 2 replaces it**, caller by caller.
+- The service opens and reads the store whole; `doctor` and `status` speak of it; the round
+  flushes the outbox.
+- **Engine only, no caller yet**: `move`, `claim`, `insertOnce` (lanes 1 to 6), `Store.end`
+  (lane 2, E-Q1), `post(RegistroEvent)` (lane 2), every table but `executions`, `runs`,
+  `runEvents`.
+
+## A page per lane
+
+Every lane: one step file and one test file of its own; `docs/04` with its own numbers; the
+code map's rows of its own files. It reads any table. **It writes only its own**, and asks
+another lane's function for the rest. It adds no column to a table of the contract: a table
+beside it, keyed the same, is its own. It never touches `Store*.swift` beside its own step
+file, `EngineRowCodec`, `SQLiteConnection`, `Engine*.swift` beside its own, `registro.jsonl`'s
+shape or docs/10. A change the contract needs is asked of the one who integrates.
+
+### Lane 1 · the run
+
+- **Files**: `TaskRunner.swift`, `TaskRunner+Command.swift`, `TaskProcess.swift`,
+  `LiveTaskProcess.swift`, `TaskExecutor+Exec.swift`, `TaskUnits.swift`; in the Core
+  `ClaudeTaskRun.swift`, `TaskTokenMeter.swift`, `RunFailure.swift`,
+  `RunFailurePatterns.swift`, `TaskSpec.swift`, `TaskResult.swift`.
+- **Writes**: `runLogs`; on `runs` the columns of exec and of Stop, with `move(.claim)`,
+  `move(.stop)`, `move(.exited)`; `runEvents` of its kinds.
+- **Not**: how a run is admitted, scheduled, retried or ended in the store (lane 2 calls
+  `Store.end` with what lane 1 judged); wakes; `TaskLedger`.
+- **Order**: until lane 2 has moved the starts, exec still goes through `TaskLedger`.
+  E-E19's file and row need nothing of lane 2.
+
+### Lane 2 · work and wakes
+
+- **Files**: `TaskExecutor+Start.swift`, `+Resume`, `+Reap`, `+Queries`, `TaskExecutor.swift`,
+  `TaskLedger.swift`, `TaskRecord.swift`, `TaskRunRecord.swift`, `Store/Store+Tasks.swift`,
+  `TeamWaker*.swift`; in the Core `WakeBrake.swift`, `AssignedWork.swift`,
+  `SessionRotation.swift`.
+- **Writes**: `executions`, `runs` (admission, dispatch, lanes, end), `wakes`, `work`,
+  `sessions`.
+- **Takes over** `team-wakes.json`: its pending wakes are read into `wakes` by a step or a
+  first write of its own, once, with a key made of the role and the moment, and the file is
+  left readable. It is not imported before that, because nothing would read it.
+- **Not**: what a run's output means (lane 1); what a cap allows (lane 4: `ExecutorCaps`,
+  asked); the answer's row (lane 6: `Store.end` moves it).
+- **First**: E-Q1 makes `launch`, `exec`'s end and `reap` moves; E-W1 writes wakes; then
+  E-T1, and nothing starts by itself until its brakes are in.
+
+### Lane 3 · roles
+
+- **Files**: in the Core `RoleProposal.swift`, `TeamFormat.swift`, `TeamDraft.swift`,
+  `TeamWriter.swift`, `TeamsConfig.swift`; in the kit `TeamCommand.swift`, and new ones for
+  the lifecycle and its worker.
+- **Writes**: `roles`, and tables of its own for revisions (30–39).
+- **Gives** one function to put and to take away a hold, for lane 4 and for STOP.
+- **Not**: whether a wake runs (lane 2 asks the role's state); the STOP files, which the
+  guard reads when the service does not answer, and which stay.
+
+### Lane 4 · costs
+
+- **Files**: in the Core `ExecutorCaps.swift`, `TranscriptTokens.swift`; in the kit
+  `TaskExecutor+Caps.swift`, `ExecutorWindows.swift`, `TeamSpend.swift`.
+- **Writes**: `costEvents`, and tables of its own for budgets (40–49).
+- **Gives** lane 2 the cost events of a run, to put in `RunEnd.costs`: they are in the run's
+  own transaction.
+- **Not**: the pause of a role (lane 3's function), `runs.costUsd` and `runs.tokens` (the
+  run's end).
+
+### Lane 5 · schedules
+
+- **Files**: new ones: the cron in the Core, the tick and `lampd routine` in the kit.
+- **Writes**: `routines`, `routineTriggers`, `routineRuns`, and revisions of its own (50–59).
+- **Makes** an item in the Registro with `post`, and a wake through lane 2's admission.
+- **Not**: a timer of its own that starts anything before lane 2's brakes are in; `runs`.
+
+### Lane 6 · requests and products
+
+- **Files**: `RegistroCommand*.swift`, `AnswerCourier*.swift`, `SessionBoxes.swift`,
+  `ItemReach.swift`, `ItemPickup.swift`, `ItemDesk.swift`, `TaskExecutor+Items.swift`,
+  `Options.swift`; in the Core the `Item*` files.
+- **Writes**: `requests`, `products`, `answerDeliveries`.
+- **An answer and its delivery are one**: the delivery's row and `post(answered…)` in one
+  `Store.write`.
+- **Not**: the shape of an item or of an event (docs/10), the fold of the lines there are;
+  `wakes`, asked of lane 2; `Store.end`.
+
+### What every lane meets
+
+`Sources/LampD/main.swift` and `LampDArguments.swift` (a verb's lines), `LampDDoctor.swift`,
+`Scripts/bite.sh`, `docs/04`, `docs/05`: add at the end of your own block, never reorder; the
+one who integrates merges them. `LampDService*.swift` and `RegistroRound.swift`: one call, in
+a line, to a function in a file of your own.

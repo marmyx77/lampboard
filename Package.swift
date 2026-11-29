@@ -100,13 +100,29 @@ let package = Package(
             dependencies: ["LampBoardCore", "ProtocolConformance"],
             swiftSettings: strict
         ),
+        // SQLite's amalgamation, the store of lampd's engine (D210): in lampd
+        // alone, never in the Mac app, the phone or the Core. The source, its
+        // hash and why it is vendored are in Vendor/SQLite/VENDORED.md.
+        .target(
+            name: "CSQLite",
+            path: "Vendor/SQLite/Sources/CSQLite",
+            cSettings: [
+                .define("SQLITE_THREADSAFE", to: "1"), .define("SQLITE_DQS", to: "0"),
+                .define("SQLITE_DEFAULT_FOREIGN_KEYS", to: "1"), .define("SQLITE_DEFAULT_MEMSTATUS", to: "0"),
+                .define("SQLITE_DEFAULT_SYNCHRONOUS", to: "2"), .define("SQLITE_DEFAULT_WAL_SYNCHRONOUS", to: "2"),
+                .define("SQLITE_OMIT_LOAD_EXTENSION"), .define("SQLITE_OMIT_DEPRECATED"),
+                .define("SQLITE_OMIT_SHARED_CACHE"), .define("SQLITE_ENABLE_API_ARMOR"), .define("HAVE_USLEEP", to: "1"),
+                // Upstream's warnings are upstream's.
+                .unsafeFlags(["-w"]),
+            ]
+        ),
         // `lampd`'s library (W3 of the mobile plan): the node as a `v1` source,
         // its journal, the person's choices, the phones' lines in
         // authorized_keys, the service and the read key's command. Linux first,
         // and the Mac for the build; the Mac app does not link it.
         .target(
             name: "LampDKit",
-            dependencies: ["LampBoardCore"],
+            dependencies: ["LampBoardCore", "CSQLite"],
             swiftSettings: strict
         ),
         // `lampd` itself: the command line over LampDKit. Built static for

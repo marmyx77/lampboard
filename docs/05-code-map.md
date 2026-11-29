@@ -1,13 +1,13 @@
 # Code map
 
-~143,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~147,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  44,271 lines · 289 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  45,488 lines · 297 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,166 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  28,096 lines · 172 files   1902 cases, instantaneous
+  LampBoardTests/  28,287 lines · 173 files   1912 cases, instantaneous
   LampBoardE2E/    7,370 lines · 29 files   246 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,17 +15,18 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         9,375 lines · 80 files   lampd: the Linux machine's service
+  LampDKit/         10,953 lines · 99 files   lampd: the Linux machine's service
   LampD/              710 lines · 1 files   lampd's command line
-  LampDTests/         4,556 lines · 18 files   lampd's suite, on Linux
+  LampDTests/         5,645 lines · 23 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
 No file exceeds 799 lines. The limit the project sets itself is 800.
 
-Two more targets were not written here: `Vendor/SwiftTerm`, about 36,000 lines,
+Three more targets were not written here: `Vendor/SwiftTerm`, about 36,000 lines,
 the terminal emulator behind the live view, and `Vendor/Clarc`, about 4,600
-lines, the message views and transcript reader behind the Hub's transcript. They are
+lines, the message views and transcript reader behind the Hub's transcript, and
+`Vendor/SQLite`, one C file, the store of `lampd`'s engine. They are
 described at the end, under [Vendored code](#vendored-code), and none of the
 figures above count them.
 
@@ -2554,6 +2555,21 @@ own command, Codex only where it is installed. Nothing runs a role by it yet (D2
 
 It does I/O and draws. **It does not decide.**
 
+## `Engine/`
+
+The engine's contract (docs/11): pure, Codable, no disk and no SQLite. Every row type is
+named as its table, every property as its column.
+
+| File | What it holds |
+|---|---|
+| `Engine.swift` | `EngineRow`, `EngineState` and its table, what an event does to a state, JSON as it came. **Touching it** is touching every lane: docs/11 and its check |
+| `EngineRun.swift` | a run's states; the execution, the run, its events, its log, the session of a scope |
+| `EngineWake.swift` | a wake's states and an item's place in the work |
+| `EngineRole.swift` | a role's life, ported from Paperclip's table (MIT; `Ported/PAPERCLIP.md`), and its holds |
+| `EngineDelivery.swift` | the trip of an answer |
+| `EngineRequest.swift` | what an agent asks, and what the work made |
+| `EngineCost.swift` · `EngineRoutine.swift` | a cost event; a routine, its triggers and its firings |
+
 ## Entry point
 
 ### `main.swift` · `AppDelegate.swift` · 745
@@ -3284,7 +3300,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1902 cases
+## `LampBoardTests/` — 1912 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3631,6 +3647,16 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `ProjectsStore.swift` | `projects list`, `attach`, `detach`: the folders kept in the list, in the Hub's own file shape (`ProjectList`), under a lock; a path that is not a folder here refused |
 | `LampDCompare.swift` | `compare`: the service's lamps against the phone's own look at the same files, on the machine itself |
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |
+| `Store/SQLiteConnection.swift` | one connection to one file: statements, values, SQLite's own words for a failure, its backup |
+| `Store/Store.swift` | `engine.db` (D210): opened, refused when damaged, another's or newer, migrated after a copy, read whole; a transaction that is one or nothing |
+| `Store/StoreTransaction.swift` · `StoreTransaction+Move.swift` | the rows inside a transaction: read, insert, the first with a key; a state moved by compare-and-set, its loss kept |
+| `Store/EngineRowCodec.swift` | a row as its columns and back; dates with milliseconds, always the same width |
+| `Store/StoreMigrations.swift` and `+Contract`, `+Run`, `+Queue`, `+Roles`, `+Costs`, `+Schedules`, `+Requests` | the steps of the schema, ten numbers a lane (D212). **Touching** a step that has been applied is refused by every store that applied it |
+| `Store/Store+Outbox.swift` | lines for the Registro and the older files, in the transaction, written after it, once, whatever is killed |
+| `Store/Store+Import.swift` · `Store+Tasks.swift` | the two JSONL of before, read in and kept up; the executor's records as rows |
+| `Store/Store+EndOfRun.swift` | everything a run's end writes, as one |
+| `Store/EngineHealth.swift` | the store as the service finds it and as `doctor` says it |
+| `Store/StoreFault.swift` | the points where a check kills the process; nothing else sets it |
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `--name value` read |
@@ -3638,7 +3664,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TeamSpend.swift` | what each role of a team spent in seven days: the transcripts of the sessions lampd ran it in and of the director's conversation, read a piece at a time; for a run with no transcript here, what its result said; kept ten minutes; a role with none has no measure |
 | `LampDArguments.swift` | what each verb of `lampd` takes, checked before any runs: `--help`, `-h`, an option or a word it does not know, a value missing or given twice print that verb's usage, exit non-zero (the guard hook's with 1, never 2) and touch nothing |
 | `TeamCommand.swift` | `lampd team check <folder>`: the folder read from the disk — a link, a file over 1 MB, text not UTF-8 refused — and `TeamFormat`'s verdict, one line per role, exit 1 with each problem; `team wake --project p [--trigger t] [--role r]`: `WakeBrake` on the director's ledger (`team-wakes.json`, under a lock), the digest since the last run, exit 0 with it to run and 3 not to; `team done`: the run's end, its progress read from the digest it left; `team log`: the skips and holds with their reasons; `team apply --folder f [--files -]`: the Hub's files checked before anything is written, registered in `teams.json` with folder and roles, a leaving role's items passed on and its folder kept aside; `team live`: every team as it runs, as JSON |
-| `TaskLedger.swift` | the executor's two tables as JSON lines under the state directory, `tasks.jsonl` and `task-runs.jsonl`, appended under one lock and synced, the latest line of a task or of a run winning: a task's spec, who started it (the person, or a rule — counted against the cumulative cap), its team, and whether it is ready, deferred on items, suspended, done, failed or unknown; a run's unit, its phase — launching, launched, started, finished, launch failed, launch timed out, lost — and its outcome, tokens, cost and items |
+| `TaskLedger.swift` | the executor's two tables, rows of the engine's store since D210, written under one lock and after each commit to `tasks.jsonl` and `task-runs.jsonl`, the JSON lines an older `lampd` reads, the latest line of a task or of a run winning: a task's spec, who started it (the person, or a rule — counted against the cumulative cap), its team, and whether it is ready, deferred on items, suspended, done, failed or unknown; a run's unit, its phase — launching, launched, started, finished, launch failed, launch timed out, lost — and its outcome, tokens, cost and items |
 | `TaskRecord.swift` · `TaskRunRecord.swift` | the two rows the ledger keeps |
 | `TaskExecutor.swift` | `lampd task start --spec`: the task as a transient unit, `systemd-run --user --unit lampboard-task-<id> --collect` with `Restart=no` and a `RuntimeMaxSec`, the run's row written before `systemd-run` is called; a start that times out or a run that never says it ended (`reap`) leaves the task unknown, and it is never started again by itself; the caps asked before each start and after each run (`ExecutorCaps`, by cost), a hold written as one item, a signed-out account one only-you item; `task exec`, what the unit runs: the adapter, the whole result kept, the items owned by the team's role and routed through its director, a director's `NOTE <item>:` lines as its notes, a rotation's chain relinked, a run past its cap suspended with one blocked item, a task that asks the person deferred with no process left alive, `team done` at its end; `task resume`: on its last session, told the person's answers; `resumeAnswered`, on the round: a deferred task whose every answer is in, resumed once — never a director's, whose next wake reads the answer in its digest and ends it (`supersedeDeferred`) —, unless the courier delivered an answer or its session has a box now — each answer claimed for the resume before the launch, so `AnswerCourier` never carries it too; `task list`; the account's windows read as `lampd usage` reads them, kept ten minutes (`ExecutorWindows`) |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
@@ -3726,6 +3752,7 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | Folder | What it is |
 |---|---|
 | `Vendor/SwiftTerm` | SwiftTerm 1.20.0 (MIT), the terminal emulator behind the live view (D129). Copied without its iOS views, its documentation and its Metal shader; `VENDORED.md` records the upstream commit, what was left out and every local patch, each marked `Vendored patch <n>` in the source. **Touching it** means a change nobody upstream will review: write it down there, or it is lost at the next update |
+| `Vendor/SQLite` | SQLite 3.54.1 (public domain), its amalgamation unmodified, the store of `lampd`'s engine (D210), in `lampd` alone. `VENDORED.md` records the archive, its published hash and the compile-time options. **Touching it** is replacing it whole |
 | `Vendor/Clarc` | Part of Clarc (Apache 2.0), a native Mac client for Claude Code: its message views and its transcript line reader, behind the Hub's transcript (D147, D165). Only those files; the rest of the app, its message list and its session store were left out. `VENDORED.md` records the commit, what was taken, and five local patches, each marked in the source; every file says at its top that it was modified, as the licence asks. **Touching it**: the same rule as SwiftTerm |
 
 # Scripts
@@ -3766,5 +3793,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and twenty-seven violations and demands two hundred and twenty-seven catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and thirty-one violations and demands two hundred and thirty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

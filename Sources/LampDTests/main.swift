@@ -6,6 +6,7 @@ import TestKit
 // lampd's suite: `LampDTests [filter]`. Scripts/test-lampd.sh runs it on Linux,
 // in the pinned toolchain's container; it builds and runs on the Mac too.
 
+if CommandLine.arguments.dropFirst().first == "--store-child" { exit(StoreChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
 setvbuf(stdout, nil, _IOLBF, 0)
 Instrument.prove()
 
@@ -28,6 +29,10 @@ let suites: [TestSuite] = [
     TeamSuite.suite,
     ArgumentsSuite.suite,
     ExecutorSuite.suite,
+    StoreSuite.suite,
+    StoreImportSuite.suite,
+    StoreCrashSuite.suite,
+    EngineContractSuite.suite,
     NodeTodaySuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),

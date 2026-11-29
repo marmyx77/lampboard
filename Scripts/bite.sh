@@ -2185,6 +2185,41 @@ s = open(p).read()
 open(p, "w").write(s.replace("outcome: .delivered, detail: nil)) })", "outcome: .failed, detail: nil)) })", 1))
 PY
 
+# The engine's store (D210). A state moved without looking at what it is now
+# lets a Stop and a natural end both win: two ends of one run.
+protect Sources/LampDKit/Store/StoreTransaction+Move.swift
+attack_platform Scripts/test-lampd.sh "a compare-and-set that does not compare" "exactly one wins each" <<'PY'
+p = "Sources/LampDKit/Store/StoreTransaction+Move.swift"
+s = open(p).read()
+s = s.replace("guard var row = found, row.state == seen, version == nil || row.version == version else {", "guard var row = found else {", 1)
+open(p, "w").write(s.replace(".text(seen.rawValue), .int(Int64(before))]", ".text((found?.state ?? seen).rawValue), .int(Int64(before))]", 1))
+PY
+
+# A line already in its file when the process was killed is not written again:
+# an answer told twice is an agent told twice.
+protect Sources/LampDKit/Store/Store+Outbox.swift
+attack_platform Scripts/test-lampd.sh "the outbox writing a line twice" "no line twice" <<'PY'
+p = "Sources/LampDKit/Store/Store+Outbox.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("there[line] = n - 1; continue }", "there[line] = n - 1 }", 1))
+PY
+
+# A store a newer lampd wrote is not opened by an older one (D211).
+protect Sources/LampDKit/Store/Store.swift
+attack_platform Scripts/test-lampd.sh "a newer store opened" "written by a newer lampd" <<'PY'
+p = "Sources/LampDKit/Store/Store.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard unknown.isEmpty else {", "guard unknown.isEmpty || !unknown.isEmpty else {", 1))
+PY
+
+# docs/11 is what five writers read: a transition it does not say is a lie to them.
+protect docs/11-engine-contract.md
+attack_platform Scripts/test-lampd.sh "a transition the document invents" "every state in the document" <<'PY'
+p = "docs/11-engine-contract.md"
+s = open(p).read()
+open(p, "w").write(s.replace("| `succeeded` | nothing |", "| `succeeded` | `stop` → `cancelled` |", 1))
+PY
+
 chapter "lampd's contract timer"
 
 # The four defects of the contract check read for the node in W0 (E5), each

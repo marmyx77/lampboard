@@ -26,6 +26,7 @@ It depends on why you are here.
 | **add or trust an automated check** | [08 gates](08-gates.md) |
 | **write to the Registro as an agent** | [09 the Registro, for the agents](09-registro-for-agents.md) |
 | **draw the Inbox on an app** | [10 the Inbox, as the apps read it](10-inbox-payload.md) |
+| **write to the engine's store** | [11 the engine's contract](11-engine-contract.md) |
 
 ## The documents
 
@@ -77,6 +78,10 @@ deadline, a problem as a state — and how it reads the answer back (D191).
 **[10 · The Inbox, as the apps read it](10-inbox-payload.md)**
 The payload, the trip of the person's words and what proves each stage, the verbs, the
 pictures, the history by the page, the language.
+
+**[11 · The engine's contract](11-engine-contract.md)**
+What a run, a wake, a role, a delivery, a request, a product, a cost and a routine are: the
+tables, the states, who writes each column, and what going back to an older `lampd` means.
 
 ## Other documents in the project
 

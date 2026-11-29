@@ -416,6 +416,9 @@ import re, subprocess, sys
 
 # Fixture homes, used deliberately throughout the tests and the documentation.
 FIXTURES = {"dev", "you", "sam", "me"}
+# The made-up homes of somebody else's manual: the comments of SQLite, whose sources
+# are kept byte for byte (Vendor/SQLite/VENDORED.md). Those names, there alone.
+VENDORED_HOMES = ("Vendor/SQLite/Sources/", {"fred", "bill", "user1"})
 
 # A home directory belonging to somebody real.
 HOME = re.compile(r"/(?:Users|home)/([A-Za-z0-9][A-Za-z0-9._-]*)")
@@ -476,7 +479,7 @@ for path in files:
     read += 1
     for number, line in enumerate(text.splitlines(), 1):
         for match in HOME.finditer(line):
-            if match.group(1) not in FIXTURES:
+            if match.group(1) not in FIXTURES and not (path.startswith(VENDORED_HOMES[0]) and match.group(1) in VENDORED_HOMES[1]):
                 hits.append(f"{path}:{number}  {match.group(0)}")
         for match in VPN.finditer(line):
             hits.append(f"{path}:{number}  {match.group(0)}")

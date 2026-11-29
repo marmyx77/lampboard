@@ -8,19 +8,23 @@ import Musl
 import Darwin
 #endif
 
-/// The executor's two files under the state directory, `tasks.jsonl` and
-/// `task-runs.jsonl`: JSON lines, appended under one lock and synced, never
-/// rewritten — the same discipline as the Registro's.
+/// The executor's tasks and runs, as it reads and writes them today: rows of the
+/// engine's store (`executions`, `runs`), with a lock of their own around each
+/// change. The two files of before, `tasks.jsonl` and `task-runs.jsonl`, are
+/// read in once and then written after every commit, in their own shape: an
+/// older `lampd` put back reads them and goes on (docs/11, "Going back").
 public struct TaskLedger {
 
     public let tasksPath: String
     public let runsPath: String
     public let lockPath: String
+    let paths: LampDPaths
 
     public init(paths: LampDPaths) {
-        tasksPath = paths.stateDirectory + "/tasks.jsonl"
-        runsPath = paths.stateDirectory + "/task-runs.jsonl"
-        lockPath = paths.stateDirectory + "/tasks.lock"
+        self.paths = paths
+        tasksPath = StoreFile.tasks.path(paths)
+        runsPath = StoreFile.taskRuns.path(paths)
+        lockPath = StoreFile.tasks.lockPath(paths)
     }
 
     /// Every task as its latest line says, and every run as its latest line says.
@@ -36,7 +40,24 @@ public struct TaskLedger {
         public var all: [TaskRecord] { taskOrder.compactMap { tasks[$0] } }
     }
 
+    /// What is known now. A store that cannot be opened — damaged, or written by
+    /// a newer `lampd` — is read from the files it keeps current: enough to
+    /// show. A change still goes to the store alone, and is refused (`update`).
     public func snapshot() -> Snapshot {
+        guard Store.exists(paths) else { return files() }
+        do {
+            let store = try Store.open(paths)
+            if try store.hasForeignLines() {
+                try FileLock.with(lockPath) { _ = try store.importLocked() }
+            }
+            return try store.read { try $0.tasks() }
+        } catch {
+            return files()
+        }
+    }
+
+    /// The files as they are, with no store.
+    func files() -> Snapshot {
         var s = Snapshot()
         for record: TaskRecord in Self.lines(tasksPath) {
             if s.tasks[record.id] == nil { s.taskOrder.append(record.id) }
@@ -50,14 +71,28 @@ public struct TaskLedger {
         return s
     }
 
-    /// Reads, decides and writes under the lock: what `body` returns is written
-    /// before the lock is let go.
+    /// Reads, decides and writes under the lock, in one transaction of the
+    /// store: what `body` returns is written before the lock is let go.
     public func update<T>(_ body: (Snapshot) throws -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: T)) throws -> T {
-        try LampDPaths.makeDirectory((tasksPath as NSString).deletingLastPathComponent)
+        try LampDPaths.makeDirectory(paths.stateDirectory)
         return try FileLock.with(lockPath) {
-            let (tasks, runs, value) = try body(snapshot())
-            try Self.append(tasks, to: tasksPath)
-            try Self.append(runs, to: runsPath)
+            let store = try Store.open(paths)
+            if try store.hasForeignLines() { try store.importLocked() }
+            let value = try store.write { tx -> T in
+                let (tasks, runs, value) = try body(tx.tasks())
+                for task in tasks {
+                    try tx.write(task)
+                    try tx.post(String(decoding: try Self.encoder.encode(task), as: UTF8.self), to: .tasks)
+                }
+                for run in runs {
+                    try tx.write(run, by: "executor")
+                    try tx.post(String(decoding: try Self.encoder.encode(run), as: UTF8.self), to: .taskRuns)
+                }
+                return value
+            }
+            // Committed: the older files follow. One that cannot be written
+            // (a full disk) waits in the outbox, and undoes nothing.
+            for file in Store.imported { _ = try? store.flushLocked(file) }
             return value
         }
     }
@@ -82,29 +117,6 @@ public struct TaskLedger {
     static func lines<T: Decodable>(_ path: String) -> [T] {
         guard let data = FileManager.default.contents(atPath: path) else { return [] }
         return data.split(separator: 0x0A).compactMap { try? decoder.decode(T.self, from: Data($0)) }
-    }
-
-    static func append<T: Encodable>(_ records: [T], to path: String) throws {
-        guard !records.isEmpty else { return }
-        var data = Data()
-        for record in records {
-            data.append(try encoder.encode(record))
-            data.append(0x0A)
-        }
-        let fd = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
-        guard fd >= 0 else { throw LampDError.io("could not open \(path)") }
-        defer { close(fd) }
-        let written = data.withUnsafeBytes { buffer -> Int in
-            var offset = 0
-            while offset < buffer.count {
-                let n = posixWrite(fd, buffer.baseAddress! + offset, buffer.count - offset)
-                if n < 0 { if errno == EINTR { continue }; return -1 }
-                offset += n
-            }
-            return offset
-        }
-        guard written == data.count else { throw LampDError.io("could not write \(path)") }
-        guard fsync(fd) == 0 else { throw LampDError.io("could not sync \(path)") }
     }
 }
 
