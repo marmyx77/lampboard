@@ -100,11 +100,13 @@ public struct ItemAudit: Codable, Sendable, Hashable {
         }
     }
 
-    static func actor(_ by: String) -> Actor {
+    public static func actor(_ by: String) -> Actor {
         switch ItemActor(by) {
-        case .person: return .person
+        // As the item's own page reads a command line (`ItemFacts.settled`): what an
+        // agent types there says it is an agent's.
+        case .person, .commandLine: return .person
         case .agent: return .agent
-        case .commandLine, .rule: return .rule
+        case .rule: return .rule
         }
     }
 
@@ -113,7 +115,12 @@ public struct ItemAudit: Codable, Sendable, Hashable {
         switch reason {
         case .answered: return .answered
         case .done, .resolved, .recovered, .acceptedUnverified, .verified: return .settled
-        case .notNow, .archived: return actor == .rule ? .expired : .rejected
+        case .notNow, .archived:
+            switch actor {
+            case .person: return .rejected
+            case .agent: return .withdrawn
+            case .rule: return .expired
+            }
         case .undone: return .rejected
         case .superseded, .seenInConversation: return .withdrawn
         case .given: return .given

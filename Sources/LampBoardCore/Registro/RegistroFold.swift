@@ -711,6 +711,7 @@ public struct RegistroState: Sendable {
                 entry.item.prior = item.prior
                 entry.item.suggested = item.suggested
                 entry.item.closesWhen = item.closesWhen
+                entry.item.rule = item.rule ?? entry.item.rule
                 entry.item.lacks = item.lacks
                 if item.kind == .problem { entry.probe = entry.probe.reopened(at: at) }
             } else {

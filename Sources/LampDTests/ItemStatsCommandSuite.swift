@@ -39,6 +39,23 @@ enum ItemStatsCommandSuite {
             t.expectEqual(FileManager.default.contents(atPath: file), before, "counting writes nothing")
         },
 
+        TestCase("the person at a terminal: a decision put away stands, a question put away is a no; a day is a date") { t in
+            guard let lampd = RealLampD(t) else { return }
+            for (id, kind) in [("d1", "decided"), ("q1", "question")] {
+                t.expectEqual(lampd.run(["item", "new", "--project", "shop", "--kind", kind, "--title", "x", "--id", id, "--rule", "copy.tone"]).code, 0)
+                t.expectEqual(lampd.run(["item", "close", "--item", id, "--reason", "archived"]).code, 0)
+            }
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let out = lampd.run(["item", "stats", "--rules", "--json", "--since", "2026-01-01"])
+            t.expectEqual(out.code, 0, out.err)
+            t.expectEqual((try? decoder.decode(RuleStats.self, from: Data(out.out.utf8)))?.total, .init(proposed: 2, accepted: 1, rejected: 1))
+            for date in ["2026-01-01", "2026-01-01T00:00:00Z", "-7d", "-12h", "-5m"] {
+                t.expectEqual(lampd.run(["item", "stats", "--since", date]).code, 0, date)
+            }
+            for date in ["2026-13-01", "01/02/2026", "soon", "-d"] { t.expectEqual(lampd.run(["item", "stats", "--since", date]).code, 2, date) }
+        },
+
         TestCase("a kind of work that is a sentence is refused, and so is a date it cannot read") { t in
             guard let lampd = RealLampD(t) else { return }
             let out = lampd.run(["item", "new", "--project", "shop", "--kind", "question", "--title", "x", "--rule", "Pay the bill?"])

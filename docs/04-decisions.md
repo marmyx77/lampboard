@@ -7974,6 +7974,9 @@ kind of work an agent names on an item (`--rule routing.assign`).
 - The audit holds kinds, actors, reasons and counts: never a title, a word, an id, a device.
   A conversation is its project's name.
 - What a rule put away, or a term that passed, is **expired**: never counted as the person's no.
+- A command line outside a conversation is the person's, as the item's own page says; an agent
+  in its conversation writes its own name there, and what it puts away is **withdrawn**: no yes
+  and no no of the person's.
 - A reversal is an undo, or an answer other than the proposal. It is a number: nothing lowers
   an agent's autonomy by itself.
 - It writes nothing, and nothing is sent anywhere.

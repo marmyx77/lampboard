@@ -116,6 +116,52 @@ enum ItemStatsSuite {
             clean(events, t)
         },
 
+        TestCase("who did it, by every road: the person, the person at a terminal, an agent, a rule") { t in
+            let roads: [(String, RegistroEvent.Change, ItemAudit.Actor, ItemAudit.Status)] = [
+                ("cleared from the phone", .closed(item: "q1", reason: .archived, by: "iphone"), .person, .rejected),
+                ("cleared at a terminal", .closed(item: "q1", reason: .archived, by: "lampd item"), .person, .rejected),
+                ("cleared, as it was once written", .closed(item: "q1", reason: .notNow, by: "you"), .person, .rejected),
+                ("cleared by an agent", .closed(item: "q1", reason: .archived, by: "agent:qa"), .agent, .withdrawn),
+                ("cleared by a rule", .closed(item: "q1", reason: .notNow, by: "lampd"), .rule, .expired),
+                ("taken back", .withdrawn(item: "q1", by: "qa"), .agent, .withdrawn),
+                ("run", .ran(item: "q1", by: "iphone", ok: true, detail: nil), .person, .settled),
+                ("settled", .settled(item: "q1", by: "iphone"), .person, .settled),
+                ("done", .did(item: "q1", by: "iphone"), .person, .settled),
+                ("held to its end", .closed(item: "q1", reason: .expiredHeld, by: "lampd"), .rule, .expired),
+            ]
+            for (name, change, actor, status) in roads {
+                let line = last([asked("q1"), R.ev(1, change)])
+                t.expectEqual(line?.resolver, actor, name)
+                t.expectEqual(line?.status, status, name)
+            }
+            let given = [asked("q1"), R.ev(1, .given(item: "q1", to: "exit/qa")), R.ev(2, .handed(item: "q1", session: "s", outcome: .delivered, detail: nil))]
+            t.expectEqual(last(given)?.status, .given)
+            t.expectEqual(ItemStats.make(given).total.given, 1)
+            t.expectEqual(ItemStats.make(given).total.left, 1, "given is one that left")
+        },
+
+        TestCase("what lampd asked is a rule's; a problem back by its check is settled, not expired") { t in
+            var own = R.item("q1", .problem, identity: "exit:feed", every: 300, author: "lampd")
+            own.owner.role = nil
+            t.expectEqual(last([R.ev(0, .created(own))])?.creator, .rule)
+            t.expectEqual(last([asked("q2")])?.creator, .agent)
+            let events = [R.ev(0, .created(own)), R.ev(1, .probe(identityKey: "exit:feed", ok: false)), R.ev(20, .probe(identityKey: "exit:feed", ok: false)),
+                          R.ev(25, .probe(identityKey: "exit:feed", ok: true)), R.ev(40, .probe(identityKey: "exit:feed", ok: true)),
+                          R.ev(60, .probe(identityKey: "exit:feed", ok: true))]
+            let line = ItemAudit.lines(events).first { $0.step == .resolved }
+            t.expectEqual(line?.reason, .recovered)
+            t.expectEqual(line?.status, .settled)
+            t.expectEqual(line?.resolver, .rule)
+        },
+
+        TestCase("a date's own moment counts; a role's and a project's numbers are theirs alone") { t in
+            let events = [asked("q1"), R.ev(0, .created(R.item("z", .question, project: "sail", role: "Backend Engineer")))]
+            t.expectEqual(ItemStats.make(events, filter: .init(since: R.at(0))).total.asked, 2)
+            t.expectEqual(ItemStats.make(events, filter: .init(since: R.at(0.1))).total.asked, 0)
+            t.expectEqual(ItemStats.make(events, filter: .init(project: "sail")).total.asked, 1)
+            t.expectEqual(ItemStats.make(events, filter: .init(role: "nobody")).total.asked, 0)
+        },
+
         TestCase("what was not read by anybody never counts as the person's no") { t in
             for reason in [CloseReason.archived, .notNow] {
                 t.expectEqual(ItemAudit.reading(reason, by: .rule), .expired, reason.rawValue)
@@ -159,11 +205,53 @@ enum ItemStatsSuite {
                 R.ev(4, .closed(item: "d", reason: .notNow, by: "lampd")),
             ]
             let stats = RuleStats.make(RegistroState(events: events), filter: .init(role: "Backend Engineer"))
+            t.expectEqual(stats.filter, .init(role: "Backend Engineer"))
             t.expectEqual(stats.total, .init(proposed: 4, accepted: 2, rejected: 1, expired: 1))
             t.expectEqual(stats.groups, [
                 .init(rule: "cleanup.stale", counts: .init(proposed: 1, expired: 1), choices: []),
                 .init(rule: "routing.assign", counts: .init(proposed: 3, accepted: 2, rejected: 1), choices: [.init(option: "assign", count: 2)]),
             ])
+        },
+
+        TestCase("the person's word by kind: cleared, done, at a terminal as on the phone; an agent's is neither") { t in
+            let outcomes: [(ItemKind, CloseReason, String, RuleStats.Outcome?)] = [
+                (.decided, .archived, "lampd item", .accepted), (.decided, .archived, "iphone", .accepted), (.decided, .undone, "iphone", .rejected),
+                (.question, .archived, "lampd item", .rejected), (.question, .notNow, "lampd item", .rejected), (.question, .done, "iphone", .rejected),
+                (.question, .done, "agent:qa", nil), (.question, .archived, "agent:qa", nil), (.question, .superseded, "qa", nil), (.question, .given, "you", nil),
+                (.question, .archived, "lampd", .expired), (.onlyYou, .done, "iphone", .accepted), (.onlyYou, .archived, "iphone", .rejected),
+                (.onlyYou, .verified, "its check", .accepted), (.roleProposal, .notNow, "lampd", .expired), (.roleProposal, .notNow, "iphone", .rejected),
+            ]
+            for (kind, reason, by, outcome) in outcomes {
+                var entry = RegistroState(events: [asked("a", kind, rule: "copy", options: [])])["a"]!
+                entry.closed = (reason, R.at(1))
+                entry.closedBy = by
+                t.expectEqual(RuleStats.outcome(entry), outcome, "\(kind) \(reason) by \(by)")
+            }
+        },
+
+        TestCase("the numbers of one project, from a date, with the choices most taken first; proposals are counted") { t in
+            var other = R.item("z", .question, project: "sail", role: "Backend Engineer")
+            other.rule = "copy"
+            var late = R.item("late", .roleProposal, role: "Backend Engineer", created: R.at(60))
+            late.rule = "copy"
+            let pick = [ItemOption(id: "a", label: "A"), ItemOption(id: "b", label: "B")]
+            var events = [R.ev(0, .created(other)), R.ev(60, .created(late))]
+            for (n, choice) in ["a", "b", "b"].enumerated() {
+                events += [asked("q\(n)", rule: "copy", options: pick), R.ev(1, .answered(item: "q\(n)", option: choice, text: nil, seq: nil, device: "iphone"))]
+            }
+            let state = RegistroState(events: events)
+            let all = RuleStats.make(state, filter: .init(project: "exit"))
+            t.expectEqual(all.groups, [.init(rule: "copy", counts: .init(proposed: 4, accepted: 3), choices: [.init(option: "b", count: 2), .init(option: "a", count: 1)])])
+            t.expectEqual(RuleStats.make(state).total.proposed, 5)
+            t.expectEqual(RuleStats.make(state, filter: .init(since: R.at(60))).total.proposed, 1)
+        },
+
+        TestCase("written again with its kind of work, the item keeps the last one said") { t in
+            var one = R.item("a", .question, identity: "exit:k"), two = R.item("b", .question, identity: "exit:k"), three = R.item("c", .question, identity: "exit:k")
+            one.rule = "copy"
+            two.rule = "copy.tone"
+            three.rule = nil
+            t.expectEqual(RegistroState(events: [R.ev(0, .created(one)), R.ev(1, .created(two)), R.ev(2, .created(three))])["a"]?.item.rule, "copy.tone")
         },
 
         TestCase("five reversals of a kind of work show on it: undone, and answered against the proposal") { t in

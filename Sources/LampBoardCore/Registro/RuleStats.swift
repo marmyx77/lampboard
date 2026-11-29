@@ -90,27 +90,35 @@ public struct RuleStats: Codable, Sendable, Equatable {
 
     /// Nil while it is open, and for what left with no word of the person's: taken
     /// back by its agent, settled in the conversation, given to somebody.
-    static func outcome(_ entry: RegistroState.Entry) -> Outcome? {
+    public static func outcome(_ entry: RegistroState.Entry) -> Outcome? {
         guard let reason = entry.closed?.reason else { return nil }
-        let byRule = ItemAudit.actor(entry.closedBy ?? "") != .person
+        let actor = ItemAudit.actor(entry.closedBy ?? "")
         switch reason {
-        case .answered, .verified, .acceptedUnverified, .recovered: return .accepted
-        case .undone: return .rejected
+        case .answered, .verified, .recovered: return .accepted
         case .expiredExecuted, .expiredHeld: return .expired
-        case .notNow: return byRule ? .expired : .rejected
-        case .archived:
-            if byRule { return .expired }
-            // Read and cleared: a decision that stands.
-            return entry.item.kind == .decided ? .accepted : .rejected
-        // «Done» on a question closes it without an answer.
-        case .done: return entry.item.kind == .question || entry.item.kind == .roleProposal ? .rejected : .accepted
+        case .undone: return actor == .person ? .rejected : nil
+        case .acceptedUnverified: return actor == .person ? .accepted : nil
+        case .notNow, .archived, .done:
+            // Put away by a rule is expired; by an agent, no word of the person's.
+            guard actor == .person else { return actor == .rule ? .expired : nil }
+            return accepts(entry.item.kind, reason) ? .accepted : .rejected
         case .resolved, .superseded, .seenInConversation, .given: return nil
+        }
+    }
+
+    /// Whether the person's putting away is a yes: a decision read and cleared stands, a
+    /// step done is done; «Done» on a question closes it without an answer.
+    private static func accepts(_ kind: ItemKind, _ reason: CloseReason) -> Bool {
+        switch reason {
+        case .archived: return kind == .decided
+        case .done: return kind == .onlyYou || kind == .decided
+        default: return false
         }
     }
 
     /// The person went against it: undone, or another choice than the one proposed.
     static func reversed(_ entry: RegistroState.Entry) -> Bool {
-        if entry.closed?.reason == .undone { return true }
+        if entry.closed?.reason == .undone { return ItemAudit.actor(entry.closedBy ?? "") == .person }
         guard entry.closed?.reason == .answered, let proposed = entry.item.recommended else { return false }
         return entry.answer != proposed.id
     }

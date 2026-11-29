@@ -111,7 +111,7 @@ public enum LampDArguments {
         Verb(path: ["item", "digest"], values: ["project", "since", "last"], usage: "item digest --project p [--since <date>] [--last <fingerprint>]"),
         Verb(path: ["item", "list"], values: ["project", "kind"], flags: ["open"], usage: "item list [--project p] [--kind k] [--open]"),
         Verb(path: ["item", "stats"], values: ["project", "role", "since"], flags: ["json", "rules"],
-             usage: "item stats [--project p] [--role r] [--since <date>|-<n>d] [--rules] [--json]   (counts, never a word of an item)"),
+             usage: "item stats [--project p] [--role r] [--since <day>|<moment>|-<n>m|h|d] [--rules] [--json]   (counts, never a word of an item)"),
         Verb(path: ["item", "show"], values: ["item"], usage: "item show --item id"),
         Verb(path: ["inbox"], flags: ["json"], usage: "inbox [--json]"),
         Verb(path: ["today"], flags: ["json"], usage: "today [--json]"),

@@ -719,7 +719,7 @@ protect Sources/LampBoardCore/Registro/ItemAudit.swift
 attack_swift "a thing left to expire counted as a no" "never counts as the person's no" 1 <<'PY'
 p = "Sources/LampBoardCore/Registro/ItemAudit.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("return actor == .rule ? .expired : .rejected", "return .rejected", 1))
+open(p, "w").write(s.replace("case .rule: return .expired", "case .rule: return .rejected", 1))
 PY
 
 # A title in the numbers.

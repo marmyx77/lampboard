@@ -4,10 +4,20 @@ import LampBoardCore
 /// `lampd item stats`: how many, of what, and how they left.
 extension RegistroCommand {
 
-    /// `-7d`, `-12h`, or an ISO-8601 date: the past, as `parseDate` reads the future.
-    static func past(_ text: String, now: Date) -> Date? {
-        guard text.hasPrefix("-") else { return ISO8601DateFormatter().date(from: text) }
+    /// `-7d`, `-12h`, a day (`2026-11-01`, from its start here), or a moment in ISO 8601.
+    static func past(_ text: String, now: Date, zone: TimeZone = .current) -> Date? {
+        guard text.hasPrefix("-") else { return ISO8601DateFormatter().date(from: text) ?? day(text, zone) }
         return parseDate("+" + text.dropFirst(), now: now).map { now.addingTimeInterval(now.timeIntervalSince($0)) }
+    }
+
+    private static func day(_ text: String, _ zone: TimeZone) -> Date? {
+        guard text.count == 10 else { return nil }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = zone
+        format.isLenient = false
+        format.dateFormat = "yyyy-MM-dd"
+        return format.date(from: text)
     }
 
     /// What `item stats` prints, or why it cannot.
@@ -15,7 +25,7 @@ extension RegistroCommand {
         let o = Options(args)
         var filter = ItemStats.Filter(project: o.value("project"), role: o.value("role"))
         if let text = o.value("since") {
-            guard let since = past(text, now: now) else { return .failure(.invalid("item stats: --since is an ISO-8601 date or -<n>m|h|d")) }
+            guard let since = past(text, now: now) else { return .failure(.invalid("item stats: --since is a day (2026-11-01), a moment (2026-11-01T08:00:00Z) or -<n>m|h|d")) }
             filter.since = since
         }
         if o.flag("rules") {
