@@ -503,7 +503,7 @@ public struct ItemWords: Sendable {
         let at = (act.due ?? row.deadline).map { " at \(when($0))" } ?? ""
         if act.runs { return [block("The act below runs\(at), after its checks." + own), box] }
         let why = act.kind != ActClass.reversible.label ? "the act is \(act.kind) by rule"
-            : facts?.messageAt != nil ? "a message came into its conversation after it"
+            : facts?.messageAt != nil ? "it has been talked about since"
             : act.preconditions.isEmpty ? "the act has nothing to check it by" : "this project does not run its proposals by itself"
         return [block("The act below does not run\(at): \(why)." + own), box]
     }

@@ -51,14 +51,13 @@ extension RegistroCommand {
         }
         if need("deadline") != nil, at(need("deadline")) == nil { return .failed("--deadline: an ISO-8601 date or +<minutes>m") }
         for (name, limit) in [("why", 500), ("step", 2000), ("if-nothing", 500), ("link-title", 80)] {
-            if let text = need(name), text.count > limit { return .failed("--\(name) is at most \(limit) characters") }
+            if o.values(name).contains(where: { $0.count > limit }) { return .failed("--\(name) is at most \(limit) characters") }
         }
         if let check = need("check"), let why = ItemCheck.refusal(check) { return .failed("--check: \(why)") }
-        var link: ItemLink?
-        if let url = need("link") {
-            guard let read = ItemLink(url, title: need("link-title")) else { return .failed("--link is an https or http address") }
-            link = read
-        }
+        let urls = o.values("link"), titles = o.values("link-title")
+        guard urls.count <= 3, titles.count <= max(1, urls.count) else { return .failed("at most 3 --link, each with one --link-title, in their order") }
+        let links = urls.enumerated().compactMap { ItemLink($1, title: titles.indices.contains($0) ? titles[$0] : nil) }
+        guard links.count == urls.count else { return .failed("--link is an https or http address") }
         let role = need("role")
         let session = need("session") ?? filer(project, role)
         let id = need("id") ?? makeId(project: project, now: now)
@@ -74,7 +73,8 @@ extension RegistroCommand {
             options: options, deadline: at(need("deadline")), act: act, seq: need("seq").flatMap(Int.init),
             waiting: need("waiting").flatMap(WaitingReason.init(rawValue:)),
             probeEvery: need("every").flatMap(TimeInterval.init), gesture: o.flag("gesture"), verified: o.flag("verified"),
-            why: need("why"), step: need("step")?.trimmed.nilIfEmpty, check: need("check"), link: link, ifNothing: need("if-nothing"))
+            why: need("why"), step: need("step")?.trimmed.nilIfEmpty, check: need("check"), link: links.first, ifNothing: need("if-nothing"))
+        item.links = links.count > 1 ? Array(links.dropFirst()) : nil
         if let why = shape(&item, o, state: state) { return .failed(why) }
         if kind == .question, item.recommended != nil, item.deadline == nil {
             return .failed("a question with a proposal carries its deadline (--deadline)")
@@ -161,10 +161,21 @@ extension RegistroCommand {
         }
         let with = o.values("with")
         if with.count > RegistroInbox.relatedShown { return "at most \(RegistroInbox.relatedShown) --with" }
-        for id in with {
+        var visit: [String: String] = [:]
+        let others = with.map { word -> String in
+            let parts = word.split(separator: "=", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { return word }
+            visit[parts[0]] = parts[1].trimmed
+            return parts[0]
+        }
+        for id in others {
             guard let entry = state[id], entry.isOpen || entry.isPending else { return "--with \(id) is not an item still in the Inbox" }
         }
-        item.related = with.isEmpty ? nil : with
+        guard visit.values.allSatisfy({ (1...40).contains($0.count) && !$0.contains(where: \.isNewline) }) else {
+            return "--with <item>=<the visit>, like «to Vercel», in at most 40 characters"
+        }
+        item.related = others.isEmpty ? nil : others
+        item.visit = visit.isEmpty ? nil : visit
         item.edition = 1
         item.suggested = o.value("suggest")
         item.steps = steps.isEmpty ? nil : steps

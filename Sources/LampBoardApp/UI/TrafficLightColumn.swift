@@ -52,6 +52,8 @@ struct TrafficLightColumn: View {
     /// — and an index remembered at mouse-down would then point at the wrong row.
     /// The index is looked up on every render instead.
     @State private var drag: ColumnDrag?
+    /// The handles of rows that are not drawn again until they change.
+    @State private var desk = RowDragDesk()
 
     private struct ColumnDrag: Equatable {
         let rowId: String
@@ -175,8 +177,8 @@ struct TrafficLightColumn: View {
         } else {
             let group = group(row)
             PanelGroup(group: group, now: now, flags: flags(for: row, expanded: group.isOpen, singleLine: resting, place: resting ? nil : (index, rows.count)),
-                       lineFlags: { flags(for: $0, expanded: false) }, actions: actions, drag: Samples.isSample(row.primary.id) ? nil : drag,
-                       memberDrag: { member, index in memberDragState(for: member, at: index, in: group.lines, of: row) },
+                       lineFlags: { flags(for: $0, expanded: false) }, actions: actions, drag: desk.standing(row.id, Samples.isSample(row.primary.id) ? nil : drag),
+                       memberDrag: { member, index in desk.standing("line:" + member.id, memberDragState(for: member, at: index, in: group.lines, of: row)) },
                        queue: resting ? nil : queue)
         }
     }
@@ -373,6 +375,7 @@ struct TrafficLightColumn: View {
                 guard let current = drag, current.rowId == row.id else { return }
                 drag = nil
                 guard let (start, end) = target(of: current, in: rows), start != end else { return }
+                Diagnostics.log("panel: \(row.workspace.name) carried \(Int(current.translation)), \(start) to \(end) of \(rows.map(\.workspace.name)) \(heights(of: rows).map { Int($0) })")
                 // By its neighbour: those at rest are in the order and not among these.
                 let after = end > start ? end + 1 : end
                 actions.placeBefore(row, after < rows.count ? rows[after].workspace.key : nil, rows.last?.workspace.key)
@@ -567,6 +570,8 @@ private struct RestingRow: View {
         }
         .padding(.horizontal, compact ? 6 : 4)
         .frame(height: compact ? Layout.rowHeight : Layout.restingHeight)
+        // Nearer to the last project than one project is to the next.
+        .offset(y: compact ? 0 : -2.5)
         .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
         .background(
             RoundedRectangle(cornerRadius: 6, style: .continuous)

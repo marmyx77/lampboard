@@ -66,11 +66,11 @@ NET="$NAME-net"
 LIMIT="${LAMPBOARD_LAMPD_GATE_LIMIT:-1200}"
 
 RECORD=0
-FILTER=""
+FILTERS=()
 for a in "$@"; do
     case "$a" in
         --record) RECORD=1 ;;
-        *) FILTER="$a" ;;
+        *) FILTERS+=("$a") ;;
     esac
 done
 
@@ -271,7 +271,7 @@ echo "    lampd serves on the node: $(as_dev 'lampd status')"
 echo
 echo "▸ lampd over ssh, as the phone reaches it"
 ONLY=""
-[ -n "$FILTER" ] && ONLY="$(printf '%q' "$FILTER")"
+for a in ${FILTERS[@]+"${FILTERS[@]}"}; do ONLY="$ONLY $(printf '%q' "$a")"; done
 docker run --rm --name "$NAME-check" --network "$NET" --user "$(id -u):$(id -g)" -e HOME=/tmp/h \
     -v "$CACHE/build:/src/.build:ro" -v "$CACHE/keys:/keys:ro" -w /src "$IMAGE" \
     bash -c "trap '' PIPE; timeout -k 5 $LIMIT .build/debug/NodeLinkCheck lampd --host node --port 2222 --user dev \

@@ -85,11 +85,13 @@ struct HubConversationView: View {
                 lampMaster
             }
         case .terminal(let target):
+            HubInboxStrip(model: model)
             header { terminalButtons(target) }
             HubTerminalHost(model: model, target: target)
                 .accessibilityIdentifier("hub.terminal.session")
         case .inWindow:
             if model.heading != nil {
+                HubInboxStrip(model: model)
                 header { EmptyView() }
                 VStack(spacing: 12) {
                     Spacer()
@@ -101,6 +103,7 @@ struct HubConversationView: View {
                 .frame(maxWidth: .infinity)
             }
         case .reading:
+            HubInboxStrip(model: model)
             if let session = model.session { reading(session) }
         case .inbox:
             if let feed = model.deps.inbox { HubInboxView(feed: feed, sessions: model.deps.store.sessions.count) }
@@ -398,15 +401,14 @@ struct HubPanelRows: View {
     let panel: AnyView
 
     var body: some View {
-        let shared = HubColumnData.Shared(model)
         let open: String? = teams.page?.project.map { ref in ref.host.map { $0 + ":" + ref.root } ?? ref.root }
         panel.environment(\.columnFillsWidth, true).environment(\.hubSelection, model.selected)
             .environment(\.hubMock, HubMockContext(
-                selectedProject: open, directors: teams.directors,
+                selectedProject: open, directors: HubColumnData.shared(model).directors,
                 openProject: { model.openProject($0) },
                 projectMenu: { ref, row, moves in AnyView(HubProjectMenu(model: model, teams: teams, ref: ref, row: row, moves: moves)) },
                 newSession: { model.openNewSession?($0.host, $0.root) },
-                project: { HubColumnData.project($0, model: model, shared: shared) },
+                project: { HubColumnData.project($0, model: model) },
                 list: { state, options, expanded in
                     HubColumnData.list(model: model, state: state, options: options, expanded: expanded)
                         ?? ProjectColumn.list(state, options: options, entries: [], expanded: expanded)

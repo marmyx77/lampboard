@@ -37,11 +37,24 @@ echo "▸ Domain tests"
 # and the crash report named `swift-package`, not `LampBoardTests`.
 #
 # The end-to-end line below always did it this way. Now both do.
-.build/debug/LampBoardTests "$@"
-
-echo
-echo "▸ End-to-end tests (port $PORT)"
-.build/debug/LampBoardE2E --port "$PORT" "$@"
+if [ $# -eq 0 ]; then
+    .build/debug/LampBoardTests
+    echo
+    echo "▸ End-to-end tests (port $PORT)"
+    .build/debug/LampBoardE2E --port "$PORT"
+else
+    # One name at a time: a suite that has nothing of that name runs nothing and says so
+    # (exit 66), which is a red only when neither of the two has it.
+    for name in "$@"; do
+        ran=0
+        for suite in ".build/debug/LampBoardTests" ".build/debug/LampBoardE2E --port $PORT"; do
+            code=0
+            $suite "$name" || code=$?
+            if [ "$code" -eq 0 ]; then ran=1; elif [ "$code" -ne 66 ]; then exit "$code"; fi
+        done
+        [ "$ran" -eq 1 ] || { echo "no suite has anything called: $name"; exit 66; }
+    done
+fi
 
 # The Mac as a source for the phone (W5): the server inside the app, reached by
 # a phone made of NodeLink over a real ssh, on loopback. Its suite also runs on

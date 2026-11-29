@@ -106,6 +106,32 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(dressing.category, PushCategories.waiting, "still verified, still actionable")
     }
 
+    /// A reply, or an answer that did not arrive: its tap opens the item (D203). One
+    /// from a machine that does not name it opens the Inbox; what does not open, nothing.
+    func testAnItemsNotificationOpensTheItem() throws {
+        try pair("machine-a", key: sourceKey)
+        func dressed(_ seq: Int, _ item: String?, by key: Curve25519.KeyAgreement.PrivateKey) throws -> PushDressing {
+            let content = PushContent(source: "build", journal: "j1", seq: seq, at: Date(), title: "Ship the docs today?", body: "On Monday.", session: nil,
+                                      event: .summary, about: .inbox, item: item)
+            return PushDressing.dress(sealed: try sealed(content, by: key), vault: vault, at: Date())
+        }
+        func link(_ dressing: PushDressing) -> String? {
+            let content = UNMutableNotificationContent()
+            NotificationDressingWriter.apply(dressing, to: content)
+            let info = content.userInfo
+            guard info["verified"] as? Bool == true else { return nil }
+            return PushLink.url(sourceId: info["source"] as? String, session: info["session"] as? String, event: info["event"] as? String,
+                                about: info["about"] as? String, item: info["item"] as? String)?.absoluteString
+        }
+        let reply = try dressed(1, "docs-7", by: sourceKey)
+        XCTAssertEqual(reply.title, "Ship the docs today? · build")
+        XCTAssertEqual(reply.body, "On Monday.")
+        XCTAssertEqual(link(reply), "lampboard://inbox/machine-a/docs-7")
+        XCTAssertEqual(link(try dressed(2, nil, by: sourceKey)), "lampboard://inbox")
+        XCTAssertEqual(link(try dressed(3, "../docs", by: sourceKey)), "lampboard://inbox")
+        XCTAssertNil(link(try dressed(4, "docs-7", by: otherKey)))
+    }
+
     func testTheExtensionWritesTheDressingOntoTheNotification() {
         let content = UNMutableNotificationContent()
         content.title = "LampBoard"

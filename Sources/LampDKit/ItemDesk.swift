@@ -30,7 +30,7 @@ public struct ItemDesk {
     }
 
     /// Why this machine does not take the action now, or nil.
-    public func refusal(_ action: RegistroAction, now: Date) -> String? {
+    public func refusal(_ action: RegistroAction, device: String, now: Date) -> String? {
         if let problem = action.problem { return problem }
         let state = RegistroStore(paths: paths).state()
         guard let entry = state[action.item] else { return "no such item: \(action.item)" }
@@ -61,7 +61,13 @@ public struct ItemDesk {
         case .say, .answer:
             let files = ItemFiles(paths: paths)
             if (action.files ?? []).contains(where: { files.path(item: action.item, file: $0) == nil }) { return "a picture that is not here: send it again" }
-            if action.verb == .answer, entry.isOpen, let why = entry.stale(option: action.option, version: action.version) { return why }
+            guard action.verb == .answer else { return nil }
+            // The first answer stands; only one that did not arrive is given again
+            // (D206), and neither that one nor the first to what it asked before (D200).
+            let stuck = stuck(entry, in: state, now: now)
+            if entry.isOpen || stuck, let why = entry.stale(option: action.option, version: action.version) { return why }
+            return entry.answerRefusal(option: entry.read(option: action.option, version: action.version).option, text: action.text,
+                                       files: action.files ?? [], seq: action.seq, device: device, stuck: stuck, at: now)
         case .tick:
             guard entry.isOpen, entry.item.steps?.indices.contains(action.step ?? -1) == true else { return "\(action.item) has no such step" }
         case .wake:
@@ -92,9 +98,16 @@ public struct ItemDesk {
     /// item's conversation, and sent nowhere.
     public func keep(_ action: RegistroAction, device: String, now: Date) {
         let store = RegistroStore(paths: paths)
-        guard action.verb == .answer, let entry = store.state()[action.item], entry.isOpen,
+        let state = store.state()
+        guard action.verb == .answer, let entry = state[action.item], entry.isOpen || stuck(entry, in: state, now: now),
               entry.stale(option: action.option, version: action.version) != nil, let event = action.event(at: now, device: device) else { return }
         try? store.append(event)
+    }
+
+    /// Refused between the question and the write: another device's answer came first.
+    public struct Refused: Error, Equatable, CustomStringConvertible {
+        public let why: String
+        public var description: String { why }
     }
 
     /// The action written. The slow part (a message, a check, an act) is
@@ -107,6 +120,8 @@ public struct ItemDesk {
             try store.append(event)
             return [event]
         }
+        // One answer at a time: of two devices that press together, the second is told.
+        if action.verb == .answer { return try FileLock.with(store.path + ".answer.lock") { try answer(action, device: device, now: now, in: store) } }
         let files = action.files.map { ids in ids.compactMap { ItemFiles(paths: paths).file(item: action.item, id: $0) } }
         func message(_ what: String?, _ text: String) -> RegistroEvent {
             RegistroEvent(at: now, .said(item: action.item, message: ItemMessage(
@@ -121,7 +136,8 @@ public struct ItemDesk {
         if action.verb == .spoke, let entry = store.state()[action.item], entry.personSpokeLast, entry.thread.last?.message.what == "spoke" { return [] }
         guard let event = action.event(at: now, device: device) else { return [] }
         var events = [event]
-        if action.verb == .answer, files?.isEmpty == false { events.insert(message("files", ""), at: 0) }
+        // What they said as they gave it, in its conversation.
+        if action.verb == .give, action.to != "you", let words = action.text?.trimmed, !words.isEmpty { events.insert(message(ItemMessage.gift, words), at: 0) }
         // The agent has the answer, or may have: it is told that it was taken back.
         if action.verb == .change, let way = store.state()[action.item]?.delivery, way.delivered || way.unknown { events.append(message("takeback", "")) }
         if action.verb == .split, let entry = store.state()[action.item], let rest = Self.rest(of: entry, now: now) {
@@ -129,6 +145,30 @@ public struct ItemDesk {
         }
         try store.append(events)
         return events
+    }
+
+    /// Whether its page says the answer it has did not arrive.
+    private func stuck(_ entry: RegistroState.Entry, in state: RegistroState, now: Date) -> Bool {
+        !entry.isOpen && ItemDelivery.of(entry, route: ItemReach(paths: paths, state: state).route(entry), now: now)?.kind == .stuck
+    }
+
+    private func answer(_ action: RegistroAction, device: String, now: Date, in store: RegistroStore) throws -> [RegistroEvent] {
+        if let why = refusal(action, device: device, now: now) {
+            // Asked anew since the caller looked: the words are kept here too (D200).
+            keep(action, device: device, now: now)
+            throw Refused(why: why)
+        }
+        // The same answer from the same device, sent again because its reply was lost.
+        let state = store.state()
+        if let entry = state[action.item], entry.isRetry(option: entry.read(option: action.option, version: action.version).option, text: action.text,
+                                                           files: action.files ?? [], device: device),
+           !stuck(entry, in: state, now: now) { return [] }
+        guard let event = action.event(at: now, device: device) else { return [] }
+        let files = (action.files ?? []).compactMap { ItemFiles(paths: paths).file(item: action.item, id: $0) }
+        let pictures = files.isEmpty ? [] : [RegistroEvent(at: now, .said(item: action.item, message: ItemMessage(
+            id: "m-" + UUID().uuidString.lowercased(), by: "you", text: "", at: now, device: device, files: files, what: "files"), back: nil))]
+        try store.append(pictures + [event])
+        return pictures + [event]
     }
 
     /// What follows from an action already written.
@@ -146,7 +186,7 @@ public struct ItemDesk {
         case .run:
             // One run at a time: a second press finds the first one's lock, then its result.
             return (try? FileLock.with(store.path + ".run.lock") { () -> [RegistroEvent] in
-                guard refusal(action, now: now) == nil, let act = store.state()[action.item]?.item.act else { return [] }
+                guard refusal(action, device: device, now: now) == nil, let act = store.state()[action.item]?.item.act else { return [] }
                 let event: RegistroEvent
                 switch self.act(act) {
                 case .ran: event = RegistroEvent(at: now, .ran(item: action.item, by: device, ok: true, detail: nil))

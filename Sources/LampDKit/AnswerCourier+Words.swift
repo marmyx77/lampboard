@@ -16,7 +16,7 @@ extension AnswerCourier {
                 + "if it cannot be put back, say why with lampd item note." + late + closing(entry.item.id)
         }
         guard entry.closed?.reason == .answered, let answer = entry.answer?.trimmed, !answer.isEmpty else { return nil }
-        let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.id))" } ?? answer
+        let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.agentId))" } ?? answer
         let title = Self.title(entry)
         let with = pictures.isEmpty ? "" : "\nPictures: " + pictures.joined(separator: ", ")
         let stop = said.last.map { ".!?".contains($0) } == true ? "" : "."
@@ -61,6 +61,7 @@ extension AnswerCourier {
         if let detail = item.detail?.trimmed.nilIfEmpty { parts.append(String(detail.prefix(2000))) }
         if let step = item.step { parts.append("The step: \(step)") }
         if let link = item.link { parts.append("The link: \(link.url)") }
+        if let words = entry.giftWords { parts.append("They say: \(entry.thread[words].message.text)") }
         parts.append(item.kind == .problem
             ? "It leaves the Inbox when its check passes, not on your word."
             : "Decide it under the project's rules and write the decision in the Registro (lampd item new --kind decided); "

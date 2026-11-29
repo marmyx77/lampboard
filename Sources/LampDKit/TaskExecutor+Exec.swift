@@ -41,6 +41,8 @@ extension TaskExecutor {
         let created: [String] = events.compactMap {
             guard case .created(let item) = $0.change else { return nil }
             if state[item.id] != nil { return item.id }
+            // The net read this turn first, and the person may have answered it since.
+            if let key = item.idempotencyKey, let written = state.written(under: key) { return written.entry.item.id }
             return state.all.first { $0.isOpen && $0.item.identityKey != nil && $0.item.identityKey == item.identityKey }?.item.id
         }
 

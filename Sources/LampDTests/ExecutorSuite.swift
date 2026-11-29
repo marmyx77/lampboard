@@ -416,14 +416,14 @@ enum ExecutorSuite {
             let ex = executor(p, fake)
             let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: ex))
             _ = try? round.run(now: t0)
-            let absent = { RegistroStore(paths: p).state().all.first { $0.item.identityKey == "shop:absence:p1" } }
+            let absent = { RegistroStore(paths: p).state().all.first { $0.item.identityKey == "shop:absence" } }
             t.expectEqual(absent()?.isOpen, true, "nothing runs for qa: an absence")
             // qa runs now: the same item, no second one.
             _ = ex.start(TaskSpec(id: "qa-1", adapter: .command, folder: folder(p), instructions: "Fix it.", command: adapter(p)),
                          origin: .auto, team: .init(project: "shop", role: "qa"), now: t0 + 60)
             _ = try? round.run(now: t0 + 120)
             _ = try? round.run(now: t0 + 240)
-            t.expectEqual(RegistroStore(paths: p).state().all.filter { $0.item.identityKey == "shop:absence:p1" }.count, 1)
+            t.expectEqual(RegistroStore(paths: p).state().all.filter { $0.item.identityKey == "shop:absence" }.count, 1)
             t.expectEqual(absent()?.isOpen, false, "a live run: the absence passes and closes")
         },
 

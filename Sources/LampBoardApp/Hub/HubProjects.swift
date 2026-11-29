@@ -150,18 +150,20 @@ enum HubColumnData {
         guard let panel = model.deps.panel() else { return nil }
         return ProjectColumn.list(state ?? model.deps.store.state, options: options ?? panel.columnOptions,
                                   entries: HubProjectsSection.entries(model: model), expanded: expanded ?? panel.preferences.expandedRows,
-                                  directors: model.deps.teams?.directors ?? [],
+                                  directors: shared(model).directors,
                                   sight: { host in model.deps.store.remoteSight[host].map { $0.reachable ? .answers : .silent } ?? .unknown })
     }
 
     /// What is the same for every project of one drawing, read once: the preferences and the
     /// Inbox are not asked twenty-eight times a redraw.
     struct Shared {
+        let directors: Set<String>
         let muted: Set<String>
         let needsYou: [String: Int]
         let broken: [String: Int]
 
         @MainActor init(_ model: HubModel) {
+            directors = model.deps.teams?.directors ?? []
             muted = model.deps.panel()?.preferences.mutedWorkspaces ?? []
             let rows = model.deps.inbox?.inbox?.rows ?? []
             needsYou = rows.filter { $0.section == "needsYou" }.reduce(into: [:]) { $0[$1.project, default: 0] += 1 }
@@ -169,8 +171,19 @@ enum HubColumnData {
         }
     }
 
-    static func project(_ ref: HubProjectRef, model: HubModel, shared: Shared? = nil) -> ProjectColumn.Project {
-        let shared = shared ?? Shared(model)
+    private static var current: Shared?
+
+    /// The same for everything drawn in one turn of the run loop, the Hub's column and the panel's.
+    static func shared(_ model: HubModel) -> Shared {
+        if let current { return current }
+        let made = Shared(model)
+        current = made
+        DispatchQueue.main.async { current = nil }
+        return made
+    }
+
+    static func project(_ ref: HubProjectRef, model: HubModel) -> ProjectColumn.Project {
+        let shared = shared(model)
         var project = ProjectColumn.Project()
         project.path = ref.host == nil ? ProjectPage.tilde(ref.root, home: AppConfig.homeDirectory.path) : ref.root
         project.host = ref.host

@@ -53,18 +53,14 @@ final class DemoWorld {
         marks.unread[id] = elapsed
     }
 
-    /// The demo Inbox's rows the person answered, cleared or put off (DemoInbox).
-    private(set) var inboxGone: [String: DemoInbox.Gone] = [:]
-    private(set) var inboxAsked = false
-
-    func act(onInboxItem action: RegistroAction) {
-        guard inboxGone[action.item] == nil, action.verb != .seen else { return }
-        // The broken backup's check still fails: it stays, saying so.
-        if action.verb == .did, action.item == "backup" { inboxAsked = true; return }
-        // Given, a broken item stays until its check passes.
-        if action.verb == .give, action.item == "backup" { return }
-        inboxGone[action.item] = DemoInbox.Gone(at: elapsed, toHistory: action.verb != .snooze)
-    }
+    /// How the demo's Inbox behaves (`-demo-inbox`), for the tests.
+    var inboxHow: Set<String> = []
+    private let made = Date()
+    /// The Inbox's clock: it moves by the second even where the lights stand still.
+    func inboxNow() -> Date { frozenElapsed.map { start.addingTimeInterval($0 + Date().timeIntervalSince(made)) } ?? Date() }
+    /// The demo machine's Registro (DemoInbox).
+    private(set) lazy var registro = DemoRegistro(start: start, now: { [weak self] in self?.inboxNow() ?? Date() }, how: inboxHow,
+                                                  speed: inboxHow.contains("slow") ? 0.5 : isFrozen ? 4 : 1)
 
     /// The fake Claude in the terminal answered the permission.
     func answerPermission(_ id: String, allowed: Bool) {
@@ -138,17 +134,17 @@ final class DemoLightsSource: LightsSource {
         case .markUnread(let id): world.markUnread(id)
         // The demo's names, order, hidden rows and quiet settings live in the
         // phone's own preferences; a real source keeps them too (v1 `cmd`).
-        case .rename, .hide, .mute, .calmBlink, .focus, .presence, .order, .dismiss: break
+        case .rename, .hide, .mute, .calmBlink, .focus, .presence, .order, .dismiss, .language: break
         }
     }
 
     /// The demo's Inbox lives on its Linux machine, as `lampd`'s does.
     func inbox() async -> RegistroInboxJSON.Payload? {
         guard machine == DemoInbox.machine else { return nil }
-        return DemoInbox.payload(start: world.start, elapsed: world.elapsed, gone: world.inboxGone, asked: world.inboxAsked)
+        return world.registro.payload
     }
 
-    var takesItemActions: Bool { machine == DemoInbox.machine }
+    var takesItemActions: Bool { machine == DemoInbox.machine && !world.inboxHow.contains("unpaired") }
 
     /// The demo's readings for the Today tab, kept by the same machine as its Inbox.
     func today() async -> TodayJSON.Payload? {
@@ -158,9 +154,20 @@ final class DemoLightsSource: LightsSource {
     }
 
     func act(onItem action: RegistroAction) async throws {
-        guard machine == DemoInbox.machine else { throw ActionFailure("\(displayName) keeps no Inbox.") }
-        world.act(onInboxItem: action)
+        guard machine == DemoInbox.machine else { throw ItemFailure(.refused, "\(displayName) keeps no Inbox") }
+        try world.registro.act(action)
     }
+
+    func prepareToAct() async throws {
+        if world.inboxHow.contains("faceid") { throw ItemFailure(.notSent, "Face ID was cancelled") }
+        world.registro.prepare()
+    }
+
+    func inboxPage(_ query: DoneQuery) async -> DonePage? { machine == DemoInbox.machine ? world.registro.page(query) : nil }
+
+    func picture(item: String, file: ItemFile) async -> Data? { world.registro.picture(file.id) }
+
+    func putPicture(_ data: Data, named name: String, item: String) async throws -> String { world.registro.put(data) }
 
     /// Pull-to-refresh: nothing to fetch, only the wait a test asked for.
     func lookNow() async {

@@ -31,6 +31,9 @@ struct GeneralPane: View {
                     model.showInDock(value)
                 }
             }
+            SettingsGroupBox(title: groupTitle(.agentLanguage)) {
+                SettingRow(id: .agentLanguage) { AgentLanguagePicker(preferences: preferences) { model.refresh() } }
+            }
             SettingsGroupBox(title: groupTitle(.launchAtLogin)) {
                 if flags.canLaunchAtLogin {
                     SettingToggle(id: .launchAtLogin, isOn: flags.launchesAtLogin) { _ in
@@ -41,6 +44,46 @@ struct GeneralPane: View {
                 }
             }
         }
+    }
+}
+
+/// The same as this Mac, or a language: side by side while they are few, each as
+/// wide as its words.
+struct AgentLanguagePicker: View {
+    let preferences: Preferences
+    let changed: () -> Void
+
+    var body: some View {
+        let chosen = preferences.agentLanguage?.value ?? ItemLanguage.system
+        let choices = AgentLanguage.choices(preferred: Preferences.macLanguages, chosen: chosen)
+        if choices.count <= 3 {
+            HStack(spacing: 0) {
+                ForEach(Array(choices.enumerated()), id: \.element.value) { index, choice in
+                    if index > 0 { Divider().frame(height: 26) }
+                    Button { choose(choice.value) } label: {
+                        Text(choice.label).font(.system(size: 12)).fixedSize().padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(choice.value == chosen ? Color.accentColor.opacity(0.22) : .clear).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(choice.value == chosen ? [.isSelected, .isButton] : .isButton)
+                    .accessibilityIdentifier("settings.agentLanguage.\(choice.value)")
+                }
+            }
+            .background(Color.primary.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.primary.opacity(0.15), lineWidth: 1))
+            .fixedSize()
+        } else {
+            Picker("", selection: Binding(get: { chosen }, set: choose)) {
+                ForEach(choices, id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .labelsHidden().fixedSize().accessibilityIdentifier("settings.agentLanguage")
+        }
+    }
+
+    private func choose(_ value: String) {
+        preferences.agentLanguage = RowPreferences.Stamped(value, at: Date())
+        changed()
     }
 }
 

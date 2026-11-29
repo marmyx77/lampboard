@@ -43,11 +43,9 @@ final class LightsStore {
     var actionNote: ActionNote?
     /// The action under way, said over the screen while the machine answers.
     var actionBusy: String?
-    /// The machines that answered with an Inbox at least once (D191).
-    @ObservationIgnored private var inboxSources: Set<String> = []
-    /// The Inbox as last read, with what the person just did to its rows: the
+    /// The Inbox as last read, with what the person is writing and has pressed: the
     /// Inbox tab draws it and its badge counts it (LightsStore+Inbox).
-    var inboxBoard = InboxBoard()
+    private(set) var inboxDesk: InboxDesk
     /// Every machine's readings for the Today tab (D4), as one; nil until read
     /// or when no machine keeps any.
     var todayReadings: TodayJSON.Payload?
@@ -70,6 +68,8 @@ final class LightsStore {
     let launch: LaunchOptions
     @ObservationIgnored private let preferences: PreferenceStore
     @ObservationIgnored private var world: DemoWorld?
+    var demoWorld: DemoWorld? { world }
+    @ObservationIgnored private let inboxStore: InboxDraftStore
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var started = false
 
@@ -77,9 +77,14 @@ final class LightsStore {
     /// shape the v1 sources found by pairing (Bonjour, QR) will take in W6.
     @ObservationIgnored private let extraSources: [any LightsSource]
 
-    init(defaults: UserDefaults = .standard, launch: LaunchOptions = .current, extraSources: [any LightsSource] = []) {
+    init(defaults: UserDefaults = .standard, launch: LaunchOptions = .current, extraSources: [any LightsSource] = [],
+         inboxStore: InboxDraftStore? = nil) {
         self.launch = launch
         self.extraSources = extraSources
+        let inboxStore = inboxStore ?? InboxDraftStore()
+        self.inboxStore = inboxStore
+        if launch.resetState { inboxStore.reset() }
+        inboxDesk = InboxDesk(store: inboxStore)
         let preferences = PreferenceStore(defaults: defaults)
         if launch.resetState { preferences.reset() }
         if launch.forceDemo { preferences.save(demoEnabled: true) }
@@ -88,6 +93,15 @@ final class LightsStore {
         self.demoEnabled = preferences.demoEnabled
         self.machines = preferences.machines
         self.terminalLook = preferences.terminalLook()
+        savedAgentLanguage = preferences.agentLanguage
+    }
+
+    /// The language last chosen here, for a machine that does not say its own.
+    private(set) var savedAgentLanguage: String?
+
+    func saveAgentLanguage(_ value: String) {
+        savedAgentLanguage = value
+        preferences.save(agentLanguage: value)
     }
 
     func setTerminalLook(_ look: TerminalLook) {
@@ -112,8 +126,10 @@ final class LightsStore {
         tasks.removeAll()
         states.removeAll()
         expanded.removeAll()
-        // Another set of machines: the last one's Inbox is not theirs.
-        inboxBoard = InboxBoard()
+        // Another set of machines: the last one's Inbox is not theirs. What was being
+        // written is on disk, and comes back with its item.
+        inboxDesk.retire()
+        inboxDesk = InboxDesk(store: inboxStore, reach: inboxReach)
         todayReadings = nil
         todayLoadedOnce = false
         prefs = preferences.prefs(demo: demoEnabled)
@@ -122,6 +138,7 @@ final class LightsStore {
         if demoEnabled {
             let world = launch.frozenAt.map { DemoWorld.frozen(at: $0) } ?? DemoWorld()
             world.lookTakes = launch.demoLookTakes
+            world.inboxHow = launch.demoInbox
             self.world = world
             sources += DemoMachine.allCases.map { DemoLightsSource(machine: $0, world: world) }
         } else {
@@ -691,29 +708,6 @@ final class LightsStore {
         now = clock()
         // The badge counts what waits now, not what waited when the app left.
         Task { [weak self] in await self?.loadInbox() }
-    }
-
-    /// Every machine's Inbox as one (the person sees everything, ADR-69 Q9).
-    /// Keyed by the source's id, never its name: two machines may both be «Linux».
-    /// A machine that answered before and did not this time makes the page say it
-    /// can't check, rather than look green (finding 3).
-    func inbox() async -> RegistroInboxJSON.Payload? {
-        var found: [String: RegistroInboxJSON.Payload] = [:]
-        var silent = false
-        for source in sources {
-            if let inbox = await source.inbox() {
-                found[source.id] = inbox
-                inboxSources.insert(source.id)
-            } else if inboxSources.contains(source.id) {
-                // It had a Registro, and did not answer this time.
-                silent = true
-            }
-        }
-        // Forget machines that are no longer sources.
-        inboxSources.formIntersection(sources.map(\.id))
-        guard var merged = RegistroInboxJSON.merge(found) else { return silent ? RegistroInboxJSON.cantCheck() : nil }
-        if silent { merged.cantCheck = true }
-        return merged
     }
 
     func transcript(_ sessionId: String, last: Int = 12) async throws -> TranscriptSlice {

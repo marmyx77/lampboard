@@ -213,7 +213,10 @@ public struct TeamLive: Codable, Sendable, Equatable {
             let who = String(key.dropFirst(project.count + 1))
             brake += ledger.skips.map { ($0.at, "\(clock($0.at)) · \(who) · \($0.reason)") }
         }
-        let facts = AssignedWork.Facts(now: now, liveRuns: running, intents: intents, stopped: stopped)
+        // A director that has been woken here, and whose last run did not fail, has what is blocked (D207).
+        let director = team.mode == .org ? team.director.flatMap { ledgers["\(project)/\($0)"] } : nil
+        let directed = director.map { $0.running != nil || $0.runs.first?.succeeded == true } ?? false
+        let facts = AssignedWork.Facts(now: now, liveRuns: running, intents: intents, stopped: stopped, directed: directed)
         return TeamLive(project: project, folder: folder, name: team.name, mode: team.mode, director: team.director,
                         account: team.account, budget: team.budget, roles: roles, proposals: proposals,
                         brake: brake.sorted { $0.0 > $1.0 }.prefix(brakeKept).map(\.1),

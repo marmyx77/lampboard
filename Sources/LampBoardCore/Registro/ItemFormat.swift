@@ -193,7 +193,7 @@ public struct DonePage: Codable, Sendable, Equatable {
     static func matches(_ entry: RegistroState.Entry, _ words: [String]) -> Bool {
         guard !words.isEmpty else { return true }
         let parts = [entry.item.title, entry.item.detail ?? "", entry.item.owner.project, entry.item.owner.role ?? "",
-                     entry.answer.map { ItemLog.label($0, entry) } ?? "", entry.result ?? ""] + entry.thread.map(\.message.text)
+                     entry.answer.map { ItemLog.label($0, entry) } ?? "", entry.result ?? ""] + entry.thread.map(\.message.text) + entry.signals.map(\.title)
         let text = parts.joined(separator: "\n").lowercased()
         return words.allSatisfy(text.contains)
     }

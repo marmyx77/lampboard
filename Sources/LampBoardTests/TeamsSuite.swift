@@ -347,6 +347,17 @@ enum TeamsSuite {
             t.expectEqual(stage(.withdrawn(item: "hire", by: "ceo")), .withdrawn)
         },
 
+        TestCase("P13: a yes is taken from the Mac alone, which writes the role; a no from any device (D223)") { t in
+            let item = proposal.item(id: "p1", project: "core-exec-team", by: "ceo", account: "default", now: at(0))
+            guard let open = RegistroState(events: [RegistroEvent(at: at(0), .created(item))])["p1"] else { return t.fail("not there") }
+            func refused(_ option: String?, _ device: String) -> Bool {
+                open.answerRefusal(option: option, text: option == nil ? "no" : nil, seq: nil, device: device, stuck: false, at: at(1))?.hasPrefix("a role is added on the Mac") == true
+            }
+            t.expect(refused("add", "phone") && refused("add@2", "phone") && refused("add", "iphone-1") && refused("add", "d1"), "from anywhere else")
+            t.expect(!refused("add", "mac"), "the Mac's")
+            t.expect(!refused("not_now", "phone") && !refused(nil, "phone"), "a no")
+        },
+
         TestCase("Piece 15: the life of a proposal — only the person approves; the «hello» check decides ready or failed") { t in
             func go(_ s: RoleProposal.Stage, _ c: RoleProposal.Command, _ a: RoleProposal.Actor = .person, now: Date = at(1)) -> RoleProposal.Stage? {
                 try? RoleProposal.transition(s, c, by: a, proposedAt: t0, now: now).get()

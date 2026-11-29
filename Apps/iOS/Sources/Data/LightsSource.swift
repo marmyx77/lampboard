@@ -92,6 +92,8 @@ enum LightsCommand: Sendable, Equatable {
     /// sent every so often while it is.
     case presence(sessionId: String?)
     case order([String])
+    /// The language agents write to the person in: `system`, or a tag (docs/10).
+    case language(String)
 }
 
 /// One message of a conversation, for the reading view.
@@ -169,6 +171,16 @@ protocol LightsSource: AnyObject {
     /// What the person did to one of the machine's Inbox items (D191); throws
     /// with words for the person when it did not happen.
     func act(onItem action: RegistroAction) async throws
+    /// Looks at the way to the machine before something is sent, and asks for Face
+    /// ID if it has to be asked: at the press, with the person there.
+    func prepareToAct() async throws
+    /// A page of the items done, or of the waiting ones it does not carry; nil when
+    /// the machine keeps none, or did not answer.
+    func inboxPage(_ query: DoneQuery) async -> DonePage?
+    /// A picture of an item's conversation, whole; nil when it cannot be had.
+    func picture(item: String, file: ItemFile) async -> Data?
+    /// A picture up, beside an item: what the machine calls it.
+    func putPicture(_ data: Data, named name: String, item: String) async throws -> String
 }
 
 extension LightsSource {
@@ -178,8 +190,18 @@ extension LightsSource {
     func today() async -> TodayJSON.Payload? { nil }
     var takesItemActions: Bool { actions != nil }
     func act(onItem action: RegistroAction) async throws {
-        guard let actions else { throw ActionFailure("This machine takes answers only with its action key paired.") }
+        guard let actions else { throw ItemFailure(.notSent, "This machine takes answers only with its action key paired.") }
         try await actions.item(action)
+    }
+    func prepareToAct() async throws {
+        guard let actions else { throw ItemFailure(.notSent, "This machine takes answers only with its action key paired.") }
+        try await actions.prepare()
+    }
+    func inboxPage(_ query: DoneQuery) async -> DonePage? { nil }
+    func picture(item: String, file: ItemFile) async -> Data? { nil }
+    func putPicture(_ data: Data, named name: String, item: String) async throws -> String {
+        guard let actions else { throw ItemFailure(.notSent, "This machine takes pictures only with its action key paired.") }
+        return try await actions.picture([UInt8](data), named: name, item: item)
     }
     func terminalAvailability(for session: LightSession) -> TerminalAvailability { terminal }
     func canAnswerFromList(_ session: LightSession) -> Bool { true }

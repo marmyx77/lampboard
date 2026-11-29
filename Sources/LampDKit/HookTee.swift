@@ -221,11 +221,18 @@ public final class HookTee: @unchecked Sendable {
     /// With nobody listening the answer is an unsigned `ask`: the mod trusts
     /// only a signed one, so the session shows its own dialog — nothing on this
     /// machine answers a permission (R3, R4).
+    ///
+    /// An ask whose mode decides by itself (D208) gets that unsigned `ask` at once:
+    /// the Mac would say the same (D139) a round trip later, with the row amber
+    /// meanwhile. A question of the agent's (`/question`) is a person's in any mode.
     private func observe(_ request: HTTPRequest, route: HookRoutes.Route, on fd: Int32) -> Data? {
         guard request.method == "POST" else { return HTTPRequestParser.response(status: 405, reason: "Method Not Allowed") }
         let now = Date()
         let decoded = route.path == AppConfig.questionPath
             ? QuestionGate.decode(request.body, at: now) : PermissionGate.decode(request.body, at: now)
+        if route.path == AppConfig.checkPath, let decoded, !hooks.asksPerson(decoded.sessionId) {
+            return HTTPRequestParser.response(status: 200, reason: "OK", body: PermissionGate.Verdict.ask.rawValue)
+        }
         let entry = decoded.map { hooks.hold($0, at: now) }
         if let entry {
             changed(now)

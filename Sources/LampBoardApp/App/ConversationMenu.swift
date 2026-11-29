@@ -89,8 +89,16 @@ struct SessionMenuContext {
 /// The menu itself, as SwiftUI draws it.
 struct ConversationMenu: View {
     let context: SessionMenuContext?
+    /// Read as the view is made and not as it is drawn: made of the same conversation, it
+    /// is not drawn again, and its menu went on saying where it no longer runs.
+    private let entries: [MenuEntry]
+
+    init(context: SessionMenuContext?) {
+        self.context = context
+        entries = context?.entries ?? []
+    }
 
     var body: some View {
-        if let context { MenuEntriesView(entries: context.entries) { context.perform($0) } }
+        if let context { MenuEntriesView(entries: entries) { context.perform($0) } }
     }
 }

@@ -240,7 +240,9 @@ enum TeamSheetsSuite {
             t.expectEqual(live.proposals.first?.by, "ceo")
             t.expectEqual(live.brake.count, 2, "only this project's ledgers")
             t.expect(live.brake.first?.hasSuffix("· ceo · skip same_digest") == true, "\(live.brake)")
-            t.expectEqual(live.absences.count, 2, "a block with no reason, a problem nothing picks up: \(live.absences)")
+            t.expectEqual(live.absences.count, 1, "a problem nothing picks up; the block with no reason is its running director's: \(live.absences)")
+            let alone = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: events), ledgers: [:], now: at(10))
+            t.expectEqual(alone.absences.count, 2, "with no director woken here, the block too: \(alone.absences)")
             let wire = try? JSONEncoder().encode(TeamsWire([live]))
             let back = wire.flatMap { try? JSONDecoder().decode(TeamsWire.self, from: $0) }
             t.expectEqual(back?.teams.first, live)

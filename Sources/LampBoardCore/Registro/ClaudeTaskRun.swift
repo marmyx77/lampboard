@@ -56,7 +56,8 @@ public enum ClaudeTaskRun {
             switch type {
             case "assistant":
                 guard let message = record["message"] as? [String: Any] else { continue }
-                if let id = message["id"] as? String, !id.isEmpty { stream.lastMessageId = id }
+                // A sub-agent's message is not the conversation's last word.
+                if let id = message["id"] as? String, !id.isEmpty, !(record["parent_tool_use_id"] is String) { stream.lastMessageId = id }
                 for block in message["content"] as? [[String: Any]] ?? [] {
                     switch block["type"] as? String {
                     case "text":
@@ -123,7 +124,7 @@ public enum ClaudeTaskRun {
         guard !text.isEmpty else { return [] }
         return TurnCapture.events(from: TurnCapture.Turn(
             session: session ?? spec.id, project: (spec.folder as NSString).lastPathComponent, account: account,
-            messageId: messageId ?? "task:\(spec.id)", text: text, at: at)).compactMap {
+            messageId: messageId ?? "task:\(spec.id)", text: text, at: at, providerId: messageId)).compactMap {
             if case .created(let item) = $0.change { return item }
             return nil
         }
