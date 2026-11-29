@@ -142,6 +142,15 @@ public enum WorkGraph {
 
     // theirs: server/src/services/recovery/issue-graph-liveness.ts#classifyIssueGraphLiveness at dadbc495
     public static func findings(project: String, _ nodes: [Node], edges: [Edge], roles list: [Role], now: Date) -> [Finding] {
+        walk(project: project, nodes, edges: edges, roles: list, now: now).findings
+    }
+
+    /// No walk goes deeper than this: a chain that does is a circle not cut.
+    public static let deepest = 256
+
+    /// The findings, and how many steps the walk took: a circle that is not cut is seen as
+    /// steps, never as a stack that runs out.
+    public static func walk(project: String, _ nodes: [Node], edges: [Edge], roles list: [Role], now: Date) -> (findings: [Finding], steps: Int) {
         let roles = Roles(list)
         let byId = Dictionary(nodes.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         var blockers: [String: [Node]] = [:]
@@ -180,7 +189,10 @@ public enum WorkGraph {
             let why = roles.byId[role].map { $0.standing == .ready ? "answers to somebody who is gone" : "is \($0.standing.rawValue)" } ?? "is no role of the team any more"
             return make(source, .uninvokable, b, path, "\(source.title) is blocked by \(b.title), whose role, \(role), \(why).", key: b.id)
         }
+        var steps = 0
         func chain(_ source: Node, _ current: Node, _ path: [Node], _ seen: Set<String>) -> Finding? {
+            steps += 1
+            guard path.count <= deepest else { return nil }
             guard !seen.contains(current.id) else { return nil }
             let seen = seen.union([current.id])
             for b in blockers[current.id] ?? [] where b.status != .done {
@@ -204,6 +216,6 @@ public enum WorkGraph {
             }
             if n.status == .inReview, found == nil, !inspected.contains(n.id), let one = review(n, n, [n]) { out.append(one) }
         }
-        return out
+        return (out, steps)
     }
 }

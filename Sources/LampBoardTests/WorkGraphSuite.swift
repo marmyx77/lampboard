@@ -138,6 +138,8 @@ enum WorkGraphSuite {
             t.expectEqual(find([a, b], edges: [.init("a", blocks: "b"), .init("b", blocks: "a")]), [], "each is inside the other: the rule of two that wait on each other says it")
             let entry = find([source(), a, b], edges: [.init("a", blocks: "source"), .init("b", blocks: "a"), .init("a", blocks: "b")])
             t.expectEqual(entry, [], "no leaf: cut")
+            let walked = G.walk(project: "shop", [source(), a, b], edges: [.init("a", blocks: "source"), .init("b", blocks: "a"), .init("a", blocks: "b")], roles: [coder, manager], now: t0)
+            t.expect(walked.steps <= 6, "cut at once, in \(walked.steps) steps")
             t.expectEqual(find([source(), blocker(.done)]), [])
             t.expectEqual(find([source()], edges: [.init("nowhere", blocks: "source")]), [])
         },
