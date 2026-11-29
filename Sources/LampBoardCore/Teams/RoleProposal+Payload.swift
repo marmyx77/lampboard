@@ -74,6 +74,7 @@ extension RoleProposal {
         return out
     }
 
+    // theirs: packages/shared/src/validators/agent.ts#createAgentHireSchema at dadbc495
     /// Reads the JSON an agent wrote, field by field: what is missing, what is not what
     /// it should be, what it does not have.
     public static func read(_ data: Data, project: String) -> Result<RoleProposal, ProposalProblems> {
@@ -131,6 +132,7 @@ extension RoleProposal {
 
     // MARK: asked again (T-H04)
 
+    // theirs: server/src/routes/agents.ts#hireFingerprint at dadbc495
     /// What its proposal is named by in a project: the role, the words, and how many of
     /// the role's were settled before. Two written at once, word for word, are one item;
     /// other words never fall into an older item's, whose words the person read; and a

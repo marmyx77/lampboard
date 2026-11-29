@@ -5,6 +5,7 @@
 // Paperclip AI. Changed: one check type for every agent. See Ported/PAPERCLIP.md.
 import Foundation
 
+// theirs: packages/adapter-utils/src/types.ts#AdapterEnvironmentCheck at dadbc495
 /// One thing an environment test looked at.
 public struct EnvironmentCheck: Codable, Equatable, Sendable {
     public enum Level: String, Codable, Sendable { case info, warn, error }
@@ -30,6 +31,7 @@ public struct EnvironmentCheck: Codable, Equatable, Sendable {
     }
 }
 
+// theirs: packages/adapter-utils/src/types.ts#AdapterEnvironmentTestResult at dadbc495
 /// A role's environment, tested (T-L07…T-L11): what was looked at, in order.
 public struct EnvironmentTest: Codable, Equatable, Sendable {
     public enum Status: String, Codable, Sendable { case pass, warn, fail }
@@ -104,11 +106,13 @@ public enum Probe {
         text.range(of: #"\bhello\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    // theirs: packages/adapters/claude-local/src/server/cli-capabilities.ts#parseClaudeCliVersion at dadbc495
     /// `2.1.286 (Claude Code)` → `2.1.286`.
     public static func version(in output: String) -> String? {
         output.range(of: #"\b\d+\.\d+\.\d+\b"#, options: .regularExpression).map { String(output[$0]) }
     }
 
+    // theirs: packages/adapters/claude-local/src/server/cli-capabilities.ts#claudeCliVersionAtLeast at dadbc495
     /// False for anything that is not three numbers.
     public static func version(_ version: String, atLeast minimum: String) -> Bool {
         func parts(_ s: String) -> [Int]? {
@@ -121,6 +125,7 @@ public enum Probe {
         return true
     }
 
+    // theirs: packages/adapters/claude-local/src/server/cli-capabilities.ts#claudeCommandLooksLike at dadbc495
     public static func looksLike(_ command: String, _ name: String) -> Bool {
         (command as NSString).lastPathComponent.lowercased() == name
     }

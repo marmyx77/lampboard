@@ -28,6 +28,7 @@ enum AgentProbesSuite {
     }
 
     static let codex: [TestCase] = [
+        // theirs: packages/adapters/codex-local/src/server/test.remote.test.ts › codex remote environment diagnostics › fails before the hello probe when the sandbox Codex CLI is older than the model's floor
         bench("codex test.remote.test.ts :270 fails before the hello probe when the Codex CLI is older than the model's floor") { t, b in
             b.fake("codex", stdout: codexHello, version: "codex-cli 0.156.0")
             let test = b.test(.codex, model: "gpt-6.1-sol")
@@ -38,6 +39,7 @@ enum AgentProbesSuite {
             t.expect(test.has("codex_hello_probe_skipped_cli_version"))
             t.expectEqual(b.calls, ["version"])
         },
+        // theirs: packages/adapters/codex-local/src/server/test.remote.test.ts › codex remote environment diagnostics › runs the hello probe when the sandbox Codex CLI satisfies the model's floor
         bench("codex test.remote.test.ts :302 runs the hello probe when the Codex CLI satisfies the model's floor") { t, b in
             b.fake("codex", stdout: codexHello, stderr: pluginNoise, version: "codex-cli 0.160.0")
             let test = b.test(.codex, model: "gpt-6.1-sol", environment: ["OPENAI_API_KEY": "fake"])
@@ -46,6 +48,7 @@ enum AgentProbesSuite {
             t.expect(test.has("codex_hello_probe_passed"))
             t.expectEqual(b.calls, ["version", "hello"])
         },
+        // theirs: packages/adapters/codex-local/src/server/test.remote.test.ts › codex remote environment diagnostics › skips the version probe for models without a verified floor
         bench("codex test.remote.test.ts :322 skips the version probe for models without a verified floor") { t, b in
             b.fake("codex", stdout: codexHello, version: "codex-cli 0.160.0")
             let test = b.test(.codex, model: "gpt-5.6-sol", environment: ["OPENAI_API_KEY": "fake"])
@@ -53,6 +56,7 @@ enum AgentProbesSuite {
             t.expect(!test.checks.contains { $0.code.hasPrefix("codex_cli_version_") })
             t.expectEqual(b.calls, ["hello"])
         },
+        // theirs: packages/adapters/codex-local/src/server/test.remote.test.ts › codex remote environment diagnostics › names the backend's ChatGPT model rejection instead of a generic probe failure
         bench("codex test.remote.test.ts :338 names the backend's ChatGPT model rejection instead of a generic probe failure") { t, b in
             b.fake("codex", stderr: rejection("gpt-6.1-sol"), exit: 1, version: "codex-cli 0.160.0")
             let test = b.test(.codex, model: "gpt-6.1-sol")
@@ -63,6 +67,7 @@ enum AgentProbesSuite {
             t.expect(check?.hint?.contains("0.159.0") == true && check?.hint?.contains("plan") == true)
             t.expect(!test.has("codex_hello_probe_failed") && !test.has("codex_hello_probe_auth_required"))
         },
+        // theirs: packages/adapters/codex-local/src/server/test.remote.test.ts › codex remote environment diagnostics › names the ChatGPT retirement when the backend rejects a retired model
         bench("codex test.remote.test.ts :375 names the ChatGPT retirement when the backend rejects a retired model") { t, b in
             b.fake("codex", stderr: rejection("gpt-5.5"), exit: 1)
             let check = b.test(.codex, model: "gpt-5.5").checks.first { $0.code == "codex_hello_probe_model_rejected" }
@@ -75,12 +80,14 @@ enum AgentProbesSuite {
             t.expect(test.has("codex_hello_probe_failed"))
             t.expect(!b.text(test).contains("LEAK"))
         },
+        // theirs: server/src/__tests__/codex-local-adapter-environment.test.ts › codex_local environment diagnostics › creates a missing working directory when cwd is absolute
         bench("codex-local-adapter-environment.test.ts :91 creates a missing working directory when cwd is absolute") { t, b in
             b.fake("codex", stdout: codexHello)
             let test = b.test(.codex, model: "", folder: b.root + "/absent/workspace")
             t.expect(test.has("codex_cwd_valid"))
             t.expect(FileManager.default.fileExists(atPath: b.root + "/absent/workspace"))
         },
+        // theirs: server/src/__tests__/codex-local-adapter-environment.test.ts › codex_local environment diagnostics › emits codex_native_auth_present when ~/.codex/auth.json exists and OPENAI_API_KEY is unset
         bench("codex-local-adapter-environment.test.ts :117 emits codex_native_auth_present when auth.json exists and OPENAI_API_KEY is unset (looked for, never opened)") { t, b in
             b.fake("codex", stdout: codexHello)
             let home = b.root + "/codex-home"
@@ -93,6 +100,7 @@ enum AgentProbesSuite {
             t.expect(!b.text(test).contains("fake-token"))
             t.expectEqual(test.status, .pass)
         },
+        // theirs: server/src/__tests__/codex-local-adapter-environment.test.ts › codex_local environment diagnostics › emits codex_openai_api_key_missing when neither env var nor native auth exists
         bench("codex-local-adapter-environment.test.ts :150 emits codex_openai_api_key_missing when neither env var nor native auth exists") { t, b in
             b.fake("codex", stdout: codexHello)
             for content in [nil, ""] as [String?] {
@@ -104,6 +112,7 @@ enum AgentProbesSuite {
                 t.expect(!test.has("codex_native_auth_present"))
             }
         },
+        // theirs: server/src/__tests__/codex-local-adapter-environment.test.ts › codex_local environment diagnostics › tests the managed provider without falling back to the host OpenAI key
         bench("codex-local-adapter-environment.test.ts :60 an unrelated plugin login warning is not a model authentication failure; a real refusal is") { t, b in
             b.fake("codex", stderr: pluginNoise + "\nUnable to start turn: disk is full", exit: 1)
             let full = b.test(.codex, model: "")
@@ -112,6 +121,7 @@ enum AgentProbesSuite {
             b.fake("codex", stderr: pluginNoise + "\nInvalid API key", exit: 1)
             t.expect(b.test(.codex, model: "").has("codex_hello_probe_auth_required"))
         },
+        // theirs: server/src/__tests__/codex-local-adapter-environment.test.ts › codex_local environment diagnostics › keeps hello probes free of plugin synchronization and repository instructions
         bench("codex-local-adapter-environment.test.ts :85 the hello runs without plugins or project documents, keeps no session and writes nothing") { t, b in
             b.fake("codex", stdout: codexHello)
             _ = b.test(.codex, model: "gpt-5.6-sol", effort: "high")
@@ -161,6 +171,7 @@ enum AgentProbesSuite {
             t.expect(!FileManager.default.fileExists(atPath: b.root + "/absent"))
             t.expectEqual(b.calls, [])
         },
+        // theirs: server/src/__tests__/opencode-local-adapter-environment.test.ts › opencode_local environment diagnostics › treats an empty OPENAI_API_KEY override as missing
         bench("opencode-local-adapter-environment.test.ts :32 treats an empty OPENAI_API_KEY override as missing") { t, b in
             openCodeFake(b)
             b.trusted["OPENAI_API_KEY"] = "fake-host-value"
@@ -168,6 +179,7 @@ enum AgentProbesSuite {
             t.expect(test.checks.first { $0.code == "opencode_openai_api_key_missing" }?.hint?.contains("empty") == true)
             t.expect(!b.read("env").contains("fake-host-value"), "nor is the machine's key put in its place")
         },
+        // theirs: server/src/__tests__/opencode-local-adapter-environment.test.ts › opencode_local environment diagnostics › classifies ProviderModelNotFoundError probe output as model-unavailable warning
         bench("opencode-local-adapter-environment.test.ts :67 classifies ProviderModelNotFoundError probe output as model-unavailable warning") { t, b in
             openCodeFake(b, models: "echo 'ProviderModelNotFoundError: ProviderModelNotFoundError' 1>&2; false")
             let test = b.test(.opencode, model: "")
@@ -175,6 +187,7 @@ enum AgentProbesSuite {
             t.expectEqual(test.status, .warn)
             t.expectEqual(b.calls, ["models"], "the hello is not spent")
         },
+        // theirs: packages/adapters/opencode-local/src/server/test.remote.test.ts › opencode remote environment diagnostics › reports a provider 401 as missing authentication, not a generic failure (%s)
         bench("opencode test.remote.test.ts :122 reports a provider 401 as missing authentication, not a generic failure") { t, b in
             for message in ["Missing Authentication header", "User not found."] {
                 openCodeFake(b, stdout: failure(401, message), exit: 1)
@@ -184,12 +197,15 @@ enum AgentProbesSuite {
                 t.expect(!b.text(test).contains(message))
             }
         },
+        // theirs: packages/adapters/opencode-local/src/server/test.remote.test.ts › opencode remote environment diagnostics › keeps other provider statuses a generic probe failure (%s)
         bench("opencode test.remote.test.ts :136 keeps other provider statuses a generic probe failure") { t, b in
             for status in [500, 429] {
                 openCodeFake(b, stdout: failure(status, "Upstream error"), exit: 1)
                 t.expectEqual(b.test(.opencode, model: "openai/test-model").checks.first { $0.code == "opencode_hello_probe_failed" }?.level, .error)
             }
         },
+        // theirs: packages/adapters/opencode-local/src/server/test.remote.test.ts › opencode remote environment diagnostics › validates a native model with the real probe path and no catalog scan (%s)
+        // theirs: packages/adapters/opencode-local/src/server/test.remote.test.ts › opencode remote environment diagnostics › gives each concurrent native probe its own OpenCode data directory
         bench("opencode test.remote.test.ts :99 the hello is the model's proof: passed, sign-in wanted, model gone (A :145's own data folder is not ported: here its sign-in lives in it)") { t, b in
             openCodeFake(b)
             let passed = b.test(.opencode, model: "openai/test-model")
@@ -214,6 +230,7 @@ enum AgentProbesSuite {
     ]
 
     static let others: [TestCase] = [
+        // theirs: server/src/__tests__/gemini-local-adapter-environment.test.ts › gemini_local environment diagnostics › creates a missing working directory when cwd is absolute
         bench("gemini-local-adapter-environment.test.ts :45 creates a missing working directory when cwd is absolute (here Antigravity, whose hello is skipped and said so)") { t, b in
             b.fake("agy")
             let test = b.test(.antigravity, model: "", folder: b.root + "/absent/workspace")

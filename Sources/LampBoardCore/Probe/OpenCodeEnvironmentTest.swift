@@ -61,6 +61,7 @@ public enum OpenCodeEnvironmentTest {
 
     public static func arguments(model: String) -> [String] { ["run", "--format", "json"] + (model.isEmpty ? [] : ["--model", model]) }
 
+    // theirs: packages/adapters/opencode-local/src/server/parse.ts#parseOpenCodeJsonl at dadbc495
     static func read(_ stdout: String) -> (summary: String, error: String?, statuses: [Int]) {
         var texts: [String] = [], errors: [String] = [], statuses: [Int] = []
         for event in ClaudeTaskRun.records(stdout) {
@@ -80,6 +81,7 @@ public enum OpenCodeEnvironmentTest {
 
     static let signIn = RunFailure.rx(#"(?:auth(?:entication)?\s+required|api\s*key|invalid\s*api\s*key|not\s+logged\s+in|opencode\s+auth\s+login|free\s+usage\s+exceeded)"#)
 
+    // theirs: packages/adapters/opencode-local/src/server/test.ts#testEnvironment at dadbc495
     public static func outcome(_ output: ProbeOutput) -> (check: EnvironmentCheck, log: ProbeDiagnostic?) {
         func nonzero(_ label: ProbeDiagnostic.Label = .nonzeroExit) -> ProbeDiagnostic {
             ProbeDiagnostic("OpenCode hello probe failed", label, exitCode: Double(output.exitCode))

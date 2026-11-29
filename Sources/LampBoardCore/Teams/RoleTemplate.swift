@@ -41,6 +41,7 @@ public enum RoleTemplate: String, CaseIterable, Sendable {
 
     public func instructions(name: String, project: String) -> String { words(name: Self.named(name), project: project) + "\n\n" + Self.contract(project) }
 
+    // theirs: server/src/onboarding-assets/default/AGENTS.md at dadbc495
     /// A role nobody wrote words for.
     public static func standard(name: String, project: String) -> String { "You are \(named(name)), a role of \(project).\n\n" + contract(project) }
 

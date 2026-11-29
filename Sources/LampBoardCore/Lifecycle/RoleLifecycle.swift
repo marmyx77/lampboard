@@ -26,6 +26,7 @@ public enum RoleLifecycle {
         public init(_ description: String) { self.description = description }
     }
 
+    // theirs: server/src/modules/agent-lifecycle/domain/policy.ts#transition at dadbc495
     /// The next state, the same one, or why not.
     /// - Parameter back: where a resume goes when it is complete.
     public static func transition(_ state: State, _ command: Command, back: State = .ready) -> Result<State, Conflict> {
@@ -36,8 +37,10 @@ public enum RoleLifecycle {
         }
     }
 
+    // theirs: server/src/modules/agent-lifecycle/domain/policy.ts#compatibilityStatus at dadbc495
     public static func status(_ state: State, work: Work = .idle) -> Status { Status(rawValue: state.shown(execution: work.rawValue)) ?? .idle }
 
+    // theirs: server/src/modules/agent-lifecycle/domain/policy.ts#assertAgentPurgeAllowed at dadbc495
     /// A role is taken off the books only once it is over.
     public static func purgeRefusal(_ state: State) -> Conflict? {
         state.mayBePurged ? nil : Conflict("a role is removed for good only after its end is complete")

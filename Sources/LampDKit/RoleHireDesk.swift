@@ -83,6 +83,7 @@ public struct RoleHireDesk {
 
     // MARK: from the role
 
+    // theirs: server/src/modules/agent-lifecycle/index.ts#decideHire at dadbc495
     /// The person's yes or no said to the role instead of to its item: the same answer,
     /// to the one proposal open for it.
     public func answer(project: String, role: String, yes: Bool, caller: Caller) -> TeamCommand.Output {
@@ -107,6 +108,7 @@ public struct RoleHireDesk {
 
     // MARK: the yes
 
+    // theirs: server/src/modules/agent-lifecycle/adapters/approvals.ts#hireApprovalService at dadbc495
     /// The answered yes of this item carried as far as it goes now. Nil when there is
     /// none, or it is done.
     @discardableResult

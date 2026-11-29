@@ -35,10 +35,12 @@ enum RoleFilesSuite {
             t.expectEqual(label(.init(path: "a", size: 1, createdAt: made, binary: false)), "Date created 2026-11-01T12:00:00Z")
             t.expectEqual(label(.init(path: "a", size: 1, updatedAt: made.addingTimeInterval(86_400), createdAt: made, binary: false)), "Last updated 2026-11-02T12:00:00Z")
         },
+        // theirs: ui/src/pages/agent-detail/instruction-file-date.test.ts › Identity file dates › does not fabricate dates for old or invalid metadata
         TestCase("instruction-file-date.test.ts :10 does not fabricate dates for old or invalid metadata") { t in
             t.expectEqual(RoleBundle.dateLabel(nil) { "\($0)" }, "Date unavailable")
             t.expectEqual(RoleBundle.dateLabel(.init(path: "a", size: 1, binary: false)) { "\($0)" }, "Date unavailable")
         },
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › returns actual modification dates without inventing creation dates
         files("agent-instructions-service.test.ts :75 returns actual modification dates without inventing creation dates") { t, f, folder in
             let at = Date(timeIntervalSince1970: 1_700_000_000)
             try FileManager.default.setAttributes([.modificationDate: at], ofItemAtPath: folder + "/agents/qa/AGENTS.md")
@@ -46,6 +48,7 @@ enum RoleFilesSuite {
             t.expectEqual(file?.updatedAt, at)
             t.expectNil(file?.createdAt)
         },
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › lists external bundles containing large binary assets
         files(":89 lists bundles containing large binary assets, and reads the text beside them") { t, f, folder in
             put(folder + "/agents/qa/large.bin", Data(repeating: 0, count: RoleBundle.maxBytes + 1))
             put(folder + "/agents/qa/small.bin", Data([0x41, 0x00, 0x42]))
@@ -56,6 +59,7 @@ enum RoleFilesSuite {
             t.expectEqual(list[1].size, RoleBundle.maxBytes + 1)
             t.expectEqual(f.instructions(), "Check it.")
         },
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › filters junk files, dependency bundles, and python caches from bundle listings and exports
         files(":224 filters junk files, dependency bundles, and python caches from bundle listings") { t, f, folder in
             for path in [".gitignore", "docs/TOOLS.md", ".DS_Store", "Thumbs.db", "Desktop.ini", ".git/HEAD", "node_modules/pkg/index.js", "venv/lib.py", ".venv/x",
                          "__pycache__/x.pyc", ".nox/x", ".tox/x", ".pytest_cache/x", ".ruff_cache/x", "docs/module.pyc", "docs/._TOOLS.md", "python/__pycache__/module.cpython-313.pyc", ".pytest_cache/README.md", "docs/module.pyo", "docs/.DS_Store", ".lampboard/state"] {
@@ -63,6 +67,9 @@ enum RoleFilesSuite {
             }
             t.expectEqual(try f.list().map(\.path), ["AGENTS.md", ".gitignore", "docs/TOOLS.md"])
         },
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › recovers a managed bundle from disk when bundle config metadata is missing
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › prefers the managed bundle on disk when managed metadata points at a stale root
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › recovers the managed bundle when stale root metadata is present but mode is missing
         files(":288, :319, :443 the files are what is on the disk: nothing else says which they are") { t, f, folder in
             try FileManager.default.removeItem(atPath: folder + "/agents/qa/AGENTS.md")
             t.expectEqual(try f.list(), [])
@@ -74,6 +81,8 @@ enum RoleFilesSuite {
     ]
 
     static let reached: [TestCase] = [
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › records creation on new unversioned supporting files, then modification on updates
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › heals stale managed metadata when writing bundle files
         files(":62, :361 a file written is there, whole, with its folders; written again it is the new one") { t, f, _ in
             try f.write("docs/deep/NOTES.md", "one")
             t.expectEqual(try f.read("docs/deep/NOTES.md"), Data("one".utf8))
@@ -81,9 +90,10 @@ enum RoleFilesSuite {
             t.expectEqual(try f.read("docs/deep/NOTES.md"), Data("two".utf8))
             t.expectNotNil(try f.list().last?.updatedAt)
         },
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › rejects reserved paths while initializing an unconfigured managed bundle
         files(":101 rejects reserved paths, and every way out of the folder; nothing is written") { t, f, folder in
             for path in ["", "/etc/passwd", "C:x", "c:\\x", "../cto/AGENTS.md", "a/../../x", "./x", "a//b", "a/", "a\\b", ".lampboard/state", ".LAMPBOARD.yaml", "node_modules/x", "docs/node_modules/pkg/x", ".git/config", String(repeating: "a/", count: 256) + "a",
-                         "a\u{0}b", "a\nb", "__pycache__/x", ".DS_Store", String(repeating: "a", count: 513)] {
+                         "a\u{0}b", "a\nb", "../\u{301}evil.md", "/\u{301}etc", "a/..\u{2f}\u{301}b", "a\\\u{301}b", "a/\u{301}/../../x", "a\u{7f}b", "x/\u{20dd}/../y", "__pycache__/x", ".DS_Store", String(repeating: "a", count: 513)] {
                 t.expectNotNil(refused { try f.write(path, "x") }, path.debugDescription)
                 t.expectNotNil(refused { _ = try f.read(path) }, path.debugDescription)
                 t.expectNotNil(refused { try f.delete(path) }, path.debugDescription)
@@ -94,6 +104,7 @@ enum RoleFilesSuite {
             t.expectEqual(try FileManager.default.contentsOfDirectory(atPath: folder + "/agents"), ["qa"])
             t.expectEqual(try FileManager.default.contentsOfDirectory(atPath: folder + "/agents/qa"), ["AGENTS.md"])
         },
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › rejects instruction symlinks for immutable runner snapshots without changing legacy exports
         files(":265 a link is no file of the role's: not listed, not read, not written through, not removed") { t, f, folder in
             put(folder + "/secret", "s")
             let base = folder + "/agents/qa"
@@ -114,6 +125,7 @@ enum RoleFilesSuite {
             t.expectNotNil(refused { try cto.write("x.md", "x") }, "write")
             t.expectNil(cto.preamble())
         },
+        // theirs: server/src/__tests__/agent-instructions-service.test.ts › agent instructions service › heals stale managed metadata when deleting bundle files
         files(":401 a file removed is gone; the entry stays; what is not there is said") { t, f, _ in
             try f.write("a.md", "x")
             try f.delete("a.md")
@@ -123,6 +135,8 @@ enum RoleFilesSuite {
             t.expectEqual(refused { try f.write("AGENTS.md", " \n") }, "a role's AGENTS.md cannot be empty")
             t.expectNotNil(refused { try f.write("big.md", String(repeating: "x", count: RoleBundle.maxBytes + 1)) }, "too large")
             t.expectNotNil(refused { try f.write("AGENTS.md/x", "x") }, "a file is not a folder")
+            for twin in ["agents.md", "Agents.MD"] { t.expect(refused { try f.write(twin, "x") }?.contains("is AGENTS.md on some disks") == true, twin); t.expectNotNil(refused { try f.delete(twin) }, twin) }
+            try f.write("docs/agents.md", "x")
         },
         TestCase("a role's name is a slug, its team's folder absolute") { t in
             for role in ["", "QA", "../x", "a/b", "a--b", "-a", "a\n"] { t.expectNil(RoleFiles(folder: "/work", role: role), role.debugDescription) }
@@ -132,6 +146,37 @@ enum RoleFilesSuite {
     ]
 
     static let read: [TestCase] = [
+        TestCase("the verbs: an agent lists and reads, and changes nothing; words that would leave the team unreadable are refused, whole") { t in
+            let b = RoleKeeperSuite.Bench()
+            defer { b.remove() }
+            func ask(_ ask: RoleCommand.FileAsk, _ caller: Caller = .person) -> TeamCommand.Output {
+                RoleCommand.files(paths: b.paths, project: b.project, role: "qa", ask: ask, caller: caller).output
+            }
+            let agent = Caller.agent("x"), entry = b.folder + "/agents/qa/AGENTS.md"
+            let was = try? String(contentsOfFile: entry, encoding: .utf8)
+            t.expectEqual(ask(.write("a.md", Data("x".utf8))).code, 0)
+            for change in [RoleCommand.FileAsk.write("a.md", Data("y".utf8)), .write("b.md", Data("y".utf8)), .write("AGENTS.md", Data("y".utf8)), .remove("a.md")] {
+                let out = ask(change, agent)
+                t.expectEqual(out.code, 2); t.expect(out.text.contains("are the person's to change"), out.text)
+            }
+            t.expectEqual(try? String(contentsOfFile: b.folder + "/agents/qa/a.md", encoding: .utf8), "x")
+            t.expect(!FileManager.default.fileExists(atPath: b.folder + "/agents/qa/b.md"))
+            t.expectEqual(ask(.list(json: false), agent).code, 0)
+            t.expectEqual(ask(.read("a.md"), agent).code, 0)
+            for text in ["no header", "---\nname: Other\nslug: other\n---\n\nx\n", "---\nname: QA\nslug: qa\nreportsTo: nobody-there\n---\n\nx\n"] {
+                let out = ask(.write("AGENTS.md", Data(text.utf8)))
+                t.expectEqual(out.code, 2, text)
+                t.expect(out.text.hasPrefix("nothing was written: "), out.text)
+            }
+            t.expectEqual(try? String(contentsOfFile: entry, encoding: .utf8), was)
+            t.expectEqual(ask(.write("AGENTS.md", Data((was! + "\nMore.\n").utf8))).code, 0)
+            t.expectNotNil(TeamFolder.check(folder: b.folder).team)
+            // A team that is wrong already may be mended.
+            try? "broken".write(toFile: entry, atomically: true, encoding: .utf8)
+            t.expectEqual(ask(.write("AGENTS.md", Data(was!.utf8))).code, 0)
+            t.expectNotNil(TeamFolder.check(folder: b.folder).team)
+            t.expectEqual(ask(.remove("a.md")).code, 0)
+        },
         files("what a fresh session begins with: the instructions without their header, and the other files by name") { t, f, _ in
             t.expectEqual(f.preamble(), "Who you are (agents/qa/AGENTS.md):\n\nCheck it.")
             try f.write("docs/TOOLS.md", "x")

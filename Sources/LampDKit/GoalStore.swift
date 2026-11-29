@@ -60,9 +60,9 @@ public enum GoalCommand {
                 return .init(text: "the goal is the person's to set (\(why)): an agent may only say --current", code: 2)
             }
         }
-        let team = TeamsConfig.load(paths.teamsFile).projects[project]
+        guard let team = TeamsConfig.load(paths.teamsFile).projects[project] else { return .init(text: "\(project) is not a project of teams.json; nothing was written", code: 2) }
         do {
-            switch try GoalStore(paths: paths).edit(project, edit, roles: team?.roles, now: now) {
+            switch try GoalStore(paths: paths).edit(project, edit, roles: team.roles ?? [], now: now) {
             case .refused(let why): return .init(text: why.joined(separator: "; ") + "; nothing was written", code: 2)
             case .unchanged(let goal): return .init(text: "unchanged: \(goal.line)", code: 0)
             case .goal(let goal): return .init(text: "\(goal.status.rawValue): \(goal.line) (revision \(goal.revision))", code: 0)

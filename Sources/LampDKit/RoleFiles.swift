@@ -30,6 +30,7 @@ public struct RoleFiles {
         self.role = role
     }
 
+    // theirs: server/src/services/agent-instructions.ts#listFilesRecursive at dadbc495
     /// Every file, `AGENTS.md` first, then by path. A link, and what is junk, are not files.
     public func list() throws -> [RoleBundle.File] {
         try folderOnly("")
@@ -58,15 +59,18 @@ public struct RoleFiles {
         return RoleBundle.File(path: path, size: size, updatedAt: attributes[.modificationDate] as? Date, binary: binary)
     }
 
+    // theirs: server/src/services/agent-instructions.ts#readFile at dadbc495
     public func read(_ path: String) throws -> Data {
         try reach(path)
         guard let data = FileManager.default.contents(atPath: root + "/" + path) else { throw Refusal("\(path) is not there") }
         return data
     }
 
+    // theirs: server/src/services/agent-instructions.ts#writeFileUnversioned at dadbc495
     /// Written whole or not at all.
     public func write(_ path: String, _ text: String) throws {
         guard text.utf8.count <= RoleBundle.maxBytes else { throw Refusal("\(path) is larger than \(RoleBundle.maxBytes) bytes") }
+        if RoleBundle.isEntryTwin(path) { throw Refusal("\(path) is \(RoleBundle.entry) on some disks: write \(RoleBundle.entry)") }
         if path == RoleBundle.entry, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw Refusal("a role's \(path) cannot be empty") }
         try reach(path, making: true)
         let url = URL(fileURLWithPath: root + "/" + path)
@@ -76,20 +80,20 @@ public struct RoleFiles {
         } catch { throw Refusal("\(path) could not be written") }
     }
 
+    // theirs: server/src/services/agent-instructions.ts#deleteFileUnversioned at dadbc495
     public func delete(_ path: String) throws {
-        if path == RoleBundle.entry { throw Refusal("\(path) is what the role is: it goes with the role") }
+        if path == RoleBundle.entry || RoleBundle.isEntryTwin(path) { throw Refusal("\(path) is what the role is: it goes with the role") }
         try reach(path)
         do { try FileManager.default.removeItem(atPath: root + "/" + path) } catch { throw Refusal("\(path) could not be removed") }
     }
 
+    // theirs: server/src/services/agent-instructions.ts#resolvePathWithinRoot at dadbc495
     /// The path is one of the role's files, and no link is on the way to it.
     func reach(_ path: String, making: Bool = false) throws {
         if let why = RoleBundle.problem(path) { throw Refusal(why) }
-        var parts = path.split(separator: "/").map(String.init)
-        parts.removeLast()
         var walked = ""
         try folderOnly("")
-        for part in parts {
+        for part in RoleBundle.folders(path) {
             walked = walked.isEmpty ? part : walked + "/" + part
             try folderOnly(walked)
         }

@@ -34,6 +34,17 @@ extension RoleCommand {
         return .init(text: found.instructions(name: role, project: project), code: 0)
     }
 
+    /// Why the team could not be read with these words in the role's entry. A team that is
+    /// wrong already is not made worse by being mended.
+    static func broken(_ folder: String, role: String, _ text: String) -> String? {
+        var (files, _) = TeamFolder.read(folder: folder)
+        let name = (folder as NSString).lastPathComponent
+        guard TeamFormat.check(files: files, folder: name).team != nil else { return nil }
+        files["agents/\(role)/\(RoleBundle.entry)"] = text
+        let after = TeamFormat.check(files: files, folder: name)
+        return after.team == nil ? "nothing was written: " + after.problems.map(\.description).joined(separator: "; ") : nil
+    }
+
     public enum FileAsk: Equatable { case list(json: Bool), read(String), write(String, Data), remove(String) }
 
     /// A role's files. Read by anybody; changed by the person (D232).
@@ -66,6 +77,7 @@ extension RoleCommand {
             case .read(let path): return (.init(text: "", code: 0), try files.read(path))
             case .write(let path, let data):
                 guard let text = String(data: data, encoding: .utf8), !data.contains(0) else { return said("a role's file is text", 2) }
+                if path == RoleBundle.entry, let why = broken(folder, role: role, text) { return said(why, 2) }
                 try files.write(path, text)
                 return said("\(path) written", 0)
             case .remove(let path):

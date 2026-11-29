@@ -219,6 +219,7 @@ extension RoleProposal {
         public var description: String
     }
 
+    // theirs: server/src/modules/agent-lifecycle/domain/policy.ts#transition at dadbc495
     /// The next stage, or why not. Only the person approves, rejects or retries;
     /// a rule says «not now» only after `RegistroSweep.proposalLife`.
     public static func transition(_ stage: Stage, _ command: Command, by actor: Actor,

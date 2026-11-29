@@ -20,6 +20,7 @@ extension RoleStanding {
     public static let phasesPerPass = 8
     public static let sweepLimit = 100
 
+    // theirs: server/src/modules/agent-lifecycle/adapters/postgres.ts#lifecyclePendingRetryDelayMs at dadbc495
     /// 2 s doubling to 60.
     public static func pendingDelay(passes: Int) -> TimeInterval {
         min(pendingMax, pendingBase * pow(2, Double(min(max(0, passes - 1), 16))))
@@ -32,11 +33,13 @@ extension RoleStanding {
         return !(state == .verifying && operation?.waitingForSignal == true)
     }
 
+    // theirs: server/src/modules/agent-lifecycle/adapters/postgres.ts#pendingLifecycleWork at dadbc495
     /// The work can be taken now: not held, not waiting for its time.
     public func isDue(_ now: Date) -> Bool {
         hasWork && (operation?.leaseUntil ?? .distantPast) <= now && (operation?.retryAt ?? .distantPast) <= now
     }
 
+    // theirs: server/src/modules/agent-lifecycle/adapters/postgres.ts#createLifecycleStore at dadbc495
     /// Taken by `owner`. While a switch holds it only its stopping and its end go on.
     public func claimed(by owner: String, holder: RoleOperation.LeaseHolder? = nil, switches: Set<RoleHold> = [], operationId: String,
                         now: Date) -> RoleStanding? {
@@ -133,6 +136,7 @@ extension RoleStanding {
         }
     }
 
+    // theirs: server/src/modules/agent-lifecycle/adapters/postgres.ts#requestAgentLifecycleRecheckInTransaction at dadbc495
     /// Something it waited on has changed: look again.
     /// - Parameter repaired: its settings were changed, which is what a parked one waits for.
     public func rechecked(expecting wanted: Int? = nil, onlyIfWaiting: Bool = false, repaired: Bool = false, now: Date) -> RoleStanding? {
@@ -151,6 +155,7 @@ extension RoleStanding {
         return out
     }
 
+    // theirs: server/src/modules/agent-lifecycle/adapters/postgres.ts#wakeStoppingAgentLifecycleInTransaction at dadbc495
     /// A run it was stopping has ended: the stopping goes on at once.
     public func stoppingWoken() -> RoleStanding? {
         guard let op = operation, [.pausing, .terminating, .cleaningUp].contains(state), op.retryAt != nil || op.leaseOwner != nil else { return nil }
@@ -160,6 +165,7 @@ extension RoleStanding {
         return out
     }
 
+    // theirs: server/src/modules/agent-lifecycle/adapters/postgres.ts#releaseAgentLifecycleLeaseOfHolderInTransaction at dadbc495
     /// The process that held the work is proven gone: the work is anybody's again.
     public func released(holder: RoleOperation.LeaseHolder) -> RoleStanding? {
         guard let op = operation, op.leaseOwner != nil, op.leaseHolder == holder else { return nil }

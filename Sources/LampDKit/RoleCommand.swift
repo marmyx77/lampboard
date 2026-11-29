@@ -26,7 +26,7 @@ public enum RoleCommand {
 
     static func line(_ s: RoleStanding, _ gate: RoleGate) -> String {
         var out = "\(s.id): \(s.state.rawValue)"
-        if let held = RoleHold.sentence(s.holds(with: gate.switches(s.project))) { out += ". " + held }
+        if !s.state.mayBePurged, let held = RoleHold.sentence(s.holds(with: gate.switches(s.project))) { out += ". " + held }
         if let why = s.operation?.pendingReason, s.state.isPending { out += ". Waiting: " + why }
         if let error = s.error { out += ". " + error }
         return out

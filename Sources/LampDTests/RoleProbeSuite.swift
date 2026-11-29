@@ -175,6 +175,7 @@ enum RoleProbeSuite {
             t.expectNil(check?.detail)
             t.expect(!bench.text(test).contains(#""subtype":"init""#))
         },
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude sandbox hello probe diagnostics › never copies a thrown CLI probe error into a check or the log
         TestCase("test.probe.test.ts :385 never copies a thrown CLI probe error into a check or the log (here nobody is above to own it: a check says it, by its type)") { t in
             struct Opaque: Error, CustomStringConvertible { let description = "spawn failed with OPAQUECREDMARKERnoshape via proxy.corp.internal" }
             struct Thrower: TaskProcess {
@@ -206,6 +207,7 @@ enum RoleProbeSuite {
     ]
 
     static let auth: [TestCase] = [
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude sandbox hello probe diagnostics › keeps the raw failure result out of every check and out of the log
         local(":103 returns a warning (not an error) when ANTHROPIC_API_KEY is set in host environment") { t, bench in
             bench.trusted["ANTHROPIC_API_KEY"] = "fake-host-key"
             let test = bench.test()
@@ -213,12 +215,14 @@ enum RoleProbeSuite {
             t.expectEqual(test.checks.first { $0.code == "claude_anthropic_api_key_overrides_subscription" }?.level, .warn)
             t.expect(!bench.text(test).contains("fake-host-key"), "the name, never the value")
         },
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude sandbox hello probe diagnostics › keeps a stdout-fallback failure line out of every check and out of the log
         local(":129 reports an explicitly configured API key as normal authentication") { t, bench in
             let test = bench.test(environment: ["ANTHROPIC_API_KEY": "fake-role-key"])
             t.expectEqual(test.status, .pass)
             t.expectEqual(test.checks.first { $0.code == "claude_anthropic_api_key_overrides_subscription" }?.level, .info)
             t.expect(!bench.text(test).contains("fake-role-key"))
         },
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude sandbox hello probe diagnostics › never copies a credential-bearing stderr failure line into a check or the log
         local(":158 returns bedrock auth info when CLAUDE_CODE_USE_BEDROCK is set in host environment") { t, bench in
             bench.trusted["CLAUDE_CODE_USE_BEDROCK"] = "1"
             let test = bench.test()
@@ -232,24 +236,29 @@ enum RoleProbeSuite {
             t.expect(!test.has("claude_subscription_mode_possible"))
             t.expect(!bench.read("args").contains("--model"), "on Bedrock a model's own name is not passed")
         },
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude sandbox hello probe diagnostics › keeps an auth-required probe marker out of every check
         local(":217 bedrock auth takes precedence over missing ANTHROPIC_API_KEY") { t, bench in
             bench.trusted["CLAUDE_CODE_USE_BEDROCK"] = "1"
             let test = bench.test()
             t.expect(test.has("claude_bedrock_auth"))
             t.expect(!test.has("claude_subscription_mode_possible") && !test.has("claude_anthropic_api_key_overrides_subscription"))
         },
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude auth mode hints › reports an intentionally selected managed API account without a subscription warning
         TestCase("test.probe.test.ts :515 reports an intentionally selected managed API account without a subscription warning") { t in
             let check = ClaudeEnvironmentTest.authCheck(role: ["ANTHROPIC_API_KEY": "api-test-key"], host: [:])
             t.expectEqual(check.level, .info)
             t.expectEqual(check.message, "Using the selected Claude API connection.")
             t.expectNil(check.hint)
         },
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude auth mode hints › keeps the API-key warning authoritative when both ANTHROPIC_API_KEY and the token are set
         TestCase("test.probe.test.ts :525 keeps the API-key warning authoritative when both ANTHROPIC_API_KEY and the token are set") { t in
             let check = ClaudeEnvironmentTest.authCheck(role: [:], host: ["ANTHROPIC_API_KEY": "k", "CLAUDE_CODE_OAUTH_TOKEN": "o"])
             t.expectEqual(check.code, "claude_anthropic_api_key_overrides_subscription")
             t.expectEqual(ClaudeEnvironmentTest.authCheck(role: [:], host: ["CLAUDE_CODE_OAUTH_TOKEN": "o"]).code, "claude_oauth_token_configured")
             t.expectEqual(ClaudeEnvironmentTest.authCheck(role: [:], host: [:]).code, "claude_subscription_mode_possible")
         },
+        // theirs: server/src/services/agent-environment-test-status.test.ts › managed Runner connection test status › passes a managed API-key connection only after provider re-verification
+        // theirs: server/src/services/agent-environment-test-status.test.ts › managed Runner connection test status › keeps a rejected API key failed
         TestCase("agent-environment-test-status.test.ts :120, :127 a key is trusted only after the agent answered with it; a refused one stays failed") { t in
             // Theirs re-verifies a managed connection; here the key is the role's and the hello is the verification.
             let bench = Bench()
@@ -265,14 +274,16 @@ enum RoleProbeSuite {
     ]
 
     static let hardening: [TestCase] = [
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude CLI local hello probe hardening › spawns the trusted resolved claude and drops hostile caller env for a local probe
         TestCase("test.probe.test.ts :602 spawns the trusted resolved claude and drops hostile caller env for a local probe") { t in
             let bench = Bench()
             defer { bench.remove() }
             bench.fake(stdout: [initLine, hello])
             bench.trusted["HTTPS_PROXY"] = "http://trusted-proxy:8443"
             // What this process itself holds does not reach the agent either.
-            setenv("LAMPBOARD_TEST_INHERITED", "inherited", 1)
-            defer { unsetenv("LAMPBOARD_TEST_INHERITED") }
+            let inherited = ["LAMPBOARD_TEST_INHERITED", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_SESSION_ID", "ANTHROPIC_MODEL_INHERITED", "LAMPBOARD_RUN_INHERITED", "NPM_CONFIG_INHERITED"]
+            for key in inherited { setenv(key, "inherited", 1) }
+            defer { for key in inherited { unsetenv(key) } }
             let evil = bench.root + "/evil"
             try? FileManager.default.createDirectory(atPath: evil, withIntermediateDirectories: true)
             bench.install("claude", "echo evil > \"\(bench.root)/evil-ran\"", in: evil)
@@ -283,7 +294,7 @@ enum RoleProbeSuite {
             let env = bench.read("env")
             t.expect(env.contains("ANTHROPIC_API_KEY=keep-this-key"))
             t.expect(env.contains("HTTPS_PROXY=http://trusted-proxy:8443"))
-            for mark in ["NODE_OPTIONS", "caller-proxy", evil, "LAMPBOARD_TEST_INHERITED", "CLAUDECODE="] { t.expect(!env.contains(mark), mark) }
+            for mark in ["NODE_OPTIONS", "caller-proxy", evil, "=inherited", "CLAUDECODE="] { t.expect(!env.contains(mark), mark) }
             t.expectEqual(bench.read("stdin"), "Respond with hello.")
             t.expectEqual(bench.read("args").split(separator: "\n").map(String.init),
                           TaskRunner.invocation(TaskSpec(id: "x", adapter: .claude, folder: bench.folder, instructions: ""), claude: "").arguments + ["--model", "claude-opus-5"])
@@ -297,6 +308,7 @@ enum RoleProbeSuite {
             t.expect(words.contains("--max-turns\n3\n--model\nclaude-opus-5\n--effort\nhigh"), words)
             t.expect(!words.contains("dangerously"))
         },
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude CLI local hello probe hardening › warns without executing %s when runtime PATH selects a different executable
         TestCase("test.probe.test.ts :642 warns without executing a model with a floor when the runtime PATH selects a different executable") { t in
             for (model, minimum) in [("claude-fable-5-1", "2.1.251"), ("claude-opus-5-5", "2.1.280"), ("claude-sonnet-5-5", "2.1.284")] {
                 let bench = Bench()
@@ -310,6 +322,7 @@ enum RoleProbeSuite {
                 t.expectEqual(bench.calls, [], "nothing was started")
             }
         },
+        // theirs: packages/adapters/claude-local/src/server/test.remote.test.ts › claude CLI model compatibility check › fails before the hello probe for %s below CLI %s
         TestCase("test.remote.test.ts :185 fails before the hello probe for a model below its Claude Code") { t in
             for (model, minimum, found) in [("claude-fable-5-1", "2.1.251", "2.1.247"), ("claude-opus-5-5", "2.1.280", "2.1.279"),
                                             ("claude-sonnet-5-5", "2.1.284", "2.1.283")] {
@@ -325,6 +338,7 @@ enum RoleProbeSuite {
                 t.expectEqual(bench.calls, ["version"], "the hello is not spent")
             }
         },
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude CLI local hello probe hardening › names the local host target on every result
         TestCase("test.probe.test.ts :680 names the local host target on every result") { t in
             let bench = Bench()
             defer { bench.remove() }
@@ -337,6 +351,7 @@ enum RoleProbeSuite {
     ]
 
     static let machine: [TestCase] = [
+        // theirs: packages/adapters/claude-local/src/server/test.probe.test.ts › claude sandbox hello probe diagnostics › classifies an invalid or expired token as adapter_auth_missing without leaking the token
         local(":237 creates a missing working directory when cwd is absolute") { t, bench in
             let folder = bench.root + "/absent/workspace"
             let test = bench.test(folder: folder)
@@ -468,6 +483,9 @@ enum RoleProbeSuite {
             t.expect(bench.read("env").contains("CLAUDE_CONFIG_DIR=/home/dev/.claude-work"), "the team's account")
             t.expect(bench.read("pwd").hasSuffix("/core-exec-team\n"), bench.read("pwd"))
             t.expectEqual(run("qa").code, 0)
+            let unsure = RoleCommand.test(paths: paths, project: "example", role: nil, hello: true, json: false, probe: probe, unsure: ["the environment could not be read"])
+            t.expectEqual(unsure.code, 3, "something to be looked at")
+            t.expect(unsure.text.contains("! the environment could not be read"), unsure.text)
             t.expectEqual(run("nobody").code, 2)
             let wire = (try? JSONSerialization.jsonObject(with: Data(run("qa", json: true).text.utf8))) as? [String: Any]
             t.expectEqual(wire?["status"] as? String, "pass")

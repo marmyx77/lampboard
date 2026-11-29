@@ -31,6 +31,7 @@ public enum CodexEnvironmentTest {
         return found[0]
     }
 
+    // theirs: packages/adapters/codex-local/src/server/cli-version.ts#checkCodexCliVersionForModel at dadbc495
     public static func versionCheck(model: String, minimum: String, found: String?) -> EnvironmentCheck {
         if let found, Probe.version(found, atLeast: minimum) {
             return EnvironmentCheck("codex_cli_version_compatible", .info, "Codex CLI \(found) satisfies the \(minimum) minimum for \(model).")
@@ -66,6 +67,7 @@ public enum CodexEnvironmentTest {
         return out + ["-c", "features.plugins=false", "-c", "features.remote_plugin=false", "-c", "project_doc_max_bytes=0", "--ephemeral", "-"]
     }
 
+    // theirs: packages/adapters/codex-local/src/server/parse.ts#parseCodexJsonl at dadbc495
     /// The last message and the last error of `codex exec --json`.
     static func read(_ stdout: String) -> (summary: String, error: String?) {
         var summary = "", error: String?
@@ -87,12 +89,14 @@ public enum CodexEnvironmentTest {
     /// The provider's fixed sentence, and a model's id: no other text of the output passes.
     static let rejection = try? NSRegularExpression(pattern: #"The '([A-Za-z0-9._-]{1,64})' model is not supported when using Codex with a ChatGPT account\."#)
 
+    // theirs: packages/adapters/codex-local/src/server/cli-version.ts#codexHelloProbeModelRejectionCheck at dadbc495
     static func rejectedModel(_ text: String) -> String? {
         guard let match = rejection?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let range = Range(match.range(at: 1), in: text) else { return nil }
         return String(text[range])
     }
 
+    // theirs: packages/adapters/codex-local/src/server/test.ts#testEnvironment at dadbc495
     public static func outcome(_ output: ProbeOutput, version: String?) -> (check: EnvironmentCheck, log: ProbeDiagnostic?) {
         func nonzero(_ label: ProbeDiagnostic.Label = .nonzeroExit) -> ProbeDiagnostic {
             ProbeDiagnostic("Codex CLI hello probe failed", label, exitCode: Double(output.exitCode))

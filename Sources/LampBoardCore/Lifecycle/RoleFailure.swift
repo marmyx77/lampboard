@@ -56,12 +56,14 @@ public enum RoleFailure: String, Error, Codable, Sendable, CaseIterable {
     /// How many plain failures of the test are tried again before it waits for a person.
     public static let automaticTests = 3
 
+    // theirs: server/src/modules/agent-lifecycle/application/failure.ts#lifecycleVerificationNeedsRetry at dadbc495
     /// The role is parked until a person mends it or tries again.
     public static func parks(_ context: Context, _ error: Error) -> Bool {
         guard context.stage == .host, context.phase == .verifying, let failure = error as? RoleFailure else { return false }
         return failure.isConfiguration || (failure == .testFailed && (context.failures ?? 0) >= automaticTests)
     }
 
+    // theirs: server/src/modules/agent-lifecycle/application/failure.ts#lifecycleFailureMessage at dadbc495
     public static func message(_ context: Context, _ error: Error) -> String {
         let phase: String
         switch context.phase {

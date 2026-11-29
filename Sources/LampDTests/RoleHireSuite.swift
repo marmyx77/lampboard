@@ -69,6 +69,7 @@ enum RoleHireSuite {
             t.expectEqual(b.role("growth")?.state, .ready)
             t.expectEqual(entry(b, blocked)?.isOpen, true, "the director's to settle")
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › does not prepare a proposed hire until approval
         bench("lifecycle.test.ts :703 nothing is prepared of a proposed role until the yes; it is on the list, inert") { t, b in
             let before = try FileManager.default.subpathsOfDirectory(atPath: b.folder).sorted()
             let item = propose(b)
@@ -81,6 +82,9 @@ enum RoleHireSuite {
             t.expectEqual(b.keeper.proposed(b.project).map(\.role), ["growth"])
             t.expectEqual(b.keeper.proposed("other").count, 0)
         },
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › blocks direct agent creation for authenticated company members without agent create permission
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › rejects direct agent creation when new agents require board approval
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › allows direct agent creation for authenticated board users with agent create permission when approval is not required
         bench("agent-permissions-routes.test.ts :1256, :1387 an agent adds no role to a team that is there; :1348 the person does; a change of the roles there are is not a hire") { t, b in
             let (files, _) = TeamFolder.read(folder: b.folder)
             guard case .files(let new) = RoleHire.plan(try! RoleProposal.read(Data(payload.utf8), project: "x").get(), files: files, folder: "core-exec-team") else { return t.fail("no plan") }
@@ -104,6 +108,7 @@ enum RoleHireSuite {
             t.expectEqual(desk(b).answer(project: b.project, role: "growth", yes: true, caller: .agent("x")).code, 2)
             t.expectEqual(entry(b, item)?.isOpen, true)
         },
+        // theirs: server/src/services/approvals.ts#withdraw at dadbc495
         bench("approvals.ts withdraw (T-H10): taken back while it is open, once, and it is no yes; after a yes there is nothing to take back") { t, b in
             let item = propose(b)
             func withdraw() { if case .wrote(let events, _) = RegistroCommand.voce(["withdraw", "--item", item], now: b.now, state: store(b).state()) { try? store(b).append(events) } }
@@ -122,6 +127,8 @@ enum RoleHireSuite {
     ]
 
     static let yes: [TestCase] = [
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › uses the same %s hire decision for an agent and its approval
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › allows board users to directly approve pending agents
         bench("lifecycle.test.ts :715 and agent-permissions-routes.test.ts :1635 a yes from a phone writes the role as proposed, tests it, and then it is ready; the item is settled") { t, b in
             let item = propose(b)
             press(b, item)
@@ -136,7 +143,11 @@ enum RoleHireSuite {
             t.expectNotNil(entry(b, item)?.settledAt)
             t.expectEqual(team(b)?.roles.count, 4)
         },
-        bench("agent-permissions-routes.test.ts :1676 a yes said to the role is the yes to its item; :1945 a role nobody proposed is refused; :180, :197 the one open proposal of that role") { t, b in
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › resolves the linked hire approval when approving from the agent detail page
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › rejects direct approval for agents that are not pending approval
+        // theirs: server/src/__tests__/approvals-service.test.ts › approvalService.findOpenHireApprovalForAgent › returns the open hire approval the company/type/status/agentId filter yields
+        // theirs: server/src/__tests__/approvals-service.test.ts › approvalService.findOpenHireApprovalForAgent › returns null when no open approval matches the agent
+        bench("agent-permissions-routes.test.ts :1676 a yes said to the role is the yes to its item; :1945 a role nobody proposed is refused; approvals-service.test.ts :180, :197 the one open proposal of that role") { t, b in
             let item = propose(b)
             t.expectEqual(desk(b).answer(project: b.project, role: "nobody", yes: true, caller: .person).code, 2)
             t.expectEqual(desk(b).answer(project: b.project, role: "qa", yes: true, caller: .person).code, 2, "one that is there was not proposed")
@@ -146,6 +157,7 @@ enum RoleHireSuite {
             t.expectEqual(b.role("growth")?.state, .ready)
             t.expectEqual(desk(b).answer(project: b.project, role: "growth", yes: true, caller: .person).code, 2, "answered, it waits no more")
         },
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › rejects the linked hire approval when terminating a still-pending agent without double-terminating
         bench("agent-permissions-routes.test.ts :1714, lifecycle.test.ts «Reject» not now, said to the item or to the role, writes nothing and is final") { t, b in
             let item = propose(b)
             t.expectEqual(desk(b).answer(project: b.project, role: "growth", yes: false, caller: .person).code, 0)
@@ -155,6 +167,8 @@ enum RoleHireSuite {
             t.expectNil(try b.store.standing("core-exec-team/growth"))
             t.expectEqual(b.probe.calls, [])
         },
+        // theirs: server/src/__tests__/agents-pending-approval-config.test.ts › pending approval agent config integrity › freezes generic pending hire config and reapplies the approval snapshot on activation
+        // theirs: server/src/__tests__/agent-skills-routes.test.ts › agent skill routes › preserves hire source issues, icons, desired skills, and approval payload details
         bench("agents-pending-approval-config.test.ts :92 and agent-skills-routes.test.ts :1445 what is made is what was said yes to, frozen then: title, skills, settings, where it comes from") { t, b in
             let full = #"{"role":"growth","name":"Growth","why":"w","instructions":"Follow up.","tokens":7,"reportsTo":"ceo","title":"Head","skills":["seo"],"wake":"timer","every":90,"runs":"tmux","permissions":"skip","from":["i-1"],"tools":["mail"]}"#
             let item = propose(b, full)
@@ -182,6 +196,11 @@ enum RoleHireSuite {
     ]
 
     static let again: [TestCase] = [
+        // theirs: server/src/__tests__/approvals-service.test.ts › approvalService resolution idempotency › treats repeated approve retries as no-ops after another worker resolves the approval
+        // theirs: server/src/__tests__/approvals-service.test.ts › approvalService resolution idempotency › treats repeated reject retries as no-ops after another worker resolves the approval
+        // theirs: server/src/__tests__/approvals-service.test.ts › approvalService resolution idempotency › still performs side effects when the resolution update is newly applied
+        // theirs: server/src/__tests__/approval-routes-idempotency.test.ts › approval routes idempotent retries › does not emit duplicate approval side effects when approve is already resolved
+        // theirs: server/src/__tests__/approval-routes-idempotency.test.ts › approval routes idempotent retries › does not emit duplicate rejection logs when reject is already resolved
         bench("approvals-service.test.ts :84, :99, :113 and approval-routes-idempotency.test.ts :146, :177 carried once, however many find it; said once") { t, b in
             let item = propose(b)
             press(b, item, RoleProposal.add)
@@ -230,6 +249,7 @@ enum RoleHireSuite {
             b.later(120); desk(b).round()
             t.expectEqual(b.role("growth")?.state, .ready)
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › rolls back the approval and agent together when activation fails
         bench("lifecycle.test.ts :729 cut short at each step: what was done is found done, nothing is done twice, a hello begun is not begun again") { t, b in
             let p = try RoleProposal.read(Data(payload.utf8), project: b.project).get()
             // The yes taken, nothing written.
@@ -364,6 +384,7 @@ enum RoleHireSuite {
             t.expect(!b.gate("growth").goes)
             t.expectEqual(b.probe.calls, [])
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › rolls back a hire and its grants when hire initialization fails
         bench("lifecycle.test.ts :403 a role that cannot be written is not begun: a name taken, a boss that is gone, a project with no team; nothing stays") { t, b in
             for (json, why) in [(payload.replacingOccurrences(of: "growth", with: "qa"), "qa is already a role of core-exec-team"),
                                 (payload.replacingOccurrences(of: "cto", with: "gone"), "which is not a role of")] {
@@ -404,7 +425,8 @@ enum RoleHireSuite {
             let third = propose(b)
             t.expect(third != item && entry(b, third)?.isOpen == true, "another question")
         },
-        bench("budgets-history :34 (T-L18) a role's end closes its caps in the write that ends it, and nobody else's; a life anew under its name may be capped, and is not until the person says") { t, b in
+        // theirs: server/src/__tests__/budgets-history.test.ts › budget history for deleted scopes › keeps current budgets and deleted %s policy/incident history readable without changing stored rows
+        bench("budgets-history.test.ts :34 (T-L18) a role's end closes its caps in the write that ends it, and nobody else's; a life anew under its name may be capped, and is not until the person says") { t, b in
             press(b, propose(b))
             let engine = try Store.open(b.paths), scope = BudgetScope.role(b.project, "growth"), other = BudgetScope.role(b.project, "qa")
             func cap(_ scope: BudgetScope, _ amount: Int) -> Bool {
@@ -461,6 +483,8 @@ enum RoleHireSuite {
     ]
 
     static let may: [TestCase] = [
+        // theirs: server/src/__tests__/agent-permissions-service.test.ts › agent permissions service › grants agent-creation authority to new agents by default
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › tells a denied agent that its hiring denial is final and where a person can act via %s
         bench("agent-permissions-service.test.ts :14 a role may propose another until the person says no; agent-permissions-routes.test.ts :1282 then it is told, and that it is final") { t, b in
             func refused(_ role: String = "cto") -> String? {
                 RoleHireDesk.refusal(["item", "new", "--kind", "role_proposal", "--project", b.project, "--role", role], paths: b.paths, caller: .agent("x"))
@@ -474,6 +498,9 @@ enum RoleHireSuite {
             t.expectNil(RoleHireDesk.refusal(["item", "--kind", "question", "--project", b.project], paths: b.paths, caller: .agent("x")))
             t.expectEqual(RoleHireDesk.refusal(["item", "--kind", "role_proposal", "--project", b.project, "--role", "cto"], paths: b.paths, caller: .agent("x")), refused(), "the verb left out is new")
         },
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › does not let a CEO denied hiring restore it for itself or grant it to another agent
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › records the board user who saves a CEO's hiring as off
+        // theirs: server/src/__tests__/agents-pending-approval-config.test.ts › pending approval agent config integrity › keeps a CEO's hiring authority as saved when another permission changes
         bench("agent-permissions-routes.test.ts :2313, :2337 no agent brings it back, for itself or for another; agents-pending-approval-config.test.ts :191 no other change does") { t, b in
             _ = RoleMay.set(paths: b.paths, project: b.project, role: "cto", proposes: false, caller: .person)
             for role in ["cto", "qa"] { t.expectEqual(RoleMay.set(paths: b.paths, project: b.project, role: role, proposes: true, caller: .agent("x")).code, 2) }
@@ -486,6 +513,7 @@ enum RoleHireSuite {
             t.expectNil(RoleMay.refusal(paths: b.paths, project: b.project, role: "cto"))
             t.expectEqual(RoleMay.set(paths: b.paths, project: b.project, role: "nobody", proposes: false, caller: .person).code, 2)
         },
+        // theirs: server/src/__tests__/agent-permissions-service.test.ts › agent permissions service › keeps stored rows without an explicit value fail-closed
         bench("agent-permissions-service.test.ts :23 what cannot be read is not a yes") { t, b in
             _ = RoleMay.set(paths: b.paths, project: b.project, role: "cto", proposes: true, caller: .person)
             try Data("not a database".utf8).write(to: URL(fileURLWithPath: Store.file(b.paths)))
@@ -513,6 +541,7 @@ enum RoleHireSuite {
     static func proof(_ b: Bench) -> RoleProof? { try? Store.open(b.paths).read { try $0.get(RoleProof.self, "core-exec-team/qa") } }
 
     static let proofs: [TestCase] = [
+        // theirs: server/src/__tests__/agent-harness-verification-preflight.test.ts › saved harness account preflight › reuses a passed verification of the same configuration and tests again after a change
         bench("agent-harness-verification-preflight.test.ts :173 reuses a passed verification of the same configuration and tests again after a change") { t, b in
             b.probe.trusted["FIXTURE_TOKEN"] = "first-literal"
             let verify = try tried(b)
@@ -550,6 +579,7 @@ enum RoleHireSuite {
             let mode = (try FileManager.default.attributesOfItem(atPath: b.paths.stateDirectory + "/role-proof.key"))[.posixPermissions] as? NSNumber
             t.expectEqual(mode?.intValue, 0o600)
         },
+        // theirs: server/src/__tests__/agent-harness-verification-preflight.test.ts › saved harness account preflight › tests again after the selected AI account's credential rotates
         bench(":202 tests again after the account's credential changes; and after the account does") { t, b in
             let verify = try tried(b)
             _ = try verify()
@@ -565,6 +595,7 @@ enum RoleHireSuite {
             t.expectEqual(try verify(), .ready)
             t.expectEqual(b.probe.calls.count, 3)
         },
+        // theirs: server/src/__tests__/agent-harness-verification-preflight.test.ts › saved harness account preflight › keeps a pass whose probe refreshed its own credential, never one rotated by a person meanwhile
         bench(":213 a credential that changed while the test ran makes no proof, whoever changed it (theirs tells a refresh from a person's; a file's time does not say)") { t, b in
             let verify = try tried(b)
             let file = b.probe.home + "/.claude/.credentials.json"
@@ -574,6 +605,7 @@ enum RoleHireSuite {
             t.expectEqual(try verify(), .ready)
             t.expectEqual(b.probe.calls.count, 2)
         },
+        // theirs: server/src/__tests__/agent-harness-verification-preflight.test.ts › saved harness account preflight › records nothing when the probe tested a different account than the digest describes (A, then B, then A)
         bench(":235 the account changed under the test (A, then B, then A): what is recorded is what was tested, so B is tested") { t, b in
             let verify = try tried(b)
             let other = b.probe.home + "/.claude-work"
@@ -588,6 +620,7 @@ enum RoleHireSuite {
             t.expectEqual(try verify(), .ready)
             t.expectEqual(b.probe.calls, ["hello ", "hello \(other)"], "B is not A's proof")
         },
+        // theirs: server/src/__tests__/agent-harness-verification-preflight.test.ts › saved harness account preflight › never reuses a local probe that may use the host's own credentials
         bench(":254 a credential nobody can name makes no proof: no file, Bedrock's kept elsewhere, an agent that is not Claude Code") { t, b in
             let verify = try tried(b)
             try FileManager.default.removeItem(atPath: b.probe.home + "/.claude/.credentials.json")
@@ -622,6 +655,7 @@ enum RoleHireSuite {
             _ = try verify()
             t.expectNil(proof(b))
         },
+        // theirs: server/src/__tests__/agent-harness-verification-preflight.test.ts › saved harness account preflight › does not record a failed verification
         bench(":264 does not record a failed verification") { t, b in
             let verify = try tried(b)
             b.probe.fake(stderr: "Please run claude login", exit: 1)

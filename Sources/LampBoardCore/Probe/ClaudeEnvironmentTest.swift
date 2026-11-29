@@ -54,6 +54,7 @@ public enum ClaudeEnvironmentTest {
         model.range(of: #"^\w+\.anthropic\."#, options: .regularExpression) != nil || model.hasPrefix("arn:aws:bedrock:")
     }
 
+    // theirs: packages/adapters/claude-local/src/server/cli-capabilities.ts#minimumClaudeCliVersionForModel at dadbc495
     /// The oldest Claude Code that knows a model, where that is known.
     public static func minimumVersion(model: String) -> String? {
         var id = model.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -70,6 +71,7 @@ public enum ClaudeEnvironmentTest {
                                 hint: "Upgrade Claude Code, then retry the test.")
     }
 
+    // theirs: packages/adapters/claude-local/src/server/test.ts#extraArgs at dadbc495
     /// What a role's own model, effort and turns add to the words of a run.
     public static func extra(model: String, effort: String, bedrock: Bool) -> [String] {
         var out: [String] = []
@@ -80,6 +82,7 @@ public enum ClaudeEnvironmentTest {
         return out
     }
 
+    // theirs: packages/adapters/claude-local/src/server/test.ts#testEnvironment at dadbc495
     /// The hello's one check, and what a log may say of it.
     public static func outcome(_ output: ProbeOutput, now: Date) -> (check: EnvironmentCheck, log: ProbeDiagnostic?) {
         if output.timedOut {

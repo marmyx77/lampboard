@@ -82,6 +82,7 @@ public struct RoleKeeper {
         return try written ?? standing(project, role, in: store)
     }
 
+    // theirs: server/src/modules/agent-lifecycle/index.ts#requestAgentHireInTransaction at dadbc495
     /// A role that comes to the team by the person's yes: it waited for one, and is
     /// prepared. One that ended, under the same name, begins again as another; one that
     /// stands is not begun again.

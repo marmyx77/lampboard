@@ -143,6 +143,7 @@ public struct RoleStanding: Codable, Equatable, Sendable {
         public var standing: RoleStanding? { if case .changed(let s) = self { return s }; return nil }
     }
 
+    // theirs: server/src/modules/agent-lifecycle/adapters/postgres.ts#changeLockedAgent at dadbc495
     /// The role after the command. Pure: the caller writes it, under the store's lock.
     /// - Parameter policy: the stored holds as a policy found them (`reconcile`).
     public func changed(_ command: RoleLifecycle.Command, _ change: Change, policy: [RoleHold]? = nil, now: Date) -> Outcome {

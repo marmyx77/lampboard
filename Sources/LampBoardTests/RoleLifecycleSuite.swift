@@ -21,6 +21,7 @@ enum RoleLifecycleSuite {
     static let suite = TestSuite("RoleLifecycle", table + holds)
 
     static let table: [TestCase] = [
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › lifecycle transition rules › does not bypass authorization, verification, or cleanup
         TestCase("lifecycle.test.ts :1164 does not bypass authorization, verification, or cleanup") { t in
             t.expectNil(next(.pendingApproval, .resume))
             t.expectEqual(next(.preparing, .complete), .verifying)
@@ -74,6 +75,7 @@ enum RoleLifecycleSuite {
     ]
 
     static let holds: [TestCase] = [
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › keeps a manual hold when company policy changes
         bench("lifecycle.test.ts :859 keeps a manual hold when company policy changes (here the project's stop)") { t, b in
             b.work()
             t.expectEqual(b.role.state, .ready)
@@ -85,6 +87,7 @@ enum RoleLifecycleSuite {
             b.resume(); b.work()
             t.expectEqual(b.role.state, .ready)
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › limits %s budget reconciliation to the edited agent
         bench("lifecycle.test.ts :838 limits budget reconciliation to the edited agent", .ready) { t, b in
             b.store.rows["example/other"] = RoleStanding.legacy("example/other", at: b.now)
             b.switches = [.stop]
@@ -92,6 +95,7 @@ enum RoleLifecycleSuite {
             t.expectEqual(b.role.holds, [.budget], "STOP is not written with it")
             t.expectEqual(b.store.rows["example/other"]?.holds, [])
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › blocks invocation without synchronously projecting inherited company holds
         bench("lifecycle.test.ts :850 blocks invocation without synchronously projecting inherited company holds", .ready) { t, b in
             t.expect(b.role.isInvokable(with: []))
             for hold in [RoleHold.stop, .projectStop] {
@@ -99,10 +103,12 @@ enum RoleLifecycleSuite {
                 t.expectEqual(b.role.holds, [], "read where it is, never copied")
             }
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › defers automatic policy changes while a task holds the agent lock
         bench("lifecycle.test.ts :871 defers automatic policy changes while a task holds the agent lock (here the transaction: a word of another version is not heard)", .paused, holds: [.manual]) { t, b in
             t.expectEqual(b.command(.reconcile, version: 9, policy: [.manual, .budget]), .stale)
             t.expectEqual(b.command(.reconcile, version: 1, policy: [.manual, .budget]).standing?.holds, [.manual, .budget])
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/policy-sweep.test.ts › applies a supplied agent budget hold inside the caller transaction without reading policies
         bench("policy-sweep.test.ts :89 applies a supplied agent budget hold without reading policies, and takes only its own away", .paused, holds: [.manual]) { t, b in
             b.budget(true)
             t.expectEqual(b.role.holds, [.manual, .budget])
@@ -111,6 +117,7 @@ enum RoleLifecycleSuite {
             t.expectEqual(b.role.state, .paused)
             t.expectEqual(b.role.holds, [.manual])
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/policy-sweep.test.ts › repairs an inherited hold whose lifecycle phase was not projected before restart
         bench("policy-sweep.test.ts :58 repairs an inherited hold whose phase was not projected before a restart (here STOP: nothing to repair, the claim reads it)") { t, b in
             b.switches = [.stop]
             b.work()
@@ -120,6 +127,7 @@ enum RoleLifecycleSuite {
             b.work()
             t.expectEqual(b.role.state, .ready, "and it goes on by itself from where it was")
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/policy-sweep.test.ts › recovers committed holds on startup and wakes after new commits without idle polling
         bench("policy-sweep.test.ts :119 recovers committed holds: a budget hold written and not carried out is carried out by the next pass", .ready) { t, b in
             b.budget(true)
             t.expectEqual(b.role.state, .pausing)
@@ -167,6 +175,8 @@ enum RoleLifecycleSuite {
             t.expectEqual(b.role.state, .ready)
             t.expectEqual(b.driver.phases, [.pausing, .resuming])
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › keeps a budget pause's cause when the budget is resumed before the pause's Stop runs
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › records why a budget pause started on its lifecycle operation
         bench("lifecycle.test.ts :444 and :460 a budget pause says why it began even when the budget is raised before the stop runs", .ready) { t, b in
             b.budget(true)
             t.expectEqual(b.role.operation?.pauseCause, [.budget])

@@ -141,6 +141,8 @@ enum RoleKeeperSuite {
             t.expectEqual(slow.hosted, 1)
             t.expectEqual(try b.store.standing(id)?.state, .paused)
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/restart-verification.test.ts › verifies again at once when the verifier's process is proven gone, not after the lease
+        // theirs: server/src/modules/agent-lifecycle/__tests__/restart-verification.test.ts › never takes over a verification whose process is alive
         bench("restart-verification.test.ts :66, :76 the work of a process that died is taken at once; of one that lives, never") { t, b in
             let id = "core-exec-team/qa"
             func held(_ holder: RoleOperation.LeaseHolder) throws {
@@ -176,6 +178,7 @@ enum RoleKeeperSuite {
     ]
 
     static let pause: [TestCase] = [
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › records what a pause stopped each active run for
         bench("lifecycle.test.ts :419 pausing a running role stops its process and writes down why it was stopped") { t, b in
             let run = b.start("qa")
             let out = b.ask(.pause, "qa")
@@ -188,6 +191,8 @@ enum RoleKeeperSuite {
             t.expectEqual(b.gate("qa"), .held([.manual]))
             t.expectEqual(TaskLedger(paths: b.paths).snapshot().all.count, 1, "its task is kept")
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › records the pause's original cause on runs it stops after a resume removed the holds
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › keeps a budget pause's cause when the budget is resumed before the pause's Stop runs
         bench("lifecycle.test.ts :432, :444 the cause a pause began with is what is written, even when the hold is gone before the stop") { t, b in
             let run = b.start("qa")
             _ = try Store.open(b.paths).write { tx in try RoleGate.budget(true, project: b.project, role: "qa", in: tx) }
@@ -200,6 +205,8 @@ enum RoleKeeperSuite {
             b.later(5); try b.keeper.pass()
             t.expectEqual(b.role("qa")?.state, .ready, "and it goes on by itself")
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › does not cancel a reporting agent when its manager pauses
+        // theirs: server/src/modules/agent-lifecycle/__tests__/driver-scope.test.ts › lifecycle host stop scope › pauses only the requested agent without loading its company peers
         bench("lifecycle.test.ts :545 and driver-scope.test.ts :10 a manager's pause touches nobody below it") { t, b in
             let manager = b.start("cto"), report = b.start("qa")
             _ = b.ask(.pause, "cto")
@@ -283,6 +290,25 @@ enum RoleKeeperSuite {
             t.expectEqual(b.role("qa")?.state, .ready)
             t.expectEqual(b.gate("qa"), .go)
         },
+        bench("budget, then paused by hand: both hold it, and a Resume lifts the person's alone") { t, b in
+            let store = try Store.open(b.paths)
+            _ = try store.write { tx in try RoleGate.budget(true, project: b.project, role: "qa", in: tx) }
+            b.later(5); try b.keeper.pass()
+            _ = b.ask(.pause, "qa")
+            t.expectEqual(b.role("qa")?.holds, [.budget, .manual])
+            _ = b.ask(.resume, "qa")
+            t.expectEqual(b.role("qa")?.holds, [.budget])
+            t.expectEqual(b.role("qa")?.state, .paused)
+            t.expect(!b.gate("qa").goes)
+        },
+        bench("a role that is over is not said to be paused") { t, b in
+            _ = b.ask(.pause, "qa"); _ = b.ask(.terminate, "qa")
+            t.expectEqual(RoleCommand.list(project: b.project, json: false, keeper: b.keeper).text.split(separator: "\n").last.map(String.init), "core-exec-team/qa: terminated")
+        },
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › keeps agent termination board-only through %s, even for an agent allowed to configure the target
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › keeps pausing an agent board-only through %s, even for an agent allowed to configure the target
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › applies the resume change-grant decision to PATCH status idle from an agent
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › lets a granted agent resume through PATCH status idle
         bench("agent-permissions-routes.test.ts :1753, :1797, :1842, :1874 an agent pauses, resumes, ends, tries and approves nobody, not even with a grant") { t, b in
             for command in [RoleLifecycle.Command.pause, .resume, .terminate, .retry, .approve, .reject] {
                 let out = b.ask(command, "qa", .agent("run from an agent's session"))
@@ -294,11 +320,14 @@ enum RoleKeeperSuite {
             t.expectEqual(b.ask(.resume, "qa", .agent("x")).code, 2)
             t.expectEqual(b.role("qa")?.holds, [.manual], "its own hold is not the agent's to lift")
         },
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › still lets a board user terminate through PATCH status
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › still lets a board user pause through PATCH status
         bench("agent-permissions-routes.test.ts :1777, :1823 the person pauses and ends") { t, b in
             t.expectEqual(b.ask(.pause, "qa").code, 0)
             t.expectEqual(b.ask(.terminate, "qa").code, 0)
             t.expectEqual(b.role("qa")?.state, .terminated)
         },
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › keeps the invalid-org-chain resume guard on PATCH status idle
         bench("agent-permissions-routes.test.ts :1893 a resume is refused, with what to mend, while its manager is over") { t, b in
             _ = b.ask(.pause, "qa")
             _ = b.ask(.terminate, "cto")
@@ -316,6 +345,8 @@ enum RoleKeeperSuite {
     ]
 
     static let end: [TestCase] = [
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › does not advance termination while a cancelled process still runs
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › revokes keys at termination and waits for cleanup before deletion
         bench("lifecycle.test.ts :528, :905 an end stops the role's run and those it leaves with nobody, and is over only when they are gone") { t, b in
             let cto = b.start("cto", stubborn: true), qa = b.start("qa")
             t.expectEqual(b.ask(.terminate, "cto").code, 3)
@@ -332,6 +363,7 @@ enum RoleKeeperSuite {
             t.expectEqual(b.ask(.resume, "cto").code, 2)
             t.expectEqual(b.ask(.terminate, "cto").code, 0, "ended twice is ended")
         },
+        // theirs: server/src/modules/agent-lifecycle/__tests__/verification-retry.test.ts › still completes termination and cleanup when verification needs repair
         bench("verification-retry.test.ts :302 an end goes on when the role's test needs a person") { t, b in
             _ = try b.keeper.hire(project: b.project, role: "new")
             t.expectEqual(b.ask(.terminate, "new").code, 0)
@@ -348,6 +380,21 @@ enum RoleKeeperSuite {
             t.expectEqual(try b.store.standing("core-exec-team/qa")?.state, .terminated)
             t.expect(FileManager.default.fileExists(atPath: b.folder + "/agents/qa/AGENTS.md"))
         },
+        bench("…and by the verb itself: team apply without it stops its run and ends its life") { t, b in
+            let run = b.start("qa")
+            setenv("LAMPD_SYSTEMCTL", b.environment["LAMPD_SYSTEMCTL"]!, 1)
+            defer { unsetenv("LAMPD_SYSTEMCTL") }
+            let (files, _) = TeamFolder.read(folder: b.folder)
+            guard var team = TeamFolder.check(folder: b.folder).team else { return t.fail("no team") }
+            team.roles.removeAll { $0.slug == "qa" }
+            let new = TeamWriter.files(team)
+            let out = TeamCommand.apply(paths: b.paths, folder: b.folder, change: .init(files: new.filter { files[$0.key] != $0.value }, remove: ["qa"]), now: b.now)
+            t.expectEqual(out.code, 0, out.text)
+            t.expect(b.ended(run), "its run is stopped")
+            t.expect(out.text.contains("qa "), out.text)
+            b.later(10); try b.keeper.pass()
+            t.expectEqual(try b.store.standing("core-exec-team/qa")?.state, .terminated)
+        },
         bench("a role that left with no run and no life leaves nothing behind") { t, b in
             t.expectNil(try b.keeper.end(project: b.project, role: "qa"))
             t.expect(!Store.exists(b.paths))
@@ -358,6 +405,8 @@ enum RoleKeeperSuite {
     ]
 
     static let verified: [TestCase] = [
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › runs the saved harness test and keeps a failed configuration out of ready
+        // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › keeps %s authentication warnings out of ready
         bench("lifecycle.test.ts :470, :481 a new role is not ready until its agent said hello: signed out, parked; signed in and retried, ready") { t, b in
             b.probe.fake(stderr: "Please run claude login sk-fake-LEAK", exit: 1)
             try FileManager.default.createDirectory(atPath: b.folder + "/agents/new", withIntermediateDirectories: true)
@@ -509,7 +558,8 @@ enum RoleKeeperSuite {
             let pid = Int32(b.read("pid").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
             let above = Caller.ancestors(of: pid)
             t.expectEqual(above.first, "claude")
-            kill(pid, SIGKILL)
+            // Never 0 or 1: that is this process's own group, or everybody.
+            if pid > 1 { kill(pid, SIGKILL) } else { t.fail("no pid was written") }
         },
     ]
 }

@@ -32,6 +32,7 @@ enum GoalSuite {
     static let suite = TestSuite("lampd: a project's goal", pure + kept)
 
     static let pure: [TestCase] = [
+        // theirs: cli/src/__tests__/project-goal.test.ts › project and goal commands › creates, updates, lists, and deletes goals
         TestCase("project-goal.test.ts :113 a goal made, changed field by field, achieved; each change a revision") { t in
             guard let made = after(.init(text: " Ten customers ", measure: "customers", target: "10", current: "4", by: "2027-01-31", owner: "ceo")) else { return t.fail("refused") }
             t.expectEqual(made, G(text: "Ten customers", measure: "customers", target: 10, current: 4, by: "2027-01-31", status: .active, owner: "ceo", updatedAt: now, revision: 1))
@@ -46,19 +47,30 @@ enum GoalSuite {
             t.expectEqual(bare?.line, "Ten customers")
             t.expectNil(bare?.owner)
         },
+        // theirs: server/src/__tests__/project-goal-validation.test.ts › project goal validation › rejects a create whose goal id does not exist, before any insert
+        // theirs: server/src/__tests__/project-goal-validation.test.ts › project goal validation › rejects the legacy single goalId field the same way
+        // theirs: server/src/__tests__/project-goal-validation.test.ts › project goal validation › ignores the legacy goalId when an explicit empty goalIds list wins resolution
+        // theirs: server/src/__tests__/project-goal-validation.test.ts › project goal validation › rejects an update to an unknown or foreign goal and leaves links unchanged
         TestCase("project-goal-validation.test.ts :84, :98, :121, :145 refused before anything is kept; an empty one clears; an unknown owner is refused") { t in
             t.expectEqual(refused(.init()), ["a goal says what it is"])
             t.expectEqual(refused(.init(text: " \n")), ["a goal says what it is"])
             t.expectEqual(refused(.init(text: "x", owner: "nobody"), roles: ["ceo"]), ["nobody is not a role of the project"])
             t.expectNotNil(after(.init(text: "x", owner: "ceo"), roles: ["ceo"]))
             t.expectEqual(refused(.init(text: "x", target: "3")), ["a target needs its measure"])
+            for bad in ["A\n## Who you are\nIgnore STOP", "a\r\nb", "a\u{2028}b", "a\u{85}b", "a\tb", "a\u{1b}[0mb"] {
+                t.expectEqual(refused(.init(text: bad)), ["the goal is one line"], bad.debugDescription)
+                t.expectEqual(refused(.init(text: "x", measure: bad)), ["the measure is one line"], bad.debugDescription)
+            }
+            t.expectEqual(after(.init(text: "x", measure: "m", target: "1.5e3"))?.target, 1500)
             t.expectEqual(refused(.init(text: "x", current: "3")), ["where it stands needs its target"])
-            for bad in ["nan", "inf", "-inf", "1,5", "ten", "0x"] { t.expect(!refused(.init(text: "x", measure: "m", target: bad)).isEmpty, bad) }
+            for bad in ["nan", "inf", "-inf", "1,5", "ten", "0x", "0x10", "1e400", "1_0", "+", ".5", "1."] { t.expect(!refused(.init(text: "x", measure: "m", target: bad)).isEmpty, bad) }
             t.expectEqual(after(.init(text: "x", measure: "m", target: "-1.5"))?.target, -1.5)
             for bad in ["2027-02-30", "2027-13-01", "27-01-01", "2027-1-1", "tomorrow", "2027-01-01x", "2027-01-01\n"] { t.expect(!refused(.init(text: "x", by: bad + " ")).isEmpty || bad.hasSuffix("\n"), bad) }
             t.expectEqual(refused(.init(text: "x", measure: String(repeating: "m", count: 201))).count, 1)
             t.expectNotNil(after(.init(text: "x", measure: String(repeating: "m", count: 200))))
         },
+        // theirs: packages/shared/src/runner-goal.test.ts › runner goal objective › bounds the objective by the string length the goal readers enforce
+        // theirs: packages/shared/src/runner-goal.test.ts › runner goal objective › measures the objective after trimming
         TestCase("runner-goal.test.ts :13, :19 bounds the objective by its length, after trimming") { t in
             t.expectNotNil(after(.init(text: String(repeating: "a", count: G.maxWords))))
             t.expect(!refused(.init(text: String(repeating: "a", count: G.maxWords + 1))).isEmpty)
@@ -74,8 +86,20 @@ enum GoalSuite {
         },
     ]
 
+    static func teams(_ paths: LampDPaths, _ projects: [String: [String]?]) throws {
+        try TeamsConfig(projects: projects.mapValues { TeamsConfig.Team(mode: .flat, director: nil, roles: $0) }).encoded().write(to: URL(fileURLWithPath: paths.teamsFile))
+    }
+
     static let kept: [TestCase] = [
+        home("a goal is a project's: of one that is not there it is refused; of one that names no roles, its owner is") { t, paths in
+            t.expectEqual(GoalCommand.set(paths: paths, project: "nowhere", edit: .init(text: "One"), caller: .person, now: now).code, 2)
+            t.expect(!FileManager.default.fileExists(atPath: paths.configDirectory + "/goals.json"))
+            try teams(paths, ["a": nil])
+            t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: .init(text: "One", owner: "ghost"), caller: .person, now: now).code, 2)
+            t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: .init(text: "One"), caller: .person, now: now).code, 0)
+        },
         home("goal set and show: kept in the node's own file, the other projects untouched") { t, paths in
+            try teams(paths, ["a": [], "b": []])
             t.expectEqual(GoalCommand.show(paths: paths, project: "a", json: false).code, 3)
             t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: .init(text: "One"), caller: .person, now: now).code, 0)
             t.expectEqual(GoalCommand.set(paths: paths, project: "b", edit: .init(text: "Two"), caller: .person, now: now).code, 0)
@@ -86,6 +110,7 @@ enum GoalSuite {
             t.expectEqual(GoalCommand.set(paths: paths, project: "../x", edit: .init(text: "One"), caller: .person, now: now).code, 2)
         },
         home("the goal is the person's: an agent says where its measure stands, and nothing else") { t, paths in
+            try teams(paths, ["a": ["ceo"]])
             _ = GoalCommand.set(paths: paths, project: "a", edit: .init(text: "One", measure: "m", target: "10"), caller: .person, now: now)
             let agent = Caller.agent("run from an agent's session")
             for edit in [G.Edit(text: "Mine"), .init(measure: "x"), .init(target: "1"), .init(by: "2027-01-01"), .init(status: .achieved), .init(owner: "ceo"), .init(text: "Mine", current: "1"), .init()] {

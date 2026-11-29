@@ -13,6 +13,7 @@ public enum SafeLoginURL {
 
     static let hosts = ["anthropic.com", "claude.ai"]
 
+    // theirs: packages/adapters/claude-local/src/server/probe-diagnostics.ts#normalizeClaudeLoginUrl at dadbc495
     public static func normalized(_ raw: String?) -> String? {
         // Foundation writes a control character as an escape; a link has none.
         guard let raw, !raw.isEmpty, !raw.unicodeScalars.contains(where: { $0.value <= 32 || $0.value == 127 }),
@@ -28,6 +29,7 @@ public enum SafeLoginURL {
         return parts.string
     }
 
+    // theirs: packages/adapters/claude-local/src/server/probe-diagnostics.ts#buildClaudeLoginRequiredHint at dadbc495
     public static func hint(_ raw: String?) -> String {
         guard let safe = normalized(raw) else { return "Run `claude login` in this environment, then retry the probe." }
         return "Run `claude login` and complete sign-in at \(safe), then retry."
@@ -35,6 +37,7 @@ public enum SafeLoginURL {
 
     static let pattern = try? NSRegularExpression(pattern: #"https?://[^\s'"`<>()\[\]{};,!?]+[^\s'"`<>()\[\]{};,!.?:]+"#, options: [.caseInsensitive])
 
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#extractClaudeLoginUrl at dadbc495
     /// The first link of `text` that names the provider, else the first one.
     public static func found(in text: String) -> String? {
         guard let pattern else { return nil }
@@ -45,6 +48,7 @@ public enum SafeLoginURL {
     }
 }
 
+// theirs: packages/adapters/claude-local/src/server/probe-diagnostics.ts#logSandboxProbeDiagnostic at dadbc495
 /// What may be said in a log of a test that went wrong: fixed words, one label
 /// from a list, an exit code, the name of an error's type. Never the agent's
 /// output, never an error's message.
@@ -74,6 +78,7 @@ public struct ProbeDiagnostic: Equatable, Sendable {
         self.errorName = safe.isEmpty ? nil : String(safe)
     }
 
+    // theirs: packages/adapters/claude-local/src/server/probe-diagnostics.ts#classifyThrownErrorClass at dadbc495
     /// The type's name of a thrown value; nil for anything that is not an error.
     public static func errorName(_ value: Any?) -> String? {
         guard let error = value as? Error else { return nil }

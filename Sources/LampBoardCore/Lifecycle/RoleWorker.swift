@@ -5,6 +5,7 @@
 // service, which phases a pass may take said by the caller. See Ported/PAPERCLIP.md.
 import Foundation
 
+// theirs: server/src/modules/agent-lifecycle/application/ports.ts#LifecycleStore at dadbc495
 /// Where the roles' standings are kept. Each `update` is one transaction: what it
 /// reads is what it writes over.
 public protocol RoleStore {
@@ -25,6 +26,7 @@ public enum RoleStep: Equatable, Sendable {
     case waiting
 }
 
+// theirs: server/src/modules/agent-lifecycle/application/ports.ts#LifecycleDriver at dadbc495
 public protocol RoleDriver {
     func requiredSteps(_ role: RoleStanding) throws -> [String]
     func host(_ role: RoleStanding) throws -> RoleStep
@@ -39,6 +41,7 @@ extension RoleDriver {
     public func ready(_ role: RoleStanding) throws {}
 }
 
+// theirs: server/src/modules/agent-lifecycle/application/worker.ts#createLifecycleWorker at dadbc495
 /// Takes roles through their phases (T-L03): each phase claimed for two minutes by
 /// a name of its own, what is done of it kept, so that a restart repeats nothing.
 public struct RoleWorker {

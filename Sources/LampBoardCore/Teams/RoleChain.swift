@@ -11,6 +11,7 @@ public enum RoleChain {
 
     public static let maxHops = 50
 
+    // theirs: server/src/services/agents.ts#getChainOfCommand at dadbc495
     /// The role's managers, nearest first; it stops at a loop.
     public static func above(_ role: String, in roles: [TeamRole]) -> [TeamRole] {
         let bySlug = Dictionary(roles.map { ($0.slug, $0) }, uniquingKeysWith: { first, _ in first })
@@ -40,6 +41,7 @@ public enum RoleChain {
         public var isHealthy: Bool { broken == nil }
     }
 
+    // theirs: packages/shared/src/agent-eligibility.ts#AgentOrgChainHealth at dadbc495
     /// - Parameters:
     ///   - over: the roles whose end has begun.
     ///   - paused: the roles kept still.
@@ -66,6 +68,7 @@ public enum RoleChain {
         return health
     }
 
+    // theirs: server/src/services/agent-invokability.ts#listInvalidOrgChainDescendantIds at dadbc495
     /// The roles below `role` that its end leaves with nobody to answer to.
     public static func orphans(of role: String, in roles: [TeamRole], over: Set<String>) -> [String] {
         roles.map(\.slug).filter { $0 != role && !over.contains($0) && above($0, in: roles).contains { $0.slug == role } }
@@ -78,6 +81,7 @@ public enum RoleChain {
         public var reports: [Node]
     }
 
+    // theirs: server/src/services/agents.ts#orgForCompany at dadbc495
     /// The team as a tree: a role whose boss is gone, or that answers to itself
     /// through others, is at the top rather than nowhere.
     public static func tree(_ roles: [TeamRole]) -> [Node] {

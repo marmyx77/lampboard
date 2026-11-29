@@ -29,6 +29,7 @@ public struct RoleProof: EngineRow {
     public var digest: String
     public var at: Date
 
+    // theirs: server/src/services/agent-harness-verification.ts#harnessVerificationDigest at dadbc495
     /// What a pass is of. Nil when the credential it used cannot be named, or the
     /// program cannot be found: such a pass proves nothing afterwards.
     public static func digest(_ config: ProbeConfig, trusted: [String: String], key: SymmetricKey, instructions: String?,

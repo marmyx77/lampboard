@@ -81,6 +81,7 @@ public struct RoleProbe {
 
     // MARK: the agents
 
+    // theirs: packages/adapters/claude-local/src/server/test.ts#testEnvironment at dadbc495
     func claude(_ config: ProbeConfig, _ tool: Tool, _ before: [EnvironmentCheck], hello: Bool) -> EnvironmentTest {
         var checks = before + auth(config)
         // What the agent is given, and nothing else.
@@ -112,6 +113,7 @@ public struct RoleProbe {
         return sayHello(config, checks, run(call, config, deadline: Self.helloDeadline)) { ClaudeEnvironmentTest.outcome($0, now: now()) }
     }
 
+    // theirs: packages/adapters/codex-local/src/server/test.ts#testEnvironment at dadbc495
     func codex(_ config: ProbeConfig, _ tool: Tool, _ before: [EnvironmentCheck], hello: Bool) -> EnvironmentTest {
         var checks = before + auth(config)
         var version: String?
@@ -134,6 +136,7 @@ public struct RoleProbe {
         }
     }
 
+    // theirs: packages/adapters/opencode-local/src/server/test.ts#testEnvironment at dadbc495
     func openCode(_ config: ProbeConfig, _ found: Tool, _ before: [EnvironmentCheck], hello: Bool) -> EnvironmentTest {
         var checks = before + [OpenCodeEnvironmentTest.keyCheck(role: config.environment)].compactMap { $0 }
         var environment = found.environment

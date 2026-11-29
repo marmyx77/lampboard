@@ -44,6 +44,8 @@ enum RoleProposalSuite {
     static let suite = TestSuite("RoleProposals", payload + again + words + plans)
 
     static let payload: [TestCase] = [
+        // theirs: ui/src/lib/new-agent-hire-payload.test.ts › buildNewAgentHirePayload › keeps runner %s separate from Codex execution settings
+        // theirs: ui/src/lib/new-agent-hire-payload.test.ts › buildNewAgentHirePayload › includes core trust preset permissions when provided
         TestCase("new-agent-hire-payload.test.ts :17, :90 every field read, kept apart from the others, and written back as it was") { t in
             let text = json(#""tools":["browser"],"reportsTo":"ceo","agent":"codex","estimatedTokens":100,"title":"Head of growth","skills":["seo","mail"],"wake":"timer","every":60,"runs":"tmux","permissions":"skip","host":"mac","from":["i1","i2"]"#)
             guard let p = read(text) else { return t.fail("refused: \(problems(text))") }
@@ -58,6 +60,7 @@ enum RoleProposalSuite {
             t.expectEqual(try? JSONDecoder().decode(P.self, from: JSONEncoder().encode(p)), p)
             t.expectEqual(p.words, "Why: Nobody follows up.\nBudget: 300000 tokens a week, expected 100\nReports to: ceo\nTitle: Head of growth\nNeeds: browser\nSkills: seo, mail\nRuns: Codex, every hour, kept in tmux, permissions skip, on the Mac\nFrom: i1, i2")
         },
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › normalizes direct agent creation to disable timer heartbeats by default
         TestCase("agent-permissions-routes.test.ts :1469 a role somebody proposes wakes for a task, denied and not asking, unless it says otherwise") { t in
             let p = read(json())
             t.expectEqual(p?.settings.wake, .task)
@@ -70,6 +73,7 @@ enum RoleProposalSuite {
             let before = try? JSONDecoder().decode(P.self, from: Data(old.utf8))
             t.expectEqual(before.flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) }, old, "an older one is written as it always was")
         },
+        // theirs: server/src/__tests__/agent-skills-routes.test.ts › agent skill routes › creates nothing for rejected Biff payloads and exactly one approval-gated hire after correction
         TestCase("agent-skills-routes.test.ts :1306 a payload that is wrong creates nothing, and says each thing wrong") { t in
             for (more, want) in [(#""title":3"#, "title is text"), (#""skills":"seo""#, "skills is a list of texts"), (#""skills":[1]"#, "skills is a list of texts"),
                                  (#""agent":"gpt""#, "agent is one of claude, codex, consult, antigravity, opencode, command"),
@@ -100,6 +104,8 @@ enum RoleProposalSuite {
     ]
 
     static let again: [TestCase] = [
+        // theirs: server/src/__tests__/agent-hire-idempotency-routes.test.ts › agent hire idempotency within a run › returns the existing hire when the same run re-posts an identical payload
+        // theirs: server/src/__tests__/agent-hire-idempotency-routes.test.ts › agent hire idempotency within a run › creates one agent when two identical retries overlap in the same run
         TestCase("agent-hire-idempotency-routes.test.ts :125, :152 the same words again, or at once, are the one proposal there is") { t in
             let p = read(json(#""title":"Store Builder""#))!
             t.expectEqual(p.admission(project: "shop", in: state([])), .new)
@@ -110,6 +116,7 @@ enum RoleProposalSuite {
             t.expectEqual(both.all.filter { $0.item.kind == .roleProposal }.count, 1)
             t.expectEqual(both.all.first?.item.id, "i1")
         },
+        // theirs: server/src/__tests__/agent-hire-idempotency-routes.test.ts › agent hire idempotency within a run › treats a changed payload in the same run as a new hire, not a retry
         TestCase(":177 other words for the same role (theirs: another hire; here it would be another role in the same folder) are refused, with what to do") { t in
             let s = state([.created(item("i1", read(json())!))])
             for more in [#""title":"Store Builder""#, #""reportsTo":"ceo""#, #""permissions":"skip""#, #""skills":["a"]"#, #""every":5,"wake":"timer""#] {
@@ -118,6 +125,7 @@ enum RoleProposalSuite {
             }
             t.expectEqual(read(json(#""title":"x""#))!.admission(project: "shop", in: state([.created(item("i1", read(json())!)), .withdrawn(item: "i1", by: "ceo")])), .new, "withdrawn, it may be asked anew")
         },
+        // theirs: server/src/__tests__/agent-hire-idempotency-routes.test.ts › agent hire idempotency within a run › still creates a distinct agent for a different hire in the same run
         TestCase(":196 another role is another proposal; the same role in another project too") { t in
             let s = state([.created(item("i1", read(json())!))])
             t.expectEqual(read(json(role: "design"))!.admission(project: "shop", in: s), .new)
@@ -126,6 +134,7 @@ enum RoleProposalSuite {
             t.expect(p.identity("shop").range(of: "^shop:role:growth:[0-9a-f]{16}$", options: .regularExpression) != nil, p.identity("shop"))
             t.expect(p.identity("shop") != read(json(#""title":"x""#))!.identity("shop") && p.identity("shop") != p.identity("other"))
         },
+        // theirs: server/src/__tests__/agent-hire-idempotency-routes.test.ts › agent hire idempotency within a run › does not deduplicate identical hires across different runs
         TestCase(":218 the same words from another run (theirs: another hire; here one person reads both) are the same question") { t in
             let s = state([.created(item("i1", read(json())!, by: "ceo"))])
             t.expectEqual(read(json())!.admission(project: "shop", in: s), .same("i1"), "whoever says it")
@@ -175,6 +184,9 @@ enum RoleProposalSuite {
             }
             t.expect(RoleTemplate.allCases.map(\.capabilities).allSatisfy { $0.hasSuffix(".") })
         },
+        // theirs: server/src/__tests__/agent-skills-routes.test.ts › agent skill routes › materializes a managed AGENTS.md for directly created local agents
+        // theirs: server/src/__tests__/agent-skills-routes.test.ts › agent skill routes › materializes minimal default instructions for non-CEO agents with no prompt template
+        // theirs: server/src/__tests__/agent-skills-routes.test.ts › agent skill routes › preserves an explicit CEO instruction bundle for $adapterType via $route
         TestCase("agent-skills-routes.test.ts :1033, :1155 a role nobody wrote words for gets the standard ones; :1118 its own are kept; a template's are its own from then on") { t in
             let bare = #"{"role":"qa2","name":"QA two","why":"w","tokens":1}"#
             t.expectEqual(read(bare)?.instructions, RoleTemplate.standard(name: "QA two", project: "shop"))

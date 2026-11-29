@@ -226,6 +226,27 @@ enum RoleEdgesSuite {
             plain.work()
             t.expectEqual(plain.role.operation?.verificationFailures, 1)
         },
+        bench("the lease is renewed while a step of the machine's runs, and only then") { t in
+            let b = RoleBench(.preparing)
+            var seen: [Date?] = []
+            b.driver.onHost = { _ in
+                seen.append(b.role.operation?.leaseUntil)
+                // As long as the lease itself, with the timer ticking in it.
+                b.later(119)
+                for _ in 0..<200 where b.role.operation?.leaseUntil == seen[0] { usleep(10_000) }
+                seen.append(b.role.operation?.leaseUntil)
+                b.later(60)
+                t.expect(!b.role.isDue(b.now), "no second worker takes it")
+                return .pending("later")
+            }
+            let worker = RoleWorker(store: b.store, driver: b.driver, switches: { _ in [] }, holder: .init(bootId: "boot", pid: 7),
+                                    report: { _, _ in }, canRun: { true }, now: { b.now }, newId: { b.name() }, renewal: 0.03)
+            try? worker.process(RoleBench.id)
+            t.expectEqual(seen, [RoleBench.t0.addingTimeInterval(120), RoleBench.t0.addingTimeInterval(239)])
+            let after = b.role
+            usleep(120_000)
+            t.expectEqual(b.role, after, "and the timer ends with it")
+        },
         bench("a step not done yet says so") { t in
             let b = Bench(.preparing)
             b.driver.steps = ["s"]

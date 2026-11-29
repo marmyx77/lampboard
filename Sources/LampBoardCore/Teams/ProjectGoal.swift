@@ -5,6 +5,7 @@
 // it stands. See Ported/PAPERCLIP.md.
 import Foundation
 
+// theirs: server/src/services/goals.ts#goalService at dadbc495
 /// A project's one goal (T-G01): what it is for, how it is measured, where it stands.
 public struct ProjectGoal: Codable, Equatable, Sendable {
     public enum Status: String, Codable, Sendable, CaseIterable { case planned, active, achieved, cancelled }
@@ -38,11 +39,16 @@ public struct ProjectGoal: Codable, Equatable, Sendable {
         self.revision = revision
     }
 
+    // theirs: packages/shared/src/validators/goal.ts#createGoalSchema at dadbc495
     /// What is wrong with it; empty when nothing.
     public func problems(roles: [String]? = nil) -> [String] {
         var out: [String] = []
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if words.isEmpty { out.append("a goal says what it is") }
+        // It is said on one line, also to the director: a line of its own could be taken for another's.
+        for (name, value) in [("the goal", text), ("the measure", measure ?? "")] where value.contains(where: \.isNewline) || value.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) {
+            out.append("\(name) is one line")
+        }
         if words.count > Self.maxWords { out.append("a goal is \(Self.maxWords) characters at most") }
         if (measure ?? "").count > Self.maxMeasure { out.append("the measure is \(Self.maxMeasure) characters at most") }
         if target != nil, ProbeEnvironment.blank(measure) { out.append("a target needs its measure") }
@@ -103,7 +109,7 @@ public struct ProjectGoal: Codable, Equatable, Sendable {
         func number(_ new: String?, _ old: Double?) -> Double? {
             guard let new = new?.trimmingCharacters(in: .whitespacesAndNewlines) else { return old }
             if new.isEmpty { return nil }
-            guard let value = Double(new), value.isFinite else { wrong.append("\(new) is not a number"); return old }
+            guard new.range(of: #"^[+-]?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$"#, options: .regularExpression) != nil, let value = Double(new), value.isFinite else { wrong.append("\(new) is not a number"); return old }
             return value
         }
         out.text = text(edit.text, out.text) ?? ""
