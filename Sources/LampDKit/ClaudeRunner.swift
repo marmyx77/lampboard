@@ -105,6 +105,7 @@ struct ClaudeRunner {
                                           startedAt: started, endedAt: now(), interruption: interruption, account: account, known: TaskRunner.secrets)
         var evidence = result.run ?? RunEvidence()
         evidence.cleanup = output.cleanup
+        if case .overBudget? = interruption { evidence.stoppedBy = RunEvidence.budget }
         evidence.invocation = RunInvocation(tool: claude, arguments: RunInvocation.kept(invocation.arguments), directory: spec.folder,
                                             variables: RunEnvironment.child(of: inherited, over: invocation.environment, mark: "").keys.sorted(),
                                             home: inherited["HOME"], configDir: spec.configDir ?? inherited["CLAUDE_CONFIG_DIR"],

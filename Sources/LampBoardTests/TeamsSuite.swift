@@ -347,15 +347,18 @@ enum TeamsSuite {
             t.expectEqual(stage(.withdrawn(item: "hire", by: "ceo")), .withdrawn)
         },
 
-        TestCase("P13: a yes is taken from the Mac alone, which writes the role; a no from any device (D223)") { t in
+        TestCase("P13: a yes is the same from any device, and so is a no: the node makes the role (D234)") { t in
             let item = proposal.item(id: "p1", project: "core-exec-team", by: "ceo", account: "default", now: at(0))
             guard let open = RegistroState(events: [RegistroEvent(at: at(0), .created(item))])["p1"] else { return t.fail("not there") }
-            func refused(_ option: String?, _ device: String) -> Bool {
-                open.answerRefusal(option: option, text: option == nil ? "no" : nil, seq: nil, device: device, stuck: false, at: at(1))?.hasPrefix("a role is added on the Mac") == true
+            func refused(_ option: String?, _ device: String) -> String? {
+                open.answerRefusal(option: option, text: option == nil ? "no" : nil, seq: nil, device: device, stuck: false, at: at(1))
             }
-            t.expect(refused("add", "phone") && refused("add@2", "phone") && refused("add", "iphone-1") && refused("add", "d1"), "from anywhere else")
-            t.expect(!refused("add", "mac"), "the Mac's")
-            t.expect(!refused("not_now", "phone") && !refused(nil, "phone"), "a no")
+            for device in ["phone", "iphone-1", "d1", "mac"] {
+                t.expectNil(refused("add", device), device)
+                t.expectNil(refused("not_now", device), device)
+                t.expectNil(refused(nil, device), device)
+            }
+            t.expect(item.options.first?.detail?.contains("written into the team on its machine") == true, "and its option says what a yes does: \(item.options.first?.detail ?? "-")")
         },
 
         TestCase("Piece 15: the life of a proposal — only the person approves; the «hello» check decides ready or failed") { t in

@@ -197,6 +197,12 @@ private struct ClientWire: Codable {
             request = .fetch(try ItemFetch(from: decoder))
         case "item.request":
             request = .request(try ItemRequestFetch(from: decoder))
+        case "run.live":
+            request = .runs(try RunsQuery(from: decoder))
+        case "run.log":
+            request = .runLog(try RunLogQuery(from: decoder))
+        case "run.quiet":
+            request = .runQuiet(try RunQuiet(from: decoder))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .op, in: c, debugDescription: "unknown op \(other)")
         }
@@ -239,6 +245,12 @@ private struct ClientWire: Codable {
             try fetch.encode(to: encoder)
         case .request(let fetch):
             try fetch.encode(to: encoder)
+        case .runs(let query):
+            try query.encode(to: encoder)
+        case .runLog(let query):
+            try query.encode(to: encoder)
+        case .runQuiet(let quiet):
+            try quiet.encode(to: encoder)
         }
     }
 }
@@ -267,6 +279,8 @@ private struct ServerWire: Codable {
         case "inbox": reply = .inbox(try RegistroInboxJSON.Payload(from: decoder))
         case "done": reply = .done(try DonePage(from: decoder))
         case "piece": reply = .piece(try c.decode(ItemPiece.self, forKey: .piece))
+        case "runs": reply = .runs(try RunsPayload(from: decoder))
+        case "runlog": reply = .runLog(try RunLogPage(from: decoder))
         case "today": reply = .today(try TodayJSON.Payload(from: decoder))
         case "error": reply = .error(try V1Failure(from: decoder))
         case "bye": reply = .bye(reason: try c.decode(String.self, forKey: .reason))
@@ -292,6 +306,8 @@ private struct ServerWire: Codable {
         case .inbox(let inbox): try inbox.encode(to: encoder)
         case .done(let page): try page.encode(to: encoder)
         case .piece(let piece): try c.encode(piece, forKey: .piece)
+        case .runs(let runs): try runs.encode(to: encoder)
+        case .runLog(let page): try page.encode(to: encoder)
         case .today(let today): try today.encode(to: encoder)
         case .error(let failure): try failure.encode(to: encoder)
         case .bye(let reason): try c.encode(reason, forKey: .reason)

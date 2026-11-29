@@ -1,6 +1,6 @@
 import Foundation
 import LampBoardCore
-import LampDKit
+@testable import LampDKit
 import TestKit
 
 /// `lampd team`: a folder checked from the disk, and the brake on a director's
@@ -76,25 +76,26 @@ enum TeamSuite {
             let run = TeamCommand.wake(paths: p, project: "shop", role: nil, trigger: nil, now: t0 + 90)
             t.expectEqual(run.code, 0)
             let lines = run.text.split(separator: "\n").map(String.init)
-            t.expectEqual(lines.first, "run digest")
+            t.expectEqual(lines.first, "run item_blocked (2 wakes in one)")
             t.expect(lines.contains("- b1 qa: Which staging? [question]"), run.text)
             t.expect(TeamCommand.wake(paths: p, project: "shop", role: nil, trigger: .digest, now: t0 + 100).text.hasPrefix("hold running"),
                      "a run is going")
         },
 
-        TestCase("team done: the run's end; the same digest after it is no wake; every skip is in the log") { t in
+        TestCase("team done: the run's end; what that run read is no wake again; every skip is in the log") { t in
             let p = home()
             teams(p, #"{"shop":{"mode":"org","director":"ceo","account":"default"}}"#)
             write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which staging?", "--id", "b1"], at: t0)
-            _ = TeamCommand.wake(paths: p, project: "shop", role: nil, trigger: .message, now: t0 + 5)
+            t.expectEqual(TeamCommand.wake(paths: p, project: "shop", role: nil, trigger: .message, now: t0 + 5).code, 0, "the person's passes at once")
             t.expectEqual(TeamCommand.done(paths: p, project: "shop", role: nil, failed: false, progress: nil, now: t0 + 60),
                           .init(text: "ended, it moved nothing", code: 0))
             t.expectEqual(TeamCommand.done(paths: p, project: "shop", role: nil, failed: false, progress: nil, now: t0 + 61).code, 1,
                           "no run is going")
-            t.expectEqual(TeamCommand.wake(paths: p, project: "shop", role: nil, trigger: .timer, now: t0 + 600).text, "skip same_digest")
+            t.expectEqual(TeamCommand.wake(paths: p, project: "shop", role: nil, trigger: .timer, now: t0 + 600).text, "skip no_work")
             let log = TeamCommand.log(paths: p, project: "shop", role: nil).text
-            t.expect(log.contains("skip same_digest  (1 wake)"), log)
-            t.expect(Self.ledgerFileIsPrivate(p), "the ledger is the owner's alone")
+            t.expect(log.contains("skip no_work  (1 wake)"), log)
+            let mode = (try? FileManager.default.attributesOfItem(atPath: p.stateDirectory + "/engine.db"))?[.posixPermissions] as? NSNumber
+            t.expectEqual(mode.map { $0.intValue & 0o077 }, 0, "the wakes are the owner's alone")
         },
 
         TestCase("team wake: a flat team has no director to wake, unless a role is named") { t in
@@ -301,9 +302,10 @@ enum TeamSuite {
             t.expect(switches.stopped(cwd: shop + "/src"), "the guard reads shop's STOP from inside its folder")
             t.expect(!switches.stopped(cwd: blog), "and not in blog")
             t.expect(TeamCommand.wake(paths: p, project: "shop", role: nil, trigger: .message, now: t0).code != 0, "a wake of shop is held")
-            t.expect(TeamCommand.act(paths: p, TeamAction(verb: .wake, project: "shop"), now: t0).code != 0, "Run now is held by shop's STOP")
+            let kept = TeamCommand.act(paths: p, TeamAction(verb: .wake, project: "shop"), now: t0)
+            t.expectEqual(kept, .init(text: "shop is stopped: the wake of ceo is kept, and goes when it is resumed", code: 3))
             t.expectEqual(TeamCommand.act(paths: p, TeamAction(verb: .wake, project: "blog"), now: t0).code, 0, "blog's director wakes")
-            let blogLedger = TeamCommand.Ledgers(paths: p).load().first { $0.key.hasPrefix("blog/") }?.value
+            let blogLedger = WakeDesk(paths: p).ledgers().first { $0.key.hasPrefix("blog/") }?.value
             t.expectEqual(blogLedger?.pending.count, 1, "a wake waits for the round")
             t.expect(blogLedger?.running == nil, "never a run marked with no process behind it")
             t.expectEqual(TeamCommand.live(paths: p, now: t0).first { $0.project == "shop" }?.projectStopped, true, "the Mac is told")
@@ -330,10 +332,4 @@ enum TeamSuite {
             t.expect((try? JSONDecoder().decode(TeamsWire.self, from: Data(old.utf8))) != nil, "a lampd without it still decodes")
         },
     ])
-
-    static func ledgerFileIsPrivate(_ p: LampDPaths) -> Bool {
-        let path = p.stateDirectory + "/team-wakes.json"
-        guard let mode = (try? FileManager.default.attributesOfItem(atPath: path))?[.posixPermissions] as? NSNumber else { return false }
-        return mode.intValue & 0o077 == 0
-    }
 }

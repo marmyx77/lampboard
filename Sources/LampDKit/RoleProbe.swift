@@ -1,0 +1,239 @@
+// Ported from Paperclip (github.com/paperclipai/paperclip),
+// packages/adapters/claude-local/src/server/test.ts, codex-local and
+// opencode-local's at dadbc495 (`testEnvironment`: the order of the checks). MIT,
+// Copyright (c) 2025 Paperclip AI. Changed: one probe for the local agents, the
+// machine's work here and the reading of it in the Core; an error thrown by the
+// start is a check, never its text. See Ported/PAPERCLIP.md.
+import Foundation
+import LampBoardCore
+
+/// A role's environment test on this machine (T-L07, T-L08, T-L10, T-L11): in the
+/// environment, the folder and the account a run of it is given, with Claude Code's
+/// own words of a run (`TaskRunner.invocation`). What it reads, all of it: the
+/// environment a run gets (`RunSurroundings`), whether the role's folder is a folder
+/// (made when it is absent and its path absolute), which folder of that `PATH` holds
+/// the agent's program, the agent's `--version` (and `opencode models`), the **names**
+/// of the sign-in variables the agent is given, whether Codex's sign-in file is there
+/// and not empty. No credential file is opened. Then, unless told not to, the agent is
+/// asked to say hello: the one step that spends, and the one proof of the account.
+public struct RoleProbe {
+
+    public static let helloDeadline: TimeInterval = 45
+    static let openCodeDeadline: TimeInterval = 60
+    static let versionDeadline: TimeInterval = 20
+
+    public var process: TaskProcess
+    /// The environment a run is given: the trusted side.
+    public var trusted: [String: String]
+    /// The program a run of this role would start, when it is not the one found here.
+    public var runtime: (String) -> String?
+    public var log: (ProbeDiagnostic) -> Void
+    public var now: () -> Date
+
+    public init(process: TaskProcess, trusted: [String: String], runtime: ((String) -> String?)? = nil,
+                log: @escaping (ProbeDiagnostic) -> Void = { _ in }, now: @escaping () -> Date = Date.init) {
+        self.process = process
+        self.trusted = trusted
+        // As `lampd task exec` finds it, in the environment it runs in.
+        self.runtime = runtime ?? { $0 == "claude" ? TaskRunner.locateClaude(environment: trusted)
+            : ProbeEnvironment.executable($0, trusted: trusted, isExecutable: FileManager.default.isExecutableFile) }
+        self.log = log
+        self.now = now
+    }
+
+    /// - Parameter hello: false stops before the step that spends.
+    public func test(_ config: ProbeConfig, hello: Bool = true) -> EnvironmentTest {
+        let name = config.agent.rawValue
+        var checks = [EnvironmentCheck("\(name)_environment_target", .info, "Probing on this machine.")]
+        let folder = folderCheck(config, name)
+        checks.append(folder)
+        guard let program = config.agent.program else { return commandTest(config, checks: checks) }
+        if config.agent == .opencode, folder.level == .error {
+            checks.append(EnvironmentCheck("opencode_command_skipped", .warn, "Skipped command check because working directory validation failed.", detail: program))
+            return finish(config, checks, ran: false)
+        }
+        let found = ProbeEnvironment.executable(program, trusted: trusted, isExecutable: FileManager.default.isExecutableFile)
+        checks.append(found != nil
+            ? EnvironmentCheck("\(name)_command_resolvable", .info, "Command is executable: \(program)")
+            : EnvironmentCheck("\(name)_command_unresolvable", .error, "Command is not executable here: \(program)", detail: program,
+                               hint: "Install \(config.agent.label) on this machine, then retry the test."))
+        guard let found, folder.level != .error else { return finish(config, checks + auth(config), ran: false) }
+        let tool = Tool(path: found, environment: ProbeEnvironment.child(role: config.environment, trusted: trusted))
+        switch config.agent {
+        case .claude: return claude(config, tool, checks, hello: hello)
+        case .codex: return codex(config, tool, checks, hello: hello)
+        case .opencode: return openCode(config, tool, checks, hello: hello)
+        case .antigravity:
+            // What `agy` prints without a terminal is not known here: a guess would
+            // be a test that passes or fails by accident.
+            checks.append(EnvironmentCheck("antigravity_hello_probe_skipped", .warn, "Skipped the hello probe: how Antigravity answers without a terminal is not known.",
+                                           hint: "Start it in a terminal of LampBoard to check it is signed in."))
+            return finish(config, checks, ran: false)
+        case .command: return commandTest(config, checks: checks)
+        }
+    }
+
+    struct Tool { let path: String, environment: [String: String] }
+
+    func finish(_ config: ProbeConfig, _ checks: [EnvironmentCheck], ran: Bool) -> EnvironmentTest {
+        EnvironmentTest(agent: config.agent.rawValue, checks: checks, testedAt: now(), ran: ran)
+    }
+
+    // MARK: the agents
+
+    // theirs: packages/adapters/claude-local/src/server/test.ts#testEnvironment at dadbc495
+    func claude(_ config: ProbeConfig, _ tool: Tool, _ before: [EnvironmentCheck], hello: Bool) -> EnvironmentTest {
+        var checks = before + auth(config)
+        // What the agent is given, and nothing else.
+        let bedrock = ClaudeEnvironmentTest.bedrock(role: [:], host: tool.environment)
+        let model = ClaudeEnvironmentTest.model(config.model, environment: tool.environment)
+        let minimum = !bedrock || ClaudeEnvironmentTest.isBedrockModel(model) ? ClaudeEnvironmentTest.minimumVersion(model: model) : nil
+        // The run's own claude, or another: a hello of another says nothing of the run.
+        guard runtime("claude") == tool.path else {
+            checks.append(EnvironmentCheck("claude_cli_version_probe_mismatch", .warn,
+                                           "Skipped \(model.isEmpty ? "Claude" : model) readiness probing because the runtime PATH selects a different Claude executable than the trusted local test probe.",
+                                           hint: minimum.map { "Ensure the runtime-selected Claude Code is \($0) or newer. Execution will verify that exact executable before launch." }
+                                               ?? "Give the runs a PATH whose first claude is the one found here."))
+            return finish(config, checks, ran: false)
+        }
+        if let minimum {
+            let version = run(tool, ["--version"], config, deadline: Self.versionDeadline).flatMap(Self.version)
+            if let check = ClaudeEnvironmentTest.versionCheck(model: model, minimum: minimum, found: version) {
+                return finish(config, checks + [check], ran: false)
+            }
+        }
+        guard hello else { return finish(config, checks, ran: false) }
+        // The run's command line, made by the run's own code; the role's model, when it has one, after it.
+        let spec = TaskSpec(id: "hello", adapter: .claude, folder: (config.folder as NSString).standardizingPath, instructions: Probe.prompt,
+                            maxTurns: config.maxTurns.flatMap { $0 > 0 ? $0 : nil }, configDir: config.environment["CLAUDE_CONFIG_DIR"])
+        var call = TaskRunner.invocation(spec, claude: tool.path)
+        call.arguments += ClaudeEnvironmentTest.extra(model: config.model.trimmed, effort: config.effort, bedrock: bedrock)
+        let over = call.environment
+        call.environment = ProbeEnvironment.overrides(tool.environment, inherited: ProcessInfo.processInfo.environment).merging(over) { $1 }
+        return sayHello(config, checks, run(call, config, deadline: Self.helloDeadline)) { ClaudeEnvironmentTest.outcome($0, now: now()) }
+    }
+
+    // theirs: packages/adapters/codex-local/src/server/test.ts#testEnvironment at dadbc495
+    func codex(_ config: ProbeConfig, _ tool: Tool, _ before: [EnvironmentCheck], hello: Bool) -> EnvironmentTest {
+        var checks = before + auth(config)
+        var version: String?
+        if let minimum = CodexEnvironmentTest.minimumVersion(model: config.model) {
+            version = run(tool, ["--version"], config, deadline: Self.versionDeadline).flatMap {
+                $0.exitCode == 0 && !$0.timedOut ? CodexEnvironmentTest.version(in: $0.stdout + "\n" + $0.stderr) : nil
+            }
+            let check = CodexEnvironmentTest.versionCheck(model: config.model, minimum: minimum, found: version)
+            checks.append(check)
+            if check.level == .error {
+                checks.append(EnvironmentCheck("codex_hello_probe_skipped_cli_version", .info,
+                                               "Skipped hello probe because the installed Codex CLI cannot use the configured model."))
+                return finish(config, checks, ran: false)
+            }
+        }
+        guard hello else { return finish(config, checks, ran: false) }
+        return sayHello(config, checks, run(tool, CodexEnvironmentTest.arguments(model: config.model, effort: config.effort), config,
+                                            input: Probe.prompt, deadline: Self.helloDeadline)) {
+            CodexEnvironmentTest.outcome($0, version: version)
+        }
+    }
+
+    // theirs: packages/adapters/opencode-local/src/server/test.ts#testEnvironment at dadbc495
+    func openCode(_ config: ProbeConfig, _ found: Tool, _ before: [EnvironmentCheck], hello: Bool) -> EnvironmentTest {
+        var checks = before + [OpenCodeEnvironmentTest.keyCheck(role: config.environment)].compactMap { $0 }
+        var environment = found.environment
+        // It writes no opencode.json in the role's folder.
+        environment["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"
+        let tool = Tool(path: found.path, environment: environment)
+        let listed = run(tool, ["models"], config, deadline: Self.versionDeadline) ?? ProbeOutput(exitCode: -1)
+        let models = OpenCodeEnvironmentTest.modelChecks(listed, model: config.model)
+        checks += models
+        let held = models.contains { $0.level == .error || $0.code == "opencode_hello_probe_model_unavailable" }
+        guard hello, !held else { return finish(config, checks, ran: false) }
+        return sayHello(config, checks, run(tool, OpenCodeEnvironmentTest.arguments(model: config.model), config, input: Probe.prompt,
+                                            deadline: Self.openCodeDeadline)) { OpenCodeEnvironmentTest.outcome($0) }
+    }
+
+    /// A command of the person's own: that it is there. It is not started: run
+    /// with no task, a program that does not know the word would do its work.
+    func commandTest(_ config: ProbeConfig, checks: [EnvironmentCheck]) -> EnvironmentTest {
+        guard let command = config.command, command.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: command) else {
+            return finish(config, checks + [EnvironmentCheck("command_command_unresolvable", .error, "Command is not executable here.",
+                                                             detail: config.command)], ran: false)
+        }
+        return finish(config, checks + [
+            EnvironmentCheck("command_command_resolvable", .info, "Command is executable: \((command as NSString).lastPathComponent)"),
+            EnvironmentCheck("command_not_started", .info, "The command is the person's own: it is not started for a test.", detail: command),
+        ], ran: false)
+    }
+
+    // MARK: the machine
+
+    func folderCheck(_ config: ProbeConfig, _ name: String) -> EnvironmentCheck {
+        let path = (config.folder as NSString).standardizingPath
+        func invalid(_ why: String) -> EnvironmentCheck { EnvironmentCheck("\(name)_cwd_invalid", .error, why, detail: config.folder) }
+        guard config.folder.hasPrefix("/") else { return invalid("The working directory must be an absolute path.") }
+        // The runs' own rule: a role works in a folder of its own.
+        guard path != "/", path != (trusted["HOME"].map { ($0 as NSString).standardizingPath } ?? "/") else {
+            return invalid("The working directory is not a folder of its own to work in.")
+        }
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) {
+            guard isDirectory.boolValue else { return invalid("The working directory is not a folder.") }
+        } else {
+            // opencode wants it there: making it would hide a wrong path.
+            guard config.agent != .opencode else { return invalid("The working directory does not exist.") }
+            do { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true) } catch {
+                return invalid("The working directory could not be made.")
+            }
+        }
+        return EnvironmentCheck("\(name)_cwd_valid", .info, "Working directory is valid: \(path)")
+    }
+
+    func auth(_ config: ProbeConfig) -> [EnvironmentCheck] {
+        switch config.agent {
+        case .claude:
+            // Which side it came from, of what the agent is given: a key the role empties is nobody's.
+            let given = ProbeEnvironment.child(role: config.environment, trusted: trusted)
+            let own = config.environment.filter { given[$0.key] == $0.value }
+            return [ClaudeEnvironmentTest.authCheck(role: own, host: given)]
+        case .codex:
+            let given = ProbeEnvironment.child(role: config.environment, trusted: trusted)
+            let home = given["CODEX_HOME"] ?? (given["HOME"] ?? "") + "/.codex"
+            let size = ((try? FileManager.default.attributesOfItem(atPath: home + "/auth.json"))?[.size] as? NSNumber)?.intValue ?? 0
+            return [CodexEnvironmentTest.authCheck(role: config.environment, host: given, signInFile: size > 0)]
+        default: return []
+        }
+    }
+
+    static func version(_ output: ProbeOutput) -> String? {
+        output.exitCode == 0 && !output.timedOut ? Probe.version(in: output.stdout + "\n" + output.stderr) : nil
+    }
+
+    /// Nil when it could not be started; why is logged by the error's type alone.
+    func run(_ tool: Tool, _ arguments: [String], _ config: ProbeConfig, input: String = "", deadline: TimeInterval) -> ProbeOutput? {
+        var over = ProbeEnvironment.overrides(tool.environment, inherited: ProcessInfo.processInfo.environment)
+        over["CLAUDECODE"] = .some(nil)
+        return run(TaskInvocation(tool: tool.path, arguments: arguments, directory: (config.folder as NSString).standardizingPath,
+                                  environment: over, input: Data(input.utf8)), config, deadline: deadline)
+    }
+
+    func run(_ call: TaskInvocation, _ config: ProbeConfig, deadline: TimeInterval) -> ProbeOutput? {
+        do {
+            let output = try process.run(call, deadline: deadline) { _ in false }
+            return ProbeOutput(exitCode: output.status, stdout: output.stdout, stderr: output.stderr, timedOut: output.timedOut)
+        } catch {
+            log(ProbeDiagnostic("\(config.agent.label) probe could not be started", .spawnError, errorName: ProbeDiagnostic.errorName(error)))
+            return nil
+        }
+    }
+
+    func sayHello(_ config: ProbeConfig, _ checks: [EnvironmentCheck], _ output: ProbeOutput?,
+                  read: (ProbeOutput) -> (check: EnvironmentCheck, log: ProbeDiagnostic?)) -> EnvironmentTest {
+        guard let output else {
+            return finish(config, checks + [EnvironmentCheck("\(config.agent.rawValue)_hello_probe_failed", .error, "\(config.agent.label) could not be started.",
+                                                             hint: "Run it once in a terminal in this directory to see why.", retryable: true)], ran: false)
+        }
+        let (check, diagnostic) = read(output)
+        if let diagnostic { log(diagnostic) }
+        return finish(config, checks + [check], ran: true)
+    }
+}

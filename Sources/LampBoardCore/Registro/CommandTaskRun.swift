@@ -57,7 +57,9 @@ public enum CommandTaskRun {
         case .asked(let signal):
             return verdict(.cantTell, nil, failure: TaskFailure(code: .killed, detail: "stopped from outside (\(RunFailureCause.signalName(signal))), its work unknown",
                                                                 cause: "signal_\(RunFailureCause.signalName(signal))"))
-        case .overBudget, .wrongVersion, nil: break
+        case .overBudget:
+            return verdict(.fail, nil, failure: ClaudeTaskRun.overBudget(spec, TaskTokens()))
+        case .wrongVersion, nil: break
         }
 
         let answer: Answer

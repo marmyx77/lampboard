@@ -143,6 +143,8 @@ public struct ItemSource: Codable, Sendable, Hashable {
     public var text: String
     /// `ask_person`, `report`, the transcript net, an adapter, a probe…
     public var via: String
+    /// What the executor writes of a run.
+    public static let executor = "executor"
 
     public init(session: String? = nil, turn: String? = nil, text: String, via: String) {
         self.session = session

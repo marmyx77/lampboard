@@ -5,8 +5,8 @@ import LampBoardCore
 /// what the skill says, and starts a fresh conversation with the contract after its
 /// instructions; another agent is told where the folder is. A manual that cannot be
 /// written is said, and the run goes on without.
-public struct SkilledProcess: TaskProcess {
-    let inner: TaskProcess
+public struct SkilledProcess: TaskProcess, WrappingTaskProcess {
+    var inner: TaskProcess
     let skill: AgentSkill
     /// Where `lampd` is, so that a run finds the one it was started by.
     let selfPath: String?

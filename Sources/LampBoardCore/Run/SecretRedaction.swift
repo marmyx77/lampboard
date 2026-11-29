@@ -38,6 +38,7 @@ public enum SecretRedaction {
     }
 
     /// `redactCommandText`: options, assignments, headers, tokens by their shape.
+    // theirs: packages/adapter-utils/src/command-redaction.ts#redactCommandText at dadbc495
     public static func command(_ text: String) -> String {
         guard mayHold(text) else { return text }
         let signed = SignedLinks.protect(text, holdsSecret: holdsToken)
@@ -45,6 +46,7 @@ public enum SecretRedaction {
     }
 
     /// `redactDiagnosticText`: the same, and JSON's fields, escaped or not.
+    // theirs: packages/adapter-utils/src/command-redaction.ts#redactDiagnosticText at dadbc495
     public static func diagnostic(_ text: String) -> String {
         guard mayHold(text) else { return text }
         let signed = SignedLinks.protect(text, holdsSecret: holdsToken)
@@ -59,6 +61,7 @@ public enum SecretRedaction {
                         "sk-", "sk_live_", "sk_test_", "rk_live_", "rk_test_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
                         "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "akia", "asia", "aiza", "glpat-"]
 
+    // theirs: packages/adapter-utils/src/command-redaction.ts#maybeContainsSecretText at dadbc495
     static func mayHold(_ text: String) -> Bool {
         if text.contains(".") { return true }
         let lower = text.lowercased()
@@ -115,12 +118,14 @@ public enum SecretRedaction {
         return out as String
     }
 
+    // theirs: packages/adapter-utils/src/command-redaction.ts#containsStandaloneSecretToken at dadbc495
     static func holdsToken(_ text: String) -> Bool {
         if let standalone, standalone.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil { return true }
         return !jwts(text).isEmpty
     }
 
     /// An encoded JSON header, not a dotted name.
+    // theirs: packages/adapter-utils/src/command-redaction.ts#looksLikeCredentialJwt at dadbc495
     public static func looksLikeJWT(_ value: String) -> Bool {
         let parts = value.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 3 || parts.count == 5 else { return false }
@@ -151,6 +156,7 @@ public enum SecretRedaction {
     /// secret, or a secret by their shape, and the password of an address. Not
     /// every value under a name nobody knows, as Paperclip's: here those are
     /// folders and settings, and a report without them says nothing.
+    // theirs: packages/adapter-utils/src/command-redaction.ts#collectDiagnosticEnvironmentSecrets at dadbc495
     public static func secrets(of environment: [String: String]) -> [String] {
         var out = Set<String>()
         for (key, value) in environment where !value.isEmpty {

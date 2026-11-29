@@ -191,7 +191,7 @@
       "effect": "engine",
       "reads": [
         [
-          "Sources/LampDKit/TeamCommand.swift",
+          "Sources/LampDKit/TeamCommand+Wakes.swift",
           "guard team.mode == .org, let director = team.director else"
         ],
         [
@@ -373,7 +373,7 @@
       "reads": [
         [
           "Sources/LampDKit/TeamWaker+Director.swift",
-          "guard let folder = team.folder"
+          "guard team.folder != nil"
         ]
       ],
       "app": false,
@@ -526,7 +526,13 @@
     "if let v = pick(\"\", Agent.self) { s.agent = v }",
     "if let v = pick(\"\", Wake.self) { s.wake = v }",
     "if let v = pick(\"\", Runs.self) { s.runs = v }",
-    "if let v = pick(\"\", Permissions.self) { s.permissions = v }"
+    "if let v = pick(\"\", Permissions.self) { s.permissions = v }",
+    "s.agent = agent",
+    "s.wake = wake",
+    "s.every = every",
+    "s.runs = runs",
+    "s.permissions = permissions",
+    "s.tokens = tokens"
   ],
   "others": [],
   "preferences": {

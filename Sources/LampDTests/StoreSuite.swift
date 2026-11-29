@@ -16,6 +16,11 @@ enum StoreSuite {
         StoreMigration(91, "the one after", "ALTER TABLE later ADD COLUMN more TEXT;"),
     ]
 
+    /// The steps this lampd has, every lane's: no case counts them.
+    static let steps = StoreMigrations.all.map(\.number)
+    /// A step no lane has, below `later`'s: the highest free one.
+    static let free = (1..<90).last { !steps.contains($0) }!
+
     static func home() -> LampDPaths {
         let path = NSTemporaryDirectory() + "store-\(UUID().uuidString)"
         try? FileManager.default.createDirectory(atPath: path + "/state", withIntermediateDirectories: true)
@@ -169,7 +174,8 @@ enum StoreSuite {
                 t.expect(!EngineHealth.doctor(p).filter { $0.verdict == .red }.isEmpty, "doctor is red")
                 let started = EngineHealth.start(p, executor: true)
                 t.expect(started.problem?.contains("newer lampd") == true, "the service's start says it, and goes on")
-                let edited = [StoreMigration(1, "the contract", StoreMigrations.all[0].sql + " ")] + StoreMigrations.all.dropFirst()
+                // Any lane's step, its words changed by one space.
+                let edited = StoreMigrations.all.map { $0.number == steps.last ? StoreMigration($0.number, $0.name, $0.sql + " ") : $0 }
                 t.expect(error { _ = try Store.open(p, migrations: edited + later) }.map { "\($0)".contains("other words") } == true, "an edited step")
             }
             with(t) { p in
@@ -211,17 +217,17 @@ enum StoreSuite {
             with(t) { p in
                 try seed(try Store.open(p), ["a"])
                 let store = try Store.open(p, migrations: StoreMigrations.all + later)
-                t.expectEqual(try store.appliedSteps(), StoreMigrations.all.map(\.number) + [90, 91], "both")
+                t.expectEqual(try store.appliedSteps(), steps + [90, 91], "both")
                 let copies = try FileManager.default.contentsOfDirectory(atPath: Store.backups(p))
                 t.expect(copies.count == 1 && copies[0].hasSuffix("-before-90.db"), "\(copies)")
                 let copy = try SQLiteConnection(path: Store.backups(p) + "/" + copies[0], create: false)
-                t.expectEqual(try copy.run("SELECT number FROM migrations").compactMap { $0["number"]?.int }.sorted(), StoreMigrations.all.map(\.number), "as it was")
+                t.expectEqual(try copy.run("SELECT number FROM migrations").compactMap { $0["number"]?.int }.sorted(), steps, "as it was")
                 t.expectEqual(try copy.run("SELECT id FROM runs").compactMap { $0["id"]?.text }, ["a#1"], "with its rows")
                 _ = try Store.open(p, migrations: StoreMigrations.all + later)
                 t.expectEqual(try FileManager.default.contentsOfDirectory(atPath: Store.backups(p)).filter { $0.hasSuffix(".db") }.count, 1, "opened again, nothing is applied")
                 // A step of another lane's, with a lower number, coming after: applied, gaps and all.
-                let late = StoreMigration(33, "late", "CREATE TABLE late (id TEXT PRIMARY KEY NOT NULL) STRICT;")
-                t.expectEqual(try Store.open(p, migrations: StoreMigrations.all + [late] + later).appliedSteps(), (StoreMigrations.all.map(\.number) + [33, 90, 91]).sorted(), "a lower number, later")
+                let late = StoreMigration(free, "late", "CREATE TABLE late (id TEXT PRIMARY KEY NOT NULL) STRICT;")
+                t.expectEqual(try Store.open(p, migrations: StoreMigrations.all + [late] + later).appliedSteps(), (steps + [free, 90, 91]).sorted(), "a lower number, later")
                 let wrong = StoreMigration(95, "wrong", "CREATE TABLE half (id TEXT); INSERT INTO nowhere VALUES (1);")
                 t.expect(error { _ = try Store.open(p, migrations: StoreMigrations.all + [late] + later + [wrong]) } != nil, "refused")
                 let after = try Store.open(p, migrations: StoreMigrations.all + [late] + later)

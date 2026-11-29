@@ -28,6 +28,11 @@ enum SecretRedactionSuite {
     static let suite = TestSuite("Secrets taken out", [
 
         TestCase("E-E20: explicit forms and tokens (command-redaction.test.ts:4-41)") { t in
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › explicit diagnostic credential forms › masks suffixed CLI options and encoded JSON headers with whitespace
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › looksLikeCredentialJwt › recognizes encoded headers even with short payloads and signatures
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › looksLikeCredentialJwt › recognizes direct-encryption JWTs with an empty encrypted-key segment
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › looksLikeCredentialJwt › rejects empty segments outside the JWE encrypted key: %s
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › looksLikeCredentialJwt › rejects public dotted identifiers: %s
             let padded = url64(#" {"alg":"HS256","typ":"JWT"}"#) + ".abcdefghijk.abcdefghijkl"
             t.expect(!c("tool --api-key-prod sensitivevalue --token-policy readable").contains("sensitivevalue"), ":4")
             t.expect(c("tool --api-key-prod sensitivevalue --token-policy readable").contains("readable"), ":4")
@@ -42,6 +47,18 @@ enum SecretRedactionSuite {
         },
 
         TestCase("E-E20: JSON, escaped JSON, the shell, and what is no secret (command-redaction.test.ts:52-142)") { t in
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › preserves credential metadata and dotted identifiers
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › redacts a JSON secret field value
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › redacts an api_key JSON field with whitespace around the colon
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › redacts an escaped-JSON secret field value
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › still redacts a shell KEY=value secret
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › redacts an escaped quoted assignment across a literal newline
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › keeps non-secret text and non-secret JSON fields intact
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › redacts the secret but keeps a non-secret marker in the same string
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › redacts a JSON secret value that contains an escaped quote
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › redacts a JSON secret value that contains an escaped backslash
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › redacts an escaped-JSON secret value that contains an escaped quote
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactDiagnosticText › redacts an escaped-JSON secret value that contains an escaped backslash
             for text in [#""tokenBudget":4000 --token-budget 4000 SECRET_STORAGE=vault"#, #"{"credentialHandling":"harness","authorizationRequired":true}"#,
                          "executor.customTools.integrations.list deployment.credentials.example.md api.openai.com",
                          "Use a private key and secret manager with credential handling.", "Use bearer tokens and bearer authentication."] {
@@ -67,6 +84,8 @@ enum SecretRedactionSuite {
         },
 
         TestCase("E-E20: dash-separated runs, and a long one in linear time (command-redaction.test.ts:162, :181)") { t in
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactCommandText on long runs › keeps redacting options, assignments, and tokens inside dash-separated runs
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › redactCommandText on long runs › scans long letter/digit and dash-separated runs in linear time
             for (input, expected) in [("x--token flag-secret", "x--token \(mark)"), ("--x--token flag-secret", "--x--token \(mark)"),
                                       ("a-b--api-key=assigned-secret --password 'quoted-secret'", "a-b--api-key=\(mark) --password '\(mark)'"),
                                       ("prefix-MY_API_KEY=env-secret", "prefix-MY_API_KEY=\(mark)"), ("--\(jwt)", "--\(mark)"),
@@ -84,6 +103,12 @@ enum SecretRedactionSuite {
         },
 
         TestCase("E-E20: what an environment holds that a run must not say (command-redaction.test.ts:192-249, :357)") { t in
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › diagnostic environment secret selection › does not infer secrets from ordinary configuration values
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › SigV4 presigned URLs › still collects a SigV4 presigned URL as private in diagnostic environment secrets
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › diagnostic environment secret selection › keeps short credentials private under %s
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › diagnostic environment secret selection › recognizes credential content and declared bindings under arbitrary names
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › diagnostic environment secret selection › does not treat short or bare-number host process values under unknown names as credentials
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › diagnostic environment secret selection › extracts encoded URL passwords and deduplicates selected values
             t.expectEqual(SecretRedaction.secrets(of: ["FEATURE_FLAG": "1", "WORKER_COUNT": "2", "MODE": "safe", "REGION": "us-east-1", "NODE_ENV": "production",
                                                        "HOME": "/home/dev", "PORT": "3100", "MAX_TOKENS": "4096", "PUBLIC_KEY_PATH": "/workspace/key.pem",
                                                        "KEYBOARD_LAYOUT": "us", "SORT_KEY": "created_at", "CACHE_KEY": "cache-v1", "ROUTING_KEY": "jobs",
@@ -103,6 +128,12 @@ enum SecretRedactionSuite {
         },
 
         TestCase("E-E20: a link signed for one operation stays usable, and hides nothing else (command-redaction.test.ts:271-322)") { t in
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › SigV4 presigned URLs › keeps an upload link from a JSON tool result, shell command, or markdown link usable
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › SigV4 presigned URLs › keeps a link whose query separators are JSON-escaped or double-escaped
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › SigV4 presigned URLs › still redacts other secret parameters inside a presigned URL
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › SigV4 presigned URLs › still hides a presigned URL assigned to a secret name
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › SigV4 presigned URLs › still redacts the credential parameters when the URL is not a complete SigV4 query or collides with placeholders
+            // theirs: packages/adapter-utils/src/command-redaction.test.ts › SigV4 presigned URLs › still redacts standalone, percent-encoded, or malformed secrets smuggled inside SigV4 parameters
             let result = json(["receiptId": "r-1", "uploadUrl": link])
             t.expectEqual(c(result), result, ":271")
             t.expectEqual(d(result), result, ":271")
@@ -137,6 +168,10 @@ enum SecretRedactionSuite {
         },
 
         TestCase("E-E20: unstructured text, whole files and the person's own keys (redaction.test.ts:270, :544, :570, :928-1015)") { t in
+            // theirs: server/src/__tests__/redaction.test.ts › redaction › redacts jwt-looking values even when key name is not sensitive
+            // theirs: server/src/__tests__/redaction.test.ts › redaction › redacts common secret shapes from unstructured text
+            // theirs: server/src/__tests__/redaction.test.ts › redaction › redacts authorization variants and standalone bearer credentials from diagnostic text
+            // theirs: server/src/__tests__/redaction.test.ts › redaction of long letter/digit runs › redacts secret field names that carry a prefix in plain and escaped JSON
             let github = "ghp_" + "1234567890abcdefghijklmnopqrstuvwxyz"
             let text = ["Authorization: Bearer live-bearer-token-value", #"payload {"apiKey":"json-secret-value"}"#, #"example {"EXAMPLE_API_KEY":"example-json-secret"}"#,
                         #"escaped {\"apiKey\":\"escaped-json-secret\"}"#, "export EXAMPLE_API_KEY='example-shell-secret'", "GITHUB_TOKEN=\(github)", "session=\(jwt)",

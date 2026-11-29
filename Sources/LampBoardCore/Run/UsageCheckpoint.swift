@@ -7,6 +7,7 @@ import Foundation
 
 /// What a run had spent when it was last looked at: what is left of it when its
 /// process, and the one that runs it, are killed outright.
+// theirs: packages/adapter-utils/src/usage-checkpoint.ts#createUsageCheckpointLog at dadbc495
 public struct UsageCheckpoint: Codable, Sendable, Equatable {
     public var tokens: TaskTokens
     public var session: String?

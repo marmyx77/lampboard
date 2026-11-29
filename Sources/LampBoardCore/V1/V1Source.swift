@@ -59,6 +59,12 @@ public protocol V1Source: AnyObject {
 
     /// What the person did to an item, already validated; a failure or nil.
     func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure?
+
+    /// The executor's runs, a page of one's log, and what the person said of a
+    /// quiet one; all already validated.
+    func runs(_ query: RunsQuery, at now: Date) -> Result<RunsPayload, V1Failure>
+    func runLog(_ query: RunLogQuery, at now: Date) -> Result<RunLogPage, V1Failure>
+    func quiet(_ quiet: RunQuiet, by peer: V1Peer, at now: Date) -> V1Failure?
 }
 
 extension V1Source {
@@ -77,6 +83,10 @@ extension V1Source {
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
         V1Failure(.notFound, "this machine keeps no Registro")
     }
+    /// A source with no executor has no runs.
+    public func runs(_ query: RunsQuery, at now: Date) -> Result<RunsPayload, V1Failure> { .failure(V1Failure(.notFound, "this machine runs no tasks")) }
+    public func runLog(_ query: RunLogQuery, at now: Date) -> Result<RunLogPage, V1Failure> { .failure(V1Failure(.notFound, "this machine runs no tasks")) }
+    public func quiet(_ quiet: RunQuiet, by peer: V1Peer, at now: Date) -> V1Failure? { V1Failure(.notFound, "this machine runs no tasks") }
 }
 
 /// What `hello` reports of a source.

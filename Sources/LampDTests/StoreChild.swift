@@ -73,15 +73,36 @@ enum StoreChild {
                     say("done \(args[2])-\(i)")
                 }
             case "race":
-                // race <home> <event> <count>: the runs r0…, all seen running.
+                // race <home> <event> <count>: the runs r0…, all seen running. Both processes pass a
+                // barrier at each; then, in turn, both go at once, or one holds the file until
+                // the other has come to it, and so wins.
                 let store = try Store.open(p)
                 guard let event = RunState.Event(rawValue: args[2]) else { return 64 }
-                _ = FileManager.default.createFile(atPath: home + "/ready-" + args[2], contents: nil)
-                while !FileManager.default.fileExists(atPath: home + "/go") { usleep(200) }
+                let me = args[2], other = me == "stop" ? "exited" : "stop"
+                func mark(_ what: String, _ i: Int) { _ = FileManager.default.createFile(atPath: "\(home)/\(what)-\(me)-\(i)", contents: nil) }
+                func wait(_ what: String, _ i: Int) -> Bool {
+                    for _ in 0..<600_000 {
+                        if FileManager.default.fileExists(atPath: "\(home)/\(what)-\(other)-\(i)") { return true }
+                        usleep(200)
+                    }
+                    return false
+                }
+                nonisolated(unsafe) var holds: Int?
+                StoreFault.at = { point in
+                    guard point == .begun, let i = holds else { return }
+                    holds = nil
+                    mark("in", i)
+                    if !wait("asks", i) { say("odd \(i) nobody asked") }
+                    usleep(1000)
+                }
                 for i in 0..<n(3) {
-                    // Each at its own pace: neither has the file to itself.
-                    usleep(UInt32.random(in: 0...3000))
-                    let out = try store.write { try $0.move(Engine.Run.self, "r\(i)#1", seen: .running, event: event, by: args[2]) }
+                    mark("at", i)
+                    guard wait("at", i) else { say("odd \(i) alone"); return 1 }
+                    if StoreChild.leads(i) == me { holds = i } else if StoreChild.leads(i) == other {
+                        guard wait("in", i) else { say("odd \(i) not held"); return 1 }
+                        mark("asks", i)
+                    }
+                    let out = try store.write { try $0.move(Engine.Run.self, "r\(i)#1", seen: .running, event: event, by: me) }
                     switch out {
                     case .moved: say("won \(i)")
                     case .lost: say("lost \(i)")
@@ -118,7 +139,7 @@ enum StoreChild {
                 _ = try Store.open(p, migrations: StoreMigrations.all + StoreSuite.later)
                 say("migrated")
             default:
-                return 64
+                return try CostChild.run(args, p)
             }
             return 0
         } catch {
@@ -154,12 +175,29 @@ enum StoreChild {
         process.standardOutput = Pipe()
         process.standardError = FileHandle.nullDevice
         start(process)
-        try? process.run()
+        // Not started, it says nothing, and is not waited for.
+        if (try? process.run()) == nil { (process.standardOutput as? Pipe)?.fileHandleForWriting.closeFile() }
         return process
+    }
+
+    /// Who holds the file at a run of the race; nil when both go at once.
+    static func leads(_ i: Int) -> String? { i % 3 == 0 ? nil : i % 3 == 1 ? "stop" : "exited" }
+
+    /// Read until it has said this many lines: a written mark, and never a time.
+    static func until(_ process: Process, says lines: Int) -> [String] {
+        guard let handle = (process.standardOutput as? Pipe)?.fileHandleForReading else { return [] }
+        var data = Data()
+        while data.filter({ $0 == 10 }).count < lines {
+            let more = handle.availableData
+            guard !more.isEmpty else { break }
+            data.append(more)
+        }
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
     }
 
     static func finish(_ process: Process) -> (said: [String], status: Int32, signalled: Bool) {
         let data = (process.standardOutput as? Pipe)?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+        guard process.processIdentifier > 0 else { return ([], -1, false) }
         process.waitUntilExit()
         return (String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init), process.terminationStatus,
                 process.terminationReason == .uncaughtSignal)

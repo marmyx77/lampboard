@@ -12,9 +12,17 @@ extension TaskExecutor {
         }
     }
 
-    /// The one item a hold writes: per account for a quota, per task for its own cap.
+    /// The one item a hold writes, written.
     @discardableResult
     func writePark(_ park: ExecutorCaps.Park, record: TaskRecord, now: Date) throws -> String {
+        let item = parkItem(park, record: record, now: now)
+        let store = RegistroStore(paths: paths)
+        try store.append([RegistroEvent(at: now, .created(item))])
+        return RegistroCommand.storedId([RegistroEvent(at: now, .created(item))], echo: item.id, in: store.state())
+    }
+
+    /// The one item a hold writes: per account for a quota, per task for its own cap.
+    func parkItem(_ park: ExecutorCaps.Park, record: TaskRecord, now: Date) -> RegistroItem {
         let project = Self.project(record)
         let account = TaskRunner.account(record.spec)
         let resume = "lampd task resume --id \(record.id) to go on"
@@ -27,7 +35,7 @@ extension TaskExecutor {
                 id: "quota-\(Self.slug(Self.accountKey(record.spec)))-\(Int(now.timeIntervalSince1970))", kind: .quotaExhausted,
                 title: "Tasks on \(account) are held: \(park.reason)", detail: "\(back). \(resume).",
                 owner: ItemOwner(project: project, role: record.team?.role), account: account, author: "lampd",
-                source: ItemSource(text: park.reason, via: "executor"), createdAt: now,
+                source: ItemSource(text: park.reason, via: ItemSource.executor), createdAt: now,
                 identityKey: "executor:quota:\(Self.accountKey(record.spec))")
         case .blocked:
             // To the director in an Org chart team; a director's own task, or a
@@ -38,15 +46,89 @@ extension TaskExecutor {
                 id: "cap-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .blocked,
                 title: "Task \(record.id) is suspended: past its cap", detail: "\(park.reason). \(resume).",
                 owner: ItemOwner(project: project, role: record.team?.role), account: account,
-                author: record.team?.role ?? "lampd", source: ItemSource(text: park.reason, via: "executor"), createdAt: now,
+                author: record.team?.role ?? "lampd", source: ItemSource(text: park.reason, via: ItemSource.executor), createdAt: now,
                 identityKey: "\(project):task-cap:\(record.id)", waiting: .budget, gesture: toPerson)
         }
-        let store = RegistroStore(paths: paths)
-        try store.append([RegistroEvent(at: now, .created(item))])
-        return RegistroCommand.storedId([RegistroEvent(at: now, .created(item))], echo: item.id, in: store.state())
+        return item
     }
 
     static func slug(_ text: String) -> String {
         String(text.map { $0.isLetter || $0.isNumber ? $0 : "-" })
     }
+
+    // MARK: the caps of the person (lane 4)
+
+    /// Whether the person has set any cap at all.
+    func hasCaps(_ store: Store) -> Bool { (try? store.read { try !$0.query("SELECT 1 FROM budgetPolicies LIMIT 1").isEmpty }) == true }
+
+    var budgetWindows: BudgetBook.Windows { BudgetWindows.cached(paths) }
+
+    static func work(_ record: TaskRecord) -> BudgetWork {
+        BudgetWork(project: record.team?.project, role: record.team?.role, account: accountKey(record.spec))
+    }
+
+    /// Whether a cap refuses this run; what is held for it is held in the same transaction.
+    func budget(_ record: TaskRecord, run n: Int, tx: StoreTransaction) throws -> BudgetBook.Block? {
+        try BudgetBook(tx, windows: budgetWindows).admit(Self.work(record), run: Engine.Run.id(record.id, n), budget: record.spec.tokenBudget)
+    }
+
+    /// A task a cap does not let start: suspended, kept to go on after a raise. Of
+    /// a role's own wakes only the last is: a newer one reads what the older would have.
+    func park(_ record: inout TaskRecord, _ block: BudgetBook.Block, tx: StoreTransaction) throws {
+        let book = BudgetBook(tx, windows: budgetWindows)
+        record.status = .suspended
+        record.reason = BudgetBook.words(block.policy)
+        try tx.put(record)
+        if record.origin == .auto, let team = record.team {
+            for var older in try tx.tasks().all where older.team == team && older.origin == .auto && older.id != record.id && older.status == .suspended {
+                guard try book.supersede(older.id) else { continue }
+                older.status = .done
+                older.reason = "carried by the wake \(record.id)"
+                older.at = record.at
+                try tx.put(older)
+            }
+        }
+        try book.park(record.id, block)
+    }
+
+    func budgetItem(_ block: BudgetBook.Block) -> String {
+        guard let id = block.incident, let incident = try? Store.open(paths).read({ try BudgetBook($0).incident(id) }) else { return "?" }
+        return incident.item ?? id
+    }
+
+    /// Why a role is not to be woken now, in a receipt's words: `budget.blocked role:shop/ceo`.
+    /// For lane 2's admission of a wake; nothing is held and nothing is written.
+    public func budgetBlocks(project: String, role: String, account: String) -> String? {
+        Self.budgetBlocks(paths, project: project, role: role, account: account)
+    }
+
+    static func budgetBlocks(_ paths: LampDPaths, project: String, role: String, account: String) -> String? {
+        (try? Store.open(paths).read { tx in
+            try BudgetBook(tx, windows: BudgetWindows.cached(paths)).hold(BudgetWork(project: project, role: role, account: account))
+        })?.map { "budget.blocked \($0.policy.scope.id)" }
+    }
+
+    /// The run's process, watched for its caps: also with none yet, so that one set
+    /// while it goes sees what it has spent and stops it.
+    func watched(_ process: TaskProcess, run: String) -> TaskProcess {
+        BudgetedProcess(process, paths: paths, run: run, windows: budgetWindows)
+    }
+
+    /// The cap that stopped a run, and its words: its task waits, it did not fail.
+    func stoppedByBudget(_ run: String) -> String? {
+        (try? Store.open(paths).read { try BudgetBook($0).ended(by: run) })?.reason
+    }
+
+    /// After the run's end is written: what it cost, and what its cap says of it.
+    func settleCosts(run: String) {
+        guard let store = try? Store.open(paths) else { return }
+        _ = try? RunCosts(paths: paths).settle(run: run, store: store)
+        _ = try? store.write { try BudgetBook($0, windows: budgetWindows).settleStops() }
+        _ = try? store.flush()
+    }
+}
+
+extension StoreTransaction {
+    /// Something of a cap is held for this run already.
+    func isHeldFor(_ run: String) throws -> Bool { try !query("SELECT 1 FROM budgetReservations WHERE run = ? LIMIT 1", [.text(run)]).isEmpty }
 }
