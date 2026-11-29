@@ -170,15 +170,24 @@ extension BudgetBook {
         let execution = try tx.get(Engine.Execution.self, row.execution)
         let role = try execution.flatMap { x in try x.project.flatMap { p in try x.role.flatMap { try tx.get(Engine.Role.self, "\(p)/\($0)") } } }
         let work = execution.map(Self.work) ?? BudgetWork(project: run?.project, role: run?.role, account: run?.account ?? "")
-        // A start of ours that failed ran nothing: it is not work that went on.
-        let failed = "AND NOT (state = 'failed' AND errorCode = '\(TaskRunRecord.launchFailedCode)')"
+        // A start of ours that failed ran nothing: it is not work that went on. One whose
+        // dispatcher died before the unit neither, while it may come and when it is lost.
+        let failed = "AND NOT (state = 'failed' AND errorCode = '\(TaskRunRecord.launchFailedCode)') AND state != 'launching' AND NOT (\(Self.neverRan))"
         let later: Bool
         if let run { later = try !tx.query("SELECT 1 FROM runs WHERE execution = ? AND n > ? \(failed)", [.text(row.execution), .int(Int64(run.n))]).isEmpty } else {
             later = try !tx.query("SELECT 1 FROM runs WHERE execution = ? AND createdAt > ? \(failed)", [.text(row.execution), .text(EngineRowCodec.stamp(row.createdAt))]).isEmpty
         }
         return BudgetStop.Facts(run: run?.state, byPerson: try run.map(byPerson) ?? false,
                                 parkedHere: execution?.status == TaskRecord.Status.suspended.rawValue && execution?.reason == row.reason, laterRun: later,
+                                starting: try latest(row.execution)?.state == .launching,
                                 holds: (role?.holds ?? []) + holds(execution?.project, execution?.role), capped: try hold(work) != nil, role: role?.state)
+    }
+
+    /// Lost before its unit said a word: `task exec` claims its run before it starts
+    /// anything and does not claim a lost one, so this one ran nothing and never will.
+    static let neverRan = "state = 'unknown' AND launchedAt IS NULL AND startedAt IS NULL"
+    private func latest(_ execution: String) throws -> Engine.Run? {
+        try tx.all(Engine.Run.self, where: "execution = ? ORDER BY n DESC LIMIT 1", [.text(execution)]).first
     }
 
     /// What is to be done of a claim; taken by this dispatcher when it is to go on.
@@ -186,6 +195,12 @@ extension BudgetBook {
     // theirs: server/src/services/budget-resume-continuation.ts#setClaim at dadbc495
     func take(_ row: StopRow, holds: (String?, String?) -> [Engine.RoleHold]) throws -> BudgetStop.Next? {
         guard try pendingClaims().contains(where: { $0.id == row.id }) else { return nil }
+        if let run = try latest(row.execution), run.id != row.run, run.state == .unknown, run.launchedAt == nil, run.startedAt == nil,
+           try tx.get(Engine.Execution.self, row.execution)?.status == TaskRecord.Status.unknown.rawValue {
+            // Put back as a start that failed, and counted as one.
+            let why = "its dispatcher ended before the unit started"
+            return try startFailed(row, why: why) ? .wait(why) : .abandon(why)
+        }
         let facts = try facts(row, holds: holds)
         let next = BudgetStop.next(facts)
         switch next {

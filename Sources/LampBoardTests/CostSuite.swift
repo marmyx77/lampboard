@@ -44,6 +44,7 @@ enum CostSuite {
         // MARK: server/src/services/anthropic-pricing.test.ts
 
         TestCase("anthropic-pricing :9 Opus 5.5's cache writes are at the one-hour upper rate") { t in
+            // theirs: server/src/services/anthropic-pricing.test.ts › complete Anthropic receipt pricing › prices Opus 5.5 cache writes at the one-hour upper rate
             let p = RateCard.priced(with(anthropic) { $0.model = "claude-opus-5-5" })
             t.expectEqual(p.microUsd, 270_292, "theirs 0.270291600 dollars")
             t.expectEqual(p.price?.version, "anthropic-standard-2026-10-12")
@@ -187,6 +188,7 @@ enum CostSuite {
         // MARK: server/src/__tests__/heartbeat-cost-accounting.test.ts
 
         TestCase("heartbeat-cost-accounting :8 :20 :29 :38 a price is what was said, zero too; tokens with none are unpriced") { t in
+            // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › keeps a paused run without a valid cost receipt unpriced (%s)
             // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › preserves an explicitly reported zero-dollar receipt without token usage
             // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › marks token-bearing CLI usage without a reported cost as unpriced
             // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › marks reported CLI cost as priced

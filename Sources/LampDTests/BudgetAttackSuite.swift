@@ -348,7 +348,7 @@ enum BudgetAttackSuite {
         },
         TestCase("A22 two folders with one last name are two accounts") { t in
             func spec(_ d: String) -> TaskSpec { var s = TaskSpec(id: "x", adapter: .claude, folder: "/w", instructions: "x"); s.configDir = d; return s }
-            let a = TaskExecutor.accountKey(spec("/home/a/.claude-work")), c = TaskExecutor.accountKey(spec("/srv/b/.claude-work"))
+            let a = TaskExecutor.accountKey(spec("/home/dev/.claude-work")), c = TaskExecutor.accountKey(spec("/srv/b/.claude-work"))
             t.expect(a != c, "two folders, one account's key and windows")
             let p = ExecutorSuite.home()
             t.expect(ExecutorWindows.file(p, account: "claude:.acc.one") != ExecutorWindows.file(p, account: "claude:.acc-one"), "two accounts, one kept file")
