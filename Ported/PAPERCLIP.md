@@ -43,6 +43,10 @@ The agents' manual (`docs/09-registro-for-agents.md`): its contract, its table o
 its rules on asking, verifying writes, watching and style follow `skills/paperclip/SKILL.md`,
 in LampBoard's words and for LampBoard's commands.
 
+The scenarios of `Scripts/eval-manual.py` follow `evals/promptfoo/tests/core.yaml`,
+`governance.yaml` and `release-gates.yaml`: the thirteen, without the gateway's and the
+memory's, each judged on LampBoard's own files instead of the model's words.
+
 Rules taken as rules, not as code (the design is Paperclip's, the code is not):
 the status-card fingerprint before a model call (`RegistroDigest`), the closed list
 of waiting reasons (`WaitingReason`), the recommended option as the proposal, the
