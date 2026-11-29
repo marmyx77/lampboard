@@ -25,7 +25,7 @@ struct HubListClose: View {
         let menu = InboxClose(item)
         if !menu.entries.isEmpty {
             if item.takes(.decideBy) { HubListWhen(feed: feed, item: item) }
-            HStack(spacing: 6) {
+            MockFlow(spacing: 6) {
                 Button("Close… ") { feed.closing.toggle() }
                     .buttonStyle(InboxButtonStyle.acts(feed.closing ? .pressed : .plain)).accessibilityIdentifier("hub.inbox.close")
                     .accessibilityValue(feed.closing ? "expanded" : "collapsed")
@@ -130,7 +130,6 @@ struct HubListCloseMenu: View {
 struct HubListWhen: View {
     @ObservedObject var feed: HubInboxFeed
     let item: InboxItem
-    @State private var day = Date()
 
     var body: some View {
         let when = InboxWhen(item.row)
@@ -141,15 +140,52 @@ struct HubListWhen: View {
                     .buttonStyle(InboxButtonStyle.small(on: when.chosen == choice)).accessibilityIdentifier("hub.inbox.when.\(choice)")
                     .accessibilityAddTraits(when.chosen == choice ? .isSelected : [])
             }
-            DatePicker("", selection: Binding(get: { when.day(calendar: .current) ?? day }, set: { date in
-                day = date
-                feed.decide(by: InboxWhen.text(date, calendar: .current), item.row.id)
-            }), displayedComponents: .date)
-            .datePickerStyle(.field).labelsHidden().controlSize(.small).fixedSize()
-            .accessibilityLabel("On a date").accessibilityIdentifier("hub.inbox.when.day")
+            HubListDay(day: when.day(calendar: .current)) { feed.decide(by: InboxWhen.text($0, calendar: .current), item.row.id) }
             if let said = when.said { Text(said).ink(12).foregroundStyle(HubPalette.muted) }
         }
         .padding(.top, 12)
         .accessibilityElement(children: .contain).accessibilityIdentifier("hub.inbox.when")
+    }
+}
+
+/// The mock's date field: empty until a day is chosen, so that no day looks chosen.
+struct HubListDay: View {
+    let day: Date?
+    let pick: (Date) -> Void
+    @State private var open = false
+    @State private var shown = Date()
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            HStack(spacing: 18) {
+                Text(day.map(Self.text) ?? Self.hint).ink(12).foregroundStyle(day == nil ? HubPalette.muted : HubPalette.ink)
+                ListIconView(data: ListIcon.calendar, size: 13).foregroundStyle(HubPalette.ink)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 3.5)
+            .inboxBox(HubPalette.window, HubPalette.line2, radius: 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("On a date").accessibilityValue(day.map(Self.text) ?? "none").accessibilityIdentifier("hub.inbox.when.day")
+        .popover(isPresented: $open) {
+            DatePicker("", selection: $shown, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                .datePickerStyle(.graphical).labelsHidden().padding(10)
+                .onChange(of: shown) { _, day in
+                    open = false
+                    pick(day)
+                }
+        }
+    }
+
+    private static let format: DateFormatter = {
+        let format = DateFormatter()
+        format.dateStyle = .short
+        format.setLocalizedDateFormatFromTemplate("ddMMyyyy")
+        return format
+    }()
+    private static func text(_ day: Date) -> String { format.string(from: day) }
+    /// The order of the person's own dates.
+    private static var hint: String {
+        (DateFormatter.dateFormat(fromTemplate: "ddMMyyyy", options: 0, locale: .current) ?? "dd/MM/yyyy").lowercased()
     }
 }

@@ -118,6 +118,8 @@ extension HubInboxFeed {
     /// `{"payload": {…}}`, `{"offline": true}`, `{"refuse": {…}}`.
     func applyTest(_ wish: [String: Any]) -> Bool {
         let machine = HubInboxTestMachine.shared
+        if let name = wish["listPicture"] as? String { return HubListTest.picture(name) }
+        if let pages = wish["pages"], !HubListTest.pages(pages) { return false }
         if let payload = wish["payload"] {
             guard let decoded = HubInboxTestMachine.decode(RegistroInboxJSON.Payload.self, payload) else { return false }
             machine.payload.value = decoded
@@ -183,6 +185,13 @@ extension HubInboxFeed {
         if wish["send"] as? Bool == true { sendWords() }
         if let paths = wish["attach"] as? [String], let chosen {
             attach(paths.compactMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }, to: chosen, slot: wish["slot"] as? Int)
+        }
+        if let act = wish["act"] as? String {
+            switch act {
+            case "restore": press(ItemButton(.restore, ""))
+            case "keep": press(ItemButton(.keep, ""))
+            default: return false
+            }
         }
         if let id = wish["press"] as? String {
             guard let button = buttons.first(where: { $0.id == id }), button.enabled else { return false }

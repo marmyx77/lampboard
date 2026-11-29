@@ -14,6 +14,7 @@ enum ListInk {
 enum ListIcon {
     static let box = "M2.5 5h11v8a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z M2 2.5h12V5H2z M6.5 8h3"
     static let cross = "M4 4l8 8M12 4l-8 8"
+    static let calendar = "M2.5 4h11v9.5h-11z M2.5 6.8h11 M5.5 2.2v2.6 M10.5 2.2v2.6"
     static let off = "M2.5 6.5a8 8 0 0 1 11 0M4.8 9a4.8 4.8 0 0 1 6.4 0M8 12v.1M2.5 2.5l11 11"
 }
 

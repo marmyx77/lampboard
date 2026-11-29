@@ -30,6 +30,8 @@ final class HubInboxTestMachine {
     var isOnline = true
     /// Reached, and its first Inbox not come.
     var isReading = false
+    /// Rows no Inbox carries: put away, expired, stopped.
+    var kept: [RegistroInboxJSON.RowPayload] = []
     /// The system's own panel opens: only on an instance that may come in front.
     var choosesForReal = false
     /// A piece of a picture is not taken, with this reason.
@@ -52,7 +54,7 @@ final class HubInboxTestMachine {
         if let action = line.item, action.verb != .seen { actions.append(action) }
         if let query = line.done {
             asked.append(query)
-            let rows = InboxList.rows(payload.value).filter {
+            let rows = (InboxList.rows(payload.value) + kept).filter {
                 $0.view.rawValue == query.view ?? "done" && (query.project == nil || $0.project == query.project)
                     && (query.outcome == nil || DoneOutcome.of($0)?.rawValue == query.outcome)
                     && InboxList.matches($0, query: query.query ?? "", by: query.by ?? "all")
