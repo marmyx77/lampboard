@@ -51,12 +51,12 @@ extension TaskExecutor {
         keep(result, run: n)
         WorkFault.reach(.kept)
         let ended = finish(run, record, result, interrupted: interrupted(), now: end)
-        // Read before the checkpoint goes: it is a receipt too.
-        settleCosts(run: Engine.Run.id(id, n))
+        // Its result says it whole: the checkpoint is a receipt only of a run that left none.
         if ended {
             checkpoints.settle(id, n)
             lock?.release(paths, id, n)
         } else { lock?.letGo() }
+        settleCosts(run: Engine.Run.id(id, n))
         return result
     }
 

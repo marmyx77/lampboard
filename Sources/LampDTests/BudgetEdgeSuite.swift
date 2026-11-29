@@ -197,6 +197,38 @@ enum BudgetEdgeSuite {
                 t.expectEqual(ExecutorSuite.task(b.p, "fails")?.status, .failed, "said, not hidden")
             }
         },
+        TestCase("killed between its row and its unit: the claim is still owed, and it goes on once (cost2, cost3)") { t in
+            with(t) { b in
+                try b.cap(.project("shop"), 100)
+                try b.run("r")
+                try b.charge("x", 100)
+                try b.write { try $0.told("r#1") }; try b.end("r", .cancelled, by: "budget"); try b.suspend("r")
+                _ = b.round()
+                guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
+                try b.write { try $0.raise(hard, to: 500, by: "person") }
+                // The dispatcher took the claim, wrote the row, and died before systemd-run.
+                try b.write { book in
+                    guard let row = try book.pendingClaims().first else { return t.fail("no claim") }
+                    t.expectEqual(try book.take(row) { _, _ in [] }, .resume)
+                }
+                let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
+                var ex = b.executor(launcher)
+                let control = WorkF.Control()
+                control.other = .inactive
+                ex.control = control
+                try ex.ledger.transact(now: b.clock.now) { tx in
+                    guard let record = try tx.record("r") else { return t.fail("no task") }
+                    let run = try TaskExecutor.queue(tx, record, by: "admission")
+                    _ = try tx.move(Engine.Run.self, run.id, seen: .queued, event: .dispatch, by: "dispatcher")
+                }
+                b.clock.tick(BudgetStop.claimStale + TaskExecutor.launchLost)
+                t.expectEqual(ex.reap(now: b.clock.now), ["r"])
+                t.expectEqual(b.round(ex).resumed, ["r"])
+                b.clock.tick(BudgetStop.claimStale * 2)
+                t.expectEqual(b.round(ex).resumed, [])
+                t.expectEqual(launcher.units.count, 1, "once")
+            }
+        },
         TestCase("one that fails once and then starts goes on once") { t in
             with(t) { b in
                 try b.cap(.project("shop"), 100)

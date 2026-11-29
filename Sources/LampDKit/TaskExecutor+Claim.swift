@@ -24,6 +24,7 @@ extension TaskExecutor {
                 $0.sessionBefore = rendered.spec.session
             }).won else { return nil }
             try tx.tell(run)
+            try CheckoutDesk(paths: paths).claimed(tx, run, record)
             try WakeDesk(paths: paths).read(tx, run, &rendered, footing: footing, state: state)
             // What was rendered is this run's alone: the task keeps its own words.
             record.status = .ready
@@ -112,6 +113,7 @@ extension TaskExecutor {
         return try? store.read { tx -> LastGate? in
             if let why = try held(tx, record) { return .role(why) }
             if try tx.get(Engine.Run.self, run.id)?.state == .stopping { return .stopAsked }
+            if let why = try CheckoutDesk(paths: paths).stale(tx, run, record) { return .role(why) }
             return try WakeDesk.hasNothing(tx, run) ? .nothingToDo : nil
         }
     }

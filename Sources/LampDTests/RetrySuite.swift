@@ -100,6 +100,7 @@ enum RetrySuite {
                 let m = woken(p)
                 _ = m.run(t0 + 70, failure: WorkF.busy)
                 let machines = (0..<6).map { _ in machine(p) }
+                machines.forEach { $0.control.states = m.control.states }
                 DispatchQueue.concurrentPerform(iterations: 6) { machines[$0].look(t0 + 100) }
                 t.expectEqual(machines.map(\.launcher.units.count).reduce(0, +), 1)
                 t.expectEqual(m.runs().count, 2)

@@ -6,6 +6,7 @@
 import Foundation
 
 /// Whether a silent run works: two samples of its processes compared.
+// theirs: packages/adapters/codex-local/src/server/process-activity-monitor.ts#createCodexProcessActivityMonitor at dadbc495
 public struct RunActivity: Sendable {
 
     public struct Sample: Equatable, Sendable {

@@ -128,6 +128,7 @@ enum RunErrorSuite {
         },
 
         TestCase("E-E27: a result that says success is a success whatever the exit, and its words are nobody's login") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › treats subtype=success results as successful even when the process exits nonzero
             // claude-local-execute.test.ts:1679 — treats subtype=success results as successful even when the process exits nonzero
             let done = RunErrorCorpus.json(["type": "result", "subtype": "success", "is_error": false, "session_id": "s-1",
                                             "result": "Implemented the requested change."])
@@ -155,6 +156,8 @@ enum RunErrorSuite {
         },
 
         TestCase("E-E28: the order of the classes") { t in
+            // theirs: packages/adapters/claude-local/src/server/execute.max-turns-classification.test.ts › claude_local failure classification precedence › keeps max_turns_exhausted when stdout mentions model_not_found
+            // theirs: packages/adapters/claude-local/src/server/execute.max-turns-classification.test.ts › claude_local failure classification precedence › still reports model_not_found when the provider returns it
             // execute.max-turns-classification.test.ts:86 — keeps max_turns_exhausted when stdout mentions model_not_found
             let poisonedOutput = #"execute.ts:1199: : failed && isClaudeModelNotFoundError({ ... ? "model_not_found""#
             let spoken = RunErrorCorpus.json(["type": "assistant", "session_id": "s-1",
@@ -177,6 +180,16 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F1: login required (parse.test.ts, detectClaudeLoginRequired)") { t in
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › classifies Claude's invalid API key login prompt as auth required
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › does not classify a bare invalid API key as the Claude login flow
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › classifies an invalid or expired OAuth bearer token as login required
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › does not route an invalid token to the transient or quota classifiers
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › classifies an expired or revoked token in the parsed result as login required
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › does not classify a successful probe whose assistant text repeats a token phrase
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › does not classify a success whose result text repeats a token phrase
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › keeps a transient failure with an assistant token phrase on the transient lane
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › does not treat a bare token phrase in raw stdout with no parsed result as login required
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › does not classify login/auth failures as transient
             // :17 — classifies Claude's invalid API key login prompt as auth required
             let prompt = diagnose(nil, stderr: "Invalid API key · Please run /login")
             t.expectEqual(prompt?.cls, .loginRequired, ":17")
@@ -239,6 +252,11 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F2: provider quota (parse.test.ts, isClaudeProviderQuotaError; claude-local-execute.test.ts:1612)") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › classifies Claude 'out of extra usage' failures as provider quota errors
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › classifies the 'out of extra usage' subscription window failure as provider quota
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › classifies Claude session-limit windows as provider quota and extracts the retry time
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › classifies the qualifier-less limit wording as provider quota and extracts the retry time
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › classifies the subscription 5-hour / weekly limit wording as provider quota
             // :170 — classifies the 'out of extra usage' subscription window failure as provider quota
             let extra = diagnose(["is_error": true, "result": "You're out of extra usage. Resets at 4pm (America/Chicago)."])
             t.expectEqual(extra?.cls, .quota, ":170")
@@ -285,6 +303,11 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F3, E-F4: transient and model (parse.test.ts, isClaudeTransientUpstreamError and isClaudeModelNotFoundError)") { t in
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › classifies Anthropic API rate_limit_error and overloaded_error as transient
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › does not classify max-turns or unknown-session as transient
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › does not classify deterministic validation errors as transient
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeModelNotFoundError › detects model resolution failures from structured and fallback output
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeModelNotFoundError › does not classify unrelated provider failures as model resolution errors
             // :215 — classifies Anthropic API rate_limit_error and overloaded_error as transient
             t.expectEqual(cls(["is_error": true, "errors": [["type": "rate_limit_error", "message": "Rate limit reached for requests."]]]), .busy)
             t.expectEqual(cls(["is_error": true, "errors": [["type": "overloaded_error", "message": "Overloaded"]]]), .busy)
@@ -303,6 +326,9 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F5: max turns from structured fields (claude-local-adapter.test.ts)") { t in
+            // theirs: server/src/__tests__/claude-local-adapter.test.ts › claude_local max-turn detection › detects max-turn exhaustion by subtype
+            // theirs: server/src/__tests__/claude-local-adapter.test.ts › claude_local max-turn detection › detects max-turn exhaustion by stop_reason
+            // theirs: server/src/__tests__/claude-local-adapter.test.ts › claude_local max-turn detection › returns false for non-max-turn results
             t.expectEqual(cls(["subtype": "error_max_turns", "result": "Reached max turns"]), .maxTurns, ":7 — detects max-turn exhaustion by subtype")
             t.expectEqual(cls(["stop_reason": "max_turns"], exit: 0), .maxTurns, ":16 — detects max-turn exhaustion by stop_reason")
             t.expectEqual(cls(["stop_reason": "end_turn", "stopReason": "max_turns_exhausted"], exit: 0), .maxTurns,
@@ -313,6 +339,18 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F5: a poisoned previous_message_id, an unknown session, an image (parse.test.ts:302-464)") { t in
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudePoisonedPreviousMessageIdError › detects the previous_message_id 400 error in the result field
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudePoisonedPreviousMessageIdError › detects the error in the errors array
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudePoisonedPreviousMessageIdError › returns false for unrelated errors
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudePoisonedPreviousMessageIdError › returns false for empty parsed result
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeUnknownSessionError › detects the legacy 'no conversation found' message
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeUnknownSessionError › detects 'session ... not found' style errors
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeUnknownSessionError › detects '--resume requires a valid session' validation error from non-UUID input
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeUnknownSessionError › returns false for unrelated error text
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeImageProcessingError › detects the 'Could not process image' 400 error in the result field
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeImageProcessingError › detects the error in the errors array
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeImageProcessingError › is case-insensitive
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeImageProcessingError › returns false for unrelated errors
             let poison = "400 diagnostics.previous_message_id: must be the `id` from a prior /v1/messages response (starts with `msg_`)"
             t.expectEqual(cls(["subtype": "success", "is_error": true, "result": "API Error: " + poison]), .poisonedSession, ":302")
             t.expectEqual(cls(["is_error": true, "result": "", "errors": [["message": poison]]]), .poisonedSession, ":312")
@@ -337,6 +375,13 @@ enum RunErrorSuite {
         },
 
         TestCase("E-E30: a refusal is a failure with its family even at exit 0 (parse.test.ts:337-379)") { t in
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › detects stop_reason: refusal even on a clean (is_error=false) result
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › detects the camelCase stopReason variant
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › detects subtype: model_refusal
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › is case-insensitive and tolerant of surrounding whitespace
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › returns false for ordinary successful turns
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › returns false for max-turns and other stop reasons
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › returns false for null/empty parsed result
             t.expectEqual(cls(["subtype": "success", "is_error": false, "stop_reason": "refusal", "result": ""], exit: 0), .refusal, ":337")
             t.expectEqual(cls(["stopReason": "refusal"], exit: 0), .refusal, ":349")
             t.expectEqual(cls(["subtype": "model_refusal", "is_error": false], exit: 0), .refusal, ":353")
@@ -351,6 +396,10 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F9: a closed cause (run-failure-cause.test.ts)") { t in
+            // theirs: server/src/services/heartbeat/run-failure-cause.test.ts › run failure cause › reads the first safe code from the error and at most three nested causes
+            // theirs: server/src/services/heartbeat/run-failure-cause.test.ts › run failure cause › prefers the provider's HTTP status, then its category
+            // theirs: server/src/services/heartbeat/run-failure-cause.test.ts › run failure cause › never returns message text and falls back for non-errors
+            // theirs: server/src/services/heartbeat/run-failure-cause.test.ts › run failure cause › names adapter results by family, signal, cancellation, exit code, or reported error
             func wrap(_ code: POSIXErrorCode, _ depth: Int) -> NSError {
                 depth == 0 ? NSError(domain: NSPOSIXErrorDomain, code: Int(code.rawValue))
                     : NSError(domain: "wrapper", code: depth, userInfo: [NSUnderlyingErrorKey: wrap(code, depth - 1)])
@@ -405,6 +454,7 @@ enum RunErrorSuite {
         },
 
         TestCase("E-E26: the session a run must not be gone on from is dropped, and a poisoned id is never the run's session") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › drops sessionId and forces clearSession when a fresh run reports a poisoned previous_message_id
             // claude-local-execute.test.ts:1898 — drops sessionId and forces clearSession when a fresh run reports a poisoned previous_message_id
             let poison = RunErrorCorpus.json(["type": "result", "subtype": "success", "is_error": true, "session_id": "fffff111-0000-4000-8000-000000000003",
                                               "result": "API Error: 400 diagnostics.previous_message_id: must be the `id` from a prior /v1/messages response (starts with `msg_`)"])

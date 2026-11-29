@@ -31,6 +31,7 @@ struct RunProcessTable {
     }
 
     /// Signals the group, and each marked process outside it.
+    // theirs: packages/adapter-utils/src/server-utils.ts#signalRunningProcess at dadbc495
     func signal(_ number: Int32) {
         kill(-group, number)
         guard Self.pids() != nil else { return }
@@ -62,6 +63,7 @@ struct RunProcessTable {
 
     /// State, group, CPU ticks and the command's name: it may hold spaces and
     /// parentheses, so fields count from the last «)».
+    // theirs: packages/adapters/codex-local/src/server/process-activity-monitor.ts#parseProcStat at dadbc495
     static func parse(stat: String) -> (state: String, group: pid_t, ticks: Int, name: String)? {
         guard let open = stat.firstIndex(of: "("), let close = stat.lastIndex(of: ")"), open < close else { return nil }
         let fields = stat[stat.index(after: close)...].split(separator: " ")
@@ -70,6 +72,7 @@ struct RunProcessTable {
     }
 
     /// Bytes read and written, from `/proc/<pid>/io`.
+    // theirs: packages/adapters/codex-local/src/server/process-activity-monitor.ts#parseProcIo at dadbc495
     static func parse(io: String) -> Int {
         io.split(separator: "\n").reduce(0) { sum, line in
             let parts = line.split(separator: " ")
@@ -79,6 +82,7 @@ struct RunProcessTable {
     }
 
     /// What the run did so far; nil where it cannot be read.
+    // theirs: packages/adapters/codex-local/src/server/process-activity-monitor.ts#sampleCodexProcessActivity at dadbc495
     func sample() -> RunActivity.Sample? {
         guard Self.pids() != nil else { return nil }
         let entries = alive()

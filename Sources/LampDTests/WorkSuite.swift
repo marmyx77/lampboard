@@ -314,6 +314,81 @@ enum WorkSuite {
             }
         },
 
+        TestCase("whose a wake is says who asks (D232): an agent's «message» lifts no Stop, passes no throttle and starts nothing with nothing to do; the person's does") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = Machine(p)
+                WorkF.item(p, "b1", at: t0)
+                m.look(t0); m.look(t0 + 61)
+                t.expectEqual(m.launcher.units.count, 1)
+                // The person stops it while it works.
+                let id = m.runs()[0].execution
+                _ = m.run(t0 + 65, during: { _ = try? m.executor.ledger.transact(now: t0 + 66) { try TaskExecutor.askStop($0, id, .requested(by: .user, id: "you", reason: "enough", at: t0 + 66)) } })
+                m.look(t0 + 70)
+                t.expectEqual(m.said(), ["item_blocked:b1 held(stopped_by_person)"])
+                let asker = WakeAsker.role(project: "shop", role: "ceo")
+                for i in 0..<20 {
+                    _ = TeamCommand.wake(paths: p, project: "shop", role: "ceo", trigger: .message, by: i % 2 == 0 ? asker : .agent, now: t0 + 200 + Double(i) * 200)
+                    m.look(t0 + 210 + Double(i) * 200)
+                }
+                t.expectEqual(m.launcher.units.count, 1, "nothing of it starts: \(m.said())")
+                t.expectEqual(m.said().first, "item_blocked:b1 held(stopped_by_person)")
+                t.expect(!m.wakes().contains { $0.actorKind == "person" }, "none is called the person's")
+                // Nor an agent's resume of the task; nor a cap's.
+                t.expectEqual(m.executor.resume(id: id, now: t0 + 5000, byPerson: false), .refused("\(id) was stopped by the person: theirs to start again"))
+                // Another's cause does start one: the stopped wake is not in it.
+                WorkF.item(p, "b2", at: t0 + 5000)
+                m.look(t0 + 5000); m.look(t0 + 5100)
+                t.expectEqual(m.launcher.units.count, 2)
+                _ = m.run(t0 + 5110)
+                t.expectEqual(m.said().first, "item_blocked:b1 held(stopped_by_person)")
+                t.expect(m.said().contains("item_blocked:b2 delivered"), "\(m.said())")
+                // The person's word does.
+                _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, now: t0 + 6000)
+                m.look(t0 + 6000)
+                t.expect(m.run(t0 + 6010)?.contains("b1") == true, "read")
+                t.expect(m.said().contains("item_blocked:b1 delivered"), "\(m.said())")
+            }
+            // A role wakes itself alone, and who it is, is read from its unit.
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let out = TeamCommand.wake(paths: p, project: "shop", role: "ceo", trigger: .message, by: .role(project: "shop", role: "qa"), now: t0)
+                t.expectEqual(out.code, 3); t.expect(out.text.contains("qa of shop may wake itself alone"), out.text)
+                try Store.open(p).write { try $0.put(TaskRecord(id: "w", spec: RunSuite.spec(p, "w"), origin: .auto, team: .init(project: "shop", role: "qa"), status: .ready, at: t0)) }
+                func of(_ caller: Caller, _ cgroup: String) -> WakeAsker { .of(caller, cgroup: cgroup, environment: [:], paths: p) }
+                t.expectEqual(of(.person, "0::/user.slice/x.service"), .person)
+                t.expectEqual(of(.agent("x"), "0::/user.slice/app.slice/lampboard-task-w.service"), .role(project: "shop", role: "qa"))
+                t.expectEqual(of(.agent("x"), "0::/user.slice/app.slice/lampboard-task-other.service/a"), .agent)
+                t.expectEqual(of(.agent("x"), "0::/user.slice"), .agent)
+            }
+        },
+
+        TestCase("a wake skipped may be asked again under its key; one stopped by the person joins no run that was not theirs") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = Machine(p), scope = WakeDesk.Scope(project: "shop", role: "ceo")
+                func asked(_ now: Date) throws -> Engine.Wake {
+                    let wake = WakeDesk.make(scope, .commented, source: .automation, item: "i", by: .lampd, "t", key: "k", at: now)
+                    _ = try m.executor.ledger.transact(now: now) { try WakeDesk.request($0, wake) }
+                    return wake
+                }
+                let first = try asked(t0)
+                try m.executor.ledger.transact(now: t0) { tx in try WakeDesk.skip(tx, tx.get(Engine.Wake.self, first.id)!, .notInvokable) }
+                let second = try asked(t0 + 1), third = try asked(t0 + 2)
+                let kept = m.wakes()
+                t.expectEqual(kept.map(\.state), [.skipped, .requested], "asked again once: \(second.id == third.id)")
+                // Stopped by the person: a run nobody asked of them does not take it.
+                try m.executor.ledger.transact(now: t0 + 3) { tx in
+                    try WakeDesk.hold(tx, kept[1], .stoppedByPerson)
+                    let record = TaskRecord(id: "other", spec: RunSuite.spec(p, "other"), origin: .auto, team: .init(project: "shop", role: "ceo"), status: .ready, at: t0)
+                    try tx.put(record)
+                    _ = try TaskExecutor.queue(tx, record, by: "t")
+                }
+                m.look(t0 + 10)
+                t.expectEqual(m.wakes()[1].holdReason, "stopped_by_person"); t.expectNil(m.wakes()[1].run)
+            }
+        },
+
         TestCase("what happened before the last run that read, or two weeks ago, is no wake; what stands always is") { t in
             WorkF.with(t) { p in
                 WorkF.shop(p)

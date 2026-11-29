@@ -157,6 +157,31 @@ enum EngineCircuitSuite {
             }
         },
 
+        TestCase("admitted, and its cap reached while it was queued: not launched, kept, and it goes on after the raise; what a cap holds for one run is held once") { t in
+            with(t) { c in
+                t.expectEqual(c.lampd(["budget", "set", "--scope", "role:\(project)/qa", "--amount", "100", "--reserve", "60", "--window", "lifetime"]).code, 0)
+                agent(c, [CostCircuit.ended(1)])
+                let executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary, windows: { _ in .none },
+                                            environment: ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
+                func start(_ id: String) -> TaskExecutor.Outcome {
+                    executor.start(TaskSpec(id: id, adapter: .claude, folder: c.home + "/work/" + project, instructions: "x"), origin: .person, team: .init(project: project, role: "qa"), now: Date())
+                }
+                guard case .launched = start("one") else { return t.fail("held by its own hold") }
+                t.expect(c.ended("one"), "ended")
+                t.expectEqual(c.lampd(["stop"]).code, 0)
+                guard case .queued = start("two") else { return t.fail("not queued") }
+                t.expectEqual(c.lampd(["budget", "set", "--scope", "project:\(project)", "--amount", "1", "--window", "lifetime"]).code, 0)
+                t.expectEqual(c.lampd(["resume"]).code, 0)
+                round(c, 2)
+                t.expectEqual(c.run("two").map { "\($0.state.rawValue) \($0.errorCode ?? "-") \($0.stopBy ?? "-")" }, "cancelled budget budget")
+                t.expectEqual(BudgetCircuitSuite.units(c), 1, "its unit was never asked for")
+                guard let hard = BudgetCircuitSuite.incident(c) else { return t.fail("no incident") }
+                t.expectEqual(c.lampd(["budget", "raise", "--incident", hard.id, "--amount", "1000"]).code, 0)
+                t.expect(c.until(60) { round(c); return c.run("two", 2)?.state.isEnded == true }, "it goes on: \(runs(c).map { "\($0.id) \($0.state)" })")
+                t.expectEqual(c.runs("two"), 2, "once")
+            }
+        },
+
         TestCase("the person's Stop and the cap on the same run: it is the person's, and a raise does not start it again") { t in
             with(t) { c in
                 t.expectEqual(c.lampd(["budget", "set", "--scope", "role:\(project)/ceo", "--amount", "100", "--window", "lifetime"]).code, 0)

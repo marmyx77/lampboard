@@ -32,6 +32,7 @@ enum RunProcessSuite {
     static let suite = TestSuite("lampd: a run's process", [
 
         TestCase("E-E14: a deadline of 0 arms no timeout (server-utils.test.ts:746)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › does not arm a timeout when timeoutSec is 0
             with { folder in
                 let r = FakeClaude.run(folder, "sleep 0.15\n" + finished, deadline: 0)
                 t.expectEqual(r.outcome, .pass, r.failure?.detail ?? "")
@@ -39,6 +40,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E14: past the deadline the whole group is stopped, children and all, and the tokens so far are kept (server-utils.test.ts:841)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › kills descendant processes on timeout via the process group
             with { folder in
                 let begin = Date()
                 let r = FakeClaude.run(folder, FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.assistant("Working."))
@@ -56,6 +58,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E14: one that ignores SIGTERM is killed when the grace is over (server-utils.test.ts:876)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › force-kills a child that ignores SIGTERM once the grace window elapses
             with { folder in
                 let out = try? LiveTaskProcess().run(
                     TaskInvocation(tool: "/bin/sh", arguments: ["-c", "trap '' TERM; echo $$ > '\(folder)/pid'; while :; do sleep 0.1; done"], directory: folder,
@@ -85,6 +88,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E14: a child that left the group, led a session of its own and ignores SIGTERM is stopped by the run's mark (server-utils.test.ts:914, adapted)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › signalRunningProcess escalates SIGKILL on the direct-child fallback after SIGTERM is sent
             // Theirs is the fallback for a child with no group; here there is
             // always one, and what escapes it is a tool's own session.
             with { folder in
@@ -97,6 +101,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E4: no variable of a Claude session or of systemd reaches a run, inherited or given (server-utils.test.ts:798)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › strips systemd service-manager vars (NOTIFY_SOCKET/LISTEN_FDS/LISTEN_PID/LISTEN_FDNAMES) from both inherited and caller-supplied env
             let names = ["NOTIFY_SOCKET", "LISTEN_FDS", "LISTEN_PID", "LISTEN_FDNAMES", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION",
                          "CLAUDE_CODE_PARENT_SESSION", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID",
                          "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_CHILD_NOTES_DIR",
@@ -122,6 +127,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E15: what is left in the group after the last word and the exit is stopped, and said (server-utils.test.ts:969)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › cleans up a lingering process group after terminal output and child exit
             with { folder in
                 let begin = Date()
                 let r = FakeClaude.run(folder, "sleep 60 & echo $! > '\(folder)/child'\n" + finished)
@@ -134,6 +140,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E15: one that stays after its last word is stopped, and its answer stands (server-utils.test.ts:1017)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › cleans up a still-running child after terminal output
             with { folder in
                 let r = FakeClaude.run(folder, finished + "\nsleep 60")
                 t.expectEqual(r.outcome, .pass, r.failure?.detail ?? "")
@@ -146,6 +153,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E15: noise is no last word, and a turn after one takes it back (server-utils.test.ts:1058, adapted)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › does not clean up noisy runs that have no terminal output
             // Theirs waits for the pipes of a child whose parent has gone, with
             // no end. Here a run with no process of its own is over: it can say
             // nothing more. While its process lives, noise stops nothing.

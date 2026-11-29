@@ -22,6 +22,11 @@ enum RunStreamSuite {
     static let suite = TestSuite("Run stream", [
 
         TestCase("E-E22: usage (parse.test.ts:496-572)") { t in
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › claudeModelUsageTotals › sums per-model usage across models and counts cache writes as input
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › claudeModelUsageTotals › returns null for missing or empty modelUsage
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › parseClaudeStreamJson usage extraction › prefers modelUsage totals over the main-loop usage block and marks them per-run
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › parseClaudeStreamJson usage extraction › falls back to the result usage block when modelUsage is absent
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › interrupted Claude accounting › retains partial usage and replaces repeated message snapshots
             let two: [String: Any] = ["claude-fable-5": ["inputTokens": 100, "outputTokens": 70_000, "cacheReadInputTokens": 250_000, "cacheCreationInputTokens": 4_000, "costUSD": 1.2],
                                       "claude-haiku-4-5": ["inputTokens": 50, "outputTokens": 7_000, "cacheReadInputTokens": 10_000, "cacheCreationInputTokens": 500, "costUSD": 0.05]]
             t.expectEqual(read([event(["modelUsage": two])]).tokens, TaskTokens(input: 150, cacheWrite: 4_500, cacheRead: 260_000, output: 77_000), ":496 — 4,650 of theirs is 150 + 4,500")
@@ -81,6 +86,7 @@ enum RunStreamSuite {
         },
 
         TestCase("E-E16: the tail of a stream, never cut inside a character (server-utils.test.ts:4122)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › appendWithByteCap › keeps valid UTF-8 when trimming through multibyte text
             // appendWithByteCap — keeps valid UTF-8 when trimming through multibyte text
             var tail = OutputTail(cap: 7)
             tail.append(ArraySlice("prefix ".utf8))
@@ -130,6 +136,8 @@ enum RunStreamSuite {
         },
 
         TestCase("E-E23: who the dollars are owed to (api-billing-type.test.ts:5-17; execute.ts, resolveClaudeBillingType)") { t in
+            // theirs: packages/adapter-utils/src/api-billing-type.test.ts › verified API billing › classifies %s with its matching credential
+            // theirs: packages/adapter-utils/src/api-billing-type.test.ts › verified API billing › does not infer billing for %s
             for said in ["1", "true"] { t.expectEqual(RunBilling.claude(["CLAUDE_CODE_USE_BEDROCK": said] as [String: String]).biller, "aws_bedrock", said) }
             t.expectEqual(RunBilling.claude(["CLAUDE_CODE_USE_BEDROCK": "0"]).biller, "anthropic")
             // :5 for anthropic; the other providers of theirs (openai, openrouter, deepseek, Codex's alias :11,
@@ -147,6 +155,13 @@ enum RunStreamSuite {
         },
 
         TestCase("E-E21: a checkpoint is due on each new total at its pace, and on the last; a partial is never complete (usage-checkpoint.test.ts)") { t in
+            // theirs: packages/adapter-utils/src/usage-checkpoint.test.ts › usage checkpoint stream › redacts malformed counter text without making the counter absent
+            // theirs: packages/adapter-utils/src/usage-checkpoint.test.ts › usage checkpoint stream › persists reported zero usage on confirmed completion (newline=%s)
+            // theirs: packages/adapter-utils/src/usage-checkpoint.test.ts › usage checkpoint stream › propagates a zero-receipt persistence failure before cleanup and never invents absent usage
+            // theirs: packages/adapter-utils/src/usage-checkpoint.test.ts › usage checkpoint stream › bounds large content strings before buffering and preserves usage on either side
+            // theirs: packages/adapter-utils/src/usage-checkpoint.test.ts › usage checkpoint stream › does not promote partial usage to complete merely because the stream was flushed
+            // theirs: packages/adapter-utils/src/usage-checkpoint.test.ts › usage checkpoint stream › persists each changed total and the final receipt before publishing its chunk
+            // theirs: packages/adapter-utils/src/usage-checkpoint.test.ts › usage checkpoint stream › saves every new receipt before logging with linear parsing work
             func line(_ i: Int, _ out: Int) -> String { #"{"type":"assistant","session_id":"s-1","message":{"id":"m\#(i)","usage":{"input_tokens":2,"output_tokens":\#(out)}}}"# }
             let t0 = Date(timeIntervalSince1970: 1_800_000_000)
             var reader = ClaudeStreamReader(folder: "/w"), pace = CheckpointPace(every: 10)

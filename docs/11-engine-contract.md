@@ -65,11 +65,15 @@ its two companions with it.
 |---|---|---|
 | 1–9 | the contract | `Store/StoreMigrations+Contract.swift` |
 | 10–19 | 1 the run | `Store/StoreMigrations+Run.swift` |
-| 20–29 | 2 work and wakes | `Store/StoreMigrations+Queue.swift` |
+| 20 | 2 work and wakes | `Store/StoreMigrations+Queue.swift` |
+| 21–23 | A retries and limits | `Store/StoreMigrations+Retry.swift` |
+| 24–26 | B recovery | `Store/StoreMigrations+Recovery.swift` |
+| 27–29 | C checkout, sessions, wakes | `Store/StoreMigrations+Checkout.swift` |
 | 30–39 | 3 roles | `Store/StoreMigrations+Roles.swift` |
 | 40–49 | 4 costs | `Store/StoreMigrations+Costs.swift` |
 | 50–59 | 5 schedules | `Store/StoreMigrations+Schedules.swift` |
 | 60–69 | 6 requests and products | `Store/StoreMigrations+Requests.swift` |
+| 70–79 | D folders | `Store/StoreMigrations+Folders.swift` |
 
 ### The files of before, and going back
 
@@ -546,6 +550,36 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
   asked); the answer's row (lane 6: `Store.end` moves it).
 - **First**: E-Q1 makes `launch`, `exec`'s end and `reap` moves; E-W1 writes wakes; then
   E-T1, and nothing starts by itself until its brakes are in.
+
+### Lane 2's four parts
+
+Work that goes on in parallel over lane 2's engine. Each writes its own files and the hook
+named; the engine's own (`TaskExecutor.swift`, `+Start`, `+Dispatch`, `+Claim`, `+Exec`, `+End`,
+`+Reap`, `+Resume`, `+Stop`, `EngineClock.swift`, `TeamWaker.swift`, `LampD/main.swift`, this page)
+are the integrator's: a change there is asked for. A verb has a file of its own. Nothing starts a
+run by itself while `RetrySwitch` is off (D242). `EngineCircuitSuite` is run before every ledger
+line.
+
+- **A, retries and limits** — E-T2…T9, T11, T12, T14, T15, T16, E-L1…L5, L7, E-R6, R8, R19, E-X6,
+  E-W14, E-Q3. Core: `Work/RetryPlan.swift`, new `Work/Retry*.swift`, `Limits/`. Kit:
+  `TaskExecutor+Retry.swift`, `LimitDesk*.swift`, `RetryDesk*.swift`. Suites: `RetrySuite`,
+  `LimitSuite`. Hooks: `planned(after:)`, `noteRetry`, `dueRetries`; `LimitDesk.until`
+  (a wake's `limitUntil`).
+- **B, recovery** — E-R1…R5, R7, R9…R18, R20…R26, E-W12, W24, E-Q12, Q14. Core:
+  `Teams/AssignedWork.swift`, `Work/ReleasePolicy.swift`, new `Recovery/`. Kit:
+  `TeamWaker+Absences.swift`, `TaskExecutor+Recovery.swift`, `RecoveryDesk*.swift`. Suite:
+  `RecoverySuite`. Hook: `recover(now:enabled:teams:stopped:)`, at the end of every look. R13, R16 and R20
+  wait for E-Q15.
+- **C, checkout, sessions, wakes** — E-Q15 and E-Q5 first; E-S1, S2, S3, S6, S7, S8, S10, S11, S12;
+  E-W8, W9, W15…W19, W21, W22, W23; E-X4, X5; E-Q4, Q8, Q9. Core: `Work/NextSession.swift`,
+  `Work/WakeAdmission.swift`, `Work/WakeReason.swift`, `Work/QueueLine.swift`,
+  `Work/WakeWords.swift`, `Work/RewakeThrottle.swift`, new `Work/Checkout*.swift`. Kit:
+  `TaskExecutor+Session.swift`, `WakeDesk*.swift`, `WakeAsker.swift`, `CheckoutDesk*.swift`.
+  Suites: `SessionSuite`, `WorkSuite`, `WakeRulesSuite`. Hooks: `CheckoutDesk.claimed` (the claim),
+  `.ended` (the end's own write), `.stale` (the last look).
+- **D, folders** — E-K1…K8, E-T13, T17. Core: new `Folders/`. Kit: `TaskExecutor+Folder.swift`,
+  `Worktree*.swift`. Suite: `FolderSuite`. Hooks: `place(_:)` (the launch), `folderHeld` (the
+  launch's own transaction: what waits for a folder is queued, not refused).
 
 ### Lane 3 · roles
 

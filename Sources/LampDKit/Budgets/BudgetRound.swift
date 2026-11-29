@@ -175,7 +175,7 @@ public struct BudgetRound {
                 try BudgetBook(tx, windows: windows).take(row, holds: holds)
             }
             guard next == .resume else { continue }
-            let outcome = executor.resume(id: row.execution, now: clock(), onlyIf: .suspended)
+            let outcome = executor.resume(id: row.execution, now: clock(), onlyIf: .suspended, byPerson: false)
             try store.write { tx in
                 let book = BudgetBook(tx, windows: windows)
                 switch outcome {

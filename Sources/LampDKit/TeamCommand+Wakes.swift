@@ -25,13 +25,14 @@ extension TeamCommand {
     /// `lampd team wake`: a wake written, and whether it goes now. For a role that
     /// something else runs, `run` hands it what to read and the run is theirs until
     /// `team done`; for a director lampd runs, the wake waits for lampd itself.
-    public static func wake(paths: LampDPaths, project: String, role: String?, trigger: WakeBrake.Trigger?, now: Date) -> Output {
+    public static func wake(paths: LampDPaths, project: String, role: String?, trigger: WakeBrake.Trigger?, by asker: WakeAsker = .person, now: Date) -> Output {
         let teams = TeamsConfig.load(paths.teamsFile)
         let who: String
         switch wakee(project: project, role: role, teams: teams) {
         case .role(let w): who = w
         case .refused(let why): return Output(text: why, code: 2)
         }
+        if let why = asker.refusal(project: project, role: who) { return Output(text: "skip not_invokable: \(why); nothing was started", code: 3) }
         // One that is over, or a store that does not open, starts nobody.
         if case .no(let why) = RoleGate(paths: paths).ask(project, who), !RoleGate(paths: paths).mayWait(project, who) {
             return Output(text: "skip not_invokable: \(why); nothing was started", code: 3)
@@ -43,9 +44,9 @@ extension TeamCommand {
         if !ours, LampDConfig.load(paths.configFile).config.teams.contains(project), !WakeDesk.isDirector(paths, scope) {
             known.facts.notInvokable = "lampd runs a team's director alone"
         }
+        // Whose it is says who asks, never what it is called (D232).
         let asked = trigger.map { trigger in
-            WakeDesk.make(scope, WakeReason(trigger: trigger), source: trigger == .timer ? .timer : .onDemand,
-                          by: trigger == .message ? .person : .adapter, "lampd team wake", at: now)
+            WakeDesk.make(scope, asker.reason(trigger), source: trigger == .timer ? .timer : .onDemand, by: asker.actor(trigger), asker.name, at: now)
         }
         let external = known.record
         if !ours { known.record = { tx in Self.external(try external(tx)) } }
@@ -80,7 +81,7 @@ extension TeamCommand {
                       $0.startedAt = tx.at
                       $0.launchedAt = tx.at
                   }).won, var record = try tx.record(taken.execution) else { return nil }
-            try WakeDesk(paths: paths).readExternal(tx, taken, entries: entries)
+            try WakeDesk(paths: paths).readExternal(tx, taken)
             record.status = .ready
             try tx.write(record)
             return RegistroDigest.lines(entries)

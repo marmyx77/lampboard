@@ -29,6 +29,8 @@ extension TaskExecutor {
             // The windows may be asked of the provider: never inside a transaction.
             let windows = read ?? self.windows(known.spec)
             let gate = known.team.flatMap { roleGate($0.project, $0.role) }
+            // E-Q11: a run that has said its end may still have something alive in its unit.
+            if let unit = unitStillThere(before: run, known) { throw Held.predecessor(unit) }
             claimed = try ledger.transact(now: now) { tx in try claimForLaunch(tx, run, windows: windows, gate: gate) }
         } catch let held as Held {
             return refused(run, held, now: now)
@@ -45,7 +47,7 @@ extension TaskExecutor {
         // Between the row and the unit: a check may stop the process here.
         WorkFault.reach(.launching)
         let unit = TransientUnit(name: row.unit, command: [selfPath, "task", "exec", "--id", record.id, "--run", String(row.n)],
-                                 directory: record.spec.folder, environment: environment, maxSeconds: Self.unitSeconds(TaskRunner.deadline(record.spec, else: deadline)))
+                                 directory: place(record), environment: environment, maxSeconds: Self.unitSeconds(TaskRunner.deadline(record.spec, else: deadline)))
         let outcome = launcher.launch(unit)
         WorkFault.reach(.launched)
         return settle(launch: row, record: record, outcome, now: now)
@@ -57,10 +59,10 @@ extension TaskExecutor {
     @discardableResult
     func dispatchDue(now: Date, enabled: Set<String>) -> [String: Outcome] {
         guard Store.exists(paths), let store = try? Store.open(paths) else { return [:] }
-        if retriesOn(store) { promote(now: now) } else { unschedule(now: now) }
+        dueRetries(store, now: now)
         let queued = (try? store.read { tx in try line(tx, now: now) }) ?? []
         var out: [String: Outcome] = [:]
-        for one in queued where one.place.byPerson || (one.run.project.map(enabled.contains) ?? true) {
+        for one in queued where one.place.byPerson || one.explicit || (one.run.project.map(enabled.contains) ?? true) {
             guard out.count < ClaimBackoff.attemptsPerPass else { break }
             let person = one.place.byPerson || one.place.reason?.isPerson == true
             guard Self.backoff.allows(one.run.id, mark: mark(one.run), person: person, now: now) else { continue }
@@ -85,16 +87,19 @@ extension TaskExecutor {
     private func mark(_ run: Engine.Run) -> String { "\(paths.stateDirectory)@\(run.version)@\(RegistroSwitches(paths: paths).stopped(project: run.project ?? ""))" }
 
     /// The queued runs in the order they start, with each one's place (E-Q13).
-    func line(_ tx: StoreTransaction, now: Date) throws -> [(run: Engine.Run, place: QueueLine.Run)] {
+    func line(_ tx: StoreTransaction, now: Date) throws -> [(run: Engine.Run, place: QueueLine.Run, explicit: Bool)] {
         let queued = try tx.all(Engine.Run.self, where: "state = 'queued'", order: "queuedAt, createdAt, id")
+        // One with no wake of its own was started by somebody, who may have died in the middle of it.
+        var explicit: Set<String> = []
         let places = try queued.map { run -> QueueLine.Run in
             let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued])
+            if wakes.isEmpty { explicit.insert(run.id) }
             let origin = try tx.get(Engine.Execution.self, run.execution)?.origin
             let reasons = wakes.map(WakeDesk.reason)
             return QueueLine.Run(id: run.id, createdAt: run.queuedAt ?? run.createdAt, reason: reasons.first { $0.isPerson } ?? reasons.first,
                                  byPerson: origin == TaskRecord.Origin.person.rawValue || wakes.contains { $0.actorKind == RewakeThrottle.Actor.person.rawValue })
         }
-        return QueueLine.order(places, now: now).compactMap { place in queued.first { $0.id == place.id }.map { ($0, place) } }
+        return QueueLine.order(places, now: now).compactMap { place in queued.first { $0.id == place.id }.map { ($0, place, explicit.contains(place.id)) } }
     }
 
     /// `lampd task list`'s lines for what waits: next, or after whom, or why.
@@ -103,44 +108,28 @@ extension TaskExecutor {
         return QueueLine.places(line.map(\.place)).map { "queued  " + $0 }
     }
 
-    /// The scheduled runs whose time came, queued: each once.
-    private func promote(now: Date) {
-        _ = try? ledger.transact(now: now) { tx in
-            for run in try tx.all(Engine.Run.self, where: "state = 'scheduled' AND notBefore <= ?", [.text(EngineRowCodec.stamp(now))], order: "notBefore, id") {
-                _ = try tx.move(Engine.Run.self, run.id, seen: .scheduled, event: .due, by: "dispatcher") { $0.queuedAt = tx.at }
-            }
-        }
-    }
-
-    func retriesOn(_ store: Store) -> Bool { (try? store.read { RetrySwitch.isOn(word: try $0.setting(RetrySwitch.name), built: brakes) }) ?? false }
-
-    static let retriesOffCode = "retries_off"
-
-    /// Retries switched off: what was scheduled is cancelled, and what it carried
-    /// waits for another cause, or the person.
-    private func unschedule(now: Date) {
-        guard let store = try? Store.open(paths), ((try? store.read { try $0.query("SELECT 1 FROM runs WHERE state = 'scheduled' LIMIT 1") }) ?? []).isEmpty == false else { return }
-        _ = try? ledger.transact(now: now) { tx in
-            for run in try tx.all(Engine.Run.self, where: "state = 'scheduled'") {
-                guard try tx.move(Engine.Run.self, run.id, seen: .scheduled, event: .cancel, by: "dispatcher", change: {
-                    $0.errorCode = Self.retriesOffCode
-                    $0.endedAt = tx.at
-                    $0.workStarted = false
-                }).won != nil, var record = try tx.record(run.execution) else { continue }
-                record.status = .failed
-                record.reason = "retries are off"
-                record.at = tx.at
-                try tx.put(record)
-            }
-        }
-    }
-
     /// A scheduled run started now, at somebody's word: the same run, the same gates.
     func startNow(_ run: String, now: Date) -> Outcome {
         _ = try? ledger.transact(now: now) { tx in
             try tx.move(Engine.Run.self, run, seen: .scheduled, event: .due, by: "person") { $0.queuedAt = tx.at }
         }
         return dispatch(run, now: now)
+    }
+
+    /// The unit, still there, of the last run of the task, or of its role. One nobody
+    /// can be asked of is not taken for alive: its run's own end was the proof.
+    private func unitStillThere(before run: String, _ record: TaskRecord) -> String? {
+        let last = (try? Store.open(paths).read { tx -> [Engine.Run] in
+            let mine = try tx.all(Engine.Run.self, where: "execution = ? AND id <> ?", [.text(record.id), .text(run)], order: "n DESC").first
+            let roles = try record.team.flatMap { try tx.all(Engine.Run.self, where: "project = ? AND role = ? AND id <> ?", [.text($0.project), .text($0.role), .text(run)], order: "createdAt DESC, n DESC").first }
+            return [mine, roles].compactMap { $0 }
+        }) ?? []
+        for one in last where one.state.isEnded && one.unit != Self.externalUnit && one.startedAt != nil {
+            // Of another boot, or of a unit that is another run's: nothing of it is there.
+            if let boot = one.bootId, let bootId, boot != bootId { continue }
+            if case .active(let there) = control.state(one.unit), one.invocation == nil || there == nil || there == one.invocation { return "\(one.id), whose unit is still there," }
+        }
+        return nil
     }
 
     /// `queued` → `launching`, with every gate asked in the same transaction.
@@ -157,6 +146,7 @@ extension TaskExecutor {
            let one = try tx.openRuns(project: project, role: role).first(where: { $0.id != id && $0.state.isLive }) { throw Held.predecessor(one.id) }
         // E-Q7: what can never start is said now, not at every pass.
         if let problem = rejection(record) { throw Held.rejected(problem) }
+        if let why = try folderHeld(tx, run, record) { throw Held.heldBack(why) }
         if case .park(let park) = try admit(record, windows: windows, tx: tx, now: tx.at) { throw Held.cap(park) }
         // The caps of the person: held for it at its admission, or here.
         if let block = try tx.isHeldFor(id) ? BudgetBook(tx, windows: budgetWindows).recheck(Self.work(record)) : budget(record, run: run.n, tx: tx) {

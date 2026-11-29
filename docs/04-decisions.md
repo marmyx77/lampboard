@@ -7970,7 +7970,8 @@ SIGKILL.
   hour stays when nothing is said: Paperclip's is none, and here nobody watches a run.
 - Its own process is reaped last, when nothing of it is left: until then its number, and its
   group's, are nobody else's to be signalled by mistake.
-- SIGTERM to `lampd task exec` stops the run and writes its end, from before the run is claimed.
+- SIGTERM to `lampd task exec` stops the run and writes its end, from before the run is claimed:
+  by a signal handler, since a dispatch source is registered later and what came meanwhile is lost.
   A stop of the unit is asked of it alone, and what is left when it is gone goes at once
   (`KillMode=mixed`). A run's own process dead of SIGTERM, with nobody here having sent it, waits
   half a second to hear whether the same was asked of `exec`.

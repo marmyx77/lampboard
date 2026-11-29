@@ -23,6 +23,8 @@ public enum WakeReason: String, Codable, Sendable, CaseIterable {
 
     // Asked for.
     case personMessage = "person_message"
+    /// A role that asks for itself: whatever it calls it, it is not the person.
+    case roleAsked = "role_asked"
     case digest
     case timer = "heartbeat_timer"
     case taskResumed = "task_resumed"
@@ -72,7 +74,7 @@ public enum WakeReason: String, Codable, Sendable, CaseIterable {
         switch self {
         case .assigned, .continuationNeeded, .assignmentRecovery, .graphBackstop: return true
         // An unqualified «look at it» is Paperclip's wake with no reason.
-        case .digest: return true
+        case .digest, .roleAsked: return true
         default: return false
         }
     }

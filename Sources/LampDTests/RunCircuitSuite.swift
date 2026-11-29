@@ -176,6 +176,20 @@ enum RunCircuitSuite {
             }
         },
 
+        TestCase("E-E21: nothing a run starts holds its lock: with what it left behind alive, its exec gone is seen gone") { t in
+            guard let m = machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            _ = m.start("held", "ls -l /proc/self/fd > '\(m.home)/fds'; ls -l /proc/$$/fd >> '\(m.home)/fds'\n" + FakeClaude.say(FakeClaude.opening()) + "\necho $$ > '\(m.home)/claude.pid'\nsleep 300")
+            guard let claude = FakeClaude.pid(m.home + "/claude.pid"), let unit = FakeClaude.pid(m.home + "/unit.pid") else { return t.fail("not running") }
+            defer { kill(-claude, SIGKILL) }
+            let fds = (try? String(contentsOfFile: m.home + "/fds", encoding: .utf8)) ?? ""
+            t.expect(fds.contains("->") && !fds.contains(".lock"), fds)
+            t.expect(!free(m, "held", within: 0.1), "its exec holds it")
+            kill(unit, SIGKILL)
+            t.expect(free(m, "held"), "and nothing it started does")
+            t.expect(kill(claude, 0) == 0, "while its agent lives")
+        },
+
         TestCase("E-E21: everything killed outright at half: the row has the tokens so far, said incomplete, and the caps count them") { t in
             guard let m = machine(t) else { return }
             defer { try? FileManager.default.removeItem(atPath: m.home) }

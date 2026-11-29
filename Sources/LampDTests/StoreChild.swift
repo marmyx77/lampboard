@@ -175,7 +175,8 @@ enum StoreChild {
         process.standardOutput = Pipe()
         process.standardError = FileHandle.nullDevice
         start(process)
-        try? process.run()
+        // Not started, it says nothing, and is not waited for.
+        if (try? process.run()) == nil { (process.standardOutput as? Pipe)?.fileHandleForWriting.closeFile() }
         return process
     }
 
@@ -196,6 +197,7 @@ enum StoreChild {
 
     static func finish(_ process: Process) -> (said: [String], status: Int32, signalled: Bool) {
         let data = (process.standardOutput as? Pipe)?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+        guard process.processIdentifier > 0 else { return ([], -1, false) }
         process.waitUntilExit()
         return (String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init), process.terminationStatus,
                 process.terminationReason == .uncaughtSignal)

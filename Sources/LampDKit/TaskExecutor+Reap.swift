@@ -56,6 +56,8 @@ extension TaskExecutor {
         }
     }
 
+    static let neverStartedCode = "never_started"
+
     enum Proof: Equatable { case dead(String), alive, none }
 
     /// Whether anything of a run can still be alive. Another boot, or a unit systemd
@@ -94,11 +96,16 @@ extension TaskExecutor {
             // A task started again for its answers, and never started, waits for them still.
             after.status = claimed ? .failed : !record.waitingOn.isEmpty ? .deferred : record.team == nil ? .failed : .ready
             after.reason = claimed ? "its run was cut short: \(why)" : "it never started: \(why)"
+            // What a raise was letting go on, and never started, is put back: the claim is still owed.
+            if !claimed, let owed = (try? Store.open(paths).read({ try BudgetBook($0).stops("execution = ? AND claim = 'pending'", [.text(record.id)]).last })) ?? nil {
+                after.status = .suspended
+                after.reason = owed.reason
+            }
         }
         keepLastSeen(run, now: now)
         let outcome = end(run, seen: run.state, event: .provenDead, by: "sweep", record: after, result: nil,
                           registro: claimed && run.state != .stopping ? [lostEvent(record, run, why: why, now: now)] : [], now: now) {
-            $0.errorCode = claimed ? "process_lost" : "never_started"
+            $0.errorCode = claimed ? "process_lost" : Self.neverStartedCode
             $0.detail = why
             lastSeen(run, &$0)
             if claimed { $0.outcome = .cantTell }

@@ -60,7 +60,7 @@ extension WakeDesk {
 
     /// Something of class that no run has read: without it, a look at the clock is no wake.
     private static func hasNews(_ tx: StoreTransaction, _ role: Role) throws -> Bool {
-        try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { ![.digest, .timer].contains(reason($0)) && hold($0)?.waitsForAnother != true }
+        try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { ![.digest, .timer, .roleAsked].contains(reason($0)) && hold($0)?.waitsForAnother != true }
     }
 
     /// A wake whose cause is settled asks for nothing any more.
@@ -87,9 +87,11 @@ extension WakeDesk {
     /// Those that a run already there takes (E-W6, E-W7, E-W13).
     private static func join(_ tx: StoreTransaction, _ role: Role, _ runs: [Engine.Run]) throws {
         guard !runs.isEmpty, role.facts.held == nil else { return }
+        // The person's word of now lifts their Stop; nothing else does.
+        let lifted = try runs.contains { run in try Self.wakes(tx, of: run.id, [.queued]).contains { isPersons($0) } }
         let targets = runs.map { WakeJoin.Target(id: $0.id, state: $0.state) }
         for wake in try wakes(tx, role.scope, waiting) {
-            if hold(wake) == .stoppedByPerson, !reason(wake).isPerson { continue }
+            if hold(wake) == .stoppedByPerson, !lifted { continue }
             let manual = reason(wake).isPerson && words(wake) != nil
             switch WakeJoin.target(targets, reason: reason(wake), manual: manual, comment: words(wake) != nil,
                                    interactionAnswered: reason(wake) == .personAnswered) {
@@ -108,7 +110,9 @@ extension WakeDesk {
 
     /// With no run there: whether one is due, and the wakes it takes.
     private static func start(_ tx: StoreTransaction, _ role: Role) throws -> Pass {
-        let open = try wakes(tx, role.scope, waiting)
+        let all = try wakes(tx, role.scope, waiting)
+        let lifted = all.contains { isPersons($0) && hold($0) != .stoppedByPerson }
+        let open = all.filter { lifted || hold($0) != .stoppedByPerson }
         guard !open.isEmpty else { return Pass(line: "skip no_work") }
         if let held = role.facts.held { return Pass(line: "hold \(held.rawValue)") }
         let verdict = WakeBrake.decide(open.map(pending), try situation(tx, role))
@@ -158,7 +162,7 @@ extension WakeAdmission.Facts {
     var held: WakeAdmission.Hold? {
         if budget != nil { return .budget }
         if paused != nil { return .paused }
-        return stopped ? .stopped : dailyCapUntil != nil ? .dailyCap : nil
+        return stopped ? .stopped : dailyCapUntil != nil ? .dailyCap : limitUntil != nil ? .quota : nil
     }
 }
 

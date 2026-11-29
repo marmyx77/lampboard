@@ -177,7 +177,8 @@ extension BudgetBook {
         let role = try execution.flatMap { x in try x.project.flatMap { p in try x.role.flatMap { try tx.get(Engine.Role.self, "\(p)/\($0)") } } }
         let work = execution.map(Self.work) ?? BudgetWork(project: run?.project, role: run?.role, account: run?.account ?? "")
         // A start of ours that failed ran nothing: it is not work that went on.
-        let failed = "AND NOT (state = 'failed' AND errorCode = '\(TaskRunRecord.launchFailedCode)')"
+        // Nor is one whose process was never there: killed between its row and its unit.
+        let failed = "AND NOT (state = 'failed' AND errorCode IN ('\(TaskRunRecord.launchFailedCode)', '\(TaskExecutor.neverStartedCode)'))"
         let later: Bool
         if let run { later = try !tx.query("SELECT 1 FROM runs WHERE execution = ? AND n > ? \(failed)", [.text(row.execution), .int(Int64(run.n))]).isEmpty } else {
             later = try !tx.query("SELECT 1 FROM runs WHERE execution = ? AND createdAt > ? \(failed)", [.text(row.execution), .text(EngineRowCodec.stamp(row.createdAt))]).isEmpty

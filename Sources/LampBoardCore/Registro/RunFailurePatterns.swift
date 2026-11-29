@@ -76,6 +76,7 @@ extension RunFailure {
     // MARK: the result's own words
 
     /// `errors`: strings, `{message|error|code}`, or the object's JSON.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#extractClaudeErrorMessages at dadbc495
     static func errorMessages(_ result: [String: Any]) -> [String] {
         ((result["errors"] as? [Any]) ?? []).compactMap { entry in
             if let text = entry as? String {
@@ -89,11 +90,13 @@ extension RunFailure {
     }
 
     /// The result's own messages: what the provider, or Claude Code, said.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#collectClaudeTerminalText at dadbc495
     static func ownMessages(_ result: [String: Any]) -> [String] {
         ([string(result["result"]).trimmingCharacters(in: .whitespacesAndNewlines),
           string(result["error"]).trimmingCharacters(in: .whitespacesAndNewlines)] + errorMessages(result)).filter { !$0.isEmpty }
     }
 
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeMaxTurnsResult at dadbc495
     static func isMaxTurns(_ result: [String: Any]) -> Bool {
         if lowered(result, ["subtype"]) == ["error_max_turns"] { return true }
         return lowered(result, ["stop_reason", "stopReason", "error_code", "errorCode", "terminal_reason"])
@@ -101,13 +104,17 @@ extension RunFailure {
     }
 
     /// A policy refusal exits cleanly: read from the structured fields alone.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeRefusalResult at dadbc495
     static func isRefusal(_ result: [String: Any]) -> Bool {
         if ["model_refusal", "refusal"].contains(lowered(result, ["subtype"])[0]) { return true }
         return lowered(result, ["stop_reason", "stopReason", "error_code", "errorCode"]).contains("refusal")
     }
 
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeUnknownSessionError at dadbc495
     static func isUnknownSession(_ result: [String: Any]) -> Bool { any(unknownSession, ownMessages(result)) }
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudePoisonedPreviousMessageIdError at dadbc495
     static func isPoisoned(_ result: [String: Any]) -> Bool { any(poisoned, ownMessages(result)) }
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeImageProcessingError at dadbc495
     static func isImage(_ result: [String: Any]) -> Bool { any(image, ownMessages(result)) }
 
     // MARK: where to sign in
@@ -119,6 +126,7 @@ extension RunFailure {
         providerLink(in: (own + trace.plain + [trace.stderr]).joined(separator: "\n"))
     }
 
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#extractClaudeLoginUrl at dadbc495
     static func providerLink(in text: String) -> String? {
         guard let url else { return nil }
         for match in url.matches(in: text, range: NSRange(text.startIndex..., in: text)) {

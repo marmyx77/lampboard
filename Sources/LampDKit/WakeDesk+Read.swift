@@ -43,7 +43,10 @@ extension WakeDesk {
         let entries = isDirector ? footing.entries : []
         let keys = Set(entries.map(\.key))
         try Self.derive(tx, scope, entries, since: nil)
-        for wake in try Self.wakes(tx, scope, Self.waiting) where Self.reason(wake).isDerived && wake.idempotencyKey.map(keys.contains) == true {
+        // What the person stopped is read again at their word.
+        let lifted = before.contains(where: Self.isPersons)
+        for wake in try Self.wakes(tx, scope, Self.waiting) where Self.reason(wake).isDerived && wake.idempotencyKey.map(keys.contains) == true
+            && (lifted || Self.hold(wake) != .stoppedByPerson) {
             try Self.attach(tx, wake, to: run.id)
         }
         var claimed: [Engine.Wake] = []
@@ -74,15 +77,9 @@ extension WakeDesk {
         }
     }
 
-    /// The same for a run that something else runs: it is handed the digest, and
-    /// every wake whose cause is in it.
-    func readExternal(_ tx: StoreTransaction, _ run: Engine.Run, entries: [RegistroDigest.Entry]) throws {
-        guard let project = run.project, let role = run.role else { return }
-        let scope = Scope(project: project, role: role)
-        let keys = Set(entries.map(\.key))
-        for wake in try Self.wakes(tx, scope, Self.waiting) where Self.reason(wake).isDerived && wake.idempotencyKey.map(keys.contains) == true {
-            try Self.attach(tx, wake, to: run.id)
-        }
+    /// The same for a run that something else runs: it is handed the digest, and has the
+    /// wakes it was queued with.
+    func readExternal(_ tx: StoreTransaction, _ run: Engine.Run) throws {
         for wake in try Self.wakes(tx, of: run.id, [.queued]) {
             _ = try tx.move(Engine.Wake.self, wake.id, seen: .queued, event: .claim, by: "team wake") { $0.claimedAt = tx.at }
         }

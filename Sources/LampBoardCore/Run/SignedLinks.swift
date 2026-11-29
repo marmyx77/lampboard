@@ -20,6 +20,7 @@ enum SignedLinks {
     static let start = "\u{E000}", end = "\u{E001}"
     static let passes = 4
 
+    // theirs: packages/adapter-utils/src/sigv4-presigned-url.ts#decodeQueryValueVariants at dadbc495
     static func variants(_ raw: String) -> [String]? {
         var out = [raw], current = raw
         for _ in 0..<passes {
@@ -33,10 +34,12 @@ enum SignedLinks {
         return current.contains("%") ? nil : out
     }
 
+    // theirs: packages/adapter-utils/src/sigv4-presigned-url.ts#isSigV4PresignedQuery at dadbc495
     static func isSigned(_ parameters: [String]) -> Bool {
         (required + [credential]).allSatisfy { re in parameters.contains { RunFailure.matches(re, $0) } }
     }
 
+    // theirs: packages/adapter-utils/src/sigv4-presigned-url.ts#isKeptSigV4Parameter at dadbc495
     static func isKept(_ part: String, holdsSecret: (String) -> Bool) -> Bool {
         let isCredential = RunFailure.matches(credential, part)
         guard isCredential || RunFailure.matches(sessionToken, part), let equals = part.firstIndex(of: "="),
@@ -46,6 +49,7 @@ enum SignedLinks {
     }
 
     /// The parts of a signed link's query, separators at odd places; nil when it is none.
+    // theirs: packages/adapter-utils/src/sigv4-presigned-url.ts#splitPresignedUrlCandidate at dadbc495
     static func split(_ match: String) -> (head: String, parts: [String], tail: String)? {
         var url = match, tail = ""
         while let last = url.last, ")]}.,;".contains(last) {
@@ -65,6 +69,7 @@ enum SignedLinks {
         return (String(url[...question]), parts, tail)
     }
 
+    // theirs: packages/adapter-utils/src/sigv4-presigned-url.ts#containsSigV4PresignedUrl at dadbc495
     static func holds(_ text: String) -> Bool {
         guard text.range(of: "X-Amz-Signature=", options: .caseInsensitive) != nil, let address else { return false }
         return address.matches(in: text, range: NSRange(text.startIndex..., in: text)).contains { match in
@@ -72,6 +77,7 @@ enum SignedLinks {
         }
     }
 
+    // theirs: packages/adapter-utils/src/sigv4-presigned-url.ts#protectSigV4PresignedUrlParameters at dadbc495
     static func protect(_ text: String, holdsSecret: (String) -> Bool) -> (text: String, restore: (String) -> String) {
         guard text.range(of: "X-Amz-Signature=", options: .caseInsensitive) != nil, !text.contains(start), !text.contains(end), let address else {
             return (text, { $0 })

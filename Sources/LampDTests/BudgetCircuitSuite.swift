@@ -128,6 +128,7 @@ enum BudgetCircuitSuite {
                 t.expect(c.ended("t1"), "it ended")
                 t.expect(c.until { c.task("t1")?.status == .suspended }, "and waits")
                 t.expect(!FileManager.default.fileExists(atPath: c.home + "/ran"), "claude never ran")
+                t.expectEqual([c.run("t1")?.errorCode, c.run("t1")?.stopBy], ["budget", "budget"], "seen before anything of it was made ready")
                 guard let hard = incident(c) else { return t.fail("no incident") }
                 _ = c.lampd(["budget", "raise", "--incident", hard.id, "--amount", "1000"])
                 for _ in 0..<4 { _ = c.lampd(["round"]) }

@@ -32,6 +32,7 @@ extension TeamWaker {
         var facts = WakeAdmission.Facts()
         facts.stopped = stopped
         facts.paused = (try? Store.open(paths).read { try $0.pause(of: scope) }) ?? nil
+        facts.limitUntil = LimitDesk(paths: paths).until(spec("-", team: team), now: now)
         facts.budget = TaskExecutor.budgetBlocks(paths, project: scope.project, role: scope.role, account: TaskExecutor.accountKey(spec("-", team: team)))
         facts.notInvokable = (try? Store.open(paths).read { try $0.notInvokable(scope) }) ?? nil
         let last = ((try? Store.open(paths).read { try $0.lastEnd(scope) }) ?? nil)

@@ -183,8 +183,7 @@ extension TaskExecutor {
                 out.costs = RunCosts.forEnd(run: run, execution: before.execution, receipt: receipt, endedAt: now, now: now)
             }
             out.answers = try store.read { try DeliveryDesk.carried($0, wakes: before.claimed, well: well) }
-            let verdict = well ? nil : RetryPlan.after(Self.ending(event, result), chain: before.chain, now: now, sample: dice(),
-                                                       notBefore: result?.failure?.resetsAt)
+            let verdict = well ? nil : planned(after: event, result, chain: before.chain, now: now)
             if case .retry(let lane, let attempt, _, let at)? = verdict, RetrySwitch.isOn(word: before.retries, built: brakes) {
                 let next = Engine.Run(execution: run.execution, n: before.last + 1, project: run.project, role: run.role, state: .scheduled, lane: lane,
                                       attempt: attempt, notBefore: at, predecessor: run.id, unit: run.unit, account: run.account, at: now)
@@ -197,15 +196,11 @@ extension TaskExecutor {
             })
             let decision = out.session.map { Self.decision($0, before: before.session) }
             WorkFault.reach(.ended)
-            let outcome = try store.end(out) { row in
+            let outcome = try store.end(out, change: { row in
                 change(&row)
                 if let decision { row.sessionDecision = decision }
-            }
-            if outcome.won != nil, let verdict {
-                _ = try? store.write { tx in
-                    try tx.note(run: run.id, kind: Self.retryKind(verdict, scheduled: out.successor != nil), by: by, payload: Self.payload(verdict))
-                }
-            }
+            }, also: { try CheckoutDesk(paths: paths).ended($0, $1, well: well) })
+            if outcome.won != nil, let verdict { noteRetry(verdict, of: run, scheduled: out.successor != nil, by: by, store: store) }
             return outcome
         } catch {
             FileHandle.standardError.write(Data("lampd: the end of \(run.id) was not written: \(error)\n".utf8))
@@ -242,60 +237,4 @@ extension TaskExecutor {
         return row
     }
 
-    static func retryKind(_ verdict: RetryPlan.Verdict, scheduled: Bool) -> String {
-        switch verdict {
-        case .retry: return scheduled ? "retry.scheduled" : "retry.off"
-        case .exhausted: return "retry.exhausted"
-        case .never: return "retry.never"
-        }
-    }
-
-    static func payload(_ verdict: RetryPlan.Verdict) -> Engine.JSON {
-        switch verdict {
-        case .retry(let lane, let attempt, let max, let at):
-            return .object(["lane": .string(lane.rawValue), "attempt": .number(Double(attempt)), "max": max == Int.max ? .null : .number(Double(max)),
-                            "at": .string(EngineRowCodec.stamp(at))])
-        case .exhausted(let lane, let attempts, let max):
-            return .object(["lane": .string(lane.rawValue), "attempts": .number(Double(attempts)), "max": .number(Double(max))])
-        case .never(let why): return .object(["why": .string(why)])
-        }
-    }
-
-    /// How a run ended, for the plan of its retry.
-    static func ending(_ event: RunState.Event, _ result: TaskResult?) -> RetryPlan.Ending {
-        switch event {
-        case .launchRefused: return .neverStarted
-        case .provenDead, .interrupt: return .processLost
-        case .cancel: return .stopped
-        default: break
-        }
-        guard let failure = result?.failure else { return .other("it ended without saying why") }
-        switch failure.code {
-        case .busy, .connection, .killed: return .transient
-        case .couldNotStart: return .neverStarted
-        case .quota: return .quota(resetsAt: failure.resetsAt)
-        case .maxTurns: return .maxTurns
-        case .loginRequired, .accountAction, .quotaAction, .modelQuota, .networkAction, .modelNotFound, .maxBudget, .refusal, .denied, .imageProcessing,
-             .invalidRequest, .configuration, .overBudget: return .needsAction(failure.detail)
-        case .some: return .other(failure.detail)
-        case nil: break
-        }
-        switch failure.category {
-        case .transient: return .transient
-        case .quotaExhausted: return .quota(resetsAt: failure.resetsAt)
-        case .maxTurns: return .maxTurns
-        case .loginRequired, .modelNotFound, .refusal, .imageProcessing: return .needsAction(failure.detail)
-        case .unknownSession, .other: return .other(failure.detail)
-        }
-    }
-}
-
-extension StoreTransaction {
-    /// The run and those it follows, oldest first.
-    func chain(_ run: Engine.Run) throws -> [Engine.Run] {
-        var out = [run]
-        var seen: Set<String> = [run.id]
-        while let before = out.first?.predecessor, seen.insert(before).inserted, let row = try get(Engine.Run.self, before) { out.insert(row, at: 0) }
-        return out
-    }
 }

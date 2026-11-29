@@ -381,12 +381,12 @@ case "task":
         exit(result.outcome.exitCode)
     case "start":
         // The task as a transient unit (D179): its row first, then systemd-run.
-        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") ? .auto : .person, now: Date())
+        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") || Caller.current(environment: environment) != .person ? .auto : .person, now: Date())
         print(outcome.line)
         exit(outcome.exitCode)
     case "resume":
         guard let id = option("id") else { fail("task resume --id <task>") }
-        let outcome = executor().resume(id: id, now: Date())
+        let outcome = executor().resume(id: id, now: Date(), byPerson: Caller.current(environment: environment) == .person)
         print(outcome.line)
         exit(outcome.exitCode)
     case "stop":
@@ -445,7 +445,7 @@ case "team":
         guard let project = option("project") else { fail("team wake needs --project") }
         let trigger = option("trigger").map { WakeBrake.Trigger(rawValue: $0) }
         if let trigger, trigger == nil { fail("team wake: --trigger is one of \(WakeBrake.Trigger.allCases.map(\.rawValue).joined(separator: ", "))") }
-        output = TeamCommand.wake(paths: paths, project: project, role: option("role"), trigger: trigger ?? nil, now: Date())
+        output = TeamCommand.wake(paths: paths, project: project, role: option("role"), trigger: trigger ?? nil, by: .current(environment: environment, paths: paths), now: Date())
     case "done":
         guard let project = option("project") else { fail("team done needs --project") }
         let progress: Bool? = arguments.contains("--progress") ? true : (arguments.contains("--no-progress") ? false : nil)
