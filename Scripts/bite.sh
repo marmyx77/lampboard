@@ -1804,9 +1804,9 @@ PY
 
 # A stopped project's answered task started again by the round: the executor is
 # a reader of the project's STOP like the brake and the guard.
-protect Sources/LampDKit/TaskExecutor.swift
+protect Sources/LampDKit/TaskExecutor+Resume.swift
 attack_platform Scripts/test-lampd.sh "a stopped project's task started again" "a project's own STOP holds the resume" <<'PY'
-p = "Sources/LampDKit/TaskExecutor.swift"
+p = "Sources/LampDKit/TaskExecutor+Resume.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("|| entries.contains(where: { projectStopped($0.item.owner.project) }) { continue }", "{ continue }", 1))
 PY
@@ -1833,9 +1833,9 @@ PY
 # shows (D196): a courier that only looks at the item's own conversation leaves a
 # role's answers undelivered for ever, under a page that names where they went
 # (29 November 2026).
-protect Sources/LampDKit/AnswerCourier.swift
+protect Sources/LampDKit/AnswerCourier+Trips.swift
 attack_platform Scripts/test-lampd.sh "an answer carried only to the item's own conversation" "the words arrived in the conversation the page named" <<'PY'
-p = "Sources/LampDKit/AnswerCourier.swift"
+p = "Sources/LampDKit/AnswerCourier+Trips.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("            guard let session = route.session,\n", "            guard let session = entry.item.owner.liveSession, route.session != nil,\n", 1))
 PY
@@ -1859,18 +1859,18 @@ PY
 
 # The agent is reminded once (D197): at every round it is a nag in a conversation
 # the person reads.
-protect Sources/LampDKit/AnswerCourier.swift
+protect Sources/LampDKit/AnswerCourier+Trips.swift
 attack_platform Scripts/test-lampd.sh "a reminder at every round" "one reminder" <<'PY'
-p = "Sources/LampDKit/AnswerCourier.swift"
+p = "Sources/LampDKit/AnswerCourier+Trips.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('entry.isWithAgent, let way = entry.way, way.nudged == nil,', 'entry.isWithAgent, let way = entry.way,', 1))
 PY
 
 # No agent speaks as the person (D197): a device said from inside a conversation is
 # not theirs.
-protect Sources/LampDKit/RegistroCommand.swift
+protect Sources/LampDKit/RegistroCommand+Action.swift
 attack_platform Scripts/test-lampd.sh "an agent that speaks as the person" "inside a conversation nobody speaks as the person" <<'PY'
-p = "Sources/LampDKit/RegistroCommand.swift"
+p = "Sources/LampDKit/RegistroCommand+Action.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('case .say, .spoke: guard o.value("device") != nil, !inSession else { return nil }', 'case .say, .spoke: guard o.value("device") != nil else { return nil }', 1))
 PY
@@ -1885,9 +1885,9 @@ open(p, "w").write(s.replace('if verb == "resolve", let why = state[item]?.settl
 PY
 
 # Where the answer stands, the agent is told which question it answered (D200).
-protect Sources/LampDKit/RegistroCommand.swift
+protect Sources/LampDKit/RegistroCommand+Action.swift
 attack_platform Scripts/test-lampd.sh "an answer that does not say what it answered" "Cap at 60?" <<'PY'
-p = "Sources/LampDKit/RegistroCommand.swift"
+p = "Sources/LampDKit/RegistroCommand+Action.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('(entry.answeredTo(item.createdAt).map { "\\n" + $0 } ?? "")', '""', 1))
 PY
@@ -1902,9 +1902,9 @@ PY
 
 # A problem given to an agent stays until its check passes, and the gift goes
 # once (28 November 2026): without the delivered mark every round gives it again.
-protect Sources/LampDKit/AnswerCourier.swift
+protect Sources/LampDKit/AnswerCourier+Due.swift
 attack_platform Scripts/test-lampd.sh "a problem given again at every round" "given to its agent once" <<'PY'
-p = "Sources/LampDKit/AnswerCourier.swift"
+p = "Sources/LampDKit/AnswerCourier+Due.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("&& !entry.gift.delivered && !entry.gift.unknown", "&& !entry.gift.unknown", 1))
 PY
@@ -2151,9 +2151,9 @@ PY
 
 # A deferred task resumed by the round carries the answers it waited on: the
 # courier must not carry them a second time into the same session.
-protect Sources/LampDKit/TaskExecutor.swift
+protect Sources/LampDKit/TaskExecutor+Resume.swift
 attack_platform Scripts/test-lampd.sh "a resume that leaves its answers to the courier as well" "the courier has nothing left to send" <<'PY'
-p = "Sources/LampDKit/TaskExecutor.swift"
+p = "Sources/LampDKit/TaskExecutor+Resume.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("outcome: .delivered, detail: nil)) })", "outcome: .failed, detail: nil)) })", 1))
 PY

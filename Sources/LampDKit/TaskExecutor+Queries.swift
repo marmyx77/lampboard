@@ -1,0 +1,60 @@
+import Foundation
+import LampBoardCore
+
+/// What the executor knows of a role, and the list a person reads.
+extension TaskExecutor {
+
+    /// Role → its run going now, for the project's teams (`AssignedWork`).
+    public func liveRuns(project: String) -> [String: String] {
+        let snapshot = ledger.snapshot()
+        var out: [String: String] = [:]
+        for record in snapshot.all where record.team?.project == project {
+            guard let run = snapshot.lastRun(record.id), run.phase.isLive, let role = record.team?.role else { continue }
+            out[role] = "\(record.id)#\(run.run)"
+        }
+        return out
+    }
+
+    /// A role's latest task.
+    public func latest(project: String, role: String) -> TaskRecord? {
+        ledger.snapshot().all.last { $0.team == TaskRecord.TeamRef(project: project, role: role) }
+    }
+
+    /// A role's last session, and the instructions' fingerprint when it began.
+    public func lastSession(project: String, role: String) -> (session: String, instructionsAtStart: String?)? {
+        let snapshot = ledger.snapshot()
+        for record in snapshot.all.reversed() where record.team == TaskRecord.TeamRef(project: project, role: role) {
+            if let session = snapshot.runs[record.id]?.reversed().compactMap(\.session).first {
+                return (session, record.instructionsAtStart)
+            }
+        }
+        return nil
+    }
+
+    /// When a role's last run ended.
+    public func lastFinished(project: String, role: String) -> Date? {
+        let snapshot = ledger.snapshot()
+        return snapshot.all.filter { $0.team == TaskRecord.TeamRef(project: project, role: role) }
+            .compactMap { snapshot.runs[$0.id]?.last(where: { $0.phase == .finished })?.at }.max()
+    }
+
+    /// `lampd task list`: one line per task, its last run beside it.
+    public func listLines() -> [String] {
+        let snapshot = ledger.snapshot()
+        let iso = ISO8601DateFormatter()
+        let lines = snapshot.all.map { record -> String in
+            var line = "\(record.id)  \(record.status.rawValue)"
+            if let team = record.team { line += "  [\(team.project)/\(team.role)]" }
+            if let run = snapshot.lastRun(record.id) {
+                line += "  run \(run.run) \(run.phase.rawValue) \(iso.string(from: run.at))"
+                if let outcome = run.outcome { line += " \(outcome.rawValue)" }
+                if let tokens = run.tokens { line += ", \(tokens.total) tokens" }
+                if let cost = run.costUsd { line += String(format: ", %.4f $", cost) }
+                if !run.items.isEmpty { line += ", items \(run.items.joined(separator: " "))" }
+            }
+            if let reason = record.reason { line += "  — \(reason)" }
+            return line
+        }
+        return lines.isEmpty ? ["no task"] : lines
+    }
+}

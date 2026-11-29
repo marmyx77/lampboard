@@ -1,0 +1,36 @@
+import Foundation
+import LampBoardCore
+
+/// The Registro's rounds.
+extension LampDService {
+
+    /// The Registro's rounds (D191), on a thread of their own: reading the
+    /// transcripts must never hold a look or the watchdog's beat.
+    func registroLoop() {
+        let round = RegistroRound(paths: paths)
+        let store = RegistroStore(paths: paths)
+        var shown = ItemReach.inbox(paths: paths, state: store.state(), now: Date(), heartbeat: Date())
+        while !state.synchronized({ stopping }) {
+            do {
+                let now = Date()
+                let events = try round.run(now: now)
+                if !events.isEmpty { log.write("registro: \(events.count) event\(events.count == 1 ? "" : "s")") }
+                // Every two minutes the Inbox is read again: what entered Needs
+                // you or Broken since — by an agent, an adapter, the clock — rings.
+                let inbox = ItemReach.inbox(paths: paths, state: store.state(), now: now, heartbeat: now)
+                // Each item's alert is kept as the item is: sent when it enters,
+                // replaced in place when it changes, withdrawn when it leaves.
+                let fresh = Set(RegistroRound.news(before: shown, after: inbox).map(\.id))
+                shown = inbox
+                source.registroPushes(RegistroRound.pushLines(inbox), fresh: fresh, at: now)
+            } catch {
+                log.write("registro: \(error)")
+            }
+            var waited: TimeInterval = 0
+            while waited < RegistroRound.every && !state.synchronized({ stopping }) {
+                Thread.sleep(forTimeInterval: 1)
+                waited += 1
+            }
+        }
+    }
+}
