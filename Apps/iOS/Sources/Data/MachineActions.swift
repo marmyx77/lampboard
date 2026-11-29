@@ -71,6 +71,10 @@ final class MachineActions {
     /// is Bypass, as it wrote it (W5); unwritten is off, as before W5.
     var bypassAllowed: Bool { settings()?.bypassAllowed ?? false }
 
+    /// The mode a session started from the phone begins in when nobody chose
+    /// one here (D202): the Mac's own, Auto where it is not known.
+    var startMode: NewSession.Permissions { (settings() ?? MacNodeSettings()).startMode }
+
     /// Whether `@name` and «Mention in…» are offered: off only where the Mac
     /// turned *Send messages* off; a source that says nothing keeps W3's way.
     var sendsMessages: Bool { settings()?.sendMessages ?? true }
@@ -84,7 +88,7 @@ final class MachineActions {
         switch action.command(bypassAllowed: bypassAllowed) {
         case .success(let built): command = built
         case .failure(.bypassOff):
-            throw ActionFailure("Starting in Bypass is turned on from the Mac: LampBoard › Settings, the permission mode of new sessions. Until then, start in Ask or Allow Bypass.")
+            throw ActionFailure("Starting in Bypass is turned on from the Mac: LampBoard › Settings, the permission mode of new sessions. Until then, start in Auto or Ask.")
         case .failure(.invalid(let why)):
             throw ActionFailure("LampBoard cannot ask that of \(machineName): \(why).")
         }
@@ -190,7 +194,7 @@ final class MachineActions {
         }
         defer { Task { _ = try? await self.run(.moveDone(session: session.id)) } }
         do {
-            return try await self.start(folder: record.cwd, name: name, start: .resume(sessionId: session.id))
+            return try await self.start(folder: record.cwd, name: name, start: .resume(sessionId: session.id, permissions: startMode))
         } catch let failure as ActionFailure {
             throw ActionFailure("The VS Code process ended, but the conversation did not start again: \(failure.message) "
                                 + "To go on in a terminal: \(MoveHere.fallback(sessionId: session.id, folder: record.cwd))")

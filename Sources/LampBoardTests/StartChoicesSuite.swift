@@ -15,7 +15,7 @@ enum StartChoicesSuite {
             let from = "6f1c2d3e-4a5b-4c6d-8e7f-0123456789ab"
             let id = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
             t.expectEqual(NewSession.claudeLine(.fork(from: from, sessionId: id)),
-                          "claude --resume \(from) --fork-session --session-id \(id)")
+                          "claude --resume \(from) --fork-session --session-id \(id) --permission-mode auto")
             t.expectEqual(NewSession.claudeLine(.fork(from: from.uppercased(), sessionId: id, permissions: .bypass)),
                           "claude --resume \(from) --fork-session --session-id \(id) --dangerously-skip-permissions")
             t.expectEqual(NewSession.Start.fork(from: from, sessionId: id).sessionId, id, "the row is the fork's")
@@ -25,22 +25,7 @@ enum StartChoicesSuite {
             t.expectNil(NewSession.claudeLine(.fork(from: id, sessionId: id)), "a fork of itself is no fork")
             let remote = NewSession.remoteCommand(folder: "/home/dev/web", name: "web", launch: "0123456789abcdef",
                                                   start: .fork(from: from, sessionId: id))
-            t.expect(remote.contains("--resume \(from) --fork-session --session-id \(id) ||"), remote)
-        },
-
-        // Chosen at the start, by the person, in the window or the menu that starts
-        // it (D185): ticked is bypass whatever Settings say; cleared is Settings'
-        // mode, but never Settings' bypass — a box cleared means "ask me".
-        TestCase("Skip permissions chosen at one start: ticked bypasses, cleared never does") { t in
-            for settings in NewSession.Permissions.allCases {
-                t.expectEqual(NewSession.Permissions.chosen(skipping: true, settings: settings), .bypass,
-                              "ticked, with \(settings) in Settings")
-            }
-            t.expectEqual(NewSession.Permissions.chosen(skipping: false, settings: .ask), .ask, "cleared: Settings' ask")
-            t.expectEqual(NewSession.Permissions.chosen(skipping: false, settings: .allowBypass), .allowBypass,
-                          "cleared: Settings' bypass on Shift+Tab, which does not start in it")
-            t.expectEqual(NewSession.Permissions.chosen(skipping: false, settings: .bypass), .ask,
-                          "cleared with bypass in Settings: the person asked to be asked")
+            t.expect(remote.contains("--resume \(from) --fork-session --session-id \(id) --permission-mode auto;"), remote)
         },
 
         // Another account is its own configuration folder (D187): the line names
@@ -52,8 +37,8 @@ enum StartChoicesSuite {
             let work = NewSession.Account(name: "work")
             t.expectEqual(work?.folder, ".claude-work")
             let line = NewSession.claudeLine(.new(sessionId: id, account: work))
-            t.expectEqual(line, #"test -d "$HOME/.claude-work" && env CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude --session-id "# + id)
-            t.expectEqual(NewSession.claudeLine(.new(sessionId: id)), "claude --session-id \(id)", "the default: no folder named")
+            t.expectEqual(line, #"test -d "$HOME/.claude-work" && env CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude --session-id "# + id + " --permission-mode auto")
+            t.expectEqual(NewSession.claudeLine(.new(sessionId: id)), "claude --session-id \(id) --permission-mode auto", "the default: no folder named")
             // The mode and the account survive each other.
             let both = NewSession.Start.resume(sessionId: id, account: work).with(.bypass)
             t.expectEqual(both.account, work, "a mode chosen keeps the account")
@@ -139,6 +124,25 @@ enum StartChoicesSuite {
             t.expectEqual(Set(seen).count, seen.count, "none twice")
             t.expectEqual(StartPlan(kind: .new, skipping: true).permissions, .bypass)
             t.expectNil(StartPlan(kind: .new).permissions, "not skipping is Settings' choice")
+        },
+
+        // Where Settings start in Auto its own starts are Auto: no second way to say it.
+        TestCase("Where Settings start in another mode, every start has Auto beside skipping, in every account (D202)") { t in
+            let accounts = [NewSession.Account(name: "work")!]
+            t.expect(!titles(Menus.starts([.keepsRunning], accounts: accounts)).contains("In Auto ▸"), "Settings in Auto")
+            for settings in NewSession.Permissions.allCases where settings != .auto {
+                let entries = Menus.starts([.keepsRunning, .fork], accounts: accounts, startsIn: settings)
+                t.expectEqual(titles(entries), ["Start a session that keeps running", "Fork this conversation", "In Auto ▸",
+                                                "Skipping permissions ▸", "As work ▸", "New session here…"], "\(settings)")
+                t.expectEqual(plans(in: submenu("In Auto", in: entries)).map(\.permissions), [.auto, .auto])
+                t.expectEqual(plans(in: submenu("In Auto", in: submenu("As work", in: entries))),
+                              [StartPlan(kind: .new, permissions: .auto, account: accounts[0]),
+                               StartPlan(kind: .fork, permissions: .auto, account: accounts[0])])
+            }
+            var project = ProjectMenuState(isAttached: true, folder: "shop")
+            t.expect(!titles(Menus.project(project)).contains("In Auto ▸"), "a project's, in Auto")
+            project.startsIn = .ask
+            t.expect(titles(Menus.project(project)).contains("In Auto ▸"), "a project's, Settings asking")
         },
 
         TestCase("A row's menu offers its starts in that same shape, with its fork and the accounts") { t in

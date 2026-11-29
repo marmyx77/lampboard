@@ -1,35 +1,21 @@
 import LampBoardCore
 import SwiftUI
 
-/// One conversation inside an opened block.
+/// A silent conversation of an opened project (`.lps`, 20 points): its lamp small and
+/// still, its ring, its name, its marks while they hold, its time and its grip.
 ///
-/// It shares three cells with the row above it so the panel keeps one vertical
-/// rhythm: the dot sits inside the parent's dot column, the ring occupies the
-/// parent's ring cell, and the name starts exactly where the parent's name
-/// starts, with the same width. There is no indentation at all, and that is the
-/// point: on a 240 point panel ten points of indent is a tenth of the field that
-/// carries the identity. What gives the block its shape is the spine, drawn three
-/// points inside the margin, where it costs nobody anything.
-///
-/// It draws less than a row on purpose. No slot, because a slot addresses a
-/// project and conversations come and go. No glow and no blink: the parent
-/// already blinks whenever a conversation inside it is waiting for an answer,
-/// and three amber dots pulsing a centimetre apart is the Christmas tree the dot
-/// was written to avoid.
+/// It draws less than a row on purpose: nothing of it is for anybody, and an opened
+/// project of seven must not walk the panel off the screen.
 struct SessionSubRow: View {
     let member: RowSession
-    @Environment(\.hubSelection) private var hubSelection
     let now: Date
-    let open: (RowSession) -> Void
-    /// The conversation's own menu (D193).
-    let menu: @MainActor () -> SessionMenuContext?
-    /// What the block tells this line about the drag in progress. `nil` in the
-    /// narrow panel, where there is no handle and nothing to drag.
+    let actions: RowActions
+    /// The project it is under, and who directs it, for its menu (D193) and its place.
+    let project: ColumnRow
+    let director: String?
+    var flags: RowFlags
+    /// What the block tells this line about the drag in progress.
     var drag: RowDragState? = nil
-    /// The Hub's drag into a terminal (D172), for this conversation. `nil` in
-    /// the panel.
-    var mention: ((ColumnRow) -> NSItemProvider)? = nil
-
     @State private var hovering = false
 
     private var session: SessionState { member.session }
@@ -42,80 +28,82 @@ struct SessionSubRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 7) {
-            HStack(spacing: Layout.dotToRing) {
-                // The same size as the row above it. A smaller one read as an
-                // inconsistency rather than as a hierarchy, and it made the mark
-                // the app exists for the weakest thing on the line. What separates
-                // a conversation from its project is the well, the type and the
-                // dimmer name.
-                TrafficLightDot(status: session.status, calm: true, listening: false)
-
-                ContextRing(reading: session.context)
+        HStack(spacing: 5) {
+            TrafficLightDot(status: session.status, calm: true, listening: false)
+                .scaleEffect(9 / Layout.dotSize).frame(width: Layout.dotSize)
+            ContextRing(reading: session.context)
+            HStack(spacing: 5) {
+                Text(member.name)
+                    .font(.system(size: 11, weight: .regular, design: .rounded))
+                    .foregroundStyle(StatusPalette.timeColor)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                marks
+                Spacer(minLength: 4)
+                Text(timeLabel)
+                    .font(.system(size: 11, weight: .regular, design: .rounded))
+                    .foregroundStyle(StatusPalette.timeColor)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                    .monospacedDigit()
             }
-
-            Text(member.name)
-                .font(.system(size: 11, weight: .regular, design: .rounded))
-                .foregroundStyle(Color.primary.opacity(session.status == .idle ? 0.55 : 0.85))
-                .lineLimit(1)
-                .truncationMode(.middle)
-
-            // Where it is actually true. On the parent this number is a sum
-            // across the whole project, so three subagents in one conversation
-            // and one each in three read the same; here it belongs to the line
-            // that owns it.
-            if session.activeSubagents > 0 {
-                Text("×\(session.activeSubagents)")
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .foregroundStyle(StatusPalette.badgeForeground)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(Capsule().fill(StatusPalette.badgeBackground))
-                    .fixedSize()
-            }
-
-            Spacer(minLength: 4)
-
-            Text(timeLabel)
-                .font(.system(size: 11, weight: .regular, design: .rounded))
-                .foregroundStyle(StatusPalette.timeColor)
-                .lineLimit(1)
-                .layoutPriority(1)
-                .monospacedDigit()
-
-            // A grip that is drawn has to work. Leaving it inert while the menu
-            // did the moving was a promise the panel did not keep, and the model
-            // it broke is the obvious one: the handle on the heading moves the
-            // block, the handle on a line moves the line.
+            // A grip that is drawn has to work: it moves the line among its project's.
             if let drag {
                 ZStack {
                     DragHandle(onChanged: drag.onChanged, onEnded: drag.onEnded)
-                    AgentGrip(harness: session.harness).allowsHitTesting(false)
+                    AgentGrip(harness: session.harness, height: Layout.slimHeight).allowsHitTesting(false)
                 }
-                .frame(width: 14, height: Layout.subRowHeight)
+                .frame(width: 14, height: Layout.slimHeight)
             } else {
-                AgentGrip(harness: session.harness)
+                Color.clear.frame(width: 14, height: 1)
             }
         }
-        .offset(y: drag?.offset ?? 0)
-        .zIndex(drag?.isDragged == true ? 1 : 0)
-        .padding(.horizontal, 6)
-        .frame(height: Layout.subRowHeight)
+        .padding(.leading, 8).padding(.trailing, 2)
+        .frame(height: Layout.slimHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Color.white.opacity(drag?.isDragged == true ? 0.16 : hovering ? 0.10 : hubSelection == member.id ? 0.14 : 0))
+                .fill(Color.white.opacity(drag?.isDragged == true ? 0.16 : hovering ? 0.05 : 0))
         )
         .contentShape(Rectangle())
         // For the tests' real hands, as the row above is found (`lbhands`).
         .accessibilityElement(children: .combine)
+        .accessibilityLabel([member.name, session.status.label, session.context.map { "context " + $0.label }].compactMap { $0 }.joined(separator: ", "))
         .accessibilityIdentifier("sub.\(member.id.prefix(8))")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { actions.openSession(member) }
         .onHover { hovering = $0 }
-        .onTapGesture { open(member) }
-        .modifier(MentionDrag(provide: mention.map { mention in { mention(card) } }))
-        .tooltip(RowSummary.of(card, now: now, revealable: false))
+        .onTapGesture(perform: activate)
+        .tooltip(RowSummary.of(card, now: now, muted: flags.isMuted))
         .contextMenu {
-            ConversationMenu(context: menu())
+            ConversationMenu(context: actions.conversation(member, project, director, actions))
+        }
+    }
+
+    /// The row's own modifiers, on the conversation.
+    private func activate() {
+        let keys = NSEvent.modifierFlags
+        if keys.contains(.command) {
+            actions.openPlancia(card)
+        } else if keys.contains(.option) {
+            actions.peek(card)
+        } else if keys.contains(.shift), !session.workspace.isRemote {
+            actions.revealInFinder(card)
+        } else {
+            actions.openSession(member)
+        }
+    }
+
+    /// What holds even while it is silent: sub-agents left running, a cache still warm, a
+    /// file two sessions wrote, the focus.
+    @ViewBuilder private var marks: some View {
+        if session.activeSubagents > 0 { MockMark(text: "×\(session.activeSubagents)", words: "\(session.activeSubagents) sub-agents at work") }
+        if let minutes = CacheClock.minutesLeft(session.context, now: now) {
+            MockMark(text: "⟳\(minutes)m", words: "The prompt cache stays warm \(minutes) more minutes: an answer now rereads this conversation cheaply")
+        }
+        if let conflict = flags.conflict { MockMark(symbol: "exclamationmark.triangle.fill", color: StatusPalette.color(for: .failed), words: conflict) }
+        if flags.isFocused {
+            MockMark(symbol: "pin.fill", color: StatusPalette.lampMasterTint, words: "In focus: the other sessions' notifications wait until you take it off")
         }
     }
 

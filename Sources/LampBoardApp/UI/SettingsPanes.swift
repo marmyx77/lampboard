@@ -390,9 +390,7 @@ struct ActingPane: View {
                         Preferences().sessionPermissions = value
                         model.refresh()
                     })) {
-                        Text("Ask, as Claude Code does").tag(NewSession.Permissions.ask)
-                        Text("Bypass on Shift+Tab").tag(NewSession.Permissions.allowBypass)
-                        Text("Bypass: never ask").tag(NewSession.Permissions.bypass)
+                        ForEach(NewSession.Permissions.allCases, id: \.self) { Text($0.name).tag($0) }
                     }
                     .labelsHidden().fixedSize()
                 }

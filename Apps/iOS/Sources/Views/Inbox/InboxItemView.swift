@@ -302,7 +302,7 @@ struct InboxItemView: View {
               let session = row.facts?.session, let folder = session.folder else { return }
         Task {
             let started = await store.perform("Starting \(desk.item(row).name) on \(actions.machineName)…", title: "Resume") {
-                try await actions.start(folder: folder, name: nil, start: .resume(sessionId: session.id))
+                try await actions.start(folder: folder, name: nil, start: .resume(sessionId: session.id, permissions: actions.startMode))
             }
             guard let tmux = started else { return }
             router.from = InboxFrom(id: id, title: row.title, session: session.id)

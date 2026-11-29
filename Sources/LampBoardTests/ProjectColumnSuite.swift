@@ -1,0 +1,177 @@
+import Foundation
+import LampBoardCore
+import TestKit
+
+/// The projects as headings (§22, D195): what speaks under one, what folds, what a
+/// heading says, which are in «No session», and where one dragged among them lands.
+enum ProjectColumnSuite {
+
+    private static let t0 = Date(timeIntervalSince1970: 1_760_000_000)
+
+    private static func session(_ id: String, _ status: SessionStatus, path: String, host: String? = nil, since: TimeInterval = 0) -> SessionState {
+        SessionState(id: id, status: status, workspace: Workspace(path: path, host: host),
+                     updatedAt: t0.addingTimeInterval(since), statusSince: t0.addingTimeInterval(since))
+    }
+
+    private static func state(_ sessions: [SessionState]) -> TrafficLightState {
+        TrafficLightState(sessions: Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) }))
+    }
+
+    private static func row(_ sessions: [SessionState], order: [String] = []) -> ColumnRow {
+        ColumnRow(id: sessions[0].workspace.key, workspace: sessions[0].workspace, sessions: sessions, order: order)
+    }
+
+    private static func entry(_ path: String, host: String? = nil, sessions: [String] = []) -> ProjectList.Entry {
+        ProjectList.entries(attached: [AttachedProject(path: path, host: host, addedAt: t0)],
+                            sessions: sessions.map { .init(id: $0, path: path, host: host, updatedAt: t0) })[0]
+    }
+
+    static let suite = TestSuite("Project column", [
+
+        TestCase("Folding folds only the silent ones; whoever works, waits or answered keeps its line") { t in
+            let all: [SessionState] = [session("idle", .idle, path: "/p/shop"), session("work", .working, path: "/p/shop"),
+                                       session("ask", .awaiting, path: "/p/shop"), session("done", .ready, path: "/p/shop"),
+                                       session("fail", .failed, path: "/p/shop"), session("wait", .waiting, path: "/p/shop"),
+                                       session("rest", .idle, path: "/p/shop")]
+            let order = all.map(\.id)
+            let folded = ProjectColumn.group(row(all, order: order), isOpen: false)
+            t.expectEqual(folded.lines.map(\.id), ["work", "ask", "done", "fail", "wait"])
+            t.expectEqual(folded.folded.map(\.id), ["idle", "rest"])
+            t.expectEqual(folded.silent, 2)
+            t.expect(folded.canFold, "two to show: a chevron")
+            let open = ProjectColumn.group(row(all, order: order), isOpen: true)
+            t.expectEqual(open.lines.map(\.id), order, "open, all of them, in the person's order")
+            t.expectEqual(open.silent, 0, "nothing out of sight: no ring")
+            t.expect(open.canFold, "and a chevron to fold them again")
+            let loud = ProjectColumn.group(row([all[1]]), isOpen: false)
+            t.expect(!loud.canFold, "nothing to fold: no chevron")
+        },
+
+        TestCase("Seven conversations at rest are all there once opened: no line is behind a cap") { t in
+            let seven = (1...7).map { session("s\($0)", .idle, path: "/p/shop") }
+            t.expectEqual(ProjectColumn.group(row(seven), isOpen: true).lines.count, 7)
+            t.expectEqual(ProjectColumn.group(row(seven), isOpen: false).silent, 7)
+        },
+
+        TestCase("The director's line first, wherever it is stored and whatever its state") { t in
+            let all = [session("a", .working, path: "/p/shop"), session("boss", .idle, path: "/p/shop"), session("b", .working, path: "/p/shop")]
+            let open = ProjectColumn.group(row(all, order: ["a", "boss", "b"]), isOpen: true, directors: ["boss"])
+            t.expectEqual(open.lines.map(\.id), ["boss", "a", "b"])
+            t.expectEqual(ProjectColumn.group(row(all, order: ["a", "boss", "b"]), isOpen: false, directors: ["boss"]).lines.map(\.id), ["a", "b"],
+                          "silent and folded, it is not drawn")
+        },
+
+        TestCase("With «Only what's waiting», what does not wait folds too, and no project leaves the list") { t in
+            let lights = state([session("w", .awaiting, path: "/p/waits"), session("k", .working, path: "/p/works"),
+                                session("r", .idle, path: "/p/rests", since: -13 * 3_600), session("h", .ready, path: "/p/hides")])
+            let options = ColumnOptions(onlyWaiting: true, order: ["/p/rests", "/p/works", "/p/waits"], hidden: ["/p/hides"])
+            let list = ProjectColumn.list(lights, options: options, entries: [], expanded: [])
+            t.expectEqual(list.groups.map(\.row.workspace.path), ["/p/rests", "/p/works", "/p/waits"], "every project, at rest for half a day too, in its place")
+            t.expectEqual(list.groups.map { $0.lines.map(\.id) }, [[], [], ["w"]])
+            t.expectEqual(list.groups.map(\.silent), [1, 0, 0], "the ring counts the silent ones, not the filtered")
+            t.expectEqual(list.filteredOut, 1)
+            t.expectEqual(list.hiddenRows.map(\.workspace.path), ["/p/hides"])
+            t.expectEqual(list.hidden?.needsAttention, true, "hidden, it lights its line up")
+        },
+
+        TestCase("«No session»: a project with none, here or where the machine answers; cannot check is not none") { t in
+            let entries = [entry("/p/live", sessions: ["l"]), entry("/p/none"), entry("/srv/far", host: "node"), entry("/srv/dark", host: "mac2"),
+                           entry("/srv/new", host: "mac3"), entry("/p/away")]
+            let sight: (String) -> ProjectColumn.Sight = { ["node": .answers, "mac2": .silent][$0] ?? .unknown }
+            let options = ColumnOptions(hidden: ["/p/away"])
+            let none = ProjectColumn.list(state([session("l", .idle, path: "/p/live")]), options: options, entries: entries, expanded: [], sight: sight)
+            t.expectEqual(none.groups.map(\.row.workspace.path), ["/p/live"], "silent is alive: not under «No session»")
+            t.expectEqual(none.noSession.map(\.path), ["/p/none", "/srv/far"])
+            t.expectEqual(none.unchecked.map(\.path), ["/srv/dark", "/srv/new"], "silent, or never asked: kept in the list")
+            t.expectEqual(none.hiddenEmpty.map(\.path), ["/p/away"])
+            t.expectEqual(none.hiddenCount, 1)
+            // A project gains a session and moves up; its last one ends and it goes back.
+            let gained = ProjectColumn.list(state([session("n", .working, path: "/p/none")]), options: options,
+                                            entries: [entry("/p/none", sessions: ["n"])], expanded: [])
+            t.expectEqual(gained.groups.map(\.row.workspace.path), ["/p/none"])
+            t.expect(gained.noSession.isEmpty, "no longer at the foot")
+        },
+
+        TestCase("A heading says the project's facts, in their order, and nothing of one conversation") { t in
+            let all = [session("a", .working, path: "/srv/shop", host: "node"), session("b", .idle, path: "/srv/shop", host: "node")]
+            var project = ProjectColumn.Project()
+            project.stopped = true
+            project.leader = "Ada"
+            project.muted = true
+            project.host = "node"
+            project.cannotCheck = true
+            let folded = ProjectColumn.group(row(all), isOpen: false)
+            t.expectEqual(ProjectColumn.facts(project, group: folded),
+                          [.stopped, .mark(.init(status: .working, count: 1)), .silent(1), .muted, .cannotCheck(host: "node", since: nil), .team(leader: "Ada"), .machine("node")])
+            t.expectEqual(ProjectColumn.facts(ProjectColumn.Project(), group: ProjectColumn.group(row([all[1]]), isOpen: true)), [.machine(nil)],
+                          "open, with no condition that holds: where it lives")
+            t.expectEqual(ProjectColumn.facts(ProjectColumn.Project(), group: nil), [.machine(nil)], "with no session, no ring")
+        },
+
+        TestCase("A heading's mark: red and orange over everything, both when both; else the most urgent alone, with its count") { t in
+            func marks(_ statuses: [SessionStatus]) -> [ProjectColumn.Mark] {
+                ProjectColumn.marks(of: statuses.enumerated().map { session("s\($0.offset)", $0.element, path: "/p/shop") })
+            }
+            t.expectEqual(marks([.working, .awaiting, .ready, .failed, .awaiting]), [.init(status: .failed, count: 1), .init(status: .awaiting, count: 2)])
+            t.expectEqual(marks([.working, .working, .awaiting]), [.init(status: .awaiting, count: 1)], "orange always wins over yellow")
+            t.expectEqual(marks([.working, .failed, .ready]), [.init(status: .failed, count: 1)], "red hides green too")
+            t.expectEqual(marks([.working, .ready, .waiting, .ready]), [.init(status: .ready, count: 2)], "green before yellow, as everywhere in the app")
+            t.expectEqual(marks([.waiting, .working]), [.init(status: .working, count: 1)])
+            t.expectEqual(marks([.waiting, .idle]), [.init(status: .waiting, count: 1)])
+            t.expectEqual(marks([.idle, .idle]), [], "silent: the ring says it")
+        },
+
+        TestCase("Its card is the project's: where it is, its team, the living by state, the Inbox, the last word") { t in
+            var project = ProjectColumn.Project()
+            project.path = "~/Development/shop"
+            project.account = "studio"
+            project.leader = "director"
+            project.needsYou = 2
+            project.broken = 1
+            let all = [session("a", .working, path: "/p/shop"), session("b", .idle, path: "/p/shop"), session("c", .idle, path: "/p/shop"),
+                       session("d", .awaiting, path: "/p/shop")]
+            let card = ProjectColumn.card(name: "shop", project, group: ProjectColumn.group(row(all), isOpen: false), now: t0)
+            t.expectEqual(Array(card.components(separatedBy: "\n").prefix(5)),
+                          ["shop", "~/Development/shop · This Mac", "Account studio · org chart, director director",
+                           "4 live: 1 needs you, 1 working, 2 silent", "Inbox: 1 broken, 2 need you"])
+            t.expect(card.contains("Last activity "), card)
+            let none = ProjectColumn.card(name: "shop", project, group: nil, now: t0)
+            t.expect(none.contains("No session running"), none)
+            project.host = "node"
+            project.cannotCheck = true
+            t.expect(ProjectColumn.card(name: "shop", project, group: nil, now: t0).contains("cannot be checked"), "never «no session» of a machine that does not answer")
+        },
+
+        TestCase("A project dragged among others lands by its neighbour, whatever else the order holds") { t in
+            // Rows at rest were in one count and not in the other: by index it landed elsewhere.
+            let order = ["rested", "echo", "gone", "delta", "alpha", "bravo"]
+            t.expectEqual(RowOrder.placing("echo", before: "bravo", after: "bravo", in: order), ["rested", "gone", "delta", "alpha", "echo", "bravo"])
+            t.expectEqual(RowOrder.placing("bravo", before: "rested", after: "bravo", in: order), ["bravo", "rested", "echo", "gone", "delta", "alpha"])
+            t.expectEqual(RowOrder.placing("rested", before: nil, after: "bravo", in: order), ["echo", "gone", "delta", "alpha", "bravo", "rested"])
+            t.expectEqual(RowOrder.placing("echo", before: "echo", after: "bravo", in: order), order)
+            t.expectEqual(RowOrder.placing("new", before: "alpha", after: "bravo", in: order), ["rested", "echo", "gone", "delta", "new", "alpha", "bravo"])
+            t.expectEqual(RowOrder.placing("echo", before: "unknown", after: "bravo", in: order), order, "an anchor nobody knows changes nothing")
+        },
+
+        TestCase("The panel is as tall as what it draws: headings, two-line rows, slim ones, the asks they hold") { t in
+            let sizes = PanelMetrics.Sizes(row: 24, subRow: 22, spacing: 2, blockInset: 3, tail: 16, padding: 8, footer: 24, issueStrip: 22, inlineAsk: 40)
+            let all = [session("a", .working, path: "/p/shop"), session("b", .idle, path: "/p/shop"), session("c", .awaiting, path: "/p/shop")]
+            let folded = ProjectColumn.group(row(all), isOpen: false), open = ProjectColumn.group(row(all), isOpen: true)
+            t.expectEqual(Double(PanelMetrics.groupHeight(folded, sizes: sizes)), 88.0, "22 and two of 33")
+            t.expectEqual(Double(PanelMetrics.groupHeight(open, sizes: sizes)), 108.0, "and one of 20")
+            t.expectEqual(Double(PanelMetrics.groupHeight(folded, asking: ["c"], sizes: sizes)), 128.0, "and its ask")
+            let whole = PanelMetrics.wideHeight(groups: [88, 22], extras: 1, resting: true, showsIssue: false, sizes: sizes)
+            t.expectEqual(Double(whole), 208.0, "a gap between each, the padding, the foot")
+        },
+
+        TestCase("What is dragged takes the place of what is under the pointer; over itself, nowhere") { t in
+            let boxes: [(top: Double, bottom: Double)] = [(0, 30), (33, 180), (183, 211)]
+            t.expectEqual(HubRows.gap(at: -5, among: boxes, from: 2), 0)
+            t.expectEqual(HubRows.gap(at: 40, among: boxes, from: 2), 1, "from below: before it")
+            t.expectEqual(HubRows.gap(at: 40, among: boxes, from: 0), 2, "from above, on its heading: after the whole of it")
+            t.expectEqual(HubRows.gap(at: 31, among: boxes, from: 2), 0, "between two: the nearer")
+            t.expectEqual(HubRows.gap(at: 900, among: boxes, from: 0), 3, "under the last: at the end")
+            t.expectEqual(HubRows.gap(at: 20, among: boxes, from: 0), nil)
+        },
+    ])
+}

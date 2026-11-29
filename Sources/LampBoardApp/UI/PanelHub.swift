@@ -35,7 +35,7 @@ extension PanelController {
 extension PanelController {
     /// The panel's actions, with the centre of the Hub where the panel raises a window.
     func hubRowActions(select: @escaping (String) -> Void) -> RowActions {
-        var rowActions = makeRowActions()
+        var rowActions = withHeadings(makeRowActions())
         let panelOpen = rowActions.open
         // A click in the Hub's column reads the row, as a click in the panel does.
         rowActions.open = { [store] row in

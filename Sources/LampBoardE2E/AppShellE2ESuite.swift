@@ -466,7 +466,7 @@ enum AppShellE2ESuite {
               has-session) exit 1 ;;
             esac
             """)
-            script("claude", "printf 'claude %s' \"$*\"; exec sleep 600\n")
+            script("claude", "[ \"$1\" = --help ] && exit\nprintf 'claude %s' \"$*\"; exec sleep 600\n")
             guard let inbox else { return }
             let rows = (0..<inbox).map { n in
                 #"{"id":"q\#(n)","section":"needsYou","mark":"amber","title":"Question \#(n)?","project":"shop","account":"personal","count":1,"time":"2030-01-01T00:00:00Z","maybeAnswered":false,"directorUnseen":false}"#

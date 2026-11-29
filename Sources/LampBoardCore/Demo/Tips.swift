@@ -21,7 +21,7 @@ public enum Tips {
             case .manyRows:
                 return "Six sessions or more: ⌘K finds one by a few letters; a row's menu hides a project."
             case .resting:
-                return "Rows quiet for twelve hours fold into «Resting» at the foot. A click lists them."
+                return "Projects silent for twelve hours fold into «Resting» at the foot. A click lists them."
             }
         }
     }

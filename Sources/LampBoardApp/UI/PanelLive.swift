@@ -76,10 +76,8 @@ extension PanelController {
         }
         // Free names are the other machine's to pick: it knows all of its own.
         let tmuxName = NewSession.tmuxName(for: "/" + (name ?? (folder as NSString).lastPathComponent), taken: [])
-        let start = (permissions != nil || account != nil)
-            ? NewSession.Start.new(sessionId: SessionLauncher.newSessionId(), permissions: permissions ?? preferences.sessionPermissions,
-                                   account: account)
-            : nil
+        let start = NewSession.Start.new(sessionId: SessionLauncher.newSessionId(), permissions: permissions ?? preferences.sessionPermissions,
+                                         account: account)
         guard let target = LiveTarget.starting(host: host, folder: folder, name: tmuxName, start: start),
               live?.show(target) == true else {
             liveRefused("LampBoard could not start a session on \(host): its name, or that folder, is not one ssh can be given.", title: Self.notStarted)

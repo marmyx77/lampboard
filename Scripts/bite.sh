@@ -871,6 +871,101 @@ s = open(p).read()
 open(p, "w").write(s.replace("        if not take():\n", "        if False:\n", 1))
 PY
 
+# The permission mode of a start (D169, D202). Each way a start could lose it,
+# or take one the person did not choose, must turn the suite red.
+protect Sources/LampBoardCore/Live/NewSession.swift
+attack_swift "a start nobody gave a mode left in Claude Code's own" "Nothing stored is Auto" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/NewSession.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard let raw else { return .auto }", "guard let raw else { return .ask }", 1))
+PY
+
+protect Sources/LampBoardCore/Live/NewSession.swift
+attack_swift "a stored value nobody knows read as Auto" "one nobody knows asks" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/NewSession.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return Permissions(rawValue: raw) ?? .ask", "return Permissions(rawValue: raw) ?? .auto", 1))
+PY
+
+protect Sources/LampBoardCore/Live/NewSession.swift
+attack_swift "an explicit Ask left to the machine's own settings" "an explicit Ask is said to Claude Code" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/NewSession.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .ask: return "manual"', "case .ask: return nil", 1).replace(
+    'case .auto, .ask: return "--permission-mode " + (mode ?? "")', 'case .auto, .ask: return mode.map { "--permission-mode " + $0 } ?? "--verbose"', 1))
+PY
+
+protect Sources/LampBoardCore/Live/NewSession.swift Sources/LampBoardCore/Live/StartLine.swift
+attack_swift "a mode given to another agent" "No other agent is given a mode" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/NewSession.swift"
+s = open(p).read()
+s = s.replace("agent.isClaudeCode ? permissions.mode : nil", "permissions.mode", 1)
+open(p, "w").write(s)
+p = "Sources/LampBoardCore/Live/StartLine.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let bare = claudeLine(start, saysMode: false) else", "let bare = Optional(line) else", 1))
+PY
+
+# A Claude Code that does not know the mode ends before it starts: the flag goes
+# only to one whose help lists it, wherever else the word appears.
+protect Sources/LampBoardCore/Live/StartLine.swift
+attack_swift "the mode said to a Claude Code that does not offer it" "does not offer the mode" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/StartLine.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("END{exit 1-y}", "END{exit 0}", 1))
+PY
+
+protect Sources/LampBoardCore/Live/StartLine.swift
+attack_swift "the help read past the choices of --permission-mode" "does not offer the mode" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/StartLine.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("/^ *-/{f=0} ", "", 1))
+PY
+
+protect Sources/LampBoardCore/Live/StartLine.swift
+attack_swift "a start without its mode that says nothing" "one line says so" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/StartLine.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('else echo \\"\\(notice)\\"; \\(bare); fi', 'else \\(bare); fi', 1))
+PY
+
+protect Sources/LampBoardCore/Live/LiveTarget.swift
+attack_swift "a session that ends when closed started with no mode" "ends when closed and one in the background" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/LiveTarget.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("start.saidMode == nil else", "true else", 1))
+PY
+
+protect Sources/LampBoardCore/Live/LiveLaunch.swift
+attack_swift "a background start with no mode" "ends when closed and one in the background" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/LiveLaunch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let word = permissions.mode {", "if let word = permissions.mode, word.isEmpty {", 1))
+PY
+
+protect Sources/LampBoardCore/V1/MacNodeLink.swift
+attack_swift "the phone starting in Bypass unasked" "never in Bypass unasked" 1 <<'PY'
+p = "Sources/LampBoardCore/V1/MacNodeLink.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return mode == .bypass ? .auto : mode", "return mode", 1))
+PY
+
+protect Sources/LampBoardCore/Menus/StartMenus.swift
+attack_swift "a menu with no Auto where Settings start in another mode" "every start has Auto beside skipping" 1 <<'PY'
+p = "Sources/LampBoardCore/Menus/StartMenus.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("startsIn == .auto ? []", "true ? []", 1))
+PY
+
+# A session whose Auto paused to ask waits for the person, whatever its mode says.
+protect Sources/LampBoardCore/Reducer/StateReducer.swift
+attack_swift "a paused Auto that does not wait" "whose Auto paused to ask waits" 1 <<'PY'
+p = "Sources/LampBoardCore/Reducer/StateReducer.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            case .permissionPrompt, .agentNeedsInput, .elicitationDialog:\n                return .awaiting",
+                             "            case .permissionPrompt, .agentNeedsInput, .elicitationDialog:\n                return signal.permissionMode == \"auto\" ? nil : .awaiting", 1))
+PY
+
 # Resume only what no process holds (H1.4-7, R5-3): a second writer forks the
 # conversation. A check that always finds it free must turn the suite red.
 protect Sources/LampBoardCore/Live/NodeActions.swift
@@ -1753,11 +1848,51 @@ open(p, "w").write(s.replace('named("End session…", "End %@…", state)', '"En
 PY
 
 # A project the filter takes away, gone from the Hub's column.
-protect Sources/LampBoardCore/Models/HubRows.swift
-attack_platform Scripts/test-linux.sh "a filtered project with no row in the Hub" "The Hub lists every project" <<'PY'
-p = "Sources/LampBoardCore/Models/HubRows.swift"
+protect Sources/LampBoardCore/Models/ProjectColumn.swift
+attack_platform Scripts/test-linux.sh "a filtered project with no heading" "no project leaves the list" <<'PY'
+p = "Sources/LampBoardCore/Models/ProjectColumn.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("return (missing.filter { !hidden", "return (missing.filter { _ in false }.filter { !hidden", 1))
+open(p, "w").write(s.replace("let everything = ColumnLayout.render(state, options: options.everything).rows", "let everything = ColumnLayout.render(state, options: options).rows", 1))
+PY
+
+# A conversation that works, folded with the silent ones (D195).
+protect Sources/LampBoardCore/Models/ProjectColumn.swift
+attack_platform Scripts/test-linux.sh "folding hides one that works" "Folding folds only the silent ones" <<'PY'
+p = "Sources/LampBoardCore/Models/ProjectColumn.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("session.status == .idle }", "session.status == .idle || session.status == .working }", 1))
+PY
+
+# A heading all yellow over a conversation that waits for the person.
+protect Sources/LampBoardCore/Models/ProjectColumn.swift
+attack_platform Scripts/test-linux.sh "a heading that hides what waits for the person" "red and orange over everything" <<'PY'
+p = "Sources/LampBoardCore/Models/ProjectColumn.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard hot.isEmpty else { return hot }", "guard hot.count < 100 else { return hot }", 1))
+PY
+
+# A machine that does not answer, read as «no session».
+protect Sources/LampBoardCore/Models/ProjectColumn.swift
+attack_platform Scripts/test-linux.sh "cannot check read as no session" "cannot check is not none" <<'PY'
+p = "Sources/LampBoardCore/Models/ProjectColumn.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("sight($0) == .answers } ?? true", "sight($0) != .unknown } ?? true", 1))
+PY
+
+# A project dragged among others landing by an index counted over another list.
+protect Sources/LampBoardCore/Models/RowOrder.swift
+attack_platform Scripts/test-linux.sh "a dragged project landing one place off" "lands by its neighbour" <<'PY'
+p = "Sources/LampBoardCore/Models/RowOrder.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("rest.insert(path, at: at)\n        } else if let last", "rest.insert(path, at: min(at + 1, rest.count))\n        } else if let last", 1))
+PY
+
+# The panel drawing more than it is tall.
+protect Sources/LampBoardCore/Models/PanelMetrics.swift
+attack_platform Scripts/test-linux.sh "a panel shorter than its lines" "as tall as what it draws" <<'PY'
+p = "Sources/LampBoardCore/Models/PanelMetrics.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("? sizes.slim : sizes.line", "? sizes.slim : sizes.slim", 1))
 PY
 
 # A role's cap shown as what it spent: until 28 November 2026 nothing counted a
@@ -2205,11 +2340,35 @@ chapter "The Hub's column says what the panel's rows say"
 
 # The rows' cards gone when the column was redrawn to a mock (28 November 2026): no
 # tooltip on any row of the Hub, and nothing noticed.
-protect Sources/LampBoardApp/Hub/HubColumnRows.swift
-attack_platform Scripts/test-hub-column-e2e.sh "the Hub's project rows with no card" "the column says on hover what the panel" <<'PY'
-p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
+protect Sources/LampBoardApp/Hub/HubHeading.swift
+attack_platform Scripts/test-hub-column-e2e.sh "the Hub's headings with no card" "the column says on hover what the panel" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubHeading.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("        .tooltip(RowSummary.of(row, now: now, muted: flags.isMuted, place: .hubProject))\n", "", 1))
+open(p, "w").write(s.replace("        .tooltip(later: { ProjectColumn.card(name: name, project, group: group, now: now) })\n", "", 1))
+PY
+
+# A project of several conversations that a drag cannot move (2.6.0).
+protect Sources/LampBoardApp/Hub/HubColumnList.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a project nothing can move" "dragged onto another, takes its place" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubColumnList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            actions.placeBefore(row, anchor, movable.last?.row.workspace.key)\n", "", 1))
+PY
+
+# The panel's headings opening nothing: its window drops a second click by rule.
+protect Sources/LampBoardApp/UI/FloatingPanel.swift
+attack_platform Scripts/test-hub-column-e2e.sh "two clicks on the panel's heading read as one" "the panel's headings" <<'PY'
+p = "Sources/LampBoardApp/UI/FloatingPanel.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if event.clickCount > 1, !(contentView?.hitTest(event.locationInWindow) is PanelHeadingHandle.HandleView) {", "if event.clickCount > 1 {", 1))
+PY
+
+# The last session to die without a word, its row kept for twelve hours.
+protect Sources/LampBoardApp/Runtime/StateStore.swift
+attack_platform Scripts/test-hub-column-e2e.sh "the dead kept for twelve hours" "leave no row, not for twelve hours" <<'PY'
+p = "Sources/LampBoardApp/Runtime/StateStore.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        if confirmed.isEmpty { forgetTheDead(now: now) }\n", "", 1))
 PY
 
 # The amber that waits on the person, still in the Hub (2.5.1), and «Don't blink»
@@ -2222,11 +2381,11 @@ open(p, "w").write(s.replace("blinks && status.shouldBlink && !still", "false", 
 PY
 
 # A hidden project that asks, with its line dark.
-protect Sources/LampBoardApp/Hub/HubColumnRows.swift
+protect Sources/LampBoardApp/Hub/HubColumnList.swift
 attack_platform Scripts/test-hub-column-e2e.sh "a hidden project that asks with no light" "lights its line up when it asks" <<'PY'
-p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
+p = "Sources/LampBoardApp/Hub/HubColumnList.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if summary.needsAttention { MockLamp", "if false { MockLamp", 1))
+open(p, "w").write(s.replace("if let asks { MockLamp", "if let asks, false { MockLamp", 1))
 PY
 
 # A click on the session already chosen, under a form drawn over it: nothing happened.

@@ -58,20 +58,6 @@ enum ColumnLayoutSuite {
             t.expectEqual(HubRows.offset(of: "a", toPlaceOf: "a", stored: stored), nil)
         },
 
-        TestCase("The Hub lists every project: filtered and at rest too; a hidden one only under its line") { t in
-            let old: TimeInterval = -13 * 3_600
-            let lights = state([session("w", .awaiting, path: "/p/waits"), session("k", .working, path: "/p/works"),
-                               session("r", .idle, path: "/p/rests", since: old), session("h", .ready, path: "/p/hides")])
-            let options = ColumnOptions(onlyWaiting: true, hidden: ["/p/hides"])
-            let drawn = ColumnLayout.render(lights, options: options, now: t0)
-            t.expectEqual(drawn.rows.map(\.workspace.path), ["/p/waits"])
-            let out = HubRows.leftOut(drawn, everything: ColumnLayout.render(lights, options: options.everything), hidden: options.hidden)
-            t.expectEqual(Set(out.filtered.map(\.workspace.path)), ["/p/works", "/p/rests"])
-            t.expectEqual(out.hidden.map(\.workspace.path), ["/p/hides"])
-            let resting = ColumnLayout.render(lights, options: ColumnOptions(), now: t0)
-            t.expectEqual(resting.resting?.rows.map(\.workspace.path), ["/p/rests"], "at rest: a row of its own in the Hub")
-        },
-
         TestCase("The context's ring: read, or not read yet on a session at work; none at rest with nothing read") { t in
             t.expect(HubRows.showsRing(session("a", .working, path: "/p")), "dashed: nothing read yet")
             t.expect(!HubRows.showsRing(session("a", .idle, path: "/p")), "nothing at rest")

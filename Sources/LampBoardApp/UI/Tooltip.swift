@@ -44,6 +44,17 @@ enum Tooltip {
     private static var watchdog: Timer?
 
     /// What a tooltip can be: a sentence, or a row's whole second layer.
+    /// The same with where each is drawn, from the top left of `view`, for what is measured beside the mock.
+    static func boxes(under view: NSView, in root: NSView? = nil) -> [[String: Any]] {
+        let root = root ?? view
+        var own: [[String: Any]] = []
+        if let passive = view as? TooltipAnchor.Passive, !passive.words.isEmpty {
+            let box = passive.convert(passive.bounds, to: root)
+            own = [["words": passive.words, "x": box.minX, "y": root.isFlipped ? box.minY : root.bounds.height - box.maxY, "w": box.width, "h": box.height]]
+        }
+        return own + view.subviews.flatMap { boxes(under: $0, in: root) }
+    }
+
     /// The first drawn view whose words begin so, for a test's click on it.
     static func anchor(under view: NSView?, startingWith words: String) -> NSView? {
         guard let view else { return nil }
@@ -52,7 +63,14 @@ enum Tooltip {
         return nil
     }
 
+    /// Whether a test reads what is drawn: a fake home, unless the run measures the drawing itself.
+    static let isObserved = AppConfig.isUsingHomeOverride && ProcessInfo.processInfo.environment["LAMPBOARD_UNOBSERVED"] == nil
+
     enum Content {
+        /// Words made only when they are asked for: a heading's card, at every redraw of the column.
+        case later(() -> String)
+        /// The same of a row's card, which spells dates and figures.
+        case cardLater(() -> RowSummary)
         /// One line, for a control that does one thing.
         case text(String)
         /// A row: fields, the context bar, what each session of a group is doing.
@@ -66,6 +84,8 @@ enum Tooltip {
         var words: String {
             switch self {
             case .text(let text): return text
+            case .later(let text): return text()
+            case .cardLater(let card): return Self.card(card()).words
             case .card(let card): return ([card.title] + card.sessions + [card.keys]).joined(separator: " | ")
             case .allowance: return "allowance"
             }
@@ -181,6 +201,10 @@ enum Tooltip {
     /// `fittingSize` is asked there is only one unknown left, and it is the height.
     private static func view(for content: Content) -> NSHostingView<AnyView> {
         switch content {
+        case .later(let text):
+            return view(for: .text(text()))
+        case .cardLater(let card):
+            return view(for: .card(card()))
         case .text(let text):
             // A sentence gets only as much width as it needs, up to the cap: a
             // six-word tooltip stretched to the width of a card would read as an
@@ -323,9 +347,14 @@ extension View {
         tooltip(.text(text))
     }
 
-    /// A row's whole second layer, as a card.
-    func tooltip(_ summary: RowSummary) -> some View {
-        tooltip(.card(summary))
+    /// The same, its words made when they are shown.
+    func tooltip(later text: @escaping () -> String) -> some View {
+        tooltip(.later(text))
+    }
+
+    /// A row's whole second layer, as a card, made when it is shown.
+    func tooltip(_ summary: @autoclosure @escaping () -> RowSummary) -> some View {
+        tooltip(.cardLater(summary))
     }
 
     /// One account's allowance, as a card in the same grammar.
@@ -345,7 +374,7 @@ private struct TooltipHover: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(TooltipAnchor(holder: anchor, words: shown.words))
+            .background(TooltipAnchor(holder: anchor, words: Tooltip.isObserved ? shown.words : ""))
             .onHover { inside in
                 if inside { Tooltip.show(shown, from: anchor.view) } else { Tooltip.pointerLeft() }
             }
@@ -379,9 +408,9 @@ struct TooltipAnchor: NSViewRepresentable {
 
 extension View {
     /// Says what is drawn, for the tests to read off the views themselves (a fake home only).
-    @ViewBuilder func drawn(_ words: String) -> some View {
-        if AppConfig.isUsingHomeOverride {
-            background(TooltipAnchor(holder: TooltipAnchor.Holder(), words: words))
+    @ViewBuilder func drawn(_ words: @autoclosure () -> String) -> some View {
+        if Tooltip.isObserved {
+            background(TooltipAnchor(holder: TooltipAnchor.Holder(), words: words()))
         } else {
             self
         }

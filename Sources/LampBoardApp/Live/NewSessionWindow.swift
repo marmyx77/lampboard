@@ -4,7 +4,7 @@ import SwiftUI
 
 /// «New session…» (D133): a machine, a folder chosen, typed or browsed there, a
 /// name, and the start's three choices, the same as every form's (D188): kept
-/// running or not, the account (D187), skipping permissions (D185). The session
+/// running or not, the account (D187), the permission mode (D185, D202). The session
 /// opens in the Hub (hub-terminale R4): kept running, inside tmux, on this Mac or
 /// on another machine; on this Mac without tmux, in the background. Opened from
 /// the panel's ⋯, the Hub's toolbar, and «New session here…» in a project's or a
@@ -74,7 +74,7 @@ final class NewSessionModel: ObservableObject {
         }
     }
     @Published var name = ""
-    /// Kept running, the account, skipping permissions (D188); Settings' to begin with.
+    /// Kept running, the account, the permission mode (D188); Settings' to begin with.
     @Published var choices: StartChoices
     /// The other machine's folders shown, for «Browse…».
     @Published var browsing = false

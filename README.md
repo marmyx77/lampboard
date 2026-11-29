@@ -286,9 +286,10 @@ The panel draws its own tooltips, because AppKit's only appear in a window that
 is key and this one never is. Resting on a row opens a card: the name, the state,
 the machine and the folder underneath a name you chose, the exact figure with the
 tokens behind it, the model with its version, what the row is waiting on, its
-slot and the command that opens it, what the conversation has cost when the
-helper is installed (summed over a project's conversations, at list price),
-and — on a group — what each session in it is doing.
+slot and the command that opens it, and what the conversation has cost when the
+helper is installed (at list price). Resting on a project's heading opens the
+project's card: where it is, its account and team, how many sessions live there by
+state, what the Inbox holds for it, when anything last happened.
 
 While the pointer is on a row, a folder glyph appears between the timestamp and
 the drag handle: it opens a Finder window inside that project. ⇧+click does the
@@ -494,24 +495,27 @@ activity, not yours.
 With grouping off, the sessions of one project share its place: the most urgent
 comes first, then the one waiting longest — never the alphabetically luckier name.
 
-A badge can appear next to the name: `×3` is the number of **subagents** at work
-in that session, `3` is the number of **sessions** collected into that row. The first wins when both apply, because it explains *why* the row is yellow — or
-blue, once the parent turn has stopped and only the agents are left.
+A badge can appear next to a conversation's name: `×3` is the number of **subagents** at
+work in it. It explains *why* the row is yellow — or blue, once the parent turn has
+stopped and only the agents are left.
 
-## One row per project
+## A project is a heading
 
-The number that decided the project: 22 distinct sessions across 12 windows. One
-row per session drew 22 targets for 12 raisable windows, and ten of those targets
-led where another already led.
+A light belongs to a conversation, so a project is a heading
+([D195](docs/04-decisions.md#d195--a-project-is-a-heading-and-a-light-belongs-to-a-conversation)):
+its folder, its name, its machine, and one mark in the colour of the **most important**
+thing its sessions say, with how many say it. Red and orange win over everything and are
+both shown; then green, yellow, blue. Under it every session that is not silent has its
+row. The silent ones are behind the chevron, and a grey ring says how many.
 
-The dot shows the **most urgent** state in the group, and the click opens the most
-urgent session — not the most recent. If in one project one is waiting for a
-permission and another has finished, it takes you where something is blocked.
+A click on the heading opens the project's page in the Hub; two open its **most urgent**
+session — not the most recent. If in one project one is waiting for a permission and
+another has finished, it takes you where something is blocked. Opened that way, only the
+sessions that were in the most urgent state are marked as seen. A click on a session's
+row opens that session. Drag a heading to move its project: the order is one, in the
+panel and in the Hub.
 
-The click marks as seen **only the sessions that were in the most urgent state**.
-Without this limit, grouping would be a loss: you open the project for the
-permission, and the other session's ready answer disappears without your having
-read it.
+In the narrow panel a project is one light, the most urgent of its sessions.
 
 ## What to show and what not to
 
@@ -527,7 +531,7 @@ start beside it, then the ways of keeping it quiet under
 | Start a session that keeps running | a new session in the row's folder, on the row's machine, in tmux, in the Hub |
 | Start a session that ends when closed | the same in the Hub's own terminal: it ends with it |
 | Fork this conversation | a copy of the row's one conversation goes on as a new one; the original stays ([D186](docs/04-decisions.md#d186--fork-a-conversation-and-take-it-up-from-there)) |
-| Skipping permissions ▸, As *account* ▸ | the same starts without permission prompts, or in another account ([D188](docs/04-decisions.md#d188--every-start-offers-the-same-choices)) |
+| In Auto ▸, Skipping permissions ▸, As *account* ▸ | the same starts in Auto (where Settings start in another mode), without permission prompts, or in another account ([D188](docs/04-decisions.md#d188--every-start-offers-the-same-choices), [D202](docs/04-decisions.md#d202--auto-is-the-permission-mode-of-a-session-lampboard-starts)) |
 | New session here… | the form, with the row's machine and folder in it |
 | New conversation in VS Code | a new conversation in the editor's window for that folder |
 | End session… | Claude Code stops, and its tmux session closes with it; the conversation is kept |
@@ -538,8 +542,8 @@ start beside it, then the ways of keeping it quiet under
 
 One click is enough, even when you are working in another window: the panel
 makes itself key before the click is dispatched, so the first click is delivered
-rather than spent on focus. A double-click counts as one — the second click is
-dropped.
+rather than spent on focus. On a row a double-click counts as one — the second click
+is dropped; on a project's heading two open its most urgent conversation.
 
 Click **⋯** under the rows — or right-click **on the panel's margins** — for the
 panel's menu: *New session…* (⌘N), *New project…* (⇧⌘N), *Attach a project…*, *Open the
@@ -678,8 +682,11 @@ without looking, opening the wrong project is the worst thing it could do.
 The Hub is where a session is read and driven now. Open it from the panel's menu
 (**Open the Hub**), from a row (**Open in the Hub**, or **⌘+click** on it), or with
 `lampboard chat 3`, which opens it on the row in slot 3. It is one dark window in
-four columns: your projects, the panel's rows in your order, with the Inbox and Today
-above them (a click opens the project's page, a double click or Return its most urgent
+four columns: your projects in your order, each a heading that says what its sessions
+ask, with the ones that are not silent under it
+([D195](docs/04-decisions.md#d195--a-project-is-a-heading-and-a-light-belongs-to-a-conversation)),
+the Inbox and Today above them, the projects with no session at the foot (drag a heading to
+move its project, a click opens the project's page, a double click or Return its most urgent
 conversation, ⌘, ⌥ and ⇧ do what they do in the panel, and LampMaster is in **Search
 or ask…** and **+**); the session's own terminal at the centre ([D162](docs/04-decisions.md));
 and beside it the project's files and a shell. A session LampBoard has no terminal
@@ -951,13 +958,21 @@ theme, and the fixed-width sibling of its chat font when there is one
   which it outlives ([D133](docs/04-decisions.md#d133--a-new-session-from-lampboard)).
 - **New session here…** (a row's menu) is the same form with the row's folder and
   machine in it.
+- **Permissions.** A session starts in Claude Code's Auto: it checks each action
+  itself, refuses what looks risky, and asks after refusing too often. Where an account
+  or a model has no Auto, Claude Code asks. Settings › Acting on sessions › Permissions
+  in sessions LampBoard starts changes that for every start: Auto, Ask (what Claude
+  Code's allow rules permit still runs without asking), Bypass on Shift+Tab, or Bypass.
+  New session…, Attach a project and Resume choose it for one session. A Claude Code
+  too old to have the mode starts without it, and its terminal says so in one line
+  ([D202](docs/04-decisions.md#d202--auto-is-the-permission-mode-of-a-session-lampboard-starts)).
 - **Agent.** New session…, New session here… and Attach a project ask which agent
   to start: Claude Code, as always, or Codex, opencode or Antigravity (`agy`) where
   that machine has it installed, or a command of your own (Settings › Acting
   on sessions › Your own agents on this Mac; `"agents": [{"name": …, "command": …}]`
   in `~/.config/lampd/config.json` on another machine, listed by `lampd agents`).
   Another agent starts in tmux in the folder, in the same terminal in the Hub; the
-  account and Skip permissions are Claude Code's and are not offered for it. Its
+  account and the permission mode are Claude Code's and are not offered for it. Its
   row is open while its tmux session is and goes when it ends. Its lamp rests: only
   opencode's state is read (working, done, stopped, from its own `opencode.db`).
   Resume takes up Claude Code conversations only
@@ -1109,7 +1124,7 @@ copy of the app, opened over the real panel; it is gone.
 
 **Learning when it matters.** The first time something is on the panel — a session
 asks, a turn stops, four fifths of the five-hour window are gone, six rows are
-open, a row folds under *Resting* — two lines at the top say what it means and what
+open, a project folds under *Resting* — two lines at the top say what it means and what
 can be done, with *Got it*. Each tip once, one a day at most, only while the panel
 is on screen and nobody is typing in it, and gone by itself once its thing is over ([D127](docs/04-decisions.md#d127--learning-when-it-matters)).
 
@@ -1790,8 +1805,8 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 1903 domain tests, instantaneous
-swift run LampBoardE2E                # 266 end-to-end tests, ~1 minute
+swift run LampBoardTests              # 1924 domain tests, instantaneous
+swift run LampBoardE2E                # 271 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true
 ./Scripts/check-contract.sh            # the assumptions about Claude Code still hold

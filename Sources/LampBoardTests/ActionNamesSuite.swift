@@ -76,7 +76,7 @@ enum ActionNamesSuite {
                 .onlyWaiting: "Show only what's waiting", .muteForAnHour: "Mute alerts for an hour", .away: "I'm away",
                 .settings: "Settings…", .quit: "Quit LampBoard", .openAtLogin: "Open at login", .removeSamples: "Remove the samples",
                 .keepsRunning: "Start a session that keeps running", .endsWhenClosed: "Start a session that ends when closed",
-                .fork: "Fork this conversation", .skippingPermissions: "Skipping permissions", .newSessionHere: "New session here…",
+                .fork: "Fork this conversation", .inAuto: "In Auto", .skippingPermissions: "Skipping permissions", .newSessionHere: "New session here…",
                 .newInVSCode: "New conversation in VS Code", .talkToLampMaster: "Talk to LampMaster",
                 .newWithLampMaster: "New conversation with LampMaster…", .askLampMasterNow: "Ask LampMaster now",
                 .openInHub: "Open in the Hub", .moveHere: "Move to LampBoard…", .endSession: "End session…", .rename: "Rename…",
@@ -117,7 +117,7 @@ enum ActionNamesSuite {
                     t.expectEqual(title, name.label, "\(menu) menu calls \(name) something else")
                 }
             }
-            let elsewhere: Set<ActionName> = [.openAtLogin, .removeSamples, .skippingPermissions, .askLampMasterNow, .readLastAnswer,
+            let elsewhere: Set<ActionName> = [.openAtLogin, .removeSamples, .inAuto, .skippingPermissions, .askLampMasterNow, .readLastAnswer,
                                               .sendMessage, .mention, .files, .quiet, .more]
             t.expectEqual(Set(ActionName.allCases).subtracting(seen).subtracting(elsewhere).map(\.label), [], "named and in no menu")
         },

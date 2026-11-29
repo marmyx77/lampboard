@@ -470,7 +470,8 @@ struct Preferences {
     }
 
     /// The permission mode of every session LampBoard starts or resumes
-    /// (D169): Claude Code's own default unless changed.
+    /// (D169): Auto unless the person chose (D202). Only Settings writes it,
+    /// when a choice is made there, so nothing stored means nobody chose.
     var sessionPermissions: NewSession.Permissions {
         get { NewSession.Permissions.named(defaults.string(forKey: Key.sessionPermissions)) }
         nonmutating set { defaults.set(newValue.rawValue, forKey: Key.sessionPermissions) }
