@@ -7,6 +7,12 @@ struct HubDecision: View {
     let card: RequestCard
 
     var body: some View {
+        let bundle = feed.bundle(card)
+        if let bundle { HubDecisionBundle(feed: feed, bundle: bundle) }
+        if bundle?.isTogether != true { options }
+    }
+
+    private var options: some View {
         VStack(spacing: 8) {
             ForEach(card.options) { HubDecisionOption(feed: feed, row: card.row.id, option: $0, draft: card.draft) }
         }
@@ -80,7 +86,7 @@ struct HubDecisionEffects: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            if effects.isEmpty { line(.init(id: 0, icon: .none, text: "Does nothing", small: nil, stage: nil, shows: nil)) }
+            if effects.isEmpty { line(.nothing) }
             ForEach(effects) { line($0) }
         }
     }

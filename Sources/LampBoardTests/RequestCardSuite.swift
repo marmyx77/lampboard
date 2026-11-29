@@ -308,6 +308,28 @@ enum RequestCardSuite {
             t.expect(got?.press(.option("keep")) != nil, "the lenient one stays")
             t.expectEqual(words(got?.press(.askAgain)), "Old importer changed since you proposed this. Propose it again on what is there now.")
         },
+        TestCase("choices that come together: marked one by one, sent only when all are; with words to write they are apart") { t in
+            func one(_ id: String, _ draft: CardDraft = CardDraft(), _ text: String? = nil) -> RequestCard? {
+                let plain = #"{"kind":"decision","payload":{"version":1,"title":"\#(id)?","options":[{"id":"a","label":"One","style":"primary","effects":[]},{"id":"b","label":"Two","effects":[]}]}}"#
+                var facts = Self.facts(text ?? plain)
+                facts.bundle = Q.json(#"{"id":"v","title":"Three choices"}"#)
+                guard var row = Self.row(facts) else { return nil }
+                row.id = id
+                return RequestCard(row, draft: draft, here: .init(can: can, name: "docs", now: R.at(30), calendar: ItemPageSuite.utc))
+            }
+            let open = [one("x"), one("y")].compactMap { $0 }
+            guard open.count == 2, let none = CardBundle(of: open[0], among: open) else { return t.fail("no bundle") }
+            t.expectEqual([none.line, none.members[0].detail], ["0 of 2", "Not chosen"])
+            t.expect(!none.isReady && none.answers(open).isEmpty, "nothing goes by halves")
+            let half = [one("x", CardDraft().with { $0.option = "b" }), one("y")].compactMap { $0 }
+            t.expectEqual(CardBundle(of: half[0], among: half)?.isReady, false)
+            let all = [one("x", CardDraft().with { $0.option = "b" }), one("y", CardDraft().with { $0.option = "a" })].compactMap { $0 }
+            t.expectEqual(CardBundle(of: all[0], among: all)?.answers(all).map(\.text), ["Two", "One"])
+            t.expectEqual(none.proposals.map(\.option), ["a", "a"])
+            let apart = [one("x"), one("y", CardDraft(), importer)].compactMap { $0 }
+            t.expectEqual(CardBundle(of: apart[0], among: apart)?.isTogether, false)
+            t.expectNil(CardBundle(of: open[0], among: [open[0]]), "alone")
+        },
         TestCase("what came of it: doing, all done, done in part with why, and what was left alone") { t in
             func outcomes(_ result: String) -> RequestCard.Outcomes? { card(facts(importer, state: "answered", result: result), titles: ["imp": "Old importer"])?.outcomes }
             let doing = outcomes(#"{"optionId":"give","inputs":{"note":"x"}}"#)

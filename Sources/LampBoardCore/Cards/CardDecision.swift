@@ -15,6 +15,8 @@ extension RequestCard {
         public var stage: Stage?
         /// The item it made or changed.
         public var shows: String?
+
+        public static let nothing = Effect(id: 0, icon: .none, text: "Does nothing", small: nil, stage: nil, shows: nil)
     }
 
     public struct Field: Sendable, Equatable, Identifiable {

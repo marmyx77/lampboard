@@ -141,6 +141,8 @@ extension HubInboxFeed {
         if let id = wish["card"] as? String {
             guard let act = CardAct(id: id), press(card: act) else { return false }
         }
+        if let pick = wish["bundlePick"] as? [String: String], let id = pick["item"], let option = pick["option"] { self.pick(option, of: id) }
+        if wish["bundleSend"] as? Bool == true, !sendBundle() { return false }
         if let field = wish["cardField"] as? [String: String], let chosen, let at = field["id"].flatMap(CardField.init(id:)) {
             write(field["text"] ?? "", in: at, of: chosen)
         }

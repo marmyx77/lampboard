@@ -28,6 +28,9 @@ extension HubInboxFeed {
                 + (option.open ? " | open: " + (option.fields.map(\.label) + [option.typed.map { "type \($0)" }].compactMap { $0 }).joined(separator: ", ") + (option.goes ? "" : " (off)") : "")
                 + " | " + option.effects.map(\.text).joined(separator: "; ")
         }
+        if let bundle = bundle(card) {
+            out["bundle"] = [bundle.line + (bundle.isTogether ? "" : " apart")] + bundle.members.map { "\($0.title): \($0.picked ?? "-") | \($0.detail)" }
+        }
         if let outcomes = card.outcomes {
             out["outcomes"] = [outcomes.head, outcomes.foot ?? ""] + outcomes.effects.map { "\($0.stage?.rawValue ?? "-") \($0.text)" + ($0.small.map { " | \($0)" } ?? "") }
         }
