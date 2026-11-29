@@ -14,18 +14,27 @@ struct PocketNumberSheet: View {
         let entry = Pocket.reading(text, goal)
         PocketField(name: goal.measure ?? "Where it stands") {
             TextField(goal.current.map(Pocket.number) ?? "", text: $text).keyboardType(.decimalPad).pocketInput().accessibilityIdentifier("pocket.number.field")
+                .submitLabel(.done).onSubmit { save(entry) }
                 .onAppear { if text.isEmpty { text = goal.current.map(Pocket.number) ?? "" } }
         }
         if case .refused(let why) = entry { Text(why).pocketError().accessibilityIdentifier("pocket.number.error") }
-        Button("Save") {
-            guard case .ok(let value) = entry else { return }
-            close()
-            desk.press(.reading(value), in: project)
-        }
+        Button("Save") { save(entry) }
         .buttonStyle(PocketButtonStyle(look: .primary))
         .disabled({ if case .refused = entry { return true }; return false }())
         .accessibilityIdentifier("pocket.number.save")
         if !goal.readings.isEmpty {
+            readings
+        }
+    }
+
+    private func save(_ entry: Pocket.Entry) {
+        guard case .ok(let value) = entry else { return }
+        close()
+        desk.press(.reading(value), in: project)
+    }
+
+    private var readings: some View {
+        Group {
             PocketList {
                 ForEach(Array(goal.readings.enumerated()), id: \.offset) { place, reading in
                     if place > 0 { PocketRule() }

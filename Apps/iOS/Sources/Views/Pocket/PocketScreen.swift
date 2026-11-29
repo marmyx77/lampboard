@@ -13,6 +13,8 @@ struct PocketScreen: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var sheet: PocketSheet?
+    /// Where the keyboard's top is on the screen, while it is up.
+    @State private var keyboardTop: CGFloat?
 
     var body: some View {
         GeometryReader { box in
@@ -30,6 +32,14 @@ struct PocketScreen: View {
             .overlay(alignment: .bottom) { sheetOver(box) }
             .overlay { face }
         }
+        // The sheet is lifted by what the keyboard covers, measured: on an iPad the page
+        // did not move, and Save was under the keys (PocketUITests, 30 November).
+        .ignoresSafeArea(.keyboard)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            keyboardTop = end.height > 0 ? end.minY : nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardTop = nil }
         .background(InboxInk.window.ignoresSafeArea())
         .environment(\.pocketWide, wide)
         .toolbar(.hidden, for: .navigationBar)
@@ -123,9 +133,12 @@ struct PocketScreen: View {
         if let sheet {
             ZStack(alignment: .bottom) {
                 Color.black.opacity(0.001).ignoresSafeArea().onTapGesture { self.sheet = nil }.accessibilityHidden(true)
-                PocketSheetView(sheet: sheet, project: place.project, desk: desk, most: min(box.size.height, (box.size.height + box.safeAreaInsets.top + box.safeAreaInsets.bottom) * 0.78),
-                                foot: wide ? 20 : max(6, 40 - box.safeAreaInsets.bottom)) { self.sheet = nil }
+                let frame = box.frame(in: .global)
+                let lift = keyboardTop.map { max(0, frame.maxY - $0) } ?? 0
+                PocketSheetView(sheet: sheet, project: place.project, desk: desk, most: max(120, min(box.size.height - lift, (box.size.height + box.safeAreaInsets.top + box.safeAreaInsets.bottom) * 0.78)),
+                                foot: lift > 0 ? 12 : wide ? 20 : max(6, 40 - box.safeAreaInsets.bottom)) { self.sheet = nil }
                     .frame(maxWidth: wide ? 460 : .infinity)
+                    .padding(.bottom, lift)
             }
         }
     }

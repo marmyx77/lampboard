@@ -70,10 +70,12 @@ struct PocketLine<Trailing: View>: View {
                 Text(text).ink(12).foregroundStyle(InboxInk.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
             trailing
         }
         .padding(.vertical, 9).padding(.horizontal, 12)
-        .accessibilityElement(children: .combine)
+        // Its button stays one of its own: combined, a tap on the line went to its words.
+        .accessibilityElement(children: .contain)
     }
 }
 

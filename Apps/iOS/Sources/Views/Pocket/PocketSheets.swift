@@ -136,21 +136,24 @@ private struct PocketCapSheet: View {
         let entry = Pocket.capEntry(text, cap)
         PocketField(name: "Thousands of tokens a week") {
             TextField(String(Pocket.suggested(cap)), text: $text).keyboardType(.numberPad).pocketInput().accessibilityIdentifier("pocket.cap.field")
+                .submitLabel(.done).onSubmit { save(entry) }
         }
         if case .refused(let why) = entry {
             Text(why).pocketError().accessibilityIdentifier("pocket.cap.error")
         } else {
             Text("What this cap stopped goes on, once. What you stopped stays stopped.").ink(12).foregroundStyle(InboxInk.muted)
         }
-        Button(role.holds.contains(.cap) ? "Raise and resume" : "Save") {
-            guard case .ok(let thousands) = entry else { return }
-            close()
-            desk.press(.raise(role.slug, thousands: thousands), in: project)
-        }
+        Button(role.holds.contains(.cap) ? "Raise and resume" : "Save") { save(entry) }
         .buttonStyle(PocketButtonStyle(look: .primary))
         .disabled({ if case .refused = entry { return true }; return false }())
         .accessibilityIdentifier("pocket.cap.save")
         .onAppear { text = String(Pocket.suggested(cap)) }
+    }
+
+    private func save(_ entry: Pocket.CapEntry) {
+        guard case .ok(let thousands) = entry else { return }
+        close()
+        desk.press(.raise(role.slug, thousands: thousands), in: project)
     }
 }
 
