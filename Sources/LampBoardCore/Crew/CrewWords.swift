@@ -50,7 +50,7 @@ public enum CrewWords {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = zone
             if calendar.isDate(date, inSameDayAs: now) { return "today " + hm(date) }
-            date.timeIntervalSince(now) < 7 * 86_400 ? format(date, "EEEE HH:mm") : format(date, "d MMMM HH:mm")
+            return date.timeIntervalSince(now) < 7 * 86_400 ? format(date, "EEEE HH:mm") : format(date, "d MMMM HH:mm")
         }
     }
 
