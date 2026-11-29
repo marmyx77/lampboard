@@ -152,8 +152,8 @@ public enum SpendPage {
         if gone { ends = "never starts again" }
         else if p.window.rolls { ends = "counts \(p.window.words)" }
         else if p.window == .lifetime || o.windowEnd >= CostWindow.never { ends = "never starts again" }
-        else { ends = "starts again \(clock.next(o.windowEnd, now: now))" }
-        if p.metric == .percent, o.known, !p.window.rolls || o.windowEnd < CostWindow.never { ends = "starts again \(clock.next(o.windowEnd, now: now))" }
+        else { ends = "starts again \(clock.again(o.windowEnd, window: p.window, now: now))" }
+        if p.metric == .percent, o.known, !p.window.rolls || o.windowEnd < CostWindow.never { ends = "starts again \(clock.again(o.windowEnd, window: p.window, now: now))" }
         let tag: (String, String) = gone ? ("Left the team", "") : off ? ("Off", "") : c.kept ? ("Kept paused", "bad") : over ? ("Reached, stopped", "bad")
             : near ? ("Near", "warn") : c.state == "unknown" ? ("Not known", "warn") : ("Within", "good")
         return Card(id: c.id, name: name, kind: gone ? "\(kind), left the team" : kind, look: gone || off ? .off : over ? .over : near ? .near : .plain, tag: tag.0, tagLook: tag.1,
@@ -161,7 +161,7 @@ public enum SpendPage {
                     live: o.live > 0 ? "\(amount(o.live, p.metric))" : nil, held: o.held > o.live ? amount(o.held - o.live, p.metric) : nil, ends: ends,
                     onlyTells: !p.hardStop, fill: fill, reserve: max(0, reserve), mark: Double(p.warnPercent) / 100, isOff: off, isGone: gone,
                     asks: over && !c.kept && c.incident != nil, isKept: c.kept,
-                    keptWords: c.kept ? "Not asked again for this cap" + (c.keptUntil.map { $0 >= CostWindow.never ? "." : " until \(clock.next($0, now: now))." } ?? ".") : nil,
+                    keptWords: c.kept ? "Not asked again for this cap" + (c.keptUntil.map { $0 >= CostWindow.never ? "." : " until \(clock.again($0, window: p.window, now: now))." } ?? ".") : nil,
                     blind: blind(o))
     }
 

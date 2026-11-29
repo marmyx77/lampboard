@@ -44,6 +44,13 @@ enum SpendPageSuite {
             t.expectEqual(shown(card(.project("shop"), state: "ok", window: .lifetime, end: CostWindow.never)).ends, "never starts again")
             t.expectEqual(shown(card(.account("claude:default"), 85, spent: 62, state: "ok", metric: .percent, window: .fiveHours)).of, "of 85% of the 5 h limit in 5 h")
             t.expectEqual(shown(card(.account("api"), 40_000_000, spent: 11_000_000, state: "ok", metric: .owed, window: .month)).spent, "11 $")
+            // A month starts again on a date, as the mock says it; a week on its day and hour.
+            let december = Date(timeIntervalSince1970: 1_796_083_200)  // 1 December, 00:00 UTC
+            t.expectEqual(shown(card(.account("api"), 40_000_000, spent: 11_000_000, state: "ok", metric: .owed, window: .month, end: december)).ends, "starts again 1 December")
+            var keptMonth = card(window: .month, end: december)
+            keptMonth.kept = true
+            keptMonth.keptUntil = december
+            t.expectEqual(shown(keptMonth).keptWords, "Not asked again for this cap until 1 December.")
         },
 
         TestCase("off, gone, kept, only telling, not known: each said, none of them a zero (T-B10, T-B16, T-B18)") { t in

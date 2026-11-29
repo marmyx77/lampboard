@@ -77,7 +77,7 @@ struct HubRaiseForm: View {
 
     private func keep() {
         guard let incident = card.incident else { return }
-        Task { await spend.act(.init(.keep, incident: incident), host: host, said: "Kept paused" + (card.policy.window.rolls ? "" : " until \(CrewWords.Clock().next(card.observed.windowEnd, now: Date()))")) }
+        Task { await spend.act(.init(.keep, incident: incident), host: host, said: "Kept paused" + (card.policy.window.rolls ? "" : " until \(CrewWords.Clock().again(card.observed.windowEnd, window: card.policy.window, now: Date()))")) }
     }
 }
 

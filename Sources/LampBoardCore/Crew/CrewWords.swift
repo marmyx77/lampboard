@@ -52,6 +52,11 @@ public enum CrewWords {
             if calendar.isDate(date, inSameDayAs: now) { return "today " + hm(date) }
             return date.timeIntervalSince(now) < 7 * 86_400 ? format(date, "EEEE HH:mm") : format(date, "d MMMM HH:mm")
         }
+
+        /// When a cap's window starts again: a month on its date («1 December»), the rest as `next`.
+        public func again(_ date: Date, window: CostWindow, now: Date) -> String {
+            window == .month ? format(date, "d MMMM") : next(date, now: now)
+        }
     }
 
     // MARK: holds
