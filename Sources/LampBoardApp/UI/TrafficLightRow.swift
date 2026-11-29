@@ -466,7 +466,7 @@ struct TrafficLightRow: View {
         }
     }
 
-    /// The row's menu (U3): eight entries, the ways of keeping it quiet under
+    /// The row's menu (U3): the ways of keeping it quiet under
     /// Quiet and the rarer things under More, built in Core (`Menus.row`).
     @ViewBuilder
     private var menu: some View {
@@ -622,7 +622,7 @@ struct PanelRowMenu: View {
             conversation: row.count > 1 ? row.members.first { $0.id == row.primary.id }?.name : nil,
             accounts: actions.accounts()
         )
-        return MenuEntriesView(entries: Menus.row(state)) { command in
+        return MenuEntriesView(entries: Menus.row(state.lowered(actions.governorOffer(row)?.isOn == true))) { command in
             switch command {
             case .open: actions.showElsewhere(row)
             case .sessionView: actions.openPlancia(row)

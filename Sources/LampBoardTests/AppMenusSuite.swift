@@ -115,7 +115,7 @@ enum AppMenusSuite {
                                                "New session here…", "Open “Fix the till”", "Open “Prices”", "Resume a past conversation…", "",
                                                "Project page", "Team", "Add a team…", "", "Keep in Projects"])
             let team = SelectionMenus.project(project(team: true, teamHost: "node", connected: true, attached: true))
-            t.expectEqual(team.map(\.title).suffix(6), ["Team", "Change team…", "How the team works", "Stop this team…", "", "Remove from Projects"])
+            t.expectEqual(team.map(\.title).suffix(6), ["Team", "Change team…", "How the team works", "Stop this team…", "", "Remove from Projects…"])
             t.expect(team.allSatisfy { $0.why == nil }, "it can stop")
             t.expectEqual(SelectionMenus.project(project(team: true, teamHost: "node")).first { $0.title == "Stop this team…" }?.why,
                           "node is not connected")

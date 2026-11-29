@@ -462,7 +462,7 @@ At rest it is a hollow ring that follows the menu bar's own light, like the
 column's grey ring of a resting row.
 
 Right-clicking the lamp opens a short menu: how many sessions wait and how many
-work, the panel, the conversations, the two ways of keeping quiet — *Mute alerts for
+work, the panel, *Open the Hub*, the two ways of keeping quiet — *Mute alerts for
 an hour* and *I'm away* —, where the panel lives, Settings and Quit. *Put the panel
 in its own window* stays there as the way back if the drop-down ever cannot be
 opened ([D125](docs/04-decisions.md#d125--one-place-for-every-switch)).
@@ -524,12 +524,17 @@ start beside it, then the ways of keeping it quiet under
 | Open in the Hub | the session in the Hub, its terminal at the centre; ⌘+click does the same ([D165](docs/04-decisions.md#d165--one-place-for-a-session-the-hub-the-windows-before-it-are-gone)) |
 | Show in VS Code, or Show in the Claude app | for a session LampBoard has no terminal into: where it lives |
 | Move to LampBoard… | a conversation in VS Code goes on in tmux, in its own terminal in the Hub, with its memory, so VS Code can stay closed ([D135](docs/04-decisions.md#d135--move-to-lampboard)) |
-| Start a new session in this folder | a new session in the row's folder, on the row's machine |
+| Start a session that keeps running | a new session in the row's folder, on the row's machine, in tmux, in the Hub |
+| Start a session that ends when closed | the same in the Hub's own terminal: it ends with it |
+| Fork this conversation | a copy of the row's one conversation goes on as a new one; the original stays ([D186](docs/04-decisions.md#d186--fork-a-conversation-and-take-it-up-from-there)) |
+| Skipping permissions ▸, As *account* ▸ | the same starts without permission prompts, or in another account ([D188](docs/04-decisions.md#d188--every-start-offers-the-same-choices)) |
+| New session here… | the form, with the row's machine and folder in it |
 | New conversation in VS Code | a new conversation in the editor's window for that folder |
+| End session… | Claude Code stops, and its tmux session closes with it; the conversation is kept |
 | Rename… | the name you want to read; the session, its window and its folder keep theirs — leave it empty to go back |
 | Hide | the row is collected into the summary |
-| Quiet ▸ | *Don't alert me* silences the notifications, *Don't blink* the movement — **not** the colour —, *Focus on this session* puts it in front |
-| More ▸ | open without marking as read (alt+click), mark as unread, move up or down (the drag, in words), show in Finder, pin a decision, copy the attach command of a background session, a lighter model until the window resets |
+| Quiet ▸ | *Don't alert me* silences the notifications, *Don't blink* the movement — **not** the colour, and only where something blinks or it is on —, *Focus on this session* puts it in front |
+| More ▸ | open without marking as read (alt+click), mark as unread, move up or down (the drag, in words), show in Finder, add a project rule or take one off, copy the attach command of a background session, a lighter model until the window resets |
 
 One click is enough, even when you are working in another window: the panel
 makes itself key before the click is dispatched, so the first click is delivered
@@ -537,11 +542,11 @@ rather than spent on focus. A double-click counts as one — the second click is
 dropped.
 
 Click **⋯** under the rows — or right-click **on the panel's margins** — for the
-panel's menu, eight entries: the conversations, what the lights mean, *What
-LampBoard can do*, *Show only what's waiting*, *Mute alerts for an hour*, *I'm away*, **Settings…** (⌘,) and Quit
+panel's menu: *New session…* (⌘N), *Open the Hub*, *What the lights mean…*, *What
+LampBoard can do…*, *Show only what's waiting*, *Mute alerts for an hour*, *I'm away*, **Settings…** (⌘,) and Quit
 — and, while some projects are hidden, the way to show them again. Every other
 switch is in Settings, a window of eleven sections — General, Panel, Clicks & keys, Alerts,
-Claude Code & Codex, Acting from the panel, LampMaster, Other Macs, iPhone & iPad, Privacy & data,
+Claude Code & Codex, Acting on sessions, LampMaster, Other machines, iPhone & iPad, Privacy & data,
 About & help — each switch with one name and a line under it saying what it does
 ([D125](docs/04-decisions.md#d125--one-place-for-every-switch)).
 
@@ -641,7 +646,7 @@ Karabiner, if you already use them.
 
 The column **never reorders itself**. A project seen for the first time is
 appended at the bottom, and from then on it moves only when you move it: drag a
-row by its handle (≡, on the right), or right-click → **Move up / Move down**. A
+row by its handle (≡, on the right), or right-click → **More** → **Move up / Move down**. A
 row that needs you lights up where it is. The eye learns the column once, and a
 row never slides under the pointer between two clicks.
 
@@ -699,7 +704,7 @@ the **History** of what closed and why
   are not asked again, a question you already wrote back to is not repeated.
 - Choosing an item marks it seen; its buttons answer with an option (only the true
   default is drawn as one, and a step only you can take is never first), park it to
-  tomorrow, or clear it. The phone shows the same Inbox, from the tray at the top.
+  tomorrow, or clear it. The phone shows the same Inbox, in its **Inbox** tab.
 
 The items live in `lampd`'s Registro on a Linux machine; agents write to it with
 `lampd item`, and `lampd guard`, as Claude Code's `PreToolUse` hook, holds the steps
@@ -708,8 +713,8 @@ only you take even with permissions skipped. How an agent asks:
 
 ### Writing back
 
-**Off by default.** Turn on *Send messages to sessions* in Settings › Acting from the
-panel. Until you do, the Hub reads and nothing else — no listener, nothing that can
+**Off by default.** Turn on *Send messages to sessions* in Settings › Acting on
+sessions. Until you do, the Hub reads and nothing else — no listener, nothing that can
 start a turn in your name. The dialog says why before you agree to it.
 
 Text is never sent for you. A handoff, a LampMaster card's question and `@name message`
@@ -783,7 +788,7 @@ registered there, the hook posts to `127.0.0.1`, the server listens on
 barriers, all by design — and reading the machine over ssh, the first answer,
 gave rows that never changed colour and that a click could not open.
 
-Now the machine's hooks **reach this Mac**. In **Settings › Other Macs** add the
+Now the machine's hooks **reach this Mac**. In **Settings › Other machines** add the
 machine under the name ssh knows it by, and press **Connect…**:
 lampboard writes the hook script and registers it in that machine's
 `~/.claude/settings.json` (dated backup, atomic write, refused if the file changed
@@ -900,7 +905,7 @@ still copies `claude attach <id>`, for a terminal of your own.
 
 A **live window** shows a session's own terminal in a window of LampBoard's: a background session of
 this Mac, or a session that runs in tmux, on this Mac or on any machine under
-Settings › Other Macs ([D132](docs/04-decisions.md#d132--sessions-in-tmux-here-and-on-other-machines)).
+Settings › Other machines ([D132](docs/04-decisions.md#d132--sessions-in-tmux-here-and-on-other-machines)).
 tmux keeps one process however many screens look at it, so your own terminal,
 your phone and the live view can watch the same session at once. Its real
 Claude Code interface, every dialog, slash command and mod included, drawn by a
@@ -931,17 +936,14 @@ theme, and the fixed-width sibling of its chat font when there is one
   would fork its conversation without a word (measured). Its click still goes where
   it lives.
 - **New session…** (the panel's ⋯, ⌘N) asks where, which folder and what name,
-  then opens it here. On this Mac it starts `claude --bg`, opened as soon as
-  Claude Code says its id; a folder Claude Code was never told to trust is
-  refused, with what to do. On another machine it starts Claude Code inside a new
-  tmux session there, which outlives the window
-  ([D133](docs/04-decisions.md#d133--a-new-session-from-lampboard)).
-- **Start a new session in this folder** (a row's menu) does the same in the row's
-  folder, on the row's machine.
+  then starts it in tmux, on this Mac or on that machine, and opens it in the Hub,
+  which it outlives ([D133](docs/04-decisions.md#d133--a-new-session-from-lampboard)).
+- **New session here…** (a row's menu) is the same form with the row's folder and
+  machine in it.
 - **Agent.** New session…, New session here… and Attach a project ask which agent
   to start: Claude Code, as always, or Codex, opencode or Antigravity (`agy`) where
-  that machine has it installed, or a command of your own (Settings › Acting from
-  the panel › Your own agents on this Mac; `"agents": [{"name": …, "command": …}]`
+  that machine has it installed, or a command of your own (Settings › Acting
+  on sessions › Your own agents on this Mac; `"agents": [{"name": …, "command": …}]`
   in `~/.config/lampd/config.json` on another machine, listed by `lampd agents`).
   Another agent starts in tmux in the folder, in the same terminal in the Hub; the
   account and Skip permissions are Claude Code's and are not offered for it. Its
@@ -1037,7 +1039,7 @@ windows (the default), in every terminal, or off
 ([D134](docs/04-decisions.md#d134--claude-codes-look)).
 
 **Permissions from the panel**, off until you switch on *Answer permission prompts
-and questions* in Settings › Acting from the panel. Then a call Claude Code would put to its "Do you want to proceed?" dialog is
+and questions* in Settings › Acting on sessions. Then a call Claude Code would put to its "Do you want to proceed?" dialog is
 put to the panel first: it opens under the session's own row with **Allow** and
 **Deny** (or `A` and `D` once you have clicked the panel; `J` and `K` move between
 the rows that wait), inert for the first 0.6 seconds so a click meant for something
@@ -1777,7 +1779,7 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 1830 domain tests, instantaneous
+swift run LampBoardTests              # 1847 domain tests, instantaneous
 swift run LampBoardE2E                # 239 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true

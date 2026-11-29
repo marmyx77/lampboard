@@ -110,7 +110,7 @@ struct PairMacView: View {
             Button {
                 scanning = true
             } label: {
-                Label("Scan the Mac's QR Code", systemImage: "qrcode.viewfinder")
+                Label("Scan the Mac's QR code", systemImage: "qrcode.viewfinder")
             }
             .accessibilityIdentifier("pair.scan")
         } footer: {
@@ -122,7 +122,7 @@ struct PairMacView: View {
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
                 .accessibilityIdentifier("pair.link")
-            Button("Pair With This Link") { take(pasted) }
+            Button("Pair with this link") { take(pasted) }
                 .disabled(pasted.isEmpty)
                 .accessibilityIdentifier("pair.linkSubmit")
             if let problem {
@@ -285,7 +285,7 @@ struct LocalNetworkDenied: View {
                 .foregroundStyle(Theme.ink)
             Text("Without it LampBoard cannot find your Mac at home. Macs already paired are still reached by their saved addresses and over Tailscale.")
                 .font(.footnote).foregroundStyle(Theme.muted)
-            Button("Open Settings") {
+            Button("Open iOS Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
             .accessibilityIdentifier("found.openSettings")

@@ -40,7 +40,7 @@ struct RowActionsModifier: ViewModifier {
             .confirmationDialog(confirmTitle, isPresented: confirming, titleVisibility: .visible, presenting: action) { action in
                 switch action {
                 case .end(let session):
-                    Button("End Session", role: .destructive) { end(session) }
+                    Button(ActionName.endSession.title, role: .destructive) { end(session) }
                         .accessibilityIdentifier("confirm.end")
                 case .move(let session, let name):
                     Button("Move") { move(session, name: name) }
@@ -94,7 +94,7 @@ struct RowActionsModifier: ViewModifier {
                 ?? "Its process on \(machine) is asked to stop and gets to save what it holds."
             let working = session.status == .working || session.status == .awaiting
             return place + (working ? "\n\nIt is in the middle of a turn: the turn is cut where it stands." : "")
-                + "\n\nThe conversation is kept: Resume a conversation… in its project takes it up again."
+                + "\n\nThe conversation is kept: \(ActionName.resumePast.label) in its project takes it up again."
         case .move(let session, _):
             let machine = store.machineName(for: session)
             return "Its VS Code tab on \(machine) stops, and the conversation goes on in tmux on \(machine) with everything it remembers. "

@@ -6,7 +6,7 @@ import Foundation
 /// Claude Code's supervisor keeps it. On another machine it starts inside tmux:
 /// it outlives the window and the ssh, any terminal can attach to it, and Remote
 /// Control reaches it when that machine has it switched on. Nothing here names a
-/// machine: the hosts are the person's, from Settings › Other Macs.
+/// machine: the hosts are the person's, from Settings › Other machines.
 public enum NewSession {
 
     /// The folders a machine's sessions worked in, the most recent first.

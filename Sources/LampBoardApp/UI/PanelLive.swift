@@ -36,7 +36,7 @@ extension PanelController {
         let folder = host.flatMap { host in store.remoteSessions[host]?.first { $0.sessionId == session.id }?.cwd }
             ?? session.workspace.path
         guard let forkInHub, forkInHub(session.id, host, folder, session.displayName, plan.permissions, plan.account) else {
-            return liveRefused("LampBoard could not fork this conversation: it starts in the Hub, in tmux, and tmux was not found on this Mac.")
+            return liveRefused("LampBoard could not fork this conversation: it starts in the Hub, in tmux, and tmux was not found on this Mac.", title: Self.notStarted)
         }
     }
 
@@ -59,18 +59,18 @@ extension PanelController {
                                                    name: NewSession.tmuxName(for: "/" + (name ?? (folder as NSString).lastPathComponent), taken: []),
                                                    start: start),
                   live?.show(target) == true else {
-                return liveRefused("\(agent.name) starts in tmux, in the Hub, and tmux was not found on this Mac. Install it (brew install tmux).")
+                return liveRefused("\(agent.name) starts in tmux, in the Hub, and tmux was not found on this Mac. Install it (brew install tmux).", title: Self.notStarted)
             }
             return
         }
         if !keepsRunning {
-            return liveRefused("A session that ends when closed opens in the Hub's own terminal, and the Hub could not take it.")
+            return liveRefused("A session that ends when closed opens in the Hub's own terminal, and the Hub could not take it.", title: Self.notStarted)
         }
         guard let host else {
             // A background job's supervisor lives in the default account's folder:
             // another account starts in tmux only, never quietly in the default.
             if account != nil {
-                return liveRefused("A session in another account starts in tmux, and tmux was not found on this Mac. Install it (brew install tmux).")
+                return liveRefused("A session in another account starts in tmux, and tmux was not found on this Mac. Install it (brew install tmux).", title: Self.notStarted)
             }
             return startInBackground(folder: folder, name: name, permissions: permissions)
         }
@@ -82,7 +82,7 @@ extension PanelController {
             : nil
         guard let target = LiveTarget.starting(host: host, folder: folder, name: tmuxName, start: start),
               live?.show(target) == true else {
-            liveRefused("LampBoard could not start a session on \(host): its name, or that folder, is not one ssh can be given.")
+            liveRefused("LampBoard could not start a session on \(host): its name, or that folder, is not one ssh can be given.", title: Self.notStarted)
             return
         }
     }
@@ -129,7 +129,7 @@ extension PanelController {
 
     /// A background session here (D130), whatever the Hub would do.
     func startInBackground(folder: String, name: String?, permissions: NewSession.Permissions? = nil) {
-        live?.start(directory: folder, name: name, permissions: permissions) { [weak self] message in self?.liveRefused(message) }
+        live?.start(directory: folder, name: name, permissions: permissions) { [weak self] message in self?.liveRefused(message, title: Self.notStarted) }
     }
 
     /// «Move to LampBoard…» (D135): every check first, then the editor's
@@ -148,7 +148,7 @@ extension PanelController {
         ) else { return }
         // The dialog may have stayed open for minutes: everything again, now.
         guard let again = movable(session.id), again == process else { return }
-        live?.move(process, name: name) { [weak self] message in self?.liveRefused(message) }
+        live?.move(process, name: name) { [weak self] message in self?.liveRefused(message, title: Self.notMoved) }
     }
 
     /// «Move to LampBoard…» for a conversation in VS Code on another machine
@@ -191,14 +191,14 @@ extension PanelController {
             case .ended:
                 self.resumeElsewhere?(host, folder, id, name)
             case .notIt:
-                self.liveRefused("The VS Code process on \(host) had already ended, or is another one now. Nothing was moved.")
+                self.liveRefused("The VS Code process on \(host) had already ended, or is another one now. Nothing was moved.", title: Self.notMoved)
             case .stillRunning:
-                self.liveRefused("The VS Code process on \(host) is still running after ten seconds. Nothing was started, so the conversation has one writer.")
+                self.liveRefused("The VS Code process on \(host) is still running after ten seconds. Nothing was started, so the conversation has one writer.", title: Self.notMoved)
             case .locked:
                 // Another device's Move holds the lock (W3c); the Mac's takes it too since 2.4.
-                self.liveRefused("Another device is moving this conversation on \(host) now. Nothing was moved.")
+                self.liveRefused("Another device is moving this conversation on \(host) now. Nothing was moved.", title: Self.notMoved)
             case nil:
-                self.liveRefused("LampBoard could not reach \(host) to end the VS Code process. Nothing was moved.")
+                self.liveRefused("LampBoard could not reach \(host) to end the VS Code process. Nothing was moved.", title: Self.notMoved)
             }
         }
     }
@@ -224,16 +224,19 @@ extension PanelController {
         let config = try? Data(contentsOf: URL(fileURLWithPath: MoveHere.configPath(
             environment: ProcessInfo.processInfo.environment, home: AppConfig.homeDirectory.path)))
         guard MoveHere.isTrusted(folder: process.cwd, config: config) else {
-            liveRefused(LiveLaunch.StartFailure.untrusted.message)
+            liveRefused(LiveLaunch.StartFailure.untrusted.message, title: Self.notMoved)
             return nil
         }
         return process
     }
 
-    private func liveRefused(_ message: String) {
+    /// What was refused, in the alert's title (P17).
+    private static let notOpened = "Not opened", notStarted = "Not started", notMoved = "Not moved"
+
+    private func liveRefused(_ message: String, title: String? = nil) {
         Presence.activate()
         let alert = NSAlert()
-        alert.messageText = "The live view could not open"
+        alert.messageText = title ?? Self.notOpened
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
         alert.runModal()

@@ -58,6 +58,10 @@ public enum SettingsCatalog {
 
     private static func i(_ id: ID, _ label: String, _ help: String) -> Item { Item(id: id, label: label, help: help) }
 
+    /// The two sections other places send a person to, by their one name.
+    public static let otherMachines = "Other machines"
+    public static let actingOnSessions = "Acting on sessions"
+
     public static let sections: [Section] = [
         Section(title: "General", warns: false, groups: [
             Group(title: "The app", items: [
@@ -105,7 +109,7 @@ public enum SettingsCatalog {
                 i(.speak, "Say it aloud when I'm away from the keys", "After a minute without a key, screen unlocked. Never while you are away, muted or in focus."),
             ]),
             Group(title: "Quiet", items: [
-                i(.mute, "Mute all alerts", "For an hour. The rows still change colour."),
+                i(.mute, "Mute alerts", "For an hour. The rows still change colour."),
                 i(.away, "I'm away", "Also on after three minutes of locked screen. Back, one line says what the rows no longer show."),
                 i(.silenced, "Projects you've silenced", "Set from a row's Quiet menu: no alerts, or no blinking."),
             ]),
@@ -122,7 +126,7 @@ public enum SettingsCatalog {
                 i(.band, "Show what waits elsewhere above each prompt", "One line above the prompt of the other sessions, in the terminal and the Claude app. Not in VS Code."),
             ]),
         ]),
-        Section(title: "Acting from the panel", warns: true, groups: [
+        Section(title: actingOnSessions, warns: true, groups: [
             Group(title: "These act on your sessions", items: [
                 i(.sendMessages, "Send messages to sessions", "Write to a session from ⌘K (@name message): it waits in its terminal in the Hub, or goes into its own box. Anything running as you could then start a turn in your name: asks before it turns on."),
                 i(.answerPrompts, "Answer permission prompts and questions", "Needs the helper. Up to 55 seconds for a permission, 20 for a question, then the session asks as usual."),
@@ -140,7 +144,7 @@ public enum SettingsCatalog {
                 i(.lampMasterMuted, "Suggestions you turned off", "Kinds you asked not to see again, and the way to bring them back."),
             ]),
         ]),
-        Section(title: "Other Macs", warns: false, groups: [
+        Section(title: otherMachines, warns: false, groups: [
             Group(title: "Machines over ssh", items: [
                 i(.otherMacs, "Machines", "Their sessions appear as rows, through a tunnel over your own ssh. The machine needs key login, python3 and curl."),
             ]),

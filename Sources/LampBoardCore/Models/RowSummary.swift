@@ -57,6 +57,8 @@ public struct RowSummary: Sendable, Equatable {
     ///
     /// - Parameter revealable: whether the folder can be opened here. A session
     ///   on another machine has a path, and it is not a path on this one.
+    /// - Parameter place: where the card is shown: in the Hub a click on a project
+    ///   opens its page.
     public static func of(
         _ row: ColumnRow,
         now: Date,
@@ -244,13 +246,14 @@ public struct RowSummary: Sendable, Equatable {
     private static func keys(_ place: Place, revealable: Bool) -> String {
         var parts: [String]
         switch place {
-        case .panel: parts = ["click opens", "⌘ conversations", "⌥ keeps the green"]
+        case .panel: parts = ["click opens", "⌘ opens in the Hub", "⌥ keeps the green"]
         case .hubProject: parts = ["click its page", "two its conversation", "⌥ keeps the green"]
         case .hubConversation: return "click opens · drag it into a terminal to ask it"
         }
         if revealable { parts.append("⇧ folder") }
         return parts.joined(separator: " · ")
     }
+
     /// Why a worktree is worth saying in words.
     ///
     /// It changes what the repository **name** means: for a linked worktree the

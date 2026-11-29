@@ -26,7 +26,7 @@ enum LaunchAtLogin {
                 return nil
             case .needsStableSignature:
                 return """
-                Launch at login requires a stable signature.
+                Open at login requires a stable signature.
 
                 With an ad-hoc signature every rebuild creates a new identity, \
                 macOS registers a different app each time, and orphaned entries \
@@ -36,7 +36,7 @@ enum LaunchAtLogin {
                 ./Scripts/build-app.sh.
                 """
             case .needsBundle:
-                return "Launch at login only works when you run LampBoard.app, not the bare binary."
+                return "Open at login only works when you run LampBoard.app, not the bare binary."
             }
         }
     }

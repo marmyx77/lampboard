@@ -2,7 +2,7 @@ import LampBoardCore
 import SwiftUI
 
 /// «Browse…» (H1.4-2): a machine's folders, one level at a time, read with the
-/// Core's own listing (`RemoteFolders`); «Use This Folder» hands the folder back.
+/// Core's own listing (`RemoteFolders`); «Use this folder» hands the folder back.
 struct BrowseView: View {
     @Environment(LightsStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -52,7 +52,7 @@ struct BrowseView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Use This Folder") {
+                Button("Use this folder") {
                     if let listing { use(listing.path) }
                     dismiss()
                 }

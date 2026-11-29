@@ -40,7 +40,7 @@ extension PanelController {
     private func apply(_ change: DecisionBoardExchange.Change, on board: DecisionBoardService) {
         switch board.apply(change) {
         case .failure(let error):
-            store.reportError("The decision was not changed: \(error.sentence).")
+            store.reportError("The project rule was not changed: \(error.sentence).")
         case .success:
             store.clearError()
         }

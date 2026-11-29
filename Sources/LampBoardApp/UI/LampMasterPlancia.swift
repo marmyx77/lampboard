@@ -9,7 +9,7 @@ struct LampMasterPlanciaContent: View {
     let actions: LampMasterActions
 
     enum Sheet: String, CaseIterable, Identifiable {
-        case suggestions = "Suggestions", today = "Today", frame = "Frame", cost = "Cost"
+        case suggestions = "Suggestions", activity = "Activity", frame = "Frame", cost = "Cost"
         var id: String { rawValue }
     }
 
@@ -32,7 +32,7 @@ struct LampMasterPlanciaContent: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         switch sheet {
-                        case .today:
+                        case .activity:
                             ConversationBox(service: service)
                             AskedToday(lines: service.askedToday())
                             TodaySheet(lines: sheets.today)

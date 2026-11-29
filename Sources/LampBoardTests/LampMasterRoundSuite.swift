@@ -205,7 +205,8 @@ enum LampMasterRoundSuite {
             typealias A = S.Action
             t.expectEqual(LampMasterLine.button(A(kind: .ask, target: "bbbbbbbb", question: "Which port?")), "Open with the question")
             t.expectEqual(LampMasterLine.button(A(kind: .ask, target: "bbbbbbbb")), "Open", "no question to copy")
-            t.expectEqual(LampMasterLine.button(A(kind: .close)), "End session…")
+            t.expectEqual(LampMasterLine.button(A(kind: .close)), ActionName.endSession.label)
+            t.expectEqual(LampMasterLine.button(A(kind: .archive)), ActionName.removeRow.label, "the line's own name (D193)")
             t.expectNil(LampMasterLine.button(A(kind: .none)))
             let aimed = S(kind: .cross, sessions: ["aaaaaaaa"], text: "t", evidence: "e",
                           action: A(kind: .ask, target: "bbbbbbbb"), confidence: 0.8, key: "k")

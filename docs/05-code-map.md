@@ -1,13 +1,13 @@
 # Code map
 
-~136,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~137,100 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  41,464 lines · 270 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    39,353 lines · 199 files   shell: AppKit, network, windows
-  LampBoardTests/  26,567 lines · 168 files   1830 cases, instantaneous
+  LampBoardCore/  41,894 lines · 274 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    39,378 lines · 199 files   shell: AppKit, network, windows
+  LampBoardTests/  26,906 lines · 169 files   1847 cases, instantaneous
   LampBoardE2E/    7,174 lines · 29 files   239 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -74,9 +74,9 @@ saying why.
 
 ## `Menus/`
 
-### `Menus.swift` · 240
-The three menus as data (U3, D125): the panel's ⋯ with seven entries (an eighth
-while projects are hidden), a row's, which starts with Open in the Hub, offers its starts and its fork (D186)
+### `Menus.swift` · 274
+The menus as data (U3, D125): the panel's ⋯ in the mock's order, with the
+projects' entries where the Hub's forms can be reached, a row's, which starts with Open in the Hub, offers its starts and its fork (D186)
 in the shape of `StartMenus` (D188), and has two more submenus — *Quiet* for the
 ways of keeping it quiet, *More* for the rarer things —, and the lamp's, with what
 waits, the panel, the two ways of keeping quiet, where the panel lives, Settings
@@ -84,6 +84,20 @@ and Quit. The App only draws what it is given (`MenuEntriesView`).
 
 > **Adding an entry here** is adding it to a menu a test counts: the ⋯ had grown to
 > twenty-five entries one reasonable addition at a time.
+
+### `ActionNames.swift` · 101
+One name per action on every device (D193): the words, and the same without «…» for
+a sheet's title or the button that does it. `ActionNamesSuite` holds the table and reads every
+menu against it; `Apps/iOS/Tests/ActionNamesTests.swift` reads the phone's.
+
+### `ProjectMenus.swift` · 180
+A project's one menu and a conversation's one menu (D193), and the Hub's «+»: the
+same order wherever they are drawn. What is done to one conversation is in the
+conversation's menu; what is stored by folder or starts in it is the project's.
+
+### `MenuWords.swift` · 80
+Why an entry cannot be chosen now, said in the entry; the questions before a project
+leaves Projects, or a machine or a device is let go.
 
 ### `StartMenus.swift` · 67
 What a start menu offers, in one shape wherever a session starts from a menu
@@ -96,7 +110,7 @@ in which account.
 > **Touching here** changes every start menu at once, which is the point: a test
 > walks the tree and checks each start does what its place says.
 
-### `SettingsCatalog.swift` · 159
+### `SettingsCatalog.swift` · 181
 Every setting, its section, its group, its one name and the line saying what it
 does: eleven sections, from General to About & help, the three that act on the sessions
 or leave the Mac marked (iPhone & iPad since W5). The Settings window draws from it, and a menu that offers
@@ -1645,7 +1659,7 @@ window's header, read from the column's state.
 > Code believe it runs inside tmux or an editor. And an attach is the only way to
 > open a session that is already running: anything else is a second writer.
 
-### `LiveTarget.swift` · 254
+### `LiveTarget.swift` · 290
 What the live view can open (D132): `LiveTarget` is a background job of this Mac,
 a session in tmux here or on another machine, or a temporary one run in
 LampBoard's own terminal with no tmux (D168), with the command that opens each and
@@ -2426,6 +2440,11 @@ Flat or Org chart, the director, the account, the budget; what a role that is of
 owned passes to the manager. `TeamChange`: the diff in the sheet's words, the heir of
 a leaving role's items, and the `project/role` owners `lampd item gone` is given.
 
+### `TeamPickers.swift`
+What a role's pickers offer — when it wakes, how it runs, its permissions — in one
+vocabulary for the team's sheets and *Add role* (D193). `TeamChange.runs` and
+`TeamLive.how` keep their own words: they are sentences.
+
 ### `TeamCatalog.swift`
 The five example teams of `Tests/teams`, carried in the app as templates;
 `TeamSheetsSuite` fails when they and the folders differ.
@@ -3171,7 +3190,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `CapabilitiesWindow.swift` | 134 | «What LampBoard can do» (D127): the six groups, a badge for what needs the helper, *Try* doing the gesture in the real panel — the bar opened with its first characters typed, the samples, the legend — and *Turn on…* opening the switch in Settings, installing the helper first when it is the helper's |
 | `PanelTips.swift` | 70 | the tip at the top of the panel (D127): asked when the state changes and every half minute, never in the demo, only while the panel is on screen and the bar not being typed in; gone by itself when its thing is over; two lines and *Got it*, one line with a bulb in the narrow panel; remeasured, never rebuilt; shown tips kept by name with when |
 | `SettingsPanes.swift` | 497 | the sections of Settings (D125), and Look › Custom's pickers for every colour of the terminal, the sixteen ANSI colours named with their use (D167): Panel (where it lives, the lamp, its counter, width, the filter, terminal sessions, hidden projects, login), Clicks & keys (Accessibility, the VS Code tab, the bar from anywhere), Alerts (notifications, finished turns, the voice, mute, away, silenced projects with the way back, the phone), Claude Code & Codex (connect or disconnect, the helper, the band), Acting from the panel (sending, answering, the safety catch), Privacy & data (usage, updates, the search index), About & help (version and updates, Getting started, the legend, clearing the list) |
-| `OtherMacsPane.swift` | 126 | Settings › Other Macs: the machines over ssh, their tunnel and connection, Check, Connect… with the alert that says what it writes there, Disconnect, Forget |
+| `OtherMacsPane.swift` | 126 | Settings › Other machines: the machines over ssh, their tunnel and connection, Check, Connect… with the alert that says what it writes there, Disconnect… and Forget…, which ask (D193) |
 | `MenuEntriesView.swift` | 68 | a menu built in Core drawn as SwiftUI context-menu content — a switch as a check mark before its name, ⌘ and its key where there is one, a submenu as a menu — and as an `NSMenu` for the lamp (D125) |
 | `SettingsWindowController.swift` | 143 | owns the Settings window, 880 by 560, opened on a section by `--settings <section>`; activates the app so it comes up in front. `SettingsModel` reads the panel's flags every second and runs the panel's own actions, so a switch with a dialog first — sending messages, the usage — asks it here too |
 | `LampMasterSettings.swift` | 109 | Settings › LampMaster: the switch with the sentence that says what it sends and spends, on screen before it is pressed (D60); the second switch, which lets every session ask it (D63); how often, which model, the kinds switched off — by the person or by themselves, with why (D95) — and "Suggest again", which restarts a kind's count |
@@ -3192,7 +3211,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1830 cases
+## `LampBoardTests/` — 1847 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3228,8 +3247,9 @@ script, before it was split. The most important ones:
 | `BarCountSuite` | the bar's count by kind and by session, plural, a held ask counted, the held asks by session for the lines under the rows (D124) |
 | `AppLaunchSuite` | LampBoard as an app (D194): what an instance is and who started it, what opens on each launch, when the floating lights stand aside, what a quit asks, the Dock's number and menu, what the Hub was on as one line |
 | `AppMenusSuite` | the menu bar (D194): eight menus and no name twice, ⌘Q, no key two things where both are heard, every key with ⌘, what each entry says and why it cannot, Session and Project with what they cannot do |
-| `MenusSuite` | the ⋯'s eight entries with ⌘, on Settings, what is on checked, the hidden projects only when there are some; a row's eight with Quiet and More, nothing needing this Mac's files on a remote row, Don't blink only where something blinks; the lamp's, its summary, the other home (D125) |
+| `MenusSuite` | the ⋯'s entries in the mock's order with ⌘N, ⇧⌘N and ⌘, what is on checked, the hidden projects only when there are some; a row's with Quiet and More, nothing needing this Mac's files on a remote row, Don't blink only where something blinks or while it is on; a project's and a conversation's one menu, losing nothing of a row's; a disabled entry saying why; the lamp's, its summary, the other home (D125) |
 | `SettingsCatalogSuite` | eleven sections in order, one id and one name per setting and a line for each, the three marked sections, a menu's switch named as Settings names it (D125) |
+| `ActionNamesSuite` | every action's one name word for word, every Core menu calling an action by it, Settings' labels the same, the name without «…» (D193) |
 | `WelcomeSuite` | the seven screens and their buttons, Codex named only where it is, the samples marked and under their own folder, their colours playing out, added to the column's state and never to the store's (D126) |
 | `DemoScriptSuite` | the demo's script holding nothing real and catching what would be, a beat as the hook's payload, LampMaster's demo card, the allowance line, the permission and the answers it plays (D64, D120) |
 | `LearnSuite` | a tip the first time its thing is on screen and none otherwise, each once, one a day, the most urgent first, every sentence within two lines, holding only while its thing does; the catalogue's six groups, one name each, each capability tried, turned on or found, the helper's marked (D127) |
@@ -3657,5 +3677,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and eighty violations and demands one hundred and eighty catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and eighty-four violations and demands one hundred and eighty-four catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

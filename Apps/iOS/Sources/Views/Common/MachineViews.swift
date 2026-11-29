@@ -104,7 +104,7 @@ struct AddMachineView: View {
                     if case .confirm = step {
                         EmptyView()
                     } else {
-                        Button(isFailed ? "Try Again" : "Next") { ask() }
+                        Button(isFailed ? "Try again" : "Next") { ask() }
                             .disabled(!problems.isEmpty || step == .asking)
                             .accessibilityIdentifier("machine.save")
                     }
@@ -219,10 +219,10 @@ struct MachineDetailView: View {
                 authoriseSection
                 keysSection
                 Section {
-                    Button("Remove Machine", role: .destructive) { confirmRemove = true }
+                    Button("Forget this machine…", role: .destructive) { confirmRemove = true }
                         .accessibilityIdentifier("machineDetail.remove")
                 } footer: {
-                    Text("Its rows leave the column. Nothing on the machine changes.")
+                    Text(ForgetMachineWords.message)
                 }
             }
         }
@@ -230,12 +230,14 @@ struct MachineDetailView: View {
         .background(Theme.window)
         .navigationTitle(machine?.name ?? "Machine")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Remove \(machine?.name ?? "this machine")?", isPresented: $confirmRemove,
+        .confirmationDialog(ForgetMachineWords.title(machine?.name), isPresented: $confirmRemove,
                             titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
+            Button(ForgetMachineWords.confirm, role: .destructive) {
                 store.removeMachine(machineId)
                 dismiss()
             }
+        } message: {
+            Text(ForgetMachineWords.message)
         }
         .sheet(isPresented: $editing) {
             if let machine {
@@ -252,7 +254,7 @@ struct MachineDetailView: View {
                 .accessibilityIdentifier("machineDetail.address")
             LabeledContent("Tailnet", value: machine.tailnetAddress ?? "none")
                 .accessibilityIdentifier("machineDetail.tailnetAddress")
-            Button("Edit Addresses…") { editing = true }
+            Button("Edit addresses…") { editing = true }
                 .accessibilityIdentifier("machineDetail.editAddresses")
         } header: {
             Text("Addresses")
@@ -295,7 +297,7 @@ struct MachineDetailView: View {
                 }
             }
             if Self.canRetry(store.condition(of: machine)) {
-                Button("Try Again") { store.retry(machine) }
+                Button("Try again") { store.retry(machine) }
                     .accessibilityIdentifier("machineDetail.retry")
             }
         }
@@ -314,7 +316,7 @@ struct MachineDetailView: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("machineDetail.gesture")
-                copyButton("Copy Command", value: command, id: "machineDetail.copyGesture")
+                copyButton("Copy command", value: command, id: "machineDetail.copyGesture")
             } else if let keyProblem {
                 Text(keyProblem).foregroundStyle(Theme.warning)
             }
@@ -487,4 +489,11 @@ struct EditAddressesView: View {
             }
         }
     }
+}
+
+/// The question before a machine is forgotten, the same from its page and from a swipe.
+enum ForgetMachineWords {
+    static func title(_ name: String?) -> String { "Forget \(name ?? "this machine")?" }
+    static let message = "Its rows leave the column. Nothing on the machine changes."
+    static let confirm = "Forget"
 }

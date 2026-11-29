@@ -50,7 +50,7 @@ extension PanelController {
 
                 It signs the request with the token Claude Code already keeps in your                 keychain. It only reads it: renewing that token could sign you out of                 Claude Code, so if the token is too old the strip simply goes quiet until                 Claude Code refreshes it.
 
-                This is the only thing lampboard sends anywhere apart from the update                 check. Switch it off and it stops immediately.
+                It sends nothing else. What leaves this Mac is listed in Settings › Privacy &                 data. Switch it off and it stops immediately.
                 """
             )
         }

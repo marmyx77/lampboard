@@ -367,7 +367,7 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
         escape.discoverabilityTitle = "Escape"
         let next = UIKeyCommand(input: "j", modifierFlags: .command, action: #selector(nextWaiting(_:)))
         next.wantsPriorityOverSystemBehavior = true
-        next.discoverabilityTitle = "Next Session That Needs You"
+        next.discoverabilityTitle = "Next session that needs you"
         return slots + [escape, next]
     }
 

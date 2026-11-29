@@ -260,6 +260,23 @@ s = open(p).read().replace(" lines · ", " lines, ")
 open(p, "w").write(s)
 PY
 
+gate "No surface uses a retired name"
+
+# The phone's legend under its old name, written by hand where no suite reads.
+protect Apps/iOS/Sources/Views/Lights/Strips.swift
+attack "a name retired on the Mac back on the phone" '"Legend" is now "What the lights mean"' <<'PY'
+p = "Apps/iOS/Sources/Views/Lights/Strips.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(".navigationTitle(ActionName.legend.title)", '.navigationTitle("Legend")', 1))
+PY
+
+protect docs/guides/mac-and-node.md
+attack "a guide that sends a person to a section by its old name" '"Other Macs" is now "Other machines"' <<'PY'
+p = "docs/guides/mac-and-node.md"
+s = open(p).read()
+open(p, "w").write(s.replace("Settings › Other machines", "Settings › Other Macs", 1))
+PY
+
 gate "Code ported from Paperclip is credited"
 
 protect Ported/PAPERCLIP.md
@@ -628,6 +645,26 @@ s = open(p).read().replace(
     1,
 )
 open(p, "w").write(s)
+PY
+
+chapter "One name per action"
+
+# The same action under a second name in one menu (D193), as *End this session…*
+# was beside *End session…*.
+protect Sources/LampBoardCore/Menus/ProjectMenus.swift
+attack_swift "an action under a second name in one menu" "a conversation's menu calls endSession something else" 1 <<'PY'
+p = "Sources/LampBoardCore/Menus/ProjectMenus.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(".item(.endSession, ActionName.endSession.label)", '.item(.endSession, "End this session…")', 1))
+PY
+
+# A name changed in the table changes every surface at once: only words written
+# apart can notice.
+protect Sources/LampBoardCore/Menus/ActionNames.swift
+attack_swift "an action renamed in the table" "the name of removeRow" 1 <<'PY'
+p = "Sources/LampBoardCore/Menus/ActionNames.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case removeRow = "Remove this row"', 'case removeRow = "Remove from the list"', 1))
 PY
 
 chapter "One protocol, every source"

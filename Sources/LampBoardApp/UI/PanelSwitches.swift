@@ -46,7 +46,7 @@ extension PanelController {
 
     func toggleLaunchAtLogin() {
         if let failure = LaunchAtLogin.setEnabled(!LaunchAtLogin.isEnabled) {
-            Alerts.warn(title: "Launch at login", message: failure)
+            Alerts.warn(title: ActionName.openAtLogin.label, message: failure)
         }
         rebuildContent()
     }
@@ -70,7 +70,7 @@ extension PanelController {
             Sessions that are already open pick up the new configuration the next \
             time they start.
             """,
-            confirmTitle: "Install"
+            confirmTitle: "Connect"
         ) else { return }
 
         let reports = HookSetup.install(includeMessageDelivery: preferences.messageSendingEnabled)
@@ -121,10 +121,10 @@ extension PanelController {
             guard Alerts.confirm(
                 title: "Send messages to sessions?",
                 message: """
-                You will be able to type and dictate into the conversation window \
-                and the Plancia. A session of Claude Code 2.1.224 or later takes the \
-                message at once through its own message box; an older one at the end \
-                of its next turn. Either way the session acts on it with every \
+                You will be able to write to a session from ⌘K (@name message). It waits \
+                in the session's terminal in the Hub, or goes into its own message box; \
+                a session older than Claude Code 2.1.224 takes it at the end of its next \
+                turn. Once it has it, the session acts on it with every \
                 permission it already has: one that runs without asking will run \
                 its tools at once.
 
@@ -134,8 +134,8 @@ extension PanelController {
                 voice and your tools. Other accounts on this Mac are kept out; \
                 processes of your own cannot be.
 
-                Off, there is no listener and no mailbox at all, and the window \
-                still shows you every conversation.
+                Off, there is no listener and no mailbox at all, and the Hub \
+                still shows every conversation.
                 """,
                 confirmTitle: "Turn on"
             ) else { return }

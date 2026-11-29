@@ -640,7 +640,7 @@ struct TrafficLightColumn: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button(connected ? "No session at hand? Practice with samples" : "Connect Claude Code") {
+                Button(connected ? "No session at hand? Practice with samples" : "Connect Claude Code…") {
                     if connected { samples.start() } else { connect() }
                 }
                 .font(.system(size: 11, weight: .semibold))

@@ -218,7 +218,7 @@ struct RootView: View {
                                                 // client go with it to the new one (H1.1-7).
                                                 if case .terminal = selection { router.selection = nil }
                                             } label: {
-                                                Label("Open in New Window", systemImage: "macwindow.badge.plus")
+                                                Label(NewWindow.title, systemImage: "macwindow.badge.plus")
                                             }
                                             .accessibilityIdentifier("detail.newWindow")
                                         }
@@ -308,7 +308,7 @@ extension RootView {
                     .opacity(0)
                     .accessibilityHidden(true)
             }
-            Button("Next Session That Needs You", action: openNextWaiting)
+            Button("Next session that needs you", action: openNextWaiting)
                 .keyboardShortcut("j", modifiers: .command)
                 .opacity(0)
                 .accessibilityHidden(true)

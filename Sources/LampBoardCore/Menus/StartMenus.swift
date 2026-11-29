@@ -31,9 +31,9 @@ public struct StartOffer: Equatable, Sendable {
     public let keepsRunning: Bool
     public let title: String
 
-    public static let keepsRunning = StartOffer(kind: .new, keepsRunning: true, title: "Start a session that keeps running")
-    public static let endsWhenClosed = StartOffer(kind: .new, keepsRunning: false, title: "Start a session that ends when closed")
-    public static let fork = StartOffer(kind: .fork, keepsRunning: true, title: "Fork this conversation")
+    public static let keepsRunning = StartOffer(kind: .new, keepsRunning: true, title: ActionName.keepsRunning.label)
+    public static let endsWhenClosed = StartOffer(kind: .new, keepsRunning: false, title: ActionName.endsWhenClosed.label)
+    public static let fork = StartOffer(kind: .fork, keepsRunning: true, title: ActionName.fork.label)
 }
 
 extension Menus {
@@ -56,12 +56,12 @@ extension Menus {
             }
         }
         var entries = items(skipping: false, account: nil)
-        entries.append(.submenu("Skipping permissions", items(skipping: true, account: nil)))
+        entries.append(.submenu(ActionName.skippingPermissions.label, items(skipping: true, account: nil)))
         for account in accounts {
-            entries.append(.submenu("As \(account.name)", items(skipping: false, account: account)
-                + [.submenu("Skipping permissions", items(skipping: true, account: account))]))
+            entries.append(.submenu(ActionName.startAs(account.name), items(skipping: false, account: account)
+                + [.submenu(ActionName.skippingPermissions.label, items(skipping: true, account: account))]))
         }
-        if form { entries.append(.item(.newSessionHere, "New session here…")) }
+        if form { entries.append(.item(.newSessionHere, ActionName.newSessionHere.label)) }
         return entries
     }
 }

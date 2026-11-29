@@ -476,7 +476,7 @@ struct Preferences {
         nonmutating set { defaults.set(newValue.rawValue, forKey: Key.sessionPermissions) }
     }
 
-    /// The person's own agents, as Settings › Acting from the panel keeps them
+    /// The person's own agents, as Settings › Acting on sessions keeps them
     /// (r5.3 §21): one per line, `Name = command`.
     var agentCommandsText: String {
         get { defaults.string(forKey: Key.agentCommands) ?? "" }
@@ -542,7 +542,7 @@ struct Preferences {
     }
 
     /// The safety catch while away (D116): on unless switched off in Settings,
-    /// Acting from the panel (U3).
+    /// Acting on sessions (U3).
     var safetyCatch: Bool {
         get { !defaults.bool(forKey: Key.safetyCatchOff) }
         nonmutating set { defaults.set(!newValue, forKey: Key.safetyCatchOff) }

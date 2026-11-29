@@ -221,8 +221,8 @@ lampd away on     # destructive commands wait for you
 lampd away off
 ```
 
-The founder pulls STOP from the phone: a node session's terminal, **Shell in This
-Folder**, `lampd stop`. Typed into the session's own prompt, it would go to Claude.
+The founder pulls STOP from the phone: a node session's terminal, **Shell**,
+`lampd stop`. Typed into the session's own prompt, it would go to Claude.
 
 - **Not yet:** STOP or away as a button in the Hub or on the phone.
 - **Not yet:** the Mac's *I'm away* switching `lampd away` on. It quiets the
@@ -522,8 +522,8 @@ Then close the Mac. During the night:
   runs once seen and due; everything else waits, held;
 - each item that enters Needs you or Broken rings the phone once.
 
-If anything looks wrong from the phone: a node session's terminal, **Shell in This
-Folder**, `lampd stop`. Everything stops at its next step, and nothing passed meanwhile is
+If anything looks wrong from the phone: a node session's terminal, **Shell**,
+`lampd stop`. Everything stops at its next step, and nothing passed meanwhile is
 lost: `lampd resume` gives each passed deadline a new one.
 
 ## 9. The daily routine

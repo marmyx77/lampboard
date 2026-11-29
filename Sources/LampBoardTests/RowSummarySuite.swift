@@ -216,6 +216,12 @@ enum RowSummarySuite {
             t.expectNil(summary(row([session()])).notice, "and not at all when it is not true")
         },
 
+        TestCase("The keys say what each gesture does: in the Hub's column a click opens the project (P39)") { t in
+            t.expect(summary(row([session()])).keys.hasPrefix("click opens · ⌘ opens in the Hub · ⌥ keeps the green"), summary(row([session()])).keys)
+            let hub = RowSummary.of(row([session()]), now: now, place: .hubProject, calendar: calendar).keys
+            t.expect(hub.hasPrefix("click its page · two its conversation · ⌥ keeps the green"), hub)
+        },
+
         TestCase("The moment is a value, not a sentence") { t in
             // The row says `1d`; this says which day. The two are the pair that
             // let the row get short enough to give the name back its width.

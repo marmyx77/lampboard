@@ -354,5 +354,14 @@ enum TeamSheetsSuite {
             let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             t.expect(said.contains("folder=1\n") && said.contains("claude=1\n") && !said.contains("team=1"), said)
         },
+
+        TestCase("A role's pickers have one vocabulary, the mock's, in both forms (P41)") { t in
+            t.expectEqual(TeamPickers.whens.map(\.label), ["When you ask", "Every 10 min", "Every hour", "Every 2 hours", "Every night"])
+            t.expectEqual(TeamPickers.runs.map(\.label), ["Per task, then ends", "Keeps running in tmux", "Ends when its terminal closes"])
+            t.expectEqual(TeamPickers.permissions(attended: false).map(\.label), ["Skip permissions", "Settings' mode, deny instead of asking"])
+            t.expectEqual(TeamPickers.permissions(attended: true).map(\.label), ["Skip permissions", "Settings' mode", "Ask every time"])
+            t.expectEqual(TeamPickers.permissions(attended: true).map(\.value), [.skip, .deny, .ask])
+            t.expectEqual(TeamChange.runs(.tmux), "kept in tmux", "a sentence keeps its own words")
+        },
     ])
 }

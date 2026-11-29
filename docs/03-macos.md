@@ -402,7 +402,7 @@ The workaround that does work is the macOS Shortcuts app, bound to
 
 ---
 
-## 7. Launch at login
+## 7. Open at login
 
 `SMAppService.mainApp.register()` **must not be used with an ad-hoc signature**:
 macOS registers an app that becomes a different one on every build, and orphaned

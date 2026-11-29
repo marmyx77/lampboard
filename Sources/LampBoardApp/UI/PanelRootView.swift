@@ -369,7 +369,7 @@ struct PanelRootView: View {
                 } else {
                     HStack(spacing: 5) {
                         Image(systemName: "rectangle.split.3x1").font(.system(size: 10, weight: .medium))
-                        Text("Open the Hub").font(.system(size: 11, weight: .medium, design: .rounded)).fixedSize()
+                        Text(ActionName.openHub.label).font(.system(size: 11, weight: .medium, design: .rounded)).fixedSize()
                     }
                     .padding(.horizontal, 10)
                 }
@@ -381,8 +381,8 @@ struct PanelRootView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, flags.compact ? 5 : 0)
-        .tooltip("Open the Hub: your Inbox, your projects and their sessions in their own terminals (⌘⇧L)")
-        .accessibilityLabel("Open the Hub")
+        .tooltip("\(ActionName.openHub.label): your Inbox, your projects and their sessions in their own terminals (⌘⇧L)")
+        .accessibilityLabel(ActionName.openHub.label)
         .accessibilityIdentifier("panel.openHub")
     }
 
@@ -432,7 +432,7 @@ struct PanelRootView: View {
         }
     }
 
-    /// The panel's ⋯ (U3): seven entries, built in Core (`Menus.panel`).
+    /// The panel's ⋯ (U3), built in Core (`Menus.panel`).
     /// Everything that used to follow them lives in Settings.
     private var menu: some View {
         MenuEntriesView(
@@ -549,7 +549,7 @@ private struct SampleBand: View {
                         .buttonStyle(.plain)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(StatusPalette.fixTint)
-                        .accessibilityLabel("Remove the sample rows")
+                        .accessibilityLabel(ActionName.removeSamples.label)
                 }
             }
         }

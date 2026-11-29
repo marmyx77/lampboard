@@ -133,7 +133,7 @@ public enum SelectionMenus {
             lines.append(ProjectLine(.item(.addTeam, "Add a team…")))
         }
         lines.append(ProjectLine(.divider))
-        lines.append(project.isAttached ? ProjectLine(.item(.remove, "Remove from Projects")) : ProjectLine(.item(.keep, "Keep in Projects")))
+        lines.append(project.isAttached ? ProjectLine(.item(.remove, "Remove from Projects…")) : ProjectLine(.item(.keep, "Keep in Projects")))
         return lines
     }
 

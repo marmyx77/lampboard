@@ -12,8 +12,8 @@ the tunnel between them, and the phone's way into the node.
 
 | Where | What | Started by |
 |---|---|---|
-| **mac** | LampBoard: the panel and the Hub; its server on `127.0.0.1:9877`, never exposed; an ssh server of its own for paired phones, on a port of its own, open only while a device is paired or a code is shown | you, or launch at login |
-| **mac** | the reverse ssh tunnel to the node, and on that same connection `lampd mac-link`: the Mac's presence and settings down, the node's state up | LampBoard, for each machine in Settings › Other Macs |
+| **mac** | LampBoard: the panel and the Hub; its server on `127.0.0.1:9877`, never exposed; an ssh server of its own for paired phones, on a port of its own, open only while a device is paired or a code is shown | you, or *Open at login* |
+| **mac** | the reverse ssh tunnel to the node, and on that same connection `lampd mac-link`: the Mac's presence and settings down, the node's state up | LampBoard, for each machine in Settings › Other machines |
 | **node** | Claude Code sessions, best in tmux; LampBoard's hooks (and the helper) in `~/.claude`, posting to `127.0.0.1` on a port derived from your uid (30000 + uid % 20000), the node end of the tunnel | LampBoard's **Connect…** writes the hooks; you or LampBoard start the sessions |
 | **node** | `lampd serve` (`lampd.service`, `systemd --user`): reads Claude Code's files every five seconds and serves the phone; sends the node's notifications through the push relay | `Scripts/lampd-install.sh` |
 | **node** | `lampd-contract.timer`: checks Claude Code's events and files when its version changes, daily | `Scripts/lampd-install.sh` |
@@ -44,7 +44,7 @@ nobody logs into, check `loginctl show-user "$USER" -p Linger`.
 
 ## 1. The tunnel: the node's sessions on the Mac
 
-In **Settings › Other Macs** add the machine under the name ssh knows it by, and
+In **Settings › Other machines** add the machine under the name ssh knows it by, and
 press **Connect…**. Or from a terminal on the Mac:
 
 ```bash
@@ -123,8 +123,8 @@ ticked. The Mac then runs `lampd devices add` on the node over its own ssh, and
 hands the phone the node's address and host key from its own `known_hosts`: trust
 carried, not guessed. **Forget** on the Mac revokes the device on those nodes too.
 
-**By address, without the Mac.** On the phone: Settings › **Add a Machine by
-Address…**, with the host, the ssh port, the user and, for away from home, a
+**By address, without the Mac.** On the phone: Settings › **Add a machine by
+address…**, with the host, the ssh port, the user and, for away from home, a
 tailnet host. The phone shows the host key's fingerprint for you to confirm, then
 the command to run once on the node, as that user:
 

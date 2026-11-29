@@ -55,7 +55,7 @@ struct PanelPane: View {
                     Picker("", selection: Binding(get: { flags.home }, set: { wanted in
                         if wanted != flags.home { model.run { $0.toggleHome() } }
                     })) {
-                        Text("Floating window").tag(PanelHome.floating)
+                        Text("Its own window").tag(PanelHome.floating)
                         Text("Menu bar").tag(PanelHome.menuBar)
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -90,7 +90,7 @@ struct PanelPane: View {
                     model.run { $0.toggleTerminalSessions() }
                 }
                 SettingRow(id: .hiddenProjects) {
-                    Button(flags.hiddenCount == 0 ? "None hidden" : "Show \(flags.hiddenCount) again") {
+                    Button(flags.hiddenCount == 0 ? "None hidden" : ActionName.showHidden(flags.hiddenCount)) {
                         model.run { $0.showHiddenAgain() }
                     }
                     .disabled(flags.hiddenCount == 0)
@@ -152,7 +152,7 @@ struct ClicksPane: View {
                     }
                 } else {
                     SettingRow(id: .liveCustomColors) {
-                        Menu("Start Custom from this look") {
+                        Menu("Start Custom from…") {
                             ForEach(LiveTheme.presets, id: \.id) { preset in
                                 Button(preset.name) {
                                     preferences.startCustom(from: preset)
@@ -242,11 +242,11 @@ struct AlertsPane: View {
             SettingsGroupBox(title: groupTitle(.mute)) {
                 SettingRow(id: .mute) {
                     if let until = flags.mutedUntil {
-                        Button("Resume (muted until \(until.formatted(date: .omitted, time: .shortened)))") {
+                        Button(ActionName.resumeAlerts(until: until.formatted(date: .omitted, time: .shortened))) {
                             model.run { $0.clearMute() }
                         }
                     } else {
-                        Button("For 1 hour") { model.run { $0.muteForAnHour() } }
+                        Button(ActionName.muteForAnHour.label) { model.run { $0.muteForAnHour() } }
                     }
                 }
                 SettingToggle(id: .away, isOn: flags.isAway) { _ in model.run { $0.toggleAway() } }
@@ -418,15 +418,15 @@ struct AboutPane: View {
                 }
             }
             SettingRow(id: .gettingStarted) {
-                Button("Open…") { WelcomeWindowController.shared.show() }
+                Button("Open") { WelcomeWindowController.shared.show() }
             }
             SettingRow(id: .capabilities) {
-                Button("Open…") { CapabilitiesWindowController.shared.show() }
+                Button("Open") { CapabilitiesWindowController.shared.show() }
             }
             SettingRow(id: .samples) {
                 Button("Start") { model.startSamples() }
             }
-            SettingRow(id: .legend) { Button("Open…") { model.run { $0.openLegend() } } }
+            SettingRow(id: .legend) { Button("Open") { model.run { $0.openLegend() } } }
             SettingRow(id: .clearList) { Button("Clear…") { model.run { $0.clearSessions() } } }
         }
     }

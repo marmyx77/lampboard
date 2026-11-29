@@ -47,7 +47,7 @@ public enum LampMasterHands {
             case .stopSession:
                 return "Stops the turn a session is running (Esc in its terminal). Only a session in tmux that is working."
             case .startSession:
-                return "Starts a session in a project folder, on this Mac or on a machine of Settings › Other Macs; "
+                return "Starts a session in a project folder, on this Mac or on a machine of Settings › \(SettingsCatalog.otherMachines); "
                     + "or takes up a past conversation by its id (resume). keepsRunning true (the default) runs it in "
                     + "tmux, where it outlives LampBoard; false runs it in the Hub's own terminal and it ends when closed. "
                     + "permissions: ask (Claude Code asks), allowBypass (bypass offered on Shift+Tab) or bypass (it never "

@@ -68,11 +68,11 @@ struct SettingsView: View {
         case "Clicks & keys": ClicksPane(model: model)
         case "Alerts": AlertsPane(model: model)
         case "Claude Code & Codex": AgentsPane(model: model)
-        case "Acting from the panel": ActingPane(model: model)
+        case SettingsCatalog.actingOnSessions: ActingPane(model: model)
         case "LampMaster": SettingsGroupBox(title: SettingsCatalog.section(of: .lampMaster).groups[0].title, warns: true) {
             LampMasterSettings(service: lampMaster)
         }
-        case "Other Macs": OtherMacsPane(fleet: fleet)
+        case SettingsCatalog.otherMachines: OtherMacsPane(fleet: fleet)
         case "iPhone & iPad": MobilePane(server: mobile)
         case "Privacy & data": PrivacyPane(model: model)
         default: AboutPane(model: model)
@@ -82,7 +82,7 @@ struct SettingsView: View {
     private func tint(_ section: SettingsCatalog.Section) -> Color {
         switch section.title {
         case "General", "Panel", "Clicks & keys": return .blue
-        case "Alerts", "Acting from the panel", "iPhone & iPad": return .orange
+        case "Alerts", SettingsCatalog.actingOnSessions, "iPhone & iPad": return .orange
         case "Claude Code & Codex": return .green
         case "LampMaster": return StatusPalette.lampMasterTint
         default: return .gray

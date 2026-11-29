@@ -52,7 +52,7 @@ enum HandoffSuite {
             t.expectEqual(noMod?.detail, "Its session needs the LampBoard helper 1.5.0: restart it after the update")
             let off = results("/handoff @events @api", sending: false).first
             t.expectNil(off?.sessionId)
-            t.expectEqual(off?.detail, "Turn on \"Send messages to sessions\" in Settings › Acting from the panel first")
+            t.expectEqual(off?.detail, "Turn on \"Send messages to sessions\" in Settings › Acting on sessions first")
         },
 
         TestCase("To a session on another machine the handoff is copied") { t in

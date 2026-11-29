@@ -16,12 +16,12 @@ extension PanelController {
             .min()
     }
 
-    /// What the row's menu offers: "Use Sonnet until 13:10", or the model it runs
-    /// on now when lowered; `nil` when nothing can be offered.
+    /// What the row's menu offers: "Use Sonnet until the window resets (13:10)",
+    /// the same when it is on; `nil` when nothing can be offered.
     func governorOffer(for row: ColumnRow) -> GovernorOffer? {
         let session = row.primary
         guard !row.workspace.isRemote, session.harness == .claudeCode, let governor else { return nil }
-        if let lowered = governor.model(for: session.id) { return .lowered(PlanciaHeader.model(lowered)) }
+        if let lowered = governor.model(for: session.id) { return .lowered(PlanciaHeader.model(lowered), until: windowResetsAt) }
         guard session.id != preferences.focusedSession, let until = windowResetsAt, until > Date(),
               let model = session.context?.model, let target = GovernorPlan.lowered(from: model) else { return nil }
         return .lower(PlanciaHeader.model(target), until: until)
@@ -44,16 +44,20 @@ extension PanelController {
 /// What a row's menu says about the governor.
 enum GovernorOffer: Equatable {
     case lower(String, until: Date)
-    case lowered(String)
+    case lowered(String, until: Date?)
 
+    /// One switch, one name: the menu draws its tick (P16).
     var title: String {
+        func clock(_ date: Date) -> String {
+            let format = DateFormatter()
+            format.dateFormat = "HH:mm"
+            return format.string(from: date)
+        }
         switch self {
-        case .lower(let model, let until):
-            let clock = DateFormatter()
-            clock.dateFormat = "HH:mm"
-            return "Use \(model) until the window resets (\(clock.string(from: until)))"
-        case .lowered(let model):
-            return "✓ On \(model) until the reset — back to its own model"
+        case .lower(let model, let until): return ActionName.useModel(model, until: clock(until))
+        case .lowered(let model, let until): return ActionName.useModel(model, until: until.map(clock))
         }
     }
+
+    var isOn: Bool { if case .lowered = self { return true }; return false }
 }

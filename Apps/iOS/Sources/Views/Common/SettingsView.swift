@@ -7,6 +7,7 @@ struct SettingsView: View {
     /// One sheet modifier: adding a machine by address, or pairing a Mac.
     @State private var sheet: Sheet?
     @State private var pairStart: PairMacView.Start = .scan
+    @State private var forgetting: Machine?
 
     enum Sheet: String, Identifiable {
         case add, pairMac
@@ -36,11 +37,15 @@ struct SettingsView: View {
                             }
                         }
                         .accessibilityIdentifier("settings.machine.\(machine.name)")
+                        // It asks, as the machine's page does: not the list's own delete, which would not.
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button("Forget…") { forgetting = machine }.tint(.red)
+                                .accessibilityIdentifier("settings.forget.\(machine.name)")
+                        }
                     }
-                    .onDelete { store.removeMachines(at: $0) }
                     Button("Pair a Mac…") { pairStart = .scan; sheet = .pairMac }
                         .accessibilityIdentifier("settings.pairMac")
-                    Button("Add a Machine by Address…") { sheet = .add }
+                    Button("Add a machine by address…") { sheet = .add }
                         .accessibilityIdentifier("settings.addMachine")
                 } header: {
                     Text("Machines")
@@ -92,6 +97,14 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .confirmationDialog(ForgetMachineWords.title(forgetting?.name),
+                                isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
+                                titleVisibility: .visible, presenting: forgetting) { machine in
+                Button(ForgetMachineWords.confirm, role: .destructive) { store.removeMachine(machine.id) }
+                    .accessibilityIdentifier("settings.forget.confirm")
+            } message: { _ in
+                Text(ForgetMachineWords.message)
             }
             .sheet(item: $sheet) { sheet in
                 Group {

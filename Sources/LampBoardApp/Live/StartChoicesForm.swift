@@ -123,7 +123,7 @@ struct StartChoicesForm: View {
             VStack(alignment: .leading, spacing: 3) {
                 Toggle("Skip permissions", isOn: $choices.skipping)
                     .accessibilityIdentifier("\(id).skipPermissions")
-                Text("Claude Code runs any command and edits any file without asking. Only this session; Settings › Acting from the panel keeps the rest.")
+                Text("Claude Code runs any command and edits any file without asking. Only this session; Settings › \(SettingsCatalog.actingOnSessions) keeps the rest.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -439,7 +439,7 @@ struct HubTeamPageSwitch<Content: View>: View {
                               teams.page = nil
                               guard teams.projects.add(path: path, host: host) else {
                                   return Alerts.tell(title: "This folder cannot be attached",
-                                                     message: "A project is an absolute folder, on this Mac or on a machine in Settings › Other Macs.")
+                                                     message: "A project is an absolute folder, on this Mac or on a machine in Settings › Other machines.")
                               }
                               let ref = HubProjectRef(root: path, host: host)
                               model.revealTeam?(ref)

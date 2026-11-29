@@ -233,6 +233,22 @@ final class ActionsTests: XCTestCase {
         XCTAssertFalse(terminal.more.contains(.dismiss), "where nothing keeps it, a row is not taken off")
     }
 
+    /// A conversation's line has that conversation's menu (D193): what acts on the
+    /// project is the project's.
+    func testAConversationsOwnMenu() {
+        var editor = session("e", .idle, project: "/w/site", source: "m")
+        editor.entrypoint = MoveHere.editorEntrypoint
+        let menu = RowMenu.ofConversation(editor, acting: RowMenu.Acting(canDismiss: false))
+        XCTAssertEqual(menu.open, [.open, .moveHere, .endSession])
+        XCTAssertEqual(menu.more, [.openWithoutMarkingRead, .markUnread, .files, .message, .mention])
+        XCTAssertTrue(menu.main.isEmpty && menu.quiet.isEmpty, "its name, its place and its quiet are kept by project on the phone")
+        let demo = RowMenu.ofConversation(session("t", .working, project: "/w/api", source: "m"), acting: nil)
+        XCTAssertEqual(demo.open, [.open], "the demo takes no actions")
+        XCTAssertEqual(demo.more, [.openWithoutMarkingRead])
+        let silent = RowMenu.ofConversation(editor, acting: RowMenu.Acting(canDismiss: false, sendsMessages: false))
+        XCTAssertFalse(silent.more.contains(.message), "Send messages is off where the Mac keeps it")
+    }
+
     func testAnAtNameInTheSearchFindsTheSessionAndWhatToSay() {
         let rows = [row([session("a", .idle, project: "/w/api", source: "m", title: "Payments")]),
                     row([session("c", .idle, project: "/w/old", source: "m", title: "Payments old")]),
