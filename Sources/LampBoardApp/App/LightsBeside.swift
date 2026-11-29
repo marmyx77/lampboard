@@ -19,6 +19,9 @@ final class LightsBeside {
     /// The Hub is about to open: at a launch, the lights are not shown first to
     /// be taken away a moment later.
     var expectsHub = false
+    /// The Hub is going in or out of full screen: for longer than the settle it is
+    /// on neither Space, and the lights would come and go (measured: twice).
+    private var betweenSpaces = false
     /// How many times the lights came or went, for the tests: no flicker is a number.
     private(set) var changes = 0
 
@@ -34,6 +37,13 @@ final class LightsBeside {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 guard mine(note) else { return }
                 MainActor.assumeIsolated { self?.changed() }
+            })
+        }
+        for (name, moving) in [(NSWindow.willEnterFullScreenNotification, true), (NSWindow.willExitFullScreenNotification, true),
+                               (NSWindow.didEnterFullScreenNotification, false), (NSWindow.didExitFullScreenNotification, false)] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                guard mine(note) else { return }
+                MainActor.assumeIsolated { self?.move(moving) }
             })
         }
         for name in [NSApplication.didHideNotification, NSApplication.didUnhideNotification] {
@@ -55,6 +65,17 @@ final class LightsBeside {
         var hub = self.hub()
         if expectsHub { hub = LightsRule.Hub(isVisible: true, isMinimized: false, appIsHidden: false, isOnThisSpace: true) }
         return LightsRule.floats(home: panel.home, keepsBesideHub: keeps() || Presence.current != .regular, hub: hub, fetched: fetched)
+    }
+
+    private func move(_ moving: Bool) {
+        betweenSpaces = moving
+        guard moving else { return }
+        // One that macOS refused says nothing more: the lights do not wait on it for ever.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.betweenSpaces else { return }
+            self.betweenSpaces = false
+            self.follow()
+        }
     }
 
     /// Something moved: looked at once it has settled.
@@ -95,7 +116,7 @@ final class LightsBeside {
     func follow() {
         settling?.cancel()
         settling = nil
-        guard let panel, panel.home == .floating else { return }
+        guard let panel, panel.home == .floating, !betweenSpaces else { return }
         panel.panel.canHide = Presence.current != .regular
         let wanted = floats
         guard wanted != panel.panel.isVisible else { return }

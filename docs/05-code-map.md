@@ -6,9 +6,9 @@ it exists, and **what you would break** by touching it.
 ```
 Sources/
   LampBoardCore/  39,839 lines · 264 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    37,722 lines · 197 files   shell: AppKit, network, windows
+  LampBoardApp/    37,744 lines · 197 files   shell: AppKit, network, windows
   LampBoardTests/  26,107 lines · 167 files   1803 cases, instantaneous
-  LampBoardE2E/    6,711 lines · 28 files   225 cases, the real binary
+  LampBoardE2E/    6,712 lines · 28 files   225 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -2568,7 +2568,7 @@ LampBoard as a regular app (D194).
 | `Presence.swift` | 66 | the activation policy and every activation, and nowhere else (a gate reads the sources for it); settled before the app runs |
 | `AppDelegateApp.swift` | 200 | what opens at a launch and at a second one, the Dock's menu, quitting, the menu bar's entries carried out; `AppQuit`, how a run ends |
 | `AppMenuSelection.swift` | 200 | Session and Project filled from what is chosen when they open, and looked at again when an entry is chosen; `SessionMenuContext`, the chosen conversation as its own menu knows it |
-| `LightsBeside.swift` | 111 | the floating lights beside the Hub: listens to macOS, lets a change settle, fetches them over the Hub when asked |
+| `LightsBeside.swift` | 132 | the floating lights beside the Hub: listens to macOS, lets a change settle, fetches them over the Hub when asked |
 | `AppPreferences.swift` | 85 | whether LampBoard is in the Dock, where the Hub was and what it was on |
 | `AppTestHooks.swift` | 90 | the app around the Hub as a test sees and drives it, under a fake home |
 

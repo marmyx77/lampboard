@@ -13,22 +13,21 @@ struct HubColumnFoot: View {
     private let tick = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        let actions = model.deps.footActions()
-        let flags = model.deps.footFlags()
+        let state = model.deps.footState()
         HStack(spacing: 8) {
             Menu {
-                MenuEntriesView(entries: Self.entries(flags), perform: { perform($0, actions) })
+                MenuEntriesView(entries: Self.entries(state), perform: { perform($0) })
             } label: { MockDots() }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .foregroundStyle(HubPalette.muted)
                 .help("Options and Settings")
                 .accessibilityLabel("Options and Settings")
                 .accessibilityIdentifier("hub.column.menu")
-            if let quiet = Self.quiet(flags) {
+            if let quiet = Self.quiet(state) {
                 Text(quiet).css(11).foregroundStyle(HubPalette.muted).truncationMode(.tail)
             }
             Spacer(minLength: 4)
-            Button(flags?.isAway == true ? "I'm back" : "I'm away") { actions?.toggleAway(); now = Date() }
+            Button(state?.isAway == true ? "I'm back" : "I'm away") { perform(.away) }
                 .buttonStyle(MockLinkStyle(size: 11.5))
                 .help(SettingsCatalog.item(.away).help)
                 .accessibilityIdentifier("hub.column.away")
@@ -41,23 +40,21 @@ struct HubColumnFoot: View {
     }
 
     /// The panel's ⋯, without the way to where the person is.
-    static func entries(_ flags: PanelFlags?) -> [MenuEntry] {
-        guard let flags else { return [] }
-        return Menus.panel(PanelMenuState(onlyWaiting: flags.onlyWaiting, mutedUntil: flags.mutedUntil, isAway: flags.isAway,
-                                          hiddenCount: flags.hiddenCount),
-                           time: { $0.formatted(date: .omitted, time: .shortened) })
+    static func entries(_ state: PanelMenuState?) -> [MenuEntry] {
+        guard let state else { return [] }
+        return Menus.panel(state, time: { $0.formatted(date: .omitted, time: .shortened) })
             .filter { if case .item(.openConversations, _, _, _, _) = $0 { return false } else { return true } }
     }
 
-    static func quiet(_ flags: PanelFlags?) -> String? {
-        guard let flags else { return nil }
-        if flags.isAway { return "Away" }
-        return flags.mutedUntil.map { "Muted until \($0.formatted(date: .omitted, time: .shortened))" }
+    static func quiet(_ state: PanelMenuState?) -> String? {
+        guard let state else { return nil }
+        if state.isAway { return "Away" }
+        return state.mutedUntil.map { "Muted until \($0.formatted(date: .omitted, time: .shortened))" }
     }
 
-    private func perform(_ command: MenuCommand, _ actions: PanelActions?) {
+    private func perform(_ command: MenuCommand) {
         // With the Hub's own project in the form, as ⌘N everywhere in it.
-        if command == .newSession { AppMenu.shared.perform(.newSession) } else { actions?.perform(command) }
+        if command == .newSession { AppMenu.shared.perform(.newSession) } else { model.deps.footActions()?.perform(command) }
         now = Date()
     }
 }

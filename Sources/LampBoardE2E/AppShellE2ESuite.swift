@@ -296,6 +296,7 @@ enum AppShellE2ESuite {
                 guard run.wait(6, { run.app()["hubFullScreen"] as? Bool == true }) else { return a.fail("macOS did not take it full screen here: \(run.app())") }
                 Thread.sleep(forTimeInterval: 1.5)
                 a.expectEqual(run.app()["panelVisible"] as? Bool, false)
+                a.expectEqual(run.app()["lightsChanges"] as? Int, 0, "no light came and went on the way")
                 a.expectEqual(run.wish(["choose": ["View", "Show lights only"]]), 204)
                 a.expect(run.wait(8) { run.app()["hubVisible"] as? Bool == false && run.app()["hubFullScreen"] as? Bool == false }, "out of its Space, and away: \(run.app())")
                 a.expect(run.wait { run.app()["panelVisible"] as? Bool == true }, "the lights")

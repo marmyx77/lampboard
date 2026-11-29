@@ -69,7 +69,11 @@ enum HubSetup {
         }
         deps.bar = panel.bar
         deps.footActions = { [weak panel] in panel?.makeActions() }
-        deps.footFlags = { [weak panel] in panel?.panelFlags }
+        // Not the panel's flags, which read the agents' settings from the disk.
+        deps.footState = { [weak panel] in
+            panel.map { PanelMenuState(onlyWaiting: $0.preferences.showsOnlyWaiting, mutedUntil: $0.preferences.mutedUntil,
+                                       isAway: $0.away?.isAway ?? false, hiddenCount: $0.preferences.hiddenWorkspaces.count) }
+        }
         deps.column = { [weak panel] in
             guard let panel else { return (.empty, []) }
             return (ColumnLayout.render(store.state, options: panel.columnOptions, now: Date()), panel.preferences.expandedRows)
