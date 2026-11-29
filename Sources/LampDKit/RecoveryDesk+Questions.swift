@@ -121,7 +121,7 @@ extension RecoveryDesk {
                 guard !wakes.isEmpty, !items.isEmpty, wakes.allSatisfy({ $0.item != nil || $0.actorKind == RewakeThrottle.Actor.lampd.rawValue }) else { continue }
                 var f = PointlessContinuation.Facts()
                 f.itemClosed = items.allSatisfy { id in state[id].map { !$0.isOpen } ?? false }
-                f.carriesPerson = wakes.contains { $0.actorKind == RewakeThrottle.Actor.person.rawValue }
+                f.carriesPerson = wakes.contains { $0.actorKind == RewakeThrottle.Actor.person.rawValue || WakeDesk.reason($0).isPerson || WakeDesk.reason($0) == .personAnswered }
                 guard case .drop(let why) = PointlessContinuation.decide(f) else { continue }
                 for wake in wakes { try WakeDesk.cancel(tx, wake, why) }
                 try cancelEmpty(tx, run, why)
