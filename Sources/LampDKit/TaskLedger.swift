@@ -74,12 +74,17 @@ public struct TaskLedger {
     /// Reads, decides and writes under the lock, in one transaction of the
     /// store: what `body` returns is written before the lock is let go.
     public func update<T>(_ body: (Snapshot) throws -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: T)) throws -> T {
+        try transact { _, snapshot in try body(snapshot) }
+    }
+
+    /// The same, with the transaction: what else is decided with it is one with it.
+    func transact<T>(_ body: (StoreTransaction, Snapshot) throws -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: T)) throws -> T {
         try LampDPaths.makeDirectory(paths.stateDirectory)
         return try FileLock.with(lockPath) {
             let store = try Store.open(paths)
             if try store.hasForeignLines() { try store.importLocked() }
             let value = try store.write { tx -> T in
-                let (tasks, runs, value) = try body(tx.tasks())
+                let (tasks, runs, value) = try body(tx, tx.tasks())
                 for task in tasks {
                     try tx.write(task)
                     try tx.post(String(decoding: try Self.encoder.encode(task), as: UTF8.self), to: .tasks)

@@ -118,7 +118,7 @@ enum StoreChild {
                 _ = try Store.open(p, migrations: StoreMigrations.all + StoreSuite.later)
                 say("migrated")
             default:
-                return 64
+                return try CostChild.run(args, p)
             }
             return 0
         } catch {

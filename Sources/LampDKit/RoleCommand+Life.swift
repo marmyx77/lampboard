@@ -1,7 +1,24 @@
 import Foundation
 import LampBoardCore
 
+extension RoleHireDesk {
+
+    /// `lampd role approve|reject` on this machine.
+    public static func answer(_ verb: String, paths: LampDPaths, project: String?, role: String?, environment: [String: String]) -> TeamCommand.Output {
+        guard let project, let role else { return .init(text: "role \(verb) --project p --role r", code: 2) }
+        return live(paths, environment: environment).answer(project: project, role: role, yes: verb == "approve", caller: .current(environment: environment))
+    }
+}
+
 extension RoleCommand {
+
+    /// `lampd role test` on this machine.
+    public static func test(paths: LampDPaths, project: String, role: String?, hello: Bool, json: Bool, environment: [String: String]) -> TeamCommand.Output {
+        let surroundings = RunSurroundings.live(paths: paths, environment: environment)
+        let probe = RoleProbe(process: LiveTaskProcess(), trusted: surroundings.environment,
+                              log: { FileHandle.standardError.write(Data("lampd: \($0.line)\n".utf8)) })
+        return test(paths: paths, project: project, role: role, hello: hello, json: json, probe: probe, unsure: surroundings.unsure)
+    }
 
     /// `lampd role list|pause|resume|terminate|retry` on this machine; nil when the verb
     /// needs a role and has none.

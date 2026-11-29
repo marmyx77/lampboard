@@ -75,7 +75,7 @@ enum StoreCrashSuite {
                 var all = Set<String>(), killed = 0
                 for i in 0..<30 {
                     let child = StoreChild.spawn(["write", p.home, "o", "\(i * 100_000)", "100000"])
-                    usleep(UInt32.random(in: 20_000...90_000))
+                    usleep(UInt32.random(in: 20_000...250_000))
                     kill(child.processIdentifier, SIGKILL)
                     let out = StoreChild.finish(child)
                     if out.signalled { killed += 1 }

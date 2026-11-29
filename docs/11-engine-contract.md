@@ -468,6 +468,9 @@ and `suggest_tasks` take `accept` and `reject`; `request_item_verdicts` takes `a
   phases over, not by `move`: **lane 2 replaces it**, caller by caller.
 - The service opens and reads the store whole; `doctor` and `status` speak of it; the round
   flushes the outbox.
+- Lane 4's ledger and caps: a run is charged when it ends and at every round; the round
+  counts the teams' conversations; a cap is looked at at every charge, at a start, before
+  the process, and at every line a run says.
 - **Engine only, no caller yet**: `move`, `claim`, `insertOnce` (lanes 1 to 6), `Store.end`
   (lane 2, E-Q1), `post(RegistroEvent)` (lane 2), every table but `executions`, `runs`,
   `runEvents`.
@@ -522,13 +525,29 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
 
 ### Lane 4 · costs
 
-- **Files**: in the Core `ExecutorCaps.swift`, `TranscriptTokens.swift`; in the kit
-  `TaskExecutor+Caps.swift`, `ExecutorWindows.swift`, `TeamSpend.swift`.
-- **Writes**: `costEvents`, and tables of its own for budgets (40–49).
+- **Files**: in the Core `Costs/`, `ExecutorCaps.swift`, `TranscriptTokens.swift`; in the kit
+  `Costs/`, `Budgets/`, `TaskExecutor+Caps.swift`, `ExecutorWindows.swift`, `TeamSpend.swift`.
+- **Writes**: `costEvents`, and its own tables. Step 40: `costReceipts` (every receipt of a
+  run, never changed), `costRuns` (how a run stands: `settled`, `partial`, `waiting`,
+  `none`, `debt`), `costDetails` (what an event says besides its columns), `costTranscripts`
+  and `costMessages` (how far each transcript was read; headless messages kept aside),
+  `costAccounts` and `costAccountRevisions`. Step 41: `budgetPolicies`, `budgetIncidents`,
+  `budgetReservations`, `budgetLive`, `budgetStops`, `budgetLog`.
 - **Gives** lane 2 the cost events of a run, to put in `RunEnd.costs`: they are in the run's
-  own transaction.
+  own transaction (`RunCosts.forEnd`). Not given, the run is settled after its end
+  (`RunCosts.settle`), by the same keys: both is as one. **Reads** lane 1's kept files:
+  `task-results`, `task-usage`.
+- **Gives** whoever admits work, each in the caller's transaction: `BudgetBook.admit` (the
+  hold is made with it), `recheck` before the process, `hold` (why a scope is held now),
+  `TaskExecutor.budgetBlocks` for a wake's receipt.
+- **The hold of a role** (T-L02) is `BudgetBook.hold`: read from its caps, stored by nobody of
+  lane 4. Of a cap over the role itself lane 3 is told in the same transaction
+  (`RoleGate.budget`). A raise lifts it and touches no other hold (D258).
+- **Reads** `runs.stopBy`: a run somebody other than `budget` was asked to stop is a
+  person's, and no raise starts it again (D260).
 - **Not**: the pause of a role (lane 3's function), `runs.costUsd` and `runs.tokens` (the
-  run's end).
+  run's end), stopping a process: a run's own exec is told at its next line, and past its
+  grace its unit is stopped (`UnitStopper`).
 
 ### Lane 5 · schedules
 

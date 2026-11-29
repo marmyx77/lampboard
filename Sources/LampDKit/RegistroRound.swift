@@ -41,6 +41,8 @@ public struct RegistroRound {
             entry.item.owner.chain.forEach { asked.insert($0) }
         }
         let teams = TeamsConfig.load(paths.teamsFile)
+        CostsCommand.round(paths: paths, teams: teams, now: now)
+        BudgetRound.live(paths: paths, waker: waker).run()
         let collector = RegistroCollect(paths: paths)
         let (captured, memory) = collector.scan(now: now, open: open, asked: asked, memory: collector.loadMemory())
         // What the net found goes the way a role's own write goes: in an Org

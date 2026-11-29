@@ -52,6 +52,9 @@ import Darwin
 //                                     (exit 0 launched, 3 held by a cap, 1 refused or failed)
 //   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
 //   lampd task list                   the tasks and their last runs
+//   lampd costs [--by role|model|…]   what was spent, and what is missing of the figure
+//   lampd costs accounts [--set a …]  how each account is billed, its fee, what went through it
+//   lampd budget list | set | raise | keep | close | log   the caps: changed by the person alone
 //   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
@@ -206,6 +209,9 @@ case "item", "voce":
     }
     // A role proposal is not an agent's to answer, nor a role's to write that may not (D232).
     if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment)) { fail(why, code: 1) }
+    // A cap's card is the person's alone: its answer raises the cap.
+    if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
+       let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst()), inSession: mine != nil) {
         // What the person does from a phone or a terminal, carried out here and now.
@@ -405,6 +411,11 @@ case "task":
         fail("task run --spec f | start --spec f [--auto] | resume --id t | list")
     }
 
+case "costs", "budget":
+    // What was spent, and the caps: anyone sees them, only the person changes one.
+    let said = CostsVerb.run(arguments, paths: paths, environment: environment)
+    if said.code == 0 { print(said.text) } else { fail(said.text, code: said.code) }
+
 case "round":
     // One round of the Registro now: what the service does every two minutes.
     do {
@@ -461,19 +472,14 @@ case "role":
     switch arguments.dropFirst().first {
     case "test":
         guard let project = option("project") else { fail("role test --project p [--role r] [--no-hello] [--json]") }
-        let surroundings = RunSurroundings.live(paths: paths, environment: environment)
-        let probe = RoleProbe(process: LiveTaskProcess(), trusted: surroundings.environment,
-                              log: { FileHandle.standardError.write(Data("lampd: \($0.line)\n".utf8)) })
-        output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"),
-                                  json: arguments.contains("--json"), probe: probe, unsure: surroundings.unsure)
+        output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"), json: arguments.contains("--json"), environment: environment)
     case "list", "pause", "resume", "terminate", "retry":
         let verb = arguments[1]
         guard let project = option("project") else { fail("role \(verb) needs --project") }
         guard let said = RoleCommand.life(verb, paths: paths, project: project, role: option("role"), json: arguments.contains("--json"), environment: environment) else { fail("role \(verb) needs --role") }
         output = said
     case "approve", "reject":
-        guard let project = option("project"), let role = option("role") else { fail("role \(arguments[1]) --project p --role r") }
-        output = RoleHireDesk.live(paths, environment: environment).answer(project: project, role: role, yes: arguments[1] == "approve", caller: .current(environment: environment))
+        output = RoleHireDesk.answer(arguments[1], paths: paths, project: option("project"), role: option("role"), environment: environment)
     case "may":
         guard let project = option("project"), let role = option("role"), let word = option("propose"), ["on", "off"].contains(word) else { fail("role may --project p --role r --propose on|off") }
         output = RoleMay.set(paths: paths, project: project, role: role, proposes: word == "on", caller: .current(environment: environment))
@@ -484,17 +490,12 @@ case "role":
         output = RoleCommand.chart(paths: paths, project: project, role: option("role"), json: arguments.contains("--json"))
     case "files", "read", "write", "remove":
         let verb = arguments[1]
-        guard let project = option("project"), let role = option("role"), verb == "files" || option("path") != nil else {
-            fail("role \(verb) needs --project and --role\(verb == "files" ? "" : " and --path")")
-        }
+        guard let project = option("project"), let role = option("role"), verb == "files" || option("path") != nil else { fail("role \(verb) needs --project and --role\(verb == "files" ? "" : " and --path")") }
         let path = option("path") ?? ""
         let ask: RoleCommand.FileAsk = verb == "files" ? .list(json: arguments.contains("--json")) : verb == "read" ? .read(path) : verb == "remove" ? .remove(path)
             : .write(path, FileHandle.standardInput.readData(ofLength: RoleBundle.maxBytes + 1))
         let (said, data) = RoleCommand.files(paths: paths, project: project, role: role, ask: ask, caller: .current(environment: environment))
-        if let data {
-            FileHandle.standardOutput.write(data)
-            exit(0)
-        }
+        if let data { FileHandle.standardOutput.write(data); exit(0) }
         output = said
     default:
         fail("role test|list|pause|resume|terminate|retry|approve|reject|may|chart|files|read|write|remove --project p [--role r] | template")

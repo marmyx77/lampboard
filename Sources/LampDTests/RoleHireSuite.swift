@@ -404,6 +404,32 @@ enum RoleHireSuite {
             let third = propose(b)
             t.expect(third != item && entry(b, third)?.isOpen == true, "another question")
         },
+        bench("budgets-history :34 (T-L18) a role's end closes its caps in the write that ends it, and nobody else's; a life anew under its name may be capped, and is not until the person says") { t, b in
+            press(b, propose(b))
+            let engine = try Store.open(b.paths), scope = BudgetScope.role(b.project, "growth"), other = BudgetScope.role(b.project, "qa")
+            func cap(_ scope: BudgetScope, _ amount: Int) -> Bool {
+                (try? engine.write { tx in try BudgetBook(tx).set(scope, .tokens, .month, zone: "UTC", .init(amount: amount), by: "person") }) != nil
+            }
+            func caps(_ scope: BudgetScope) throws -> BudgetPolicy? { try engine.write { try BudgetBook($0).policies().first { $0.scope == scope } } }
+            t.expect(cap(scope, 100) && cap(other, 100))
+            _ = b.ask(.pause, "growth"); _ = b.ask(.resume, "growth")
+            t.expectEqual(try caps(scope)?.closed, false, "a pause ends nothing")
+            t.expectEqual(b.ask(.terminate, "growth").code, 0)
+            t.expectEqual(b.role("growth")?.state, .terminated)
+            t.expectEqual(try caps(scope)?.closed, true)
+            t.expectEqual(try caps(scope)?.amount, 100, "kept to be read")
+            t.expectEqual(try caps(other)?.closed, false)
+            t.expect(!cap(scope, 200))
+            let log = { try engine.read { try $0.query("SELECT action FROM budgetLog WHERE policy LIKE '%growth%' ORDER BY rowid").compactMap { $0["action"]?.text } } }
+            t.expectEqual(try log(), ["set", "closed"])
+            try b.keeper.hire(project: b.project, role: "growth")
+            t.expectEqual(try caps(scope)?.closed, false)
+            t.expectEqual(try caps(scope)?.isActive, false)
+            t.expectEqual(try caps(other)?.amount, 100)
+            t.expectEqual(try log(), ["set", "closed", "reopened"])
+            t.expect(cap(scope, 200))
+            t.expectEqual(try caps(scope)?.isActive, true)
+        },
         bench("a life is begun where there is none or it is over, and nowhere else") { t, b in
             for state in RoleState.allCases {
                 let id = "core-exec-team/s-\(state.rawValue)"

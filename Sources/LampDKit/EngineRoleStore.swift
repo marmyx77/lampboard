@@ -58,6 +58,7 @@ public struct EngineRoleStore: RoleStore {
             if let found = try tx.get(Engine.Role.self, standing.id) {
                 guard found.state.mayBePurged else { return }
                 for table in ["roles", "roleWork", "roleProofs"] { try tx.query("DELETE FROM \(table) WHERE id = ?", [.text(standing.id)]) }
+                try BudgetBook(tx).reopen(.role(found.project, found.role), by: "lampd")
             }
             _ = try Self.update(tx, standing.id) { $0 == nil ? standing : nil }
         }
@@ -87,6 +88,8 @@ public struct EngineRoleStore: RoleStore {
         guard let moved = try tx.get(Engine.Role.self, id) else { return nil }
         try tx.save(row(after, over: moved))
         try tx.save(work(after))
+        // A role that ended has caps over nothing (T-L18), in the write that ends it.
+        if after.state == .terminated, before.state != .terminated { try BudgetBook(tx).close(.role(after.project, after.role), by: "lampd") }
         return try read(tx, id)
     }
 

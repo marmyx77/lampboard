@@ -2,8 +2,9 @@ import Foundation
 import LampBoardCore
 
 /// The account's windows, read for the executor: the cached reading when it
-/// is fresh, else one ask (`LampDUsage`); unknown when it cannot be read.
-/// Only Claude Code's default account is read; a command's provider has none.
+/// is fresh, else one ask (`LampDUsage`); unknown when it cannot be read. Each
+/// account is read with its own sign-in and kept in a file of its own (D261); a
+/// command's provider has none.
 public enum ExecutorWindows {
 
     public static let fresh: TimeInterval = 10 * 60
@@ -11,15 +12,27 @@ public enum ExecutorWindows {
     public static func reader(paths: LampDPaths, name: String) -> (TaskSpec) -> ExecutorCaps.Windows {
         { spec in
             guard spec.adapter == .claude else { return .none }
-            guard spec.configDir == nil else { return .unknown }
-            let file = paths.stateDirectory + "/executor-windows.json"
-            if let kept = load(file), Date().timeIntervalSince(kept.at) < fresh { return kept.windows }
-            let reading = LampDUsage.read(paths: paths, name: name)
-            guard let report = reading.reports.first else { return .unknown }
-            let windows = ExecutorCaps.Windows.from(report.limits)
-            save(windows, at: reading.at, to: file)
-            return windows
+            return read(paths: paths, name: name, account: TaskExecutor.accountKey(spec), configDir: spec.configDir)
         }
+    }
+
+    /// An account's file: the default's has the name it always had.
+    static func file(_ paths: LampDPaths, account: String) -> String {
+        account == "claude:default" ? paths.stateDirectory + "/executor-windows.json"
+            : paths.stateDirectory + "/executor-windows-\(TaskExecutor.slug(account)).json"
+    }
+
+    /// Only the account's own sign-in: another's figures, hosted on the machine,
+    /// are not this one's.
+    static func read(paths: LampDPaths, name: String, account: String, configDir: String?, now: Date = Date()) -> ExecutorCaps.Windows {
+        let file = file(paths, account: account)
+        // A clock that went back makes no old reading fresh.
+        if let kept = load(file), abs(now.timeIntervalSince(kept.at)) < fresh { return kept.windows }
+        let reading = LampDUsage.read(paths: paths, name: name, at: now, configDir: configDir)
+        guard let own = reading.own else { return .unknown }
+        let windows = ExecutorCaps.Windows.from(own.limits)
+        save(windows, at: reading.at, to: file)
+        return windows
     }
 
     static func encode(_ w: ExecutorCaps.Window?) -> Any {

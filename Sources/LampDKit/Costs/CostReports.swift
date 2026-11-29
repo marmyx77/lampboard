@@ -1,0 +1,163 @@
+import Foundation
+import LampBoardCore
+
+/// The figures, summed from the events each time they are asked.
+public struct CostReports {
+    let tx: StoreTransaction
+    init(_ tx: StoreTransaction) { self.tx = tx }
+
+    /// What a report counts, beside its dates.
+    public struct Filter: Equatable, Sendable {
+        public var project: String?
+        public var role: String?
+        public var account: String?
+        public var run: String?
+        /// The system's own cost is apart: asked by itself or left out, never mixed in.
+        public var system: Bool?
+        public init(project: String? = nil, role: String? = nil, account: String? = nil, run: String? = nil, system: Bool? = nil) {
+            self.project = project; self.role = role; self.account = account; self.run = run; self.system = system
+        }
+    }
+
+    private static let owed = Engine.BillingType.allCases.filter(\.isOwed).map { "'\($0.rawValue)'" }.joined(separator: ", ")
+    private static let systemKinds = CostKind.allCases.filter(\.isSystem).map { "'\($0.rawValue)'" }.joined(separator: ", ")
+
+    private static let sums = """
+    count(*) AS events, coalesce(sum(input), 0) AS input, coalesce(sum(cacheWrite), 0) AS cacheWrite, coalesce(sum(cacheRead), 0) AS cacheRead,
+    coalesce(sum(output), 0) AS output,
+    coalesce(sum(CASE WHEN billing IN (\(owed)) THEN microUsd END), 0) AS owed,
+    coalesce(sum(CASE WHEN billing = 'subscription_included' THEN microUsd END), 0) AS included,
+    coalesce(sum(CASE WHEN billing IN (\(owed)) AND microUsd IS NULL THEN 1 ELSE 0 END), 0) AS unpriced,
+    coalesce(sum(CASE WHEN billing NOT IN (\(owed)) AND microUsd IS NULL THEN 1 ELSE 0 END), 0) AS unvalued,
+    coalesce(sum(CASE WHEN state = 'estimated' THEN 1 ELSE 0 END), 0) AS estimated,
+    coalesce(sum(CASE WHEN billing = 'unknown' THEN 1 ELSE 0 END), 0) AS unknownBilling,
+    coalesce(sum(CASE WHEN d.complete = 0 THEN 1 ELSE 0 END), 0) AS partial
+    """
+
+    static func condition(_ range: CostRange, _ filter: Filter, extra: String? = nil) -> (String, [SQLValue]) {
+        var parts = [CostLedger.current], values: [SQLValue] = []
+        func add(_ sql: String, _ value: String) { parts.append(sql); values.append(.text(value)) }
+        if !range.allTime {
+            if let from = range.from { add("occurredAt >= ?", EngineRowCodec.stamp(from)) }
+            if let to = range.to { add("occurredAt <= ?", EngineRowCodec.stamp(to)) }
+        }
+        if let project = filter.project { add("project = ?", project) }
+        if let role = filter.role { add("role = ?", role) }
+        if let account = filter.account { add("account = ?", account) }
+        if let run = filter.run { add("run = ?", run) }
+        if let system = filter.system { parts.append("coalesce(d.kind, 'work') \(system ? "IN" : "NOT IN") (\(systemKinds))") }
+        if let extra { parts.append(extra) }
+        return (parts.joined(separator: " AND "), values)
+    }
+
+    static func totals(_ row: [String: SQLValue]) -> CostTotals {
+        var t = CostTotals()
+        func n(_ key: String) -> Int { row[key]?.int ?? 0 }
+        t.events = n("events"); t.input = n("input"); t.cacheWrite = n("cacheWrite"); t.cacheRead = n("cacheRead"); t.output = n("output")
+        t.owedMicroUsd = n("owed"); t.includedMicroUsd = n("included"); t.unpriced = n("unpriced"); t.unvalued = n("unvalued")
+        t.estimated = n("estimated"); t.unknownBilling = n("unknownBilling"); t.partial = n("partial")
+        return t
+    }
+
+    public func total(_ range: CostRange, _ filter: Filter = .init()) throws -> CostTotals {
+        let (condition, values) = Self.condition(range, filter)
+        return try tx.query("SELECT \(Self.sums) FROM costEvents LEFT JOIN costDetails d ON d.event = costEvents.id WHERE \(condition)", values).first.map(Self.totals) ?? CostTotals()
+    }
+
+    private static func key(_ by: CostGrouping) -> String {
+        switch by {
+        case .role, .roleModel: return "CASE WHEN role IS NULL THEN coalesce(project, '') ELSE coalesce(project, '') || '/' || role END"
+        case .project: return "coalesce(project, '')"
+        case .item: return "coalesce(item, '')"
+        case .kind: return "coalesce(d.kind, 'work')"
+        case .model, .account, .provider, .biller: return by.rawValue
+        }
+    }
+
+    public func report(_ range: CostRange, by: CostGrouping?, _ filter: Filter = .init(), zone: TimeZone) throws -> CostReport {
+        let total = try total(range, filter)
+        var rows: [CostReport.Row] = []
+        if let by {
+            let (condition, values) = Self.condition(range, filter)
+            let model = by == .roleModel ? "model" : "NULL"
+            rows = try tx.query("""
+            SELECT \(Self.key(by)) AS k, \(model) AS m, \(Self.sums) FROM costEvents LEFT JOIN costDetails d ON d.event = costEvents.id
+            WHERE \(condition) GROUP BY 1, 2 ORDER BY owed DESC, (sum(input) + sum(cacheWrite) + sum(cacheRead) + sum(output)) DESC, 1, 2
+            """, values).map { .init(key: $0["k"]?.text ?? "", model: $0["m"]?.text, totals: Self.totals($0)) }
+        }
+        let open = try openRuns(range, filter)
+        return CostReport(range: range, zone: zone.identifier, by: by, total: total, rows: rows, waitingRuns: open.waiting, debts: open.debts)
+    }
+
+    private static func runCondition(_ range: CostRange, _ filter: Filter) -> (String, [SQLValue]) {
+        var parts: [String] = [], values: [SQLValue] = []
+        func add(_ sql: String, _ value: String) { parts.append(sql); values.append(.text(value)) }
+        if !range.allTime {
+            if let from = range.from { add("c.endedAt >= ?", EngineRowCodec.stamp(from)) }
+            if let to = range.to { add("c.endedAt <= ?", EngineRowCodec.stamp(to)) }
+        }
+        if let project = filter.project { add("r.project = ?", project) }
+        if let role = filter.role { add("r.role = ?", role) }
+        if let account = filter.account { add("r.account = ?", account) }
+        if let run = filter.run { add("r.id = ?", run) }
+        return (parts.isEmpty ? "1" : parts.joined(separator: " AND "), values)
+    }
+
+    private func openRuns(_ range: CostRange, _ filter: Filter) throws -> (waiting: Int, debts: Int) {
+        let (condition, values) = Self.runCondition(range, filter)
+        let row = try tx.query("""
+        SELECT coalesce(sum(c.state = 'waiting'), 0) AS waiting, coalesce(sum(c.state = 'debt'), 0) AS debts
+        FROM costRuns c JOIN runs r ON r.id = c.run WHERE c.state IN ('waiting', 'debt') AND \(condition)
+        """, values).first
+        return (row?["waiting"]?.int ?? 0, row?["debts"]?.int ?? 0)
+    }
+
+    // MARK: quality
+
+    public func quality(_ range: CostRange, _ filter: Filter = .init(), now: Date) throws -> CostQuality {
+        let (condition, values) = Self.condition(range, filter, extra: "(billing = 'unknown' OR (costEvents.state = 'unpriced' AND billing NOT IN ('subscription_included', 'fixed')))")
+        let events = try tx.query("""
+        SELECT costEvents.* FROM costEvents LEFT JOIN costDetails d ON d.event = costEvents.id WHERE \(condition)
+        ORDER BY occurredAt DESC, id LIMIT \(CostQuality.page + 1)
+        """, values).compactMap { row -> CostQuality.Gap? in
+            let event = try EngineRowCodec.row(Engine.CostEvent.self, row)
+            guard let reason = CostQuality.reason(billing: event.billing, state: event.state, model: event.model) else { return nil }
+            return .init(id: event.id, run: event.run, project: event.project, role: event.role, at: event.occurredAt, provider: event.provider,
+                         model: event.model, reason: reason)
+        }
+        let (open, asked) = Self.runCondition(range, filter)
+        let runs = try tx.query("""
+        SELECT r.id AS id, r.project AS project, r.role AS role, c.state AS state, c.endedAt AS endedAt FROM costRuns c JOIN runs r ON r.id = c.run
+        WHERE c.state IN ('waiting', 'debt') AND \(open) ORDER BY c.endedAt DESC, r.id LIMIT \(CostQuality.page + 1)
+        """, asked).compactMap { row -> CostQuality.Gap? in
+            guard let id = row["id"]?.text, let at = row["endedAt"]?.text.flatMap(EngineRowCodec.date) else { return nil }
+            let reason: CostQuality.Reason = row["state"]?.text == "debt" ? .retryable
+                : now.timeIntervalSince(at) >= CostQuality.receiptWait ? .receiptUnavailable : .waitingForReceipt
+            return .init(id: id, run: id, project: row["project"]?.text, role: row["role"]?.text, at: at, provider: nil, model: nil, reason: reason)
+        }
+        return CostQuality(events: Array(events.prefix(CostQuality.page)), runs: Array(runs.prefix(CostQuality.page)),
+                           moreEvents: events.count > CostQuality.page, moreRuns: runs.count > CostQuality.page)
+    }
+
+    // MARK: an item and what is under it
+
+    /// - Parameter parents: an item's, by the item.
+    public func item(_ root: String, parents: [String: String], now: Date) throws -> ItemCost {
+        let items = ItemCost.subtree(root, parents: parents)
+        let list = Engine.JSON.array(items.sorted().map(Engine.JSON.string))
+        let json = String(decoding: try EngineRowCodec.encoder.encode(list), as: UTF8.self)
+        let asked = "item IN (SELECT value FROM json_each(?))"
+        let (condition, _) = Self.condition(CostRange(allTime: true), .init(), extra: asked)
+        let totals = try tx.query("SELECT \(Self.sums) FROM costEvents LEFT JOIN costDetails d ON d.event = costEvents.id WHERE \(condition)", [.text(json)])
+            .first.map(Self.totals) ?? CostTotals()
+        let runs = try tx.query("""
+        SELECT r.startedAt AS s, r.endedAt AS e FROM runs r JOIN executions x ON x.id = r.execution WHERE x.item IN (SELECT value FROM json_each(?))
+        """, [.text(json)])
+        let seconds = runs.reduce(0.0) { sum, row in
+            guard let start = row["s"]?.text.flatMap(EngineRowCodec.date) else { return sum }
+            // A clock that went back is no time, never a negative one.
+            return sum + max(0, (row["e"]?.text.flatMap(EngineRowCodec.date) ?? now).timeIntervalSince(start))
+        }
+        return ItemCost(items: items.count, runs: runs.count, seconds: Int(seconds.rounded()), totals: totals)
+    }
+}

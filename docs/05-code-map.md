@@ -1,13 +1,13 @@
 # Code map
 
-~155,100 lines of Swift across fourteen targets. For each file: what it contains, why
+~161,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  47,468 lines · 313 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  48,643 lines · 323 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,243 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  30,027 lines · 181 files   1980 cases, instantaneous
+  LampBoardTests/  30,653 lines · 184 files   2026 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         12,792 lines · 113 files   lampd: the Linux machine's service
-  LampD/              797 lines · 1 files   lampd's command line
-  LampDTests/         7,894 lines · 30 files   lampd's suite, on Linux
+  LampDKit/         15,264 lines · 129 files   lampd: the Linux machine's service
+  LampD/              798 lines · 1 files   lampd's command line
+  LampDTests/         9,997 lines · 37 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2618,6 +2618,24 @@ Why a phase failed, in fixed words; the verdict on an environment test.
 
 It does I/O and draws. **It does not decide.**
 
+## `Costs/`
+
+What was spent and what may be: pure (docs/11, lane 4; D255–D261). Ported from Paperclip
+(MIT; `Ported/PAPERCLIP.md`) where it says so.
+
+| File | What it holds |
+|---|---|
+| `CostReceipt.swift` | what a source says one piece of work took; what it did not say is nil |
+| `RateCard.swift` | the list prices by model with their day; an estimate with where it comes from. **Touching it**: a price is added, never changed under a version |
+| `LiveSpend.swift` | a run that goes on, attempt by attempt: what was known is not taken back |
+| `RunAccount.swift` | what a run is charged, from every receipt it ever had; the reading of its kept files |
+| `CostRange.swift` | the ranges of a report; the person's week and month in their zone |
+| `CostReport.swift` | the sums and their words, what is missing of them, an item's tree |
+| `CostKind.swift` | work, conversation, headless, and the system's own; what is owed |
+| `BudgetPolicy.swift` | a cap, what it sees, what it refuses, its incidents |
+| `BudgetClaim.swift` | what goes on after a raise, and what does not |
+| `QuotaRow.swift` | a provider's quota answers read into rows: Claude's, Codex's |
+
 ## `Engine/`
 
 The engine's contract (docs/11): pure, Codable, no disk and no SQLite. Every row type is
@@ -3363,7 +3381,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1980 cases
+## `LampBoardTests/` — 2026 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3728,6 +3746,16 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `--name value` read |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
+| `Costs/CostLedger.swift` | the events written: a chain's last is what it says now, the ones before are in no total |
+| `Costs/RunCosts.swift` | a run's receipts kept and charged, at its end and at every round; the events for `RunEnd.costs` |
+| `Costs/TranscriptCosts.swift` | the teams' conversations, only what is new, a message by its id; a run's own left to its receipt |
+| `Costs/CostReports.swift` | the sums, made each time; the gaps; an item and what came of it |
+| `Costs/CostAccounts.swift` · `Costs/CostsCommand.swift` · `Costs/CostsVerb.swift` | how an account is billed; `lampd costs` and the round's look |
+| `Costs/PersonOnly.swift` | whether a word only the person may say is said from inside an agent |
+| `Budgets/BudgetBook.swift` · `+Observe` · `+Stops` | the caps in the store: what each sees, opens, stops and lets go on, in the caller's transaction |
+| `Budgets/BudgetRound.swift` | the round's part: the answers, the windows, the stops owed, the going on |
+| `Budgets/BudgetedProcess.swift` | a run's process watched line by line for its caps |
+| `Budgets/BudgetItems.swift` · `BudgetWindows.swift` · `BudgetCommand.swift` | the cards; the accounts' windows as kept; `lampd budget` |
 | `TeamSpend.swift` | what each role of a team spent in seven days: the transcripts of the sessions lampd ran it in and of the director's conversation, read a piece at a time; for a run with no transcript here, what its result said; kept ten minutes; a role with none has no measure |
 | `LampDArguments.swift` | what each verb of `lampd` takes, checked before any runs: `--help`, `-h`, an option or a word it does not know, a value missing or given twice print that verb's usage, exit non-zero (the guard hook's with 1, never 2) and touch nothing |
 | `TeamCommand.swift` | `lampd team check <folder>`: the folder read from the disk — a link, a file over 1 MB, text not UTF-8 refused — and `TeamFormat`'s verdict, one line per role, exit 1 with each problem; `team wake --project p [--trigger t] [--role r]`: `WakeBrake` on the director's ledger (`team-wakes.json`, under a lock), the digest since the last run, exit 0 with it to run and 3 not to; `team done`: the run's end, its progress read from the digest it left; `team log`: the skips and holds with their reasons; `team apply --folder f [--files -]`: the Hub's files checked before anything is written, registered in `teams.json` with folder and roles, a leaving role's items passed on and its folder kept aside; `team live`: every team as it runs, as JSON |
@@ -3865,5 +3893,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and thirty-four violations and demands two hundred and thirty-four catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and forty-two violations and demands two hundred and forty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |
