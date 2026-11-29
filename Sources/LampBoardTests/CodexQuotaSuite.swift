@@ -48,7 +48,11 @@ enum CodexQuotaSuite {
         },
         // theirs: server/src/__tests__/quota-windows.test.ts › fetchClaudeQuota › formats extra usage credits from cents to dollars
         // theirs: server/src/__tests__/quota-windows.test.ts › mapCodexRpcQuota › includes a credits row when the root Codex limit reports finite credits
-        TestCase("quota-windows.test.ts:627, :805 credits in dollars, as they were said when they are no number; none when there is no end to them") { t in
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchCodexQuota › normalizes numeric reset timestamps from WHAM
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchCodexQuota › includes Credits window when credits present and not unlimited
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchCodexQuota › omits Credits window when unlimited is true
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchCodexQuota › shows 'N/A' valueLabel when credits balance is null
+        TestCase("quota-windows.test.ts:627, :694, :718, :727, :735, :805 credits in dollars, as they were said when they are no number; none when there is no end to them") { t in
             func credits(_ json: String) -> String? { quota(#"{"rateLimits":{"limitId":"codex","credits":\#(json)}}"#).windows.first?.value }
             t.expectEqual(credits(#"{"unlimited":false,"balance":"12.34"}"#), "$12.34 remaining")
             t.expectEqual(credits(#"{"balance":5}"#), "$5.00 remaining")
@@ -57,6 +61,14 @@ enum CodexQuotaSuite {
             t.expectEqual(credits(#"{"balance":" "}"#), "N/A")
             t.expectNil(credits(#"{"unlimited":true,"balance":"1"}"#))
         },
+        // theirs: server/src/__tests__/quota-windows.test.ts › secondsToWindowLabel › returns fallback for null seconds
+        // theirs: server/src/__tests__/quota-windows.test.ts › secondsToWindowLabel › returns fallback for undefined seconds
+        // theirs: server/src/__tests__/quota-windows.test.ts › secondsToWindowLabel › labels windows under 6 hours as '5h'
+        // theirs: server/src/__tests__/quota-windows.test.ts › secondsToWindowLabel › labels windows up to 24 hours as '24h'
+        // theirs: server/src/__tests__/quota-windows.test.ts › secondsToWindowLabel › labels windows up to 7 days as '7d'
+        // theirs: server/src/__tests__/quota-windows.test.ts › secondsToWindowLabel › labels windows beyond 7 days with actual day count
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchCodexQuota › returns empty array when response body is empty
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchCodexQuota › parses secondary_window alongside primary_window
         TestCase("quota-windows.test.ts:77, :81, :85, :90, :95, :100, :688, :705 a window by how long it is, by its place when it does not say; an empty answer has none") { t in
             func label(_ seconds: Double?) -> String { CodexQuota.label(seconds: seconds, else: "fallback") }
             t.expectEqual(label(nil), "fallback")
@@ -202,6 +214,24 @@ enum CodexQuotaSuite {
             t.expectEqual([percent("0.4"), percent("0.5")], [0, 1])
             for value in ["null", #""12""#, "{}"] { t.expectNil(percent(value), value) }
             t.expectEqual(AccountLimits.decode(Data(#"{"limits":[]}"#.utf8))?.limits.count ?? 0, 0)
+        },
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchClaudeQuota › parses five_hour window with percentage-range utilization
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchClaudeQuota › parses seven_day window with percentage-range utilization
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchClaudeQuota › still handles legacy 0-1 fraction utilization
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchClaudeQuota › parses seven_day_sonnet and seven_day_opus windows
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchClaudeQuota › includes all four windows when all are present
+        TestCase("quota-windows.test.ts:539, :550, :561, :570, :589 the same windows in the answer Claude Code reads: five hours, a week, a week of each model, all at once") { t in
+            func read(_ rows: String...) -> [String] {
+                (AccountLimits.decode(Data(#"{"limits":[\#(rows.joined(separator: ","))]}"#.utf8))?.limits ?? []).map { "\($0.label) \($0.percent) \($0.resetsAt.map { "\(Int($0.timeIntervalSince1970))" } ?? "-")" }
+            }
+            let session = #"{"kind":"session","percent":40,"resets_at":"2026-01-01T00:00:00Z"}"#, week = #"{"kind":"weekly_all","percent":60,"resets_at":null}"#
+            func model(_ name: String, _ percent: Int) -> String { #"{"kind":"weekly_scoped","percent":\#(percent),"resets_at":null,"scope":{"model":{"display_name":"\#(name)"}}}"# }
+            t.expectEqual(read(session), ["session 40 1767225600"])
+            t.expectEqual(read(week), ["week 60 -"])
+            t.expectEqual(read(model("Sonnet", 15), model("Opus", 70)), ["Sonnet 15 -", "Opus 70 -"])
+            t.expectEqual(read(session, week, model("Sonnet", 1), model("Opus", 2)).count, 4)
+            // Theirs still reads an old fraction: here a fraction is under one point of a hundred.
+            t.expectEqual(read(#"{"kind":"session","percent":0.2,"resets_at":null}"#), ["session 0 -"])
         },
     ])
 }

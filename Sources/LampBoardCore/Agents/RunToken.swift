@@ -4,7 +4,11 @@
 // days). MIT, Copyright (c) 2025 Paperclip AI. Changed: a random token whose digest
 // the store keeps, in place of a signed one: an agent of the same account could
 // read the key it would be signed with. See Ported/PAPERCLIP.md.
+#if canImport(CryptoKit)
+import CryptoKit
+#else
 import Crypto
+#endif
 import Foundation
 
 /// A run's own token (E-P5, D267): made when the run starts, for that run and its role,

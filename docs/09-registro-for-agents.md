@@ -447,7 +447,7 @@ cap, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
   that cannot be read and an end with no last word are said. Credentials are out of it
   before it is written.
 - A run that has written nothing for five minutes is said to be quiet, for fifteen, to be
-  perhaps stuck. `lampd task quiet --id <task> --wait 30 | --fine` is the person's word on
+  perhaps stuck. `lampd task quiet --id <task> --wait 30`, or `--fine`, is the person's word on
   it, for that run only, and is refused from inside a run or a Claude Code session.
   Nothing is stopped and nothing starts because a run is quiet.
 ## Teams

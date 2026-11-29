@@ -89,6 +89,8 @@ enum CodexQuotaProbeSuite {
         // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › clears other pending requests when a probe times out and kills a child that ignores SIGTERM
         // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › bounds shutdown even if a killed child never emits close
         // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › reaps a real subprocess that ignores SIGTERM
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchWithTimeout › resolves normally when fetch completes before timeout
+        // theirs: server/src/__tests__/quota-windows.test.ts › fetchWithTimeout › rejects with abort error when fetch takes too long
         TestCase("quota-spawn-error.test.ts:178, :187, :209, :222, quota-windows.test.ts:861, :869 its input closed, no answer, a server that ignores SIGTERM: in its time, and gone") { t in
             let f = temp()
             defer { try? FileManager.default.removeItem(atPath: f) }
