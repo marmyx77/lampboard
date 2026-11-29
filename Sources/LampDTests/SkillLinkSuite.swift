@@ -106,6 +106,9 @@ enum SkillLinkSuite {
             t.expectEqual(wire.next { $0.skills != nil }?.skills?.skills.map(\.slug), ["wireframe"])
             wire.say(MacToNode(skill: SkillAsk(ask: "two", verb: .text, skill: "wireframe"), at: Date()))
             t.expect(wire.next { $0.skill?.ask == "two" }?.skill?.text?.hasPrefix("---") == true, "its text")
+            wire.say(MacToNode(skill: SkillAsk(ask: "three", verb: .list), at: Date()))
+            t.expectNil(wire.next { $0.skill?.ask == "three" }?.skill?.why)
+            t.expectEqual(wire.next { $0.skills != nil }?.skills?.skills.count, 1, "the whole, said again without a change")
         },
     ])
 }
