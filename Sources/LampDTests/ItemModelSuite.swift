@@ -225,7 +225,7 @@ enum ItemModelSuite {
             t.expect(texts(box, 2).last?.hasPrefix("The person took their answer back on \(id)") == true, "the agent had it")
             t.expectNil(press(lost, .answer, 4))
             t.expectEqual(box.settle(3).count, 2, "nobody to send it to")
-            t.expectEqual(press(lost, .retry, 5, to: "shop/qa"), "no conversation of qa is known on this machine")
+            t.expectEqual(press(lost, .retry, 5, to: "shop/qa"), "qa is not a role of the team")
             t.expectNil(press(lost, .retry, 6, to: "shop/director"))
             t.expect(texts(box, 3).last?.contains("Answer from the person on \(lost)") == true, "sent to the one they chose")
             t.expectNil(press(lost, .close, 7))

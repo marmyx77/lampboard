@@ -115,6 +115,9 @@ public enum TeamFolder {
     /// its root, and whatever sits under these three folders.
     public static let places = ["agents", "skills", "projects"]
 
+    /// What a whole write left behind when it was cut short: the half of it nobody reads.
+    public static func isLeftover(_ name: String) -> Bool { name.hasPrefix(".dat.nosync") || name.hasPrefix(".lampboard-") }
+
     /// Whether the folder has a team.
     public static func hasTeam(_ folder: String) -> Bool {
         FileManager.default.fileExists(atPath: folder + "/" + TeamFormat.entry)
@@ -155,7 +158,7 @@ public enum TeamFolder {
                 problems.append(TeamProblem(relative, "could not be read"))
                 return
             }
-            for name in names.sorted() where name != ".git" && name != ".DS_Store" {
+            for name in names.sorted() where name != ".git" && name != ".DS_Store" && !TeamFolder.isLeftover(name) {
                 let path = relative + "/" + name
                 guard let attributes = try? fm.attributesOfItem(atPath: folder + "/" + path),
                       let type = attributes[.type] as? FileAttributeType else { continue }

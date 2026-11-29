@@ -115,7 +115,7 @@ public struct TeamDesk {
         func walk(_ relative: String, _ depth: Int) {
             guard depth <= Self.depth else { out[relative] = Self.odd("deep", folder + "/" + relative); return }
             guard let names = try? fm.contentsOfDirectory(atPath: folder + "/" + relative) else { out[relative] = Self.odd("closed", folder + "/" + relative); return }
-            for name in names.sorted() where !Self.skipped.contains(name) {
+            for name in names.sorted() where !Self.skipped.contains(name) && !TeamFolder.isLeftover(name) {
                 let path = relative + "/" + name
                 switch (try? fm.attributesOfItem(atPath: folder + "/" + path))?[.type] as? FileAttributeType {
                 case .typeDirectory?: walk(path, depth + 1)

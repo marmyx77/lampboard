@@ -36,6 +36,15 @@ enum TeamLossSuite {
             t.expectEqual(try d.history(limit: 1000).saves.count, 100)
             t.expectEqual(try d.history(limit: 0).saves.count, 1)
         },
+        bench("hire.sh: what a whole write left half done when it was killed is no file of the team's, and keeps no role out") { t, b, d in
+            let was = try d.token()
+            D.put(b, "agents/growth/.dat.nosyncAB12.x", "half"); D.put(b, "agents/qa/.lampboard-1234", "half")
+            t.expectEqual(try d.token(), was)
+            t.expectNil(TeamFolder.read(folder: b.folder).files["agents/growth/.dat.nosyncAB12.x"])
+            b.probe.fake(stdout: [RoleProbeSuite.initLine, RoleProbeSuite.hello])
+            RoleHireSuite.press(b, RoleHireSuite.propose(b))
+            t.expectEqual(b.role("growth")?.state, .ready)
+        },
         bench("verify3: sixteen folders down is read, seventeen is a thing that cannot be read") { t, b, d in
             let sixteen = "agents/" + Array(repeating: "d", count: 15).joined(separator: "/")
             D.put(b, sixteen + "/x.md", "x")
