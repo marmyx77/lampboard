@@ -38,6 +38,9 @@ public struct V1Client {
         case transcript(V1Transcript)
         /// The Registro's Inbox arrived (ADR-69).
         case inbox(RegistroInboxJSON.Payload)
+        /// A page of the done items, or what became of a picture, by the request it answers.
+        case donePage(re: Int?, DonePage)
+        case piece(re: Int?, ItemPiece)
         /// The day's readings arrived (D4).
         case today(TodayJSON.Payload)
         /// An answer to a request with nothing else to show.
@@ -195,6 +198,10 @@ public struct V1Client {
             return [.done(re: message.re)]
         case .inbox(let inbox):
             return [.inbox(inbox)]
+        case .done(let page):
+            return [.donePage(re: message.re, page)]
+        case .piece(let piece):
+            return [.piece(re: message.re, piece)]
         case .today(let today):
             return [.today(today)]
         case .error(let failure):

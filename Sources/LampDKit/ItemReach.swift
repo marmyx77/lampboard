@@ -58,12 +58,21 @@ public struct ItemReach: Sendable {
     /// The Registro's Inbox as this machine answers it, with what each item's
     /// page needs.
     public static func inbox(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInbox {
+        RegistroInbox(state: state, context: context(paths: paths, state: state, now: now, heartbeat: heartbeat))
+    }
+
+    static func context(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInbox.Context {
         let config = LampDConfig.load(paths.configFile).config
         let reach = ItemReach(paths: paths, state: state, config: config)
-        return RegistroInbox(state: state, context: .init(
-            now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
-            stopped: RegistroSwitches(paths: paths).stopped,
-            route: { reach.route($0) }, targets: { reach.targets(project: $0) }))
+        return RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
+                                     stopped: RegistroSwitches(paths: paths).stopped,
+                                     route: { reach.route($0) }, targets: { reach.targets(project: $0) })
+    }
+
+    /// A page of the done items.
+    public static func done(paths: LampDPaths, _ query: DoneQuery, now: Date) -> DonePage {
+        let state = RegistroStore(paths: paths).state()
+        return DonePage.of(query, state: state, context: context(paths: paths, state: state, now: now, heartbeat: nil))
     }
 
     // MARK: - Conversations
@@ -102,6 +111,10 @@ public struct ItemReach: Sendable {
     public func route(_ entry: RegistroState.Entry) -> ItemRoute {
         let owner = entry.item.owner
         let project = owner.project
+        // Sent elsewhere by the person, when it did not arrive; given, to who has it.
+        if let to = entry.redirect ?? (entry.closed?.reason == .given || entry.isOpen ? entry.givenTo.flatMap { $0 == "you" ? nil : $0 } : nil) {
+            return reaching(conversation(of: to, project: project), key: to.contains("/") ? to : "\(project)/\(to)", name: GiveTarget.name(of: to), item: entry.item.id)
+        }
         if let to = entry.ownerGoneTo {
             guard to != "you" else { return ItemRoute(.none, name: project, why: "its agent is gone") }
             return reaching(conversation(of: to, project: project), key: "\(project)/\(to)", name: GiveTarget.name(of: to), item: entry.item.id)

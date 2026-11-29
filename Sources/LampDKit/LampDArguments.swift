@@ -1,4 +1,5 @@
 import Foundation
+import LampBoardCore
 
 /// What each verb of `lampd` takes, checked before any verb runs: `--help`, `-h`,
 /// an option or a word it does not know, an option with no value or given twice
@@ -62,19 +63,37 @@ public enum LampDArguments {
         Verb(path: ["item", "new"],
              values: ["kind", "project", "title", "role", "session", "account", "author", "detail", "identity", "idempotency", "deadline",
                       "option", "recommended", "only-you-option", "act", "seq", "via", "every", "waiting", "proposal", "id", "text",
-                      "provider-message", "why", "step", "check", "link", "link-title", "if-nothing"],
-             repeated: ["option", "only-you-option"], flags: ["gesture", "verified"], freeText: true,
+                      "provider-message", "why", "step", "check", "link", "link-title", "if-nothing", "do", "ask-file", "estimate",
+                      "not-between", "option-detail", "suggest", "closes-when", "prior", "cause"],
+             repeated: ["option", "only-you-option", "do", "ask-file", "option-detail"], flags: ["gesture", "verified"], freeText: true,
              usage: "item new --kind <k> --project <p> --title <t> [--role r] [--session id] [--account a] [--author a] [--detail d] "
                  + "[--identity k] [--idempotency k] [--deadline <date>|+<n>m] [--option id=label]… [--recommended id] [--only-you-option id]… "
                  + "[--act <json>] [--seq n] [--via v] [--every s] [--waiting reason] [--proposal <json>] [--id id] [--text t] "
                  + "[--provider-message m] [--gesture] [--verified] [--why w] [--step <command>] [--check <command>] "
-                 + "[--link <https…>] [--link-title t] [--if-nothing w]"),
+                 + "[--link <https…>] [--link-title t] [--if-nothing w] [--do <step json>]… [--ask-file name]… [--estimate minutes] "
+                 + "[--not-between HH:mm-HH:mm] [--option-detail id=words]… [--suggest project/role] [--closes-when w] [--prior item] [--cause item]\n"
+                 + ItemFormat.examples),
         Verb(path: ["item", "probe"], values: ["project", "identity"], flags: ["ok", "fail", "error"],
              usage: "item probe --project p --identity k --ok|--fail|--error"),
-        Verb(path: ["item", "answer"], values: ["item", "option", "text", "seq", "device"], freeText: true,
-             usage: "item answer --item id [--option o] [--text t] [--seq n] --device d"),
+        Verb(path: ["item", "answer"], values: ["item", "option", "text", "seq", "device", "file"], repeated: ["file"], freeText: true,
+             usage: "item answer --item id [--option o] [--text t] [--seq n] [--file id]… --device d"),
         Verb(path: ["item", "seen"], values: itemBy, usage: "item seen --item id [--device d]"),
-        Verb(path: ["item", "resolve"], values: itemBy, usage: "item resolve --item id [--by who]"),
+        Verb(path: ["item", "resolve"], values: ["item", "by", "device", "text"], freeText: true, usage: "item resolve --item id [--text <what came of it>] [--by who]"),
+        Verb(path: ["item", "say"], values: ["item", "text", "by", "device", "file"], repeated: ["file"], flags: ["back"], freeText: true,
+             usage: "item say --item id --text t [--back]   (an agent's reply; --back: it is the person's turn again)"),
+        Verb(path: ["item", "tick"], values: ["item", "step", "device"], flags: ["off"], usage: "item tick --item id --step n [--off]"),
+        Verb(path: ["item", "wake"], values: ["item", "device"], usage: "item wake --item id"),
+        Verb(path: ["item", "reopen"], values: ["item", "device"], usage: "item reopen --item id"),
+        Verb(path: ["item", "change"], values: ["item", "device"], usage: "item change --item id   (takes the answer back)"),
+        Verb(path: ["item", "settle"], values: ["item", "device"], usage: "item settle --item id   (done, on the person's word)"),
+        Verb(path: ["item", "retry"], values: ["item", "to", "device"], usage: "item retry --item id [--to <project/role|project#session>]"),
+        Verb(path: ["item", "join"], values: ["item", "to", "device"], usage: "item join --item id --to <the item it is the same as>"),
+        Verb(path: ["item", "attach"], values: ["item", "name"], usage: "item attach --item id [--name n]   (a picture on standard input; prints its id)"),
+        Verb(path: ["item", "file"], values: ["item", "file"], usage: "item file --item id --file id   (the picture on standard output)"),
+        Verb(path: ["item", "done"], values: ["search", "by", "project", "before", "limit"], freeText: true,
+             usage: "item done [--search words] [--by all|you|others] [--project p] [--before cursor] [--limit n]"),
+        Verb(path: ["item", "prior"], values: ["project"], words: 1...40, usage: "item prior --project p <words>"),
+        Verb(path: ["language"], words: 0...1, usage: "language [system|<tag>]   (the language agents write to the person in)"),
         Verb(path: ["item", "withdraw"], values: itemBy, usage: "item withdraw --item id [--by who]"),
         Verb(path: ["item", "snooze"], values: ["item", "until"], usage: "item snooze --item id --until <date>|+<n>m"),
         Verb(path: ["item", "give"], values: ["item", "to", "device"], usage: "item give --item id --to <project/role|project#session>"),

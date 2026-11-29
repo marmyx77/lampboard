@@ -44,6 +44,9 @@ public struct LampDConfig: Equatable, Sendable {
     /// The person's own agents, offered beside the known ones when a session
     /// starts here (r5.3 §21): `"agents": [{"name": "…", "command": "…"}]`.
     public var agents: [SessionAgent]
+    /// Whether an item that lacks its kind's format is marked (`warn`) or refused
+    /// (`enforce`): a warning, until the person turns it on.
+    public var itemFormat: ItemFormat.Mode = .warn
 
     public static let defaultName = "Linux"
     public static let defaultProbeInterval: TimeInterval = 5
@@ -112,6 +115,9 @@ public struct LampDConfig: Equatable, Sendable {
             let read = Self.agents(agents)
             config.agents = read.agents
             if read.refused { problems.append("agents") }
+        }
+        if let mode = object["itemFormat"] {
+            if let known = (mode as? String).flatMap(ItemFormat.Mode.init(rawValue:)) { config.itemFormat = known } else { problems.append("itemFormat") }
         }
         if let relay = object["relay"] as? String {
             if let url = validRelay(relay) { config.relay = url } else { problems.append("relay") }

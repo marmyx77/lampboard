@@ -120,7 +120,7 @@ enum AnswerCourierSuite {
             guard let wire = got.first.flatMap(content) else { return t.fail("not the box's two lines") }
             t.expectEqual(wire.auth["token"] as? String, token)
             t.expectEqual(wire.user["from"] as? String, AnswerCourier.sender)
-            t.expectEqual(text(wire.user), "Answer from the person on shop-q1 «Keep the old checkout?»: Keep it (option keep). "
+            t.expectEqual(text(wire.user).split(separator: "\n").first.map(String.init), "Answer from the person on shop-q1 «Keep the old checkout?»: Keep it (option keep). "
                           + "Act on it; if it no longer applies, say so with lampd item note.")
             t.expectEqual(h.store.state()["shop-q1"]?.delivery.delivered, true)
             // A new process, the file as it is: a restart, then the next rounds.
@@ -289,7 +289,7 @@ enum AnswerCourierSuite {
             _ = try? RegistroRound(paths: h.paths).run(now: t0 + 7260)
             let got = fake.settle(1).compactMap(content).map { text($0.user) }
             t.expectEqual(got.count, 1, "carried late")
-            t.expect(got.first?.hasSuffix("It was given at 2027-01-15T08:01:00Z and could not reach you before.") == true, "and says so: \(got)")
+            t.expect(got.first?.contains("It was given at 2027-01-15T08:01:00Z and could not reach you before.") == true, "and says so: \(got)")
             t.expect(box(t0 + 7300).rows.allSatisfy { $0.id != lost || $0.section == .history }, "no longer in front")
         },
 

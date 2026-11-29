@@ -107,11 +107,14 @@ public struct MacNodeSettings: Codable, Equatable, Sendable {
     /// The terminal's colours, *Like my VS Code* included: the palette request's
     /// answer, as the Mac gives it to the phone.
     public var palette: String?
+    /// The Mac's own language, a BCP-47 tag: what `system` means here.
+    public var language: String?
 
-    public init(permissionMode: String? = nil, sendMessages: Bool? = nil, palette: String? = nil) {
+    public init(permissionMode: String? = nil, sendMessages: Bool? = nil, palette: String? = nil, language: String? = nil) {
         self.permissionMode = permissionMode
         self.sendMessages = sendMessages
         self.palette = palette
+        self.language = language
     }
 
     /// Whether a session may start in Bypass on the node.
@@ -132,27 +135,37 @@ public struct MacToNode: Codable, Equatable, Sendable {
     public var item: RegistroAction?
     /// Stop, resume or wake a team of the node (the project page).
     public var team: TeamAction?
+    /// The done items asked for, a picture's piece, and a picture asked for.
+    public var done: DoneQuery?
+    public var upload: ItemUpload?
+    public var fetch: ItemFetch?
     public var at: Date
 
     public init(presence: MacPresence? = nil, settings: MacNodeSettings? = nil, command: V1Command? = nil,
-                migration: RowPreferencesWire? = nil, item: RegistroAction? = nil, team: TeamAction? = nil, at: Date) {
+                migration: RowPreferencesWire? = nil, item: RegistroAction? = nil, team: TeamAction? = nil,
+                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, at: Date) {
         self.presence = presence
         self.settings = settings
         self.command = command
         self.migration = migration
         self.item = item
         self.team = team
+        self.done = done
+        self.upload = upload
+        self.fetch = fetch
         self.at = at
     }
 
     /// Why the line cannot be taken, or `nil`.
     public var problem: String? {
-        let set = [presence != nil, settings != nil, command != nil, migration != nil, item != nil, team != nil].filter { $0 }.count
+        let set = [presence != nil, settings != nil, command != nil, migration != nil, item != nil, team != nil,
+                   done != nil, upload != nil, fetch != nil].filter { $0 }.count
         if set != 1 { return "a line from the Mac carries exactly one thing" }
         if let command, let problem = command.problem { return problem }
         if command?.action == .focus { return "focus is a device's, not the Mac's" }
         if let item, let problem = item.problem { return problem }
         if let team, let problem = team.problem { return problem }
+        if let problem = done?.problem ?? upload?.problem ?? fetch?.problem { return problem }
         return nil
     }
 }
@@ -187,11 +200,15 @@ public struct NodeToMac: Codable, Equatable, Sendable {
     /// An action on an item this machine did not take, and why: the page says
     /// it. A Mac that predates it ignores the field.
     public var refused: ItemRefusal?
+    /// The page asked for, and what became of a picture.
+    public var done: DonePage?
+    public var piece: ItemPiece?
     public var at: Date
 
     public init(serving: Bool? = nil, journal: String? = nil, seq: Int? = nil, reason: String? = nil,
                 hooks: Bool? = nil, preferences: RowPreferencesWire? = nil, inbox: RegistroInboxJSON.Payload? = nil,
-                teams: TeamsWire? = nil, today: TodayJSON.Payload? = nil, refused: ItemRefusal? = nil, at: Date) {
+                teams: TeamsWire? = nil, today: TodayJSON.Payload? = nil, refused: ItemRefusal? = nil,
+                done: DonePage? = nil, piece: ItemPiece? = nil, at: Date) {
         self.serving = serving
         self.journal = journal
         self.seq = seq
@@ -202,6 +219,8 @@ public struct NodeToMac: Codable, Equatable, Sendable {
         self.teams = teams
         self.today = today
         self.refused = refused
+        self.done = done
+        self.piece = piece
         self.at = at
     }
 }

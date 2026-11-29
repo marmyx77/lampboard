@@ -6,8 +6,7 @@ not know, an older `lampd` leaves it out, and a reader treats an absent field as
 said», never as «no». Every word that names a state travels as a string, so that one a
 reader does not know is skipped and does not refuse the row.
 
-**Status.** The sections marked *(D196)* are in the code. The others are the model being
-built on it: a field is there only once it is in `ItemFacts` or `RegistroInboxJSON`.
+**Status.** In the code since D196 and D197, Core and `lampd`.
 
 ## Where a row stands
 
@@ -22,7 +21,9 @@ new app reads `row.place` and nothing else:
 | `place.folded` | `true` | «no word back»: the apps fold it at the foot of its group |
 
 `payload.more` holds the rows no section of 2.6 holds (put off, for one): a new app shows
-`rows` and `more` together. `payload.counts` has `decide`, `do`, `know`, `minutes`,
+`rows` and `more` together; waiting rows older than
+the history carried are at most eighty there, the folded last, and the rest are asked by the
+page (`done` with `view` `waiting`). Conversations are cut to fit a line of the Mac's link. `payload.counts` has `decide`, `do`, `know`, `minutes`,
 `stuck`, `agent`, `check`, `later`; the badge is `decide + do + know`. `payload.can` lists what this
 `lampd` takes: `say`, `files`, `trip`, `done`. A button whose word is not there is not drawn.
 
@@ -80,8 +81,10 @@ When the turn that picked the words up ends, its closing words go into the threa
 agent's message with `read: true` (read from its conversation: plain text, cut). They close
 nothing. The courier's message ends with the two commands to use, `lampd item say` to reply
 and `lampd item resolve` when it is settled. Two hours after `picked` with neither, the agent
-gets one nudge, once, and only while its conversation runs (`at.nudged`). A day after the
-nudge, or a day after the two hours when there was nobody to nudge, `trip.state` is
+gets one nudge, once, and only while its conversation runs (`at.nudged`). Where the guard is on,
+the courier names only what it allows: `resolve` is denied there (D197). A day after the
+nudge, or a day after the two hours when there was nobody to nudge (counted from `delivered`
+where `picked` cannot be seen), `trip.state` is
 `noWord` with its date in `at.noWord`: the row stays in waiting, group `agent`, with
 `place.folded`, out of the badge, with `retry` («Ask again»), `say` and `close`. A word read
 from its conversation is not `lampd item say`: it does not stop the clock.
@@ -120,7 +123,7 @@ is `MacToNode.item`; over `v1` the op `item`, action key; over ssh `lampd item <
 | `reopen` | | a done item back to To do; `undo` stays the decision's |
 | `change` | | the answer taken back: open again, and the agent is told when it had it |
 | `retry` | `to` | what is stuck, sent again, to the route or to one of `facts.give`; with no word back, the question asked again |
-| `close` | | done on the person's word; `reopen` takes it back |
+| `close` | | done on the person's word; `reopen` takes it back (`lampd item settle`) |
 | `join` | `to` | the same as another item: one stays, the other is its signal |
 
 A refusal comes back as today: `NodeToMac.refused`, `v1` `bad_request`.
@@ -134,9 +137,11 @@ path. An upload that would leave the state folder's disk under 5 GB free is refu
 saying so; so is one whose free space cannot be read. They are kept while the item is open
 and for ninety days after it is done; the words are kept for good.
 
-Up: `MacToNode.upload` (`id`, `item`, `index`, `last`, `data` in base64, at most 512 KB a
-piece), or `lampd item attach --item <id>` with the bytes on its standard input, which
-prints the file's id. Down: `MacToNode.fetch` answered by `NodeToMac.piece`, or
+Up: `MacToNode.upload` (`id` a UUID, `item`, `name`, `index`, `last`, `data` in base64, at most
+512 KB a piece) answered by `NodeToMac.piece` with `file` or `why`; the same over `v1` as
+`item.upload` (action key), its piece under the key `upload`; or `lampd item attach --item <id>` with the bytes on its standard input, which
+prints the file's id. Down: `MacToNode.fetch` (`item`, `file`, `offset`) answered by
+`NodeToMac.piece`, `v1` `item.fetch` (either key) answered by `piece`, or
 `lampd item file --item <id> --file <id>` on standard output. The file's id then goes in
 `files`. An action that names a file that is not there is refused.
 
@@ -144,9 +149,10 @@ prints the file's id. Down: `MacToNode.fetch` answered by `NodeToMac.piece`, or
 
 Kept for good. `rows` carries the last week as today; the rest is asked a page at a time:
 `query` (words, in any order, in what was asked, said or done), `by` (`all`, `you`,
-`others`), `project`, `before` (a cursor), `limit` (at most 100). Over the Mac's link
+`others`), `project`, `before` (a cursor), `limit` (at most 100), `view`
+(`done`, or `waiting`). Over the Mac's link
 `MacToNode.done` and `NodeToMac.done`; over `v1` the op `inbox.done`; `lampd item done` for a
-terminal. The answer has `rows`, `next` (the cursor, when there is more) and `total`.
+terminal. A page that does not fit a line of the link comes shorter, with its `next`. The answer has `rows`, `next` (the cursor, when there is more) and `total`.
 
 ## The language
 

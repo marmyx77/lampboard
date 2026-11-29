@@ -1169,6 +1169,24 @@ s = open(p).read()
 open(p, "w").write(s.replace("        guard row.count == 1 else { return nil }\n", "", 1))
 PY
 
+# An answer is done when something settles it, never because time passed (D197):
+# an absence is not a green.
+protect Sources/LampBoardCore/Registro/ItemShape.swift
+attack_platform Scripts/test-linux.sh "an answer that time moves to done" "after 180.0 min" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemShape.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if entry.isPending { return ItemPlace(ask, .waiting, .agent, folded: folded) }\n            if [', 'if entry.isPending, now.timeIntervalSince(closed.at) < 7200 { return ItemPlace(ask, .waiting, .agent, folded: folded) }\n            if [', 1))
+PY
+
+# A picture's id names only what it holds (D197): one that may be a path is a file
+# read or written anywhere.
+protect Sources/LampBoardCore/Registro/ItemThread.swift
+attack_platform Scripts/test-linux.sh "a picture's id that may be a path" "../../etc/passwd" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemThread.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('#"^[0-9a-f]{32}\\.(png|jpg|gif|webp|heic)$"#', '#"^.+$"#', 1))
+PY
+
 # A message in a conversation answers nothing (D196), but no act runs by itself
 # after one: the person may have said no there.
 protect Sources/LampBoardCore/Registro/RegistroRules.swift
@@ -1625,7 +1643,7 @@ protect Sources/LampDKit/AnswerCourier.swift
 attack_platform Scripts/test-lampd.sh "an answer carried only to the item's own conversation" "the words arrived in the conversation the page named" <<'PY'
 p = "Sources/LampDKit/AnswerCourier.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("guard let session = reach.route(entry).session, let message", "guard let session = entry.item.owner.liveSession, reach.route(entry).session != nil, let message", 1))
+open(p, "w").write(s.replace("            guard let session = route.session,\n", "            guard let session = entry.item.owner.liveSession, route.session != nil,\n", 1))
 PY
 
 # An answer that did not arrive is told once, whatever conversation it was for.
@@ -1634,6 +1652,49 @@ attack_platform Scripts/test-lampd.sh "an answer that did not arrive and is neve
 p = "Sources/LampBoardCore/Registro/ItemRoute.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("let stuck = waited > patience &&", "let stuck = false && waited > patience &&", 1))
+PY
+
+# Picked up is our message in the transcript and work after it (D197), never the
+# message alone.
+protect Sources/LampDKit/ItemPickup.swift
+attack_platform Scripts/test-lampd.sh "picked up on the message alone" "taken, not worked on" <<'PY'
+p = "Sources/LampDKit/ItemPickup.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('                found = true\n                seen = Seen()\n', '                found = true\n                seen = Seen()\n                seen.picked = at\n', 1))
+PY
+
+# The agent is reminded once (D197): at every round it is a nag in a conversation
+# the person reads.
+protect Sources/LampDKit/AnswerCourier.swift
+attack_platform Scripts/test-lampd.sh "a reminder at every round" "one reminder" <<'PY'
+p = "Sources/LampDKit/AnswerCourier.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('entry.isWithAgent, let way = entry.way, way.nudged == nil,', 'entry.isWithAgent, let way = entry.way,', 1))
+PY
+
+# No agent speaks as the person (D197): a device said from inside a conversation is
+# not theirs.
+protect Sources/LampDKit/RegistroCommand.swift
+attack_platform Scripts/test-lampd.sh "an agent that speaks as the person" "inside a conversation nobody speaks as the person" <<'PY'
+p = "Sources/LampDKit/RegistroCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .say: guard o.value("device") != nil, !inSession else { return nil }', 'case .say: guard o.value("device") != nil else { return nil }', 1))
+PY
+
+# The courier names no command the guard denies where that agent works (D197).
+protect Sources/LampDKit/GuardPresence.swift
+attack_platform Scripts/test-lampd.sh "a denied command named to the agent" "ItemModelSuite.swift" <<'PY'
+p = "Sources/LampDKit/GuardPresence.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard isOn(folder: folder, paths: paths) else { return true }', 'return true', 1))
+PY
+
+# A picture is refused before the disk is short (D197).
+protect Sources/LampDKit/ItemFiles.swift
+attack_platform Scripts/test-lampd.sh "a picture that fills the disk" "disk is nearly full: under 5 GB would be left, got kept" <<'PY'
+p = "Sources/LampDKit/ItemFiles.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('free - Int64(bytes) < Self.floor', 'free - Int64(bytes) < 0', 1))
 PY
 
 # A problem given to an agent stays until its check passes, and the gift goes

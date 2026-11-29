@@ -36,6 +36,21 @@ public struct RegistroState: Sendable {
         public var closedBy: String?
         /// Its frozen act ran: what closed it cannot be taken back.
         public var ran = false
+        /// Its conversation; each message of the person's with its own trip.
+        public var thread: [Word] = []
+        /// Settled by its agent after the person's words, and what came of it.
+        public var settledAt: Date?
+        public var result: String?
+        public var settledOnWord = false
+        /// When an agent last wrote here.
+        public var wroteBackAt: Date?
+        /// Steps done, by place: who ticked each.
+        public var ticks: [Int: String] = [:]
+        /// Sent to somebody else by the person, when it did not arrive.
+        public var redirect: String?
+        public var signals: [ItemSignal] = []
+        /// The item it was joined to.
+        public var joinedTo: String?
         /// What happened to it, as the page's timeline shows it.
         public var log: [ItemLine] = []
         /// A problem's probe history.
@@ -50,7 +65,9 @@ public struct RegistroState: Sendable {
                 && a.directorNote == b.directorNote && a.answer == b.answer && a.delivery == b.delivery && a.probe == b.probe
                 && a.openedAt == b.openedAt && a.givenAt == b.givenAt && a.gift == b.gift && a.messageAt == b.messageAt
                 && a.checkAskedAt == b.checkAskedAt && a.notYet == b.notYet && a.checkNote == b.checkNote
-                && a.closedBy == b.closedBy && a.log == b.log
+                && a.closedBy == b.closedBy && a.settledOnWord == b.settledOnWord && a.log == b.log && a.thread == b.thread && a.settledAt == b.settledAt
+                && a.result == b.result && a.wroteBackAt == b.wroteBackAt && a.ticks == b.ticks && a.redirect == b.redirect
+                && a.signals == b.signals && a.joinedTo == b.joinedTo
         }
 
         public func hash(into hasher: inout Hasher) { hasher.combine(item.id) }
@@ -65,6 +82,64 @@ public struct RegistroState: Sendable {
 
         /// Closed on the person's word, which they may take back.
         public var canReopen: Bool { closed?.reason == .done && !ran }
+
+        /// Closed in any way that can be opened again: not a problem, which its
+        /// check opens, nor what ran, nor an undo, which is already somebody's work.
+        public var canOpenAgain: Bool {
+            guard let reason = closed?.reason, item.kind != .problem, !ran, joinedTo == nil else { return false }
+            return reason != .expiredExecuted && reason != .undone
+        }
+
+        /// The person's last message, answer aside, when it is the last of their words.
+        public var lastWord: Word? {
+            guard let word = thread.last(where: { $0.message.by == "you" && $0.message.what == nil }) else { return nil }
+            let later = [answerAt, givenAt].compactMap { $0 }.max()
+            return later.map { word.message.at > $0 } ?? true ? word : nil
+        }
+
+        /// When the person answered or undid it, while that stands.
+        var answerAt: Date? { closed.flatMap { $0.reason == .answered || $0.reason == .undone ? $0.at : nil } }
+
+        /// The person's last words are with an agent: it has not answered them back,
+        /// and nothing has settled them.
+        public var isWithAgent: Bool {
+            guard settledAt == nil, let since = wordAt, way?.dropped != true else { return false }
+            if let closed, ![.answered, .undone, .given].contains(closed.reason) { return false }
+            // The net's closing words do not answer: only `lampd item say` does.
+            return wroteBackAt.map { $0 < since } ?? true
+        }
+
+        /// Something of the person's waits on an agent: their last words not answered
+        /// back, or an answer, a gift or an undo that nothing has settled. An agent's
+        /// reply does not settle one: only its resolve, a check, or the person.
+        public var isPending: Bool {
+            guard let closed else { return isWithAgent }
+            return [.answered, .undone, .given].contains(closed.reason) && settledAt == nil && way?.dropped != true
+        }
+
+        /// Whether an agent may settle it: the last words are the person's. The rule
+        /// `item resolve` gets with the guard's leave; until then the guard denies
+        /// the verb and `resolveNarrowed` is off.
+        public var agentMaySettle: Bool { isPending }
+
+        /// The way of the person's last words, and when they were said.
+        public var way: AnswerDelivery? {
+            if let word = lastWord { return word.way }
+            if let answerAt, givenAt.map({ $0 <= answerAt }) ?? true { return delivery }
+            return givenTo == nil || givenTo == "you" ? nil : gift
+        }
+        public var wordAt: Date? {
+            if let word = lastWord { return word.message.at }
+            if let answerAt, givenAt.map({ $0 <= answerAt }) ?? true { return answerAt }
+            return givenTo == nil || givenTo == "you" ? nil : givenAt
+        }
+    }
+
+    /// A message of an item's conversation, and how far it got when it is the person's.
+    public struct Word: Sendable, Hashable {
+        public var message: ItemMessage
+        public var way = AnswerDelivery()
+        public init(_ message: ItemMessage) { self.message = message }
     }
 
     /// An answer on its way into the asking agent's conversation: delivered
@@ -74,8 +149,15 @@ public struct RegistroState: Sendable {
         /// Claimed and never settled: the send may or may not have happened.
         public var unknown = false
         public var failures = 0
-        /// When it arrived.
+        /// When it arrived, and in which conversation.
         public var at: Date?
+        public var session: String?
+        /// Sent again by the person from then: its patience starts over.
+        public var from: Date?
+        /// When the agent was seen at work after it.
+        public var picked: Date?
+        /// The agent was reminded, once.
+        public var nudged: Date?
         /// The person looked at an answer that did not arrive and put it away.
         public var dropped = false
         /// What the last try said, when it did not deliver.
@@ -85,7 +167,7 @@ public struct RegistroState: Sendable {
         /// How many refusals before it is left.
         public static let maxFailures = 5
 
-        mutating func take(_ outcome: DeliveryOutcome, _ detail: String?, at date: Date) {
+        mutating func take(_ outcome: DeliveryOutcome, _ detail: String?, at date: Date, session: String? = nil) {
             switch outcome {
             case .sending:
                 unknown = true
@@ -93,6 +175,7 @@ public struct RegistroState: Sendable {
             case .delivered:
                 delivered = true
                 at = date
+                self.session = session
                 unknown = false
                 note = nil
             case .failed:
@@ -161,8 +244,11 @@ public struct RegistroState: Sendable {
         case .answered(let id, _, _, _, _), .resolved(let id, _), .withdrawn(let id, _), .snoozed(let id, _), .given(let id, _),
              .seen(let id, _), .deadline(let id, _), .closed(let id, _, _), .directorNote(let id, _), .rescheduled(let id, _),
              .delivery(let id, _, _, _), .handed(let id, _, _, _), .did(let id, _), .checked(let id, _), .ran(let id, _, _, _),
-             .split(let id, _), .reopened(let id, _):
+             .split(let id, _), .reopened(let id, _),
+             .said(let id, _, _), .carried(let id, _, _, _, _), .picked(let id, _), .nudged(let id, _), .settled(let id, _), .ticked(let id, _, _, _), .woken(let id, _),
+             .changed(let id, _), .retried(let id, _, _):
             return [id]
+        case .joined(let id, let into, _): return [id, into]
         case .freeMessage, .relinked, .ownerGone: return order.filter { entries[$0]?.isOpen == true }
         }
     }
@@ -174,6 +260,11 @@ public struct RegistroState: Sendable {
             create(item, at: at)
         case .probe(let key, let ok):
             guard let id = byIdentity[key], var entry = entries[id], entry.item.kind == .problem else { skipped += 1; return }
+            if let into = joined(entry) {
+                // The same cause: the item it was joined to is the one that is open.
+                if ok == false { update(into) { Self.signal(&$0, entry.item, at: at) } }
+                return
+            }
             if entry.closed != nil {
                 // A failure after the item closed is the same problem again.
                 guard ok == false, at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow else { return }
@@ -201,6 +292,9 @@ public struct RegistroState: Sendable {
                 entry.closed = (.answered, at)
                 entry.closedBy = device
                 entry.delivery = AnswerDelivery()
+                entry.settledAt = nil
+                entry.thread.append(Word(ItemMessage(id: "answer-\(entry.thread.count)", by: "you", text: ItemLog.label(option ?? text ?? "", entry),
+                                                     at: at, device: device, what: "answer")))
             }
         case .freeMessage(let session):
             for id in order {
@@ -219,6 +313,7 @@ public struct RegistroState: Sendable {
         case .resolved(let item, _):
             update(item) { entry in
                 if entry.isOpen, entry.item.kind != .problem { entry.closed = (.resolved, at) }
+                if entry.closed != nil { entry.settledAt = at }
                 // Settled by its agent after the answer: the answer was read.
                 if entry.closed?.reason == .answered, !entry.delivery.delivered { entry.delivery.take(.delivered, nil, at: at) }
             }
@@ -278,11 +373,11 @@ public struct RegistroState: Sendable {
                 entry.item.deadline = deadline
                 entry.deadlineOutcome = nil
             }
-        case .delivery(let item, _, let outcome, let detail):
-            update(item) { $0.delivery.take(outcome, detail, at: at) }
-        case .handed(let item, _, let outcome, let detail):
+        case .delivery(let item, let session, let outcome, let detail):
+            update(item) { $0.delivery.take(outcome, detail, at: at, session: session) }
+        case .handed(let item, let session, let outcome, let detail):
             update(item) { entry in
-                entry.gift.take(outcome, detail, at: at)
+                entry.gift.take(outcome, detail, at: at, session: session)
                 // It leaves the list when the agent's conversation has it, not
                 // before. A problem stays: only its check takes it away (§3.3).
                 if outcome == .delivered, entry.isOpen, entry.item.kind != .problem {
@@ -318,12 +413,90 @@ public struct RegistroState: Sendable {
             }
         case .reopened(let item, _):
             update(item) { entry in
-                guard entry.canReopen else { return }
-                entry.closed = nil
-                entry.closedBy = nil
-                entry.checkAskedAt = nil
-                entry.snoozedUntil = nil
+                guard entry.canOpenAgain else { return }
+                Self.open(&entry)
             }
+        case .changed(let item, _):
+            update(item) { entry in
+                guard entry.closed?.reason == .answered else { return }
+                Self.open(&entry)
+            }
+        case .said(let item, let message, let back):
+            update(item) { entry in
+                guard !entry.thread.contains(where: { $0.message.id == message.id }) else { return }
+                entry.thread.append(Word(message))
+                if message.by == "you" {
+                    // Their words on a done item open it again.
+                    if message.what == nil, entry.canOpenAgain { Self.open(&entry) }
+                    entry.settledAt = nil
+                } else if message.by == "agent", message.read != true {
+                    entry.wroteBackAt = at
+                    entry.result = message.text
+                    if back == true, entry.canOpenAgain { Self.open(&entry) }
+                }
+            }
+        case .carried(let item, let message, let session, let outcome, let detail):
+            update(item) { entry in
+                guard let i = entry.thread.firstIndex(where: { $0.message.id == message }) else { return }
+                entry.thread[i].way.take(outcome, detail, at: at, session: session)
+            }
+        case .picked(let item, _):
+            update(item) { entry in
+                if let word = entry.lastWord, let i = entry.thread.firstIndex(of: word) { entry.thread[i].way.picked = entry.thread[i].way.picked ?? at }
+                else if entry.answerAt != nil { entry.delivery.picked = entry.delivery.picked ?? at }
+                else { entry.gift.picked = entry.gift.picked ?? at }
+            }
+        case .nudged(let item, _):
+            update(item) { entry in
+                if let word = entry.lastWord, let i = entry.thread.firstIndex(of: word) { entry.thread[i].way.nudged = entry.thread[i].way.nudged ?? at }
+                else if entry.answerAt != nil { entry.delivery.nudged = entry.delivery.nudged ?? at }
+                else { entry.gift.nudged = entry.gift.nudged ?? at }
+            }
+        case .settled(let item, let by):
+            update(item) { entry in
+                // A problem leaves by its check, or by nothing but the word when nothing checks it.
+                if entry.isOpen {
+                    guard entry.item.kind != .problem || !entry.hasCheck else { return }
+                    entry.closed = (.done, at)
+                } else {
+                    guard entry.settledAt == nil else { return }
+                    entry.settledOnWord = true
+                }
+                entry.settledAt = at
+                entry.closedBy = by
+            }
+        case .ticked(let item, let step, let on, let by):
+            update(item) { entry in
+                guard entry.item.steps?.indices.contains(step) == true else { return }
+                entry.ticks[step] = on ? by : nil
+            }
+        case .woken(let item, _):
+            update(item) { $0.snoozedUntil = nil }
+        case .retried(let item, let to, _):
+            update(item) { entry in
+                if let to { entry.redirect = to }
+                // Not arrived, sent again; arrived and with no word back, asked again.
+                guard entry.isPending else { return }
+                var again = AnswerDelivery()
+                again.from = at
+                if let word = entry.lastWord, let i = entry.thread.firstIndex(of: word) {
+                    entry.thread[i].way = again
+                } else if entry.answerAt != nil {
+                    entry.delivery = again
+                } else {
+                    if let to { entry.givenTo = to }
+                    entry.gift = again
+                }
+            }
+        case .joined(let item, let into, let by):
+            guard item != into, var entry = entries[item], var other = entries[into], entry.isOpen, other.isOpen else { skipped += 1; return }
+            entry.closed = (.superseded, at)
+            entry.closedBy = by
+            entry.joinedTo = into
+            entries[item] = entry
+            Self.signal(&other, entry.item, count: entry.count, at: at)
+            for mark in entry.signals where !other.signals.contains(where: { $0.identity == mark.identity }) { other.signals.append(mark) }
+            entries[into] = other
         case .split(let item, _):
             update(item) { entry in
                 guard entry.isOpen, let keep = entry.item.act?.split().reversible else { return }
@@ -332,6 +505,38 @@ public struct RegistroState: Sendable {
                 if entry.item.deadline.map({ $0 <= at }) ?? true { entry.item.deadline = at.addingTimeInterval(3600) }
             }
         }
+    }
+
+    /// Open again, as it was asked: what the person did to it before stays in its
+    /// conversation, not in its state.
+    private static func open(_ entry: inout Entry) {
+        entry.closed = nil
+        entry.closedBy = nil
+        entry.checkAskedAt = nil
+        entry.snoozedUntil = nil
+        entry.answer = nil
+        entry.delivery = AnswerDelivery()
+        entry.settledAt = nil
+        entry.settledOnWord = false
+        entry.givenTo = nil
+        entry.givenAt = nil
+        entry.gift = AnswerDelivery()
+    }
+
+    private static func signal(_ entry: inout Entry, _ item: RegistroItem, count: Int = 1, at: Date) {
+        let identity = item.identityKey ?? item.id
+        if let i = entry.signals.firstIndex(where: { $0.identity == identity }) {
+            entry.signals[i].count += 1
+            entry.signals[i].last = at
+        } else {
+            entry.signals.append(ItemSignal(identity: identity, title: item.title, count: count, last: at))
+        }
+    }
+
+    /// The open item a closed one was joined to.
+    private func joined(_ entry: Entry) -> String? {
+        guard let into = entry.joinedTo, entries[into]?.isOpen == true else { return nil }
+        return into
     }
 
     /// An answer or an undo that has not arrived.
@@ -365,6 +570,12 @@ public struct RegistroState: Sendable {
     private mutating func create(_ item: RegistroItem, at: Date) {
         if let key = item.idempotencyKey, byIdempotency[key] != nil { return }
         if let key = item.identityKey, let id = byIdentity[key], var entry = entries[id] {
+            if let into = joined(entry) {
+                update(into) { Self.signal(&$0, item, at: at) }
+                if let ikey = item.idempotencyKey { byIdempotency[ikey] = id }
+                return
+            }
+            entry.joinedTo = nil
             if entry.isOpen {
                 entry.count += 1
                 // Told again with more for the page: a step, a link, a reason.
@@ -374,6 +585,7 @@ public struct RegistroState: Sendable {
                 entry.item.check = item.check ?? entry.item.check
                 entry.item.link = item.link ?? entry.item.link
                 entry.item.ifNothing = item.ifNothing ?? entry.item.ifNothing
+                entry.item.take(item)
             } else if Self.answerStands(entry, again: item, at: at) {
                 // Asked again after the person answered: not asked again — the
                 // answer stands, and the agent reads it (§3.5, P16).
@@ -385,6 +597,13 @@ public struct RegistroState: Sendable {
                 entry.count += 1
                 entry.openedAt = at
                 entry.ran = false
+                entry.thread = []
+                entry.settledAt = nil
+                entry.settledOnWord = false
+                entry.result = nil
+                entry.wroteBackAt = nil
+                entry.ticks = [:]
+                entry.redirect = nil
                 entry.deadlineOutcome = nil
                 entry.seenAt = nil
                 entry.snoozedUntil = nil
@@ -413,6 +632,14 @@ public struct RegistroState: Sendable {
                 entry.item.check = item.check
                 entry.item.link = item.link
                 entry.item.ifNothing = item.ifNothing
+                entry.item.steps = item.steps
+                entry.item.slots = item.slots
+                entry.item.estimate = item.estimate
+                entry.item.notBetween = item.notBetween
+                entry.item.prior = item.prior
+                entry.item.suggested = item.suggested
+                entry.item.closesWhen = item.closesWhen
+                entry.item.lacks = item.lacks
                 if item.kind == .problem { entry.probe = entry.probe.reopened(at: at) }
             } else {
                 byIdentity[key] = nil

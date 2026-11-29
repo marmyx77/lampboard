@@ -120,6 +120,35 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var onWord: Bool?
     public var undoUntil: Date?
     public var timeline: [ItemLine]?
+    /// The new Inbox's (docs/10).
+    public var steps: [Step]?
+    public var slots: [String]?
+    public var estimate: Int?
+    public var notBetween: ItemWindow?
+    public var prior: ItemPrior?
+    public var signals: [ItemSignal]?
+    public var suggested: String?
+    public var closesWhen: String?
+    public var result: String?
+    public var format: [String]?
+    public var thread: [Message]?
+    public var trip: ItemTrip?
+
+    public struct Step: Codable, Sendable, Hashable {
+        public var step: ItemStep
+        /// Who ticked it; nil, not done.
+        public var done: String?
+    }
+
+    /// A message as a page draws it: one of the person's with its own stage.
+    public struct Message: Codable, Sendable, Hashable {
+        public var message: ItemMessage
+        public var stage: String?
+        public var why: String?
+    }
+
+    /// How many messages travel with an open or waiting item, and with a done one.
+    public static let messagesOpen = 20, messagesDone = 4
 
     /// How long a decision can be undone after it is closed (§4.2).
     public static let undoWindow: TimeInterval = 7 * 24 * 3600
@@ -129,7 +158,7 @@ public struct ItemFacts: Codable, Sendable, Hashable {
 
 extension ItemFacts {
 
-    static func of(_ entry: RegistroState.Entry, row: RegistroInbox.Row, _ context: RegistroInbox.Context, route: ItemRoute?) -> ItemFacts {
+    static func of(_ entry: RegistroState.Entry, row: RegistroInbox.Row, _ context: RegistroInbox.Context, route: ItemRoute?, trip: ItemTrip?) -> ItemFacts {
         let item = entry.item
         let session = session(route)
         let verbs = Self.verbs(entry, row: row, session: session, context)
@@ -140,6 +169,22 @@ extension ItemFacts {
             session: session, verbs: verbs.map(\.rawValue), hand: item.asksAHand)
         facts.route = route
         facts.delivery = row.delivery
+        facts.trip = trip
+        facts.estimate = item.estimate
+        facts.notBetween = item.notBetween
+        facts.signals = entry.signals.isEmpty ? nil : entry.signals
+        facts.result = entry.result
+        let done = row.place?.view == ItemPlace.View.done.rawValue
+        facts.thread = messages(entry, route: route, trip: trip, last: done ? messagesDone : messagesOpen, now: context.now)
+        // What it asked stays on a page whose words are still on their way.
+        if open || !done {
+            facts.steps = item.steps.map { steps in steps.enumerated().map { Step(step: $1, done: entry.ticks[$0]) } }
+            facts.slots = item.slots
+            facts.prior = item.prior
+            facts.suggested = item.suggested
+            facts.closesWhen = item.closesWhen
+            facts.format = item.lacks
+        }
         facts.intermittent = item.kind == .problem && entry.count > 1 ? true : nil
         let lines = entry.log.suffix(open ? linesOpen : linesClosed)
         facts.timeline = lines.isEmpty ? nil : Array(lines)
@@ -174,6 +219,27 @@ extension ItemFacts {
             facts.givenNote = entry.gift.note ?? "waiting for its session to run"
         }
         return facts
+    }
+
+    static func messages(_ entry: RegistroState.Entry, route: ItemRoute?, trip: ItemTrip?, last: Int, now: Date) -> [Message]? {
+        let words = entry.thread.suffix(last)
+        guard !words.isEmpty else { return nil }
+        let answer = entry.thread.last { $0.message.what == "answer" }?.message.id
+        return words.map { word in
+            var message = word.message
+            if message.text.count > ItemMessage.maxText { message.text = String(message.text.prefix(ItemMessage.maxText)) + "…" }
+            guard message.by == "you" else { return Message(message: message) }
+            // The last answer's way is the item's; an earlier one was replaced.
+            let way: RegistroState.AnswerDelivery? = message.what == "answer" ? (message.id == answer && entry.closed != nil ? entry.delivery : nil) : word.way
+            guard let way else { return Message(message: message) }
+            if way.picked != nil { return Message(message: message, stage: ItemTrip.Stage.picked.rawValue) }
+            let stand = ItemDelivery.waiting(way, since: message.at, route: route, now: now)
+            switch stand.kind {
+            case .delivered?: return Message(message: message, stage: ItemTrip.Stage.delivered.rawValue)
+            case .stuck?: return Message(message: message, stage: ItemTrip.Stage.stuck.rawValue, why: stand.why)
+            default: return Message(message: message, stage: ItemTrip.Stage.sent.rawValue, why: stand.why)
+            }
+        }
     }
 
     /// The route's conversation, as «Open session» reaches it.
@@ -218,11 +284,29 @@ extension ItemFacts {
                    due: entry.deadlineOutcome == nil ? RegistroDeadline.due(entry) ?? item.deadline : nil)
     }
 
+    /// The new Inbox's verbs on the item now.
+    static func newVerbs(_ entry: RegistroState.Entry, row: RegistroInbox.Row) -> [RegistroAction.Verb] {
+        var out: [RegistroAction.Verb] = [.say]
+        let withAgent = entry.isPending
+        if entry.isOpen {
+            if entry.item.steps?.isEmpty == false { out.append(.tick) }
+            if entry.snoozedUntil != nil { out.append(.wake) }
+            if entry.item.kind != .problem || !entry.hasCheck { out.append(.close) }
+            out.append(.join)
+        } else {
+            if entry.closed?.reason == .answered, withAgent { out.append(.change) }
+            if withAgent { out.append(.close) }
+            if entry.canOpenAgain, !withAgent { out.append(.reopen) }
+        }
+        if withAgent { out.append(.retry) }
+        return out
+    }
+
     /// What this machine takes on the item now.
     static func verbs(_ entry: RegistroState.Entry, row: RegistroInbox.Row, session: Session?, _ context: RegistroInbox.Context)
         -> [RegistroAction.Verb] {
         let item = entry.item
-        var out: [RegistroAction.Verb] = []
+        var out = newVerbs(entry, row: row)
         let undoable = item.kind == .decided && session != nil
         switch row.section {
         case .needsYou where !entry.isOpen:

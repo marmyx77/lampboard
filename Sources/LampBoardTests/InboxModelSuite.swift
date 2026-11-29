@@ -1,0 +1,294 @@
+import Foundation
+import LampBoardCore
+import TestKit
+
+/// The new Inbox (docs/10): where every item stands, how far the person's words
+/// got and what proves it, and that time alone moves nothing to done.
+enum InboxModelSuite {
+
+    typealias R = RegistroSuite
+    static let live = ItemRoute(.live, name: "director", session: "s1", folder: "/work/exit")
+
+    static func inbox(_ events: [RegistroEvent], _ now: Double, route: ItemRoute? = live) -> RegistroInbox {
+        RegistroInbox(state: RegistroState(events: events), context: .init(now: R.at(now), heartbeat: R.at(now), route: { _ in route }))
+    }
+
+    /// The row wherever it is, as an app reads it.
+    static func row(_ events: [RegistroEvent], _ now: Double, _ id: String = "q", route: ItemRoute? = live) -> RegistroInboxJSON.RowPayload? {
+        let payload = RegistroInboxJSON.payload(inbox(events, now, route: route))
+        return (payload.rows + (payload.more ?? [])).first { $0.id == id }
+    }
+
+    static func place(_ events: [RegistroEvent], _ now: Double, _ id: String = "q", route: ItemRoute? = live) -> String {
+        row(events, now, id, route: route)?.place.map { "\($0.view)/\($0.group)\($0.folded == true ? " folded" : "")" } ?? "nowhere"
+    }
+
+    static func answered(_ at: Double = 1) -> RegistroEvent { R.ev(at, .answered(item: "q", option: "a", text: nil, seq: nil, device: "mac")) }
+    static func delivered(_ at: Double) -> [RegistroEvent] {
+        [.sending, .delivered].map { R.ev(at, .delivery(item: "q", session: "s1", outcome: $0, detail: nil)) }
+    }
+    static func you(_ id: String, _ at: Double, _ text: String = "And when?") -> RegistroEvent {
+        R.ev(at, .said(item: "q", message: ItemMessage(id: id, by: "you", text: text, at: R.at(at), device: "mac"), back: nil))
+    }
+    static func agent(_ id: String, _ at: Double, back: Bool? = nil, read: Bool? = nil) -> RegistroEvent {
+        R.ev(at, .said(item: "q", message: ItemMessage(id: id, by: "agent", name: "director", text: "On it.", at: R.at(at), read: read), back: back))
+    }
+    static let question = R.ev(0, .created(R.item("q", .question, options: [ItemOption(id: "a", label: "Keep it")])))
+    static let day = 24.0 * 60
+
+    static let suite = TestSuite("The Inbox's model", [
+
+        TestCase("Every kind asks something, and every item that was reachable is in a view, in each of its states") { t in
+            var asked: [String: Set<String>] = [:]
+            var seen = 0
+            for kind in ItemKind.allCases {
+                for shape in 0..<8 {
+                    var item = R.item("q", kind, identity: "q", every: kind == .problem ? 300 : nil, gesture: kind == .blocked)
+                    if shape & 1 != 0 { item.options = [ItemOption(id: "a", label: "A")] }
+                    if shape & 2 != 0 { item.steps = [ItemStep(text: "Open it")] }
+                    if shape & 4 != 0 { item.why = "Yours." }
+                    asked[kind.rawValue, default: []].insert(ItemAsk.of(item).rawValue)
+                    var base = [R.ev(0, .created(item))]
+                    if kind == .problem { base += [20.0, 25].map { R.ev($0, .probe(identityKey: "q", ok: false)) } }
+                    let states: [[RegistroEvent]] = [[], [R.ev(30, .snoozed(item: "q", until: R.at(900)))], [answered(30)], [R.ev(30, .resolved(item: "q", by: "x"))],
+                                                     [R.ev(30, .closed(item: "q", reason: .archived, by: "mac"))], [R.ev(30, .given(item: "q", to: "exit/director"))]]
+                    for more in states {
+                        guard kind != .blocked || more.isEmpty || RegistroState(events: base + more)["q"]!.isOpen else { continue }
+                        let at = place(base + more, 35)
+                        seen += 1
+                        t.expect(at != "nowhere", "\(kind.rawValue) shape \(shape): \(more)")
+                        let view = at.split(separator: "/").first.map(String.init) ?? ""
+                        t.expect(["todo", "waiting", "done"].contains(view), at)
+                    }
+                }
+            }
+            t.expect(seen > 300, "\(seen) states looked at")
+            t.expectEqual(asked, ["question": ["decide", "do"], "only_you": ["do", "decide"], "problem": ["know", "do"], "decided": ["know"],
+                                  "delivered": ["know"], "ready_to_try": ["know"], "role_proposal": ["decide"], "blocked": ["do", "decide"],
+                                  "quota_exhausted": ["know", "do"]])
+        },
+
+        TestCase("The table, both ways: an ask from a kind, and the view from what happened to it") { t in
+            t.expectEqual(place([question], 1), "todo/decide")
+            t.expectEqual(place([R.ev(0, .created(R.item("q", .onlyYou)))], 1), "todo/do")
+            let feed = [R.ev(0, .created(R.item("q", .problem, identity: "q", every: 300)))] + [20.0, 25].map { R.ev($0, .probe(identityKey: "q", ok: false)) }
+            t.expectEqual(place(feed, 26, route: ItemRoute(.rest, name: "director", session: "s1")), "todo/know", "nobody is on it")
+            t.expectEqual(place(feed, 26), "waiting/agent", "its conversation runs")
+            t.expectEqual(place([question, R.ev(1, .snoozed(item: "q", until: R.at(60)))], 2), "waiting/later")
+            t.expectEqual(place([question, R.ev(1, .snoozed(item: "q", until: R.at(60))), R.ev(2, .woken(item: "q", by: "mac"))], 3), "todo/decide")
+            t.expectEqual(place([R.ev(0, .created(R.item("q", .delivered)))], 1), "waiting/check", "not verified is not done")
+            t.expectEqual(place([R.ev(0, .created(R.item("q", .delivered, verified: true)))], 1), "done/told")
+            t.expectEqual(place([R.ev(0, .created(R.item("q", .delivered))), R.ev(1, .closed(item: "q", reason: .acceptedUnverified, by: "mac"))], 2), "done/told")
+            t.expectEqual(place([R.ev(0, .created(R.item("q", .decided)))], 1), "done/told")
+            let counts = RegistroInboxJSON.payload(inbox([question, R.ev(0, .created(R.item("d", .decided))), R.ev(0, .created(R.item("o", .onlyYou)))], 1)).counts
+            t.expectEqual(counts?.todo, 2, "the badge is all of To do")
+            t.expectEqual(counts?.decide, 1)
+        },
+
+        TestCase("Time moves nothing to done: an answer waits with its agent for as long as nothing settles it") { t in
+            let base = [question, answered()] + delivered(2)
+            for minutes: Double in [3, 180, 2 * day, 13 * day, 60 * day] {
+                t.expect(place(base, minutes).hasPrefix("waiting/agent"), "after \(minutes) min: \(place(base, minutes))")
+            }
+            t.expectEqual(place(base + [R.ev(5, .resolved(item: "q", by: "director"))], 6), "done/answered")
+            let word = base + [R.ev(5, .settled(item: "q", by: "mac"))]
+            t.expectEqual(place(word, 6), "done/answered")
+            t.expectEqual(RegistroState(events: word)["q"]?.settledOnWord, true, "drawn as on your word")
+            t.expectEqual(place(word + [R.ev(7, .reopened(item: "q", by: "mac"))], 8), "todo/decide", "and taken back")
+            t.expect(row(base, 3 * 60)?.facts?.verbs.contains("close") == true, "the person can close it")
+        },
+
+        TestCase("The trip says only what is proved, each stage with its date") { t in
+            func trip(_ events: [RegistroEvent], _ now: Double, route: ItemRoute? = live) -> ItemTrip? { row(events, now, route: route)?.facts?.trip }
+            t.expectNil(trip([question], 1), "nothing said")
+            t.expectEqual(trip([question, answered()], 2)?.stage, "sent")
+            let there = [question, answered()] + delivered(2)
+            t.expectEqual(trip(there, 3)?.stage, "delivered")
+            t.expectNil(trip(there, 3)?.at["picked"])
+            let picked = there + [R.ev(4, .picked(item: "q", session: "s1"))]
+            t.expectEqual(trip(picked, 5)?.stage, "picked")
+            t.expectEqual(trip(picked, 5)?.at["delivered"], R.at(2))
+            t.expectNil(trip(picked, 60)?.at["done"])
+            t.expectEqual(trip(picked + [R.ev(6, .resolved(item: "q", by: "director"))], 7)?.stage, "done")
+            let nobody = ItemRoute(.none, name: "director", why: "no conversation is known")
+            t.expectEqual(trip([question, answered()], 12, route: nobody)?.stage, "stuck")
+            t.expectEqual(trip([question, answered()], 12, route: nobody)?.why, "Nobody to send it to: no conversation is known.")
+            t.expectEqual(place([question, answered()], 12, route: nobody), "waiting/stuck")
+            t.expectEqual(place([question, answered()], 20 * day, route: nobody), "waiting/stuck", "past its window it is still not done")
+        },
+
+        TestCase("No word back: a day after the reminder, folded, never moved; the agent's word ends it, its closing words do not") { t in
+            let picked = [question, answered()] + delivered(2) + [R.ev(4, .picked(item: "q", session: "s1"))]
+            t.expectNil(row(picked, 4 + 2 * 60)?.facts?.trip?.state)
+            let nudged = picked + [R.ev(130, .nudged(item: "q", session: "s1"))]
+            t.expectNil(row(nudged, 130 + day - 1)?.facts?.trip?.state)
+            let late = row(nudged, 130 + day)
+            t.expectEqual(late?.facts?.trip?.state, "noWord")
+            t.expectEqual(late?.facts?.trip?.at["noWord"], R.at(130 + day))
+            t.expectEqual(place(nudged, 130 + day), "waiting/agent folded")
+            t.expect(["retry", "say", "close"].allSatisfy { late?.facts?.verbs.contains($0) == true }, "\(late?.facts?.verbs ?? [])")
+            t.expectEqual(place(nudged + [agent("r", 140, read: true)], 130 + day), "waiting/agent folded", "read from its conversation closes nothing")
+            t.expectEqual(place(nudged + [agent("a", 140)], 130 + day), "waiting/agent", "it wrote back: not silent, and not settled")
+            // Nobody to remind: a day after the two hours.
+            t.expectEqual(row(picked, 4 + 120 + day)?.facts?.trip?.state, "noWord")
+            let again = nudged + [R.ev(130 + day + 1, .retried(item: "q", to: nil, by: "mac"))]
+            t.expectEqual(row(again, 130 + day + 2)?.facts?.trip?.stage, "sent", "asked again: the trip starts over, with its patience")
+        },
+
+        TestCase("The conversation: each message has its own stage; the trip is the last words'") { t in
+            let first = [question, you("m1", 1), R.ev(2, .carried(item: "q", message: "m1", session: "s1", outcome: .delivered, detail: nil))]
+            t.expectEqual(place(first, 3), "waiting/agent")
+            let replied = first + [agent("a1", 4)]
+            t.expectEqual(place(replied, 5), "todo/decide", "it answered: the person's turn")
+            let second = replied + [you("m2", 6)]
+            guard let facts = row(second, 7)?.facts else { return t.fail("gone") }
+            t.expectEqual(facts.thread?.map { $0.stage ?? "-" }, ["delivered", "-", "sent"])
+            t.expectEqual(facts.trip?.message, "m2")
+            t.expectEqual(facts.trip?.stage, "sent")
+            let nobody = ItemRoute(.none, name: "x", why: "gone")
+            t.expectEqual(row(second, 20, route: nobody)?.facts?.thread?.last?.stage, "stuck")
+            t.expectEqual(place(second, 20, route: nobody), "waiting/stuck")
+            // Their words on a done item open it again; an agent's only when it says so.
+            let closed = [question, answered()] + delivered(2) + [R.ev(3, .resolved(item: "q", by: "director"))]
+            t.expectEqual(place(closed + [agent("a", 4)], 5), "done/answered")
+            t.expectEqual(place(closed + [agent("a", 4, back: true)], 5), "todo/decide")
+            t.expectEqual(place(closed + [you("m", 4)], 5), "waiting/agent")
+        },
+
+        TestCase("Change takes the answer back, and the answer stays in the conversation; tick, join and its signals") { t in
+            let changed = [question, answered()] + delivered(2) + [R.ev(3, .changed(item: "q", by: "mac"))]
+            t.expectEqual(place(changed, 4), "todo/decide")
+            t.expectEqual(row(changed, 4)?.facts?.thread?.map(\.message.text), ["Keep it"])
+            var doing = R.item("q", .onlyYou)
+            doing.steps = [ItemStep(text: "Create it"), ItemStep(text: "Save it", who: "agent")]
+            let ticked = [R.ev(0, .created(doing)), R.ev(1, .ticked(item: "q", step: 1, on: true, by: "mac")), R.ev(1, .ticked(item: "q", step: 9, on: true, by: "mac"))]
+            t.expectEqual(row(ticked, 2)?.facts?.steps?.map(\.done), [nil, "mac"])
+            let cause = [R.ev(0, .created(R.item("q", .problem, identity: "night", every: 300))), R.ev(0, .created(R.item("b", .problem, identity: "copy", every: 300))),
+                         R.ev(1, .joined(item: "b", into: "q", by: "mac"))]
+            var state = RegistroState(events: cause)
+            t.expectEqual(state["b"]?.isOpen, false)
+            t.expectEqual(state["q"]?.signals.map(\.identity), ["copy"])
+            for event in [R.ev(5, .probe(identityKey: "copy", ok: false)), R.ev(6, .probe(identityKey: "copy", ok: true))] { state.apply(event) }
+            t.expectEqual(state["b"]?.isOpen, false, "a sign does not open its own item while the cause's is open")
+            t.expectEqual(state["q"]?.signals.first?.count, 2)
+            t.expectEqual(state["q"]?.isOpen, true, "and its passing says nothing of the cause")
+            state.apply(R.ev(7, .probe(identityKey: "night", ok: true)))
+            state.apply(R.ev(8, .probe(identityKey: "copy", ok: false)))
+            t.expectEqual(state["b"]?.isOpen, true, "the cause over, it is a problem of its own again")
+        },
+
+        TestCase("However much waits, the payload fits a line: counted whole, carried to a bound, the rest by the page") { t in
+            var events: [RegistroEvent] = []
+            for i in 0..<600 {
+                events.append(R.ev(0, .created(R.item("w\(i)", .question))))
+                events.append(R.ev(1, .answered(item: "w\(i)", option: nil, text: String(repeating: "long words ", count: 300), seq: nil, device: "mac")))
+                events.append(R.ev(2, .delivery(item: "w\(i)", session: "s1", outcome: .delivered, detail: nil)))
+            }
+            let box = inbox(events, 60 * day)
+            let payload = RegistroInboxJSON.payload(box)
+            t.expectEqual(payload.counts?.agent, 600)
+            t.expectEqual(payload.more?.count, RegistroInboxJSON.waitingCarried)
+            t.expectNotNil(MacNodeLink.encode(NodeToMac(inbox: payload, at: R.at(0))), "it fits a line of the Mac's link")
+            let page = DonePage.of(DoneQuery(view: "waiting"), state: RegistroState(events: events), context: box.context)
+            t.expectEqual(page.total, 600, "none unreachable")
+        },
+
+        TestCase("The format: what each kind lacks, said as what to write; nothing is said of what the net or a rule wrote") { t in
+            func lacks(_ kind: ItemKind, via: String = "lampd item", _ change: (inout RegistroItem) -> Void = { _ in }) -> [String] {
+                var item = R.item("q", kind, via: via)
+                item.title = "Pay for the live feed?"
+                item.ifNothing = "The alarm stays red."
+                change(&item)
+                return ItemFormat.lacks(item)
+            }
+            t.expectEqual(lacks(.question) { $0.options = [ItemOption(id: "a", label: "Drop it")] }, [])
+            t.expectEqual(lacks(.question).count, 1, "no options")
+            t.expectEqual(lacks(.onlyYou).count, 1, "no steps")
+            t.expectEqual(lacks(.onlyYou) { $0.slots = ["The reasons"] }, [])
+            t.expectEqual(lacks(.problem) { $0.ifNothing = nil }.count, 1, "if left")
+            t.expectEqual(lacks(.decided) { $0.ifNothing = nil }, [])
+            for bad in ["red since 2026-11-28T12:40Z", "at 12:40Z", "proposal 67d22c20", "session 2f6153b6-0bd2-4458-a22c-ab24d7aca8cd"] {
+                t.expectEqual(lacks(.problem) { $0.detail = bad }.count, 1, bad)
+            }
+            t.expectEqual(lacks(.problem) { $0.detail = "Since yesterday at 13:40, 25 GB are left on 2 disks." }, [])
+            t.expectEqual(lacks(.problem) { $0.title = "one two three four five six seven eight nine ten eleven" }.count, 1)
+            t.expectEqual(lacks(.question, via: "net") { $0.ifNothing = nil }, [])
+        },
+
+        TestCase("Done: kept for good, a page at a time, found by its words, by who closed it") { t in
+            var events: [RegistroEvent] = []
+            for i in 0..<12 {
+                var item = R.item("i\(i)", .onlyYou)
+                item.title = i == 3 ? "Paid live feed" : "Item \(i)"
+                events.append(R.ev(Double(i), .created(item)))
+                events.append(R.ev(Double(i) + 0.5, .closed(item: "i\(i)", reason: .done, by: i % 2 == 0 ? "mac" : "agent:director")))
+            }
+            let state = RegistroState(events: events)
+            func page(_ query: DoneQuery) -> DonePage { DonePage.of(query, state: state, context: .init(now: R.at(400 * day), heartbeat: nil)) }
+            let first = page(DoneQuery(limit: 5))
+            t.expectEqual(first.total, 12)
+            t.expectEqual(first.rows.map(\.id), ["i11", "i10", "i9", "i8", "i7"])
+            let second = page(DoneQuery(before: first.next, limit: 5)), third = page(DoneQuery(before: second.next, limit: 5))
+            t.expectEqual((first.rows + second.rows + third.rows).map(\.id), (0..<12).reversed().map { "i\($0)" }, "each once, none lost")
+            t.expectNil(third.next)
+            t.expectEqual(page(DoneQuery(query: "FEED paid")).rows.map(\.id), ["i3"])
+            t.expectEqual(page(DoneQuery(by: "you")).total, 6)
+            t.expectEqual(page(DoneQuery(by: "others", project: "exit")).total, 6)
+            t.expectNotNil(DoneQuery(before: "x").problem)
+        },
+
+        TestCase("A decision already taken is found by its words, and shown beside a question only when it is strong") { t in
+            let state = RegistroState(events: [R.ev(0, .created({ var i = R.item("d", .decided); i.title = "Trials stay on Slack, not in LampBoard"; return i }()))])
+            t.expectEqual(ItemPriors.find("Who follows the trials on Slack in LampBoard?", project: "exit", in: state).first?.strong, true)
+            t.expectEqual(ItemPriors.find("trials", project: "exit", in: state).first?.strong, false)
+            t.expect(ItemPriors.find("trials slack lampboard", project: "other", in: state).isEmpty, "another project's")
+            t.expect(ItemPriors.find("invoice", project: "exit", in: state).isEmpty, "nothing")
+        },
+
+        TestCase("The six seconds are the app's: nothing leaves before them") { t in
+            let held = HeldWords(RegistroAction(item: "q", verb: .say, text: "Yes"), pressed: R.at(0))
+            t.expectEqual(held.left(R.at(0)), 6)
+            t.expectNil(held.due(R.at(0).addingTimeInterval(5.9)))
+            t.expectEqual(held.due(R.at(0).addingTimeInterval(6))?.text, "Yes")
+        },
+
+        TestCase("The language: the person's tag, or what the Mac says system is; with neither, none is asked for") { t in
+            t.expectNil(ItemLanguage.tag(chosen: nil, mac: nil), "never English by default")
+            t.expectNil(ItemLanguage.tag(chosen: "system", mac: nil))
+            t.expectNil(ItemLanguage.sentence(nil))
+            t.expectEqual(ItemLanguage.tag(chosen: "system", mac: "it-IT"), "it-IT")
+            t.expectEqual(ItemLanguage.tag(chosen: "de", mac: "it-IT"), "de")
+            t.expectEqual(ItemLanguage.sentence("it"), "Write in Italian.")
+            var mine = RowPreferences(), theirs = RowPreferences()
+            t.expect(mine.setLanguage("it", at: R.at(1)), "a tag")
+            t.expect(!mine.setLanguage("it; rm", at: R.at(9)), "not a tag")
+            theirs.setLanguage("system", at: R.at(2))
+            t.expectEqual(mine.merged(with: theirs).language?.value, "system", "the last written wins")
+            t.expectEqual((try? mine.encoded()).map(RowPreferences.decode)?.language, mine.language)
+        },
+
+        TestCase("The wire: an app of 2.6 reads the new payload, and a row of 2.6 has no place") { t in
+            struct OldRow: Decodable { var id: String; var section: String }
+            struct Old: Decodable { var needsYou: Int; var rows: [OldRow] }
+            let payload = RegistroInboxJSON.payload(inbox([question, R.ev(1, .snoozed(item: "q", until: R.at(60)))], 2))
+            guard let data = try? V1Codec.encoder().encode(payload), let old = try? V1Codec.decoder().decode(Old.self, from: data) else { return t.fail("not read") }
+            t.expect(old.rows.isEmpty, "what is put off is in no section of theirs")
+            t.expectEqual(payload.more?.map(\.id), ["q"])
+            let json = #"{"id":"b","section":"broken","mark":"red","title":"Down","project":"p","account":"a","count":1,"time":"2027-01-15T08:00:00Z","maybeAnswered":false,"directorUnseen":false}"#
+            t.expectNil((try? V1Codec.decoder().decode(RegistroInboxJSON.RowPayload.self, from: Data(json.utf8)))?.place)
+            let merged = RegistroInboxJSON.merge(["node": payload, "older": { var p = payload; p.can = nil; p.counts = nil; return p }()])
+            t.expectEqual(merged?.can, [], "a button only where every machine takes it")
+            t.expectEqual(merged?.more?.map(\.id), ["node/q", "older/q"])
+        },
+
+        TestCase("A picture is told by its first bytes, and its id names nothing but what it holds") { t in
+            t.expectEqual(ItemFile.kind(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))?.ext, "png")
+            t.expectNil(ItemFile.kind(Data("<svg onload=x>".utf8)))
+            t.expectNil(ItemFile.kind(Data("#!/bin/sh\n".utf8)))
+            for bad in ["../../etc/passwd", "a.png", String(repeating: "a", count: 32) + ".sh", String(repeating: "a", count: 32) + ".png/.."] {
+                t.expect(!ItemFile.isId(bad), bad)
+                t.expectNotNil(RegistroAction(item: "q", verb: .say, files: [bad]).problem)
+            }
+        },
+    ])
+}

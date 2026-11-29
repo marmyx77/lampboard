@@ -37,7 +37,9 @@ import Darwin
 //   lampd move [--session <id>] -- <folder> | --back
 //                                     a session moved to another project by the person (D184)
 //   lampd item <verb> …               the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
-//                                     snooze, give, gone, close, message, relink, note (ADR-69)
+//                                     snooze, give, gone, close, message, relink, note, say, tick, wake, reopen, change,
+//                                     settle, retry, join, attach, file, done, prior (ADR-69, docs/10)
+//   lampd language [system|<tag>]     the language agents write to the person in
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd today [--json]              the Today page: the day's readings, the Inbox's news, the sessions (D4)
 //   lampd collect [--since 6h]        the net over this machine's transcripts, since the last run
@@ -155,7 +157,41 @@ case "item", "voce":
         if let event = RegistroCommand.read(entry, by: environment["CLAUDE_CODE_SESSION_ID"], route: route, now: Date()) { try? store.append(event) }
         exit(0)
     }
-    if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst())) {
+    if arguments.dropFirst().first == "done" {
+        let query = DoneQuery(query: option("search"), by: option("by"), project: option("project"), before: option("before"),
+                              limit: option("limit").flatMap(Int.init))
+        if let why = query.problem { fail(why) }
+        let encoder = V1Codec.encoder()
+        if let data = try? encoder.encode(ItemReach.done(paths: paths, query, now: Date())) { print(String(decoding: data, as: UTF8.self)) }
+        exit(0)
+    }
+    if arguments.dropFirst().first == "prior" {
+        // What was already decided, before asking: one line each, best first.
+        guard let project = option("project") else { fail("item prior needs --project") }
+        let words = arguments.dropFirst(2).filter { !$0.hasPrefix("--") && $0 != project }.joined(separator: " ")
+        let state = RegistroStore(paths: paths).state()
+        for found in ItemPriors.find(words, project: project, in: state) {
+            print("\(found.prior.item)  \(ISO8601DateFormatter().string(from: found.prior.at))  \(found.prior.text)")
+        }
+        exit(0)
+    }
+    if arguments.dropFirst().first == "attach" {
+        guard let item = option("item"), RegistroStore(paths: paths).state()[item] != nil else { fail("no such item", code: 1) }
+        let data = FileHandle.standardInput.readData(ofLength: ItemFile.maxBytes + 1)
+        do { print(try ItemFiles(paths: paths).store(data, item: item, name: option("name") ?? "").id) } catch let refusal as ItemFiles.Refusal {
+            fail(refusal.why, code: 1)
+        } catch { fail("\(error)", code: 1) }
+        exit(0)
+    }
+    if arguments.dropFirst().first == "file" {
+        guard let item = option("item"), let file = option("file"), let data = ItemFiles(paths: paths).read(item: item, file: file) else {
+            fail("that picture is not kept here", code: 1)
+        }
+        FileHandle.standardOutput.write(data)
+        exit(0)
+    }
+    let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
+    if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst()), inSession: mine != nil) {
         // What the person does from a phone or a terminal, carried out here and now.
         let desk = ItemDesk(paths: paths)
         let now = Date()
@@ -167,11 +203,11 @@ case "item", "voce":
     }
     let teams = TeamsConfig.load(paths.teamsFile)
     let store = RegistroStore(paths: paths)
-    let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     let filer: (String, String?) -> String? = { project, role in
         mine.flatMap { ItemReach(paths: paths, state: store.state()).filer(session: $0, project: project, role: role) }
     }
-    switch RegistroCommand.voce(Array(arguments.dropFirst()), now: Date(), teams: teams, inSession: mine != nil, filer: filer) {
+    switch RegistroCommand.voce(Array(arguments.dropFirst()), now: Date(), teams: teams, inSession: mine != nil, state: store.state(),
+                                format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), filer: filer) {
     case .failed(let message): fail(message)
     case .wrote(let events, let echo):
         // An action on an item that is not there is an error, not a quiet «done».
@@ -181,6 +217,11 @@ case "item", "voce":
         // so that «item show» finds it.
         let state = store.state()
         print(RegistroCommand.storedId(events, echo: echo, in: state))
+        // Taught where it is read: what the item lacks, and the language to write in.
+        if case .created(let item)? = events.first?.change {
+            let said = (item.lacks ?? []).map { "lampd: \($0)" } + (LanguageFile.sentence(paths).map { ["lampd: \($0)"] } ?? [])
+            if !said.isEmpty { FileHandle.standardError.write(Data((said.joined(separator: "\n") + "\n").utf8)) }
+        }
         // Asked again and already answered: the agent has just read the answer.
         if case .created(let item)? = events.first?.change, mine != nil,
            let entry = state.all.last(where: { $0.item.identityKey != nil && $0.item.identityKey == item.identityKey }),
@@ -200,6 +241,14 @@ case "item", "voce":
             }
         }
     }
+
+case "language":
+    if let value = arguments.dropFirst().first {
+        do {
+            guard try LanguageFile.set(value, paths: paths, now: Date()) else { fail("not a language: system, or a tag like it or en-GB") }
+        } catch { fail("\(error)", code: 1) }
+    }
+    print(LanguageFile.chosen(paths) ?? ItemLanguage.system)
 
 case "collect":
     // The net over this machine's transcripts: what is new since the last run.

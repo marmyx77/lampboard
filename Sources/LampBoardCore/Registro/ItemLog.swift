@@ -65,6 +65,23 @@ public enum ItemLog {
             if was?.delivery.dropped == false, now.delivery.dropped { return ("Put away by you, not delivered", nil) }
             guard was?.closed?.reason != now.closed?.reason else { return nil }
             return (CloseText.word(reason) + " " + ItemWords.who(by), nil)
+        case .said(_, let message, _):
+            return message.by == "you" ? ("You wrote" + (message.device.map { ", from \(ItemWords.device($0))" } ?? ""), nil)
+                : ("\(message.name ?? "The agent") wrote" + (message.read == true ? ", read from its conversation" : ""), nil)
+        case .carried(_, _, _, let outcome, let detail):
+            switch outcome {
+            case .sending: return nil
+            case .delivered: return ("The agent's conversation has your message", "good")
+            case .failed: return (detail ?? "Not delivered yet", "bad")
+            }
+        case .picked: return was?.way?.picked == nil && now.way?.picked != nil ? ("Picked up", "good") : nil
+        case .nudged: return ("Its agent was reminded", nil)
+        case .settled(_, let by): return was?.settledAt == nil && now.settledAt != nil ? ("Closed on your word, from \(ItemWords.device(by))", nil) : nil
+        case .ticked(_, let step, let on, _): return now.ticks != was?.ticks ? ("Step \(step + 1) \(on ? "done" : "not done")", nil) : nil
+        case .woken: return was?.snoozedUntil != nil ? ("Brought back by you", nil) : nil
+        case .changed: return was?.isOpen == false && now.isOpen ? ("You took your answer back", nil) : nil
+        case .retried(_, let to, _): return ("Sent again" + (to.map { " to \(GiveTarget.name(of: $0))" } ?? ""), nil)
+        case .joined(_, let into, _): return now.item.id == into ? ("Another sign of the same cause", nil) : ("The same as \(into)", nil)
         case .reopened(_, let by):
             return was?.isOpen == false && now.isOpen ? ("Opened again " + (ItemActor(by).by ?? "by a rule"), nil) : nil
         case .ownerGone(_, let to):

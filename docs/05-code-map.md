@@ -1,23 +1,23 @@
 # Code map
 
-~137,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~140,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  42,059 lines · 275 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  43,298 lines · 279 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    39,580 lines · 202 files   shell: AppKit, network, windows
-  LampBoardTests/  27,024 lines · 169 files   1853 cases, instantaneous
+  LampBoardTests/  27,319 lines · 170 files   1868 cases, instantaneous
   LampBoardE2E/    7,237 lines · 29 files   240 cases, the real binary
-  ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
+  ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         8,583 lines · 46 files   lampd: the Linux machine's service
-  LampD/              652 lines · 1 files   lampd's command line
-  LampDTests/         4,121 lines · 17 files   lampd's suite, on Linux
+  LampDKit/         9,201 lines · 50 files   lampd: the Linux machine's service
+  LampD/              701 lines · 1 files   lampd's command line
+  LampDTests/         4,441 lines · 18 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -1980,7 +1980,7 @@ one place its fields are defined. `stateBasis` says when the state was read
 rather than heard (D176), and `V1StateBasis.unknowns` words what such a row
 cannot show.
 
-### `V1Codec.swift` · 264
+### `V1Codec.swift` · 296
 The JSON of every message, both ways, with `op` or `type` beside the fields and
 the request's `id` repeated as `re`. Tells a malformed request from an unknown op
 from a known op with the wrong fields, and keeps the id for the refusal. On the
@@ -1989,7 +1989,7 @@ event or a refusal code this build does not know — from bytes that are no repl
 the first is passed over (an event's number still counts), only the second ends
 the connection. Otherwise an app one version behind reconnects for ever.
 
-### `V1Source.swift` · 113
+### `V1Source.swift` · 136
 What a machine provides to be served: identity and status, a snapshot, the events
 after a number, a transcript, the actions — already validated — and the Registro's
 Inbox, which a source that keeps none does not have (D191).
@@ -2234,6 +2234,23 @@ Where the person's words about an item go — running, at rest, started by the e
 nobody and why — as the page says it before they are sent. `ItemDelivery`: how far an
 answer or an undo got, and when one that has not arrived is told. `ItemActor`: who an
 event's `by` is; only the person's own devices are «you» (D196).
+
+### `ItemShape.swift`
+What an item can carry for the person to act (`ItemStep`, `ItemWindow`, `ItemPrior`,
+`ItemSignal`), what it asks of them (`ItemAsk`, derived for every kind) and where it stands
+(`ItemPlace`): time moves nothing to done (D197).
+
+### `ItemThread.swift`
+An item's conversation: `ItemFile`, a picture told by its first bytes, `ItemMessage`, and
+`ItemTrip`, how far the last words got, each stage with what proves it. `HeldWords`: the six
+seconds, the app's.
+
+### `ItemFormat.swift`
+What an item lacks of its kind's format, warned or refused; `ItemPriors`, decisions already
+taken found by their words; `DoneQuery` and `DonePage`, the done items by the page.
+
+### `ItemWire.swift`
+The pieces of a picture going up and down, checked, and the language agents write in.
 
 ### `ItemLog.swift`
 A line per thing that happened to an item, read off it before and after the event: a
@@ -3226,7 +3243,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1853 cases
+## `LampBoardTests/` — 1868 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3581,6 +3598,10 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the live one with its two pipes apart, a deadline, the run stopped at the line that passes the token budget, and an exit seen in `/proc` when a child left behind keeps Foundation from seeing it; the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
 | `AnswerCourier.swift` | the person's answer — and an undo, and an item given to an agent, each with its own claim — carried into the asking agent's conversation (§7): one message, «Answer from the person on <id> «<title>»: <answer>. Act on it; …», into the box of the conversation `ItemReach.route` names at that moment (D196) — Claude Code's own (D81), found under `~/.claude/sessions/` on the terms of `PeerSender`: the process running and started when the file says (`/proc`), the file, the key and the socket the user's, never a link —; right after `item answer`, the phone's or the Mac's answer, and at each Registro round; a claim written before it goes and the result after, under a lock of its own, so it goes once and never again after a restart; a session not running gets nothing and nothing is written, until a round finds it running; a refusal noted on the item and tried again, five times at most; answers older than two weeks left, and one carried more than an hour late says when it was given |
 | `ItemDesk.swift` | what the person does to an item, carried out the same way from the Mac's link, the phone's `v1` and `lampd item`: refused with its reason, else written, then what follows — the gift or the answer carried, the item's own check run (30 s, a command that only looks), the frozen act run after «to check», the mixed act split in two items |
+| `ItemFiles.swift` | the pictures of the items' conversations: `0600` in a folder an item, named by what they hold, told by their bytes, refused under 5 GB free, put together from their pieces, swept ninety days after the item is done (D197) |
+| `ItemPickup.swift` | whether an agent took the person's words up, and what its turn ended on, read from the transcript: our own message and work after it, or nothing |
+| `GuardPresence.swift` | whether the guard holds an agent that works in a folder: the courier names it no command the guard denies |
+| `LanguageFile.swift` | the language agents write to the person in, as this machine knows it |
 | `ItemReach.swift` | who can be reached about an item from this machine: `route`, the one answer to where the person's words go, which the page, `item show`, the courier and the push use (D196); `filer`, the conversation an item is filed from; the owner's conversation, running or at rest with its folder, and the agents of the project to give it to — the team's roles with a known conversation, the director the executor wakes, the conversations running there, a worktree's under its repository; `SessionBoxes.running` |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |
 
@@ -3692,5 +3713,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and eighty-nine violations and demands one hundred and eighty-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and ninety-six violations and demands one hundred and ninety-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

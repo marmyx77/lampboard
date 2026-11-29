@@ -7553,3 +7553,43 @@ the real binary, a session's box, an item filed for a role, an answer down the M
 
 **Signal to revisit.** An answer said delivered that its agent never saw; an answer
 brought back for a conversation the person keeps closed on purpose.
+
+## D197 · An item is a conversation, and only a word or a check closes it
+
+**Decided.** What the new Inbox needs is in the Registro, and [docs/10](10-inbox-payload.md)
+is its contract. Every item, of every kind there was, asks one of three things (decide, do,
+know), derived and never stored, and stands in one of three views (to do, waiting, done),
+worked out in Core. It carries its steps, the pictures it asks for, how long it takes, when
+not to do it, a decision already taken, the other signs of the same cause, and who could
+take it. It has a conversation, the person's words and the agents', with pictures.
+
+- **The trip says what is proved.** *Delivered* is the box taking the message whole. *Picked
+  up* is our message in the transcript and the agent's work after it. A stage with no proof
+  is not drawn, and each message has its own.
+- **Time closes nothing.** An answer stays with its agent until the agent resolves it, its
+  check passes, or the person closes it on their word. Two hours after it was picked up the
+  agent is reminded, once, while its conversation runs; a day later the row says *no word
+  back*, is folded, and is still there. The turn's closing words are kept in the
+  conversation, as read from it: they close nothing.
+- **The six seconds are the app's**, with the words kept as a draft.
+- **Pictures**: PNG, JPEG, GIF, WebP, HEIC, told by their bytes; 4 MB each, four to a
+  message, `0600` under the state folder, refused under 5 GB free, kept ninety days after
+  the item is done.
+- **The format warns.** A title of more than ten words, a choice with no options, a task with
+  no steps, no word on what happens if it is left, a machine's time or an id: the item is
+  accepted, marked, and its agent told. `"itemFormat": "enforce"` refuses it.
+- **The language** is a preference with its date; `system` is what the Mac says it is, and
+  with no Mac heard none is asked for.
+- **Nobody speaks as the person.** The new verbs are behind the guard; a device said from
+  inside a conversation is refused; the courier names no command the guard denies where the
+  agent works.
+
+**Open.** The guard denies agents `item resolve`, which is how they would settle what they
+were told. Its narrowing (only where the last words are the person's) is written and off:
+the person decides whether the guard lets it through.
+
+**Why.** Approved by the person on 29 November 2026 on a mock, after an answer that never
+left and an Inbox of twenty-eight items of which none said what came of it.
+
+**Signal to revisit.** Waiting filling with *no word back*; a picture somebody looks for
+after ninety days; an agent refused a true alarm by its format.

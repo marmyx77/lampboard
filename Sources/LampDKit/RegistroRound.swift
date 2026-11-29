@@ -58,6 +58,9 @@ public struct RegistroRound {
         // carried now if it runs (§7). Looked at here, never polled. Before the
         // teams: an answer a live session took is not carried again by a resume.
         events += AnswerCourier(paths: paths).run(now: now)
+        // Whether what was delivered was taken up, and what its turn ended on.
+        events += ItemPickup(paths: paths).run(now: now)
+        ItemFiles(paths: paths).sweep(store.state(), now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
         // With the executor on: the deferred tasks whose answers are in, and,
@@ -97,6 +100,10 @@ public struct RegistroRound {
                 let again = row.count > 1 && row.delivery?.kind != .stuck ? " · ×\(row.count)" : ""
                 return RegistroPushLine(id: row.id, title: "\(head) · \(row.project)\(again)", body: row.title)
             }
+            // A message or a gift that did not arrive, on an item that has an alert of
+            // its own already: one more, with an id of its own, so that it rings once.
+            + inbox.rows.filter { $0.facts?.trip?.kind == .stuck && $0.delivery?.kind != .stuck }
+            .map { RegistroPushLine(id: $0.id + "#sent", title: "Your message did not arrive · \($0.project)", body: $0.title) }
     }
 
     /// How long blocked items may wait on a silent director (Q8).

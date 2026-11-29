@@ -43,21 +43,55 @@ public struct AnswerCourier: Sendable {
 
     /// What the agent reads: the item, the answer, and what to do with it.
     /// One that comes late says when it was given: the world may have moved since.
-    public static func message(_ entry: RegistroState.Entry, now: Date? = nil) -> String? {
+    public static func message(_ entry: RegistroState.Entry, now: Date? = nil, pictures: [String] = [], resolve: Bool = false) -> String? {
         let late = entry.closed.flatMap { closed -> String? in
             guard let now, now.timeIntervalSince(closed.at) > lateAfter else { return nil }
             return " It was given at \(ISO8601DateFormatter().string(from: closed.at)) and could not reach you before."
         } ?? ""
         if entry.closed?.reason == .undone {
             return "Undo from the person on \(entry.item.id) «\(Self.title(entry))». Put it back as it was; "
-                + "if it cannot be put back, say why with lampd item note." + late
+                + "if it cannot be put back, say why with lampd item note." + late + closing(entry.item.id, resolve: resolve)
         }
         guard entry.closed?.reason == .answered, let answer = entry.answer?.trimmed, !answer.isEmpty else { return nil }
         let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.id))" } ?? answer
         let title = Self.title(entry)
+        let with = pictures.isEmpty ? "" : "\nPictures: " + pictures.joined(separator: ", ")
         let stop = said.last.map { ".!?".contains($0) } == true ? "" : "."
         return "Answer from the person on \(entry.item.id) «\(title)»: \(said)\(stop) "
-            + "Act on it; if it no longer applies, say so with lampd item note." + late
+            + "Act on it; if it no longer applies, say so with lampd item note." + late + with + closing(entry.item.id, resolve: resolve)
+    }
+
+    /// What every message of the person's ends with: how to answer it, how to say
+    /// it is settled, and in which language.
+    /// Never with a command the guard denies where that agent works.
+    static func closing(_ id: String, resolve: Bool) -> String {
+        "\nTo reply: lampd item say --item \(id) --text \"…\" (add --back if it is the person's turn again)."
+            + (resolve ? " When it is settled: lampd item resolve --item \(id) --text \"what came of it\"." : "")
+            + "\nReply in the language of their message."
+    }
+
+    /// A message of the person's in an item's conversation, or an answer taken back.
+    static func note(_ message: ItemMessage, in entry: RegistroState.Entry, paths: LampDPaths, resolve: Bool = false) -> String {
+        let id = entry.item.id
+        if message.what == "takeback" {
+            return "The person took their answer back on \(id) «\(title(entry))». Stop what it started and wait for the next one; "
+                + "if something cannot be put back, say so." + closing(id, resolve: resolve)
+        }
+        let files = ItemFiles(paths: paths)
+        let pictures = (message.files ?? []).compactMap { files.path(item: id, file: $0.id) }
+        return "Message from the person on \(id) «\(title(entry))»: \(message.text)"
+            + (pictures.isEmpty ? "" : "\nPictures: " + pictures.joined(separator: ", ")) + closing(id, resolve: resolve)
+    }
+
+    /// The messages still to carry: the person's words and what takes an answer back.
+    public static func messages(_ state: RegistroState, now: Date, only: Set<String>? = nil) -> [(entry: RegistroState.Entry, word: RegistroState.Word)] {
+        state.all.filter { only?.contains($0.item.id) ?? true }.flatMap { entry in
+            entry.thread.filter { word in
+                word.message.by == "you" && (word.message.what == nil || word.message.what == "takeback")
+                    && now.timeIntervalSince(max(word.message.at, word.way.from ?? word.message.at)) <= window
+                    && !word.way.delivered && !word.way.unknown && word.way.failures < maxFailures
+            }.map { (entry, $0) }
+        }
     }
 
     /// A delivery later than this says so to the agent.
@@ -98,7 +132,7 @@ public struct AnswerCourier: Sendable {
         state.all.filter { entry in
             guard only?.contains(entry.item.id) ?? true,
                   let closed = entry.closed, closed.reason == .answered || closed.reason == .undone else { return false }
-            return now.timeIntervalSince(closed.at) <= window && !entry.delivery.delivered && !entry.delivery.unknown
+            return now.timeIntervalSince(max(closed.at, entry.delivery.from ?? closed.at)) <= window && !entry.delivery.delivered && !entry.delivery.unknown
                 && !entry.delivery.dropped && entry.delivery.failures < maxFailures && message(entry) != nil
         }
     }
@@ -111,7 +145,9 @@ public struct AnswerCourier: Sendable {
         // Nothing reachable, nothing touched: not even the lock file.
         let state = store.state()
         guard answerTrips(state, now: now, only: only).contains(where: { boxes.find($0.session) != nil })
-                || giftTrips(state, now: now, only: only).contains(where: { boxes.find($0.session) != nil }) else { return [] }
+                || giftTrips(state, now: now, only: only).contains(where: { boxes.find($0.session) != nil })
+                || messageTrips(state, now: now, only: only).contains(where: { boxes.find($0.session) != nil })
+                || nudges(state, now: now, only: only).contains(where: { boxes.find($0.session) != nil }) else { return [] }
         return (try? FileLock.with(store.path + ".deliver.lock") { () -> [RegistroEvent] in
             var out: [RegistroEvent] = []
             for due in answerTrips(store.state(), now: now, only: only) {
@@ -119,6 +155,21 @@ public struct AnswerCourier: Sendable {
                              tries: { $0[due.item]?.delivery.failures ?? 0 }) { outcome, detail in
                     .delivery(item: due.item, session: due.session, outcome: outcome, detail: detail)
                 }
+            }
+            for trip in messageTrips(store.state(), now: now, only: only) {
+                out += carry(trip.message, to: trip.session, in: store, now: now,
+                             tries: { $0[trip.item]?.thread.first { $0.message.id == trip.id }?.way.failures ?? 0 },
+                             gaveUp: "send it again, or say it there.") { outcome, detail in
+                    .carried(item: trip.item, message: trip.id, session: trip.session, outcome: outcome, detail: detail)
+                }
+            }
+            for nudge in nudges(store.state(), now: now, only: only) {
+                // Once: written before it goes, whatever comes of it.
+                guard let box = boxes.find(nudge.session), let wire = PeerBox.wire(token: box.token, content: nudge.message, from: Self.sender) else { continue }
+                let event = RegistroEvent(at: now, .nudged(item: nudge.item, session: nudge.session))
+                guard (try? store.append(event)) != nil else { continue }
+                _ = SessionBoxes.write(wire, to: box.socketPath)
+                out.append(event)
             }
             for trip in giftTrips(store.state(), now: now, only: only) {
                 out += carry(trip.message, to: trip.session, in: store, now: now, tries: { $0[trip.item]?.gift.failures ?? 0 },
@@ -137,8 +188,50 @@ public struct AnswerCourier: Sendable {
         guard !due.isEmpty else { return [] }
         let reach = ItemReach(paths: paths, state: state)
         return due.compactMap { entry in
-            guard let session = reach.route(entry).session, let message = Self.message(entry, now: now) else { return nil }
+            let route = reach.route(entry)
+            guard let session = route.session,
+                  let message = Self.message(entry, now: now, pictures: pictures(entry), resolve: resolves(route)) else { return nil }
             return (entry.item.id, session, message)
+        }
+    }
+
+    private func resolves(_ route: ItemRoute) -> Bool { GuardPresence.allows("resolve", folder: route.folder, paths: paths) }
+
+    /// The pictures sent with the answer that stands.
+    private func pictures(_ entry: RegistroState.Entry) -> [String] {
+        guard let at = entry.closed?.at else { return [] }
+        let files = ItemFiles(paths: paths)
+        return entry.thread.filter { $0.message.what == "files" && $0.message.at == at }.flatMap { $0.message.files ?? [] }
+            .compactMap { files.path(item: entry.item.id, file: $0.id) }
+    }
+
+    /// Each message and the conversation it goes to.
+    private func messageTrips(_ state: RegistroState, now: Date, only: Set<String>?) -> [(item: String, id: String, session: String, message: String)] {
+        let due = Self.messages(state, now: now, only: only)
+        guard !due.isEmpty else { return [] }
+        let reach = ItemReach(paths: paths, state: state)
+        return due.compactMap { entry, word in
+            let route = reach.route(entry)
+            guard let session = route.session else { return nil }
+            return (entry.item.id, word.message.id, session, Self.note(word.message, in: entry, paths: paths, resolve: resolves(route)))
+        }
+    }
+
+    /// The agents to remind, once: words picked up, nothing said since, its
+    /// conversation running.
+    func nudges(_ state: RegistroState, now: Date, only: Set<String>? = nil) -> [(item: String, session: String, message: String)] {
+        let due = state.all.filter { entry in
+            guard only?.contains(entry.item.id) ?? true, entry.isWithAgent, let way = entry.way, way.nudged == nil,
+                  let picked = way.picked else { return false }
+            return now.timeIntervalSince(picked) >= ItemTrip.nudgeAfter && now.timeIntervalSince(picked) <= Self.window
+        }
+        guard !due.isEmpty else { return [] }
+        let reach = ItemReach(paths: paths, state: state)
+        return due.compactMap { entry in
+            let route = reach.route(entry)
+            guard route.kind == .live, let session = route.session else { return nil }
+            return (entry.item.id, session, "The person is still waiting on \(entry.item.id) «\(Self.title(entry))»: you took their words up and nothing has settled it."
+                + Self.closing(entry.item.id, resolve: resolves(route)))
         }
     }
 

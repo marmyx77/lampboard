@@ -147,6 +147,18 @@ public final class MacLinkClient: @unchecked Sendable {
         return payload
     }
 
+    /// A page that does not fit a line is asked again smaller, by half, until it does.
+    private func tooLarge(_ line: MacToNode) {
+        guard var query = line.done else { return }
+        var limit = min(query.limit ?? 50, DoneQuery.maxLimit)
+        while limit > 1 {
+            limit /= 2
+            query.limit = limit
+            if let text = MacNodeLink.encode(NodeToMac(done: ItemReach.done(paths: paths, query, now: line.at), at: line.at)) { _ = write(text); return }
+        }
+        FileHandle.standardError.write(Data("lampd mac-link: a done item is too large for a line, not sent\n".utf8))
+    }
+
     /// How often the Inbox is sent again unchanged: its phases move with the
     /// clock (a grace ends, a probe is late), not only with the file.
     static let inboxEvery: TimeInterval = 60
@@ -199,6 +211,17 @@ public final class MacLinkClient: @unchecked Sendable {
             } catch {
                 FileHandle.standardError.write(Data("lampd mac-link: not kept: \(error)\n".utf8))
             }
+            return
+        }
+        // The done items and the pictures: read and kept here, answered on the link.
+        // Apart, so that a picture never holds a beat.
+        if line.done != nil || line.upload != nil || line.fetch != nil {
+            let files = ItemFiles(paths: paths)
+            var answer = NodeToMac(at: line.at)
+            if let query = line.done { answer.done = ItemReach.done(paths: paths, query, now: line.at) }
+            if let upload = line.upload { answer.piece = files.take(upload) }
+            if let fetch = line.fetch { answer.piece = files.give(fetch) }
+            if let text = MacNodeLink.encode(answer) { _ = write(text) } else { tooLarge(line) }
             return
         }
         // A team stopped, resumed or woken from the project page: files, as the command line writes them.

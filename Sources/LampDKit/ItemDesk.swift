@@ -58,7 +58,28 @@ public struct ItemDesk {
             guard entry.isOpen, let split = entry.item.act?.split(), split.reversible != nil, split.rest != nil else {
                 return "\(action.item) has no mixed act to split"
             }
-        case .seen, .answer, .snooze, .done, .clear, .acceptUnverified:
+        case .say, .answer:
+            let files = ItemFiles(paths: paths)
+            if (action.files ?? []).contains(where: { files.path(item: action.item, file: $0) == nil }) { return "a picture that is not here: send it again" }
+        case .tick:
+            guard entry.isOpen, entry.item.steps?.indices.contains(action.step ?? -1) == true else { return "\(action.item) has no such step" }
+        case .wake:
+            guard entry.isOpen, entry.snoozedUntil != nil else { return "\(action.item) is not put off" }
+        case .reopen:
+            guard entry.canOpenAgain else { return "\(action.item) cannot be opened again" }
+        case .change:
+            guard entry.closed?.reason == .answered, entry.isPending else { return "\(action.item) has no answer to take back" }
+        case .retry:
+            guard entry.isPending else { return "nothing of \(action.item) is on its way" }
+            if let to = action.to, ItemReach(paths: paths, state: state).conversation(of: to, project: entry.item.owner.project) == nil {
+                return "no conversation of \(GiveTarget.name(of: to)) is known on this machine"
+            }
+        case .join:
+            guard entry.isOpen, let to = action.to, state[to]?.isOpen == true else { return "both items have to be open" }
+        case .close:
+            guard entry.isOpen || entry.isPending else { return "\(action.item) is closed already" }
+            if entry.isOpen, entry.item.kind == .problem, entry.hasCheck { return "its check closes it, not a word" }
+        case .seen, .snooze, .done, .clear, .acceptUnverified:
             break
         }
         return nil
@@ -74,8 +95,21 @@ public struct ItemDesk {
             try store.append(event)
             return [event]
         }
+        let files = action.files.map { ids in ids.compactMap { ItemFiles(paths: paths).file(item: action.item, id: $0) } }
+        func message(_ what: String?, _ text: String) -> RegistroEvent {
+            RegistroEvent(at: now, .said(item: action.item, message: ItemMessage(
+                id: "m-" + UUID().uuidString.lowercased(), by: "you", text: text, at: now, device: device, files: files, what: what), back: nil))
+        }
+        if action.verb == .say {
+            let event = message(nil, action.text?.trimmed ?? "")
+            try store.append(event)
+            return [event]
+        }
         guard let event = action.event(at: now, device: device) else { return [] }
         var events = [event]
+        if action.verb == .answer, files?.isEmpty == false { events.insert(message("files", ""), at: 0) }
+        // The agent has the answer, or may have: it is told that it was taken back.
+        if action.verb == .change, let way = store.state()[action.item]?.delivery, way.delivered || way.unknown { events.append(message("takeback", "")) }
         if action.verb == .split, let entry = store.state()[action.item], let rest = Self.rest(of: entry, now: now) {
             events.append(RegistroEvent(at: now, .created(rest)))
         }
@@ -88,7 +122,7 @@ public struct ItemDesk {
     public func follow(_ action: RegistroAction, device: String, now: Date) -> [RegistroEvent] {
         let store = RegistroStore(paths: paths)
         switch action.verb {
-        case .answer, .give, .undo:
+        case .answer, .give, .undo, .say, .change, .retry:
             return AnswerCourier(paths: paths).run(now: now, only: [action.item])
         case .did:
             guard let entry = store.state()[action.item], entry.isOpen, entry.checkAskedAt != nil, let command = entry.item.check else { return [] }
@@ -106,7 +140,7 @@ public struct ItemDesk {
                 }
                 return (try? store.append(event)) != nil ? [event] : []
             }) ?? []
-        case .seen, .snooze, .done, .clear, .acceptUnverified, .split:
+        case .seen, .snooze, .done, .clear, .acceptUnverified, .split, .tick, .wake, .reopen, .join, .close:
             return []
         }
     }

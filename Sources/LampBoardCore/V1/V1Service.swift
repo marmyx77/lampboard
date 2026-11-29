@@ -146,6 +146,17 @@ public struct V1Service {
             // device (Q9 of ADR-69); answering is the action key's.
             guard let inbox = source.inbox(at: now) else { return refuse(.notFound, "this machine keeps no Registro") }
             return [V1ServerMessage(re: re, .inbox(inbox))]
+        case .done(let query):
+            if let problem = query.problem { return refuse(.badRequest, problem) }
+            guard let page = source.done(query, at: now) else { return refuse(.notFound, "this machine keeps no Registro") }
+            return [V1ServerMessage(re: re, .done(page))]
+        case .upload(let upload):
+            guard peer.role == .action else { return refuse(.forbidden, "a picture needs the action key") }
+            if let problem = upload.problem { return refuse(.badRequest, problem) }
+            return [V1ServerMessage(re: re, .piece(source.upload(upload, at: now)))]
+        case .fetch(let fetch):
+            if let problem = fetch.problem { return refuse(.badRequest, problem) }
+            return [V1ServerMessage(re: re, .piece(source.fetch(fetch)))]
         case .today:
             // Readings ask nothing: the read key sees them as the action key does.
             guard let today = source.today(at: now) else { return refuse(.notFound, "this machine keeps no readings") }

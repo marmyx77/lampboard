@@ -42,8 +42,20 @@ public struct RowPreferences: Equatable, Sendable {
 
     public private(set) var rows: [String: Row] = [:]
 
-    public init(rows: [String: Row] = [:]) {
+    /// The language agents write to the person in: `system`, or a BCP-47 tag.
+    public private(set) var language: Stamped<String>?
+
+    public init(rows: [String: Row] = [:], language: Stamped<String>? = nil) {
         self.rows = rows
+        self.language = language
+    }
+
+    /// Nothing that is not `system` or a tag is kept.
+    @discardableResult
+    public mutating func setLanguage(_ value: String, at now: Date) -> Bool {
+        guard value == ItemLanguage.system || ItemLanguage.isTag(value) else { return false }
+        language = Stamped(value, at: now)
+        return true
     }
 
     public func row(_ id: String) -> Row { rows[id] ?? Row() }
@@ -111,7 +123,7 @@ public struct RowPreferences: Equatable, Sendable {
             row.dismissedAt = pick(mine.dismissedAt, theirs.dismissedAt)
             if !row.isEmpty { out[id] = row }
         }
-        return RowPreferences(rows: out)
+        return RowPreferences(rows: out, language: pick(language, other.language))
     }
 
     /// Choices about rows that have not been seen for `age`: a session gone for
@@ -147,7 +159,9 @@ extension RowPreferences {
             put("dismissedAt", row.dismissedAt) { Self.time($0) }
             out[id] = fields
         }
-        return try JSONSerialization.data(withJSONObject: ["version": 1, "rows": out], options: [.sortedKeys])
+        var object: [String: Any] = ["version": 1, "rows": out]
+        if let language { object["language"] = ["value": language.value, "at": Self.time(language.at)] }
+        return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
     }
 
     /// What `data` holds; an unreadable field is dropped, never the file.
@@ -175,7 +189,10 @@ extension RowPreferences {
             if let (v, at) = stamp("dismissedAt"), let gone = (v as? String).flatMap(date) { row.dismissedAt = Stamped(gone, at: at) }
             if !row.isEmpty { out[id] = row }
         }
-        return RowPreferences(rows: out)
+        var read = RowPreferences(rows: out)
+        if let field = object["language"] as? [String: Any], let value = field["value"] as? String,
+           let at = (field["at"] as? String).flatMap(date) { read.setLanguage(value, at: at) }
+        return read
     }
 
     public static func time(_ date: Date) -> String {
