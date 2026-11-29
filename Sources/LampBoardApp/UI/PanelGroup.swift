@@ -131,7 +131,7 @@ struct PanelHeading: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu { PanelRowMenu(row: row, flags: flags, compact: false, actions: actions) }
-        .tooltip(ProjectColumn.card(name: name, project, group: group, now: now))
+        .tooltip(later: { [project] in ProjectColumn.card(name: name, project, group: group, now: now) })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.project.\(row.workspace.name)")
     }

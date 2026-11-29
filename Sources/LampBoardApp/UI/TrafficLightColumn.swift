@@ -77,7 +77,8 @@ struct TrafficLightColumn: View {
     }
 
     var body: some View {
-        let rendering = self.rendering
+        // The Hub draws its own list: the panel's is not made for it.
+        let rendering = hubMock == nil ? self.rendering : .empty
 
         return Group {
             if let hubMock {

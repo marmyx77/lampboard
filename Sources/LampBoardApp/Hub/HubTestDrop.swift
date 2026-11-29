@@ -21,7 +21,6 @@ enum HubTestDrop {
     /// A project of the column carried over `view` and let go there, as AppKit hands the
     /// drag to the column: entered, moved, dropped.
     static func move(project id: String, onto view: NSView, in host: NSView) -> Bool {
-        HubDragBoard.shared.dragged = .project(id)
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("lampboard.test.move"))
         pasteboard.clearContents()
         pasteboard.setData(Data(id.utf8), forType: NSPasteboard.PasteboardType(HubDragged.type.identifier))

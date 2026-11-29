@@ -513,7 +513,11 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         // A project dragged onto another, by what each heading's card says first.
         if let o = wish["dragProject"] as? [String: Any], let name = o["project"] as? String, let onto = o["onto"] as? String, let host = sidebarHost?.view,
            let row = model.deps.everything().first(where: { $0.workspace.name == name }), let view = Tooltip.anchor(under: host, startingWith: onto) {
-            Diagnostics.log("test drag: \(name) \(HubTestDrop.move(project: row.id, onto: view, in: host))")
+            // A hand takes its time: what is dragged measures the column as it starts.
+            HubDragBoard.shared.dragged = .project(row.id)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                Diagnostics.log("test drag: \(name) \(HubTestDrop.move(project: row.id, onto: view, in: host))")
+            }
         }
         if let words = wish["columnScroll"] as? String, let view = Tooltip.anchor(under: sidebarHost?.view, startingWith: words) {
             view.scrollToVisible(view.bounds)

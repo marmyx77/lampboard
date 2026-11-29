@@ -1956,7 +1956,7 @@ protect Sources/LampBoardApp/Hub/HubHeading.swift
 attack_platform Scripts/test-hub-column-e2e.sh "the Hub's headings with no card" "the column says on hover what the panel" <<'PY'
 p = "Sources/LampBoardApp/Hub/HubHeading.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("        .tooltip(ProjectColumn.card(name: name, project, group: group, now: now))\n", "", 1))
+open(p, "w").write(s.replace("        .tooltip(later: { ProjectColumn.card(name: name, project, group: group, now: now) })\n", "", 1))
 PY
 
 # A project of several conversations that a drag cannot move (2.6.0).

@@ -50,10 +50,15 @@ struct HubFrames: PreferenceKey {
 }
 
 extension View {
-    func hubFrame(_ id: String) -> some View {
-        background(GeometryReader { geo in
-            Color.clear.preference(key: HubFrames.self, value: [id: geo.frame(in: .named(HubColumnList.space))])
-        })
+    /// Only while something is carried: seventy measured views, for nothing, at every redraw.
+    func hubFrame(_ id: String, _ measured: Bool) -> some View {
+        background {
+            if measured {
+                GeometryReader { geo in
+                    Color.clear.preference(key: HubFrames.self, value: [id: geo.frame(in: .named(HubColumnList.space))])
+                }
+            }
+        }
     }
 }
 
@@ -74,9 +79,11 @@ struct HubColumnList: View {
     let reveal: () -> Void
     let filterNote: AnyView?
     @AppStorage("hub.noSessionShown", store: Preferences.sharedDefaults) private var noneShown = false
-    @State private var frames: [String: CGRect] = [:]
-    @ObservedObject private var board = HubDragBoard.shared
+    /// Where everything is drawn: read when something is dragged, so a place that changes
+    /// draws nothing again.
+    @State private var places = HubPlaces()
     @State private var landing: HubLanding?
+    @ObservedObject private var board = HubDragBoard.shared
 
     /// The groups a hand can move: an invented one writes no order (U4).
     private var movable: [ProjectColumn.Group] { list.groups.filter { !Samples.isSample($0.row.primary.id) } }
@@ -87,8 +94,8 @@ struct HubColumnList: View {
                 let place = movable.firstIndex { $0.id == group.id }
                 HubProjectGroup(group: group, flags: flags(group.row), actions: actions, queue: queue, context: context, now: now,
                                 moves: (place.map { $0 > 0 } ?? false, place.map { $0 < movable.count - 1 } ?? false),
-                                conflict: conflict, focusedSession: focusedSession, dragged: $board.dragged, frames: frames)
-                    .hubFrame("g:" + group.id)
+                                conflict: conflict, focusedSession: focusedSession, measured: board.carrying)
+                    .hubFrame("g:" + group.id, board.carrying)
                     .padding(.bottom, 3)
             }
             ForEach(list.unchecked) { entry in
@@ -105,12 +112,16 @@ struct HubColumnList: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
         .coordinateSpace(name: Self.space)
-        .onPreferenceChange(HubFrames.self) { frames = $0 }
+        .onPreferenceChange(HubFrames.self) { places.frames = $0 }
         .overlay(alignment: .topLeading) { landingLine }
-        .onDrop(of: HubDragged.types, delegate: HubListDrop(list: list, movable: movable, directors: context.directors, frames: frames,
-                                                           dragged: $board.dragged, landing: $landing, actions: actions))
+        .onDrop(of: HubDragged.types, delegate: HubListDrop(list: list, movable: movable, directors: context.directors, places: places,
+                                                           dragged: Binding(get: { HubDragBoard.shared.dragged }, set: { HubDragBoard.shared.dragged = $0 }), landing: $landing, actions: actions))
         // A drag let go elsewhere (a terminal, another window) ends with no word here.
-        .onChange(of: list.groups.map(\.id)) { landing = nil }
+        .onChange(of: list.groups.map(\.id)) {
+            landing = nil
+            // A card describes what was under the pointer.
+            Tooltip.hide()
+        }
     }
 
     /// `.nosess` and `.ph.none`: the projects with no living session.
@@ -171,11 +182,17 @@ enum HubDragged: Equatable {
     }
 }
 
+/// The frames of the groups and the lines, kept without drawing anything again.
+final class HubPlaces {
+    var frames: [String: CGRect] = [:]
+}
+
 /// What is being carried now: set as a drag begins on a heading or a line.
 @MainActor
 final class HubDragBoard: ObservableObject {
     static let shared = HubDragBoard()
-    @Published var dragged: HubDragged?
+    @Published private(set) var carrying = false
+    var dragged: HubDragged? { didSet { if carrying != (dragged != nil) { carrying = dragged != nil } } }
 }
 
 /// Where it would land, as drawn.
@@ -192,7 +209,8 @@ struct HubListDrop: DropDelegate {
     let list: ProjectColumn.List
     let movable: [ProjectColumn.Group]
     let directors: Set<String>
-    let frames: [String: CGRect]
+    let places: HubPlaces
+    private var frames: [String: CGRect] { places.frames }
     @Binding var dragged: HubDragged?
     @Binding var landing: HubLanding?
     let actions: RowActions

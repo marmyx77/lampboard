@@ -71,7 +71,7 @@ struct HubHeading: View {
         .contextMenu { menu }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hub.project.\(ref.name)")
-        .tooltip(ProjectColumn.card(name: name, project, group: group, now: now))
+        .tooltip(later: { ProjectColumn.card(name: name, project, group: group, now: now) })
     }
 
     private var fill: Color {

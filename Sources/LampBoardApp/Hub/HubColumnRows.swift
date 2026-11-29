@@ -15,8 +15,7 @@ struct HubProjectGroup: View {
     let moves: (up: Bool, down: Bool)
     let conflict: (ColumnRow) -> String?
     let focusedSession: String?
-    @Binding var dragged: HubDragged?
-    let frames: [String: CGRect]
+    let measured: Bool
     @State private var gripped: (id: String, translation: CGFloat)?
 
     private var row: ColumnRow { group.row }
@@ -27,7 +26,7 @@ struct HubProjectGroup: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) {
                 HubHeading(ref: row.hubRef, name: HubRows.name(row), group: group, context: context, actions: actions, now: now,
-                           flags: flags, moves: moves, onDragged: { dragged = .project(row.id) })
+                           flags: flags, moves: moves, onDragged: { HubDragBoard.shared.dragged = .project(row.id) })
                 // An ask of one that is folded, if there is ever one, is never out of sight.
                 if let queue, !foldedIds.isEmpty { InlineAskView(queue: queue, sessionIds: foldedIds) }
             }
@@ -48,8 +47,8 @@ struct HubProjectGroup: View {
     private func line(_ member: RowSession, at index: Int) -> some View {
         HubConversationLine(member: member, row: row, director: director, calm: flags.isCalm, modInUse: flags.modInUse,
                             conflict: conflict, isFocused: focusedSession == member.id, actions: actions, queue: queue, now: now,
-                            drag: grip(member, at: index), onDragged: { dragged = .line(member.id, project: row.id) })
-            .hubFrame("l:" + member.id)
+                            drag: grip(member, at: index), onDragged: { HubDragBoard.shared.dragged = .line(member.id, project: row.id) })
+            .hubFrame("l:" + member.id, measured)
     }
 
     /// The grip's drag, live: the line follows the pointer and the others step aside.
@@ -57,7 +56,7 @@ struct HubProjectGroup: View {
         let lines = group.lines
         let first = lines.first?.id == director && director != nil ? 1 : 0
         guard index >= first, lines.count - first > 1 else { return nil }
-        let pitch = (frames["l:" + member.id]?.height ?? 49) + 1
+        let pitch: CGFloat = ProjectColumn.isSilent(member.session) ? 27.5 : 50
         func end(_ start: Int, _ translation: CGFloat) -> Int { min(max(start + Int((translation / pitch).rounded()), first), lines.count - 1) }
         var offset: CGFloat = 0, isDragged = false
         if let gripped, let start = lines.firstIndex(where: { $0.id == gripped.id }) {

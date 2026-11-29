@@ -154,7 +154,23 @@ enum HubColumnData {
                                   sight: { host in model.deps.store.remoteSight[host].map { $0.reachable ? .answers : .silent } ?? .unknown })
     }
 
-    static func project(_ ref: HubProjectRef, model: HubModel) -> ProjectColumn.Project {
+    /// What is the same for every project of one drawing, read once: the preferences and the
+    /// Inbox are not asked twenty-eight times a redraw.
+    struct Shared {
+        let muted: Set<String>
+        let needsYou: [String: Int]
+        let broken: [String: Int]
+
+        @MainActor init(_ model: HubModel) {
+            muted = model.deps.panel()?.preferences.mutedWorkspaces ?? []
+            let rows = model.deps.inbox?.inbox?.rows ?? []
+            needsYou = rows.filter { $0.section == "needsYou" }.reduce(into: [:]) { $0[$1.project, default: 0] += 1 }
+            broken = rows.filter { $0.section == "broken" }.reduce(into: [:]) { $0[$1.project, default: 0] += 1 }
+        }
+    }
+
+    static func project(_ ref: HubProjectRef, model: HubModel, shared: Shared? = nil) -> ProjectColumn.Project {
+        let shared = shared ?? Shared(model)
         var project = ProjectColumn.Project()
         project.path = ref.host == nil ? ProjectPage.tilde(ref.root, home: AppConfig.homeDirectory.path) : ref.root
         project.host = ref.host
@@ -167,15 +183,14 @@ enum HubColumnData {
                 project.flatTeam = true
             }
         }
-        project.muted = model.deps.panel()?.preferences.mutedWorkspaces.contains(Workspace(path: ref.root, host: ref.host).key) == true
+        project.muted = shared.muted.contains(Workspace(path: ref.root, host: ref.host).key)
         if let host = ref.host, let sight = model.deps.store.remoteSight[host], !sight.reachable {
             project.cannotCheck = true
             project.lastAnswer = sight.answeredAt
         }
         // The project page's own mapping (`HubProjectPageData`).
-        let rows = (model.deps.inbox?.inbox?.rows ?? []).filter { $0.project == ref.name }
-        project.needsYou = rows.filter { $0.section == "needsYou" }.count
-        project.broken = rows.filter { $0.section == "broken" }.count
+        project.needsYou = shared.needsYou[ref.name] ?? 0
+        project.broken = shared.broken[ref.name] ?? 0
         return project
     }
 

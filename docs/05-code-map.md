@@ -6,7 +6,7 @@ it exists, and **what you would break** by touching it.
 ```
 Sources/
   LampBoardCore/  42,065 lines · 275 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    40,176 lines · 207 files   shell: AppKit, network, windows
+  LampBoardApp/    40,231 lines · 207 files   shell: AppKit, network, windows
   LampBoardTests/  27,126 lines · 170 files   1861 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
@@ -2837,7 +2837,7 @@ conversations, the director, each role with its lamp, state, way of running and
 what it spent), the legend, Add role and Change team…; what needs the person here
 and the FYI, as the Inbox's rows; the Rules card. Its report is what the tests read.
 
-### `HubColumnList.swift` · 300
+### `HubColumnList.swift` · 347
 The Hub's projects whole (D195, the mock's `.grp`, `.hiddenrow`, `.nosess`): the groups,
 the projects whose machine does not answer, the filter's note, the hidden ones' line,
 which lights up, and «No session · N» at the foot, folded and remembered. One place
