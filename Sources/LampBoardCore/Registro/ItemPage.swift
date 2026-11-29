@@ -503,7 +503,7 @@ public struct ItemWords: Sendable {
     }
 
     /// How it left, in the mock's words.
-    func closed(_ row: RegistroInboxJSON.RowPayload) -> String {
+    public func closed(_ row: RegistroInboxJSON.RowPayload) -> String {
         let at = " at \(when(row.time))"
         let from = row.facts?.closedBy.map { " from \(Self.device($0))" } ?? ""
         switch row.closeReason.flatMap(CloseReason.init(rawValue:)) {

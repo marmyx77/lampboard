@@ -26,7 +26,7 @@ struct InboxItemView: View {
     var body: some View {
         ScrollView {
             if let row {
-                content(row, ItemPage(row, now: Date(), device: .phone))
+                content(row, ItemPage(row, now: store.clock(), device: .phone))
                     .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 40)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -48,9 +48,10 @@ struct InboxItemView: View {
                 + Text("  " + page.place).font(.system(size: 11, weight: .medium)).foregroundColor(Theme.muted))
                 .accessibilityIdentifier("inbox.item.kind")
             Text(page.title).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 14).padding(.bottom, page.what.isEmpty ? 0 : 14)
                 .accessibilityIdentifier("inbox.item.title")
-            if !page.what.isEmpty { words(page.what, 13, InboxInk.soft).textSelection(.enabled) }
+            if !page.what.isEmpty { words(page.what, 13, Theme.ink).textSelection(.enabled) }
             ForEach(page.notes, id: \.self) { note($0) }
             ForEach(Array(page.blocks.enumerated()), id: \.offset) { _, block in self.block(block) }
             buttons(row, page)
@@ -71,7 +72,7 @@ struct InboxItemView: View {
     // MARK: - What it says
 
     private func words(_ text: String, _ size: CGFloat, _ color: Color) -> some View {
-        Text(text).font(.system(size: size)).foregroundStyle(color).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.system(size: size)).foregroundStyle(color).mockLine(size).fixedSize(horizontal: false, vertical: true)
     }
 
     private func note(_ text: String) -> some View { words(text, 12, Theme.muted).padding(.top, 8) }
@@ -93,17 +94,17 @@ struct InboxItemView: View {
         switch block.body {
         case .live(let last, let next, let note, let good):
             box {
-                (Text("Last check ") + Text(last).fontWeight(.semibold) + Text("   Next: \(next)")).font(.system(size: 13)).foregroundStyle(Theme.ink)
+                (Text("Last check ") + Text(last).fontWeight(.semibold) + Text("   Next: \(next)")).font(.system(size: 13)).foregroundStyle(Theme.ink).mockLine(13)
                 words(note, 12, good ? InboxInk.green : Theme.muted).padding(.top, 8)
             }
         case .boxed(let text, let strong):
-            box { (Text(strong ?? "").fontWeight(.semibold) + Text(text)).font(.system(size: 13)).foregroundStyle(Theme.ink)
+            box { (Text(strong ?? "").fontWeight(.semibold) + Text(text)).font(.system(size: 13)).foregroundStyle(Theme.ink).mockLine(13)
                 .fixedSize(horizontal: false, vertical: true) }
         case .act(let act, let deadline):
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     cls(act.kind, 11)
-                    words(deadline.map { "at \(ItemWords(now: Date()).when($0))" } ?? "no deadline", 12, Theme.muted)
+                    words(deadline.map { "at \(ItemWords(now: store.clock()).when($0))" } ?? "no deadline", 12, Theme.muted)
                     Spacer(minLength: 6)
                     Text(act.hash).font(.system(size: 11, design: .monospaced)).foregroundStyle(InboxInk.faint)
                 }
@@ -126,9 +127,11 @@ struct InboxItemView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     Text(command).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(InboxInk.command).fixedSize().textSelection(.enabled)
                 }
-                Button(copied ? "Copied" : "Copy") {
+                Button {
                     UIPasteboard.general.string = command
                     copied = true
+                } label: {
+                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "square.on.square")
                 }
                 .buttonStyle(InboxPageButtonStyle(style: .plain)).accessibilityIdentifier("inbox.item.copy")
             }
@@ -138,8 +141,8 @@ struct InboxItemView: View {
             box {
                 (Text(proposal.name).fontWeight(.semibold) + Text(" · \(proposal.agent) · \(TeamChange.tokens(proposal.estimated ?? proposal.tokens)) tokens a week"
                     + (proposal.reportsTo.map { " · reports to \($0)" } ?? "") + " · account \(account), from the project"))
-                    .font(.system(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                words(proposal.why, 12, Theme.muted).padding(.top, 8)
+                    .font(.system(size: 13)).foregroundStyle(Theme.ink).mockLine(13).fixedSize(horizontal: false, vertical: true)
+                if proposal.why != row?.detail { words(proposal.why, 12, Theme.muted).padding(.top, 8) }
             }
         }
     }
@@ -154,7 +157,7 @@ struct InboxItemView: View {
     }
 
     private func timeline(_ lines: [ItemLine]) -> some View {
-        let form = ItemWords(now: Date())
+        let form = ItemWords(now: store.clock())
         return VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -166,6 +169,8 @@ struct InboxItemView: View {
                 }
             }
         }
+        // The line its dots are on.
+        .background(alignment: .leading) { Rectangle().fill(InboxInk.line2).frame(width: 1).padding(.leading, 3) }
         .accessibilityIdentifier("inbox.item.timeline")
     }
 
@@ -273,13 +278,13 @@ struct InboxItemView: View {
         case .snooze?:
             heading("Snooze until")
             InboxFlow(spacing: 6, lineSpacing: 6) {
-                ForEach(ItemPage.snoozes(now: Date()), id: \.title) { choice in
+                ForEach(ItemPage.snoozes(now: store.clock()), id: \.title) { choice in
                     Button(choice.title) { send(.snooze, row, until: choice.until) }.buttonStyle(InboxPageButtonStyle(style: .plain))
                 }
             }
             HStack {
                 DatePicker("or", selection: $day, in: Date()..., displayedComponents: .date).font(.system(size: 12)).foregroundStyle(InboxInk.faint)
-                Button("Snooze to that date") { send(.snooze, row, until: ItemPage.snooze(day: day, now: Date())) }
+                Button("Snooze to that date") { send(.snooze, row, until: ItemPage.snooze(day: day, now: store.clock())) }
                     .font(.system(size: 12)).foregroundStyle(Theme.accent)
             }
             .padding(.top, 6)
@@ -312,13 +317,18 @@ struct InboxItemView: View {
     }
 }
 
+extension View {
+    /// The mock's line of 1.4 times the size.
+    func mockLine(_ size: CGFloat) -> some View { lineSpacing(size * 0.2).padding(.vertical, size * 0.1) }
+}
+
 /// The mock's inks for the Inbox's page.
 enum InboxInk {
     private static func hex(_ value: UInt32) -> Color {
         Color(.sRGB, red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
     }
     static let red = hex(0xF7C2BB), amber = hex(0xF3D59B), green = hex(0xA6DDB9), soft = hex(0xC9D1D7), faint = hex(0x6E7A84)
-    static let line2 = hex(0x3A434B), command = hex(0xCFE2F4), redDot = hex(0xEF7466), greenDot = hex(0x5CC082)
+    static let line2 = hex(0x3A434B), command = hex(0xCFE2F4), redDot = hex(0xEF7466), greenDot = hex(0x5CC082), amberDot = hex(0xE9B04A)
     static let primaryFill = hex(0x22364A), primaryLine = hex(0x33526F)
 
     static func tone(_ tone: ItemPage.Tone) -> Color {

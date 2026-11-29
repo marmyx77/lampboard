@@ -132,7 +132,8 @@ struct HubInboxList: View {
 
     private func heading<Trailing: View>(_ title: String, _ color: Color, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: 8) {
-            Text(title.uppercased()).tracking(0.66).css(11, .semibold).foregroundStyle(color)
+            Text(title.uppercased()).tracking(0.66).css(11, .semibold, lines: nil).foregroundStyle(color)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             trailing()
         }
@@ -285,7 +286,7 @@ struct MockKbd: View {
     }
     var body: some View {
         Text(key).font(.system(size: 10.5)).foregroundStyle(HubPalette.muted)
-            .padding(.horizontal, 5).frame(height: height)
+            .padding(.horizontal, 4.5).frame(height: height)
             .background(RoundedRectangle(cornerRadius: 4).fill(HubPalette.line2))
             .overlay(RoundedRectangle(cornerRadius: 3).fill(HubPalette.soft).padding(EdgeInsets(top: 1, leading: 1, bottom: 2, trailing: 1)))
             .overlay(Text(key).font(.system(size: 10.5)).foregroundStyle(HubPalette.muted).padding(.bottom, 1))
