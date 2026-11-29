@@ -11,6 +11,8 @@ struct InboxReach {
     /// The machine's name when it does not answer now.
     var offline: (String) -> String? = { _ in nil }
     var now: () -> Date = Date.init
+    /// Whether a held answer leaves when its seconds are over (a test may wait for «Send now» instead).
+    var leaves: () -> Bool = { true }
     /// Every machine's Inbox read again, after what is asked.
     var reload: () async -> Void = {}
     /// Whether a conversation has a row here, or can be taken up from here.
@@ -353,7 +355,7 @@ final class InboxDesk {
 
     func beat() {
         let now = reach.now()
-        for (id, local) in kept.local where local.isDue(now) { leave(id) }
+        if reach.leaves() { for (id, local) in kept.local where local.isDue(now) { leave(id) } }
         // Sent, and its machine has said nothing of it for a while: what the row says stands.
         for (id, local) in kept.local where local.stage == .sent && local.at != nil && now.timeIntervalSince(local.at ?? now) > Self.sentShown { forget(id) }
         beatAt = now

@@ -136,6 +136,18 @@ final class InboxDeskTests: XCTestCase {
         XCTAssertEqual(source.prepared, 1, "the way there was looked at when it was pressed")
     }
 
+    func testADemoThatStandsStillSendsOnlyWhenTold() async throws {
+        desk.reach.leaves = { false }
+        try held()
+        wait(60)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(source.asked.isEmpty)
+        XCTAssertEqual(local("spend")?.stage, .held)
+        desk.leave("node-1/spend")
+        await settle { !self.source.asked.isEmpty }
+        XCTAssertEqual(source.asked.count, 1)
+    }
+
     func testUndoSendsNothingAndGivesTheWordsBack() async throws {
         try held()
         desk.cancel("node-1/spend")

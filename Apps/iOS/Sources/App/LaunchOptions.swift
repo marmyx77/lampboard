@@ -35,7 +35,8 @@ struct LaunchOptions: Equatable, Sendable {
     /// `-demo-inbox <words>`: how the demo's Inbox behaves, for the tests: `quiet`
     /// (no agent moves), `older` (a lampd of 2.6), `offline`, `unpaired`, `anew` and
     /// `elsewhere` (the question changes, or is answered, under a held answer),
-    /// `slow` (the agents take their time), `fails` (the next check says not yet), `cut` (the link goes while an answer leaves).
+    /// `slow` (the agents take their time), `fails` (the next check says not yet), `cut` (the link goes while an answer leaves),
+    /// `still` (a held answer waits for «Send now», however slow the Mac that tests).
     var demoInbox: Set<String> = []
 
     static func parse(_ arguments: [String]) -> LaunchOptions {

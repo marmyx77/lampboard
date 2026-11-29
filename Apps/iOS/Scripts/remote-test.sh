@@ -147,7 +147,7 @@ run_tests() { # label udid only-testing (one, or several separated by commas)
     local status=$?
     read -r passed failed skipped total < <(summary "$bundle")
     echo "  $label: $passed passed, $failed failed, $skipped skipped of $total"
-    grep -E "error: -\[" "$RESULTS/$label.log" | sed 's/^.*error: /    /' | head -12
+    grep -E "error: -\[" "$RESULTS/$label.log" | sed -E 's#^.*/([A-Za-z0-9+]+\.swift:[0-9]+): error: #    \1 #' | head -12
     if [ $status -ne 0 ] || [ "${failed:-1}" != 0 ] || [ "${total:-0}" = 0 ]; then FAILED=1; fi
 }
 

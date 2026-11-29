@@ -44,6 +44,7 @@ extension LightsStore {
         var reach = InboxReach()
         reach.source = { [weak self] id in self?.source(id: id) }
         reach.now = { [weak self] in self?.inboxClock() ?? Date() }
+        reach.leaves = { [weak self] in self?.launch.demoInbox.contains("still") != true }
         reach.reload = { [weak self] in await self?.loadInbox(fresh: true) }
         reach.offline = { [weak self] id in
             guard let self, let source = self.source(id: id) else { return nil }
