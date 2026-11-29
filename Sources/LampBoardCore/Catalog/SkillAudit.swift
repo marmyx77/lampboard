@@ -140,13 +140,13 @@ public struct SkillAudit: Sendable, Equatable {
         return SkillAudit(findings: out.sorted { ($0.severity.rawValue, $0.code, $0.path ?? "") < ($1.severity.rawValue, $1.code, $1.path ?? "") })
     }
 
-    /// The text as it is, composed, and without what is drawn on a letter or not drawn
-    /// at all: what one form hides another one shows.
+    /// The text as it is, and as its letters are once what is drawn on them, or not
+    /// drawn at all, is gone (a wide `！` is `!`): what one form hides the other shows.
     static func forms(_ text: String) -> [String] {
         let bare = String(String.UnicodeScalarView(text.decomposedStringWithCompatibilityMapping.unicodeScalars.filter {
             ![.nonspacingMark, .spacingMark, .enclosingMark, .format].contains($0.properties.generalCategory)
         }))
-        return [text, text.precomposedStringWithCompatibilityMapping, bare].reduce(into: []) { out, form in if !out.contains(where: { $0.utf8.elementsEqual(form.utf8) }) { out.append(form) } }
+        return bare.utf8.elementsEqual(text.utf8) ? [text] : [text, bare]
     }
     static let binary: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "pdf"]
 
