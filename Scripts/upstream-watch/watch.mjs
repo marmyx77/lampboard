@@ -3,6 +3,7 @@
 //
 //   watch.mjs verify  --mirror DIR                 the register's hashes against the mirror
 //   watch.mjs hash    --mirror DIR path#name       a hook for a register line, as JSON
+//   watch.mjs case    --mirror DIR 'path › title'  a case for a register line, as JSON
 //   watch.mjs follow  --mirror DIR [--from A] --to B [--per-commit] [--json FILE]
 //   watch.mjs report  --json FILE [--dispositions FILE] [--out FILE]     for a person
 //   watch.mjs judge   --mirror DIR --json FILE [--out FILE]   which cases can be run against ours
@@ -72,6 +73,16 @@ const commands = {
     const { mirror, register, reader } = open(args);
     try { console.log(JSON.stringify(hookFor(reader, mirror.resolve(args.at ?? register.head.baseline), args._[0]))); return 0; }
     catch (error) { console.error(error.message); return 1; }
+  },
+
+  // One case of theirs for the register, as JSON: its title, its hash, its rows.
+  case(args) {
+    const { mirror, register, reader } = open(args);
+    const [path, ...title] = args._[0].split(" › ");
+    const found = reader.view(mirror.resolve(args.at ?? register.head.baseline), path)?.titled(title.join(" › "))[0];
+    if (!found) { console.error(`${args._[0]}: no such case at the baseline`); return 1; }
+    console.log(JSON.stringify({ file: path, title: found.title, hash: found.hash, ...(found.rows ? { rows: found.rows.map((r) => r.title) } : {}) }));
+    return 0;
   },
 
   follow(args) {
@@ -159,5 +170,5 @@ function blindSpots(register, follow, reader, commit) {
 
 const args = parseArgs(process.argv.slice(3));
 const command = commands[process.argv[2]];
-if (!command) { console.error("watch.mjs verify | hash | follow | report | judge | advance"); process.exit(3); }
+if (!command) { console.error("watch.mjs verify | hash | case | follow | report | judge | advance"); process.exit(3); }
 process.exitCode = command(args);

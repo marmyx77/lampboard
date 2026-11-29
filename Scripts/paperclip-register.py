@@ -136,6 +136,16 @@ def plain(title):
     return re.sub(r"\[that adapter\]|…|•••|\bPAPERCLIP_", "~", re.sub(r"\s+", " ", title)).strip()
 
 
+def find_title(index, file, title):
+    """What the index holds for a title of theirs; or for the one title of that file that
+    ends with it, when a describe was left out."""
+    wanted = plain(title)
+    if (file, wanted) in index:
+        return index[(file, wanted)]
+    ends = [key for key in index if key[0] == file and key[1].endswith(SEP + wanted)]
+    return index[ends[0]] if len(ends) == 1 else None
+
+
 # ── the gate ────────────────────────────────────────────────────────────────────
 
 def problems_of_shape(head, lines):
@@ -247,7 +257,7 @@ def problems_of_tree(head, lines):
                 by_title[(file, plain(title))].update(case.get("ours", []))
             case_files.update(ref.partition(SEP)[0] for ref in case.get("ours", []))
     for path, ours, file, title, _ in named_cases():
-        refs = by_title.get((file, plain(title)))
+        refs = find_title(by_title, file, title)
         if refs is None:
             out.append(f"{path}: «{ours[:50]}» names {file}{SEP}{title[:60]}, which is in no line of the register")
         elif f"{path}{SEP}{ours}" not in refs:
@@ -258,7 +268,8 @@ def problems_of_tree(head, lines):
     ids = {line["id"] for line in lines}
     for path in tracked("Sources", "Apps"):
         if path.endswith(".swift"):
-            for row in set(re.findall(r"\b[ATE]-[A-Z]\d{1,2}\b", text_of(path) or "")) - ids:
+            said = " ".join(re.findall(r"//(.*)", text_of(path) or ""))
+            for row in set(re.findall(r"(?<![\w\[-])[ATE]-[A-Z]\d{1,2}\b(?!-)", said)) - ids:
                 if row[:3] + str(int(row[3:])) in ids or f"{row[:3]}{int(row[3:]):02d}" in ids:
                     continue
                 out.append(f"{path} speaks of {row}, which has no line in the register")
@@ -339,7 +350,7 @@ def scan(args):
                 index[(file, plain(title))].append((line, case))
     written, lost = 0, []
     for path, ours, file, title, adapted in named_cases():
-        hits = index.get((file, plain(title)))
+        hits = find_title(index, file, title)
         if not hits:
             lost.append(f"{path}: {file}{SEP}{title}")
             continue
@@ -405,6 +416,9 @@ def line_command(args):
             line["ours"].append({"path": path, "symbol": symbol or "*"})
     if args.decision:
         line["decision"] = sorted({*line.get("decision", []), *args.decision})
+    for spec in args.new_case:
+        if not add_case(line, spec):
+            return 1
     for spec in args.case:
         if not set_case(line, spec):
             return 1
@@ -416,6 +430,29 @@ def line_command(args):
     write_register(head, lines)
     print(f"{args.id}: written")
     return 0
+
+
+def add_case(line, spec):
+    """A case of theirs the parity list had not: «file › describe › title», hashed on the mirror."""
+    mirror = os.environ.get("PAPERCLIP_MIRROR")
+    if not mirror:
+        print("PAPERCLIP_MIRROR is not set: a case needs its hash")
+        return False
+    run = subprocess.run(["node", "Scripts/upstream-watch/watch.mjs", "case", "--mirror", mirror, spec], capture_output=True, text=True)
+    if run.returncode != 0:
+        print((run.stdout + run.stderr).strip())
+        return False
+    found = json.loads(run.stdout)
+    file = found.pop("file")
+    if any(f == file and c["title"] == found["title"] for f, c in cases_of(line)):
+        return True
+    case = {**found, "class": "A", "became": "later"}
+    group = next((g for g in line["cases"] if g["file"] == file), None)
+    if group:
+        group["of"].append(case)
+    else:
+        line["cases"].append({"file": file, "of": [case]})
+    return True
 
 
 def set_case(line, spec):
@@ -560,6 +597,7 @@ def main():
     one.add_argument("--ours", action="append", default=[], metavar="path#Symbol")
     one.add_argument("--theirs", action="append", default=[], metavar="path#declaration")
     one.add_argument("--case", action="append", default=[], metavar="'their title = same = path › our case'")
+    one.add_argument("--new-case", action="append", default=[], metavar="'path › describe › title'")
     one.add_argument("--decision", action="append", default=[], metavar="D260")
     one.set_defaults(call=line_command)
     args = parser.parse_args()
