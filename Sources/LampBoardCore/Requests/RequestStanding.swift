@@ -17,11 +17,20 @@ public enum RequestStanding {
     /// reminder, and nothing waits for it. A yes, a list, a verdict or work proposed keeps its
     /// gate whatever is said: only its own answer decides it.
     public static func isHistorical(_ entry: RegistroState.Entry, kind: Engine.RequestKind) -> Bool {
-        guard kind == .askUserQuestions, entry.isOpen else { return false }
+        kind == .askUserQuestions && entry.isOpen && !directions(entry).isEmpty
+    }
+
+    /// The person's words on it since it was asked, the last one last.
+    public static func directions(_ entry: RegistroState.Entry) -> [ItemMessage] {
         // What it asked before is a mark in its conversation; the file keeps whole seconds, so
         // within one the order says which came first.
         let since = entry.thread.lastIndex { $0.message.what == "asked" }.map { $0 + 1 } ?? 0
-        return entry.thread[since...].contains { isDirection($0.message, since: entry.askedAt) }
+        return entry.thread[since...].map(\.message).filter { isDirection($0, since: entry.askedAt) }
+    }
+
+    /// The last of them that is words: a line of theirs in a session says nothing here.
+    public static func direction(_ entry: RegistroState.Entry) -> ItemMessage? {
+        directions(entry).last { $0.what == nil && $0.device != nil }
     }
 
     /// A newer direction: what the person wrote on the item, or that they wrote in its

@@ -207,8 +207,9 @@ case "item", "voce":
         }
         exit(0)
     }
+    let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
-    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), now: Date(),
+    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), asker: asker, now: Date(),
                                           input: { FileHandle.standardInput.readDataToEndOfFile() }) {
         switch answer {
         case .failure(let error): fail("\(error)", code: 1)
@@ -229,7 +230,6 @@ case "item", "voce":
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
         exit(0)
     }
-    let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
     if RequestAsker.signing.contains(arguments.dropFirst().first ?? ""),
        let why = asker.refusal(session: option("session"), role: option("role"), author: option("author") ?? option("by")) { fail(why, code: 1) }
     let teams = TeamsConfig.load(paths.teamsFile)
@@ -269,6 +269,8 @@ case "item", "voce":
             guard case .answered(let item, let option, _, _, _, let version) = event.change else { return nil }
             return store.state()[item].flatMap { $0.isOpen ? $0.stale(option: option, version: version) : nil }
         }.first
+        if case .created(let item)? = events.first?.change,
+           let why = (try? RequestDesk(paths: paths).staleContext(item.kind, request: asked?.kind, by: asker, now: Date())) ?? nil { fail("not written: \(why)", code: 1) }
         if let asked, case .created(let item)? = events.first?.change {
             // The request and its item in one write; the same key twice is one.
             switch Result(catching: { try RequestDesk(paths: paths).file(asked, item: item, events: events, by: asker, now: Date()) }) {

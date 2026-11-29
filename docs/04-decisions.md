@@ -8297,3 +8297,33 @@ file one would have taken from the agents the five kinds for as long as no form 
 
 **Signal to revisit.** The first form drawn on the Mac and the iPhone.
 
+## D285 · An answer is the person's, an agent writes it only from their own word
+
+**Decided.** An agent may write a yes, a no or a list's choice as the form's answer when it is the one
+that asked, with the id of the person's word: theirs, from a device of theirs, on this very item,
+after it was asked, and the last they said there. The word is kept beside the answer and said («In
+your words»). Any less is refused, and what a list checks by default is not an answer. The rule that
+would let an agent answer another's request is written (`ResolverPolicy`) and no road uses it: where
+nobody says, a request is the person's.
+
+- A word in a session, an answer, a picture, a word that was kept or taken back is none.
+- What is said of them by another road after is refused; the person answers as ever.
+
+**Why.** A plain «yes, the second one» left the card open, or the agent closed it with no trace of what
+it read as a yes.
+
+**Signal to revisit.** The person undoing answers written from their words.
+
+## D286 · A question is asked once, with what was said since read, and taken back by who asked
+
+**Decided.** The same key hands back its first request only to the agent that asked it; not when what
+it was about moved since it was answered, nor when a newer of the same agent waits. A question
+asked past a word of the person's that conversation has not read is refused with that word, which
+is then read; a yes or a no waits for nothing. An agent takes back its own request, or one given to
+it, with why; not once its effects are being done. A request that says so is over with the person's
+word on it.
+
+**Why.** Each was a way to ask twice, to be answered late, or to take another's question away.
+
+**Signal to revisit.** Agents refused for a word they cannot find.
+

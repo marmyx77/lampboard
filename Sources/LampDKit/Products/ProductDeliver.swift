@@ -100,6 +100,13 @@ extension ProductCommand {
             case .success(.refused(let why)): return (Data(), why)
             case .success(.bytes(let data)): return (data, nil)
             }
+        case "withdraw":
+            let o = Options(rest)
+            let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
+            if let why = asker.refusal(session: nil, role: nil, author: o.value("by")) { return (Data(), why) }
+            guard let item = o.value("item"), let done = try? RequestDesk(paths: paths).withdraw(item, reason: o.value("reason"), by: asker, name: o.value("by") ?? asker.scope?.role ?? "agent", now: now) else { return nil }
+            if case .refused(let why) = done { return (Data(), why) }
+            return (Data("\(item)\n".utf8), nil)
         case "resubmit":
             let o = Options(rest), desk = RequestDesk(paths: paths)
             var request: ItemRequest?
