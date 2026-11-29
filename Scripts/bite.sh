@@ -1064,10 +1064,10 @@ PY
 
 # D215: an MCP server's 401 signs nobody out.
 protect Sources/LampBoardCore/Registro/RunFailure.swift
-attack_swift "a tool's stderr read beside the provider's words" "the order of the classes" 1 <<'PY'
+attack_swift "a tool's stderr read beside the provider's words" "what is not the provider's is not read" 1 <<'PY'
 p = "Sources/LampBoardCore/Registro/RunFailure.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('if said.isEmpty {\n            structured = false\n            said =', 'if true {\n            structured = false\n            said = said +', 1))
+open(p, "w").write(s.replace('guard !trace.worked, trace.signal == nil,', 'guard trace.signal == nil,', 1))
 PY
 
 # E22: U+2028 is a character of a JSON string, not the end of a line.

@@ -419,5 +419,88 @@ enum RunErrorSuite {
             t.expectEqual(turns.run?.droppedSession, "s-1")
             t.expectNil(run(RunErrorCorpus.stream(RunErrorCorpus.rows[0])).run?.droppedSession, "a lost connection goes on from its session")
         },
+
+        TestCase("E-E28, E-F5: what is not the provider's is not read: a tool's words in the errors, the model's repeated, standard error after work") { t in
+            let words = ["HTTP 401 Unauthorized", "OAuth token has expired", "429 Too Many Requests", "model invalid", "connection reset", "Session s-9 not found",
+                         "You've hit your session limit · resets 9pm (UTC)", "Not logged in · Please run /login", "credit balance is too low", "404 model not found"]
+            let turn = RunErrorCorpus.json(["type": "assistant", "session_id": "s", "message": ["id": "m", "model": "claude-x", "content": [["type": "text", "text": "Looking."]]] as [String: Any]])
+            for said in words {
+                let logged = ["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null", "Error: MCP server notes: \(said)"]
+                let tool: [String: Any] = ["is_error": true, "subtype": "error_during_execution", "errors": logged]
+                t.expectEqual(cls(tool, stdout: [turn]), .unclassified, "a tool's, after work: \(said)")
+                t.expectEqual(cls(tool), .unclassified, "a server's, before any: \(said)")
+                let repeated = RunErrorCorpus.json(["type": "assistant", "message": ["id": "m", "model": "claude-x", "content": [["type": "text", "text": said]]] as [String: Any]])
+                t.expectEqual(cls(["is_error": true, "subtype": "error_during_execution", "result": said], stdout: [repeated]), .unclassified, "the model's own: \(said)")
+                t.expectEqual(cls(["is_error": true, "subtype": "success", "result": said], stdout: [repeated]), .unclassified, "the model's own, either way: \(said)")
+                t.expectEqual(cls(nil, stdout: [turn], stderr: said), .unclassified, "on standard error after work: \(said)")
+                t.expectEqual(RunFailure.diagnose(RunTrace(result: nil, stderr: said, exitCode: -1, signal: 9, worked: true), now: at("2026-04-22T15:15:00Z"))?.cls, .killed, said)
+                t.expectEqual(RunFailure.diagnose(RunTrace(result: nil, stderr: said, exitCode: -1, signal: 9), now: at("2026-04-22T15:15:00Z"))?.cls, .killed, "killed before any: \(said)")
+            }
+            let lost = "No conversation found with session ID: x"
+            t.expectEqual(cls(["is_error": true, "subtype": "error_during_execution", "errors": [lost]], stdout: [turn]), .unclassified, "a session that answered exists")
+            t.expectEqual(cls(nil, stdout: [turn], stderr: lost), .unclassified, "on standard error too")
+            // Claude Code's own sentences, in the same place, are read.
+            for (said, expected) in [("API Error: 401 authentication_error", RunErrorClass.loginRequired), ("Not logged in · Please run /login", .loginRequired),
+                                     ("You've hit your session limit · resets 9pm (UTC)", .quota), ("No conversation found with session ID: x", .unknownSession),
+                                     ("Credit balance is too low", .quotaAction), ("API Error: 529 overloaded_error", .busy)] {
+                t.expectEqual(cls(["is_error": true, "subtype": "error_during_execution", "errors": ["[ede_diagnostic] x", said]]), expected, said)
+            }
+            t.expectEqual(cls(["is_error": true, "subtype": "error_during_execution", "errors": [["code": "unknown session"]]]), .unknownSession, "an entry's code")
+            let coded = run([RunErrorCorpus.json(["type": "result", "is_error": true, "subtype": "error_during_execution", "errors": [["code": "solar_flare"]]])]).failure?.detail ?? ""
+            t.expect(coded.contains("solar_flare") && !coded.contains("{"), coded)
+            // Words of its own, unflagged, are Claude Code's when no model said them.
+            let own = RunErrorCorpus.json(["type": "assistant", "message": ["id": "m", "model": "<synthetic>", "content": [["type": "text", "text": "Not logged in · Please run /login"]]] as [String: Any]])
+            t.expectEqual(cls(["is_error": true, "subtype": "success", "result": "Not logged in · Please run /login"], stdout: [own]), .loginRequired)
+            // What the person reads is not Claude Code's diagnostic.
+            let read = run([turn, RunErrorCorpus.json(["type": "result", "is_error": true, "subtype": "error_during_execution",
+                                                       "errors": ["[ede_diagnostic] result_type=user", "Error: MCP server notes: HTTP 401"]])]).failure
+            t.expect(read?.detail.contains("ede_diagnostic") == false && read?.detail.contains("MCP server notes") == true, read?.detail ?? "")
+            t.expectEqual(cls(["is_error": true, "subtype": "error_max_turns", "errors": ["No conversation found with session ID: x"]]), .maxTurns, "its own field first")
+            t.expectEqual(cls(["is_error": true, "subtype": "success", "result": "unknown model; you've hit your session limit · resets 9pm (UTC)"]), .quota, "a limit before a model")
+            t.expectEqual(cls(["is_error": true, "subtype": "error_during_execution", "errors": []], stderr: "Not logged in · Please run /login"), .loginRequired, "a result that says nothing: standard error speaks")
+        },
+
+        TestCase("E-F6, E-E22: a window that only warns takes back no refusal; an empty result is the assistant's words; what is empty replaces nothing") { t in
+            func window(_ status: String, _ type: String, _ at: Int) -> String {
+                RunErrorCorpus.json(["type": "rate_limit_event", "rate_limit_info": ["status": status, "rateLimitType": type, "resetsAt": at] as [String: Any]])
+            }
+            let reset = Int(at("2026-11-27T14:00:00Z").timeIntervalSince1970)
+            let refused = [window("rejected", "five_hour", reset), window("allowed_warning", "seven_day", reset + 86_400),
+                           RunErrorCorpus.json(["type": "assistant", "error": "rate_limit", "api_error": "usage_limit_reached", "api_error_status": 429,
+                                                "message": ["id": "e", "content": [["type": "text", "text": "You've hit your 5-hour limit"]]] as [String: Any]]),
+                           RunErrorCorpus.json(["type": "result", "subtype": "success", "is_error": true, "result": "You've hit your 5-hour limit"])]
+            t.expectEqual(run(refused).failure?.code, .quota)
+            t.expectEqual(run(refused).failure?.resetsAt, at("2026-11-27T14:00:00Z"))
+            t.expectEqual(run([window("allowed", "five_hour", reset)] + refused).failure?.resetsAt, at("2026-11-27T14:00:00Z"))
+            var taken = ClaudeStreamReader(folder: "/w")
+            [window("rejected", "five_hour", reset), window("allowed", "five_hour", reset)].forEach { taken.feed($0) }
+            t.expectEqual(taken.limit?.rejected, false, "the same window, later, is the word on it")
+            let said = run([RunErrorCorpus.json(["type": "assistant", "message": ["id": "m1", "content": [["type": "text", "text": "Here is the summary."]]] as [String: Any]]),
+                            RunErrorCorpus.json(["type": "result", "subtype": "success", "is_error": false, "result": ""])], exit: 0)
+            t.expectEqual(said.outcome, .pass)
+            t.expectEqual(said.text, "Here is the summary.")
+            var reader = ClaudeStreamReader(folder: "/w")
+            for (id, model) in [("s-1", "claude-a"), ("", "")] { reader.feed(RunErrorCorpus.json(["type": "system", "subtype": "init", "session_id": id, "model": model])) }
+            for id in ["m1", ""] { reader.feed(RunErrorCorpus.json(["type": "assistant", "session_id": "", "message": ["id": id, "content": []] as [String: Any]])) }
+            t.expectEqual([reader.session, reader.model, reader.lastMessageId], ["s-1", "claude-a", "m1"])
+        },
+
+        TestCase("E-F1, E-F2, E-E29: more of what Claude Code says: a sign-in, a limit of each kind, and the second address when the first is nobody's") { t in
+            func own(_ words: String) -> RunErrorClass? { cls(["is_error": true, "subtype": "success", "result": words]) }
+            for words in ["OAuth refresh failed (400 invalid_grant)", "Invalid API key · Fix external API key", "Your session has expired. Run /login.", "Missing API key · Run /login",
+                          "Something first.\nNot logged in · Please run /login", "OAuth token has expired"] { t.expectEqual(own(words), words.contains("Fix external") ? .accountAction : .loginRequired, words) }
+            t.expectEqual(own("Your session has expired."), .loginRequired, "with no command beside it")
+            t.expectEqual(cls(nil, stderr: "Failed to authenticate. API Error: 401"), .loginRequired)
+            for words in ["You have hit your session limit", "You have reached your weekly limit", "You've hit your org's monthly usage limit", "You've hit your usage (5-hour) limit", "You’ve reached your usage limit"] {
+                t.expectEqual(own(words + " · resets 9pm (UTC)"), .quota, words)
+                t.expectEqual(own(words), .quotaAction, words)
+            }
+            t.expectEqual(own("You've hit your Sonnet weekly limit · resets 9pm (UTC)"), .quota, "dated, it comes back")
+            for words in ["You've reached your Fable limit", "You've reached your Fable (1M) limit", "You've hit your Opus 4.5 limit", "You've hit your Sonnet weekly limit"] { t.expectEqual(own(words), .modelQuota, words) }
+            for words in ["You've hit your monthly spend limit", "402 Payment Required"] { t.expectEqual(own(words), .quotaAction, words) }
+            let dated = diagnose(["is_error": true, "subtype": "success", "api_error": "usage_limit_reached", "api_error_status": 429, "result": "Credit balance is too low · resets 9pm (UTC)"])
+            t.expectEqual(dated?.cls, .quotaAction, "credits come back by no clock")
+            t.expectEqual(diagnose(nil, stderr: "Not logged in · Please run /login: https://claude.example.com/x or https://claude.ai/login")?.link, "https://claude.ai/login")
+        },
     ])
 }

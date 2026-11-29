@@ -51,8 +51,10 @@ public struct SystemdRunLauncher: UnitLauncher {
         var out = ["--user", "--unit", unit.name, "--collect", "--quiet",
                    "--description", "LampBoard task \(unit.name.dropFirst(TaskExecutor.unitPrefix.count))",
                    "--property=Restart=no", "--property=RuntimeMaxSec=\(unit.maxSeconds > 0 ? String(unit.maxSeconds) : "infinity")",
-                   // What a run leaves behind goes with its unit, and its own stop has its grace.
-                   "--property=KillMode=control-group", "--property=TimeoutStopSec=\(stopSeconds)",
+                   // A stop is asked of exec alone, which stops the run and writes its
+                   // end; what is left when exec is gone goes at once, whatever it
+                   // makes of SIGTERM.
+                   "--property=KillMode=mixed", "--property=TimeoutStopSec=\(stopSeconds)",
                    "--working-directory=\(unit.directory)"]
         for key in unit.environment.keys.sorted() { out.append("--setenv=\(key)=\(unit.environment[key]!)") }
         return out + ["--"] + unit.command

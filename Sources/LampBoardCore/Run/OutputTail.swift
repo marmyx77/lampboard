@@ -57,6 +57,12 @@ public struct LineSplitter {
         }
     }
 
+    /// What is pending, when it may be a whole record: it begins and ends as one.
+    public var record: String? {
+        guard !skipping, pending.first == 0x7B, pending.last == 0x7D else { return nil }
+        return String(decoding: pending, as: UTF8.self)
+    }
+
     /// The last line, when no newline ended it.
     public mutating func finish(_ line: (String) -> Void) {
         if !skipping, !pending.isEmpty { line(String(decoding: pending, as: UTF8.self)) }

@@ -7918,12 +7918,21 @@ its own, one problem of its account with the evidence, taken back by the next ru
 
 - **A result that says success is a success**, whatever the process exits with or is killed
   by after it. Paperclip's rule empties the error and still wants exit 0.
-- **The words are the provider's.** Standard error and plain output are read only when the
-  run's own records say nothing: an MCP server's «401 Unauthorized» signs nobody out.
+- **The words are the provider's.** Not what a model said, where the result repeats it; nor
+  what `error_during_execution` carries but Claude Code's own sentences: 2.1.332 puts in its
+  `errors` a diagnostic and every error logged while it ran, tools' and MCP servers' included
+  (read in the binary). Standard error and plain output are read only of a run that had done
+  nothing, ended by itself and whose records say nothing. Paperclip reads them all. A real
+  class missed this way is `unclassified` and surfaces; a tool's «401» signs nobody out.
+- A window that only warns takes back no refusal of another. A result with no text is the
+  assistant's words, as in Paperclip. A clock with no zone beside it is the machine's own.
 - **A 429 alone is neither a throttle nor a limit**; the window's refusal, or the words, say.
 - **The order** is not Paperclip's, which has login before all: the result's own stop (turns,
   dollars, shape, start-up) and the conversation's errors come first, because they are the
   result's and a login is read in words. The cause puts the provider's status before the family.
+- A run its cap stopped says who asked on its row (`stopBy` is `budget`), in the write of its
+  end; one a person asked to stop first keeps theirs, and one that ended by itself past its budget
+  was stopped by nobody. A signal with no name is nobody's either.
 - A success past its token budget is still «over budget»: the budget is the person's, and it is
   no exit.
 - A limit that names its reset is waited for. One that does not is the person's, as Paperclip
@@ -7959,12 +7968,22 @@ SIGKILL.
   `inactivitySeconds`, 0 for never.
 - A task, or a team's wake, may say how long it takes (`timeoutSeconds`); 0 is no end. The
   hour stays when nothing is said: Paperclip's is none, and here nobody watches a run.
-- SIGTERM to `lampd task exec` stops the run and writes its end. The unit kills its whole group.
+- Its own process is reaped last, when nothing of it is left: until then its number, and its
+  group's, are nobody else's to be signalled by mistake.
+- SIGTERM to `lampd task exec` stops the run and writes its end, from before the run is claimed.
+  A stop of the unit is asked of it alone, and what is left when it is gone goes at once
+  (`KillMode=mixed`). A run's own process dead of SIGTERM, with nobody here having sent it, waits
+  half a second to hear whether the same was asked of `exec`.
+- Whoever runs a run holds a lock that the kernel lets go when it dies: a run that says «started»
+  and whose lock is free is lost, at the next reap and before a resume, with one problem that
+  says so. One with no lock (an older `lampd`) waits for its time, as before.
+- A `lampd task run` left in the background by a run carries its mark, and is stopped with it.
 - Output is read as it comes and not kept: four megabytes of each stream, a line of sixteen
   dropped whole. What a run has spent is written beside it as it goes, so that a run killed
   outright still counts.
 
-**Signal to revisit.** A process that clears its environment and leaves its group; a run whose
+**Signal to revisit.** A process that clears its environment and leaves its group; `exec` killed
+outright where no unit holds it, which leaves its run alive (no parent-death signal); a run whose
 work is done by a process elsewhere and looks idle.
 
 ## D217 · A dead session is replaced inside the run, once, and only when nothing was done

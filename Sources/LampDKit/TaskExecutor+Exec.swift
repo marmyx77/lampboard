@@ -11,6 +11,13 @@ extension TaskExecutor {
     @discardableResult
     public func exec(id: String, run n: Int, process: TaskProcess, claude: String?, home: String,
                      now: @escaping () -> Date = Date.init) -> TaskResult? {
+        // Taken before the claim: «started» means somebody holds it, or is dead.
+        let lock: RunLock?
+        switch RunLock.take(paths, id, n) {
+        case .held(let held): lock = held
+        case .busy: return nil
+        case .none: lock = nil
+        }
         // Claimed under the lock: a second `exec` of the same run finds it started.
         let startedAt = now()
         let claimed = try? ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: (TaskRecord, TaskRunRecord)?) in
@@ -20,7 +27,10 @@ extension TaskExecutor {
             run.at = startedAt
             return ([], [run], (record, run))
         }
-        guard let (record, claimedRun) = claimed ?? nil else { return nil }
+        guard let (record, claimedRun) = claimed ?? nil else {
+            lock?.letGo()
+            return nil
+        }
         var run = claimedRun
 
         let checkpoints = RunCheckpoints(paths: paths)
@@ -87,7 +97,10 @@ extension TaskExecutor {
         run.costUsd = result.costUsd
         run.items = created
         run.evidence = result.run
-        if (try? ledger.write(tasks: [after], runs: [run])) != nil { checkpoints.settle(id, n) }
+        if (try? ledger.write(tasks: [after], runs: [run])) != nil {
+            checkpoints.settle(id, n)
+            lock?.release(paths, id, n)
+        }
 
         if let team = record.team {
             _ = TeamCommand.done(paths: paths, project: team.project, role: team.role, failed: result.outcome != .pass,

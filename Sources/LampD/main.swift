@@ -347,7 +347,8 @@ case "task":
         // A task run headless (§13 step 7), here and now: the spec in, the
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
-        let result = TaskRunner.run(readSpec(), process: LiveTaskProcess(stopsOnSignals: true), claude: TaskRunner.locateClaude(environment: environment),
+        RunSignals.shared.listen()
+        let result = TaskRunner.run(readSpec(), process: LiveTaskProcess(signals: .shared), claude: TaskRunner.locateClaude(environment: environment),
                                     home: environment["HOME"] ?? paths.home)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
@@ -358,13 +359,18 @@ case "task":
         exit(outcome.exitCode)
     case "resume":
         guard let id = option("id") else { fail("task resume --id <task>") }
-        let outcome = executor().resume(id: id, now: Date())
+        let executor = executor()
+        // One whose process is gone is not «running».
+        executor.reap(now: Date())
+        let outcome = executor.resume(id: id, now: Date())
         print(outcome.line)
         exit(outcome.exitCode)
     case "exec":
         // What the unit runs; not for the person.
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
-        guard let result = executor().exec(id: id, run: run, process: LiveTaskProcess(stopsOnSignals: true),
+        // Before the run is claimed: a stop that comes in between is heard.
+        RunSignals.shared.listen()
+        guard let result = executor().exec(id: id, run: run, process: LiveTaskProcess(signals: .shared),
                                            claude: TaskRunner.locateClaude(environment: environment),
                                            home: environment["HOME"] ?? paths.home) else {
             fail("run \(run) of \(id) is not waiting to start", code: 1)

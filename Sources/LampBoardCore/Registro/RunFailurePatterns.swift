@@ -17,15 +17,35 @@ extension RunFailure {
 
     static func rx(_ pattern: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) }
 
-    static let loginPrompt = rx(#"(?:not\s+logged\s+in|please\s+log\s+in|please\s+run\s+(?:`?claude\s+login`?|/login)|login\s+required|requires\s+login|unauthorized|authentication\s+required|invalid\s+api\s+key[\s\S]{0,120}(?:/login|claude\s+login|log\s+in))"#)
+    /// The beginnings of what Claude Code says itself.
+    static let claudeSentence = rx(#"^(?:error:\s*)?(?:API Error\b|not logged in|please (?:run /login|log in)|(?:invalid|missing) api key|failed to authenticate|oauth (?:refresh|token|authentication)|your (?:session|organization|account|credit)|you(?:'|’)?(?:ve|\s+have)\s+(?:hit|reached)|claude usage limit|credit balance|no conversation found with session id|--resume requires|(?:unknown model|there(?:'|’)s an issue with the selected model)|[\w .-]{1,40} requires usage credits)"#)
+    static let loginPrompt = rx(#"(?:not\s+logged\s+in|please\s+log\s+in|run\s+(?:`?claude\s+login`?|/login)|login\s+required|requires\s+login|unauthorized|authentication\s+required|invalid\s+api\s+key[\s\S]{0,120}(?:/login|claude\s+login|log\s+in)|oauth\s+refresh\s+failed|session\s+has\s+expired)"#)
     static let tokenFailure = rx(#"(?:authentication[_\s-](?:failed|error)|failed\s+to\s+authenticate|invalid\s+bearer\s+token|(?:invalid|expired|revoked)[\s\S]{0,40}(?:bearer|oauth|access)\s+token|(?:bearer|oauth|access)\s+token[\s\S]{0,40}(?:is\s+|has\s+)?(?:invalid|expired|revoked))"#)
     /// LampBoard's, from the corpus: an account no sign-in repairs.
-    static let account = rx(#"organization\s+has\s+(?:disabled|been\s+disabled)|disabled\s+organization|account\s+is\s+on\s+hold|oauth\s+authentication\s+is\s+(?:currently\s+)?not\s+allowed"#)
+    static let account = rx(#"organization\s+has\s+(?:disabled|been\s+disabled)|disabled\s+organization|account\s+is\s+on\s+hold|oauth\s+authentication\s+is\s+(?:currently\s+)?not\s+allowed|fix\s+external\s+api\s+key"#)
     /// LampBoard's, from the corpus: credits or billing, which no reset brings back.
-    static let credits = rx(#"requires\s+usage\s+credits|usage\s+credits\s+are\s+required|credit\s+balance\s+is\s+too\s+low"#)
-    /// LampBoard's, from the corpus: one model's limit. A window's own name is no model.
-    static let modelLimit = rx(#"you(?:'|’)ve\s+reached\s+your\s+(?!(?:session|weekly|usage|5[-\s]?hour)\b)[\w][\w .-]{0,40}?\s+limit"#)
-    static let quota = rx(#"(?:you(?:'|’)ve\s+(?:hit|reached)\s+your\s+(?:[\w-]+\s+)?limit|session\s+limit\s+(?:reached|exceeded)|out\s+of\s+extra\s+usage|extra\s+usage\b|claude\s+usage\s+limit\s+reached|5[-\s]?hour\s+limit\s+reached|weekly\s+limit\s+reached|usage\s+limit\s+reached|usage\s+cap\s+reached|servicequotaexceededexception)"#)
+    static let credits = rx(#"requires\s+usage\s+credits|usage\s+credits\s+are\s+required|credit\s+balance\s+is\s+too\s+low|spend(?:ing)?\s+limit|402\s+payment\s+required"#)
+    /// «You've hit your … limit»: whose it is.
+    static let spentLimit = rx(#"you(?:'|’)?(?:ve|\s+have)\s+(?:hit|reached)\s+your\s+((?:[^\n.·]|\.(?=\d)){0,60}?)\s*limit\b"#)
+    /// The words of a window, an account or an organization. Any other is a model's name.
+    static let windowWords: Set<String> = ["session", "weekly", "usage", "daily", "monthly", "hourly", "hour", "hours", "5", "5-hour", "five-hour", "five", "account",
+                                           "plan", "subscription", "extra", "org's", "org’s", "organization's", "organization’s", "team's", "team’s", "rate", "the"]
+    static let families: Set<String> = ["opus", "sonnet", "haiku", "fable", "mythos"]
+
+    /// Whose limit is spent, when the words say one is: a model's, or a window's.
+    static func spent(_ text: String) -> (model: Bool, window: Bool) {
+        guard let spentLimit else { return (false, false) }
+        var found = (model: false, window: false)
+        for match in spentLimit.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let range = Range(match.range(at: 1), in: text) else { continue }
+            let words = text[range].lowercased().split { $0.isWhitespace || $0 == "(" || $0 == ")" }.map(String.init)
+            // «Sonnet weekly limit» is a window of one model: dated, it comes back.
+            if words.contains(where: { word in families.contains { word.hasPrefix($0) } || !windowWords.contains(word) }) { found.model = true } else { found.window = true }
+        }
+        return found
+    }
+
+    static let quota = rx(#"(?:session\s+limit\s+(?:reached|exceeded)|out\s+of\s+extra\s+usage|extra\s+usage\b|claude\s+usage\s+limit\s+reached|5[-\s]?hour\s+limit\s+reached|weekly\s+limit\s+reached|usage\s+limit\s+reached|usage\s+cap\s+reached|servicequotaexceededexception)"#)
     /// LampBoard's, from the corpus: no answer came, or it was cut.
     static let connection = rx(#"can(?:'|’)t\s+reach\s+the\s+api\s+server|\b(?:ENOTFOUND|ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EPIPE)\b|connection\s+(?:lost|error|closed|reset|refused)|the\s+response\s+stopped\s+arriving|no\s+response\s+from\s+api|unable\s+to\s+connect\s+to\s+api|socket\s+hang\s+up|request\s+timed\s+out"#)
     static let transient = rx(#"(?:rate[-\s]?limit(?:ed)?|rate_limit_error|too\s+many\s+requests|\b429\b|overloaded(?:_error)?|server\s+overloaded|service\s+unavailable|\b503\b|\b529\b|high\s+demand|try\s+again\s+later|temporarily\s+unavailable|throttl(?:ed|ing)|throttlingexception|servicequotaexceededexception)"#)
