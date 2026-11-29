@@ -678,8 +678,11 @@ without looking, opening the wrong project is the worst thing it could do.
 The Hub is where a session is read and driven now. Open it from the panel's menu
 (**Open the Hub**), from a row (**Open in the Hub**, or **⌘+click** on it), or with
 `lampboard chat 3`, which opens it on the row in slot 3. It is one dark window in
-four columns: your projects, the panel's rows in your order, with the Inbox and Today
-above them (a click opens the project's page, a double click or Return its most urgent
+four columns: your projects in your order, each a heading that says what its sessions
+ask, with the ones that are not silent under it
+([D195](docs/04-decisions.md#d195--a-project-is-a-heading-and-a-light-belongs-to-a-conversation)),
+the Inbox and Today above them, the projects with no session at the foot (drag a heading to
+move its project, a click opens the project's page, a double click or Return its most urgent
 conversation, ⌘, ⌥ and ⇧ do what they do in the panel, and LampMaster is in **Search
 or ask…** and **+**); the session's own terminal at the centre ([D162](docs/04-decisions.md));
 and beside it the project's files and a shell. A session LampBoard has no terminal
@@ -1781,8 +1784,8 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 1851 domain tests, instantaneous
-swift run LampBoardE2E                # 240 end-to-end tests, ~1 minute
+swift run LampBoardTests              # 1860 domain tests, instantaneous
+swift run LampBoardE2E                # 243 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true
 ./Scripts/check-contract.sh            # the assumptions about Claude Code still hold

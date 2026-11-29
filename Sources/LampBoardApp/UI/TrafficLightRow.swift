@@ -15,6 +15,8 @@ struct RowActions {
     let move: (ColumnRow, Int) -> Void
     /// Puts the row at a position among the rows shown; what a drag ends with.
     let place: (ColumnRow, Int) -> Void
+    /// The same, by the neighbour it lands before (a project's key), or after the last one drawn.
+    var placeBefore: (ColumnRow, String?, String?) -> Void = { _, _, _ in }
     let toggleHidden: (ColumnRow) -> Void
     let toggleMuted: (ColumnRow) -> Void
     let toggleCalmBlink: (ColumnRow) -> Void

@@ -126,6 +126,7 @@ let suites: [TestSuite] = [
     TrafficLightStateSuite.suite,
     SessionStatusSuite.suite,
     ColumnLayoutSuite.suite,
+    ProjectColumnSuite.suite,
     MenuBarSuite.suite,
     RowOrderSuite.suite,
     ColumnSlotSuite.suite,

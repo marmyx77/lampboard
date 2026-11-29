@@ -13,6 +13,8 @@ enum HubColumnE2ESuite {
         // It clicks with events of the app's own, so it comes in front: never a quiet instance.
         app.extraArguments = ["--presence", "accessory"]
         app.headless = false
+        // Its log is what a failure is read by.
+        app.extraEnvironment["LAMPBOARD_DEBUG"] = "1"
         // Outside the fake home's temporary folder, where conversations are not listed, as the Hub's own suite does.
         let base = "/tmp/lbcolumn-e2e-\(app.home.lastPathComponent)"
         let domain = "com.lampboard.app.test.\(app.home.lastPathComponent)"
@@ -112,7 +114,7 @@ enum HubColumnE2ESuite {
 
         func log() -> String {
             let text = (try? String(contentsOf: app.home.appendingPathComponent(".lampboard/debug.log"), encoding: .utf8)) ?? "no log"
-            return text.split(separator: "\n").filter { $0.contains("test click") || $0.contains("column:") }.suffix(4).joined(separator: " / ")
+            return text.split(separator: "\n").filter { $0.contains("test ") || $0.contains("column:") }.suffix(6).joined(separator: " / ")
         }
         func drawn() -> [String] { report()["tooltips"] as? [String] ?? [] }
         func page() -> String? { (report()["teams"] as? [String: Any])?["page"] as? String }
@@ -126,8 +128,8 @@ enum HubColumnE2ESuite {
                 a.expect(wait(10) { drawn().contains("lamp:awaiting:blinks") }, "\(drawn())")
                 let seen = drawn()
                 a.expect(seen.contains { $0.hasPrefix("lamp:awaiting") && !$0.contains("blinks") }, "«Don't blink» holds its lamp still: \(seen)")
-                a.expect(seen.contains("recall:working"), "green, and something in there still works: \(seen)")
-                a.expect(seen.contains("2 conversations here"), "how many a closed project holds: \(seen)")
+                a.expect(seen.contains("fact:ready:1") && !seen.contains("fact:working:2"), "green over yellow on its heading: \(seen)")
+                a.expect(seen.contains("lamp:working"), "and the one that works on its own line, folded or not: \(seen)")
                 a.expect(seen.contains("2 answers since you last looked"), "unread: \(seen)")
                 a.expect(seen.contains("1 sub-agents at work"), "its sub-agents: \(seen)")
                 a.expect(seen.contains { $0.hasPrefix("In focus") }, "the focus: \(seen)")
@@ -135,27 +137,75 @@ enum HubColumnE2ESuite {
                 a.expect(seen.contains { $0.hasPrefix("The prompt cache stays warm 60") || $0.hasPrefix("The prompt cache stays warm 59") }, "the cache's minutes: \(seen)")
                 a.expect(seen.contains { $0.hasPrefix("Two sessions on the same file: routes.ts") }, "a file two sessions wrote: \(seen)")
                 let golf = (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "golf" }
-                a.expect((golf?["line"] as? String)?.hasPrefix("Talk 7 · ") == true, "a project is named as its page is, its one conversation on its line: \(golf ?? [:])")
+                a.expect((golf?["children"] as? [[String: Any]])?.first?["name"] as? String == "Talk 7", "a project is named as its page is, its conversation under it: \(golf ?? [:])")
                 a.expect(seen.contains { $0.hasPrefix("ring:") }, "the context's ring: \(seen)")
-                a.expect(seen.contains { $0.hasPrefix("Talk 7 | ") }, "its card: \(seen)")
+                a.expect(seen.contains { $0.hasPrefix("Talk 7 | ") }, "a line's card: \(seen)")
+                a.expect(seen.contains { $0.hasPrefix("golf\n") && $0.contains("1 live: 1 ready") }, "a heading's card is the project's: \(seen)")
             },
 
             TestCase("a hidden project lights its line up when it asks, and the line names it") { a in
                 guard ready() else { return a.fail("no instance") }
                 a.expect(wait(8) { drawn().contains("hidden:awaiting") }, "\(drawn().filter { $0.lowercased().contains("hid") })")
                 a.expect(drawn().contains { $0.hasPrefix("Hidden projects: delta") && $0.contains("One of them") }, "\(drawn())")
-                a.expect(!drawn().contains { $0.hasPrefix("Talk 5 | ") }, "no row of its own")
+                a.expect(!drawn().contains { $0.hasPrefix("delta\n") }, "no row of its own")
             },
 
-            TestCase("a project at rest keeps its row; its conversations fold under Resting") { a in
+            TestCase("a silent project is its heading, with the ring; opened, its slim line; no Resting line in the Hub") { a in
                 guard ready() else { return a.fail("no instance") }
-                a.expect(wait(8) { drawn().contains { $0.hasPrefix("rested") || $0.hasPrefix("Talk 8") } }, "\(drawn())")
-                a.expect(drawn().contains { $0.hasPrefix("Resting · 1 — rested.") }, "\(drawn())")
+                func rested() -> [String: Any]? { (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "rested" } }
+                a.expect(wait(8) { drawn().contains { $0.hasPrefix("rested\n") } && drawn().contains("fact:silent:1") }, "\(drawn())")
+                a.expectEqual((rested()?["children"] as? [Any])?.count, 0, "folded, no line")
+                a.expect(!drawn().contains { $0.hasPrefix("Resting") }, "\(drawn())")
+                click("rested\n")
+                _ = wait(3) { page() == "project:" + folder("rested") }
+                _ = wish(["openProject": ["root": folder("rested")]])
+                a.expect(wait(5) { (rested()?["children"] as? [Any])?.count == 1 && !drawn().contains("fact:silent:1") }, "\(rested() ?? [:])")
+                a.expect(drawn().contains("Fold the silent ones"), "and a chevron to fold it")
+            },
+
+            TestCase("a project with no session is in «No session», folded and remembered; it moves up with a session and back when it ends") { a in
+                guard ready() else { return a.fail("no instance") }
+                func row() -> [String: Any]? { (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "empty" } }
+                try? FileManager.default.createDirectory(atPath: folder("empty"), withIntermediateDirectories: true)
+                a.expectEqual(wish(["addProject": ["path": folder("empty")]]), 204)
+                a.expect(wait(5) { row()?["none"] as? Bool == true }, "\(row() ?? [:])")
+                a.expect(!drawn().contains { $0.hasPrefix("empty\n") }, "folded")
+                click("Projects where no session runs")
+                a.expect(wait(5) { drawn().contains { $0.hasPrefix("empty\n") && $0.contains("No session running") } }, "\(drawn())")
+                click("empty\n")
+                a.expect(wait(5) { page() == "project:" + folder("empty") }, "\(page() ?? "-"): \(log())")
+                let sleeper = Process()
+                sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                sleeper.arguments = ["600"]
+                try? sleeper.run()
+                sleepers.append(sleeper)
+                app.writeLiveSession(sessionId: id(9), cwd: folder("empty"), entrypoint: "cli", pid: sleeper.processIdentifier)
+                app.writeTranscript(sessionId: id(9), cwd: folder("empty"), title: "Talk 9")
+                _ = app.sendHook(HookPayloads.userPromptSubmit(sessionId: id(9), cwd: folder("empty")), entrypoint: "cli")
+                a.expect(wait(6) { row()?["none"] == nil && (row()?["children"] as? [Any])?.count == 1 }, "moved up: \(row() ?? [:])")
+                sleeper.terminate()
+                _ = app.sendHook(HookPayloads.sessionEnd(sessionId: id(9), cwd: folder("empty")), entrypoint: "cli")
+                a.expect(wait(6) { row()?["none"] as? Bool == true }, "and back: \(row() ?? [:])")
+                a.expect(drawn().contains { $0.hasPrefix("empty\n") }, "the list is still open")
+            },
+
+            TestCase("a project of two conversations, dragged onto another, takes its place, and the order is stored") { a in
+                guard ready() else { return a.fail("no instance") }
+                func order() -> [String] { (report()["projectRows"] as? [[String: Any]] ?? []).filter { $0["none"] == nil }.compactMap { $0["name"] as? String } }
+                let before = order()
+                guard let from = before.firstIndex(of: "alpha"), let target = before.last(where: { $0 != "alpha" }) else { return a.fail("\(before)") }
+                a.expectEqual(wish(["dragProject": ["project": "alpha", "onto": target + "\n"]]), 204)
+                var wanted = before
+                wanted.remove(at: from)
+                wanted.append("alpha")
+                a.expect(wait(5) { order() == wanted }, "\(before) → \(order()): \(log())")
+                let stored = UserDefaults(suiteName: domain)?.stringArray(forKey: "panel.rowOrder") ?? []
+                a.expectEqual(stored.last { $0.hasPrefix(base) && !$0.hasSuffix("/delta") && !$0.hasSuffix("/empty") }, folder("alpha"), "\(stored)")
             },
 
             TestCase("the gestures: the page on a click, the session on two, ⌘ in the Hub, ⌥ unread, Return, and no click that does nothing") { a in
                 guard ready() else { return a.fail("no instance") }
-                click("Talk 3 | ")
+                click("bravo\n")
                 a.expect(wait(5) { page() == "project:" + folder("bravo") }, "\(page() ?? "-") after \(report()["columnClick"] ?? "-"): \(log())")
                 // The click gave the window the keys: «Search or ask…» must not have taken them.
                 let shell = report()["app"] as? [String: Any] ?? [:]
@@ -163,20 +213,20 @@ enum HubColumnE2ESuite {
                 a.expectEqual(shell["fieldHasKeys"] as? Bool, false, "and no field took them by itself")
                 _ = wish(["show": true])
                 a.expect(!wait(1.5) { page() != "project:" + folder("bravo") }, "opened again, the Hub is where it was: \(page() ?? "-")")
-                click("Talk 7 | ", keys: ["option"])
+                click("golf\n", keys: ["option"])
                 a.expect(wait(5) { report()["columnClick"] as? String == "golf peek" }, "\(report()["columnClick"] ?? "-")")
                 a.expect(drawn().contains("lamp:ready"), "peeked at, it is still green")
-                click("Talk 7 | ", keys: ["command"])
+                click("golf\n", keys: ["command"])
                 a.expect(wait(5) { selected() == id(7) }, "\(selected() ?? "-")")
                 _ = wish(["teamPage": "newProject"])
                 a.expect(wait(4) { page() == "newProject" }, "the form is over it")
-                click("Talk 7 | ", keys: ["command"])
+                click("golf\n", keys: ["command"])
                 a.expect(wait(5) { page() == nil }, "the same session chosen again: the form goes")
-                click("Talk 4 | ")
+                click("charlie\n")
                 a.expect(wait(5) { page() == "project:" + folder("charlie") }, "\(page() ?? "-")")
                 _ = wish(["return": true])
                 a.expect(wait(5) { selected() == id(4) }, "Return opens its most urgent: \(selected() ?? "-")")
-                click("alpha | ", clicks: 2)
+                click("alpha\n", clicks: 2)
                 a.expect(wait(5) { selected() == id(1) }, "two clicks, its most urgent: \(selected() ?? "-")")
                 a.expect(wait(5) { !drawn().contains("2 answers since you last looked") }, "opened, it is read")
             },
@@ -185,9 +235,9 @@ enum HubColumnE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 click("Click to fold the projects")
                 a.expect(wait(5) { drawn().contains("folded:awaiting") }, "\(drawn())")
-                a.expect(!drawn().contains { $0.hasPrefix("Talk 3 | ") }, "no rows")
+                a.expect(!drawn().contains { $0.hasPrefix("bravo\n") }, "no rows")
                 click("Click to list the projects")
-                a.expect(wait(5) { drawn().contains { $0.hasPrefix("Talk 3 | ") } }, "\(drawn())")
+                a.expect(wait(5) { drawn().contains { $0.hasPrefix("bravo\n") } }, "\(drawn())")
             },
 
             TestCase("End session… on a conversation's line is the one everywhere: its tmux session closes, the same words; nothing reachable says so") { a in
@@ -209,6 +259,15 @@ enum HubColumnE2ESuite {
                 a.expect(wait(8) { app.sessions()?.sessions.contains { $0.id == id(9) } ?? false }, "its row")
                 _ = wish(["endLine": ["id": id(9), "answer": true] as [String: Any]])
                 a.expect(wait(4) { alerts().last?.hasPrefix("Nothing to end here") == true && alerts().last?.contains("Codex") == false }, "\(alerts())")
+            },
+
+            TestCase("the last sessions to die without a word leave no row, not for twelve hours") { a in
+                guard ready() else { return a.fail("no instance") }
+                func local() -> Set<String> { Set(app.sessions()?.sessions.map(\.id) ?? []).intersection((1...8).map { id($0) }) }
+                a.expect(!local().isEmpty, "some are there")
+                // Every one of them, at once: the reader then lists nobody.
+                sleepers.forEach { $0.terminate(); $0.waitUntilExit() }
+                a.expect(wait(15) { local().isEmpty }, "\(local())")
             },
 
             TestCase("closing the instance leaves nothing behind") { a in

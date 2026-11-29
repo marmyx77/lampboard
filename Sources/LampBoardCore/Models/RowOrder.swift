@@ -58,6 +58,24 @@ public enum RowOrder {
         return rest
     }
 
+    /// Puts `path` right before `anchor`, or after `last` when it lands at the end of
+    /// what is drawn. By neighbour and not by index: an index counted over one list and
+    /// used over another (the rows at rest were in one and not in the other) lands a
+    /// project where nobody let go of it.
+    public static func placing(_ path: String, before anchor: String?, after last: String?, in order: [String]) -> [String] {
+        guard path != anchor else { return order }
+        var rest = order.filter { $0 != path }
+        if let anchor {
+            guard let at = rest.firstIndex(of: anchor) else { return order }
+            rest.insert(path, at: at)
+        } else if let last, last != path, let at = rest.firstIndex(of: last) {
+            rest.insert(path, at: at + 1)
+        } else {
+            rest.append(path)
+        }
+        return rest
+    }
+
     /// Moves `path` one place up (`-1`) or down (`+1`) among `visible`.
     ///
     /// Past either edge the list comes back unchanged rather than clamped, so a

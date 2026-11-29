@@ -52,13 +52,6 @@ struct TrafficLightColumn: View {
     /// — and an index remembered at mouse-down would then point at the wrong row.
     /// The index is looked up on every render instead.
     @State private var drag: ColumnDrag?
-    /// The project the Hub's column is moving (its rows are dragged whole, not by a grip).
-    @State private var hubMoving: String?
-    /// How tall the Hub's blocks and lines draw (`HubHeights`).
-    @State private var hubHeights: [String: CGFloat] = [:]
-
-    /// The Hub's rows touch; the panel's are a few points apart.
-    private var rowGap: CGFloat { hubMock == nil ? Layout.rowSpacing : 0 }
 
     private struct ColumnDrag: Equatable {
         let rowId: String
@@ -92,11 +85,10 @@ struct TrafficLightColumn: View {
         let rendering = self.rendering
 
         return Group {
-            if rendering.rows.isEmpty && rendering.hidden == nil && rendering.resting == nil, hubMock == nil || rendering.filteredOut == 0 {
-                VStack(spacing: 0) {
-                    emptyState(filteredOut: rendering.filteredOut)
-                    if let hubMock { hubMock.empty() }
-                }
+            if let hubMock {
+                hubList(hubMock)
+            } else if rendering.rows.isEmpty && rendering.hidden == nil && rendering.resting == nil {
+                emptyState(filteredOut: rendering.filteredOut)
             } else {
                 content(rendering)
             }
@@ -116,14 +108,12 @@ struct TrafficLightColumn: View {
 
     private func content(_ rendering: ColumnRendering) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: hubMock == nil ? Layout.rowSpacing : 0) {
+            VStack(spacing: Layout.rowSpacing) {
                 ForEach(Array(rendering.rows.enumerated()), id: \.element.id) { index, row in
                     block(row, at: index, in: rendering.rows)
                 }
 
-                if let hubMock { hubTail(rendering, hubMock) }
-
-                if hubMock == nil, let resting = rendering.resting {
+                if let resting = rendering.resting {
                     RestingRow(summary: resting, compact: compact, toggle: toggleResting)
                     if resting.isOpen {
                         // A project at rest still opens onto its conversations:
@@ -135,7 +125,7 @@ struct TrafficLightColumn: View {
                     }
                 }
 
-                if hubMock == nil, let hidden = rendering.hidden {
+                if let hidden = rendering.hidden {
                     HiddenSummaryRow(
                         summary: hidden,
                         compact: compact,
@@ -152,34 +142,17 @@ struct TrafficLightColumn: View {
         // old rule was a count of rows, which stopped being the same question the
         // moment a project could open.
         .scrollDisabled(false)
-        .onPreferenceChange(HubHeights.self) { hubHeights = $0 }
     }
 
-    /// Under the Hub's projects, in the mock's order. Every project has its row, at rest
-    /// or left out by the filter too: only conversations fold. Then the hidden ones, and
-    /// the conversations at rest.
-    @ViewBuilder
-    private func hubTail(_ rendering: ColumnRendering, _ hub: HubMockContext) -> some View {
-        let everything = rendering.filteredOut > 0 || rendering.hidden != nil
-            ? ColumnLayout.render(store.state.adding(samples.sessions()), options: options.everything) : .empty
-        let out = HubRows.leftOut(rendering, everything: everything, hidden: options.hidden)
-        let others = out.filtered + (rendering.resting?.rows ?? [])
-        ForEach(Array(others.enumerated()), id: \.element.id) { index, row in
-            block(row, at: index, in: others, resting: true)
-        }
-        hub.empty()
-        if let hidden = rendering.hidden {
-            HubMockHiddenRow(summary: hidden, rows: out.hidden, menu: { hub.projectMenu($0, (false, false)) }, show: actions.toggleHidden, reveal: onRevealHidden)
-        }
-        if let resting = rendering.resting {
-            HubMockRestingRow(summary: resting, toggle: toggleResting)
-            if resting.isOpen {
-                ForEach(resting.rows) { row in
-                    ForEach(row.members) { member in
-                        HubConversationLine(member: member, row: row, calm: true, namesProject: true, actions: actions, now: now)
-                    }
-                }
-            }
+    /// The Hub's: headings, and what speaks under them (§22).
+    private func hubList(_ hub: HubMockContext) -> some View {
+        let list = hub.list(store.state.adding(samples.sessions()), options, expandedRows)
+        return VStack(spacing: 0) {
+            if list.groups.isEmpty, list.hidden == nil { emptyState(filteredOut: 0) }
+            HubColumnList(list: list, actions: actions, queue: queue, context: hub, now: now,
+                          flags: { flags(for: $0, expanded: expandedRows.contains($0.id)) },
+                          conflict: conflictLine(for:), focusedSession: focusedSession, reveal: onRevealHidden,
+                          filterNote: list.filteredOut > 0 ? AnyView(filterNote(count: list.filteredOut)) : nil)
         }
     }
 
@@ -201,15 +174,7 @@ struct TrafficLightColumn: View {
         let open = holdsMany && expandedRows.contains(row.id)
         let drag: RowDragState? = resting ? nil : dragState(for: row, at: index, in: rows)
 
-        if let hubMock, !compact {
-            let mockOpen = expandedRows.contains(row.id)
-            HubMockBlock(row: row, open: mockOpen, shown: mockOpen ? row.members : [],
-                         flags: flags(for: row, expanded: mockOpen, singleLine: resting, place: (index, rows.count)), actions: actions,
-                         siblings: resting ? [] : rows.filter { !Samples.isSample($0.primary.id) }, moving: $hubMoving,
-                         drag: Samples.isSample(row.primary.id) ? nil : drag,
-                         memberDrag: { member, index, shown in hubMemberDrag(member, at: index, in: shown, of: row, directors: hubMock.directors) },
-                         queue: resting ? nil : queue, context: hubMock, now: now)
-        } else if compact {
+        if compact {
             narrowBlock(row, at: index, in: rows, holdsMany: holdsMany, open: open)
         } else {
             VStack(spacing: Layout.rowSpacing) {
@@ -419,48 +384,10 @@ struct TrafficLightColumn: View {
         )
     }
 
-    /// The same drag on the Hub's lines, the director's always first and not moved:
-    /// a place among the lines shown, told to the project as a place in its own order.
-    private func hubMemberDrag(_ member: RowSession, at index: Int, in shown: [RowSession], of row: ColumnRow, directors: Set<String>) -> RowDragState? {
-        let first = shown.first.map { directors.contains($0.id) } == true ? 1 : 0
-        guard index >= first, shown.count - first > 1 else { return nil }
-        let pitch = hubHeights[member.id] ?? 52
-        func end(_ start: Int, _ translation: CGFloat) -> Int { min(max(start + Int((translation / pitch).rounded()), first), shown.count - 1) }
-        var offset: CGFloat = 0, dragged = false
-        if let memberDrag, memberDrag.rowId == row.id, let start = shown.firstIndex(where: { $0.id == memberDrag.memberId }) {
-            let target = end(start, memberDrag.translation)
-            if memberDrag.memberId == member.id {
-                dragged = true
-                offset = min(max(memberDrag.translation, -CGFloat(start - first) * pitch), CGFloat(shown.count - 1 - start) * pitch)
-            } else if start < target, index > start, index <= target {
-                offset = -pitch
-            } else if start > target, index >= target, index < start {
-                offset = pitch
-            }
-        }
-        return RowDragState(offset: offset, isDragged: dragged, onChanged: { translation in
-            if memberDrag == nil {
-                memberDrag = MemberDrag(rowId: row.id, memberId: member.id, translation: translation)
-            } else if memberDrag?.memberId == member.id {
-                memberDrag?.translation = translation
-            }
-        }, onEnded: {
-            guard let current = memberDrag, current.memberId == member.id else { return }
-            memberDrag = nil
-            guard let start = shown.firstIndex(where: { $0.id == current.memberId }) else { return }
-            let target = end(start, current.translation)
-            guard target != start,
-                  let by = HubRows.offset(of: member.id, toPlaceOf: shown[target].id, stored: row.members.map(\.id)) else { return }
-            Diagnostics.log("column: \(member.id.prefix(8)) moved by its grip, \(start) to \(target)")
-            actions.moveSession(row, member, by)
-        })
-    }
-
     /// How tall each row draws. The same function the panel sizes itself with, so
     /// a drop cannot land somewhere the window does not think exists.
     private func heights(of rows: [ColumnRow]) -> [CGFloat] {
-        if hubMock != nil { return rows.map { hubHeights[$0.id] ?? 57 } }
-        return rows.map { row in
+        rows.map { row in
             let open = row.count > 1 && expandedRows.contains(row.id)
             let shown = open ? Layout.lines(of: row, in: expandedRows).count : 0
             return Layout.blockHeight(
@@ -498,7 +425,7 @@ struct TrafficLightColumn: View {
         var top: CGFloat = 0
         for height in heights(of: rows) {
             result.append(top + height / 2)
-            top += height + rowGap
+            top += height + Layout.rowSpacing
         }
         return result
     }
@@ -513,7 +440,7 @@ struct TrafficLightColumn: View {
         var dragged = false
         if let drag, let (start, end) = target(of: drag, in: rows) {
             let centres = self.centres(of: rows)
-            let step = heights(of: rows)[start] + rowGap
+            let step = heights(of: rows)[start] + Layout.rowSpacing
             if drag.rowId == row.id {
                 dragged = true
                 let lowest = centres.first.map { $0 - centres[start] } ?? 0

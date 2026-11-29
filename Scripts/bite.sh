@@ -1547,11 +1547,43 @@ open(p, "w").write(s.replace('named("End session…", "End %@…", state)', '"En
 PY
 
 # A project the filter takes away, gone from the Hub's column.
-protect Sources/LampBoardCore/Models/HubRows.swift
-attack_platform Scripts/test-linux.sh "a filtered project with no row in the Hub" "The Hub lists every project" <<'PY'
-p = "Sources/LampBoardCore/Models/HubRows.swift"
+protect Sources/LampBoardCore/Models/ProjectColumn.swift
+attack_platform Scripts/test-linux.sh "a filtered project with no heading" "no project leaves the list" <<'PY'
+p = "Sources/LampBoardCore/Models/ProjectColumn.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("return (missing.filter { !hidden", "return (missing.filter { _ in false }.filter { !hidden", 1))
+open(p, "w").write(s.replace("let everything = ColumnLayout.render(state, options: options.everything).rows", "let everything = ColumnLayout.render(state, options: options).rows", 1))
+PY
+
+# A conversation that works, folded with the silent ones (D195).
+protect Sources/LampBoardCore/Models/ProjectColumn.swift
+attack_platform Scripts/test-linux.sh "folding hides one that works" "Folding folds only the silent ones" <<'PY'
+p = "Sources/LampBoardCore/Models/ProjectColumn.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("session.status == .idle }", "session.status == .idle || session.status == .working }", 1))
+PY
+
+# A heading all yellow over a conversation that waits for the person.
+protect Sources/LampBoardCore/Models/ProjectColumn.swift
+attack_platform Scripts/test-linux.sh "a heading that hides what waits for the person" "red and orange over everything" <<'PY'
+p = "Sources/LampBoardCore/Models/ProjectColumn.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard hot.isEmpty else { return hot }", "", 1))
+PY
+
+# A machine that does not answer, read as «no session».
+protect Sources/LampBoardCore/Models/ProjectColumn.swift
+attack_platform Scripts/test-linux.sh "cannot check read as no session" "cannot check is not none" <<'PY'
+p = "Sources/LampBoardCore/Models/ProjectColumn.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("sight($0) == .answers } ?? true", "sight($0) != .unknown } ?? true", 1))
+PY
+
+# A project dragged among others landing by an index counted over another list.
+protect Sources/LampBoardCore/Models/RowOrder.swift
+attack_platform Scripts/test-linux.sh "a dragged project landing one place off" "lands by its neighbour" <<'PY'
+p = "Sources/LampBoardCore/Models/RowOrder.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("rest.insert(path, at: at)\n        } else if let last", "rest.insert(path, at: min(at + 1, rest.count))\n        } else if let last", 1))
 PY
 
 # A role's cap shown as what it spent: until 28 November 2026 nothing counted a
@@ -1920,11 +1952,27 @@ chapter "The Hub's column says what the panel's rows say"
 
 # The rows' cards gone when the column was redrawn to a mock (28 November 2026): no
 # tooltip on any row of the Hub, and nothing noticed.
-protect Sources/LampBoardApp/Hub/HubColumnRows.swift
-attack_platform Scripts/test-hub-column-e2e.sh "the Hub's project rows with no card" "the column says on hover what the panel" <<'PY'
-p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
+protect Sources/LampBoardApp/Hub/HubHeading.swift
+attack_platform Scripts/test-hub-column-e2e.sh "the Hub's headings with no card" "the column says on hover what the panel" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubHeading.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("        .tooltip(RowSummary.of(row, now: now, muted: flags.isMuted, place: .hubProject))\n", "", 1))
+open(p, "w").write(s.replace("        .tooltip(ProjectColumn.card(name: name, project, group: group, now: now))\n", "", 1))
+PY
+
+# A project of several conversations that a drag cannot move (2.6.0).
+protect Sources/LampBoardApp/Hub/HubColumnList.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a project nothing can move" "dragged onto another, takes its place" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubColumnList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            actions.placeBefore(row, anchor, movable.last?.row.workspace.key)\n", "", 1))
+PY
+
+# The last session to die without a word, its row kept for twelve hours.
+protect Sources/LampBoardApp/Runtime/StateStore.swift
+attack_platform Scripts/test-hub-column-e2e.sh "the dead kept for twelve hours" "leave no row, not for twelve hours" <<'PY'
+p = "Sources/LampBoardApp/Runtime/StateStore.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        if confirmed.isEmpty { forgetTheDead(now: now) }\n", "", 1))
 PY
 
 # The amber that waits on the person, still in the Hub (2.5.1), and «Don't blink»
@@ -1937,11 +1985,11 @@ open(p, "w").write(s.replace("blinks && status.shouldBlink && !still", "false", 
 PY
 
 # A hidden project that asks, with its line dark.
-protect Sources/LampBoardApp/Hub/HubColumnRows.swift
+protect Sources/LampBoardApp/Hub/HubColumnList.swift
 attack_platform Scripts/test-hub-column-e2e.sh "a hidden project that asks with no light" "lights its line up when it asks" <<'PY'
-p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
+p = "Sources/LampBoardApp/Hub/HubColumnList.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if summary.needsAttention { MockLamp", "if false { MockLamp", 1))
+open(p, "w").write(s.replace("if let asks { MockLamp", "if let asks, false { MockLamp", 1))
 PY
 
 # A click on the session already chosen, under a form drawn over it: nothing happened.

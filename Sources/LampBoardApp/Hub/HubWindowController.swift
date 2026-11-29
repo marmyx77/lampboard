@@ -222,7 +222,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "answer": model.deps.bar?.answer ?? NSNull(),
             "askEntries": model.ask.entries.map { model.ask.words($0).title },
             "tooltips": sidebarHost.map { Tooltip.words(under: $0.view) } ?? [],
-            "columnClick": HubMockBlock.lastClick ?? NSNull(),
+            "columnClick": HubHeading.lastClick ?? NSNull(),
             "alerts": Alerts.said,
             "pageTooltips": window?.contentView.map { Tooltip.words(under: $0) } ?? [],
             "lampMasterBand": model.deps.lampMaster.map { $0.snapshot.enabled && ($0.snapshot.lastRound?.failure != nil || !$0.snapshot.open.isEmpty) } ?? false,
@@ -501,6 +501,11 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             Alerts.testAnswer = o["answer"] as? Bool ?? false
             model.rowActions?()?.terminateSession(member)
             Alerts.testAnswer = nil
+        }
+        // A project dragged onto another, by what each heading's card says first.
+        if let o = wish["dragProject"] as? [String: Any], let name = o["project"] as? String, let onto = o["onto"] as? String, let host = sidebarHost?.view,
+           let row = model.deps.everything().first(where: { $0.workspace.name == name }), let view = Tooltip.anchor(under: host, startingWith: onto) {
+            Diagnostics.log("test drag: \(name) \(HubTestDrop.move(project: row.id, onto: view, in: host))")
         }
         if wish["return"] as? Bool == true, let window { HubTestDrop.key(36, "\r", in: window) }
         if wish["show"] as? Bool == true { show() }

@@ -33,11 +33,11 @@ struct HubSidebarView: View {
             Rectangle().fill(HubPalette.line).frame(height: 1).padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 6)
             // One scroll, as the mock's `.rows`: the label, the projects with their
             // conversations (the panel's own rows, drawn as the mock draws them),
-            // the hidden ones, those at rest.
+            // the hidden ones, those with no session.
             ScrollView(.vertical) {
                 if let teams = model.deps.teams {
                     HubProjectsSection(model: model, projects: model.deps.projects, store: model.deps.store, teams: teams,
-                                       rows: AnyView(HubPanelRows(model: model, teams: teams, panel: panel)))
+                                       rows: AnyView(HubPanelRows(model: model, teams: teams, projects: model.deps.projects, panel: panel)))
                 } else {
                     panel.environment(\.columnFillsWidth, true).environment(\.hubSelection, model.selected)
                 }
@@ -395,6 +395,7 @@ struct HubGuideBand: View {
 struct HubPanelRows: View {
     @ObservedObject var model: HubModel
     @ObservedObject var teams: HubTeams
+    @ObservedObject var projects: ProjectStore
     let panel: AnyView
 
     var body: some View {
@@ -402,12 +403,17 @@ struct HubPanelRows: View {
         panel.environment(\.columnFillsWidth, true).environment(\.hubSelection, model.selected)
             .environment(\.hubMock, HubMockContext(
                 selectedProject: open, directors: teams.directors,
-                openProject: { row in model.openProject(HubProjectRef(root: row.workspace.path, host: row.workspace.host)) },
-                projectMenu: { row, moves in
-                    AnyView(HubProjectMenu(model: model, teams: teams, ref: HubProjectRef(root: row.workspace.path, host: row.workspace.host), row: row, moves: moves))
+                openProject: { model.openProject($0) },
+                projectMenu: { ref, row, moves in AnyView(HubProjectMenu(model: model, teams: teams, ref: ref, row: row, moves: moves)) },
+                newSession: { model.openNewSession?($0.host, $0.root) },
+                project: { HubColumnData.project($0, model: model) },
+                list: { state, options, expanded in
+                    HubColumnData.list(model: model, state: state, options: options, expanded: expanded)
+                        ?? ProjectColumn.list(state, options: options, entries: [], expanded: expanded)
                 },
-                empty: { AnyView(HubEmptyProjects(model: model, teams: teams, projects: model.deps.projects, store: model.deps.store)) },
-                isAttached: { row in teams.projects.attached.contains { $0.path == row.workspace.path && $0.host == row.workspace.host } }))
+                isAttached: { ref in teams.projects.attached.contains { $0.path == ref.root && $0.host == ref.host } },
+                name: { HubColumnData.name($0, model: model) },
+                showHidden: { entries in entries.forEach { model.deps.panel()?.toggleHidden($0.workspaceKey) } }))
             .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }

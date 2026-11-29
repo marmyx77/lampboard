@@ -123,6 +123,8 @@ final class StateStore: ObservableObject {
     /// When each host last answered a read, and whether the last read did (W5:
     /// a node's rows on the phone carry their age and reachability).
     private(set) var remoteSight: [String: (answeredAt: Date?, reachable: Bool)] = [:]
+    /// The process each conversation of this Mac was last seen running in.
+    var seenAlive: [String: Int] = [:]
     /// A choice made in the panel about another machine's row, for that
     /// machine's `lampd` (W5, §2.12): read, unread, taken off. Set by the app.
     var onNodeChoice: ((V1Command, String) -> Void)?
@@ -668,6 +670,8 @@ final class StateStore: ObservableObject {
             .union(knownRemote.map(\.sessionId))
             .union(desktop)
         apply(.reconcile(alive: confirmed.union(unconfirmed)), now: now)
+        if confirmed.isEmpty { forgetTheDead(now: now) }
+        for session in live { seenAlive[session.sessionId] = session.pid }
         let agents = adoptAgentSessions(localAgents(), at: now)
 
         // Started, not waited for. What it finds is applied when it answers,

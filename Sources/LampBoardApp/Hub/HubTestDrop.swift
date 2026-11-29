@@ -18,6 +18,30 @@ enum HubTestDrop {
         return view.performDragOperation(info)
     }
 
+    /// A project of the column carried over `view` and let go there, as AppKit hands the
+    /// drag to the column: entered, moved, dropped.
+    static func move(project id: String, onto view: NSView, in host: NSView) -> Bool {
+        HubDragBoard.shared.dragged = .project(id)
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("lampboard.test.move"))
+        pasteboard.clearContents()
+        pasteboard.setData(Data(id.utf8), forType: NSPasteboard.PasteboardType(HubDragged.type.identifier))
+        pasteboard.setData(Data(id.utf8), forType: NSPasteboard.PasteboardType("public.data"))
+        view.scrollToVisible(view.bounds)
+        let box = view.convert(view.bounds, to: nil)
+        let info = TestDraggingInfo(pasteboard: pasteboard, window: view.window, at: NSPoint(x: box.minX + min(box.width / 2, 60), y: box.midY))
+        // The view AppKit would hand it to: the deepest under the point that takes drags.
+        func takers(_ view: NSView) -> [NSView] { (view.registeredDraggedTypes.isEmpty ? [] : [view]) + view.subviews.flatMap(takers) }
+        let at = takers(host).filter { $0.convert($0.bounds, to: nil).contains(info.draggingLocation) }
+        Diagnostics.log("test drag: takers \(at.map { "\(type(of: $0))".prefix(40) })")
+        for taker in at.reversed() {
+            let entered = taker.draggingEntered(info), updated = taker.draggingUpdated(info)
+            Diagnostics.log("test drag: \("\(type(of: taker))".prefix(40)) entered \(entered.rawValue) updated \(updated.rawValue)")
+            guard updated != [] else { continue }
+            return taker.prepareForDragOperation(info) && taker.performDragOperation(info)
+        }
+        return false
+    }
+
     /// A click through the app's own event queue, at `view`'s leading edge: what a
     /// hand's click is to the window, modifiers and click count with it.
     static func click(_ view: NSView, in window: NSWindow, keys: [String], clicks: Int) {
@@ -27,6 +51,7 @@ enum HubTestDrop {
         window.makeKeyAndOrderFront(nil)
         let names: [String: NSEvent.ModifierFlags] = ["command": .command, "option": .option, "shift": .shift]
         let flags = keys.reduce(into: NSEvent.ModifierFlags()) { $0.formUnion(names[$1] ?? []) }
+        view.scrollToVisible(view.bounds)
         let box = view.convert(view.bounds, to: nil)
         Diagnostics.log("test click: \(Int(box.midX)),\(Int(box.midY)) active \(NSApp.isActive) key \(window.isKeyWindow)")
         let at = NSPoint(x: box.minX + min(box.width / 2, 60), y: box.midY)
@@ -54,12 +79,13 @@ enum HubTestDrop {
 private final class TestDraggingInfo: NSObject, NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     let draggingDestinationWindow: NSWindow?
-    init(pasteboard: NSPasteboard, window: NSWindow?) {
+    let draggingLocation: NSPoint
+    init(pasteboard: NSPasteboard, window: NSWindow?, at point: NSPoint = .zero) {
+        draggingLocation = point
         draggingPasteboard = pasteboard
         draggingDestinationWindow = window
     }
-    var draggingSourceOperationMask: NSDragOperation { .copy }
-    var draggingLocation: NSPoint { .zero }
+    var draggingSourceOperationMask: NSDragOperation { [.copy, .move, .generic] }
     var draggedImageLocation: NSPoint { .zero }
     var draggedImage: NSImage? { nil }
     var draggingSource: Any? { nil }

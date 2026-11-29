@@ -5761,7 +5761,8 @@ What differs on purpose: a click opens the project's page, and a double click or
 Return its most urgent conversation; a project is named as its page is, its only
 conversation's title on its line; a grip shows on hover; every project keeps its row,
 filtered or at rest, and only conversations fold under Resting; LampMaster has no row:
-«Search or ask…» and «+» open it.
+«Search or ask…» and «+» open it. (Since D195 a project is a heading, the marks are on
+its conversations' lines, and there is no Resting line in the Hub.)
 
 **Tests** ask the views drawn (`HubColumnE2ESuite`), because the units had stayed
 green while the column lost all of it.
@@ -7227,6 +7228,9 @@ lines shown, so a drag across a line the cap left out lands one place off.
 **Signal to revisit:** a conversation that is not at rest absent from its
 opened project's lines.
 
+**Since 29 November 2026** the cap has nothing left to do in the Hub: folding leaves out
+the silent ones only, and opening shows all of them as slim lines (D195).
+
 ## D191 · One place for what waits on the person: the Registro and its brake
 
 Questions buried at the end of long turns, problems announced once and never
@@ -7510,3 +7514,49 @@ login item registered: the test Mac's account was not logged out for it.
 **Signal to revisit.** The keyboard found in LampBoard without a gesture; lights that
 flicker, or that are nowhere; a menu entry that did something to a conversation other
 than the one on screen.
+
+## D195 · A project is a heading, and a light belongs to a conversation
+
+**Decided.** In the Hub's column a project is a heading of 28 points that says only what
+is true of the project: its folder and name, a team it has stopped, one coloured mark
+from its sessions, how many living ones are silent while they are folded, an org chart,
+its machine. Conditions of the project that hold are there too, small: alerts off, a
+machine that does not answer. No lamp, no second line, no time, context, cache, unread,
+conflict or sub-agents: those are a conversation's, and are on its line.
+
+- Every conversation that is not silent has its line under the heading, folded or not.
+  Folding leaves out the silent ones; open, they are slim lines. The chevron is there only
+  when there is something to fold. The team's director is first; the others keep the
+  person's own order, which a drag changes.
+- The mark: red (failed) and orange (needs the person) win over everything, both when both
+  are there, each with its number; else the most urgent alone, in `urgencyRank`'s order:
+  green, yellow, blue. The Inbox's counts are in the heading's card and on the project's page.
+- «Resting» is not in the Hub: a project at rest keeps its place in the person's order.
+  «No session · N» at the foot, folded and remembered, holds the projects with no living
+  session, in the order they were attached; they are not dragged among themselves.
+- «Living» has to be true. A project on a machine that does not answer, or was not asked
+  yet, is never under «No session»: it keeps its place in the list, with a «?» when the
+  machine was asked and did not answer. On this Mac a session killed without a
+  `SessionEnd` loses its row at the next read, five seconds; the last one alive kept it
+  for twelve hours, because an empty read is never believed, and now goes when its own
+  process is known to be over.
+- With «Only what's waiting», what does not wait folds too and the note says how many; no
+  project leaves the list. Samples are headings that a hand cannot move and write nothing.
+- A project is dragged by its heading, to any place of the list; dropped on a terminal, one
+  of a single conversation still asks it. A heading's click, two clicks, ⌘, ⌥ and ⇧ do what
+  they did on the row (D150), and its card on hover is the project's.
+
+**Why.** The person, on 29 November 2026: approved as mock version 15, and the marks as
+version 17. A row that was a project and a conversation at once said one's light and the
+other's name. And dragging projects among themselves did not work. Reproduced with a
+real mouse on 2.6.0: a project of several conversations carried a type declared nowhere,
+and a provider of that type alone starts no drag; one at rest or filtered was not a place
+to drop on; and the place was an index counted over the rows drawn and used over a list
+with the resting ones in it.
+
+**Measured** by `ProjectColumnSuite`, `HubColumnE2ESuite` (the drag through the column's own
+drop), and a real mouse on the test Mac: six projects dragged onto another, every one
+landing under the accent line, the order the same after a relaunch.
+
+**Signal to revisit:** a conversation that is not silent with no line; a project with a
+living session under «No session»; a project that a drag does not move.

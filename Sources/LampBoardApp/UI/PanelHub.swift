@@ -52,6 +52,11 @@ extension PanelController {
             for id in row.sessionIdsToClear { store.markSeen(sessionId: id) }
             select(row.primary.id)
         }
+        rowActions.placeBefore = { [weak self] row, anchor, last in
+            guard let self else { return }
+            preferences.rowOrder = RowOrder.placing(row.workspace.key, before: anchor, after: last, in: preferences.rowOrder)
+            rebuildContent()
+        }
         rowActions.mentionMoved = { [weak self] id in self?.takeBackMention(id) }
         rowActions.mention = { [weak self] row in self?.mention(row) ?? NSItemProvider() }
         return rowActions

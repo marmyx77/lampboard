@@ -33,12 +33,6 @@ public enum HubRows {
     /// the Hub lists under it.
     public static func name(_ row: ColumnRow) -> String { row.alias ?? row.workspace.name }
 
-    /// Its second line: the conversation's, after the title of the only one there is.
-    public static func line(_ row: ColumnRow, _ activity: String) -> String {
-        guard row.count == 1, row.displayName != name(row) else { return activity }
-        return row.displayName + (activity.isEmpty ? "" : " · " + activity)
-    }
-
     /// How far a conversation moves in its project's stored order to take the place of
     /// another as the Hub shows them: the director is drawn first wherever it is stored.
     public static func offset(of id: String, toPlaceOf target: String, stored: [String]) -> Int? {
@@ -62,11 +56,13 @@ public enum HubRows {
         session.harness != .command && (session.context != nil || session.status != .idle)
     }
 
-    /// The projects the column leaves out, drawn in the Hub all the same: the ones the
-    /// filter takes away. Hidden ones are apart: hiding them is what their line says.
-    public static func leftOut(_ rendering: ColumnRendering, everything: ColumnRendering, hidden: Set<String>) -> (filtered: [ColumnRow], hidden: [ColumnRow]) {
-        let drawn = Set((rendering.rows + (rendering.resting?.rows ?? [])).map(\.id))
-        let missing = (everything.rows + (everything.resting?.rows ?? [])).filter { !drawn.contains($0.id) }
-        return (missing.filter { !hidden.contains($0.workspace.key) }, missing.filter { hidden.contains($0.workspace.key) })
+    /// Where something dragged to `y` lands among what is drawn: in the place of the one
+    /// under the pointer, so before it when it comes from below and after it when it
+    /// comes from above; between two, of the nearer. As a gap: before the one at that
+    /// place, or after the last. `nil` over itself.
+    public static func gap(at y: Double, among boxes: [(top: Double, bottom: Double)], from: Int) -> Int? {
+        func away(_ box: (top: Double, bottom: Double)) -> Double { max(box.top - y, y - box.bottom, 0) }
+        guard let target = boxes.indices.min(by: { away(boxes[$0]) < away(boxes[$1]) }), target != from else { return nil }
+        return target > from ? target + 1 : target
     }
 }

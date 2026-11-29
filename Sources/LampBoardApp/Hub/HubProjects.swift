@@ -106,151 +106,86 @@ struct HubProjectsSection: View {
             .filter { $0.host != nil || $0.path != LampMasterConductor.folder.path }
     }
 
-    /// The rows as drawn, for the tests' report: the panel's projects (name,
-    /// line, lamp, time, the conversations of an open one, the director first),
-    /// then the attached ones with no conversation.
+    /// The column as drawn, for the tests' report: every heading with what it says, the
+    /// lines under it, and then the ones of «No session».
     static func report(model: HubModel) -> [[String: Any]] {
-        let (rendering, expanded) = model.deps.column()
-        let open = model.deps.teams?.page?.project
+        guard let list = HubColumnData.list(model: model) else { return [] }
+        let page = model.deps.teams?.page?.project
         let directors = model.deps.teams?.directors ?? []
-        func one(_ row: ColumnRow) -> [String: Any] {
-            var out: [String: Any] = ["name": HubRows.name(row), "line": HubRows.line(row, HubProjectRow.line(row.primary)), "lamp": row.status.rawValue,
-                                      "machine": HubProjectRow.machine(row.workspace.host), "time": HubProjectRow.timeText(row.primary),
-                                      "ctx": HubProjectRow.context(row.primary) ?? NSNull(), "tm": HubProjectRow.clock(row.primary),
-                                      "selected": open?.root == row.workspace.path && open?.host == row.workspace.host]
-            let ref = HubProjectRef(root: row.workspace.path, host: row.workspace.host)
-            out["menu"] = ProjectMenuContext(ref, model: model).map { MenuEntriesView.report($0.entries) } ?? []
-            out["conversationMenu"] = model.conversationMenu(row.primary).map { MenuEntriesView.report($0.entries) } ?? []
-            if expanded.contains(row.id) {
-                let shown = row.members
-                let ids = ProjectPage.conversations(shown.map(\.id), director: shown.first { directors.contains($0.id) }?.id)
-                let children = ids.compactMap { id in shown.first { $0.id == id } }
-                out["conversations"] = children.map(\.name)
-                out["children"] = children.map { ["id": $0.id, "name": $0.name, "lamp": $0.session.status.rawValue,
-                                                  "line": HubProjectRow.line($0.session), "time": HubProjectRow.timeText($0.session),
-                                                  "ctx": HubProjectRow.context($0.session) ?? NSNull(), "tm": HubProjectRow.clock($0.session)] as [String: Any] }
+        func heading(_ ref: HubProjectRef, _ name: String, _ group: ProjectColumn.Group?) -> [String: Any] {
+            let facts = ProjectColumn.facts(HubColumnData.project(ref, model: model), group: group)
+            return ["key": Workspace(path: ref.root, host: ref.host).key, "name": name, "machine": HubProjectRow.machine(ref.host), "selected": page == ref,
+                    "stopped": facts.contains(.stopped), "silent": group?.silent ?? 0,
+                    "facts": facts.map { "\($0)" }, "card": ProjectColumn.card(name: name, HubColumnData.project(ref, model: model), group: group, now: Date()),
+                    "menu": ProjectMenuContext(ref, model: model).map { MenuEntriesView.report($0.entries) } ?? []]
+        }
+        let groups: [[String: Any]] = list.groups.map { group in
+            func line(_ member: RowSession) -> [String: Any] {
+                ["id": member.id, "name": member.name, "lamp": member.session.status.rawValue, "line": HubProjectRow.line(member.session),
+                 "time": HubProjectRow.timeText(member.session), "ctx": HubProjectRow.context(member.session) ?? NSNull(),
+                 "tm": HubProjectRow.clock(member.session), "director": directors.contains(member.id)]
             }
+            var out = heading(group.row.hubRef, HubRows.name(group.row), group)
+            out["open"] = group.isOpen
+            out["canFold"] = group.canFold
+            out["lamp"] = group.row.status.rawValue
+            out["children"] = group.lines.map(line)
+            out["folded"] = group.folded.map(line)
+            out["conversations"] = (group.lines + group.folded).map(line)
+            out["team"] = HubColumnData.project(group.row.hubRef, model: model).leader ?? NSNull()
+            out["conversationMenu"] = model.conversationMenu(group.row.primary).map { MenuEntriesView.report($0.entries) } ?? []
             return out
         }
-        let empty: [[String: Any]] = entries(model: model).filter { $0.sessionIds.isEmpty }.map { entry in
-            ["name": entry.name, "line": HubProjectRow.line(nil), "lamp": SessionStatus.idle.rawValue, "machine": HubProjectRow.machine(entry.host),
-             "time": "", "ctx": NSNull(), "tm": "", "selected": open?.root == entry.path && open?.host == entry.host,
-             "menu": ProjectMenuContext(HubProjectRef(root: entry.path, host: entry.host), model: model).map { MenuEntriesView.report($0.entries) } ?? []]
+        func empty(_ entry: ProjectList.Entry, none: Bool) -> [String: Any] {
+            heading(entry.ref, HubColumnData.name(entry, model: model), nil).merging(["none": none, "unchecked": !none]) { $1 }
         }
-        var resting: [[String: Any]] = []
-        if let summary = rendering.resting {
-            resting = [["name": "Resting", "line": "\(summary.rows.count) projects", "open": summary.isOpen]] + (summary.isOpen ? summary.rows.map(one) : [])
-        }
-        return rendering.rows.map(one) + resting + empty
+        return groups + list.unchecked.map { empty($0, none: false) } + list.noSession.map { empty($0, none: true) }
     }
 }
 
-/// The attached projects with no conversation now: the panel has no row for them.
-struct HubEmptyProjects: View {
-    @ObservedObject var model: HubModel
-    @ObservedObject var teams: HubTeams
-    @ObservedObject var projects: ProjectStore
-    @ObservedObject var store: StateStore
-
-    var body: some View {
-        let all = HubProjectsSection.entries(model: model).filter { $0.sessionIds.isEmpty }
-        let hidden = model.deps.panel()?.preferences.hiddenWorkspaces ?? []
-        let out = all.filter { hidden.contains(Workspace(path: $0.path, host: $0.host).key) }
-        ForEach(all.filter { entry in !out.contains(entry) }) { entry in
-            HubProjectRow(model: model, teams: teams, entry: entry)
-        }
-        if !out.isEmpty { HubHiddenEmptyRow(model: model, teams: teams, entries: out) }
-    }
-}
-
-/// The hidden projects that have no conversation: the hidden ones' own line counts
-/// the rows the panel has, and has none of these.
-struct HubHiddenEmptyRow: View {
-    @ObservedObject var model: HubModel
-    @ObservedObject var teams: HubTeams
-    let entries: [ProjectList.Entry]
-
-    var body: some View {
-        Text("\(entries.count) hidden project\(entries.count == 1 ? "" : "s") with no conversation").css(12).foregroundStyle(HubPalette.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .contentShape(Rectangle())
-            .onTapGesture { for entry in entries { model.deps.panel()?.toggleHidden(Workspace(path: entry.path, host: entry.host).key) } }
-            .contextMenu {
-                ForEach(entries) { entry in
-                    Menu(entry.name) { HubProjectMenu(model: model, teams: teams, ref: HubProjectRef(root: entry.path, host: entry.host), moves: (false, false)) }
-                }
-            }
-            .tooltip("Hidden projects: \(entries.map(\.name).joined(separator: ", "))\nClick to bring them back into the column.")
-            .accessibilityAddTraits(.isButton).accessibilityIdentifier("hub.hiddenEmpty")
-    }
-}
-
-/// A project of the column (`.prj`) with no conversation: its page on a click, its
-/// menu to start one.
-struct HubProjectRow: View {
-    @ObservedObject var model: HubModel
-    @ObservedObject var teams: HubTeams
-    let entry: ProjectList.Entry
-    @State private var hovering = false
-
-    private var ref: HubProjectRef { HubProjectRef(root: entry.path, host: entry.host) }
-    /// The name the person gave its folder, as a row with conversations shows it.
-    private var name: String {
-        RowNames.name(of: Workspace(path: entry.path, host: entry.host).key, in: model.deps.panel()?.preferences.rowNames ?? [:]) ?? entry.name
+/// The column's data, asked by the views and by the tests' report alike.
+@MainActor
+enum HubColumnData {
+    static func list(model: HubModel, state: TrafficLightState? = nil, options: ColumnOptions? = nil, expanded: Set<String>? = nil) -> ProjectColumn.List? {
+        guard let panel = model.deps.panel() else { return nil }
+        return ProjectColumn.list(state ?? model.deps.store.state, options: options ?? panel.columnOptions,
+                                  entries: HubProjectsSection.entries(model: model), expanded: expanded ?? panel.preferences.expandedRows,
+                                  directors: model.deps.teams?.directors ?? [],
+                                  sight: { host in model.deps.store.remoteSight[host].map { $0.reachable ? .answers : .silent } ?? .unknown })
     }
 
-    var body: some View {
-        let selected = teams.page == .project(ref)
-        // `.prj`: 16 · 18 · name · time, 6 apart; the line under the last two.
-        HStack(alignment: .top, spacing: 6) {
-            MockChevron(open: false).foregroundStyle(HubPalette.faint).frame(width: 16, height: 14).padding(.top, 1)
-            MockLamp(status: .idle).padding(.top, 3).frame(width: 18, alignment: .topLeading)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .top, spacing: 6) {
-                    HStack(alignment: .center, spacing: 0) {
-                        Text(name).css(13, .semibold).truncationMode(.tail)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(name), no conversation running" + (entry.host.map { ", on \($0)" } ?? ""))
-                            .accessibilityAddTraits(.isButton).accessibilityAction { model.openProject(ref) }
-                        if hovering, entry.attached {
-                            Image(systemName: "folder.fill").font(.system(size: 10, weight: .medium)).foregroundStyle(HubPalette.faint)
-                                .padding(.leading, 4).tooltip("Kept in Projects").accessibilityLabel("Kept in Projects")
-                        }
-                        Menu { menu } label: { MockDots() }
-                            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                            .foregroundStyle(HubPalette.faint).padding(.leading, 4).padding(.horizontal, 2)
-                            .opacity(hovering ? 1 : 0)
-                            .accessibilityLabel("Menu")
-                            .accessibilityIdentifier("hub.project.menu.\(entry.name)")
-                    }
-                    .frame(height: Self.nameBox, alignment: .top)
-                    Spacer(minLength: 0)
-                    Self.time(nil, host: entry.host)
-                }
-                Text(Self.line(nil)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
+    static func project(_ ref: HubProjectRef, model: HubModel) -> ProjectColumn.Project {
+        var project = ProjectColumn.Project()
+        project.path = ref.host == nil ? ProjectPage.tilde(ref.root, home: AppConfig.homeDirectory.path) : ref.root
+        project.host = ref.host
+        if let live = model.deps.teams?.team(ref)?.live {
+            project.stopped = live.projectStopped == true
+            project.account = live.account.isEmpty ? nil : live.account
+            if live.mode == .org, let director = live.director {
+                project.leader = live.roles.first { $0.slug == director }?.name ?? director
+            } else {
+                project.flatTeam = true
             }
         }
-        .padding(.leading, 5).padding(.trailing, 9).padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 9).fill(selected ? HubPalette.soft : hovering ? Color.white.opacity(0.035) : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? HubPalette.line2 : .clear, lineWidth: 1))
-        .contentShape(Rectangle())
-        .onTapGesture { model.openProject(ref) }
-        .onHover { hovering = $0 }
-        .contextMenu { menu }
-        .tooltip([name, entry.path + (entry.host.map { " on \($0)" } ?? ""), "No conversation running. Click for its page; the right click starts one."]
-            .joined(separator: "\n"))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("hub.project.\(entry.name)")
+        project.muted = model.deps.panel()?.preferences.mutedWorkspaces.contains(Workspace(path: ref.root, host: ref.host).key) == true
+        if let host = ref.host, let sight = model.deps.store.remoteSight[host], !sight.reachable {
+            project.cannotCheck = true
+            project.lastAnswer = sight.answeredAt
+        }
+        // The project page's own mapping (`HubProjectPageData`).
+        let rows = (model.deps.inbox?.inbox?.rows ?? []).filter { $0.project == ref.name }
+        project.needsYou = rows.filter { $0.section == "needsYou" }.count
+        project.broken = rows.filter { $0.section == "broken" }.count
+        return project
     }
 
-    /// The same menu a project with conversations has (D193).
-    private var menu: some View { HubProjectMenu(model: model, teams: teams, ref: ref, moves: (false, false)) }
+    static func name(_ entry: ProjectList.Entry, model: HubModel) -> String {
+        RowNames.name(of: entry.workspaceKey, in: model.deps.panel()?.preferences.rowNames ?? [:]) ?? entry.name
+    }
+}
 
-    /// The name's line: a 13-point line made taller by the hidden «…» beside it, as the mock's is.
-    static let nameBox: CGFloat = 19.63
-    static let childNameBox: CGFloat = 18.94
-
+/// What a conversation's line says, for the column and the project page.
+enum HubProjectRow {
     /// The conversation's line, as the panel's row says it.
     static func line(_ session: SessionState?) -> String {
         guard let session else { return "No conversation running" }
@@ -280,29 +215,29 @@ struct HubProjectRow: View {
 
     static func machine(_ host: String?) -> String { host.map(MachineMark.initial(host:)) ?? "M" }
 
-    /// `.tm`: the machine's letter, the context, the time. The context is the panel's
-    /// own ring with the model's letter, small, in the mock's place for the figure; the
-    /// figures are in the row's card, with «≥» for a floor and why when there are none.
-    static func time(_ session: SessionState?, host: String?) -> some View {
+    /// The machine's letter, the context and the time: the project page's nodes, on hover.
+    @MainActor static func time(_ session: SessionState, host: String?) -> some View {
         HStack(alignment: .top, spacing: 0) {
-            MockMachine(letter: machine(host)).padding(.top, 1)
-                .tooltip((host.map { "On \($0)" } ?? "This Mac") + (session.map { " · " + HubConversationView.surface($0) } ?? ""))
-                .accessibilityLabel(host.map { "On \($0)" } ?? "This Mac")
-            if let session {
-                if HubRows.showsRing(session) {
-                    ContextRing(reading: session.context)
-                        .scaleEffect(ringSize / Layout.contextRingSize).frame(width: ringSize, height: ringSize)
-                        .padding(.leading, 4)
-                        .drawn("ring:\(session.id.prefix(8)):" + (session.context?.label ?? "unread"))
-                        .accessibilityLabel("context " + (session.context?.label ?? "not read yet"))
-                }
-                Text(" · " + clock(session)).css(11).monospacedDigit().offset(y: -0.5)
-            }
+            MockMachine(letter: machine(host)).padding(.top, 1).accessibilityLabel(host.map { "On \($0)" } ?? "This Mac")
+            if HubRows.showsRing(session) { HubContextRing(session: session).padding(.leading, 4) }
+            Text(" · " + clock(session)).css(11).monospacedDigit().offset(y: -0.5)
         }
         .foregroundStyle(HubPalette.faint).fixedSize()
     }
+}
 
-    private static let ringSize: CGFloat = 14
+/// The panel's own ring with the model's letter, small; the figures are in the line's
+/// card, with «≥» for a floor and why when there are none.
+struct HubContextRing: View {
+    let session: SessionState
+    private static let size: CGFloat = 14
+
+    var body: some View {
+        ContextRing(reading: session.context)
+            .scaleEffect(Self.size / Layout.contextRingSize).frame(width: Self.size, height: Self.size)
+            .drawn("ring:\(session.id.prefix(8)):" + (session.context?.label ?? "unread"))
+            .accessibilityLabel("context " + (session.context?.label ?? "not read yet"))
+    }
 }
 
 /// «Resume a conversation…»: the project's past conversations, none that a

@@ -107,6 +107,9 @@ struct MockLinkStyle: ButtonStyle {
 /// `.lamp`: 12 points, a ring for a conversation at rest, the hue for the others.
 struct MockLamp: View {
     let status: SessionStatus
+    var size: CGFloat = 12
+    /// A ring's line, thinner on a slim one.
+    var ring: CGFloat = 2
     /// The mock's `blink` on a lamp that needs you, unless the project was told not to («Don't blink»).
     var blinks = false
     /// Stuck on one tool, dashed; no helper heard from its session, hollow.
@@ -125,7 +128,7 @@ struct MockLamp: View {
     private var disc: some View {
         Group {
             if status == .idle {
-                Circle().strokeBorder(Color(hub: 0x9E9E9E), lineWidth: 2)
+                Circle().strokeBorder(Color(hub: 0x9E9E9E), lineWidth: ring)
             } else {
                 switch style {
                 case .solid: Circle().fill(Self.color(status))
@@ -134,7 +137,7 @@ struct MockLamp: View {
                 }
             }
         }
-        .frame(width: 12, height: 12)
+        .frame(width: size, height: size)
         .overlay { if listening { Circle().strokeBorder(StatusPalette.listeningTint, lineWidth: Layout.listeningRing) } }
     }
 
@@ -166,24 +169,64 @@ struct MockChevron: View {
 }
 
 struct MockDots: View {
+    var size: CGFloat = 14
     var body: some View {
+        let k = size / 16, r: CGFloat = k
         Canvas { context, _ in
             for x in [3.5, 8.0, 12.5] {
-                context.fill(Path(ellipseIn: CGRect(x: x * 14 / 16 - 0.875, y: 8 * 14 / 16 - 0.875, width: 1.75, height: 1.75)), with: .foreground)
+                context.fill(Path(ellipseIn: CGRect(x: x * k - r, y: 8 * k - r, width: 2 * r, height: 2 * r)), with: .foreground)
             }
         }
-        .frame(width: 14, height: 14)
+        .frame(width: size, height: size)
+    }
+}
+
+/// `IC.folder`, 13 points with a thinner line.
+struct MockFolder: View {
+    var filled = false
+    var body: some View {
+        let path = Path { p in
+            p.move(to: CGPoint(x: 2, y: 4.5))
+            p.addArc(tangent1End: CGPoint(x: 2, y: 3.5), tangent2End: CGPoint(x: 3, y: 3.5), radius: 1)
+            p.addLine(to: CGPoint(x: 6, y: 3.5)); p.addLine(to: CGPoint(x: 7.5, y: 5)); p.addLine(to: CGPoint(x: 13, y: 5))
+            p.addArc(tangent1End: CGPoint(x: 14, y: 5), tangent2End: CGPoint(x: 14, y: 6), radius: 1)
+            p.addLine(to: CGPoint(x: 14, y: 12))
+            p.addArc(tangent1End: CGPoint(x: 14, y: 13), tangent2End: CGPoint(x: 13, y: 13), radius: 1)
+            p.addLine(to: CGPoint(x: 3, y: 13))
+            p.addArc(tangent1End: CGPoint(x: 2, y: 13), tangent2End: CGPoint(x: 2, y: 12), radius: 1)
+            p.closeSubpath()
+        }.applying(CGAffineTransform(scaleX: 13 / 16, y: 13 / 16))
+        ZStack {
+            if filled { path.fill().opacity(0.5) }
+            path.stroke(style: StrokeStyle(lineWidth: 1.4 * 13 / 16, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 13, height: 13)
+    }
+}
+
+/// `IC.grid`, 12 points: an org chart.
+struct MockGrid: View {
+    var body: some View {
+        Path { p in
+            for (x, y) in [(5.0, 5.0), (11.0, 5.0), (5.0, 11.0), (11.0, 11.0)] {
+                p.addEllipse(in: CGRect(x: x - 2.3, y: y - 2.3, width: 4.6, height: 4.6))
+            }
+        }
+        .applying(CGAffineTransform(scaleX: 12 / 16, y: 12 / 16))
+        .stroke(style: StrokeStyle(lineWidth: 1.6 * 12 / 16, lineCap: .round, lineJoin: .round))
+        .frame(width: 12, height: 12)
     }
 }
 
 /// `.machi`: the machine's letter in a 13-point frame.
 struct MockMachine: View {
     let letter: String
+    var inset: CGFloat = 1
     var body: some View {
         Text(letter).font(.system(size: 9, weight: .semibold)).foregroundStyle(HubPalette.muted)
             .frame(minWidth: 13, minHeight: 13, maxHeight: 13)
             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(HubPalette.line2, lineWidth: 1))
-            .padding(.trailing, 1)
+            .padding(.trailing, inset)
     }
 }
 
