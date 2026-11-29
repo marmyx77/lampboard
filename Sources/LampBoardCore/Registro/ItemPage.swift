@@ -113,7 +113,14 @@ public struct ItemPage: Sendable, Equatable {
     /// «Nothing for you to do»: said, so that an item with no button is not a riddle.
     public var nothingToDo: Bool
 
-    public static let nothing = "Nothing for you to do. It leaves this list by itself when a check sees it work."
+    public static let nothing = "Nothing for you to do. " + leaves
+    /// What is true of a broken item a check watches, whoever is on it.
+    public static let leaves = "It leaves this list by itself when a check sees it work."
+
+    /// Somebody is on it: its owner's conversation is running, or it was given to
+    /// an agent. Only then is there nothing for the person to do; with nobody on
+    /// it, a broken thing stays broken until they look.
+    static func isInHand(_ facts: ItemFacts?) -> Bool { facts?.session?.live == true || facts?.givenTo != nil }
 
     public init(_ row: RegistroInboxJSON.RowPayload, now: Date, device: Device = .mac, calendar: Calendar = .current) {
         let words = ItemWords(now: now, calendar: calendar)
@@ -127,7 +134,7 @@ public struct ItemPage: Sendable, Equatable {
         actions = acts
         give = facts?.give ?? []
         let hand = facts?.hand == true || facts?.check?.command != nil
-        nothingToDo = row.section == "broken" && row.phase == "broken" && !hand
+        nothingToDo = row.section == "broken" && row.phase == "broken" && !hand && Self.isInHand(facts)
         notes = words.notes(row)
         blocks = open ? words.blocks(row, hand: hand) : []
         replyHint = "Your answer goes into \(facts?.ownerName ?? row.project)…"
@@ -440,8 +447,9 @@ public struct ItemWords: Sendable {
             return .init(heading: "Can't tell", body: .live(last: last, next: next, note:
                 "Nobody can say if it is still broken: the check itself is not running. It stays here, and does not fade, until a check runs.", good: false))
         default:
-            let note = hand ? (check?.every != nil || check?.command != nil ? "It leaves this list by itself when a check sees it work."
-                                : "No check watches it: it leaves this list on your word.") : ItemPage.nothing
+            let note = hand ? (check?.every != nil || check?.command != nil ? ItemPage.leaves
+                                : "No check watches it: it leaves this list on your word.")
+                : ItemPage.isInHand(row.facts) ? ItemPage.nothing : ItemPage.leaves
             return .init(heading: "Live state", body: .live(last: last, next: next, note: note + chronic, good: false))
         }
     }

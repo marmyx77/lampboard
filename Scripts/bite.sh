@@ -667,6 +667,17 @@ s = open(p).read()
 open(p, "w").write(s.replace('case removeRow = "Remove this row"', 'case removeRow = "Remove from the list"', 1))
 PY
 
+chapter "A broken thing nobody is on"
+
+# The sentence that tells a person to look away, said of a problem no
+# conversation runs for and no agent was given.
+protect Sources/LampBoardCore/Registro/ItemPage.swift
+attack_swift "«Nothing for you to do» said where nobody is on it" "its conversation is at rest" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemPage.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("facts?.session?.live == true || facts?.givenTo != nil", "facts != nil", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract

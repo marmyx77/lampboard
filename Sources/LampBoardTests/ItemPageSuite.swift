@@ -69,10 +69,10 @@ enum ItemPageSuite {
                                     t.fail("\(kind) is not shown")
                                     continue
                                 }
-                                let says = texts(page).contains { $0.contains(ItemPage.nothing) } || row.phase == "cant_tell" || row.phase == "back"
+                                let says = texts(page).contains { $0.contains(ItemPage.leaves) } || row.phase == "cant_tell" || row.phase == "back"
                                 t.expect(page.actions.contains(where: \.forward) || says,
                                          "\(kind.rawValue) hand \(hand) reach \(reach): \(page.actions.map(\.id)) \(texts(page))")
-                                if page.nothingToDo { t.expect(says, "says it: \(texts(page))") }
+                                if page.nothingToDo { t.expect(texts(page).contains { $0.contains(ItemPage.nothing) }, "says it: \(texts(page))") }
                                 // Snooze is never the only button.
                                 t.expect(page.actions.map(\.id) != ["snooze"], "\(kind.rawValue) offers only to put it off")
                                 checked += 1
@@ -111,6 +111,23 @@ enum ItemPageSuite {
             // At rest, its conversation is taken up again; unknown, there is no button that does nothing.
             t.expectEqual(Self.page(broken(), now: 21, live: false)?.page.actions.map(\.title), ["Resume session"])
             t.expectEqual(Self.page(broken(), now: 21)?.page.actions, [])
+        },
+
+        TestCase("«Nothing for you to do» only while somebody is on it: its conversation runs, or an agent was given it") { t in
+            func says(_ events: [RegistroEvent], live: Bool?) -> (Bool, String) {
+                guard let (page, _) = page(events, now: 21, live: live, targets: team) else { return (false, "not shown") }
+                return (page.nothingToDo, texts(page).first ?? "")
+            }
+            let detail = "The nightly export failed. Run: make export-retry"
+            let alone = broken { $0.detail = detail }
+            t.expectEqual(says(alone, live: true).0, true, "its conversation runs")
+            for (live, words) in [(false, "its conversation is at rest"), (nil, "nobody is known")] as [(Bool?, String)] {
+                let (nothing, text) = says(alone, live: live)
+                t.expectEqual(nothing, false, words)
+                t.expect(!text.contains("Nothing for you") && text.hasSuffix("|" + ItemPage.leaves), "\(words): \(text)")
+            }
+            t.expectEqual(page(alone, now: 21)?.page.what, detail, "what it holds is on the page: the command is often there")
+            t.expectEqual(says(alone + [act("feed", .give, 20.5, to: "exit/builder")], live: false).0, true, "given to an agent")
         },
 
         TestCase("The kind line says what it is: chronic, can't tell, back, maybe answered, to check") { t in
@@ -257,7 +274,7 @@ enum ItemPageSuite {
             decoder.dateDecodingStrategy = .iso8601
             guard let row = try? decoder.decode(RegistroInboxJSON.RowPayload.self, from: Data(json.utf8)) else { return t.fail("an old row") }
             t.expectEqual(ItemPage(row, now: R.at(0)).actions.map(\.title), ["Snooze…"])
-            t.expectEqual(ItemPage(row, now: R.at(0)).nothingToDo, true)
+            t.expectEqual(ItemPage(row, now: R.at(0)).nothingToDo, false, "an older lampd does not say who is on it")
             guard let (_, new) = page(broken { $0.link = ItemLink("https://example.com/x") }, now: 21, live: true, targets: team) else { return t.fail("not shown") }
             struct Old: Decodable { var id: String; var section: String }
             let encoder = JSONEncoder()
