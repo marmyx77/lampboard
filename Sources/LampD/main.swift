@@ -63,6 +63,8 @@ import Darwin
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //                                     (a turn already running is not interrupted)
+//   lampd catalog check|list|show|file <folder>              a folder of teams and skills, read and judged
+//   lampd skill audit <folder>                               a skill's files before anything is kept
 //   lampd stop | resume --project p   the same for one team: its wakes, its tasks' resumes, its deadlines and its guard;
 //                                     the others go on, and a turn already running is not interrupted
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
@@ -92,7 +94,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | catalog | skill audit | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -391,6 +393,11 @@ case "round":
         let events = try RegistroRound(paths: paths).run(now: Date())
         print("\(events.count) event\(events.count == 1 ? "" : "s")")
     } catch { fail("\(error)", code: 1) }
+case "catalog", "skill":
+    let output = CatalogCommand.run(arguments)
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
 case "team":
     let rest = Array(arguments.dropFirst())
     let output: TeamCommand.Output

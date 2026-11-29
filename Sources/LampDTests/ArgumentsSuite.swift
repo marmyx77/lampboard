@@ -24,6 +24,8 @@ enum ArgumentsSuite {
                   ["item", "close", "--item", "q1", "--reason", "done"], ["item", "message", "--session", "s1"],
                   ["item", "relink", "--from", "a", "--to", "b"], ["item", "gone", "--owner", "shop/qa"],
                   ["item", "note", "--item", "q1", "--text", "x"]]),
+        ("catalog", [["catalog", "check", "/tmp/nowhere", "--write"], ["catalog", "list", "/tmp/nowhere"], ["catalog", "show", "/tmp/nowhere", "--ref", "x"],
+                     ["catalog", "file", "/tmp/nowhere", "--ref", "x", "--path", "y"], ["skill", "audit", "/tmp/nowhere"]]),
         ("team", [["team", "apply", "--folder", "/tmp/nowhere", "--files", "-"], ["team", "wake", "--project", "shop"],
                   ["team", "done", "--project", "shop"]]),
         ("task", [["task", "run", "--spec", "/tmp/none.json"], ["task", "start", "--spec", "/tmp/none.json"],
@@ -48,7 +50,7 @@ enum ArgumentsSuite {
                     t.expect(refused(LampDArguments.check(verb + [odd])), "\(said) \(odd)")
                 }
                 // Help right after the verb too, before what it needs.
-                let path = verb.prefix { !$0.hasPrefix("-") }.prefix(verb.count > 1 && ["item", "voce", "team", "task", "devices", "projects"].contains(verb[0]) ? 2 : 1)
+                let path = verb.prefix { !$0.hasPrefix("-") }.prefix(verb.count > 1 && ["item", "voce", "team", "task", "devices", "projects", "catalog", "skill"].contains(verb[0]) ? 2 : 1)
                 for help in ["--help", "-h"] { t.expect(refused(LampDArguments.check(Array(path) + [help])), "\(path) \(help)") }
             }
         }

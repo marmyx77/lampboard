@@ -138,7 +138,7 @@ public enum LampDArguments {
         Verb(path: ["agents"], usage: "agents"),
         Verb(path: ["version"], usage: "version"),
         Verb(path: ["--version"], usage: "--version"),
-    ]
+    ] + CatalogCommand.verbs
 
     /// The verb's row and its own arguments; `item --kind …` is `item new`, `voce` is `item`.
     static func find(_ arguments: [String]) -> (verb: Verb, rest: [String])? {

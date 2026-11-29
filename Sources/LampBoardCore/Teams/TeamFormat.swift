@@ -185,9 +185,17 @@ public enum TeamFormat {
                 if !isSlug(parts[1]) { problem(path, "the skill's folder \"\(parts[1])\" is not a lowercase slug") }
                 skills.append(parts[1])
             case "PROJECT.md":
-                projects[slugOf(path)] = Frontmatter.parse(files[path]!)
+                let doc = Frontmatter.parse(files[path]!)
+                if !doc.hasFrontmatter { problem(path, "must start with a YAML header between two --- lines") }
+                let slug = doc.fields["slug"]?.text ?? slugOf(path)
+                if !isSlug(slug) { problem(path, "the project's slug \"\(slug)\" is not a lowercase slug") }
+                if projects[slug] != nil { problem(path, "another project of this team is called \"\(slug)\"") }
+                projects[slug] = doc
             case "TASK.md":
-                tasks[path] = Frontmatter.parse(files[path]!)
+                let doc = Frontmatter.parse(files[path]!)
+                if !doc.hasFrontmatter { problem(path, "must start with a YAML header between two --- lines") }
+                if let slug = doc.fields["slug"]?.text, !isSlug(slug) { problem(path, "the task's slug \"\(slug)\" is not a lowercase slug") }
+                tasks[path] = doc
             default:
                 break
             }
@@ -273,7 +281,10 @@ public enum TeamFormat {
             if let project = doc.fields["project"]?.text, projects[project] == nil {
                 problem(path, "project names \"\(project)\", which is not a project of this team")
             }
-            if doc.fields["recurring"]?.bool == true { recurring += 1 }
+            if doc.fields["recurring"]?.bool == true {
+                recurring += 1
+                if doc.fields["project"]?.text == nil { problem(path, "recurs, so it must name the project it belongs to") }
+            }
         }
 
         // The sidecar: how the team runs.

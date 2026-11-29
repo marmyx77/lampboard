@@ -710,6 +710,22 @@ s = open(p).read()
 open(p, "w").write(s.replace("if let scalar = plain[c] { return [scalar] }", "if c == \"u\" { return [c] }\n        if let scalar = plain[c] { return [scalar] }", 1))
 PY
 
+# A line of markdown that would be a permission.
+protect Sources/LampBoardCore/Catalog/SkillAudit.swift
+attack_swift "a skill that grants itself tools let in" "gives itself tools, hooks or a mode" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/SkillAudit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("for key in granting where", "for key in granting.prefix(1) where", 1))
+PY
+
+# An outside source that moves under who trusted it.
+protect Sources/LampBoardCore/Catalog/CatalogTeamReader.swift
+attack_swift "a bundled team with a source pinned to nothing" "an outside one unpinned in a bundled team" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/CatalogTeamReader.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("where !ref.pinned && place.kind == .bundled", "where !ref.pinned && place.kind == .optional", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract

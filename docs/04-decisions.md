@@ -7922,3 +7922,20 @@ comes twice one night in autumn, and its server joins the two days with «and» 
 preview says «or». A preview that is not what happens is worse than none.
 
 **Signal to revisit.** Somebody who wants the second of the two hours.
+
+## D226 · A file an agent can write grants nothing
+
+**Decided.** What a team's folder says of permissions, tokens, accounts and skills is what the
+team asks for. What it has is in `lampd`'s own state, written by the person's yes. A skill is
+refused when its header sets its own tools, hooks, mode, model or environment: Claude Code
+reads those, so a line of markdown would be a permission. A secret has no default in a file,
+and a variable whose name says it is a secret is one whatever the file says. A link in a
+catalog is refused, even to a file inside it. An outside source is pinned by a whole commit,
+not by forty letters in an address, and a bundled team takes no other.
+
+Not done yet: today the sidecar's `permissions` and `tokens` are read by the page and by
+nothing that runs. Whoever makes them run must take them from `lampd`'s state.
+
+**Why.** The team's folder is the project's: the agents write there all day.
+
+**Signal to revisit.** A run whose caps came from a file in its own folder.
