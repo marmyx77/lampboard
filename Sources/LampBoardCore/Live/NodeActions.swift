@@ -217,7 +217,9 @@ public enum NodeAction: Equatable, Sendable {
         case .join: words = ["join", "--item", q(action.item), "--to", q(action.to ?? ""), "--device", device]
         case .snooze:
             words = ["snooze", "--item", q(action.item), "--until", q(ISO8601DateFormatter().string(from: action.until ?? Date()))]
-        case .give: words = ["give", "--item", q(action.item), "--to", q(action.to ?? "you")]
+        case .give:
+            words = ["give", "--item", q(action.item), "--to", q(action.to ?? "you")]
+            if let text = action.text { words += ["--device", device, "--text", q(text)] }
         case .did, .undo, .run, .split: words = [action.verb.rawValue, "--item", q(action.item), "--device", "phone"]
         case .done: words = ["close", "--item", q(action.item), "--reason", "done", "--by", "phone"]
         case .clear: words = ["close", "--item", q(action.item), "--reason", "archived", "--by", "phone"]

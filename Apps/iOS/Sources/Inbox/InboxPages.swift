@@ -98,6 +98,8 @@ final class InboxPages {
             row.id = "\(id)/\(row.id)"
             let related = row.facts?.related?.map { "\(id)/\($0)" }
             row.facts?.related = related
+            let visit = row.facts?.visit.map { Dictionary($0.map { ("\(id)/\($0.key)", $0.value) }) { first, _ in first } }
+            row.facts?.visit = visit
             return row
         }
     }

@@ -1,23 +1,23 @@
 # Code map
 
-~148,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~148,700 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  45,768 lines · 291 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    42,618 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  28,580 lines · 173 files   1924 cases, instantaneous
-  LampBoardE2E/    8,306 lines · 33 files   271 cases, the real binary
+  LampBoardCore/  45,844 lines · 291 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    42,685 lines · 222 files   shell: AppKit, network, windows
+  LampBoardTests/  28,669 lines · 173 files   1928 cases, instantaneous
+  LampBoardE2E/    8,524 lines · 34 files   275 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         9,205 lines · 49 files   lampd: the Linux machine's service
+  LampDKit/         9,222 lines · 49 files   lampd: the Linux machine's service
   LampD/              710 lines · 1 files   lampd's command line
-  LampDTests/         4,581 lines · 18 files   lampd's suite, on Linux
+  LampDTests/         4,594 lines · 18 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2980,7 +2980,7 @@ budget in tokens, the team — and what Create will do; Attach a project…: a m
 a folder, what LampBoard found there (`AttachFindings`), Attach, and a session there
 now with the choices every start has.
 
-### `HubTestDrop.swift` · 102
+### `HubTestDrop.swift` · 140
 A click, a key and a drop on the Hub as AppKit hands them, made by hand for the end-to-end
 suites on a fake home: its own pasteboard, files or text, and a dragging info that
 carries it.
@@ -3299,7 +3299,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1924 cases
+## `LampBoardTests/` — 1928 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3574,7 +3574,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 271 cases
+## `LampBoardE2E/` — 275 cases
 
 | Suite | Covers |
 |---|---|
@@ -3771,5 +3771,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and forty-four violations and demands two hundred and forty-four catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and fifty violations and demands two hundred and fifty catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

@@ -57,9 +57,7 @@ public struct InboxSay: Codable, Sendable, Equatable {
         case .give: return takes.contains(RegistroAction.Verb.give.rawValue) ? .give : nil
         case .prior, .pictures: return answers ? .answer : says ? .say : nil
         case .words, .already, .notMine:
-            // A message leaves a frozen act to run at its deadline: an answer does not.
-            if answers, row.facts?.act != nil || !says { return .answer }
-            return says ? .say : nil
+            return says ? .say : answers ? .answer : nil
         }
     }
 
@@ -69,7 +67,8 @@ public struct InboxSay: Codable, Sendable, Equatable {
         let files = ids.isEmpty ? nil : ids
         switch kind {
         case .option: return RegistroAction(item: item, verb: verb, option: choice, files: files, version: version)
-        case .give: return RegistroAction(item: item, verb: verb, to: choice)
+        // An older machine keeps no words with a gift.
+        case .give: return RegistroAction(item: item, verb: verb, text: can.contains("say") && !text.isEmpty ? text : nil, to: choice)
         default: return RegistroAction(item: item, verb: verb, text: text.isEmpty ? nil : text, files: files, version: verb == .answer ? version : nil)
         }
     }

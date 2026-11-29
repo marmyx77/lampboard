@@ -38,7 +38,7 @@ final class InboxItemTests: XCTestCase {
         }
         XCTAssertEqual(titles(.todo), ["Decide: 3", "Do: 8", "Nobody is on it: 4"])
         XCTAssertEqual(titles(.waiting), ["Did not arrive: 1", "Waiting for a check: 1", "No word back · 1: 1"])
-        XCTAssertEqual(titles(.done), ["Today: 3", "Yesterday: 1", "Told, nothing to do: 1"])
+        XCTAssertEqual(titles(.done), ["Today: 1", "Yesterday: 1", "Told, nothing to do: 1"])
         XCTAssertEqual(desk.list(.init()).lead, "3 to decide, 8 to do, about 37 min")
     }
 
@@ -110,15 +110,16 @@ final class InboxItemTests: XCTestCase {
         XCTAssertTrue(desk.item(night).goes.text.contains("takes no messages"), desk.item(night).goes.text)
     }
 
-    /// The person's words on an item with a frozen act go as an answer: a message
-    /// would leave the act to run at its deadline.
-    func testWordsOnAFrozenActAreAnAnswer() async throws {
+    /// The person's words are a message, on an item with a frozen act too: the engine
+    /// holds the act for them (docs/10). Where a machine takes no message, an answer.
+    func testWordsOnAFrozenActAreAMessageThatHoldsIt() async throws {
         let store = try await demo()
         var spend = try row(store, "spend")
         XCTAssertEqual(InboxSay.verb(.words, on: spend, can: store.inboxDesk.can(spend.id)), .say)
         let act = #"{"kind":"reversible","hash":"abc","parts":[],"preconditions":[],"splits":false,"runs":true}"#
         spend.facts?.act = try JSONDecoder().decode(ItemFacts.Act.self, from: Data(act.utf8))
-        XCTAssertEqual(InboxSay.verb(.words, on: spend, can: store.inboxDesk.can(spend.id)), .answer)
+        XCTAssertEqual(InboxSay.verb(.words, on: spend, can: store.inboxDesk.can(spend.id)), .say)
+        XCTAssertEqual(InboxSay.verb(.words, on: spend, can: []), .answer)
     }
 
     func testWhatVoiceOverSaysOfARow() async throws {

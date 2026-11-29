@@ -13,7 +13,7 @@ struct InboxTripBoxView: View {
                 if let icon = box.icon { InboxIconView(icon == .check ? .check : .moon).foregroundStyle(InboxInk.ink) }
                 Text(box.title).ink(13, .semibold).foregroundStyle(ink).accessibilityIdentifier("inbox.trip.title")
                 if let aside = box.aside { Text(aside).ink(12).foregroundStyle(InboxInk.muted).accessibilityIdentifier("inbox.trip.aside") }
-                ForEach(box.buttons) { button in
+                ForEach(box.buttons, id: \.drawn) { button in
                     Button(button.title) { press(button) }.buttonStyle(InboxButtonStyle(kind: button.kind)).disabled(!button.enabled || disabled)
                         .accessibilityIdentifier("inbox.action.\(button.id)")
                         .layoutValue(key: InboxTopLayout.Trailing.self, value: true)

@@ -85,7 +85,8 @@ enum DemoInbox {
             $0.estimate = 3
             $0.ifNothing = "The ads keep landing on the old page."
             $0.why = "It changes a public page."
-            $0.link = ItemLink("https://example.com/442", title: "#442")
+            $0.link = ItemLink("https://example.com/pull/442", title: "#442")
+            $0.links = [ItemLink("https://example.com/pull/443", title: "#443")].compactMap { $0 }
         }
         add(17, "trial", .question, "blog", "Who measures the trials?", "47 trials since mid September. None is marked as activated or paying.") {
             $0.options = options([("mk", "blog measures them", "It counts activations and payments once a day")], proposed: false)
@@ -152,6 +153,7 @@ enum DemoInbox {
             $0.estimate = 5
             $0.notBetween = visit
             $0.related = ["chk"]
+            $0.visit = ["chk": "to the host"]
             $0.ifNothing = "Whoever saw it can act on the site's hosting."
             $0.why = "It needs your login."
         }
@@ -183,7 +185,7 @@ enum DemoInbox {
             $0.options = options([("y", "Yes, I see it", "")], proposed: false)
         }
         add(1, "yt", .delivered, "shop", "Covers reminder: merged", "#1095 is merged. No check has seen it work yet.") {
-            $0.link = ItemLink("https://example.com/1095", title: "#1095")
+            $0.link = ItemLink("https://example.com/pull/1095", title: "#1095")
         }
         add(1.2, "told", .decided, "shop", "Paid live feed: no longer asked", "Decided by the director after your message.")
         add(40, "d2", .question, "site", "Excluding one of the keywords", "The proposal had waited since 23 November.")

@@ -240,6 +240,8 @@ final class HubInboxFeed: ObservableObject {
         let at = rows.firstIndex { $0.id == looking.chosen } ?? (step > 0 ? -1 : rows.count)
         choose(rows[min(max(at + step, 0), rows.count - 1)].id)
         moved += 1
+        // At the foot of what is here with the keys, as with a scroll: the next page.
+        if step > 0, looking.view == .done, looking.chosen == rows.last?.id { done.more() }
     }
 
     /// The chosen row as the list names it: its section, then itself.

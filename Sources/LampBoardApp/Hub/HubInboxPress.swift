@@ -63,7 +63,11 @@ extension HubInboxFeed {
         case .wake: act(id, .wake)
         case .reopen: if act(id, .reopen) { looking.view = .todo; looking.sticky = nil }
         case .undo: act(id, .undo)
-        case .change: if act(id, .change) { looking.view = .todo; looking.sticky = nil }
+        case .change:
+            guard act(id, .change) else { break }
+            if drafts.local[id]?.stage == .sent { forget(id) }
+            looking.view = .todo
+            looking.sticky = nil
         case .retry(let to): act(id, .retry, to: to)
         case .close: if act(id, item(row).takes(.close) ? .close : .done) { opened = nil }
         case .clear: act(id, .clear)

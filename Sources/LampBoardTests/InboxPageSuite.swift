@@ -132,8 +132,11 @@ enum InboxPageSuite {
             t.expectEqual(action(InboxSay(.prior, text: "It stands", pressed: R.t0, to: ""))?.verb, .answer)
             t.expectEqual(action(InboxSay(.give, text: "", choice: "exit/builder", pressed: R.t0, to: ""))?.to, "exit/builder")
             t.expectEqual(action(InboxSay(.words, text: "Why?", pressed: R.t0, to: ""), can: [])?.verb, .answer, "a lampd that takes no messages takes an answer")
+            let gift = InboxSay(.give, text: "Please take this one.", choice: "exit/builder", pressed: R.t0, to: "")
+            t.expectEqual(action(gift)?.text, "Please take this one.", "its words go with it")
+            t.expectNil(action(gift, can: [])?.text, "an older lampd keeps none")
             let frozen = rows([question { $0.act = R.reversible }], 5)[0]
-            t.expectEqual(action(InboxSay(.words, text: "Wait", pressed: R.t0, to: ""), frozen)?.verb, .answer, "a message would leave the act to run")
+            t.expectEqual(action(InboxSay(.words, text: "Wait", pressed: R.t0, to: ""), frozen)?.verb, .say, "a message holds the act, as an answer does")
             let broken = rows(problem(), 35, route: nobody).first { $0.id == "p" }!
             t.expectNil(InboxSay.verb(.words, on: broken, can: []), "an older lampd takes no words on a problem")
             t.expectEqual(item(problem(), 35, "p", route: nobody, can: [])!.goes.writes, false, "said, and no dead field")
@@ -429,6 +432,37 @@ enum InboxPageSuite {
             t.expectEqual(ids(page.more), ["already", "notmine"], "as answers, which it takes")
             t.expectEqual(page.takesFiles, false)
             t.expectEqual(InboxItem(row("fyi", "decided"), here: .init(now: R.t0, can: [])).goes.writes, false)
+        },
+
+        TestCase("Shipped and waiting for its check says Check, not Problem; a pull request is a button, another address is drawn as one") { t in
+            var shipped = R.item("s", .delivered)
+            shipped.verified = false
+            let page = item([R.ev(0, .created(shipped))], 5, "s")
+            t.expectEqual(page?.kind.text, "Check")
+            t.expectEqual(item(problem(), 35, "p")?.kind.text, "Problem")
+            for (url, yes) in [("https://example.com/shop/site/pull/442", true), ("https://example.com/shop/-/merge_requests/7/diffs", true),
+                               ("https://example.com/account/tokens", false), ("https://example.com/pull/request", false)] {
+                t.expectEqual(ItemLink.isPullRequest(URL(string: url)!), yes, url)
+            }
+        },
+
+        TestCase("Every address has its button; the answer that left can be changed before its machine has said so; projects as the views meet them") { t in
+            let two = item([question { $0.link = ItemLink("https://example.com/pull/1", title: "#1"); $0.links = [ItemLink("https://example.com/pull/2", title: "#2")!] }], 5)
+            t.expectEqual(two?.links.map(\.title), ["Open #1", "Open #2"])
+            func box(_ kind: InboxSay.Kind) -> [String]? {
+                let local = InboxLocal(InboxSay(kind, text: "x", choice: "a", pressed: R.at(5), to: "director"), .sent, at: R.at(5))
+                return item([question()], 5, local: local)?.boxes.first.map { ids($0.buttons) }
+            }
+            t.expectEqual(box(.option), ["change", "next"])
+            t.expectEqual(box(.words), ["next"], "a message is not taken back")
+            func made(_ id: String, _ kind: ItemKind, _ project: String) -> RegistroEvent {
+                var item = R.item(id, kind)
+                item.owner = ItemOwner(project: project, role: nil, chain: [])
+                return R.ev(0, .created(item))
+            }
+            let all = InboxList(rows: rows([made("p", .onlyYou, "blog"), made("q", .question, "shop"), made("r", .onlyYou, "shop"), made("d", .decided, "node")], 5),
+                                looking: .init(), now: R.at(5))
+            t.expectEqual(all.projects, ["shop", "blog", "node"])
         },
 
         TestCase("No button does nothing: in every state, each verb offered is one its machine takes") { t in

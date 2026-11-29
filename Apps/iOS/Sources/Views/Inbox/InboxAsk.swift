@@ -32,10 +32,10 @@ struct InboxAsk: View {
         if !item.actions.isEmpty { InboxButtons(buttons: item.actions, press: press).disabled(desk.busy[id] != nil && !desk.checking.contains(id)) }
         InboxCheck(item: item)
         sheet
-        ForEach(item.related) { other in
+        ForEach(item.visits, id: \.button.id) { visit in
             InboxFlow(spacing: 4, lineSpacing: 0) {
-                Text("Same visit:").ink(13).foregroundStyle(InboxInk.muted)
-                Button(other.title) { press(other) }.buttonStyle(InboxLinkStyle(size: 13)).accessibilityIdentifier("inbox.item.related")
+                Text(visit.says).ink(13).foregroundStyle(InboxInk.muted)
+                Button(visit.button.title) { press(visit.button) }.buttonStyle(InboxLinkStyle(size: 13)).accessibilityIdentifier("inbox.item.related")
             }
             .padding(.top, 10)
         }
@@ -167,7 +167,8 @@ struct InboxButtons: View {
 
     var body: some View {
         InboxFlow(spacing: 6, lineSpacing: 6) {
-            ForEach(buttons) { button in
+            // Two addresses are two buttons of the same kind.
+            ForEach(buttons, id: \.drawn) { button in
                 if button.act == .popMore {
                     Button { press(button) } label: { InboxDots().frame(minWidth: 18, minHeight: 18) }.buttonStyle(InboxButtonStyle.acts(.ghost))
                         .accessibilityLabel("More").accessibilityIdentifier("inbox.action.more")

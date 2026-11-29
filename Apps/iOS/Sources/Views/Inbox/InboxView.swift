@@ -284,7 +284,7 @@ struct InboxListView: View {
             ForEach(item.options) { option in
                 Button(option.button.title + (option.proposed ? " (agent's proposal)" : option.onlyYou ? " (Face ID)" : "")) { desk.press(option.button, on: row) }
             }
-            ForEach(item.boxes.flatMap(\.buttons).filter { [.accept, .reopen, .undo, .wake, .clear].contains($0.act) }) { button in
+            ForEach(item.boxes.flatMap(\.buttons).filter { [.accept, .reopen, .undo, .wake, .clear].contains($0.act) }, id: \.drawn) { button in
                 Button(button.title) { desk.press(button, on: row) }
             }
         }

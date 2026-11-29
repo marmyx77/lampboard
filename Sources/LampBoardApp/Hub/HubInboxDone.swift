@@ -85,7 +85,9 @@ final class HubInboxDone: ObservableObject {
             var row = row
             row.id = "\(host)/\(row.id)"
             let related = row.facts?.related?.map { "\(host)/\($0)" }
+            let visit = row.facts?.visit
             row.facts?.related = related
+            row.facts?.visit = visit.map { Dictionary($0.map { ("\(host)/\($0.key)", $0.value) }) { first, _ in first } }
             return row
         }
         if query.view == "waiting" {

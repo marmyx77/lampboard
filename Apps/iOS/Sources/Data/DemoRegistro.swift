@@ -91,6 +91,11 @@ final class DemoRegistro {
             if let event = action.event(at: now(), device: "phone") { events.append(event) }
             throw ItemFailure(.refused, why)
         }
+        let at = now()
+        if action.verb == .give, let words = action.text {
+            events.append(RegistroEvent(at: at, .said(item: action.item, message: ItemMessage(
+                id: "m-\(events.count)", by: "you", text: words, at: at, device: "phone", what: ItemMessage.gift), back: nil)))
+        }
         let files = action.files?.map { ItemFile(id: $0, name: $0, type: "image/jpeg", bytes: pictures[$0]?.count ?? 0) }
         if action.verb == .say || (action.verb == .answer && files != nil) {
             let message = ItemMessage(id: "m-\(events.count)", by: "you", text: action.verb == .say ? action.text ?? "" : "", at: now(), device: "phone", files: files,
@@ -99,7 +104,7 @@ final class DemoRegistro {
         }
         if action.verb == .undo, entry.canReopen {
             events.append(RegistroEvent(at: now(), .reopened(item: action.item, by: "phone")))
-        } else if action.verb != .say, let event = action.event(at: now(), device: "phone") {
+        } else if action.verb != .say, let event = action.event(at: at, device: "phone") {
             events.append(event)
         }
         if how.contains("cut") {
@@ -160,7 +165,7 @@ final class DemoRegistro {
     private func arrive(_ id: String) {
         guard let entry = state[id] else { return }
         for outcome in [DeliveryOutcome.sending, .delivered] {
-            if entry.givenAt != nil, entry.closed == nil, entry.lastWord == nil {
+            if entry.givenAt != nil, entry.closed == nil, entry.lastWord == nil || entry.lastWord?.message.what == ItemMessage.gift {
                 write(.handed(item: id, session: "s", outcome: outcome, detail: nil))
             } else if let word = entry.lastWord, word.message.what != "answer" {
                 write(.carried(item: id, message: word.message.id, session: "s", outcome: outcome, detail: nil))

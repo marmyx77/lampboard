@@ -569,7 +569,11 @@ final class InboxDesk {
         case .wake: return at(.wake)
         case .reopen: return at(.reopen)
         case .undo: return at(.undo)
-        case .change: return at(.change)
+        case .change:
+            Task {
+                // Taken back: what was said here is its machine's to show.
+                if await act(row, .change), kept.local[id]?.stage == .sent { forget(id) }
+            }
         case .retry(let to): return at(.retry, to: to)
         case .close: return at(row.facts?.verbs.contains(RegistroAction.Verb.close.rawValue) == true ? .close : .done)
         case .clear, .putAway: return at(.clear)

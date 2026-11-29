@@ -1364,12 +1364,36 @@ s = open(p).read()
 open(p, "w").write(s.replace('func has(_ verb: RegistroAction.Verb) -> Bool { takes.contains(verb.rawValue) }', 'func has(_ verb: RegistroAction.Verb) -> Bool { facts != nil }', 1))
 PY
 
-# A message leaves a frozen act to run at its deadline: words on it are an answer (D201).
-protect Sources/LampBoardCore/Registro/InboxSay.swift
-attack_platform Scripts/test-linux.sh "words that leave an act to run under them" "a message would leave the act to run" <<'PY'
-p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+# The person's words hold what would run at its deadline, as an answer does (D201).
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-linux.sh "an act that runs under the person's words" "a message of theirs on the item" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('if answers, row.facts?.act != nil || !says { return .answer }', 'if answers, !says { return .answer }', 1))
+open(p, "w").write(s.replace("as an answer does.\n                        entry.messageAt = at", "as an answer does.", 1))
+PY
+
+# Nothing runs by itself on an item opened again (D201).
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-linux.sh "an act that runs on an answer taken back" "the answer taken back" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        entry.messageAt = at\n        entry.freezeAnswer()", "        entry.freezeAnswer()", 1))
+PY
+
+# An item joined to another is its sign, and not a row of its own (D201).
+protect Sources/LampBoardCore/Registro/RegistroInbox.swift
+attack_platform Scripts/test-linux.sh "a joined item shown twice" "shown under it and nowhere else" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroInbox.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if entry.joinedTo != nil { return nil }", "if entry.joinedTo != nil, now < closed.at { return nil }", 1))
+PY
+
+# The words of a gift given to another since are not drawn as on their way (D201).
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "a gift's words still on their way to the agent before" "stands no more when it is given to another" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if !gift.delivered { thread[i].way.dropped = true }", "", 1))
 PY
 
 # A line with a paste in it is not the person's word (D199, D201).
@@ -2443,7 +2467,32 @@ protect Sources/LampBoardApp/Hub/HubInboxStrip.swift
 attack_platform Scripts/test-inbox-e2e.sh "any line told as theirs" "put there by something else are not told" <<'PY'
 p = "Sources/LampBoardApp/Hub/HubInboxStrip.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('            guard theirs, let from else { return }', '            guard key == .enter, let from else { return }', 1))
+open(p, "w").write(s.replace('            guard theirs, shared.process', '            guard key == .enter, shared.process', 1))
+PY
+
+# Into an attach that ended nothing reached the agent: it is not the person's word (D199, D201).
+protect Sources/LampBoardApp/Hub/HubInboxStrip.swift
+attack_platform Scripts/test-inbox-e2e.sh "a line into an ended attach told as theirs" "an attach that ended is not told" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxStrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard theirs, shared.process?.running == true, shared.getTerminal().bracketedPasteMode, let from", "guard theirs, let from", 1))
+PY
+
+# A text view greys Paste out for a picture: the field must take it (D201).
+protect Sources/LampBoardApp/Hub/HubInboxEditor.swift
+attack_platform Scripts/test-inbox-e2e.sh "a picture that ⌘V does not paste in the field" "pasted in the field" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxEditor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("isEditable, HubInboxPictures.has(.general) { return true }", "isEditable, HubInboxPictures.has(.general) { return super.validateUserInterfaceItem(item) }", 1))
+PY
+
+# VoiceOver reads the list, then the item (D201).
+protect Sources/LampBoardApp/Hub/HubInboxList.swift
+attack_platform Scripts/test-inbox-e2e.sh "the list and the item read line by line across them" "VoiceOver meets a page" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('.accessibilityElement(children: .contain).accessibilityLabel("List").accessibilityIdentifier("hub.inbox.side")', '', 1)
+    .replace('.accessibilityElement(children: .contain).accessibilityLabel("Item").accessibilityIdentifier("hub.inbox.chosen")', '', 1))
 PY
 
 chapter "The Mac's parity holds through the sweeps"

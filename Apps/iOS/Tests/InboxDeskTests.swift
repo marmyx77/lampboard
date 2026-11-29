@@ -348,6 +348,22 @@ final class InboxDeskTests: XCTestCase {
         XCTAssertEqual(source.registro.state["spend"]?.answer, "ok")
     }
 
+    /// A gift goes with its words, which are in the conversation; taken back, an answer
+    /// that its machine has not shown yet is not shown as sent.
+    func testAGiftKeepsItsWordsAndAnAnswerIsTakenBack() async throws {
+        desk.say(try row("disk"), .give, "Please take this one.", choice: "node/keeper")
+        wait(6.1)
+        await settle { self.local("disk") == nil }
+        XCTAssertEqual(source.asked.last, RegistroAction(item: "disk", verb: .give, text: "Please take this one.", to: "node/keeper"))
+        XCTAssertEqual(try row("disk").facts?.thread?.last?.message.what, "give")
+        desk.say(try row("spend"), .option, "Cap at 60 $", choice: "cap")
+        wait(6.1)
+        await settle { self.local("spend") == nil }
+        desk.press(ItemButton(.change, "Change my answer"), on: try row("spend"))
+        await settle { self.source.asked.last?.verb == .change && (try? self.row("spend").view) == .todo }
+        XCTAssertEqual(try row("spend").view, .todo)
+    }
+
     // MARK: - Pictures
 
     private func png(_ side: Int) -> Data {
@@ -478,6 +494,12 @@ final class InboxDeskTests: XCTestCase {
         let session = TerminalSession(transport: SilentTransport())
         var lines = 0
         session.onLine = { lines += 1 }
+        session.typed([0x6F]); session.typed([0x0D])
+        XCTAssertEqual(lines, 0, "a terminal that is not attached tells nothing")
+        session.mounted(cols: 80, rows: 24)
+        session.typed([0x6F]); session.typed([0x0D])
+        XCTAssertEqual(lines, 0, "nor one that has not drawn its agent yet")
+        session.terminalView.feed(text: "\u{1b}[?2004h")
         session.typed([0x0D])
         XCTAssertEqual(lines, 0, "a Return with nothing typed")
         session.typed([0x6F]); session.typed([0x6B]); session.typed([0x0D])

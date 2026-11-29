@@ -130,6 +130,10 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var suggested: String?
     /// The items done in the same visit: told by either, none of them done.
     public var related: [String]?
+    /// The addresses after `link`.
+    public var links: [ItemLink]?
+    /// What the visit is, by the other's id: «to Vercel».
+    public var visit: [String: String]?
     public var closesWhen: String?
     /// The version of what it asks, and when that was asked (D200): an answer says
     /// which it read.
@@ -223,6 +227,7 @@ extension ItemFacts {
             facts.why = item.why ?? (row.section == .needsYou ? ruleWhy(item) : nil)
             facts.step = item.step
             facts.link = item.link
+            facts.links = item.links
             facts.ifNothing = item.ifNothing
             facts.give = verbs.contains(.give) ? context.targets(item.owner.project) : nil
             facts.check = check(entry)
@@ -272,6 +277,7 @@ extension ItemFacts {
         let words = entry.thread.suffix(last)
         guard !words.isEmpty else { return nil }
         let answer = entry.thread.last { $0.message.what == "answer" }?.message.id
+        let gift = entry.giftWords.map { entry.thread[$0].message.id }
         return words.map { word in
             var message = word.message
             if message.text.count > ItemMessage.maxText { message.text = String(message.text.prefix(ItemMessage.maxText)) + "…" }
@@ -280,8 +286,10 @@ extension ItemFacts {
                   message.what != "stale" else { return Message(message: message) }
             // The last answer's way is the item's; an earlier one was replaced.
             // One that stands no more keeps the stage it had.
-            let way = message.what == "answer" && message.id == answer && entry.closed?.reason == .answered ? entry.delivery : word.way
-            if way.dropped, !way.delivered, message.what == "answer", entry.closed?.reason != .answered || message.id != answer {
+            let way = message.what == "answer" && message.id == answer && entry.closed?.reason == .answered ? entry.delivery
+                : message.id == gift ? entry.gift : word.way
+            if way.dropped, !way.delivered, message.id != gift,
+               message.what == ItemMessage.gift || message.what == "answer" && (entry.closed?.reason != .answered || message.id != answer) {
                 return Message(message: message, stage: ItemTrip.Stage.sent.rawValue, why: standsNoMore)
             }
             if way.picked != nil { return Message(message: message, stage: ItemTrip.Stage.picked.rawValue) }

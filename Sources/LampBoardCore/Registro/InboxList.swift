@@ -140,9 +140,15 @@ public struct InboxList: Sendable {
 
     static func minutes(_ rows: [Row]) -> Int { rows.reduce(0) { $0 + ($1.facts?.estimate ?? 0) } }
 
-    /// The projects to look at, as the rows meet them.
+    /// The projects to look at, in the order the three views meet them.
     public var projects: [String] {
-        (rows + pages).map(\.project).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        let order: [ItemPlace.View: Int] = [.todo: 0, .waiting: 1, .done: 2], asks: [ItemAsk: Int] = [.decide: 0, .do: 1, .know: 2]
+        let met = (rows + pages).enumerated().sorted { a, b in
+            let x = (order[a.element.view] ?? 0, a.element.view == .todo ? asks[a.element.ask] ?? 0 : 0, a.offset)
+            let y = (order[b.element.view] ?? 0, b.element.view == .todo ? asks[b.element.ask] ?? 0 : 0, b.offset)
+            return x < y
+        }
+        return met.map(\.element.project).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
     // MARK: - The sections
@@ -233,7 +239,7 @@ public struct InboxList: Sendable {
         let wanted = query.lowercased().split(whereSeparator: \.isWhitespace)
         guard !wanted.isEmpty else { return true }
         var parts = [row.title, row.project, row.detail ?? "", row.facts?.result ?? "", row.facts?.answer ?? ""]
-        parts += (row.facts?.thread ?? []).map(\.message.text)
+        parts += (row.facts?.thread ?? []).map(\.message.text) + (row.facts?.signals ?? []).map(\.title)
         let text = parts.joined(separator: " ").lowercased()
         return wanted.allSatisfy { text.contains($0) }
     }

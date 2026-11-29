@@ -207,11 +207,15 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     public var suggested: String?
     /// What is done in the same visit: other items, by id.
     public var related: [String]?
+    /// What the visit is, by the other's id, in the words after «Same visit».
+    public var visit: [String: String]?
     /// Written by a `lampd` whose second writing with a real change asks anew
     /// (D200): older lines read as they always did.
     public var edition: Int?
     /// What closes it, in words.
     public var closesWhen: String?
+    /// The addresses after `link`, when there is more than one to open.
+    public var links: [ItemLink]?
     /// What it lacks of its kind's format, accepted all the same (`ItemFormat`).
     public var lacks: [String]?
 
@@ -281,6 +285,11 @@ public struct ItemLink: Codable, Sendable, Hashable {
     /// The address to open, checked again wherever it is opened: what arrives
     /// from a machine is opened only when it is a web address.
     public var address: URL? { Self.web(url) }
+
+    /// A change to read: drawn as a button, where any other address is drawn as one.
+    public static func isPullRequest(_ url: URL) -> Bool {
+        url.path.range(of: "/(pull|pulls|merge_requests|pull-requests)/[0-9]+(/|$)", options: .regularExpression) != nil
+    }
 
     /// What the button says.
     public var label: String { "Open " + (title ?? URL(string: url)?.host ?? url) }

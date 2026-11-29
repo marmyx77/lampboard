@@ -45,10 +45,10 @@ struct HubInboxThread: View {
             if !message.text.isEmpty {
                 InboxBubble {
                     Text(message.text).words(13.5, line: 1.5).foregroundStyle(bad ? InboxInk.redInk : InboxInk.bubble).textSelection(.enabled)
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 3, topTrailingRadius: 12)
-                            .fill(bad ? InboxInk.redSoft : HubPalette.accentSoft))
                 }
+                .padding(.horizontal, InboxBubble.inset).padding(.vertical, 8)
+                .background(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 3, topTrailingRadius: 12)
+                    .fill(bad ? InboxInk.redSoft : HubPalette.accentSoft))
             }
             HStack(spacing: 4) {
                 Text(message.state).ink(11.5).foregroundStyle(bad ? InboxInk.redInk : message.tone == .ok ? HubPalette.greenInk : InboxInk.faint)
@@ -79,11 +79,17 @@ struct HubInboxThread: View {
     }
 }
 
-/// At most 88% of the line, as the mock's bubble.
+/// The words of a bubble that is at most 88% of the line, its inset on each side
+/// with them, as the mock's.
 struct InboxBubble: SwiftUI.Layout {
+    static let inset: CGFloat = 12
     func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
         guard let one = subviews.first else { return .zero }
-        return one.sizeThatFits(ProposedViewSize(width: proposal.width.map { $0 * 0.88 }, height: nil))
+        let most = proposal.width.map { ($0 + 2 * Self.inset) * 0.88 - 2 * Self.inset }
+        let size = one.sizeThatFits(ProposedViewSize(width: most, height: nil))
+        // Words that wrap take the whole width they may, as in the mock.
+        guard let most, most.isFinite, one.sizeThatFits(.unspecified).width > most else { return size }
+        return CGSize(width: most, height: size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {

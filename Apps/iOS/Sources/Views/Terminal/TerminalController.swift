@@ -204,7 +204,10 @@ final class TerminalSession {
     private func heard(_ bytes: [UInt8]) {
         switch TypedKey.of(bytes) {
         case .foreign: line.wrote()
-        case .key(let key): if line.press(key) { onLine?() }
+        case .key(let key):
+            // Into an attach that ended, or one still on its way, nothing reached its agent.
+            let attached = opened && !parked && closedReason == nil && notice == nil
+            if line.press(key), attached, view?.terminalStateSnapshot().bracketedPasteMode == true { onLine?() }
         }
     }
 

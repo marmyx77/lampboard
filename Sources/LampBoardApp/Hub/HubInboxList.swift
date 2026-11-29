@@ -14,7 +14,9 @@ struct HubInboxView: View {
     var body: some View {
         GeometryReader { space in
             HStack(spacing: 0) {
+                // Read one after the other, the list and then the item, never line by line across them.
                 HubInboxList(feed: feed, sessions: sessions).frame(width: Self.width(space.size.width) - 1)
+                    .accessibilityElement(children: .contain).accessibilityLabel("List").accessibilityIdentifier("hub.inbox.side")
                 Rectangle().fill(HubPalette.line).frame(width: 1)
                 Group {
                     if let item = feed.item {
@@ -24,12 +26,13 @@ struct HubInboxView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .accessibilityElement(children: .contain).accessibilityLabel("Item").accessibilityIdentifier("hub.inbox.chosen")
             }
         }
         .background(HubPalette.window)
         .background(HubInboxKeys { feed.key($0) })
         .onAppear { feed.settle() }
-        .accessibilityIdentifier("hub.inbox.page")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("hub.inbox.page")
     }
 
     /// The mock's width; narrower only where the item would have less than it needs.
@@ -197,6 +200,9 @@ struct HubInboxList: View {
             .padding(EdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 16))
             .clipped()
             .help("j k move · 1–9 choose · r write · d done · n next · o open · Esc")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Keys: j and k move, 1 to 9 choose, r writes, d done, n next, o opens, Escape leaves the field")
+            .accessibilityIdentifier("hub.inbox.keys")
         }
     }
 }

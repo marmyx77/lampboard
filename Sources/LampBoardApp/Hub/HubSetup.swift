@@ -230,7 +230,7 @@ enum HubSetup {
         }
         hands.copy = { _ in }
         hands.confirm = { _, answer in answer(true) }
-        hands.pictures = { _ in [] }
+        hands.pictures = { HubInboxTestMachine.shared.choosesForReal ? HubInboxPictures.choose(several: $0) : [] }
         return hands
     }
 
