@@ -2218,6 +2218,10 @@ Whether a whole tree of work has stopped, and whether that stop was looked at al
 ### `RunContinuation.swift`
 A run that only planned or said nothing: taken up again at most twice, then said.
 
+### `WakePrompt.swift`
+What a wake reads: the whole brief and history only where the conversation may not have them,
+the difference elsewhere, each text once with its owner.
+
 ### `RecoveryWords.swift`
 What a run started to recover another reads, by cause.
 

@@ -30,6 +30,7 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampDKit/Products/ProductDesk.swift` | `server/src/services/work-products.ts`, create, update and list | one primary an item, as the store's index holds it; no telemetry, no workspaces table; the end of a run writes too |
 | `Sources/LampBoardCore/Wakes/StopClassifier.swift` | `server/src/services/task-watchdogs.ts`, `classifyTaskWatchdogSubtree` | no companies; the depth found by walking; the fingerprint byte for byte |
 | `Sources/LampBoardCore/Wakes/RunContinuation.swift` | `server/src/services/recovery/run-liveness-continuations.ts`, `decideRunLivenessContinuation` | a role instead of an agent; its words |
+| `Sources/LampBoardCore/Wakes/WakePrompt.swift` | `packages/adapter-utils/src/server-utils.ts`, `selectPaperclipPromptSections`, `selectPaperclipTaskMarkdown`, `hydrateFreshSessionHandoff` and the ownership rules of `renderPaperclipWakePrompt` | words and items of a task instead of an issue's thread; plain lines instead of its JSON; every quoted text fenced |
 | `Sources/LampBoardCore/Wakes/RecoveryWords.swift` | `packages/adapter-utils/src/server-utils.ts`, the recovery contract of `renderPaperclipWakePrompt` | LampBoard's words and verbs |
 | `Sources/LampBoardCore/Registro/RuleStats.swift` | `server/src/services/decisions.ts`, `stats` | off the items as they stand; what a reversal is: undone, or answered against the proposal |
 

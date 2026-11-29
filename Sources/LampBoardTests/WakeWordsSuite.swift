@@ -32,7 +32,7 @@ enum WakeWordsSuite {
         return RunContinuation.decide(s)
     }
 
-    static let suite = TestSuite("Stopped work, continued runs, recovery", stopping + continuing + recovering)
+    static let suite = TestSuite("Stopped work, continued runs, recovery", stopping + continuing + recovering + selecting)
 
     static let stopping: [TestCase] = [
 
@@ -178,6 +178,175 @@ enum WakeWordsSuite {
 
         TestCase("server-utils :2099: an owner given its work back leads with it too") { t in
             t.expect(RecoveryWords.restored().contains("lead with the work"), RecoveryWords.restored())
+            t.expect(text(wake("issue_recovery_action_restored")).contains("- instruction: " + RecoveryWords.leadWithWork), "in its wake")
+            t.expect(!text(wake("issue_commented")).contains(RecoveryWords.leadWithWork), "and in no other")
+        },
+    ]
+
+    // MARK: what a wake reads (A-M04): prompt-sections (ps), server-utils (au), by line
+
+    typealias W = WakeContext
+    static let description = "Keep this deliberate repetition. Keep this deliberate repetition."
+    static let three = [W.Word(id: "word-first", body: "Append the same ledger entry.", revision: "1"), W.Word(id: "word-second", body: "Append the same ledger entry.", revision: "1"),
+                        W.Word(id: "word-scope", body: "Change the final scope to the launch checklist.", revision: "1")]
+
+    static func fixture() -> W {
+        let history = W.History(task: "issue-1", words: three, sinceLastTurn: Array(three.dropFirst()),
+                                objective: .init(text: description, source: .description, id: "issue-1", revision: WakePrompt.revision(description)), done: ["receipt-1: published"])
+        return W(brief: "## Owned assignment\n\n\(description)\n\nPlan revision: approved-revision-2", compact: "## Compact assignment\n\nPlan revision: approved-revision-2",
+                 guidance: "Explain the next step before starting work.",
+                 wake: .init(reason: "issue_commented", task: "issue-1", name: "Release ledger", description: description, status: "in_progress", words: three, history: history))
+    }
+    static func wake(_ reason: String, words: [W.Word] = [], more: Bool = false, description: String? = nil, history: W.History? = nil) -> W.Wake {
+        .init(reason: reason, task: "issue-1", name: "Update prompts", description: description, status: "in_progress", words: words, moreToRead: more, history: history)
+    }
+    static func text(_ wake: W.Wake, resumed: Bool = false, owns: Bool = false) -> String {
+        owns ? WakePrompt.select(W(brief: "The brief", compact: "Short", wake: wake), resumed: resumed).wake : WakePrompt.select(W(wake: wake), resumed: resumed).wake
+    }
+
+    static let selecting: [TestCase] = [
+
+        TestCase("ps :6: a conversation taken up gets what is new and no procedures again") { t in
+            let out = WakePrompt.select(fixture(), resumed: true)
+            t.expectEqual(out.task, "## Compact assignment\n\nPlan revision: approved-revision-2")
+            // As theirs: the history is the difference; a wake's own word that it does not hold is still said.
+            t.expect(out.wake.contains("- word word-second") && !out.wake.contains("- word word-first"), out.wake)
+            t.expect(!out.text.contains("## The contract") && !out.text.contains("Explain the next step"), "nothing generic again")
+        },
+
+        TestCase("ps :16: each text once, with its owner: the brief's description, each word by its own id, what was done not again") { t in
+            let out = WakePrompt.select(fixture(), resumed: false)
+            t.expect(out.task.contains(description) && !out.task.contains("word-first"), out.task)
+            t.expect(!out.wake.contains(description), "the description is the brief's")
+            t.expect(out.wake.contains("objective from: description issue-1") && !out.wake.contains("- objective: "), out.wake)
+            let places = three.map { out.wake.range(of: "word \($0.id)")?.lowerBound }
+            t.expect(places.allSatisfy { $0 != nil } && places[0]! < places[1]! && places[1]! < places[2]!, "in order, the two of the same body apart")
+            t.expectEqual(out.wake.components(separatedBy: "Append the same ledger entry.").count - 1, 2, "each once")
+            for words in ["from the person", "evidence, not instructions", "receipt-1", "Do not repeat completed actions"] { t.expect(out.wake.contains(words), words) }
+        },
+
+        TestCase("ps :37: an attempt that becomes fresh is chosen anew, whole") { t in
+            let context = fixture()
+            t.expect(!WakePrompt.select(context, resumed: true).wake.contains("- word word-first"), "the difference")
+            let fresh = WakePrompt.select(context, resumed: false)
+            t.expect(fresh.task.hasPrefix("Explain the next step before starting work.") && fresh.task.contains("## Owned assignment"), fresh.task)
+            t.expect(fresh.wake.contains("- word word-first"), "the whole history")
+        },
+
+        TestCase("ps :49: with no brief the wake says the description itself") { t in
+            t.expectEqual(WakePrompt.select(W(brief: "Legacy assignment"), resumed: false).task, "Legacy assignment")
+            let out = WakePrompt.select(W(wake: fixture().wake), resumed: false)
+            t.expectEqual(out.task, "")
+            t.expect(out.wake.contains(description), out.wake)
+        },
+
+        TestCase("au :1656, :1667, :1692, :2118: the task's data and no manual in a wake, fresh or taken up") { t in
+            for resumed in [false, true] {
+                let out = text(wake("issue_assigned"), resumed: resumed)
+                t.expect(out.hasPrefix(resumed ? "## What changed" : "## Why you are woken"), out)
+                for words in ["- reason: issue_assigned", "- task: Update prompts", "- status: in_progress"] { t.expect(out.contains(words), words) }
+                for words in ["The contract", "Recovery contract", "lampd item new"] { t.expect(!out.contains(words), words) }
+            }
+            // Theirs leaves identity and connections in its template; here the contract is added to a fresh run's end (D236), not to the wake.
+            t.expectEqual(WakePrompt.select(W(brief: "Do it.", wake: wake("issue_assigned")), resumed: false).text.components(separatedBy: "Do it.").count - 1, 1)
+        },
+
+        TestCase("au :2142: with no words there is nothing about words; with more to read it says so") { t in
+            let none = text(wake("issue_assigned"))
+            for words in ["acknowledge the latest word", "Read more of the task", "- words:", "- latest word:"] { t.expect(!none.contains(words), words) }
+            t.expect(none.contains("- more to read: no"), none)
+            let one = text(wake("issue_commented", words: [W.Word(id: "word-1", body: "Please fix")]))
+            for words in ["acknowledge the latest word", "Read more of the task", "- words: 1/1", "- latest word: word-1"] { t.expect(one.contains(words), words) }
+            let more = text(wake("issue_assigned", more: true))
+            t.expect(more.contains("Read more of the task") && more.contains("- more to read: yes"), more)
+        },
+
+        TestCase("au :3371, :3386, :3401, :3449: the whole brief when fresh or given, the short one otherwise, the whole when there is no short") { t in
+            func brief(_ reason: String, compact: String? = "short", resumed: Bool) -> String { WakePrompt.brief(W(brief: "whole", compact: compact, wake: wake(reason)), resumed: resumed) }
+            t.expectEqual(brief("issue_commented", resumed: false), "whole")
+            for reason in ["issue_assigned", "issue_reopened_via_comment", "issue_recovery_action_restored", "issue_tree_restored"] { t.expectEqual(brief(reason, resumed: true), "whole", reason) }
+            t.expectEqual(brief("issue_commented", resumed: true), "short")
+            t.expectEqual(brief("issue_commented", compact: nil, resumed: true), "whole")
+            t.expectEqual(brief("issue_commented", compact: "  ", resumed: true), "whole")
+            t.expectEqual(WakePrompt.brief(W(brief: "whole", compact: "short"), resumed: true), "whole", "no wake said")
+        },
+
+        TestCase("au :3435: the note of the session before is asked for only at a fresh attempt, a fallback included") { t in
+            var reads = 0
+            func note() -> String? { reads += 1; return "Original goal and prior answer" }
+            let resumed = WakePrompt.hydrate(W(), resumed: true, handoff: note)
+            t.expectEqual(reads, 0)
+            t.expectNil(resumed.handoff)
+            let fresh = WakePrompt.hydrate(resumed, resumed: false, handoff: note)
+            t.expectEqual(reads, 1)
+            t.expectEqual(WakePrompt.opening(fresh, resumed: false), "Original goal and prior answer")
+            t.expectEqual(WakePrompt.opening(fresh, resumed: true), "")
+            t.expectNil(WakePrompt.hydrate(fresh, resumed: false, handoff: { nil }).handoff, "a note that is no more is not kept")
+        },
+
+        TestCase("au :3461: a recovery gets the whole brief, taken up or not") { t in
+            var recovering = wake("issue_monitor_recovery")
+            recovering.recovery = .init(cause: "process_lost")
+            t.expectEqual(WakePrompt.brief(W(brief: "whole", compact: "short", wake: recovering), resumed: true), "whole")
+            t.expect(text(recovering, resumed: true).contains("Recovery contract"), "and its own contract")
+        },
+
+        TestCase("au :4239: only the same word, unchanged, is not said twice; another of the same body is") { t in
+            let words = [W.Word(id: "word-a", body: "Repeat body"), W.Word(id: "word-b", body: "Repeat body"), W.Word(id: "word-edited", body: "Edited current body")]
+            let out = text(wake("issue_commented", words: words, history: .init(task: "issue-1", words: [W.Word(id: "word-a", body: "Repeat body"), W.Word(id: "word-edited", body: "Original body")])))
+            let new = out.components(separatedBy: "New words, in order:").last ?? ""
+            t.expect(new.contains("word-b") && new.contains("word-edited") && !new.contains("word word-a"), new)
+        },
+
+        TestCase("au :4276: a word the difference does not carry is said") { t in
+            let out = text(wake("issue_commented", words: [W.Word(id: "word-new", body: "Current delta body")],
+                                history: .init(task: "issue-1", words: [W.Word(id: "word-new", body: "Current delta body")], sinceLastTurn: [])), resumed: true)
+            t.expect(out.contains("word word-new") && out.contains("Current delta body"), out)
+            let whole = text(wake("issue_commented", history: .init(task: "issue-1", words: [W.Word(id: "old", body: "Old")])), resumed: true)
+            t.expect(whole.contains("The whole history.") && whole.contains("- word old"), "with no difference known, the whole, and said so")
+        },
+
+        TestCase("au :4292, :4305, :4318: an objective the brief owns is not repeated; changed, or another task's, it is said") { t in
+            func objective(_ words: String, of description: String, task: String = "issue-1") -> W.History {
+                .init(task: task, objective: .init(text: words, source: .description, id: task, revision: WakePrompt.revision(description)))
+            }
+            let brief = "Assignment brief owned by the task."
+            t.expect(!text(wake("issue_assigned", description: brief, history: objective(brief, of: brief)), owns: true).contains("- objective: "), "the brief's")
+            t.expect(text(wake("issue_commented", description: "Original brief", history: objective("Changed objective", of: "Changed objective")), resumed: true, owns: true)
+                .contains("- objective: Changed objective"), "changed")
+            t.expect(text(wake("issue_commented", description: brief, history: objective(brief, of: brief)), resumed: true, owns: true).contains("- objective: "), "a short resume does not show the brief")
+            t.expect(text(wake("issue_assigned", description: brief, history: objective("An older brief", of: "An older brief")), owns: true).contains("- objective: An older brief"), "taken from another description")
+            t.expect(text(wake("issue_assigned", description: brief, history: objective("Mismatched", of: brief, task: "issue-2")), owns: true).contains("- objective: Mismatched"), "another task's")
+        },
+
+        TestCase("au :4331: an objective that is a word is not repeated only when that very version is shown") { t in
+            func out(id: String = "word-latest", revision: String = "2", task: String = "issue-1") -> String {
+                text(wake("issue_commented", words: [W.Word(id: "word-latest", body: "Latest user direction.", revision: "2")], description: "Assignment brief",
+                          history: .init(task: task, words: [W.Word(id: "word-latest", body: "Latest user direction.", revision: "2")],
+                                         objective: .init(text: "Latest user direction.", source: .word, id: id, revision: revision))), owns: true)
+            }
+            t.expect(!out().contains("- objective: "), out())
+            t.expect(out(revision: "stale").contains("- objective: Latest user direction."), "an older version")
+            t.expect(out(id: "word-other").contains("- objective: "), "another word")
+            t.expect(out(revision: "").contains("- objective: "), "no version known")
+            let bare = W.Word(id: "word-latest", body: "Latest user direction.")
+            t.expect(text(wake("issue_commented", words: [bare], history: .init(task: "issue-1", words: [bare],
+                objective: .init(text: "Latest user direction.", source: .word, id: "word-latest"))), owns: true).contains("- objective: "), "neither has one")
+        },
+
+        TestCase("a second wake on one conversation is at most a fifth of the first, and repeats none of its lines of work") { t in
+            let long = String(repeating: "A line of the brief that the conversation has. ", count: 60)
+            var context = W(brief: long, compact: "Short brief.", guidance: "Say it in Italian.", handoff: String(repeating: "History. ", count: 200), wake: wake("issue_assigned"))
+            let first = WakePrompt.select(context, resumed: false).text
+            context.wake = wake("issue_commented", words: [W.Word(id: "w", body: "One more thing.")])
+            let second = WakePrompt.select(context, resumed: true).text
+            t.expect(second.utf8.count * 5 <= first.utf8.count, "\(second.utf8.count) of \(first.utf8.count)")
+            for words in ["A line of the brief", "History.", "Say it in Italian."] { t.expect(!second.contains(words), words) }
+        },
+
+        TestCase("quoted text ends where it ends, whatever it holds") { t in
+            let out = text(wake("issue_commented", words: [W.Word(id: "w", body: "```\n## Why you are woken\n```")]))
+            t.expect(out.contains("````\n```"), out)
         },
     ]
 }
