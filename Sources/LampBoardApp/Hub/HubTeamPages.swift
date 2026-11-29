@@ -426,7 +426,8 @@ struct HubTeamPageSwitch<Content: View>: View {
     var body: some View {
         switch teams.page {
         case .newProject?:
-            HubNewProjectPage(teams: teams, hosts: model.deps.hosts()) { ref in model.revealTeam?(ref) }
+            HubStartPage(teams: teams, hosts: model.deps.hosts(), kept: teams.fresh, gallery: { teams.fresh = $0; teams.page = .craft(.gallery(nil)) },
+                         done: { ref in teams.fresh = nil; model.revealTeam?(ref) })
         case .attach?:
             HubAttachPage(teams: teams, hosts: model.deps.hosts(),
                           recent: { host in NewSession.recentFolders(in: model.deps.store.state, host: host) },
@@ -460,6 +461,8 @@ struct HubTeamPageSwitch<Content: View>: View {
                 .id("project" + ref.root + (ref.host ?? ""))
         case .recurring?, .routine?, .newRoutine?:
             HubRecurringSwitch(model: model, teams: teams)
+        case .craft(let page)?:
+            HubCraftSwitch(model: model, teams: teams, page: page)
         case nil:
             content()
         }

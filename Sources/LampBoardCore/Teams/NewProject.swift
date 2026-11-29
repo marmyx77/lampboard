@@ -20,6 +20,8 @@ public struct NewProject: Sendable, Equatable {
     /// The machine, nil for this Mac.
     public var host: String?
     public var purpose: String
+    /// What the project page shows as its goal, and its manager reads.
+    public var goal = ""
     /// Where it comes from.
     public var origin: String
     /// Who it is for.
@@ -113,6 +115,7 @@ public struct NewProject: Sendable, Equatable {
         out += "- What it is: \(line(purpose, "to be written"))\n"
         out += "- Where it comes from: \(line(origin, "to be written"))\n"
         out += "- Who it is for: \(line(audience, "to be written"))\n\n"
+        if !line(goal, "").isEmpty { out += "- Goal: \(line(goal, ""))\n\n" }
         out += "## Rules\n\n"
         out += "- Agents decide alone: \(decide.isEmpty ? "nothing; ask" : decide.joined(separator: "; ")).\n"
         out += "- Always the person's, with a step and a reason: \(Self.alwaysYours).\n"

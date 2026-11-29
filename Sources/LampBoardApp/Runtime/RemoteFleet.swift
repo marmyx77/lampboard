@@ -53,6 +53,9 @@ final class RemoteFleet: ObservableObject {
     @Published private(set) var teams: [String: TeamsWire] = [:]
     /// Each node's recurring work, and what came of what was asked of it (parity mock 6).
     @Published private(set) var routines: [String: RoutinesWire] = [:]
+    /// The skills each node keeps, and what came of what was asked of them (parity mock 7).
+    @Published private(set) var skills: [String: SkillsWire] = [:]
+    let skillAnswers = PassthroughSubject<(host: String, answer: SkillAnswer), Never>()
     let routineAnswers = PassthroughSubject<(host: String, answer: RoutineAnswer), Never>()
     /// Each node's readings for the Today page, as its `lampd` last sent them (D4).
     @Published private(set) var todays: [String: TodayJSON.Payload] = [:]
@@ -166,6 +169,7 @@ final class RemoteFleet: ObservableObject {
         teams[host] = nil
         todays[host] = nil
         routines[host] = nil
+        skills[host] = nil
     }
 
     /// Runs one operation on a machine, off the main actor, and records the outcome.
@@ -292,6 +296,10 @@ final class RemoteFleet: ObservableObject {
             todays[host] = today
         case .routines(let wire):
             routines[host] = wire
+        case .skills(let wire):
+            skills[host] = wire
+        case .skill(let answer):
+            skillAnswers.send((host, answer))
         case .routine(let answer):
             routineAnswers.send((host, answer))
         }

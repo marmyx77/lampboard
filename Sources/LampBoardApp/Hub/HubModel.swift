@@ -45,6 +45,8 @@ struct HubDependencies {
     var teams: HubTeams? = nil
     /// What comes back by itself, on every machine (parity mock 6).
     var recurring: HubRecurring? = nil
+    /// The skills each machine keeps (parity mock 7).
+    var skills: HubSkills? = nil
     /// The Today page: the day's readings, what happened, where the person left off (D4).
     var today: HubTodayFeed? = nil
     /// «Search or ask…»: the panel's own command bar, the same search and the same LampMaster.

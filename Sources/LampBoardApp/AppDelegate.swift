@@ -320,6 +320,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 fleet.send(message, to: host)
                                 return true
                             },
+                            skills: HubSkills.make(wires: fleet.$skills.eraseToAnyPublisher(), answers: fleet.skillAnswers.eraseToAnyPublisher(),
+                                                   healthy: fleet.$lampdHealthy.eraseToAnyPublisher()) { [weak self] message, host in
+                                guard let fleet = self?.fleet, fleet.lampdHealthy.contains(host) else { return false }
+                                fleet.send(message, to: host)
+                                return true
+                            },
                             isConnected: { [weak self] host in self?.fleet.lampdHealthy.contains(host) == true },
                             sendToNode: { [weak self] message, host in
                                 guard let fleet = self?.fleet, fleet.lampdHealthy.contains(host) else { return false }

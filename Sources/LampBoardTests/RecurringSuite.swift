@@ -85,6 +85,7 @@ enum RecurringSuite {
             t.expectEqual(row(routine(last: .notStarted, why: "The task could not be given to docs")).lamp, .stopped)
             t.expectEqual(row(routine(last: .received)).last, "Received, waiting", "received is not running")
             t.expectEqual(row(routine(last: .received)).lamp, .idle)
+            t.expectEqual(row(routine(last: .received)).next, "Mon 30 Nov, 09:00")
         },
         TestCase("Skipped because of STOP is said as the project's pause; a failure is a warning, what was not started is not fine") { t in
             t.expectEqual(RecurringWords.last(routine(last: .skipped, why: "stopped")).text, "Skipped: the project was paused")
@@ -121,6 +122,8 @@ enum RecurringSuite {
             let stale = list([machine([routine()], at: now.addingTimeInterval(-200))])
             t.expectEqual(stale.notes.first?.title, "As of 09:23")
             t.expectEqual(stale.notes.first?.text, "lab has sent nothing for 3 min.")
+            t.expectEqual(stale.sections.first?.rows.first?.faded, true)
+            t.expectEqual(RecurringList.toPause([machine([routine()], at: now.addingTimeInterval(-200))], now: now), [], "nothing is asked of it")
             let broken = list([machine([], broken: "not a store")])
             t.expectEqual(broken.shape, .list, "a store that cannot be read is no empty list")
             t.expectEqual(broken.notes.first?.title, "The list could not be read")

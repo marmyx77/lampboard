@@ -147,6 +147,13 @@ struct HubProjectPage: View {
                         .padding(.bottom, 16)
                     }
                     recurring(page, stopped: stopped).id("recurring")
+                    if let skills = model.deps.skills {
+                        HubCraftSection(skills: skills, teams: teams, ref: ref, host: teams.team(ref)?.host ?? ref.host) {
+                            let host = teams.team(ref)?.host ?? ref.host ?? ""
+                            skills.opened(list: true)
+                            teams.page = .craft(.skills(host, ref))
+                        }
+                    }
                     rulesSection(page).id("rules")
                 }
                 .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 40)
@@ -278,6 +285,8 @@ struct HubProjectPage: View {
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("No team yet: only your conversations.").css(12.5).foregroundStyle(HubPalette.muted)
+                        Button("Add a ready-made team") { teams.page = .craft(.gallery(ref)) }
+                            .buttonStyle(MockButtonStyle(kind: .ghost)).padding(.top, 8).accessibilityIdentifier("hub.project.readyMade")
                         Button("Add a team…") { teams.open(.addTeam(ref), from: .project(ref)) }
                             .buttonStyle(MockButtonStyle(kind: .primary)).padding(.top, 8)
                             .accessibilityIdentifier("hub.project.addTeam")

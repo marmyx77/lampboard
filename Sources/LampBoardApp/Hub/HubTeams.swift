@@ -35,6 +35,8 @@ enum HubTeamPage: Equatable {
     case recurring
     case routine(RecurringRef)
     case newRoutine
+    /// The ready-made teams and the skills (parity mock 7).
+    case craft(HubCraftPage)
 }
 
 /// The teams in the Hub (§4.3, §4.7, §9): what the machines' `lampd` say of
@@ -87,6 +89,8 @@ final class HubTeams: ObservableObject {
     private let send: (String, RegistroAction) -> Bool
     private let sendTeam: (String, TeamAction) -> Bool
     private var watch: AnyCancellable?
+    /// The new project a ready-made team is being chosen for.
+    var fresh: NewProject?
     /// «Stop this team…» asked: the project page shows its confirmation.
     @Published var stopAsk: HubProjectRef?
     /// What the last team action sent, for the tests' report.
@@ -339,6 +343,12 @@ final class HubTeams: ObservableObject {
         let what = action.verb == .wake ? "wake \(action.role ?? "the manager")" : action.verb.rawValue + " the team"
         result = went ? "Sent to \(host): \(what)." : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
         Diagnostics.log("teams: \(action.verb.rawValue) \(action.project)\(action.role.map { "/" + $0 } ?? "") → \(host): \(went ? "sent" : "not sent")")
+    }
+
+    /// The same for a project whose team is not written yet.
+    func act(_ action: TeamAction, host: String) {
+        lastAction = action
+        _ = sendTeam(host, action)
     }
 
     /// What the tests and the screenshots draw without a `lampd`: under a fake

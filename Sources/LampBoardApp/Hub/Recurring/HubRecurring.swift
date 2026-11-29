@@ -110,7 +110,14 @@ final class HubRecurring: ObservableObject {
 
     func machine(_ host: String) -> RecurringMachine? { machines.first { $0.host == host } }
     func routine(_ ref: RecurringRef) -> RoutineWire? { machine(ref.host)?.wire?.routines.first { $0.id == ref.id } }
-    var list: RecurringList { .make(machines, look: look, now: now, here: .current, waited: waited) }
+    /// Worked out once for what it is made of, however often it is drawn.
+    var list: RecurringList {
+        if let known = listed, known.machines == machines, known.look == look, known.now == now, known.waited == waited { return known.list }
+        let made = RecurringList.make(machines, look: look, now: now, here: .current, waited: waited)
+        listed = (machines, look, now, waited, made)
+        return made
+    }
+    private var listed: (machines: [RecurringMachine], look: RecurringList.Look, now: Date, waited: Bool, list: RecurringList)?
     func rows(_ project: String) -> [RecurringList.Row] { RecurringList.rows(machines, project: project, now: now) }
     func offers(_ project: String) -> [(host: String, offer: RoutineOffer)] {
         machines.flatMap { m in (m.wire?.offers ?? []).filter { $0.project == project }.map { (m.host, $0) } }

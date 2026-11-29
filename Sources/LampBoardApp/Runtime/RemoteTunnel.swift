@@ -54,6 +54,8 @@ final class RemoteTunnel {
         case today(TodayJSON.Payload)
         case routines(RoutinesWire)
         case routine(RoutineAnswer)
+        case skills(SkillsWire)
+        case skill(SkillAnswer)
     }
 
     enum State: Equatable {
@@ -171,6 +173,8 @@ final class RemoteTunnel {
         if let teams = line.teams { onLink(.teams(teams)) }
         if let today = line.today { onLink(.today(today)) }
         if let routines = line.routines { onLink(.routines(routines)) }
+        if let skills = line.skills { onLink(.skills(skills)) }
+        if let answer = line.skill { onLink(.skill(answer)) }
         if let answer = line.routine { onLink(.routine(answer)) }
         follow(at: now)
     }

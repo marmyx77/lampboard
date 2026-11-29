@@ -98,6 +98,7 @@ let suites: [TestSuite] = [
     SkillsSuite.suite,
     CronSuite.suite,
     RecurringSuite.suite,
+    SkillsScreenSuite.suite,
     RoutineVariablesSuite.suite,
     TeamWorkSuite.suite,
     TeamSheetsSuite.suite,

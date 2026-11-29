@@ -27,6 +27,7 @@ public final class MacLinkClient: @unchecked Sendable {
     private var lastInbox: (signature: String, at: Date)?
     private var lastTeams: (signature: String, at: Date)?
     private var lastRoutines: (signature: String, at: Date)?
+    private var lastSkills: (signature: String, at: Date)?
     private var lastToday: (signature: String, at: Date)?
     /// Where the day's readings lie (D4).
     private let readingsFolder: String
@@ -106,6 +107,9 @@ public final class MacLinkClient: @unchecked Sendable {
         if let routines = routinesDue(at: now) {
             guard write(routines) else { return false }
         }
+        if let skills = skillsDue(at: now) {
+            guard write(skills) else { return false }
+        }
         if let today = todayDue(at: now) {
             if let text = MacNodeLink.encode(NodeToMac(today: today, at: now)) {
                 guard write(text) else { return false }
@@ -147,6 +151,18 @@ public final class MacLinkClient: @unchecked Sendable {
         }
         guard due else { return nil }
         lock.withLock { lastRoutines = (signature, now) }
+        return link.line()
+    }
+    /// The skills kept, when the shelf changed or a minute has passed.
+    func skillsDue(at now: Date) -> String? {
+        let link = SkillLink(paths: paths, now: { now })
+        let signature = link.signature()
+        let due = lock.withLock { () -> Bool in
+            guard let last = lastSkills else { return true }
+            return last.signature != signature || now.timeIntervalSince(last.at) >= Self.inboxEvery
+        }
+        guard due else { return nil }
+        lock.withLock { lastSkills = (signature, now) }
         return link.line()
     }
     static let routinesSoonest: TimeInterval = 3
@@ -253,6 +269,15 @@ public final class MacLinkClient: @unchecked Sendable {
             let link = RoutineLink(paths: paths)
             if let text = MacNodeLink.encode(NodeToMac(routine: link.act(action), at: line.at)) { _ = write(text) }
             if action.verb != .history { lock.withLock { lastRoutines = nil } }
+            return
+        }
+        // The skills: an address takes as long as it takes, apart, and holds no beat.
+        if let ask = line.skill {
+            let at = line.at
+            follow { [self] in
+                if let text = MacNodeLink.encode(NodeToMac(skill: SkillLink(paths: paths).act(ask), at: at)) { _ = write(text) }
+                lock.withLock { lastSkills = nil }
+            }
             return
         }
         // A team stopped, resumed or woken from the project page: files, as the command line writes them.

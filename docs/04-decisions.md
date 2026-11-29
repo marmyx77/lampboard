@@ -8026,3 +8026,32 @@ done. «Pause all» remembers on this Mac which ones it paused: «Resume all» t
 **Why.** Engines were once reported done that nothing called, and screens that nothing answered.
 
 **Signal to revisit.** The timer is on, or the engine pauses and resumes all by itself (T-R25).
+
+## D296 · A machine's skills are read and changed from the Hub by `lampd skill`'s own functions
+
+**Decided.** `NodeToMac.skills` carries the shelf's list, never a text; `MacToNode.skill` asks, and
+`SkillLink` does it through the functions and the checks of `lampd skill`, answered by the
+question's own name. No word of a question may read as an option; a folder of the machine is
+reached by looking in a project, never by its path, and an address is read only when a person asks,
+apart from the link's beats. A skill is looked at (`look`, `SkillAudit`) before it can be added, and
+what stops it stops it there. A carried or fetched skill's text is changed in a copy. Opening a page
+asks the network nothing: an origin in a repository is compared only on the person's press.
+
+**Why.** A skill is text that agents obey (D228).
+
+**Signal to revisit.** Versions are kept on a role (T-S05), a skill is tried (T-S14), a run is given
+its skills (T-S10).
+
+## D297 · New project asks how to start, and says which ways are not there yet
+
+**Decided.** The sheet is the approved mock's: what it is (with a goal, written in CLAUDE.md where
+the project page reads it), who runs it, and four ways to start. «Talk it through» and «Give it one
+task» are drawn and off, with why: nothing in the engine carries an interview or a first task, and a
+conversation that pretends to is not shown. «Take a ready-made team» looks first and writes after;
+«Start empty» is as before, and what the old sheet had is under «More». A team is not added to a
+project that has one until the engine merges them (T-F17, T-F23). The person's own templates are
+folders of this Mac, written by `TeamExport` and judged each time they are read.
+
+**Why.** The owner approved the four ways; a control with no effect does not exist.
+
+**Signal to revisit.** The interview is carried (T-O03 to T-O13).

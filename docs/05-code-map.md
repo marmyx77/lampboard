@@ -1,13 +1,13 @@
 # Code map
 
-~160,100 lines of Swift across fourteen targets. For each file: what it contains, why
+~162,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  50,942 lines · 328 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    42,396 lines · 214 files   shell: AppKit, network, windows
-  LampBoardTests/  30,392 lines · 182 files   2114 cases, instantaneous
+  LampBoardCore/  51,387 lines · 331 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    43,823 lines · 218 files   shell: AppKit, network, windows
+  LampBoardTests/  30,509 lines · 183 files   2123 cases, instantaneous
   LampBoardE2E/    7,510 lines · 30 files   255 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         12,555 lines · 109 files   lampd: the Linux machine's service
+  LampDKit/         12,709 lines · 110 files   lampd: the Linux machine's service
   LampD/              729 lines · 1 files   lampd's command line
-  LampDTests/         6,885 lines · 27 files   lampd's suite, on Linux
+  LampDTests/         6,997 lines · 28 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2419,6 +2419,14 @@ as a project installs it, a failure of its own read as «let it go». Categories
 directives switch off. Everyday work — builds, a push of one's branch, an internal
 TestFlight upload, reading mail — goes on.
 
+## The skills' and the teams' pages
+
+### `SkillsWire.swift`, `SkillsScreen.swift`
+A machine's skills as they travel, what is asked of them, and what the Skills pages say (D296).
+
+### `TeamGallery.swift`
+The ready-made teams as cards: their kind, their trust, all that is wrong, what they bring, what is left out.
+
 ## `Recurring/`
 
 Recurring work on the screen (the approved mock 6, D295): pure, for the Mac and the phone.
@@ -3034,6 +3042,15 @@ The parity mock's colours, icons, buttons, notes, fields, tabs, toast and bare k
 ### `RecurListPage.swift`, `RecurRoutinePage.swift`, `RecurTabs.swift`
 The list and the project's part; a routine's page and Now; History, Changes, Edit and the new one.
 
+### `HubSkills.swift`, `SkillsPages.swift`
+The skills in the Hub (D296): what each machine keeps, what is asked of it; the list and one skill.
+
+### `TeamGalleryPages.swift`
+The ready-made teams: the gallery, one team with its files, what joins before it is written; the person's own, in `~/.lampboard/catalog`.
+
+### `HubStartPage.swift`
+New project with its four ways to start (D297), and everything the old sheet had under «More».
+
 ### `HubTeamHow.swift`
 «How it works» (the mock's `teamView`): who reports to whom, the director as the
 filter, and how the manager wakes — the digest and «each wake starts fresh» written
@@ -3394,7 +3411,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2114 cases
+## `LampBoardTests/` — 2123 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

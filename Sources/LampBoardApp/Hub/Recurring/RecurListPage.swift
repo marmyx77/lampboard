@@ -95,7 +95,9 @@ struct HubRecurringPage: View {
         if list.sections.isEmpty { Text("Nothing matches.").css(12.5).foregroundStyle(HubPalette.muted).padding(.vertical, 10) }
         ForEach(list.sections) { section in
             Text(section.project).css(13, .medium).foregroundStyle(HubPalette.muted).padding(.top, 20).padding(.bottom, 8)
-            RecRows(rows: section.rows, open: open)
+            ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
+                RecFramed(first: index == 0, last: index == section.rows.count - 1) { RecRow(row: row) { open(row.ref) } }
+            }
         }
         if list.more > 0 {
             Button("Show the other \(list.more)") { recurring.look.all = true }.buttonStyle(RecButtonStyle(size: .small)).padding(.top, 14)
@@ -155,6 +157,23 @@ struct RecRows: View {
     }
 }
 
+/// One row of a framed list, drawn alone: five hundred of them are laid out as they come.
+struct RecFramed<Content: View>: View {
+    let first: Bool
+    let last: Bool
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        let outer = UnevenRoundedRectangle(topLeadingRadius: first ? 10 : 0, bottomLeadingRadius: last ? 10 : 0, bottomTrailingRadius: last ? 10 : 0, topTrailingRadius: first ? 10 : 0)
+        let inner = UnevenRoundedRectangle(topLeadingRadius: first ? 9 : 0, bottomLeadingRadius: last ? 9 : 0, bottomTrailingRadius: last ? 9 : 0, topTrailingRadius: first ? 9 : 0)
+        content()
+            .background(HubPalette.panel)
+            .clipShape(inner)
+            .padding(EdgeInsets(top: first ? 1 : 0, leading: 1, bottom: 1, trailing: 1))
+            .background(outer.fill(HubPalette.line))
+            .frame(maxWidth: 760, alignment: .leading)
+    }
+}
+
 struct RecRow: View {
     let row: RecurringList.Row
     let open: () -> Void
@@ -198,6 +217,7 @@ struct HubRecurringSection: View {
 
     var body: some View {
         let rows = recurring.rows(project)
+        let stopped = stopped || recurring.machines.contains { $0.wire?.stopped.contains(project) == true }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(recurring.offers(project), id: \.offer.id) { host, offer in
                 RecNote(RecurringList.offer(offer)) {
