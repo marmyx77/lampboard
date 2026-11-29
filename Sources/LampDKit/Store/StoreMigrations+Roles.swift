@@ -27,5 +27,26 @@ extension StoreMigrations {
             ) STRICT;
             CREATE TABLE roleHiresSince (one INTEGER PRIMARY KEY CHECK (one = 1), at TEXT NOT NULL) STRICT;
             """),
+        StoreMigration(32, "a team's files and who changed them, what the person allows a role, a role being drafted", """
+            CREATE TABLE teamSaves (
+                project TEXT NOT NULL, seq INTEGER NOT NULL, state TEXT NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, source TEXT NOT NULL,
+                run TEXT, restoredFrom INTEGER, changes TEXT NOT NULL, item TEXT, PRIMARY KEY (project, seq)
+            ) STRICT;
+            CREATE TABLE teamSaveFiles (
+                project TEXT NOT NULL, seq INTEGER NOT NULL, path TEXT NOT NULL, beforeSha TEXT, afterSha TEXT, beforeText TEXT, afterText TEXT,
+                bytes INTEGER NOT NULL, PRIMARY KEY (project, seq, path)
+            ) STRICT;
+            CREATE TABLE teamHeads (
+                project TEXT NOT NULL, path TEXT NOT NULL, sha TEXT NOT NULL, text TEXT, PRIMARY KEY (project, path)
+            ) STRICT;
+            CREATE TABLE teamLooks (project TEXT PRIMARY KEY NOT NULL, at TEXT NOT NULL) STRICT;
+            CREATE TABLE roleSwitches (
+                id TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (id, name)
+            ) STRICT;
+            CREATE TABLE roleDrafts (
+                id TEXT PRIMARY KEY NOT NULL, project TEXT NOT NULL, draft TEXT NOT NULL, revision INTEGER NOT NULL, state TEXT NOT NULL, item TEXT,
+                createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+            ) STRICT;
+            """),
     ]
 }

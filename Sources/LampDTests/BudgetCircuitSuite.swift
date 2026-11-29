@@ -157,7 +157,7 @@ enum BudgetCircuitSuite {
                 t.expect(c.until { !alive(c) }, "its unit was stopped")
                 let said = (try? String(contentsOfFile: c.home + "/systemctl", encoding: .utf8)) ?? ""
                 t.expect(said.contains("--user stop --no-block lampboard-task-silent.service"), said)
-                t.expectEqual(stop(c, "silent#1")?.state, .delivered)
+                t.expect([.delivered, .settled].contains(stop(c, "silent#1")?.state), "told, or gone by now: \(stop(c, "silent#1")?.state.rawValue ?? "-")")
             }
         },
     ])

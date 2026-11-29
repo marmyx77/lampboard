@@ -67,7 +67,8 @@ enum RoleHireSuite {
             t.expectEqual(propose(b, role: "cto"), item, "asked again by the role: the person has it")
             press(b, item)
             t.expectEqual(b.role("growth")?.state, .ready)
-            t.expectEqual(entry(b, blocked)?.isOpen, true, "the director's to settle")
+            t.expectEqual(entry(b, blocked)?.isOpen, false, "the same words ask for what is there")
+            t.expectEqual(entry(b, blocked).flatMap { RoleProposal.stage(of: $0) }, .withdrawn)
         },
         // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › does not prepare a proposed hire until approval
         bench("lifecycle.test.ts :703 nothing is prepared of a proposed role until the yes; it is on the list, inert") { t, b in
@@ -85,13 +86,13 @@ enum RoleHireSuite {
         // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › blocks direct agent creation for authenticated company members without agent create permission
         // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › rejects direct agent creation when new agents require board approval
         // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › allows direct agent creation for authenticated board users with agent create permission when approval is not required
-        bench("agent-permissions-routes.test.ts :1256, :1387 an agent adds no role to a team that is there; :1348 the person does; a change of the roles there are is not a hire") { t, b in
+        bench("agent-permissions-routes.test.ts :1256, :1387 an agent adds no role to a team that is there; :1348 the person does; applied as it stands it changes nothing") { t, b in
             let (files, _) = TeamFolder.read(folder: b.folder)
             guard case .files(let new) = RoleHire.plan(try! RoleProposal.read(Data(payload.utf8), project: "x").get(), files: files, folder: "core-exec-team") else { return t.fail("no plan") }
             let more = files.merging(new) { $1 }, agent = Caller.agent("x")
             t.expect(RoleGate.applyRefusal(paths: b.paths, folder: b.folder, files: more, caller: agent)?.hasPrefix("growth: a new role is the person's to add") == true)
             t.expectNil(RoleGate.applyRefusal(paths: b.paths, folder: b.folder, files: more, caller: .person))
-            t.expectNil(RoleGate.applyRefusal(paths: b.paths, folder: b.folder, files: files, caller: agent))
+            t.expectNil(RoleGate.applyRefusal(paths: b.paths, folder: b.folder, files: files, caller: agent), "as it stands on the disk")
             t.expectNil(RoleGate.applyRefusal(paths: b.paths, folder: b.folder + "-new", files: files, caller: agent), "a team made new")
             // Written by hand into the folder, and registered without files: the same.
             try TeamFolder.write(new, to: b.folder)
@@ -432,7 +433,7 @@ enum RoleHireSuite {
             func cap(_ scope: BudgetScope, _ amount: Int) -> Bool {
                 (try? engine.write { tx in try BudgetBook(tx).set(scope, .tokens, .month, zone: "UTC", .init(amount: amount), by: "person") }) != nil
             }
-            func caps(_ scope: BudgetScope) throws -> BudgetPolicy? { try engine.write { try BudgetBook($0).policies().first { $0.scope == scope } } }
+            func caps(_ scope: BudgetScope) throws -> BudgetPolicy? { try engine.write { try BudgetBook($0).policies().first { $0.scope == scope && $0.window == .month } } }
             t.expect(cap(scope, 100) && cap(other, 100))
             _ = b.ask(.pause, "growth"); _ = b.ask(.resume, "growth")
             t.expectEqual(try caps(scope)?.closed, false, "a pause ends nothing")
@@ -442,7 +443,7 @@ enum RoleHireSuite {
             t.expectEqual(try caps(scope)?.amount, 100, "kept to be read")
             t.expectEqual(try caps(other)?.closed, false)
             t.expect(!cap(scope, 200))
-            let log = { try engine.read { try $0.query("SELECT action FROM budgetLog WHERE policy LIKE '%growth%' ORDER BY rowid").compactMap { $0["action"]?.text } } }
+            let log = { try engine.read { try $0.query("SELECT action FROM budgetLog WHERE policy LIKE '%growth%month%' ORDER BY rowid").compactMap { $0["action"]?.text } } }
             t.expectEqual(try log(), ["set", "closed"])
             try b.keeper.hire(project: b.project, role: "growth")
             t.expectEqual(try caps(scope)?.closed, false)

@@ -64,10 +64,15 @@ public enum RoleCommand {
         guard let found = package.role(slug) else { return no("\(slug) is not a role of \(project)") }
         // The director runs by the adapter teams.json names, as the waker starts it.
         let byCommand = slug == team.director && team.adapter == .command
-        var config = ProbeConfig(agent: byCommand ? .command : AgentChoice(found.settings.agent), folder: folder, maxTurns: team.maxTurns)
+        return .success((slug, base(team, agent: byCommand ? .command : AgentChoice(found.settings.agent), folder: folder, paths: paths)))
+    }
+
+    /// What every role of a team runs with: its folder, its account, its turns.
+    static func base(_ team: TeamsConfig.Team, agent: AgentChoice, folder: String, paths: LampDPaths) -> ProbeConfig {
+        var config = ProbeConfig(agent: agent, folder: folder, maxTurns: team.maxTurns)
         if let configDir = team.configDir { config.environment["CLAUDE_CONFIG_DIR"] = configDir }
         config.command = team.command
-        return .success((slug, config))
+        return config
     }
 
     public static func test(paths: LampDPaths, project: String, role: String?, hello: Bool, json: Bool, probe: RoleProbe,
