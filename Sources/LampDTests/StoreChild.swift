@@ -74,18 +74,33 @@ enum StoreChild {
                 }
             case "race":
                 // race <home> <event> <count>: the runs r0…, all seen running.
-                let store = try Store.open(p)
+                let began = Date()
+                let store: Store
+                do { store = try Store.open(p) } catch { say("error open after \(Date().timeIntervalSince(began)) s: \(error)"); return 1 }
                 guard let event = RunState.Event(rawValue: args[2]) else { return 64 }
                 _ = FileManager.default.createFile(atPath: home + "/ready-" + args[2], contents: nil)
                 while !FileManager.default.fileExists(atPath: home + "/go") { usleep(200) }
-                for i in 0..<n(3) {
-                    // Each at its own pace: neither has the file to itself.
-                    usleep(UInt32.random(in: 0...3000))
-                    let out = try store.write { try $0.move(Engine.Run.self, "r\(i)#1", seen: .running, event: event, by: args[2]) }
+                // From the two ends, to meet in the middle: each wins its first, whatever the
+                // machine's load, and the runs where they meet are raced for.
+                let other = args[2] == "stop" ? "exited" : "stop", count = n(3)
+                for (k, i) in (args[2] == "stop" ? Array(0..<count) : Array((0..<count).reversed())).enumerated() {
+                    // Each at its own pace: neither has the file to itself. «hot»: as fast as it can.
+                    if args.count < 5 { usleep(UInt32.random(in: 0...3000)) }
+                    let asked = Date()
+                    let out: MoveOutcome<Engine.Run>
+                    do { out = try store.write { try $0.move(Engine.Run.self, "r\(i)#1", seen: .running, event: event, by: args[2]) } } catch {
+                        say("error write \(k) after \(Date().timeIntervalSince(asked)) s: \(error)"); return 1
+                    }
                     switch out {
                     case .moved: say("won \(i)")
                     case .lost: say("lost \(i)")
                     default: say("odd \(i) \(out)")
+                    }
+                    // A state, not a time: the other has made its first move too.
+                    if k == 0, args.count < 5 {
+                        _ = FileManager.default.createFile(atPath: home + "/moved-" + args[2], contents: nil)
+                        let end = Date().addingTimeInterval(120)
+                        while !FileManager.default.fileExists(atPath: home + "/moved-" + other), Date() < end { usleep(500) }
                     }
                 }
             case "full":
