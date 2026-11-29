@@ -114,7 +114,7 @@ struct HubInboxEditor: NSViewRepresentable {
     }
 
     final class Field: NSTextView {
-        var hint = ""
+        var hint = "" { didSet { if hint != oldValue { needsDisplay = true } } }
         var send: () -> Void = {}
         var pictures: ([Data]) -> Void = { _ in }
 
@@ -145,8 +145,16 @@ struct HubInboxEditor: NSViewRepresentable {
         override func paste(_ sender: Any?) {
             // A picture is one of its pictures; words are words.
             let board = NSPasteboard.general
-            if board.string(forType: .string) == nil, HubInboxPictures.has(board) { return pictures(HubInboxPictures.read(board)) }
+            // A file copied in the Finder has its name beside it: the picture is meant.
+            let words = board.string(forType: .string) != nil && board.availableType(from: [.fileURL]) == nil
+            if !words, HubInboxPictures.has(board) { return pictures(HubInboxPictures.read(board)) }
             pasteAsPlainText(sender)
+        }
+
+        /// A text view greys Paste out when there are no words to paste.
+        override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+            if item.action == #selector(paste(_:)), isEditable, HubInboxPictures.has(.general) { return true }
+            return super.validateUserInterfaceItem(item)
         }
 
         override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

@@ -112,6 +112,19 @@ extension RegistroState.Entry {
         thread[i].way = delivery
         if !delivery.delivered { thread[i].way.dropped = true }
     }
+
+    /// The words that went with a gift, as far as they got, before it is another's.
+    mutating func freezeGift() {
+        guard let i = giftWords else { return }
+        thread[i].way = gift
+        if !gift.delivered { thread[i].way.dropped = true }
+    }
+
+    /// The words of the gift that stands now.
+    public var giftWords: Int? {
+        guard let givenAt else { return nil }
+        return thread.lastIndex { $0.message.what == ItemMessage.gift && $0.message.at == givenAt }
+    }
 }
 
 extension RegistroInboxJSON {

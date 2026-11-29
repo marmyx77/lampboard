@@ -92,7 +92,8 @@ public struct InboxItem: Sendable {
         switch row.ask {
         case .decide: return ("Decide", "decide")
         case .do: return ("Do", "do")
-        case .know: return (row.section == "broken" || row.kind == ItemKind.quotaExhausted.rawValue || row.kind == nil ? "Problem" : "Problem", "know")
+        // Shipped and waiting for its check: nothing is wrong with it.
+        case .know: return (row.group == .check ? "Check" : "Problem", "know")
         }
     }
 
@@ -254,10 +255,10 @@ public struct InboxItem: Sendable {
         return out
     }
 
-    /// Its link, over the buttons: beside the options, or beside what is asked.
+    /// Its links, over the buttons: beside the options, or beside what is asked.
     public var links: [ItemButton] {
         guard isOpen, slots.isEmpty else { return [] }
-        return [facts?.link.flatMap(Self.link)].compactMap { $0 }
+        return ([facts?.link].compactMap { $0 } + (facts?.links ?? [])).compactMap(Self.link)
     }
 
     private var did: ItemButton {
@@ -323,9 +324,14 @@ public struct InboxItem: Sendable {
     }
 
     /// The items of the same visit, still to do.
-    public var related: [ItemButton] {
+    public var related: [ItemButton] { visits.map(\.button) }
+
+    /// The same, each with what the visit is: «Same visit to Vercel:».
+    public var visits: [(says: String, button: ItemButton)] {
         guard isOpen else { return [] }
-        return (facts?.related ?? []).compactMap { id in here.titles[id].map { ItemButton(.show(id), $0) } }
+        return (facts?.related ?? []).compactMap { id in
+            here.titles[id].map { (says: "Same visit" + (facts?.visit?[id].map { " " + $0 } ?? "") + ":", button: ItemButton(.show(id), $0)) }
+        }
     }
 
     // MARK: - The conversation

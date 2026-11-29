@@ -69,7 +69,7 @@ enum InboxE2ESuite {
                 a.expectEqual(machine.text("lead"), "1 did not arrive")
                 a.expectEqual(machine.text("chosen"), "test/feed")
                 machine.press(["view": "done"])
-                a.expectEqual(sections(), ["Today · 4", "Told, nothing to do · decided or shipped without you · 1"])
+                a.expectEqual(sections(), ["Today · 2", "Told, nothing to do · decided or shipped without you · 1"])
             },
 
             TestCase("an option: held six seconds, Undo, Send now, delivered, picked up, done, Next") { a in
@@ -137,7 +137,7 @@ enum InboxE2ESuite {
                 guard fresh(a) else { return }
                 choose("vtok")
                 a.expectEqual(machine.list("steps").count, 4)
-                a.expectEqual(machine.list("related"), ["Replace the checks' secret"], "the same visit")
+                a.expectEqual(machine.list("related"), ["Same visit to the host: Replace the checks' secret"], "the same visit, by its name")
                 press("copy.1", a)
                 a.expectEqual(machine.page["copied"] as? Int, 1)
                 press("tick.0", a)
@@ -157,6 +157,7 @@ enum InboxE2ESuite {
                 press("sendNow", a)
                 a.expectEqual(machine.receive().first?.to, "shop/director")
                 a.expect(wait(4) { title() == "On its way to director" }, box())
+                a.expect(machine.list("thread").contains { $0.hasPrefix("you | Please take this one. | ") && $0.hasSuffix(", sent") }, "\(machine.list("thread"))")
                 // It takes it back with one step done: the rest is the person's.
                 machine.happen(.ticked(item: "vtok", step: 1, on: true, by: "agent:director"), quietly: true)
                 machine.reply("vtok", "Step 2 is done. The others need your login.", back: true)

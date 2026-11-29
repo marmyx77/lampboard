@@ -7763,13 +7763,23 @@ state, each button drawn is a verb its machine takes on that item now.
   `~/.lampboard/inbox-drafts`, `0600`. A crash sends nothing: words are back in their field, a
   choice is kept, and nothing leaves by itself. An answer whose question changed while it was
   held stops and gives its words back (D200); so does one its machine refuses.
-- **Words are a message** (`say`); an answer where that is all the machine takes, and on an
-  item with a frozen act, which a message would leave to run at its deadline.
+- **Words are a message** (`say`); an answer where that is all the machine takes. They hold a
+  frozen act at its deadline, as an answer does; so does a line in its conversation (`spoke`),
+  and so does opening the item again. Asked anew, it stays held: the person has spoken on it.
+- **What a gift says goes with it**: in the item's conversation, with the gift's own stage, and
+  in what the agent reads. An agent cannot write it (`lampd item give` from a session).
+- **A joined item is a sign** of the one it joined, and no row of its own, in *Done* either.
+- **The same visit has a name** (`--with <item>="to Vercel"`), and an item up to three
+  addresses (`--link`, repeated). An address is drawn as one; a pull request is a button.
+  Shipped and not seen working is *Check*, not *Problem*.
+- **An option that left can be changed before its machine has said so**: the link is in order.
 - **Nobody to write to, or no link**: the words are kept here and said to be, with *Send it
   now* once there is somebody.
 - **The conversation opened from an item** has the item over it. `spoke` is sent for a line
-  typed with keys this window passed on to that terminal. A line with a paste, a drop, the
-  phone's bytes or a proposed text in it is not told; nor is a Return with nothing typed.
+  typed with keys this window passed on to that terminal, while it is attached. A line with a
+  paste, a drop, the phone's bytes or a proposed text in it is not told; nor is a Return with
+  nothing typed, nor one into an attach that ended or an ssh still asking.
+- **VoiceOver reads the list, then the item**, never line by line across the two.
 - **A `lampd` that does not place its rows** is placed here from their sections, and what it
   does not take is said. The machine that keeps an item says what it takes; with several, each
   its own.

@@ -98,8 +98,10 @@ from its conversation is not `lampd item say`: it does not stop the clock.
 | `estimate` | minutes |
 | `notBetween` | `from`, `to` as `HH:mm`, the `zone` they are in (none: the person's), and a short `label`. The snooze it offers is `ItemPage.snoozes(now:window:calendar:)`, its small words the label |
 | `related` | items of the same visit, by id, at most three, none of them done; each names the other |
+| `links` | the addresses after `link`, at most two: a pull request (`ItemLink.isPullRequest`) is drawn as a button, another address as one |
+| `visit` | what the visit is, by the other's id, in the words after «Same visit»: «to Vercel» |
 | `prior` | a decision already taken: `item`, `text`, `at` |
-| `signals` | one cause, several identities: `identity`, `title`, `count`, `last` |
+| `signals` | one cause, several identities: `identity`, `title`, `count`, `last`. An item joined to another is here and in no view of its own, and *Done* finds it by its title |
 | `suggested` | the agent offered first for «Nobody is on it», an id of `facts.give` |
 | `closesWhen` | «It closes when: …» |
 | `ifNothing`, `why`, `link`, `check`, `options` | as in 2.6; an option may have a `detail` |
@@ -108,7 +110,7 @@ from its conversation is not `lampd item say`: it does not stop the clock.
 | `settled` | what made it done: `by` is `check`, `agent` (only its word: draw «says `name`»), `person` or `rule`; `name`, `at`. Never drawn alike |
 | `format` | what the item lacks of its kind's format, in warn mode |
 | `filed` | its source's own words, when they are not the title or the sentence; cut at 400 characters |
-| `thread` | the messages, oldest first: `id`, `by` (`you`, `agent`, `rule`), `name`, `text`, `at`, `device`, `files`, `stage`, `why`, `read`, `what` (`answer`, `asked`, `stale`, `spoke`, `takeback`, `files`), `version` |
+| `thread` | the messages, oldest first: `id`, `by` (`you`, `agent`, `rule`), `name`, `text`, `at`, `device`, `files`, `stage`, `why`, `read`, `what` (`answer`, `asked`, `stale`, `spoke`, `takeback`, `files`, `give`), `version` |
 
 The thread carries the last twenty messages of an open or waiting item and the last four
 of a done one, each cut at 4000 characters.
@@ -129,6 +131,7 @@ is `MacToNode.item`; over `v1` the op `item`, action key; over ssh `lampd item <
 | `retry` | `to` | what is stuck, sent again, to the route or to one of `facts.give`; with no word back, the question asked again |
 | `close` | | done on the person's word; `reopen` takes it back (`lampd item settle`) |
 | `spoke` | | they wrote in the conversation opened from the item (D199) |
+| `give` | `to`, `text` | as today; the words are in `thread` with `what: "give"` and the gift's own `stage`, and the agent reads them |
 | `join` | `to` | the same as another item: one stays, the other is its signal |
 
 **The question may change under the person's hands.** An item asked anew (D200) has a higher
@@ -146,11 +149,15 @@ the field. And a refused answer's words go back to the field too, never away.
 
 **`spoke` is the app's word, and the app's duty.** It is sent when the person sends a line in
 the app's own terminal, with the conversation opened from that item and still on it, and only
-for keys the app itself passed on: never for text pasted or typed by automation, never for a
+for keys the app itself passed on, to a terminal that is attached to it: never for text pasted or typed by automation, never for a
 line sent from another terminal, another window or another app, and never because a
 transcript grew. An app that cannot tell does not send it. In `thread` it is a message by
 `you` with `what: "spoke"`, the words *you wrote in the conversation*, no `stage`, and it is
 not in `trip`. A second line after it is not a second message.
+
+**An act at its deadline.** The person's words on an item (`say`, `spoke`), and an item opened
+again however it was, hold its frozen act as an answer does: `facts.act.runs` is false from then
+on, until it closes or is written as a new item.
 
 A refusal comes back as today: `NodeToMac.refused`, `v1` `bad_request`.
 

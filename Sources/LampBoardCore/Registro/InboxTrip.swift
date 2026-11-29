@@ -41,7 +41,10 @@ extension InboxItem {
                                 rail: [.init("Sent", now: true), .init("Delivered"), .init("Picked up"), .init("Done")])
         case .sent, .kept:
             let at = local.at ?? local.say.pressed
-            return InboxTripBox(title: "On its way to \(to)", buttons: [nextButton],
+            // Over the same link, after the answer: its machine reads them in order.
+            let answer = (local.say.kind == .option || local.say.kind == .prior) && here.can.contains("say")
+                && InboxSay.verb(local.say.kind, on: row, can: here.can) == .answer
+            return InboxTripBox(title: "On its way to \(to)", buttons: (answer ? [ItemButton(.change, "Change my answer")] : []) + [nextButton],
                                 rail: [.init("Sent \(words.when(at))", .on), .init("Delivered", now: true), .init("Picked up"), .init("Done")])
         }
     }

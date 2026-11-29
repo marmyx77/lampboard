@@ -30,7 +30,7 @@ struct HubInboxItemView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             let who = item.who
             HStack(spacing: 7) {
                 if who.conversation { InboxLamp(status: feed.lamp(item.row)) }

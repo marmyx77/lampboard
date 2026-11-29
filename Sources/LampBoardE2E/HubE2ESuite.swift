@@ -419,7 +419,7 @@ enum HubE2ESuite {
                 a.expectEqual(press(#"{"press":"give.builder"}"#), 204)
                 a.expect(page()["opened"] is NSNull, "the choice closes")
                 a.expectEqual(press(#"{"press":"sendNow"}"#), 204)
-                a.expectEqual(last(), "give p2 site/builder")
+                a.expectEqual(last(), "give p2 Please take this one. site/builder")
                 // Refused by its machine, it is the person's again.
                 a.expectEqual(press(#"{"refuse":{"item":"p2","why":"no conversation of builder is known"}}"#), 204)
                 a.expect(wait(4) { said() == "Not sent: no conversation of builder is known." }, said())

@@ -104,13 +104,15 @@ struct HubInboxSpoke: NSViewRepresentable {
         }
 
         private func heard(_ event: NSEvent) {
-            guard let window, event.window === window, window.isKeyWindow, let terminal, window.firstResponder === terminal else { return }
-            let key = Self.key(event), shared = terminal as? SharedTerminalView
+            guard let window, event.window === window, window.isKeyWindow, let terminal, window.firstResponder === terminal,
+                  let shared = terminal as? SharedTerminalView else { return }
+            let key = Self.key(event)
             // What was put there before this began is in the line too.
-            if shared?.hasForeign == true { line.wrote() }
+            if shared.hasForeign { line.wrote() }
             let theirs = line.press(key)
-            if key == .enter || key == .drops { shared?.hasForeign = false }
-            guard theirs, let from else { return }
+            if key == .enter || key == .drops { shared.hasForeign = false }
+            // Into an attach that ended, or an ssh still asking, nothing reached its agent.
+            guard theirs, shared.process?.running == true, shared.getTerminal().bracketedPasteMode, let from else { return }
             feed?.spoke(from.id)
         }
 

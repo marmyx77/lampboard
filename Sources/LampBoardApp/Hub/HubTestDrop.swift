@@ -76,9 +76,32 @@ enum HubTestDrop {
         handle.carried(by: travelled)
     }
 
-    static func key(_ code: UInt16, _ characters: String, in window: NSWindow) {
+    /// A point of the screen from its top left, in AppKit's.
+    static func point(_ o: [String: Any]) -> NSPoint? {
+        guard let x = o["x"] as? Double, let y = o["y"] as? Double, let screen = NSScreen.screens.first else { return nil }
+        return NSPoint(x: x, y: screen.frame.maxY - y)
+    }
+
+    /// Files carried over a point of the window and let go there, as AppKit hands them to
+    /// the deepest view that takes them.
+    static func drop(files: [String], at screen: NSPoint, in host: NSView) -> Bool {
+        guard let window = host.window else { return false }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("lampboard.test.files"))
+        pasteboard.clearContents()
+        pasteboard.writeObjects(files.map { URL(fileURLWithPath: $0) as NSURL })
+        let info = TestDraggingInfo(pasteboard: pasteboard, window: window, at: window.convertPoint(fromScreen: screen))
+        func takers(_ view: NSView) -> [NSView] { (view.registeredDraggedTypes.isEmpty ? [] : [view]) + view.subviews.flatMap(takers) }
+        for taker in takers(host).filter({ $0.convert($0.bounds, to: nil).contains(info.draggingLocation) }).reversed() {
+            _ = taker.draggingEntered(info)
+            guard taker.draggingUpdated(info) != [] else { continue }
+            return taker.prepareForDragOperation(info) && taker.performDragOperation(info)
+        }
+        return false
+    }
+
+    static func key(_ code: UInt16, _ characters: String, keys: NSEvent.ModifierFlags = [], in window: NSWindow) {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
-            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: keys, timestamp: ProcessInfo.processInfo.systemUptime,
                                                windowNumber: window.windowNumber, context: nil, characters: characters,
                                                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { continue }
             NSApp.postEvent(event, atStart: false)

@@ -32,6 +32,9 @@ public struct ItemButton: Sendable, Equatable, Identifiable {
         self.enabled = enabled
     }
 
+    /// One of several of the same kind, as it is drawn.
+    public var drawn: String { id + "|" + title }
+
     public var id: String {
         switch act {
         case .option(let id): return "option." + id

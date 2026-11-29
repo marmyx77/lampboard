@@ -123,7 +123,7 @@ struct InboxButtonStyle: ButtonStyle {
 extension ItemButton {
     /// How it is drawn: an address is drawn as one.
     @MainActor var kind: InboxButtonStyle.Kind {
-        if case .link = act { return .link }
+        if case .link(let url) = act { return ItemLink.isPullRequest(url) ? .plain : .link }
         switch style {
         case .primary: return .primary
         case .plain: return .plain

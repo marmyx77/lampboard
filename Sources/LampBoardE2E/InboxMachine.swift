@@ -78,13 +78,18 @@ final class InboxMachine {
         let new = Array(all.dropFirst(taken))
         taken = all.count
         for action in new {
+            let now = Date()
+            if action.verb == .give, let words = action.text {
+                events.append(RegistroEvent(at: now, .said(item: action.item, message: ItemMessage(
+                    id: "m-\(events.count)", by: "you", text: words, at: now, device: "mac", what: ItemMessage.gift), back: nil)))
+            }
             let files = action.files?.map { ItemFile(id: $0, name: $0, type: "image/png", bytes: 100) }
             if action.verb == .say || (action.verb == .answer && files != nil) {
                 let message = ItemMessage(id: "m-\(events.count)", by: "you", text: action.verb == .say ? action.text ?? "" : "", at: Date(), device: "mac", files: files,
                                           what: action.verb == .say ? nil : "files")
                 events.append(RegistroEvent(at: Date(), .said(item: action.item, message: message, back: nil)))
             }
-            if let event = action.event(at: Date(), device: "mac") { events.append(event) }
+            if let event = action.event(at: now, device: "mac") { events.append(event) }
         }
         return new
     }

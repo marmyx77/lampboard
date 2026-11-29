@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LampBoardCore
 import TestKit
@@ -17,6 +18,7 @@ enum InboxTalkE2ESuite {
         let domain = "com.lampboard.app.test.\(app.home.lastPathComponent)"
         let bin = app.home.appendingPathComponent(".local/bin"), folder = "/tmp/lbtalk-e2e/shop"
         var sleeper: Process?
+        var started = false
 
         app.beforeLaunch = { home in
             try? FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
@@ -28,7 +30,7 @@ enum InboxTalkE2ESuite {
             [ "$1" = "-u" ] && shift
             case "$1" in
               list-panes) cat "$here/panes.txt" 2>/dev/null ;;
-              attach-session) printf '\\033[?2004h'; stty raw -echo 2>/dev/null; exec dd bs=1 of="$here/typed.txt" 2>/dev/null ;;
+              attach-session) echo $$ > "$here/attach.pid"; printf '\\033[?2004h'; stty raw -echo 2>/dev/null; exec dd bs=1 of="$here/typed.txt" 2>/dev/null ;;
               has-session) exit 1 ;;
               display-message) t="$4"; t="${t#=}"; printf '%s:0.0\\n' "${t%:}" ;;
             esac
@@ -53,16 +55,44 @@ enum InboxTalkE2ESuite {
         func report() -> [String: Any] { machine.report() }
         func ready() -> Bool {
             if app.isRunning { return true }
+            // Started once: one that is gone is a failure to say, not to start again.
+            guard !started else { return false }
+            started = true
             let defaults = UserDefaults(suiteName: domain)
             defaults?.removePersistentDomain(forName: domain)
             defaults?.set(true, forKey: "terminal.sessions")
             defaults?.synchronize()
             guard (try? app.start()) != nil else { return false }
             app.sendHook(HookPayloads.sessionStart(sessionId: talk, cwd: folder), entrypoint: "cli")
-            return wait(10) { (app.sessions()?.sessions.count ?? 0) >= 1 }
+            // The conversation is opened in its terminal once its pane was looked for.
+            func looked() -> Bool {
+                let calls = (try? String(contentsOf: bin.appendingPathComponent("tmux-calls.txt"), encoding: .utf8)) ?? ""
+                return calls.components(separatedBy: "list-panes").count > 2
+            }
+            return wait(10) { (app.sessions()?.sessions.count ?? 0) >= 1 } && wait(15, until: looked)
                 && wait(10) { app.raw(method: "POST", path: AppConfig.hubOpenPath, body: #"{"session":"inbox"}"#).status == 204 }
                 && wait(8) { report()["centre"] as? String == "inbox" }
         }
+        func inbox() -> Bool {
+            machine.wish(["backToInbox": true])
+            _ = app.raw(method: "POST", path: AppConfig.hubOpenPath, body: #"{"session":"inbox"}"#)
+            machine.wish(["app": ["hubKey": true]])
+            return wait(8) { report()["centre"] as? String == "inbox" && (report()["app"] as? [String: Any])?["hubKey"] as? Bool == true }
+        }
+        func at(_ id: String) -> [String: Any]? {
+            var found: AccessReader.Element?
+            _ = wait(5) { found = AccessReader.element(id, pid: pid_t(app.processIdentifier)); return found != nil }
+            return found.map { ["x": Double($0.middle.x), "y": Double($0.middle.y)] }
+        }
+        func drop(_ file: String, on id: String) -> Int { at(id).map { machine.wish(["dropAt": $0.merging(["files": [file]]) { a, _ in a }]) } ?? -1 }
+        func click(_ id: String) -> Bool {
+            var found: AccessReader.Element?
+            _ = wait(5) { found = AccessReader.element(id, pid: pid_t(app.processIdentifier)); return found != nil }
+            found.map(AccessReader.press)
+            return found != nil
+        }
+        func hasKeys() -> Bool { (report()["app"] as? [String: Any])?["fieldHasKeys"] as? Bool == true }
+        func attached() -> Int { machine.page["attached"] as? Int ?? -1 }
         func key(_ code: Int, _ characters: String) { machine.wish(["key": ["code": code, "characters": characters]]); Thread.sleep(forTimeInterval: 0.15) }
         func spoke() -> Int { machine.list("pressed").filter { $0 == "spoke cover" }.count }
         func typed() -> String { (try? String(contentsOf: bin.appendingPathComponent("typed.txt"), encoding: .utf8)) ?? "" }
@@ -129,6 +159,124 @@ enum InboxTalkE2ESuite {
                 key(36, "\r")
                 Thread.sleep(forTimeInterval: 1)
                 a.expectEqual(machine.list("pressed").count, now, "nothing is said of it")
+            },
+
+            TestCase("a line typed into an attach that ended is not told: nothing reached its agent") { a in
+                guard ready() else { return a.fail("no instance") }
+                machine.add(InboxFixture.item("cover3", .question, "shop", "And now?", "A or B.") { $0.options = InboxFixture.options([("a", "The first", "")]) })
+                machine.say()
+                guard inbox() else { return a.fail("the Inbox never had the keys") }
+                machine.press(["view": "todo"])
+                a.expect(wait(4) { machine.list("list").contains("test/cover3") }, "\(machine.list("list"))")
+                machine.press(["choose": "test/cover3"])
+                machine.press(["press": "open"])
+                a.expect(wait(8) { report()["centre"] as? String == "terminal" }, "\(report()["centre"] ?? "-")")
+                guard inTerminal() else { return a.fail("the terminal never had the keys") }
+                let pid = (try? String(contentsOf: bin.appendingPathComponent("attach.pid"), encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                guard let pid else { return a.fail("no attach") }
+                kill(pid, SIGKILL)
+                Thread.sleep(forTimeInterval: 1)
+                let told = machine.list("pressed").count
+                key(1, "s")
+                key(36, "\r")
+                Thread.sleep(forTimeInterval: 1)
+                a.expectEqual(machine.list("pressed").count, told, "\(machine.list("pressed"))")
+            },
+
+            TestCase("the keys as they are pressed: j and k, a number, r, Esc, o; none while something is written") { a in
+                guard ready() else { return a.fail("no instance") }
+                machine.reset()
+                for name in ["one", "two", "three"] {
+                    machine.add(InboxFixture.item(name, .question, "shop", "Question \(name)?", "A or B.") { $0.options = InboxFixture.options([("a", "The first", ""), ("b", "The second", "")]) })
+                }
+                machine.say()
+                guard inbox() else { return a.fail("the Inbox never had the keys") }
+                machine.press(["view": "todo"])
+                a.expect(wait(4) { machine.list("list").count == 3 }, "\(machine.list("list"))")
+                machine.press(["choose": machine.list("list")[0]])
+                key(38, "j")
+                a.expect(wait(3) { machine.text("chosen") == machine.list("list")[1] }, machine.text("chosen"))
+                key(40, "k")
+                a.expect(wait(3) { machine.text("chosen") == machine.list("list")[0] }, machine.text("chosen"))
+                key(19, "2")
+                a.expect(wait(3) { machine.list("boxes").first?.hasPrefix("Sending to director in") == true }, "\(machine.list("boxes"))")
+                machine.press(["press": "cancel"])
+                key(15, "r")
+                a.expect(wait(3) { hasKeys() }, "r takes the keys to the field")
+                key(38, "j")
+                a.expect(wait(3) { machine.text("draft") == "j" }, "written, not moved: \(machine.text("draft"))")
+                key(53, "\u{1B}")
+                a.expect(wait(3) { !hasKeys() }, "Esc gives them back")
+                key(38, "j")
+                a.expect(wait(3) { machine.text("chosen") == machine.list("list")[1] }, machine.text("chosen"))
+                key(31, "o")
+                a.expect(wait(8) { report()["centre"] as? String == "terminal" }, "o opens its conversation")
+                _ = inbox()
+            },
+
+            TestCase("a picture pasted with ⌘V, dropped on the page and on a slot; the open panel asks for one, or for several") { a in
+                guard ready() else { return a.fail("no instance") }
+                machine.reset()
+                machine.add(InboxFixture.item("shots", .onlyYou, "shop", "Send two screenshots", "One visit.") { $0.slots = ["The reasons", "The stats"] })
+                machine.say()
+                guard inbox() else { return a.fail("the Inbox never had the keys") }
+                a.expect(wait(4) { machine.list("list") == ["test/shots"] }, "\(machine.list("list"))")
+                machine.press(["choose": "test/shots"])
+                let picture = "/tmp/lbtalk-e2e/picture.png"
+                let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==") ?? Data()
+                try? png.write(to: URL(fileURLWithPath: picture))
+                let board = NSPasteboard.general
+                let kept = board.pasteboardItems?.map { item in
+                    item.types.reduce(into: NSPasteboardItem()) { copy, type in if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
+                } ?? []
+                defer { board.clearContents(); board.writeObjects(kept) }
+                board.clearContents()
+                board.setData(png, forType: .png)
+                machine.wish(["key": ["code": 9, "characters": "v", "command": true]])
+                a.expect(wait(4) { attached() == 1 }, "pasted with no field open: \(attached())")
+                key(15, "r")
+                a.expect(wait(3) { hasKeys() }, "the field has the keys")
+                machine.wish(["key": ["code": 9, "characters": "v", "command": true]])
+                a.expect(wait(4) { attached() == 2 }, "pasted in the field: \(attached())")
+                key(53, "\u{1B}")
+                a.expectEqual(drop(picture, on: "hub.inbox.item.title"), 204)
+                a.expect(wait(4) { attached() == 3 }, "let go on the page: \(attached())")
+                a.expectEqual(drop(picture, on: "hub.inbox.slot.1"), 204)
+                a.expect(wait(4) { machine.list("slots") == ["- The reasons", "+ The stats"] }, "the slot it was let go on, and only that: \(machine.list("slots"))")
+                a.expectEqual(attached(), 3, "and not the page's")
+                machine.press(["choosing": true])
+                defer { machine.press(["choosing": false]) }
+                a.expect(click("hub.inbox.slot.0"), "pressed")
+                a.expect(wait(5) { (report()["choosing"] as? [String: Any])?["several"] as? Bool == false }, "a slot asks for one")
+                machine.wish(["cancelChoosing": true])
+                a.expect(wait(4) { report()["choosing"] is NSNull }, "cancelled")
+                a.expect(click("hub.inbox.attach"), "pressed")
+                a.expect(wait(5) { (report()["choosing"] as? [String: Any])?["several"] as? Bool == true }, "the message asks for several")
+                machine.wish(["cancelChoosing": true])
+                a.expect(wait(4) { report()["choosing"] is NSNull }, "cancelled")
+                a.expectEqual(attached(), 3, "cancelling changes nothing")
+            },
+
+            TestCase("VoiceOver meets a page in the order it is read: who, what, what is asked, the buttons, the field, where it goes") { a in
+                guard ready() else { return a.fail("no instance") }
+                machine.reset()
+                machine.add(InboxFixture.item("one", .question, "shop", "Which host?", "Two are free.") {
+                    $0.options = InboxFixture.options([("a", "The first", "Cheaper"), ("b", "The second", "")])
+                    $0.ifNothing = "Nothing moves."
+                })
+                machine.say()
+                guard inbox() else { return a.fail("the Inbox never had the keys") }
+                machine.press(["choose": "test/one"])
+                guard AccessReader.allowed else { return a.fail("this machine lets nothing read accessibility: the order was not looked at") }
+                var heard: [String] = []
+                _ = wait(6) {
+                    heard = AccessReader.elements(pid: pid_t(app.processIdentifier), inside: "hub.inbox.page").map { "\($0.role) \($0.id): \($0.says)" }
+                    return heard.contains { $0.contains("hub.inbox.send") }
+                }
+                func at(_ words: String) -> Int { heard.firstIndex { $0.contains(words) } ?? -1 }
+                let order = ["hub.inbox.tab.todo", "hub.inbox.lead", "hub.inbox.row.test/one", "hub.inbox.keys", "hub.inbox.item.who", "hub.inbox.session", "hub.inbox.item.title", "Two are free.", "Nothing moves.", "The first, Cheaper", "The second", "Not now…", "More",
+                             "Write to director…", "hub.inbox.attach", "hub.inbox.send", "hub.inbox.goes"].map(at)
+                a.expect(!order.contains(-1) && order == order.sorted(), "\(order) in \(heard)")
             },
 
             TestCase("closing the instance leaves nothing behind") { a in

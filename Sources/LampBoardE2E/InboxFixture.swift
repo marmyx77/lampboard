@@ -56,7 +56,8 @@ enum InboxFixture {
             item("prs", .question, "blog", "New page: merge or close?", "Two requests have not moved since 7 October.") {
                 $0.options = options([("m", "Merge both", "The new page goes live"), ("c", "Close them", "Today's page stays")], proposed: false)
                 $0.estimate = 3
-                $0.link = ItemLink("https://example.com/442", title: "#442")
+                $0.link = ItemLink("https://example.com/pull/442", title: "#442")
+                $0.links = [ItemLink("https://example.com/pull/443", title: "#443")!]
             },
             item("trial", .question, "blog", "Who measures the trials?", "47 trials since September.") {
                 $0.options = options([("mk", "The blog measures them", "It counts once a day")], proposed: false)
@@ -71,6 +72,7 @@ enum InboxFixture {
                 $0.estimate = 5
                 $0.notBetween = visit
                 $0.related = ["chk"]
+                $0.visit = ["chk": "to the host"]
             },
             item("chk", .onlyYou, "shop", "Replace the checks' secret", "Printed with the token.") {
                 $0.steps = [ItemStep(text: "Make a random value", command: "openssl rand -hex 32"), ItemStep(text: "Save it", command: "gh secret set CHECK")]

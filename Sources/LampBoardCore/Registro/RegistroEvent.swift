@@ -186,6 +186,7 @@ public struct RegistroAction: Codable, Equatable, Sendable {
             if until == nil { return "a snooze carries its date" }
         case .give:
             if (to ?? "").isEmpty { return "give says to whom" }
+            if let text, text.count > ItemMessage.maxText { return "a message is at most \(ItemMessage.maxText) characters" }
         default:
             break
         }

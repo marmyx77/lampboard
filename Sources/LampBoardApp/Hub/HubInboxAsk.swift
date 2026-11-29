@@ -18,9 +18,9 @@ struct HubInboxAsk: View {
         if !item.actions.isEmpty { HubInboxButtons(feed: feed, buttons: item.actions) }
         check
         HubInboxSheet(feed: feed, item: item)
-        ForEach(item.related) { other in
-            HStack(spacing: 4) {
-                Text("Same visit:").ink(13).foregroundStyle(HubPalette.muted)
+        ForEach(item.visits, id: \.button.id) { says, other in
+            HStack(spacing: 0) {
+                Text(says + " ").ink(13).foregroundStyle(HubPalette.muted)
                 Button(other.title) { feed.press(other) }.buttonStyle(InboxLinkStyle(size: 13)).accessibilityIdentifier("hub.inbox.related")
             }
             .padding(.top, 10)
@@ -90,7 +90,8 @@ struct HubInboxOption: View {
         }
         .buttonStyle(.plain).onHover { hovering = $0 }
         .accessibilityIdentifier("hub.inbox.action.\(option.button.id)")
-        .accessibilityLabel(option.button.title + (option.proposed ? ", agent's proposal" : option.onlyYou ? ", Touch ID" : ""))
+        .accessibilityLabel(([option.button.title, option.detail, option.proposed ? "agent's proposal" : option.onlyYou ? "Touch ID" : nil])
+            .compactMap { $0 }.joined(separator: ", "))
     }
 
     private var fill: Color { marked ? (hovering ? InboxInk.accentHover : HubPalette.accentSoft) : hovering ? HubPalette.soft : HubPalette.panel }
@@ -103,7 +104,8 @@ struct HubInboxButtons: View {
 
     var body: some View {
         MockFlow(spacing: 6) {
-            ForEach(buttons) { button in
+            // Two addresses are two buttons of the same kind.
+            ForEach(buttons, id: \.drawn) { button in
                 if button.act == .popMore {
                     Button { feed.press(button) } label: { InboxDots() }.buttonStyle(InboxButtonStyle.acts(.ghost, bare: true))
                         .accessibilityLabel("More").accessibilityIdentifier("hub.inbox.action.more")

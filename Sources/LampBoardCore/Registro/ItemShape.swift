@@ -167,7 +167,9 @@ extension RegistroItem {
         prior = again.prior ?? prior
         suggested = again.suggested ?? suggested
         related = again.related ?? related
+        visit = again.visit ?? visit
         closesWhen = again.closesWhen ?? closesWhen
+        links = again.links ?? links
         lacks = again.lacks
     }
 }

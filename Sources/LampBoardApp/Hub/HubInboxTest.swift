@@ -51,7 +51,7 @@ extension HubInboxFeed {
         out["more"] = item.more.map(\.title)
         out["give"] = item.give.map(\.name)
         out["snoozes"] = item.snoozes().map { $0.title + ($0.small.map { " · " + $0 } ?? "") }
-        out["related"] = item.related.map(\.title)
+        out["related"] = item.visits.map { $0.says + " " + $0.button.title }
         out["joinable"] = item.joinable.map(\.id)
         switch item.check {
         case .line(let text)?: out["check"] = text
@@ -111,6 +111,7 @@ extension HubInboxFeed {
             machine.payload.value = decoded
         }
         if let offline = wish["offline"] as? Bool { machine.isOnline = !offline; refresh() }
+        if let real = wish["choosing"] as? Bool { machine.choosesForReal = real }
         if let why = wish["refusePictures"] as? String { machine.refusesPictures = why.isEmpty ? nil : why }
         if let refusal = wish["refuse"] as? [String: String], let item = refusal["item"], let why = refusal["why"] {
             machine.refusals.send((HubInboxTestMachine.host, ItemRefusal(item: item, why: why)))
