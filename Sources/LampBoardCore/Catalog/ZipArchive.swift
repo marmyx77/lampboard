@@ -87,12 +87,17 @@ public enum ZipArchive {
 
     /// nil for a folder.
     private static func normalized(_ raw: String) throws -> String? {
-        let path = raw.replacingOccurrences(of: "\\", with: "/")
-        let parts = path.split(separator: "/")
-        guard !path.hasPrefix("/"), !parts.contains(".."), !parts.contains("."), !path.contains("\0") else {
+        let path = raw.replacingOccurrences(of: "\\", with: "/", options: .literal)
+        let parts = PlainPath.parts(path)
+        guard parts.first != "", !parts.contains(".."), !parts.contains("."), !PlainPath.has(path, "\0") else {
             throw Problem("Invalid zip archive: an entry's path leaves the archive.")
         }
-        return parts.isEmpty || path.hasSuffix("/") ? nil : parts.joined(separator: "/")
+        let named = parts.filter { !$0.isEmpty }
+        guard parts.last != "", !named.isEmpty else { return nil }
+        guard let plain = PlainPath.read(named.joined(separator: "/")) else {
+            throw Problem("Invalid zip archive: an entry's path has letters that are none of a file's name.")
+        }
+        return plain
     }
 
     private static func expanded(_ method: Int, _ body: [UInt8], _ limit: Int) throws -> [UInt8] {

@@ -6,7 +6,7 @@ import LampBoardCore
 ///
 ///   lampd team inputs --folder f             the values it needs, which are set; never a value
 ///   lampd team inputs --folder f --set -     {"KEY": "value"} on standard input, into the project's .env
-///   lampd team export --folder f --zip out   the team as a template, with no value of anybody's
+///   lampd team export --folder f --zip out   the team as a template: no secret's value, and what goes is said
 ///   lampd team install <folder.zip|https://…> --folder f   a team's files into a folder with none
 ///   lampd team chat --project p              the one conversation with the project's chief, and what it is told
 public enum TeamFolderCommand {
@@ -113,8 +113,15 @@ public enum TeamFolderCommand {
         let cited = Set(files.filter { $0.key.hasSuffix("AGENTS.md") }.flatMap { Frontmatter.parse($0.value).fields["skills"]?.texts ?? [] })
         let kept = cited.filter { c in shelf.skills.contains { $0.slug == c } && files["skills/\(c)/SKILL.md"] == nil }.count
         let made = TeamExport.make(files, left: .init(keptSkills: kept), name: Frontmatter.parse(files[TeamFormat.entry] ?? "").fields["name"]?.text ?? name)
-        try AtomicFile.write(ZipArchive.write(made.files.mapValues { Data($0.utf8) }, root: name), to: zip, mode: 0o644)
-        return Output(text: (["\(zip): \(made.files.count) files"] + made.warnings.map { "· \($0)" }).joined(separator: "\n"), code: 0)
+        var bytes = made.files.mapValues { Data($0.utf8) }, warnings = made.warnings
+        // What is no text of the team's goes as it is on the disk.
+        for path in files.keys where !TeamFolder.isText(path) {
+            guard let data = FileManager.default.contents(atPath: folder + "/" + path) else { throw SkillShelf.Problem("\(path) could not be read") }
+            bytes[path] = data
+            if SecretName.isShown(in: String(decoding: data, as: UTF8.self)) { warnings.append("\(path) has what looks like a key in it, and goes as it is: look at it.") }
+        }
+        try AtomicFile.write(ZipArchive.write(bytes, root: name), to: zip, mode: 0o644)
+        return Output(text: (["\(zip): \(bytes.count) files"] + warnings.map { "· \($0)" }).joined(separator: "\n"), code: 0)
     }
 
     /// A team's files checked before any is written, into a folder that has no team.
@@ -129,15 +136,13 @@ public enum TeamFolderCommand {
             let tree = try git.team(try RepositoryAddress.parse(word))
             (bytes, from) = (tree.files, "\(tree.locator) at \(tree.commit)")
         }
-        var files: [String: String] = [:]
-        for (path, data) in bytes {
-            let top = path.split(separator: "/").first.map(String.init) ?? ""
-            guard path == TeamFormat.entry || path == TeamFormat.sidecar || TeamFolder.places.contains(top) else { continue }
-            guard !path.contains("/scripts/") else { throw SkillShelf.Problem("refused: \(path) is a script, and a team from outside brings none") }
-            guard let text = String(data: data, encoding: .utf8), !data.contains(0) else { throw SkillShelf.Problem("refused: \(path) is not text") }
-            files[path] = text
+        let package = TeamPackageFiles.take(bytes)
+        guard package.problems.isEmpty else {
+            throw SkillShelf.Problem((package.problems.map { "refused: \($0)" } + ["nothing written in \(folder)"]).joined(separator: "\n"))
         }
-        let check = TeamFormat.check(files: files, folder: (folder as NSString).lastPathComponent, skills: SkillStore(paths: paths).known())
+        let files = package.files
+        try TeamFolderCommand.clear(files.keys.sorted(), in: folder)
+        let check = TeamFormat.check(files: files, folder: (folder as NSString).lastPathComponent, skills: SkillStore(paths: paths).known(), audited: package.skills)
         guard check.isValid, let team = check.team else { throw SkillShelf.Problem((check.problems.map { "✗ \($0)" } + ["nothing written in \(folder)"]).joined(separator: "\n")) }
         if let odd = team.roles.first(where: { $0.settings.agent == .command || $0.settings.permissions == .skip }) {
             throw SkillShelf.Problem("refused: \(odd.slug) asks to run a command, or to skip permissions: a team from outside may not\nnothing written in \(folder)")
@@ -146,6 +151,18 @@ public enum TeamFolderCommand {
         let missing = TeamNeeds.of(files, env: try env(folder)).missing
         return Output(text: (["\(team.name) from \(from), written in \(folder)"] + missing.map { "· it needs \($0): lampd team inputs" }
                              + ["· not applied: lampd team apply --folder \(folder)"]).joined(separator: "\n"), code: 0)
+    }
+
+    /// Nothing of the person's is written over, and nothing is written through a link.
+    static func clear(_ paths: [String], in folder: String) throws {
+        func type(_ path: String) -> FileAttributeType? { (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType }
+        for path in paths {
+            let parts = path.split(separator: "/").map(String.init)
+            for n in 1..<parts.count where type(folder + "/" + parts[..<n].joined(separator: "/")).map({ $0 != .typeDirectory }) == true {
+                throw SkillShelf.Problem("\(parts[..<n].joined(separator: "/")) there is not a folder\nnothing written in \(folder)")
+            }
+            if type(folder + "/" + path) != nil { throw SkillShelf.Problem("\(path) is there already\nnothing written in \(folder)") }
+        }
     }
 
     // MARK: the chat

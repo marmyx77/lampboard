@@ -73,17 +73,29 @@ public enum CatalogInventory {
         return path.hasSuffix(".md") || path.hasSuffix(".mdx") ? .markdown : .other
     }
 
+    /// A skill's file, as company-skills.ts `classifyInventoryKind` has it: a script
+    /// is one wherever it lies, by its ending.
+    public static func skillKind(of path: String) -> CatalogFile.Kind {
+        let lower = path.lowercased(), name = lower.split(separator: "/").last.map(String.init) ?? ""
+        if [".sh", ".bash", ".js", ".mjs", ".cjs", ".ts", ".py", ".rb"].contains(where: name.hasSuffix) { return .script }
+        let named = kind(of: lower == "skill.md" ? "SKILL.md" : lower)
+        guard named == .markdown || named == .other else { return named }
+        if [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".pdf"].contains(where: name.hasSuffix) { return .asset }
+        return named
+    }
+
     /// A folder's files, its entry first, with what is wrong with them.
-    public static func make(_ files: [String: Data], entry: String, prefix: String) -> (files: [CatalogFile], problems: [String]) {
+    public static func make(_ files: [String: Data], entry: String, prefix: String,
+                            kind: (String) -> CatalogFile.Kind = CatalogInventory.kind) -> (files: [CatalogFile], problems: [String]) {
         var out: [CatalogFile] = []
         var problems: [String] = []
         for (path, data) in files {
-            if path.hasPrefix("/") || path.isEmpty || path.split(separator: "/").contains("..") || path.contains("\\") {
+            if PlainPath.read(path) == nil {
                 problems.append("\(prefix)/\(path) has an invalid inventory path.")
                 continue
             }
             if data.count > maxBytes { problems.append("\(prefix)/\(path) exceeds \(maxBytes) bytes.") }
-            out.append(CatalogFile(path: path, kind: kind(of: path), size: data.count, sha256: sha256(data)))
+            out.append(CatalogFile(path: path, kind: kind(path), size: data.count, sha256: sha256(data)))
         }
         out.sort { $0.path == entry || ($1.path != entry && $0.path < $1.path) }
         if out.first?.path != entry { problems.append("\(prefix) inventory does not contain \(entry).") }

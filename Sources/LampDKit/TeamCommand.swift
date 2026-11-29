@@ -41,7 +41,7 @@ public enum TeamCommand {
         let trimmed = folder.hasSuffix("/") && folder.count > 1 ? String(folder.dropLast()) : folder
         let (files, disk) = read(folder: trimmed)
         let name = URL(fileURLWithPath: trimmed).lastPathComponent
-        let result = TeamFormat.check(files: files, folder: name, skills: skills)
+        let result = TeamFormat.check(files: files, folder: name, skills: skills, audited: TeamFolder.skillBytes(folder: trimmed))
         let problems = disk + result.problems
         var lines = problems.map { "✗ \($0)" } + result.notes.map { "· \($0)" }
         if problems.isEmpty, let team = result.team {

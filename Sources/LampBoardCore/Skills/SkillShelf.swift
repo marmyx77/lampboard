@@ -95,7 +95,7 @@ public struct SkillShelf: Codable, Sendable, Equatable {
         let slug = wanted ?? doc.fields["slug"]?.text ?? TeamFormat.slugify(name)
         guard TeamFormat.isSlug(slug) else { throw Problem("\"\(slug)\" is not a lowercase slug") }
         if let why = SkillAudit.refusal(slug: slug, files: files, source: source, commit: commit) { throw Problem(why) }
-        let inventory = CatalogInventory.make(files, entry: "SKILL.md", prefix: slug)
+        let inventory = CatalogInventory.make(files, entry: "SKILL.md", prefix: slug, kind: CatalogInventory.skillKind)
         guard inventory.problems.isEmpty else { throw Problem(inventory.problems.joined(separator: " ")) }
         return Reading(name: name, description: doc.fields["description"]?.text ?? "", slug: slug, files: inventory.files,
                        hash: CatalogInventory.hash(inventory.files), codes: Array(Set(audit.findings.map(\.code))).sorted())

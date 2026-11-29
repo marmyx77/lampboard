@@ -64,8 +64,8 @@ public struct SkillAudit: Sendable, Equatable {
 
     /// Why a file is none of a skill's, or nil.
     static func refusal(file path: String) -> String? {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        if path.isEmpty || path.contains("\\") || parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) { return "A path leaves the skill." }
+        guard PlainPath.read(path) == path else { return "A path leaves the skill, or has letters that are none of a file's name." }
+        let parts = PlainPath.parts(path)
         if path == "SKILL.md" { return nil }
         if parts.contains(where: { $0.hasPrefix(".") }) { return "A hidden file or folder is none of a skill's." }
         let name = parts.last!.lowercased()
@@ -145,7 +145,7 @@ public struct SkillAudit: Sendable, Equatable {
         func find(_ code: String, _ severity: Severity, _ message: String) {
             out.append(Finding(code: code, severity: severity, message: message, path: path))
         }
-        let kind = CatalogInventory.kind(of: path)
+        let kind = CatalogInventory.skillKind(of: path)
         if let why = refusal(file: path) { find("file_not_allowed", .error, why) }
         if data.count > CatalogInventory.maxBytes { find("oversized_file", .error, "Skill file exceeds \(CatalogInventory.maxBytes) bytes.") }
         let text = data.contains(0) ? nil : String(data: data, encoding: .utf8)
@@ -157,7 +157,7 @@ public struct SkillAudit: Sendable, Equatable {
         // A text asset is read too: a folder's name must not hide what it says.
         guard let text else { return out }
         // Claude Code runs what stands between !` and ` before the skill is read.
-        if text.contains("!`") || text.contains("```!") { find("inline_command", .error, "A command run while the skill is read is not allowed.") }
+        if PlainPath.has(text, "!`") || PlainPath.has(text, "```!") { find("inline_command", .error, "A command run while the skill is read is not allowed.") }
         let all = NSRange(text.startIndex..., in: text)
         // A file of the machine's taken into the text as it is read.
         if outside.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil { find("outside_reference", .error, "A reference to a file outside the skill is not allowed.") }
@@ -166,43 +166,5 @@ public struct SkillAudit: Sendable, Equatable {
             find("remote_fetch_exec", .error, "Remote-fetch or dynamic execution pattern is not allowed.")
         }
         return out
-    }
-
-    /// Where a package's header says it came from, when it says it: theirs, in
-    /// `metadata.sources`.
-    public static func source(of files: [String: Data]) -> (type: SkillNeed.Source, commit: String?)? {
-        guard let data = files["SKILL.md"],
-              case .list(let entries)? = Frontmatter.parse(String(decoding: data, as: UTF8.self)).fields["metadata"]?.map?["sources"] else { return nil }
-        for table in entries.compactMap(\.map) {
-            switch table["kind"]?.text {
-            case "github-dir", "github-file", "github": return (.github, table["commit"]?.text)
-            case "skills-sh", "skills_sh": return (.skillsSh, table["commit"]?.text)
-            case "url": return (.url, nil)
-            default: continue
-            }
-        }
-        return nil
-    }
-
-    /// Why a package is refused, from its own files: what `lampd skill audit`
-    /// says, and what keeps it out.
-    public static func refusal(slug: String, files: [String: Data], source given: SkillNeed.Source? = nil, commit: String? = nil) -> String? {
-        let said = source(of: files)
-        guard let type = given ?? said?.type else { return nil }
-        let inventory = CatalogInventory.make(files, entry: "SKILL.md", prefix: slug).files
-        let doc = Frontmatter.parse(String(decoding: files["SKILL.md"] ?? Data(), as: UTF8.self))
-        let key = doc.fields["key"]?.text ?? doc.fields["metadata"]?.map?["skillKey"]?.text
-        return refusal(slug: slug, source: type, trust: CatalogInventory.trust(inventory), commit: commit ?? said?.commit, key: key)
-    }
-
-    /// Why a skill from outside is refused before anything is kept.
-    public static func refusal(slug: String, source: SkillNeed.Source, trust: CatalogTrust, commit: String?, key: String? = nil) -> String? {
-        if let key, key.hasPrefix("lampboard/"), source != .catalog {
-            return "Reserved skill key \"\(key)\" cannot be imported from unbundled sources."
-        }
-        guard [.github, .skillsSh, .url, .agentPackage].contains(source) else { return nil }
-        if trust == .scripts { return "External skill source \"\(slug)\" contains executable scripts and cannot be imported." }
-        if source != .url, !SkillNeed.isCommit(commit) { return "External skill source \"\(slug)\" must resolve to a pinned Git commit before import." }
-        return nil
     }
 }

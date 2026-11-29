@@ -126,23 +126,13 @@ public struct EnvInput: Codable, Sendable, Equatable {
             }
             guard let table = env[key]?.map else { return nil }
             // A name that says what it holds is a secret, whatever the file says.
-            let kind: Kind = table["kind"]?.text == "plain" && !SecretName.matches(key) ? .plain : .secret
+            let shown = table["default"]?.words.map(SecretName.isShown) == true
+            let kind: Kind = table["kind"]?.text == "plain" && !SecretName.matches(key) && !shown ? .plain : .secret
             if kind == .secret, let given = table["default"], !given.isNull {
                 problems.append("\(file) input \"\(key)\" is a secret: it has no default in a file.")
             }
             return EnvInput(key: key, role: role, project: project, kind: kind, required: table["requirement"]?.text == "required",
                             defaultValue: kind == .plain ? table["default"]?.words : nil)
         }
-    }
-}
-
-/// Whether an environment variable's name says it holds a secret, with a
-/// separator in it or without (`MYAPIKEY`, `AUTHTOKEN`).
-public enum SecretName {
-    public static func matches(_ key: String) -> Bool {
-        let lower = key.lowercased(), flat = lower.filter { $0 != "_" && $0 != "-" }
-        if lower == "key" || lower.hasSuffix("_key") || lower.hasSuffix("-key") { return true }
-        return ["apikey", "auth", "accesstoken", "authtoken", "token", "secret", "password", "passwd", "credential", "privatekey", "bearer", "jwt",
-                "cookie", "connectionstring"].contains { flat.contains($0) }
     }
 }

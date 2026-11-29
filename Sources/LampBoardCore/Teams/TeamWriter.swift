@@ -106,6 +106,9 @@ public enum TeamFolder {
     /// its root, and whatever sits under these three folders.
     public static let places = ["agents", "skills", "projects"]
 
+    /// The files `read` reads; of the others it says the name.
+    public static func isText(_ path: String) -> Bool { [".md", ".yaml", ".yml"].contains(where: path.hasSuffix) }
+
     /// Whether the folder has a team.
     public static func hasTeam(_ folder: String) -> Bool {
         FileManager.default.fileExists(atPath: folder + "/" + TeamFormat.entry)
@@ -130,7 +133,7 @@ public enum TeamFolder {
             let name = (path as NSString).lastPathComponent
             if size > TeamFormat.maxFileBytes {
                 problems.append(TeamProblem(path, "is larger than \(TeamFormat.maxFileBytes) bytes"))
-            } else if name.hasSuffix(".md") || name.hasSuffix(".yaml") || name.hasSuffix(".yml") {
+            } else if isText(name) {
                 if let data = fm.contents(atPath: full), let text = String(data: data, encoding: .utf8) {
                     files[path] = text
                 } else {
@@ -184,9 +187,27 @@ public enum TeamFolder {
     public static func check(folder: String, skills: Set<String>? = nil) -> TeamCheck {
         let trimmed = folder.count > 1 && folder.hasSuffix("/") ? String(folder.dropLast()) : folder
         let (files, disk) = read(folder: trimmed)
-        let result = TeamFormat.check(files: files, folder: (trimmed as NSString).lastPathComponent, skills: skills)
+        let result = TeamFormat.check(files: files, folder: (trimmed as NSString).lastPathComponent, skills: skills, audited: skillBytes(folder: trimmed))
         guard disk.isEmpty else { return TeamCheck(team: nil, problems: disk + result.problems, notes: result.notes) }
         return result
+    }
+
+    /// The bytes of the team's own skills, for the audit (`SkillAudit.team`): what
+    /// is too large or is a link is refused by `read` already.
+    public static func skillBytes(folder: String) -> [String: Data] {
+        let fm = FileManager.default
+        var out: [String: Data] = [:]
+        func walk(_ relative: String) {
+            for name in (try? fm.contentsOfDirectory(atPath: folder + "/" + relative)) ?? [] where name != ".git" && name != ".DS_Store" {
+                let path = relative + "/" + name
+                guard let attributes = try? fm.attributesOfItem(atPath: folder + "/" + path), let type = attributes[.type] as? FileAttributeType else { continue }
+                if type == .typeDirectory { walk(path) }
+                guard type == .typeRegular, ((attributes[.size] as? NSNumber)?.intValue ?? 0) <= TeamFormat.maxFileBytes else { continue }
+                out[path] = fm.contents(atPath: folder + "/" + path)
+            }
+        }
+        if (try? fm.attributesOfItem(atPath: folder + "/skills"))?[.type] as? FileAttributeType == .typeDirectory { walk("skills") }
+        return out
     }
 
     /// Writes a team's files into `folder`, made when missing; each file whole,

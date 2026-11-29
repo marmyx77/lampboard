@@ -43,6 +43,8 @@ public final class HookTee: @unchecked Sendable {
     private var counter = 0
     private var statsValue = Stats()
     private var listener: Int32 = -1
+    /// A call from outside to a routine's address; set once, before serving.
+    public var routines: ((HTTPRequest) -> Data?)?
 
     public init(hooks: NodeHooks, macPort: UInt16, tokenFile: String, log: @escaping (String) -> Void,
                 changed: @escaping (Date) -> Void) {
@@ -130,6 +132,7 @@ public final class HookTee: @unchecked Sendable {
         if let refusal = LoopbackGuard.refusal(host: request.header("Host"), origin: request.header("Origin")) {
             return refuse(request, status: 403, "Forbidden", refusal)
         }
+        if let answer = routines?(request) { return answer }
         guard let route = HookRoutes.route(method: request.method, path: request.path) else {
             return refuse(request, status: 404, "Not Found", "no route \(request.path) on lampd")
         }

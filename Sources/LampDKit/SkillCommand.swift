@@ -48,7 +48,7 @@ public enum SkillCommand {
             while i < arguments.count {
                 if arguments[i].hasPrefix("--") {
                     let name = String(arguments[i].dropFirst(2))
-                    if name == "json" {
+                    if ["json", "no-schedule", "live"].contains(name) {
                         options[name] = [""]
                         i += 1
                     } else {

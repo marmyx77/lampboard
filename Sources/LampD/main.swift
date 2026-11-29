@@ -397,11 +397,12 @@ case "round":
         print("\(events.count) event\(events.count == 1 ? "" : "s")")
     } catch { fail("\(error)", code: 1) }
 case "routine":
-    let output = RoutineCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() })
+    let output = RoutineCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths))
     if output.code == 2 { fail(output.text) }
     print(output.text)
     exit(output.code)
 case "catalog", "skill":
+    if let why = RoutineAsker.current(paths: paths).refusal(arguments) { fail(why, code: 1) }
     let output = arguments.first == "catalog" || (arguments.count > 1 && arguments[1] == "audit") ? CatalogCommand.run(arguments)
         : SkillCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() })
     if output.code == 2 { fail(output.text) }
@@ -444,6 +445,7 @@ case "team":
         guard let folder = option("folder") else { fail("team files needs --folder") }
         output = TeamCommand.files(folder: folder)
     case "inputs", "export", "install", "chat":
+        if let why = RoutineAsker.current(paths: paths).refusal(arguments) { fail(why, code: 1) }
         output = TeamFolderCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() })
             ?? TeamCommand.Output(text: "no such verb", code: 2)
     default:

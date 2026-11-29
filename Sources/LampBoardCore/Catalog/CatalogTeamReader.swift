@@ -143,39 +143,20 @@ struct CatalogTeamReader {
     }
 
     private mutating func named(_ ref: String, _ roles: [String], _ file: String) -> SkillNeed {
-        if slugs(.skill).contains(ref) { return SkillNeed(type: .local, ref: ref, roles: roles, resolved: true) }
-        if let skill = CatalogLookup.find(ref, skills) {
-            return SkillNeed(type: .catalog, ref: ref, roles: roles, resolved: true, catalogKey: skill.key, catalogID: skill.id)
-        }
-        problems.append("\(place.path)/\(file) skill reference \"\(ref)\" does not resolve to a local team skill or a catalog skill.")
-        return SkillNeed(type: .catalog, ref: ref, roles: roles, resolved: false)
+        let all = skills
+        let need = SkillNeed.named(ref, roles, own: slugs(.skill), catalog: { CatalogLookup.find($0, all) })
+        if !need.resolved { problems.append("\(place.path)/\(file) \(SkillNeed.nowhere(ref))") }
+        return need
     }
 
     private mutating func declared(_ value: Frontmatter.Value) -> SkillNeed? {
-        if let ref = value.text { return named(ref, [], "TEAM.md") }
-        guard let table = value.map else {
-            problems.append("\(place.path)/TEAM.md requiredSkills entries must be strings or objects.")
-            return nil
-        }
-        let said = table["type"]?.text ?? table["sourceType"]?.text ?? "catalog"
-        guard let type = SkillNeed.Source(rawValue: said) else {
-            problems.append("\(place.path)/TEAM.md requiredSkills type \"\(said)\" is not supported.")
-            return nil
-        }
-        guard let ref = ["ref", "key", "slug", "url", "path"].compactMap({ table[$0]?.text }).first else {
-            problems.append("\(place.path)/TEAM.md requiredSkills \(said) entry must include a ref, key, slug, url, or path.")
-            return SkillNeed(type: type, ref: "", resolved: false)
-        }
-        let roles = (table["agentSlugs"]?.texts ?? []).filter { slugs(.agent).contains($0) }.sorted()
-        if type == .catalog || type == .local {
-            let need = named(ref, roles, "TEAM.md")
-            if type == .local, need.type != .local, need.resolved {
-                problems.append("\(place.path)/TEAM.md required local skill \"\(ref)\" does not resolve to skills/<slug>/SKILL.md.")
-                return SkillNeed(type: .local, ref: ref, roles: roles, resolved: false)
-            }
-            return need
-        }
-        return SkillNeed(type: type, ref: ref, roles: roles, resolved: true, commit: table["commit"]?.text ?? table["sourceRef"]?.text)
+        var said: [String] = []
+        let (local, roles, all) = (slugs(.skill), slugs(.agent), skills)
+        let need = SkillNeed.declared(value, isRole: roles.contains, named: { ref, roles in
+            SkillNeed.named(ref, roles, own: local, catalog: { CatalogLookup.find($0, all) })
+        }, say: { said.append($0) })
+        problems += said.map { "\(place.path)/TEAM.md \($0)" }
+        return need
     }
 
     private mutating func sourceRefs(_ fields: [String: Frontmatter.Value]) -> [CatalogTeam.SourceRef] {
