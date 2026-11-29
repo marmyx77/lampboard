@@ -766,6 +766,20 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard case .agent(let why) = caller, let item = option", "guard case .agent(let why) = caller, answers.isEmpty, let item = option", 1))
 PY
 
+protect Sources/LampBoardCore/Work/Checkout.swift
+attack_platform Scripts/test-lampd.sh "an item taken out of a living run's hands" "the answers of a checkout" <<'PY'
+p = "Sources/LampBoardCore/Work/Checkout.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        case .live: break\n", "        case .live: return .take(from: nil)\n", 1))
+PY
+
+protect Sources/LampDKit/CheckoutDesk+Caller.swift
+attack_platform Scripts/test-lampd.sh "a number that was another's process taken for the run" "never by a variable" <<'PY'
+p = "Sources/LampDKit/CheckoutDesk+Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return identity.verdict(seen) == .alive", "return true", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract
