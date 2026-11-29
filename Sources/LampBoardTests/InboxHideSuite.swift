@@ -8,6 +8,11 @@ enum InboxHideSuite {
     typealias R = RegistroSuite
     typealias M = InboxModelSuite
     static let day = 24.0 * 60
+    static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
     static let options = [ItemOption(id: "a", label: "Keep it"), ItemOption(id: "b", label: "Change it")]
     static func question(_ title: String = "Which of the two?", _ options: [ItemOption] = options, edition: Int? = 1) -> RegistroItem {
         var item = R.item("q", .question, identity: "q", options: options)
@@ -121,7 +126,7 @@ enum InboxHideSuite {
         TestCase("Aged a month it is out of the badge, still answerable, and still in To do") { t in
             let row = M.row([asked], 31 * day)!
             t.expectEqual(row.facts?.stale, "aged")
-            t.expect(row.isQuiet && row.view == .todo && row.facts?.verbs.contains("answer") == true)
+            t.expect(row.isQuiet && row.view == .todo && row.facts?.verbs.contains("answer") == true, "row.isQuiet && row.view == .todo && row.facts?.verbs.contains('answer') == true")
             t.expectEqual(RegistroInboxJSON.payload(M.inbox([asked], 31 * day)).counts?.todo, 0)
             t.expectEqual(RegistroInboxJSON.payload(M.inbox([asked], 29 * day)).counts?.todo, 1)
             t.expectEqual(M.row([asked, M.agent("r", 20 * day)], 31 * day)?.facts?.stale, nil, "its agent wrote since")
@@ -133,7 +138,7 @@ enum InboxHideSuite {
         // theirs: server/src/__tests__/approval-retention-work.test.ts › approval retention work › disarms on manual archive and reactivates on revive
         TestCase("Ninety days with nothing new: put away by itself, not answered, its agent told; never a problem, never a kept one") { t in
             func due(_ events: [RegistroEvent], _ now: Double) -> [RegistroEvent] { RegistroSweep.due(state(events), now: R.at(now)) }
-            t.expect(due([asked], 90 * day - 1).isEmpty)
+            t.expect(due([asked], 90 * day - 1).isEmpty, "due([asked], 90 * day - 1).isEmpty")
             let swept = due([asked], 90 * day)
             t.expectEqual(swept.last?.change, .archived(item: "q", by: "lampd"))
             let after = state([asked] + swept)["q"]!
@@ -142,11 +147,11 @@ enum InboxHideSuite {
             t.expect(due([asked] + swept, 91 * day).isEmpty, "once")
             t.expect(due([asked, ev(5, .kept(item: "q", by: "mac"))], 400 * day).isEmpty, "kept")
             t.expect(due([asked, again(60 * day, question("Another?"))], 100 * day).isEmpty, "asked anew, its time starts over")
-            t.expect(!due([asked, again(60 * day, question("Another?"))], 150 * day).isEmpty)
+            t.expect(!due([asked, again(60 * day, question("Another?"))], 150 * day).isEmpty, "!due([asked, again(60 * day, question('Another?'))], 150 * day).isEmpty")
             t.expect(due([asked, away], 200 * day).isEmpty, "already away")
             let back = [asked] + swept + [ev(95 * day, .restored(item: "q", by: "mac"))]
             t.expect(due(back, 100 * day).isEmpty, "brought back, it has its ninety days again")
-            t.expect(!due(back, 186 * day).isEmpty)
+            t.expect(!due(back, 186 * day).isEmpty, "!due(back, 186 * day).isEmpty")
             t.expect(due([asked, ev(1, .snoozed(item: "q", until: R.at(300 * day)))], 200 * day).isEmpty, "put off")
             for kind in [ItemKind.problem, .blocked, .decided, .delivered, .readyToTry] {
                 let item = R.item("q", kind, identity: "q", every: kind == .problem ? 300 : nil)
@@ -204,7 +209,7 @@ enum InboxHideSuite {
             let taken = [asked, ev(2, .said(item: "q", message: ItemMessage(id: "w", by: "you", text: "No longer needed", at: R.at(2), device: "mac", what: ItemMessage.withdrawn), back: nil)),
                          ev(2, .closed(item: "q", reason: .withdrawn, by: "mac"))]
             t.expectEqual(M.place(taken, 3), "done/closed")
-            t.expectEqual(M.row(taken, 3).map { ItemWords(now: R.at(3), calendar: R.utc).closed($0) }?.hasSuffix(": \"No longer needed\""), true)
+            t.expectEqual(M.row(taken, 3).map { ItemWords(now: R.at(3), calendar: utc).closed($0) }?.hasSuffix(": \"No longer needed\""), true)
             t.expectEqual(state(taken)["q"]!.answer, nil)
             t.expectEqual(M.row(taken, 3).flatMap { DoneOutcome.of($0) }, .withdrawn)
             t.expectEqual(M.place(taken + [ev(4, .reopened(item: "q", by: "mac"))], 5), "todo/decide")
@@ -263,7 +268,7 @@ enum InboxHideSuite {
             t.expectEqual(list.sections.map { "\($0.title) \($0.note)" }, ["Blocked, somebody is on it 2"])
             t.expectEqual(list.listed.map(\.id), ["p", "q"])
             t.expectEqual(list.line(list.listed[0]).strong, "Waits for you: a key")
-            t.expect(list.line(list.listed[0]).alarm && !list.line(list.listed[1]).alarm)
+            t.expect(list.line(list.listed[0]).alarm && !list.line(list.listed[1]).alarm, "list.line(list.listed[0]).alarm && !list.line(list.listed[1]).alarm")
             t.expectEqual(list.line(list.listed[1]).strong, "Waits for other work")
             t.expectEqual(list.line(list.listed[1]).right, "stopped 2 h")
             t.expectEqual(list.tabs[1].count, 0, "not counted")

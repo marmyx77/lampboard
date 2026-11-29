@@ -18,7 +18,8 @@ extension AppDelegate {
                 fleet.send(line, to: host)
                 return true
             },
-            isConnected: { [weak fleet] host in fleet?.lampdHealthy.contains(host) == true })
+            isConnected: { [weak fleet] host in fleet?.lampdHealthy.contains(host) == true },
+            expects: { [weak fleet] in fleet?.lampdHealthy.isEmpty == false })
         guard AppConfig.isUsingHomeOverride else { return link }
         let machine = HubInboxTestMachine.shared, host = HubInboxTestMachine.host
         let file = AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-inbox.json")
@@ -33,6 +34,8 @@ extension AppDelegate {
         link.pages = link.pages.merge(with: machine.pages).eraseToAnyPublisher()
         link.pieces = link.pieces.merge(with: machine.pieces).eraseToAnyPublisher()
         link.send = { line, to in to == host ? machine.take(line) : send(line, to) }
+        let expects = link.expects
+        link.expects = { machine.isReading || expects() }
         link.isConnected = { $0 == host ? machine.isOnline : isConnected($0) }
         return link
     }

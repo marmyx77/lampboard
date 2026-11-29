@@ -97,6 +97,8 @@ let suites: [TestSuite] = [
     TaskContractSuite.suite,
     RunErrorSuite.suite,
     OrderPinSuite.suite,
+    InboxHideSuite.suite,
+    InboxDeskSuite.suite,
     UntrustedSuite.suite,
     RunErrorTablesSuite.suite,
     SecretRedactionSuite.suite,

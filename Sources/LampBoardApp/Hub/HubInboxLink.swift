@@ -28,6 +28,8 @@ final class HubInboxTestMachine {
     let pages = PassthroughSubject<(host: String, page: DonePage), Never>()
     let pieces = PassthroughSubject<(host: String, piece: ItemPiece), Never>()
     var isOnline = true
+    /// Reached, and its first Inbox not come.
+    var isReading = false
     /// The system's own panel opens: only on an instance that may come in front.
     var choosesForReal = false
     /// A piece of a picture is not taken, with this reason.

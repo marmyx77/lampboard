@@ -122,6 +122,11 @@ extension HubInboxFeed {
             guard let decoded = HubInboxTestMachine.decode(RegistroInboxJSON.Payload.self, payload) else { return false }
             machine.payload.value = decoded
         }
+        if let reading = wish["reading"] as? Bool {
+            machine.isReading = reading
+            if reading { machine.payload.value = nil }
+            objectWillChange.send()
+        }
         if let offline = wish["offline"] as? Bool { machine.isOnline = !offline; refresh() }
         if let real = wish["choosing"] as? Bool { machine.choosesForReal = real }
         if let why = wish["refusePictures"] as? String { machine.refusesPictures = why.isEmpty ? nil : why }
