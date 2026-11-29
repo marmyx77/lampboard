@@ -155,7 +155,7 @@ enum TeamSheetsSuite {
             t.expectEqual(change.heir, "ceo")
             t.expectEqual(change.gone, ["shop/qa"])
             t.expectEqual(change.lines, [
-                "+ Growth joins · Claude Code · wakes by task",
+                "+ Growth joins",
                 "− QA leaves: its open items go to CEO",
                 "~ CTO: cap 1.5 M → 2 M",
             ])
@@ -249,6 +249,55 @@ enum TeamSheetsSuite {
             t.expectEqual(back?.teams.first, live)
         },
 
+        TestCase("A timer in a role's file silences no absence: no timer starts it yet (D220)") { t in
+            // product-engineering's QA asks for a wake every two hours.
+            let check = TeamFormat.check(files: TeamCatalog.template("product-engineering")!.files)
+            t.expectEqual(check.team?.role("qa")?.settings.wake, .timer)
+            let problem = item("w1", .problem, role: "qa", minutes: 1)
+            let live = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: [RegistroEvent(at: problem.createdAt, .created(problem))]),
+                                     ledgers: [:], now: at(60))
+            t.expectEqual(live.absences.count, 1, "nobody will pick it up, and it is said: \(live.absences)")
+            t.expectEqual(live.roles.first { $0.slug == "qa" }?.how, "every 2 hours · per task, then ends", "what its file keeps stays on the wire")
+        },
+
+        TestCase("What a role's file keeps is shown not active, every setting with its reason, and no value is lost (D220)") { t in
+            let team = TeamCatalog.template("front-desk")!.team!
+            var settings = team.roles[0].settings
+            settings.agent = .consult
+            settings.permissions = .deny
+            let kept = TeamStanding.kept(settings)
+            t.expectEqual(kept.map(\.label), ["Agent", "When", "Runs", "Permissions", "Cap, tokens a week", "Where"])
+            t.expectEqual(kept.map(\.value), ["Claude Code, no tools", "every 30 min", "Per task, then ends",
+                                              "Settings' mode, deny instead of asking", "200k", "on the Mac"])
+            t.expect(TeamStanding.Inactive.allCases.allSatisfy { $0.sentence.hasPrefix("Not active yet: ") && $0.reason.hasSuffix(".") }, "a reason each")
+            // The sheet's own round: read, shown, written again, read back the same.
+            let template = TeamCatalog.template("product-engineering")!
+            let back = TeamFormat.check(files: template.draft()!.files(slug: "product-engineering"), folder: "product-engineering").team
+            t.expectEqual(back?.roles.map(\.settings), template.team?.roles.map(\.settings))
+            t.expectEqual(back?.account, template.team?.account)
+        },
+
+        TestCase("A template says what of it has no effect: skills nobody has, skills nothing loads, tasks nothing starts") { t in
+            func notes(_ slug: String) -> [String] { TeamStanding.templateNotes(TeamCatalog.template(slug)!.team!) }
+            t.expectEqual(notes("core-exec-team"), [
+                "Skills its roles name and nobody has: github-pr-workflow, issue-triage, qa-acceptance, task-planning. The names are written; no role gets them.",
+                "1 starter task, 1 marked recurring: written as a file. Nothing starts it.",
+            ])
+            t.expectEqual(notes("content-machine"), [
+                "Its own skill, written as a file: content-calendar. Nothing loads it into a role.",
+                "1 starter task, 1 marked recurring: written as a file. Nothing starts it.",
+            ])
+            t.expectEqual(notes("front-desk"), [])
+        },
+
+        TestCase("The manager's badge: an agent lampd does not run is not said as if it did") { t in
+            var live = TeamLive(project: "p", folder: "/p", name: "P", mode: .org, director: "lead", account: "default",
+                                roles: [.init(slug: "lead", name: "Lead", agent: "opencode", how: ""), .init(slug: "qa", name: "QA", agent: "opencode", how: "")], at: at(0))
+            t.expectEqual(live.roles.map { TeamStanding.badge($0, in: live) }, ["manager · opencode, not active yet", "opencode"])
+            live.roles[0].agent = "claude"
+            t.expectEqual(TeamStanding.badge(live.roles[0], in: live), "manager · Claude Code")
+        },
+
         TestCase("The team as it runs: a folder that does not check says so, with no chart") { t in
             var f = TeamsSuite.files("front-desk")
             f[".lampboard.yaml"] = nil
@@ -266,8 +315,11 @@ enum TeamSheetsSuite {
             let md = p.claudeMD
             t.expect(md.hasPrefix("# Shop Front\n\n- What it is: The shop's site\n- Where it comes from: A client's brief\n- Who it is for: The shop's customers\n"), md)
             t.expect(md.contains("- Agents decide alone: merge to main after green checks and the reviewer's pass; deploy previews.\n"), md)
-            t.expect(md.contains("- Account: work, no fallback"), md)
-            t.expect(md.contains("- Budget: 2 M tokens a week."), md)
+            t.expect(md.hasSuffix("- Account: work.\n- Budget: 2 M tokens a week.\n"), "names and figures, no promise: \(md)")
+            t.expect(!md.contains("- Goal:"), "no goal, no line")
+            p.goal = "20 paying shops\nby March"
+            t.expect(p.claudeMD.contains("- Who it is for: The shop's customers\n- Goal: 20 paying shops by March\n\n"), p.claudeMD)
+            t.expectEqual(ProjectPage.charter(claudeMD: p.claudeMD).goal, "20 paying shops by March", "what the project's page shows")
             p.name = "!!"
             p.parent = "srv"
             p.fallback = "work"

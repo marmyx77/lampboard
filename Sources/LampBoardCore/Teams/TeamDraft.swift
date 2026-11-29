@@ -176,7 +176,7 @@ public struct TeamChange: Sendable, Equatable {
         if old.account != new.account { lines.append("~ Account: \(old.account) → \(new.account)") }
         for slug in diff.entering {
             let role = new.role(slug)!
-            lines.append("+ \(role.name) joins · \(AgentChoice(role.settings.agent).label) · \(Self.wake(role.settings))")
+            lines.append("+ \(role.name) joins")
         }
         for slug in diff.leaving {
             let name = old.role(slug)?.name ?? slug

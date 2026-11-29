@@ -10,28 +10,28 @@ public enum AgentFolders {
 
     public static func path(_ paths: LampDPaths) -> String { (paths.configFile as NSString).deletingLastPathComponent + "/agents" }
 
+    /// The machine's agents: `lampd`'s own, and the folders' the person allowed, as they were
+    /// when they allowed them.
     public static func load(_ paths: LampDPaths) -> Agents {
         var out = Agents.builtIn
-        let root = path(paths)
+        let root = path(paths), grants = AgentGrants(paths: paths)
         for name in ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).sorted() where !name.hasPrefix(".") {
             let folder = root + "/" + name
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
-            let file = folder + "/" + AgentManifest.file
-            guard let data = FileManager.default.contents(atPath: file) else {
-                out.note("\(file): there is none")
-                continue
-            }
-            guard data.count <= manifestLimit else {
-                out.note("\(file): it is past \(manifestLimit) bytes")
-                continue
-            }
-            switch AgentManifest.read(data, folder: folder) {
-            case .success(let agent): out.add(agent)
+            guard (try? FileManager.default.attributesOfItem(atPath: folder))?[.type] as? FileAttributeType == .typeDirectory else { continue }
+            switch read(folder) {
             case .failure(let error): out.note(error.message)
+            case .success(let agent):
+                if let why = grants.refusal(folder: folder, type: agent.type.rawValue) { out.note(why) } else { out.add(agent) }
             }
         }
         return out
+    }
+
+    static func read(_ folder: String) -> Result<AgentDescriptor, TaskSpecError> {
+        let file = folder + "/" + AgentManifest.file
+        guard let data = FileManager.default.contents(atPath: file) else { return .failure(TaskSpecError(message: "\(file): there is none")) }
+        guard data.count <= manifestLimit else { return .failure(TaskSpecError(message: "\(file): it is past \(manifestLimit) bytes")) }
+        return AgentManifest.read(data, folder: folder)
     }
 }
 

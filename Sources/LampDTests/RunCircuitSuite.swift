@@ -92,7 +92,8 @@ enum RunCircuitSuite {
             t.expectEqual(run?.evidence?.cleanup?.stopped, ["sleep"])
             t.expectEqual(run?.evidence?.model, "claude-opus-4-5")
             t.expect(FakeClaude.pid(m.home + "/server").map { FakeClaude.gone($0, within: 2) } == true, "the server is gone")
-            t.expectEqual(try? String(contentsOfFile: m.home + "/stdin", encoding: .utf8), "Tidy the notes.")
+            // The task's words, and after them the manual's contract, which a fresh run has (D236).
+            t.expect((try? String(contentsOfFile: m.home + "/stdin", encoding: .utf8))?.hasPrefix("Tidy the notes.\n\n---\n## The contract") == true, "its instructions first")
             let kept = (try? FileManager.default.contentsOfDirectory(atPath: m.paths.stateDirectory + "/task-usage")) ?? []
             t.expectEqual(kept, [], "what it spent so far is on its row now, and its file is gone")
             let list = m.call(["task", "list"]).out

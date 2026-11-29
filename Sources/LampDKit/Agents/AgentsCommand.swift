@@ -1,12 +1,11 @@
 import Foundation
 import LampBoardCore
 
-/// What an agent may not ask for itself.
-public enum AgentGrant {
-    /// No sandbox and no approvals are the person's to ask.
+/// What a spec asks, held against who asks it (D263).
+public enum SpecGate {
     public static func refusal(_ spec: TaskSpec, caller: Caller) -> String? {
-        guard CodexInvocation.leavesSandbox(spec), case .agent(let how) = caller else { return nil }
-        return "a run without a sandbox is the person's to start (\(how))"
+        guard case .agent(let how) = caller, let why = AgentGrant.startableByAgents(spec) else { return nil }
+        return "\(why) (\(how))"
     }
 
     /// A spec's file, read, or why it is not one to run.
@@ -35,7 +34,7 @@ public enum AgentsCommand {
     /// What it runs is there: its program on the `PATH`, its folder's executable; one
     /// that the spec names is the spec's to find.
     static func isInstalled(_ agent: AgentDescriptor, environment: [String: String]) -> Bool {
-        if let command = agent.command { return FileManager.default.isExecutableFile(atPath: command) }
+        if let command = agent.command { return TaskRunner.isProgram(command) }
         guard let program = agent.program else { return true }
         return TaskRunner.locate(program, environment: environment) != nil
     }

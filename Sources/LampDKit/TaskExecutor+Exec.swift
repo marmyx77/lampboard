@@ -31,9 +31,12 @@ extension TaskExecutor {
         // Its own token, for what it writes; without one it is refused nothing (D267).
         let name = RunName(execution: id, n: n)
         let token = try? RunTokens(paths: paths).issue(name, project: Self.project(record), role: record.team?.role, now: startedAt)
-        var result = TaskRunner.run(spec, process: TokenedProcess(inner: process.tapped(by: recorder), token: token), claude: claude, home: home,
-                                    deadline: deadline, limits: limits, checkpoint: { try checkpoints.save($0, task: id, run: n) },
-                                    agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
+        // Asked again where it starts: a spec, a file or a grant may have changed since (D262).
+        let barred = record.team.flatMap { AgentGrants(paths: paths).refusal(spec, project: $0.project, role: $0.role) }
+        var result = barred.map { TaskRunner.unrun(spec, $0, cause: "agent_not_allowed", started: startedAt, now: now()) }
+            ?? TaskRunner.run(spec, process: TokenedProcess(inner: process.tapped(by: recorder), token: token), claude: claude, home: home,
+                              deadline: deadline, limits: limits, checkpoint: { try checkpoints.save($0, task: id, run: n) },
+                              agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
         // Closed before anything says the run ended: its last words are in it.
         recorder.finish()
         if let left {

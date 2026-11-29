@@ -68,6 +68,9 @@ enum AgentAddressSuite {
             for host in ["169.254.169.254", "169.254.0.1", "[::ffff:169.254.169.254]", "[::ffff:a9fe:a9fe]", "[fe80::1]", "[febf::1]"] {
                 t.expectEqual(approve("http://\(host)/latest/meta-data/", allowed: ["http://\(host)"]), "privateNetwork", host)
             }
+            for address in ["[fd00:ec2::254]", "100.100." + "100.200", "192.0.0.192", "[::ffff:169.254.169.254]"] {
+                t.expectEqual(approve("http://\(address)/latest", allowed: ["http://\(address)"]), "privateNetwork", "\(address): a cloud's own, on no link-local network")
+            }
             for answer in ["169.254.42.1", "fe80::1234", "fe80::1%eth0"] {
                 t.expectEqual(approve("https://operator.example/x", allowed: ["https://operator.example"], answers: [answer]), "privateNetwork", answer)
             }
@@ -157,6 +160,10 @@ enum AgentAddressSuite {
             t.expectEqual(spec(["method": .string("GET")]).problem, "settings.method is one of POST, PUT, PATCH")
             for name in ["Authorization", "cookie", "X-Api-Key", "X-Auth-Token", "Proxy-Authorization"] {
                 t.expectEqual(spec(["headers": .object([name: .string("v")])]).problem, "settings.headers: \(name) carries a secret, and a spec is kept in plain text: use headerFiles")
+            }
+            for name in ["Content-Length", "transfer-encoding", "Host", "connection", "Expect", "TE", "trailer", "upgrade", "content-type", "Content-Encoding"] {
+                t.expectEqual(spec(["headers": .object([name: .string("0")])]).problem, "settings.headers: \(name) is the request's own")
+                t.expectEqual(spec(["headerFiles": .object([name: .string("/k")])]).problem, "settings.headerFiles: \(name) is the request's own")
             }
             t.expectEqual(spec(["headers": .object(["a b": .string("v")])]).problem, "settings.headers: «a b» is no header")
             t.expectEqual(spec(["headers": .object(["a": .string("v\r\nx: y")])]).problem, "settings.headers: «a» is no header")

@@ -238,7 +238,7 @@ public struct RegistroState: Sendable {
     public var all: [Entry] { order.compactMap { entries[$0] } }
 
     public mutating func apply(_ event: RegistroEvent) {
-        let ids = subjects(event)
+        let ids = touched(by: event)
         let before = ids.map { entries[$0] }
         change(event)
         for (id, was) in zip(ids, before) {
@@ -249,7 +249,7 @@ public struct RegistroState: Sendable {
     }
 
     /// The items an event may change, before it does.
-    private func subjects(_ event: RegistroEvent) -> [String] {
+    func touched(by event: RegistroEvent) -> [String] {
         switch event.change {
         case .created(let item):
             if let key = item.idempotencyKey, byIdempotency[key] != nil { return [] }
@@ -712,6 +712,7 @@ public struct RegistroState: Sendable {
                 entry.item.prior = item.prior
                 entry.item.suggested = item.suggested
                 entry.item.closesWhen = item.closesWhen
+                entry.item.rule = item.rule ?? entry.item.rule
                 entry.item.lacks = item.lacks
                 if item.kind == .problem { entry.probe = entry.probe.reopened(at: at) }
             } else {

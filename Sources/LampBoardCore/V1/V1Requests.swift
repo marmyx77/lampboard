@@ -37,6 +37,8 @@ public enum V1Request: Equatable, Sendable {
     case runLog(RunLogQuery)
     /// What the person says of a quiet run: the action key only (E-M2).
     case runQuiet(RunQuiet)
+    /// A request asked for whole (D237): either key, answered as a picture is.
+    case request(ItemRequestFetch)
 
     /// The `op` each request travels under.
     public var op: String {
@@ -57,11 +59,12 @@ public enum V1Request: Equatable, Sendable {
         case .runs: return "run.live"
         case .runLog: return "run.log"
         case .runQuiet: return "run.quiet"
+        case .request: return "item.request"
         }
     }
 
     public static let ops: Set<String> = ["hello", "state", "events", "transcript", "cmd", "push.register", "devices", "inbox", "today", "item",
-                                           "inbox.done", "item.upload", "item.fetch", "run.live", "run.log", "run.quiet"]
+                                           "inbox.done", "item.upload", "item.fetch", "run.live", "run.log", "run.quiet", "item.request"]
 }
 
 /// The low-power actions a phone may ask of a source (§2.2). Each is a choice

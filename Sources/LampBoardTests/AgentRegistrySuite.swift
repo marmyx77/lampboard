@@ -158,6 +158,10 @@ enum AgentRegistrySuite {
             t.expectEqual(why(#""type":"mine","label":" ","contract":1,"command":"run""#), file + "label is 1 to 40 characters on a line")
             t.expectEqual(why(#""type":"mine","label":"\#(String(repeating: "x", count: 41))","contract":1,"command":"run""#), file + "label is 1 to 40 characters on a line")
             t.expectEqual(why(#""type":"mine","label":"a\nb","contract":1,"command":"run""#), file + "label is 1 to 40 characters on a line")
+            for label in ["Claude Code", "opencode (Claude Code)", "evil CLAUDE CODE", "Codex", "My Antigravity"] {
+                t.expectEqual(why(#""type":"mine","label":"\#(label)","contract":1,"command":"run""#), file + "«\(label)» is another agent's name")
+            }
+            t.expectEqual(why(#""type":"opencode","label":"opencode","contract":1,"command":"run""#, folder: "/agents/opencode"), "taken", "its own name is its own")
             for path in ["/bin/sh", "../run", "a/../../run", "./run", "a//b", "", "a/"] {
                 t.expectEqual(why(#""type":"mine","label":"Mine","contract":1,"command":"\#(path)""#), file + "command is a file inside its folder", path)
             }
@@ -215,6 +219,26 @@ enum AgentRegistrySuite {
             t.expectEqual(read.adapter.rawValue, "later")
             let again = try! TaskContract.decoder.decode(TaskSpec.self, from: try! TaskContract.encoder.encode(read))
             t.expectEqual(again, read)
+        },
+    ])
+
+    static let grants = TestSuite("What the person lets run", [
+        TestCase("a grant is of all of it: another agent, executable, content, setting or account is another; Claude Code as it always was needs none") { t in
+            let base = AgentGrant(adapter: .command, command: "/a", digest: "1", settings: ["x": .bool(true)], configDir: "/c")
+            let others = [AgentGrant(adapter: .process, command: "/a", digest: "1", settings: ["x": .bool(true)], configDir: "/c"), AgentGrant(adapter: .command, command: "/b", digest: "1", settings: ["x": .bool(true)], configDir: "/c"),
+                          AgentGrant(adapter: .command, command: "/a", digest: "2", settings: ["x": .bool(true)], configDir: "/c"), AgentGrant(adapter: .command, command: "/a", digest: "1", settings: ["x": .bool(false)], configDir: "/c"),
+                          AgentGrant(adapter: .command, command: "/a", digest: "1", settings: [:], configDir: "/c"), AgentGrant(adapter: .command, command: "/a", digest: "1", settings: ["x": .bool(true)], configDir: "/d"),
+                          AgentGrant(adapter: .command, command: "/a", digest: nil, settings: ["x": .bool(true)], configDir: "/c")]
+            t.expectEqual(Set(([base] + others).map(\.fingerprint)).count, 8)
+            let kept = (fingerprint: base.fingerprint, words: base.words)
+            t.expectNil(base.refusal(kept: kept, who: "ceo"))
+            for other in others { t.expectEqual(other.refusal(kept: kept, who: "ceo"), "ceo would be run by \(other.words); you let it be run by \(base.words)") }
+            t.expectEqual(base.refusal(kept: nil, who: "ceo"), "ceo is not yours to be run by command, /a, as it is (1), settings {\"x\":true}, account /c yet")
+            let claude = AgentGrant(adapter: .claude)
+            t.expectNil(claude.refusal(kept: nil, who: "ceo"))
+            t.expect(claude.refusal(kept: (AgentGrant(adapter: .codex).fingerprint, "codex"), who: "ceo") != nil, "a role let to Codex's sandbox does not leave it by its file")
+            t.expect(AgentGrant(adapter: .codex).refusal(kept: nil, who: "ceo") != nil)
+            t.expect(!AgentGrant(adapter: .claude, settings: ["x": .bool(true)]).isOrdinary)
         },
     ])
 

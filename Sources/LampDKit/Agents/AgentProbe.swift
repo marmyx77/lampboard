@@ -30,9 +30,9 @@ extension RoleProbe {
     private func program(_ config: ProbeConfig) -> [EnvironmentCheck] {
         var checks = [config.command.map { EnvironmentCheck("process_command_present", .info, "Configured command: \($0)") }
             ?? EnvironmentCheck("process_command_missing", .error, "A program needs a command.", hint: "Name an executable by its absolute path.")]
-        checks.append(folderCheck(config, "process"))
+        checks.append(folderCheck(config, "process", make: false))
         if let command = config.command {
-            checks.append(command.hasPrefix("/") && FileManager.default.isExecutableFile(atPath: command)
+            checks.append(command.hasPrefix("/") && TaskRunner.isProgram(command)
                 ? EnvironmentCheck("process_command_resolvable", .info, "Command is executable: \(command)")
                 : EnvironmentCheck("process_command_unresolvable", .error, "Command is not executable here.", detail: command))
         }
@@ -85,8 +85,8 @@ extension RoleProbe {
                                      hint: "lampd agents --runs says which there are.")]
         }
         let command = agent.command ?? ""
-        return [folderCheck(config, adapter.rawValue),
-                FileManager.default.isExecutableFile(atPath: command)
+        return [folderCheck(config, adapter.rawValue, make: false),
+                TaskRunner.isProgram(command)
                     ? EnvironmentCheck("\(adapter.rawValue)_command_resolvable", .info, "Command is executable: \((command as NSString).lastPathComponent)")
                     : EnvironmentCheck("\(adapter.rawValue)_command_unresolvable", .error, "\(agent.label) is not installed.", detail: command)] + settings(adapter, config)
     }

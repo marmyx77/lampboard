@@ -42,8 +42,8 @@ public struct CodexQuota: Equatable, Sendable {
         for id in [Self.root] + others.keys.sorted() where id != Self.root || windows.isEmpty {
             guard let limit = all[id] else { continue }
             let prefix = id == Self.root ? "" : (limit.text("limitName").isEmpty ? id : limit.text("limitName")) + " · "
-            if let w = Self.window(prefix + Self.session, limit["primary"]) { windows.append(w) }
-            if let w = Self.window(prefix + Self.week, limit["secondary"]) { windows.append(w) }
+            if let w = Self.window(prefix, Self.session, limit["primary"]) { windows.append(w) }
+            if let w = Self.window(prefix, Self.week, limit["secondary"]) { windows.append(w) }
             if id == Self.root, let credits = Self.credits(limit["credits"]) { windows.append(credits) }
         }
         let said = account.object("account").text("planType").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -58,8 +58,25 @@ public struct CodexQuota: Equatable, Sendable {
         return min(100, max(0, n))
     }
 
-    private static func window(_ label: String, _ value: Engine.JSON?) -> Window? {
+    // theirs: packages/adapters/codex-local/src/server/quota.ts#secondsToWindowLabel at dadbc495
+    /// A window by how long it is; by its place when it does not say.
+    static func label(seconds: Double?, else fallback: String) -> String {
+        guard let seconds, seconds.isFinite else { return fallback }
+        let hours = seconds / 3600
+        if hours < 6 { return "5h" }
+        if hours <= 24 { return "24h" }
+        if hours <= 168 { return "7d" }
+        return "\(Int((hours / 24).rounded()))d"
+    }
+
+    private static func window(_ prefix: String, _ place: String, _ value: Engine.JSON?) -> Window? {
         guard case .object(let window)? = value else { return nil }
+        var minutes: Double?
+        if case .number(let n)? = window["windowDurationMins"], n > 0 { minutes = n }
+        // Theirs takes the first for five hours and the second for a week, whatever they say.
+        let said = label(seconds: minutes.map { $0 * 60 }, else: "")
+        let names = ["5h": session, "7d": week]
+        let label = prefix + (said.isEmpty ? place : names[said] ?? "\(said) limit")
         var resets: Date?
         if case .number(let at)? = window["resetsAt"], at.isFinite { resets = Date(timeIntervalSince1970: at) }
         return Window(label: label, usedPercent: percent(window["usedPercent"]), resetsAt: resets)
@@ -83,7 +100,8 @@ public struct CodexQuota: Equatable, Sendable {
         func window(_ label: String) -> ExecutorCaps.Window? {
             windows.first { $0.label == label }.flatMap { w in w.usedPercent.map { ExecutorCaps.Window(percent: Int($0.rounded(.down)), resetsAt: w.resetsAt) } }
         }
-        let session = window(Self.session), week = window(Self.week)
+        // The short one and the long one, by how long they are.
+        let session = window(Self.session) ?? window("24h limit"), week = window(Self.week)
         return session == nil && week == nil ? .unknown : .read(session: session, week: week)
     }
 

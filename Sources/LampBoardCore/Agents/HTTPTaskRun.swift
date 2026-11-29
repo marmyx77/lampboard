@@ -46,15 +46,20 @@ public enum HTTPTaskRun {
         }
         for (name, value) in spec.map("headers").sorted(by: { $0.key < $1.key }) {
             guard isHeader(name), isValue(value) else { return "settings.headers: «\(name)» is no header" }
+            if framing.contains(name.lowercased()) { return "settings.headers: \(name) is the request's own" }
             if SecretRedaction.isSecretName(name.utf8) {
                 return "settings.headers: \(name) carries a secret, and a spec is kept in plain text: use headerFiles"
             }
         }
         for (name, path) in spec.map("headerFiles").sorted(by: { $0.key < $1.key }) {
+            if framing.contains(name.lowercased()) { return "settings.headerFiles: \(name) is the request's own" }
             guard isHeader(name), path.hasPrefix("/") else { return "settings.headerFiles: \(name) needs a file's absolute path" }
         }
         return nil
     }
+
+    /// What says where the request ends and to whom it is: another would send another request.
+    static let framing: Set<String> = ["content-length", "transfer-encoding", "host", "connection", "expect", "te", "trailer", "upgrade", "content-encoding", "content-type"]
 
     /// A field's name of a header, and no line of two.
     public static func isHeader(_ name: String) -> Bool { name.range(of: "^[A-Za-z0-9!#$%&'*+.^_|~-]{1,100}$", options: .regularExpression) != nil }

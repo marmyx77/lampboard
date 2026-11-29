@@ -201,6 +201,8 @@ private struct ClientWire: Codable {
             request = .runLog(try RunLogQuery(from: decoder))
         case "run.quiet":
             request = .runQuiet(try RunQuiet(from: decoder))
+        case "item.request":
+            request = .request(try ItemRequestFetch(from: decoder))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .op, in: c, debugDescription: "unknown op \(other)")
         }
@@ -247,6 +249,8 @@ private struct ClientWire: Codable {
             try query.encode(to: encoder)
         case .runQuiet(let quiet):
             try quiet.encode(to: encoder)
+        case .request(let fetch):
+            try fetch.encode(to: encoder)
         }
     }
 }

@@ -46,7 +46,7 @@ struct CodexQuotaProbe {
             condition.unlock()
         }
 
-        func take(_ bytes: Data) {
+        func take(_ bytes: ArraySlice<UInt8>) {
             condition.lock()
             defer { condition.unlock() }
             guard failure == nil else { return }
@@ -80,57 +80,72 @@ struct CodexQuotaProbe {
     }
 
     func read() throws -> CodexQuota {
-        let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe(), inbox = Inbox()
-        process.executableURL = URL(fileURLWithPath: codex)
-        process.arguments = Self.arguments
-        process.environment = environment
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = errors
-        do { try process.run() } catch { throw Failure(description: "codex could not be started") }
-        defer { end(process, input) }
-        // Read off the main road: a process that says too much is not held up, and is not kept.
-        let said = Tail()
-        Thread.detachNewThread { Self.drain(errors.fileHandleForReading, said.add) ; said.close() }
+        let mark = UUID().uuidString, inbox = Inbox(), said = Tail(), over = Flag()
+        let child: RunSpawn
+        do {
+            child = try RunSpawn.start(codex, Self.arguments, directory: "/", environment: environment.merging([RunEnvironment.mark: mark]) { $1 })
+        } catch { throw Failure(description: "codex could not be started") }
+        defer {
+            end(child, RunProcessTable(group: child.pid, mark: mark))
+            over.set()
+        }
+        // Read off the main road, and no longer than this: whoever else holds a pipe is not waited for.
         Thread.detachNewThread {
-            Self.drain(output.fileHandleForReading, inbox.take)
+            RunPipe.read(child.errors, until: { over.isSet }) { said.add($0) }
+            said.close()
+        }
+        Thread.detachNewThread {
+            RunPipe.read(child.output, until: { over.isSet }) { inbox.take($0) }
             inbox.fail(said.text(wait: 1).nilIfEmpty ?? "codex app-server closed unexpectedly")
         }
         func send(_ object: [String: Any]) {
             var line = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
             line.append(0x0A)
             // One that closed its input says so on its output.
-            let fd = input.fileHandleForWriting.fileDescriptor
-            line.withUnsafeBytes { _ = write(fd, $0.baseAddress, $0.count) }
+            line.withUnsafeBytes { _ = write(child.input, $0.baseAddress, $0.count) }
         }
+        // One time for all of it: whoever asks waits as long as this and no more.
+        let until = Date().addingTimeInterval(timeout)
         send(["id": 1, "method": "initialize", "params": ["clientInfo": ["name": "lampd", "version": "0.0.0"]]])
-        _ = try inbox.wait(1, until: Date().addingTimeInterval(timeout), method: "initialize")
+        _ = try inbox.wait(1, until: until, method: "initialize")
         send(["method": "initialized", "params": [:] as [String: Any]])
         send(["id": 2, "method": "account/rateLimits/read", "params": [:] as [String: Any]])
         send(["id": 3, "method": "account/read", "params": [:] as [String: Any]])
-        let until = Date().addingTimeInterval(timeout)
         let limits = try inbox.wait(2, until: until, method: "account/rateLimits/read")
         // Its plan is only words beside the figures.
         let account = (try? inbox.wait(3, until: until, method: "account/read")) ?? [:]
         return CodexQuota(limits, account: account)
     }
 
-    /// Never left behind: asked, then killed.
-    private func end(_ process: Process, _ input: Pipe) {
-        try? input.fileHandleForWriting.close()
+    /// Never left behind, nor what it started: asked, then killed.
+    private func end(_ child: RunSpawn, _ table: RunProcessTable) {
+        close(child.input)
+        var reaped = child.reap() != nil
         for signal in [SIGTERM, SIGKILL] {
-            guard process.isRunning else { return }
-            kill(process.processIdentifier, signal)
+            if reaped, table.alive().isEmpty { return }
+            table.signal(signal)
             let until = Date().addingTimeInterval(shutdown)
-            while process.isRunning, Date() < until { usleep(10_000) }
+            repeat {
+                if !reaped { reaped = child.reap() != nil }
+                if reaped, table.alive().isEmpty { return }
+                usleep(10_000)
+            } while Date() < until
         }
+        if !reaped { _ = child.reap() }
     }
 
-    private static func drain(_ handle: FileHandle, _ take: (Data) -> Void) {
-        while true {
-            let data = handle.availableData
-            if data.isEmpty { return }
-            take(data)
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        func set() {
+            lock.lock()
+            value = true
+            lock.unlock()
+        }
+        var isSet: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return value
         }
     }
 
@@ -139,7 +154,7 @@ struct CodexQuotaProbe {
         private let condition = NSCondition()
         private var bytes: [UInt8] = []
         private var closed = false
-        func add(_ data: Data) {
+        func add(_ data: ArraySlice<UInt8>) {
             condition.lock()
             bytes = Array((bytes + data).suffix(CodexQuota.errorLimit))
             condition.unlock()

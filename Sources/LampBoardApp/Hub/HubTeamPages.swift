@@ -97,43 +97,77 @@ struct HubPageProblems: View {
     }
 }
 
-/// The agents the machine has, for a role's Agent field: this Mac's are
-/// looked for; another machine's are not known, so all but Codex are offered.
-enum HubAgents {
-    static func installed(host: String?) -> Set<String> {
-        guard host == nil else { return [] }
-        // The same look as New session's Agent field (AgentRoster, r5.3 §21).
-        let home = AppConfig.homeDirectory.path
-        return AgentChoice.installed(folders: AgentRoster.folders(path: ProcessInfo.processInfo.environment["PATH"], home: home), home: home)
+/// A setting nothing reads yet, in the place its control will have (D220): its kept
+/// value, dimmed, in a field that takes no click; the reason on hover and under it.
+struct HubInactive: View {
+    let setting: TeamStanding.Inactive
+    let label: String
+    let value: String
+
+    init(_ setting: TeamStanding.Inactive, label: String, value: String) {
+        self.setting = setting
+        self.label = label
+        self.value = value
+    }
+
+    var body: some View {
+        Text(value).font(.system(size: 12)).foregroundStyle(HubPalette.muted).lineLimit(1)
+            .padding(.horizontal, 8).frame(minWidth: 64, minHeight: 22, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 5).fill(HubPalette.window))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(HubPalette.line2, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+            .opacity(0.7)
+            .help(setting.sentence)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(label): \(value). \(setting.sentence)")
+            .accessibilityIdentifier("hub.inactive.\(setting.rawValue)")
+    }
+}
+
+/// A role's kept settings, in a row (the mock's `.opts`), each not active.
+struct HubKeptSettings: View {
+    let settings: RoleSettings
+
+    var body: some View {
+        HubFlow(spacing: 6) {
+            ForEach(TeamStanding.kept(settings), id: \.label) { kept in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(kept.label).font(.system(size: 10.5)).foregroundStyle(HubPalette.faint)
+                    HubInactive(kept.setting, label: kept.label, value: kept.value).fixedSize()
+                }
+            }
+        }
     }
 }
 
 /// Where a team starts in a sheet (§4.7).
 enum HubTeamStart: Hashable {
-    case none, blank, template(String), interview, current
+    case none, blank, template(String), current
 
     var label: String {
         switch self {
         case .none: return "No team: just my conversations"
         case .blank: return "Blank: one lead role"
         case .template(let slug): return TeamCatalog.template(slug).map { "\($0.name) (template)" } ?? slug
-        case .interview: return "Interview me (not here yet)"
         case .current: return "Current team"
         }
     }
 }
 
 /// The team's part of a page (`teamSectionHTML`): where it starts, its shape,
-/// its manager, and each role with its agent, wake, permissions, how it runs and
-/// its cap. Shared by New project, «Add a team…» and «Change team…».
+/// its manager, and each role with what its file keeps, not active yet. Shared by
+/// New project, «Add a team…» and «Change team…».
 struct HubTeamEditor: View {
     @Binding var draft: TeamDraft?
     @Binding var start: HubTeamStart
     let starts: [HubTeamStart]
-    let account: String
-    let host: String?
+    /// The team the sheet starts from, when it is not a template.
+    var current: TeamPackage? = nil
     @State private var newRole = ""
-    private var installed: Set<String> { HubAgents.installed(host: host) }
+
+    private var notes: [String] {
+        if case .template(let slug) = start { return TeamCatalog.template(slug)?.team.map(TeamStanding.templateNotes) ?? [] }
+        return current.map(TeamStanding.templateNotes) ?? []
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -145,12 +179,10 @@ struct HubTeamEditor: View {
                     .labelsHidden().fixedSize().accessibilityIdentifier("hub.team.start")
                 }
             }
-            if start == .interview {
-                Text("LampMaster will ask three or four questions and propose a plan and a team; proposing a team is not hiring it. Not here yet: start from a template or from Blank.")
-                    .font(.system(size: 12)).foregroundStyle(HubPalette.muted).padding(10)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(HubPalette.window))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("hub.team.interview")
+            if !notes.isEmpty {
+                VStack(alignment: .leading, spacing: 2) { ForEach(notes, id: \.self) { Text($0) } }
+                    .font(.system(size: 11.5)).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("hub.team.templateNotes")
             }
             if let draft = Binding($draft) { editor(draft) }
         }
@@ -159,8 +191,8 @@ struct HubTeamEditor: View {
     @ViewBuilder
     private func editor(_ draft: Binding<TeamDraft>) -> some View {
         HubPageField(label: "Shape", hint: draft.wrappedValue.mode == .org
-                     ? "A manager keeps the plan and delegates. It runs per wake: on your messages, on a blocked role and on a digest only when a class changes; never kept awake."
-                     : "Roles wake per task. A blocked role is told to decide under the rules: only what is yours reaches your Inbox.") {
+                     ? "A role's questions and the steps only you can take go to the manager first. lampd wakes the manager when its digest changes of class, \(TeamStanding.wakesWhere)."
+                     : "No manager: a role's questions come straight to you. lampd starts no role of a flat team.") {
             Picker("", selection: draft.mode) {
                 Text("Flat").tag(RegistroRouting.Mode.flat)
                 Text("Org chart").tag(RegistroRouting.Mode.org)
@@ -176,7 +208,7 @@ struct HubTeamEditor: View {
                 .labelsHidden().fixedSize().accessibilityIdentifier("hub.team.manager")
             }
         }
-        Text("Every role runs on the project's account (\(account)). A role nobody watches can skip permissions or deny instead of asking; «Always yours» stays blocked even with Skip permissions.")
+        Text(TeamStanding.roles)
             .font(.system(size: 11.5)).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(draft.roles) { role in roleRow(role, mode: draft.wrappedValue.mode, manager: draft.wrappedValue.manager) }
@@ -204,67 +236,12 @@ struct HubTeamEditor: View {
             }
             .opacity(r.on ? 1 : 0.55)
             if r.on {
-                HubFlow(spacing: 6) {
-                    option("Agent") {
-                        Picker("", selection: Binding(get: { AgentChoice(role.wrappedValue.settings.agent) },
-                                                      set: { role.wrappedValue.settings.agent = $0.agent })) {
-                            ForEach(AgentChoice.offered(installed: installed, current: AgentChoice(r.settings.agent)), id: \.self) {
-                                Text($0.title(installed: installed)).tag($0)
-                            }
-                        }
-                    }
-                    option("When") {
-                        Picker("", selection: Binding(get: { Self.when(role.wrappedValue.settings) },
-                                                      set: { Self.setWhen($0, &role.wrappedValue.settings) })) {
-                            ForEach(TeamPickers.whens, id: \.value) { Text($0.label).tag($0.value) }
-                        }
-                    }
-                    option("Runs") {
-                        Picker("", selection: role.settings.runs) {
-                            ForEach(TeamPickers.runs, id: \.value) { Text($0.label).tag($0.value) }
-                        }
-                    }
-                    option("Permissions") {
-                        Picker("", selection: role.settings.permissions) {
-                            ForEach(TeamPickers.permissions(attended: r.settings.runs == .terminal), id: \.value) { Text($0.label).tag($0.value) }
-                        }
-                    }
-                    option("Cap, tokens a week") {
-                        TextField("none", text: Binding(get: { role.wrappedValue.settings.tokens.map { TeamChange.tokens($0) } ?? "" },
-                                                        set: { role.wrappedValue.settings.tokens = Self.tokens($0) }))
-                            .textFieldStyle(.roundedBorder).frame(width: 90)
-                    }
-                }
-                .padding(.leading, 24)
+                HubKeptSettings(settings: r.settings).padding(.leading, 24)
             }
         }
         .padding(.vertical, 8)
         .overlay(alignment: .top) { Rectangle().fill(Color(hub: 0x20262B)).frame(height: 1) }
         .accessibilityIdentifier("hub.team.role.\(r.slug)")
-    }
-
-    private func option<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.system(size: 10.5)).foregroundStyle(HubPalette.faint)
-            content().labelsHidden().fixedSize().font(.system(size: 12))
-        }
-    }
-
-    /// When a role wakes: by task, or every so many minutes.
-    static func when(_ s: RoleSettings) -> Int { s.wake == .timer ? (s.every ?? 60) : 0 }
-
-    static func setWhen(_ minutes: Int, _ s: inout RoleSettings) {
-        if minutes == 0 { s.wake = .task; s.every = nil } else { s.wake = .timer; s.every = minutes }
-        if s.wake == .timer, s.runs == .terminal { s.runs = .task }
-        if s.runs != .terminal, s.permissions == .ask { s.permissions = .deny }
-    }
-
-    /// «2 M», «500k», «300000»: tokens; empty or unreadable is no cap.
-    static func tokens(_ text: String) -> Int? {
-        let t = text.lowercased().replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "")
-        if t.hasSuffix("m"), let n = Double(t.dropLast()) { return Int(n * 1_000_000) }
-        if t.hasSuffix("k"), let n = Double(t.dropLast()) { return Int(n * 1000) }
-        return Int(t).flatMap { $0 > 0 ? $0 : nil }
     }
 }
 
@@ -310,24 +287,24 @@ struct HubTeamChangePage: View {
         .onChange(of: start) { _, next in pick(next) }
     }
 
-    private var account: String { original?.account ?? draft?.account ?? "default" }
-
     @ViewBuilder private var form: some View {
-        Text(change ? "This is the team as it runs today. Change what you need, then review the diff before anything is applied."
-                    : "The same team section as a new project. Your conversations stay where they are; the agents below join them.")
+        Text(change ? "This is the team as its files say it. Change what you need, then review the diff before anything is applied."
+                    : "The same team section as a new project. Your conversations stay where they are; the roles below are written into the project's folder.")
             .font(.system(size: 12.5)).foregroundStyle(HubPalette.muted)
         if !change, draft?.mode == .org, !conversations.isEmpty {
-            HubPageSection(title: "Manager", sub: "so that no second manager is born") {
+            HubPageSection(title: "Manager", sub: "where the manager's items go") {
                 Picker("", selection: $managerFrom) {
                     ForEach(conversations, id: \.id) { Text("Make “\($0.name)” the manager").tag($0.id) }
                     Text("A new manager").tag("")
                 }
                 .pickerStyle(.radioGroup).labelsHidden().accessibilityIdentifier("hub.team.managerFrom")
+                Text("The manager's items go to the conversation chosen, and you are told when it is silent for half an hour with blocked items waiting. A wake by lampd does not use it yet: the first one opens a conversation of its own.")
+                    .font(.system(size: 11.5)).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true)
             }
         }
         HubPageSection(title: "Team") {
-            HubTeamEditor(draft: $draft, start: $start, starts: change ? [.current] : [.blank] + TeamCatalog.templates.map { .template($0.slug) } + [.interview],
-                          account: account, host: ref.host)
+            HubTeamEditor(draft: $draft, start: $start, starts: change ? [.current] : [.blank] + TeamCatalog.templates.map { .template($0.slug) },
+                          current: original)
         }
         if let result = teams.result, !teams.busy { Text(result).font(.system(size: 12)).foregroundStyle(HubPalette.muted) }
         HStack(spacing: 8) {
@@ -396,7 +373,7 @@ struct HubTeamChangePage: View {
         switch start {
         case .blank: draft = TeamDraft.blank(name: ref.name)
         case .template(let slug): draft = TeamCatalog.template(slug)?.draft()
-        case .interview, .none, .current: draft = nil
+        case .none, .current: draft = nil
         }
     }
 

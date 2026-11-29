@@ -29,7 +29,7 @@ enum HubTeamPage: Equatable {
     case project(HubProjectRef)
     /// «How it works»: who reports to whom, and how the manager wakes (the mock's `teamView`).
     case teamHow(HubProjectRef)
-    /// A role at rest: what is known of its last run, read only (the mock's `runView`).
+    /// A role at rest: what is known of it, read only (the mock's `runView`).
     case roleRun(HubProjectRef, String)
 }
 
@@ -87,6 +87,8 @@ final class HubTeams: ObservableObject {
     @Published var stopAsk: HubProjectRef?
     /// What the last team action sent, for the tests' report.
     @Published private(set) var lastAction: TeamAction?
+    /// The last answer to a proposal sent, for the tests' report.
+    @Published private(set) var lastAnswer: RegistroAction?
 
     init(nodes: AnyPublisher<[String: TeamsWire], Never>, projects: ProjectStore,
          sendTeam: @escaping (String, TeamAction) -> Bool = { _, _ in false },
@@ -262,46 +264,55 @@ final class HubTeams: ObservableObject {
         return process.terminationStatus == 0
     }
 
-    /// A role proposal answered from the team column: «Add» says the one yes to
-    /// the Registro and writes the role into the team; «Not now» only answers.
+    /// A role proposal answered from the Mac: «Add» writes the role into the team and
+    /// then says the yes to the Registro, so that a role that could not be written
+    /// leaves its proposal open (D221); «Not now» only answers.
     func answer(_ proposal: TeamLive.Proposal, host: String?, ref: HubProjectRef, add: Bool) async {
-        let option = add ? RoleProposal.add : RoleProposal.notNow
-        let went = host.map { send($0, RegistroAction(item: proposal.item, verb: .answer, option: option)) } ?? false
+        func tell(_ option: String) -> Bool {
+            guard let host else { return false }
+            let action = RegistroAction(item: proposal.item, verb: .answer, option: option)
+            lastAnswer = action
+            return send(host, action)
+        }
+        let unsaid = " The proposal's item was not answered: \(host ?? "this Mac") is not connected."
         guard add else {
-            result = went ? "Not now: \(proposal.name) is not added." : "Not sent: \(host ?? "this Mac") keeps no Registro here."
+            result = tell(RoleProposal.notNow) ? "Not now: \(proposal.name) is not added." : "Not sent: \(host ?? "this Mac") keeps no Registro here."
             return
         }
-        guard let read = await package(ref) else { result = "The team could not be read: \(proposal.name) is not added."; return }
+        guard let read = await package(ref) else {
+            result = "The team could not be read: \(proposal.name) is not added, and its proposal stays open."
+            return
+        }
         var draft = TeamDraft(read.team, extra: read.extra)
+        // Written before, and its yes did not go: only the yes is left to say.
+        if read.team.role(proposal.role) != nil {
+            result = "\(proposal.name) is already in the team." + (tell(RoleProposal.add) ? "" : unsaid)
+            return
+        }
         var settings = RoleSettings()
         settings.agent = RoleSettings.Agent(rawValue: proposal.agent) ?? .claude
         settings.tokens = proposal.tokens
         draft.roles.append(TeamDraft.Role(slug: proposal.role, name: proposal.name, instructions: proposal.instructions,
                                           reportsTo: proposal.reportsTo, settings: settings))
         if await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name))) {
-            result = "Added \(proposal.name)." + (went ? "" : " The proposal's item was not answered: \(host ?? "this Mac") is not connected.")
+            result = "Added \(proposal.name)." + (tell(RoleProposal.add) ? "" : unsaid)
+        } else {
+            result = (result ?? "") + "\n\(proposal.name) is not added, and its proposal stays open."
         }
     }
 
     /// The project page's «+ Add role» (the mock's inline form): a role written
-    /// into the team, under its director, with what the form chose.
+    /// into the team, under its director, with a team file's defaults.
     @discardableResult
-    func addRole(_ ref: HubProjectRef, name: String, agent: String, wake every: Int?, runs: String, tokens: Int?,
-                 permissions: String = "deny") async -> Bool {
+    func addRole(_ ref: HubProjectRef, name: String) async -> Bool {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let slug = TeamFormat.slugify(clean)
         guard !slug.isEmpty else { result = "The role needs a name with letters or digits."; return false }
         guard let read = await package(ref) else { result = "The team could not be read: \(clean) is not added."; return false }
         var draft = TeamDraft(read.team, extra: read.extra)
         guard !draft.roles.contains(where: { $0.slug == slug }) else { result = "\(clean) is already in the team."; return false }
-        var settings = RoleSettings()
-        settings.agent = RoleSettings.Agent(rawValue: agent) ?? .claude
-        if let every { settings.wake = .timer; settings.every = every }
-        settings.runs = RoleSettings.Runs(rawValue: runs) ?? .task
-        settings.permissions = RoleSettings.Permissions(rawValue: permissions) ?? .deny
-        settings.tokens = tokens
         draft.roles.append(TeamDraft.Role(slug: slug, name: clean, instructions: "You are the \(clean) of this project. Report to the manager.",
-                                          reportsTo: read.team.director ?? read.team.manager, settings: settings))
+                                          reportsTo: read.team.director ?? read.team.manager))
         let problems = draft.problems
         guard problems.isEmpty else { result = problems.joined(separator: "\n"); return false }
         guard await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name))) else { return false }
@@ -309,27 +320,12 @@ final class HubTeams: ObservableObject {
         return true
     }
 
-    /// The manager's own settings, changed from «How it works»: how often it reads
-    /// the digest, and whether each wake starts fresh.
-    @discardableResult
-    func setDirector(_ ref: HubProjectRef, digestEvery: Int??, freshEachWake: Bool?) async -> Bool {
-        guard let read = await package(ref), let director = read.team.director ?? Optional(read.team.manager) else { return false }
-        var draft = TeamDraft(read.team, extra: read.extra)
-        guard let index = draft.roles.firstIndex(where: { $0.slug == director }) else { return false }
-        if let digestEvery {
-            if let every = digestEvery { draft.roles[index].settings.wake = .timer; draft.roles[index].settings.every = every }
-            else { draft.roles[index].settings.wake = .task; draft.roles[index].settings.every = nil }
-        }
-        if let freshEachWake { draft.roles[index].settings.runs = freshEachWake ? .task : .tmux }
-        return await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)))
-    }
-
     /// Stop, resume or wake a team on its machine (`lampd stop|resume --project`,
     /// `lampd team wake`): over the Mac link, as the Inbox's answers go. A team
     /// of this Mac's disk runs nothing, so there is nothing to stop or wake there.
     func act(_ action: TeamAction, ref: HubProjectRef) {
         stopAsk = nil
-        guard let host = team(ref)?.host else { result = "This Mac runs no team: nothing to \(action.verb.rawValue)."; return }
+        guard let host = team(ref)?.host else { result = "No lampd runs this team: nothing to \(action.verb.rawValue)."; return }
         lastAction = action
         let went = sendTeam(host, action)
         let what = action.verb == .wake ? "wake \(action.role ?? "the manager")" : action.verb.rawValue + " the team"

@@ -62,11 +62,12 @@ struct CodexAgent: AgentAdapter {
         }
     }
 
-    static func invocation(_ call: AgentCall, codex: String) -> (invocation: TaskInvocation, notes: [String]) {
+    /// - Parameter more: words of `lampd`'s own, after the run's.
+    static func invocation(_ call: AgentCall, codex: String, more: [String] = []) -> (invocation: TaskInvocation, notes: [String]) {
         var over: [String: String?] = [:]
         if let home = call.spec.configDir { over["CODEX_HOME"] = home }
         let given = RunEnvironment.child(of: call.environment, over: over, mark: "")
-        let words = CodexInvocation.of(call.spec, environment: given, insideRepository: insideRepository(call.spec.folder))
+        let words = CodexInvocation.of(call.spec, environment: given, insideRepository: insideRepository(call.spec.folder), more: more)
         var limits = call.limits
         limits.inactivityGrace = RunInactivity.grace
         return (TaskInvocation(tool: codex, arguments: words.arguments, directory: call.spec.folder, environment: over,

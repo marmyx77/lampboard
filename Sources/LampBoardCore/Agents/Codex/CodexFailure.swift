@@ -87,12 +87,15 @@ public enum CodexFailure {
     static let cut = RunFailure.rx(#"stream disconnected|connection failed|connection (?:reset|refused|closed)|error sending request|timed out (?:waiting|while)|dns error"#)
     static let model = RunFailure.rx(#"The '[^']+' model is not supported when using Codex with a ChatGPT account\.|model_not_found|The model `[^`]+` does not exist"#)
     static let login = RunFailure.rx(#"not\s+logged\s+in|please\s+run\s+[`']?codex\s+login|sign in again|log out and sign in"#)
+    static let tools = RunFailure.rx(#"\b(?:r?mcp|mcp[_ -]?(?:server|client|oauth)s?|tools?|connectors?|plugins?)\b|codex_core_plugins"#)
     static let window = RunFailure.rx(#"context[_ ]window|context_length_exceeded"#)
 
     /// The class one text says, or nil.
     static func read(_ text: String, now: Date, local: TimeZone) -> RunDiagnosis? {
-        if let refresh = refresh(text) { return RunDiagnosis(.loginRequired, .text, kind: refresh.rawValue) }
-        if RunFailure.matches(login, text) { return RunDiagnosis(.loginRequired, .text) }
+        // A tool's own sign-in is not the account's: its lines say nothing of it.
+        let own = lines(text).filter { !RunFailure.matches(tools, $0) }.joined(separator: "\n")
+        if let refresh = refresh(own) { return RunDiagnosis(.loginRequired, .text, kind: refresh.rawValue) }
+        if RunFailure.matches(login, own) { return RunDiagnosis(.loginRequired, .text) }
         if let reset = retryNotBefore(text, now: now, local: local) { return RunDiagnosis(.quota, .text, resetsAt: reset) }
         if RunFailure.matches(capacity, text) { return RunDiagnosis(.modelQuota, .text) }
         if isQuota(text) { return RunDiagnosis(.quotaAction, .text) }
@@ -103,7 +106,8 @@ public enum CodexFailure {
         return RunFailure.matches(cut, text) ? RunDiagnosis(.connection, .text) : nil
     }
 
-    private static func statusSaid(_ text: String) -> (status: Int, cls: RunErrorClass)? {
+    private static func statusSaid(_ whole: String) -> (status: Int, cls: RunErrorClass)? {
+        let text = lines(whole).filter { !RunFailure.matches(tools, $0) }.joined(separator: "\n")
         guard let status, let match = status.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let range = Range(match.range(at: 1), in: text), let code = Int(text[range]) else { return nil }
         switch code {

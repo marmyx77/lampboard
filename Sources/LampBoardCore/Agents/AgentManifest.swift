@@ -37,9 +37,12 @@ public struct AgentManifest: Decodable, Equatable, Sendable {
         guard manifest.type == (folder as NSString).lastPathComponent else { return no("its type is not its folder's name") }
         let label = manifest.label.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...40).contains(label.count), !label.contains(where: \.isNewline) else { return no("label is 1 to 40 characters on a line") }
+        // In a list it must not read as one of the others.
+        let taken = AgentChoice.allCases.filter { $0 != .command && $0.rawValue != manifest.type }.map { $0.label.lowercased() }
+        guard !taken.contains(where: label.lowercased().contains) else { return no("«\(label)» is another agent's name") }
         guard let path = inside(manifest.command, of: folder) else { return no("command is a file inside its folder") }
-        let names = (manifest.settings ?? []).map(\.name)
-        guard Set(names).count == names.count else { return no("a setting is there twice") }
+        let given = (manifest.settings ?? []).map(\.name)
+        guard Set(given).count == given.count else { return no("a setting is there twice") }
         let session = manifest.session ?? .none
         let capabilities = manifest.capabilities ?? []
         guard capabilities.contains(.resume) == (session != .none) else { return no("resume and a session's shape go together") }

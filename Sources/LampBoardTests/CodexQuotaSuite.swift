@@ -57,6 +57,20 @@ enum CodexQuotaSuite {
             t.expectEqual(credits(#"{"balance":" "}"#), "N/A")
             t.expectNil(credits(#"{"unlimited":true,"balance":"1"}"#))
         },
+        TestCase("quota-windows.test.ts:77, :81, :85, :90, :95, :100, :688, :705 a window by how long it is, by its place when it does not say; an empty answer has none") { t in
+            func label(_ seconds: Double?) -> String { CodexQuota.label(seconds: seconds, else: "fallback") }
+            t.expectEqual(label(nil), "fallback")
+            for (hours, want) in [(0.5, "5h"), (5.0, "5h"), (5.99, "5h"), (6, "24h"), (24, "24h"), (24.1, "7d"), (168, "7d"), (169, "7d"), (192, "8d"), (720, "30d")] { t.expectEqual(label(hours * 3600), want, "\(hours)") }
+            func labels(_ primary: String, _ secondary: String = "null") -> [String] { quota(#"{"rateLimits":{"primary":\#(primary),"secondary":\#(secondary)}}"#).windows.map(\.label) }
+            t.expectEqual(labels(#"{"usedPercent":1,"windowDurationMins":300}"#, #"{"usedPercent":2,"windowDurationMins":10080}"#), ["5h limit", "Weekly limit"])
+            t.expectEqual(labels(#"{"usedPercent":1,"windowDurationMins":10080}"#), ["Weekly limit"], "a plan with a week alone")
+            t.expectEqual(labels(#"{"usedPercent":1,"windowDurationMins":1440}"#), ["24h limit"])
+            t.expectEqual(labels(#"{"usedPercent":1,"windowDurationMins":0}"#), ["5h limit"])
+            t.expectEqual(quota(#"{"rateLimits":{"primary":{"usedPercent":70,"windowDurationMins":10080}}}"#).caps, .read(session: nil, week: .init(percent: 70, resetsAt: nil)))
+            t.expectEqual(quota(#"{"rateLimits":{"primary":{"usedPercent":60,"windowDurationMins":1440}}}"#).caps, .read(session: .init(percent: 60, resetsAt: nil), week: nil))
+            t.expectEqual(labels("null"), [])
+            t.expectEqual(quota("{}").windows, [])
+        },
         TestCase("the executor's two windows are the account's own, never a model's") { t in
             let q = quota(#"{"rateLimits":{"limitId":"codex","primary":{"usedPercent":99.9,"resetsAt":100}},"rateLimitsByLimitId":{"m":{"primary":{"usedPercent":1},"secondary":{"usedPercent":2}}}}"#)
             t.expectEqual(q.caps, .read(session: .init(percent: 99, resetsAt: Date(timeIntervalSince1970: 100)), week: nil))

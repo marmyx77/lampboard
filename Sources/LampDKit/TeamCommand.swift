@@ -53,6 +53,8 @@ public enum TeamCommand {
                              + "runs as \(role.settings.runs.rawValue), permissions \(role.settings.permissions.rawValue)"
                              + (role.settings.tokens.map { ", \($0) tokens a week" } ?? ""))
             }
+            lines.append("  Checked and kept, not active yet: agent, wake, every, runs, permissions, tokens, host, account and budget. "
+                         + "lampd wakes an org chart's director only, where `executor` is on and `teams` names the project.")
             return Output(text: lines.joined(separator: "\n"), code: 0)
         }
         lines.append("\(problems.count) problem\(problems.count == 1 ? "" : "s") in \(trimmed)")

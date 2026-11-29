@@ -147,11 +147,13 @@ public struct MacToNode: Codable, Equatable, Sendable {
     public var done: DoneQuery?
     public var upload: ItemUpload?
     public var fetch: ItemFetch?
+    /// A request asked for whole; answered by `piece`.
+    public var request: ItemRequestFetch?
     public var at: Date
 
     public init(presence: MacPresence? = nil, settings: MacNodeSettings? = nil, command: V1Command? = nil,
                 migration: RowPreferencesWire? = nil, item: RegistroAction? = nil, team: TeamAction? = nil,
-                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, at: Date) {
+                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, request: ItemRequestFetch? = nil, at: Date) {
         self.presence = presence
         self.settings = settings
         self.command = command
@@ -161,19 +163,20 @@ public struct MacToNode: Codable, Equatable, Sendable {
         self.done = done
         self.upload = upload
         self.fetch = fetch
+        self.request = request
         self.at = at
     }
 
     /// Why the line cannot be taken, or `nil`.
     public var problem: String? {
         let set = [presence != nil, settings != nil, command != nil, migration != nil, item != nil, team != nil,
-                   done != nil, upload != nil, fetch != nil].filter { $0 }.count
+                   done != nil, upload != nil, fetch != nil, request != nil].filter { $0 }.count
         if set != 1 { return "a line from the Mac carries exactly one thing" }
         if let command, let problem = command.problem { return problem }
         if command?.action == .focus { return "focus is a device's, not the Mac's" }
         if let item, let problem = item.problem { return problem }
         if let team, let problem = team.problem { return problem }
-        if let problem = done?.problem ?? upload?.problem ?? fetch?.problem { return problem }
+        if let problem = done?.problem ?? upload?.problem ?? fetch?.problem ?? request?.problem { return problem }
         return nil
     }
 }

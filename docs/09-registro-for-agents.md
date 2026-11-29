@@ -2,7 +2,181 @@
 
 What an agent writes so that the person sees it, and reads back what they
 answered (D191). A project's directives point here; the words below are the
-ones `lampd` reads.
+ones `lampd` reads. `lampd skill` prints this manual as the installed `lampd` has
+it, and `lampd skill --reference commands` every command with its options.
+
+## The contract
+
+1. Do the work in this run. A plan is the answer only when a plan was asked for.
+2. Ask only what stops the next useful action; go on with what does not depend on it.
+3. Before asking, read what was decided: `lampd item prior --project <folder> <words>`.
+4. A question waiting for the person is a real place to stop: say what you wait for and
+   from whom. «I will wait» without an item is not one.
+5. Files, commits and messages are evidence of work; they keep nothing alive. Nothing
+   wakes you because you wrote «remaining work».
+6. Do not poll a person, another agent or a process: the answer comes to you.
+7. A blocker is an item, with who can remove it and what they do. Not a sentence.
+8. Nothing is watched unless a check with a cadence is written (see *Watching*).
+9. Verify every write by its exit code and what it prints. Never infer it.
+10. A refusal is an answer: never retry one, never look for a way around it.
+11. Respect STOP, a budget, a cap and the guard. Held is not failed.
+12. End with what is done, what is not, and who has the next step.
+
+## Which item
+
+| what you have | `--kind` | not for |
+|---|---|---|
+| a choice that is the person's, with your proposal | `question` | what the project's directives let you decide |
+| a step only the person can take | `only_you` | a step you could take, or a decision |
+| something broken, with a check that says when it is not | `problem` | an error you have just fixed, or one with no check |
+| a decision you took under the directives | `decided` | anything you did not decide |
+| work finished | `delivered` | progress |
+| something to open and try | `ready_to_try` | what is not running yet |
+| a role the team lacks | `role_proposal` | more work for a role it has |
+| a role that cannot go on, in a team with a director | `blocked` | a project with no director |
+
+No item at all for progress, a narration of what you are doing, a thank you, a question
+whose answer changes nothing you would do next, or one whose answer is in the folder.
+
+- Questions that do not depend on one another are asked together, not one a turn: in one
+  form (`ask_user_questions`, below), not an item each. A question that depends on an
+  earlier answer waits for it. When the person asks for one question at a time, ask only
+  the next unanswered one and wait for its real answer.
+- A question is optional when the person moves on: answer what they say now and leave the
+  question where it is. Do not ask it again, insist, or say it in other words. When it no
+  longer matters, take it back with `lampd item withdraw`.
+- Only the person answers an item. No agent answers one for them, not the one that asked,
+  not the director, not a check on somebody else's behalf; `lampd guard` refuses it. An
+  agent settles an item (`lampd item resolve`) only when the person's word is the last on it.
+
+## A request: the answer in a shape
+
+`lampd item new --request -` takes a request as JSON on standard input, with `--project` as
+ever. Its title, its words and its plain choices become the item's; the person's answer comes
+back in the same shape.
+
+| `kind` | when | not for |
+|---|---|---|
+| `ask_user_questions` | a few questions in one form: one choice, many, or a text | a long list, a yes or no |
+| `request_confirmation` | one yes or no | choices, or work to pick from |
+| `request_checkbox_confirmation` | any of a known list, then yes or no | a verdict for each |
+| `request_item_verdicts` | a verdict for each thing of a list, in one sitting or more | a choice made once |
+| `suggest_tasks` | work you propose, as a tree | a plan to approve |
+| `decision` | a choice whose options `lampd` carries out | a question: an answer you act on |
+
+```sh
+lampd item new --project shop --request - <<'JSON'
+{"kind":"ask_user_questions","title":"Before the launch","idempotencyKey":"launch:form:1",
+ "payload":{"version":1,"questionSet":{"schema":"lampboard.question_set.v1","questions":[
+  {"id":"price","prompt":"What price?","required":true,"answerMode":"text",
+   "textValidation":{"inputType":"integer","minimum":1,"maximum":99}},
+  {"id":"scope","prompt":"Which scope?","required":true,"answerMode":"single_select",
+   "options":[{"id":"all","label":"All of it","recommended":true},{"id":"home","label":"Home page only"}],
+   "customAnswer":{"enabled":true}}]}}}
+JSON
+```
+
+```json
+{"kind":"request_confirmation","payload":{"version":1,"prompt":"Publish the changelog?",
+ "acceptLabel":"Publish","rejectLabel":"Not yet","rejectRequiresReason":true,
+ "detailsMarkdown":"What will be public.","href":"https://example.com/changelog","hrefLabel":"the changelog"}}
+{"kind":"request_checkbox_confirmation","payload":{"version":1,"prompt":"Which folders may go?",
+ "options":[{"id":"w1","label":"old-one","description":"Merged in May"},{"id":"w2","label":"old-two"}],
+ "defaultSelectedOptionIds":["w1"],"minSelected":0,"maxSelected":2}}
+{"kind":"request_item_verdicts","payload":{"version":1,"prompt":"Judge the images.",
+ "items":[{"id":"a","label":"Cover","href":"https://example.com/a.png"}],
+ "verdicts":["approve","reject","defer"],"requireReasonOn":["reject"]}}
+{"kind":"suggest_tasks","payload":{"version":1,"tasks":[{"clientKey":"copy","title":"Write the copy"},
+ {"clientKey":"check","parentClientKey":"copy","title":"Check it"}]}}
+```
+
+- Refused whole when it is malformed, with every problem and its place. A field that is not
+  one is a problem: it would have been dropped.
+- `idempotencyKey`: the same request again is the first one's item, answered or not; the same
+  key with another request is refused, and says which. Make it from what it is about.
+- A newer form, or a newer confirmation, of yours takes the older one's place; on another
+  `subject` it does not, and `"parallel": true` keeps both.
+- A `decision` does what its options say, when the person chooses one, and you read what came of
+  each: `{"kind":"decision","payload":{"version":1,"title":"…","body":"…","options":[{"id":"go",
+  "label":"Go","style":"primary","effects":[…]},{"id":"no","label":"No","effects":[]}]}}`. An effect
+  has a `type`, the `item` it is on and its `staleness`: `strict`, not done when that item moved, or
+  `lenient`. `say_on_item` (`text`), `create_task` (`draft` with `title`, `role`), `set_status`
+  (`status`), `give` (`role`), `stop_tree` (`reason`; strict, in an option of style `destructive`),
+  `unblock` (`removes`). Up to four `inputs` are written by the person and go in as `{{input.id}}`.
+  Only what you may do yourself, now: it is refused otherwise. It stands a week, or until
+  `expiresAt`; `"tellsOrigin": true` tells you if nobody chose. Several of one visit:
+  `lampd item new --project shop --bundle -` with `title`, `summary` and `decisions`.
+- When you ask about a thing, say which: `"target"` in a confirmation, a list or a verdict
+  request, or on one of its `items`: `{"type":"file","folder":"/abs","path":"PLAN.md"}`,
+  `{"type":"commit","folder":"/abs","ref":"main"}`, `{"type":"artifact","url":"…","version":"7"}`
+  or `{"type":"custom","key":"…","revisionId":"…"}`. `lampd` reads a file's and a commit's
+  version itself; name the one you read (`sha256`, `sha`) and an older one is refused. If it
+  changed, the answer is refused, the request expires (`stale_target`), you are told, and you ask
+  anew. `lampd item revision --item <id>` prints a file as it was asked of.
+- Sent back for changes (`revision_requested`, with `reason`) it is neither a yes nor a no: make them
+  and send the same question again, `lampd item resubmit --item <id> --request -`.
+- A yes to a confirmation or a list waits for the run that asked it to end. Ask, then end.
+- A verdict stands: a second, different one is refused.
+- The answer comes as every answer does, and whole in `lampd item show --item <id>`, under
+  `request`. `result.outcome` is what it came to: `accepted`, `rejected` with `reason`,
+  `selectedOptionIds`, `answers`, `items` with a verdict each; `skipped` (decide yourself, or
+  drop it), `cancelled`, `dismissed` (it may be answered later: go on, and do not ask again),
+  `answered_in_words` (neither a yes nor a no: read the words).
+- Verdicts come as they are given: act on those, and leave the rest.
+- A yes is a yes to that request: it gives you no access, no spending and no publishing that
+  you did not have. Only the person answers one.
+
+## After a write
+
+Verify writes — never infer them.
+
+- Exit 0 and an id on standard output: written. Anything else: **not** written, whatever
+  was meant. Standard error says why, and what the item lacks.
+- Never pipe a write through `head` or `tail`, or behind `|| true`: the exit code is lost.
+- Exit 1 and exit 2 are refusals: read the reason and change what you write. The same words
+  again are refused again. Only a write that could not reach the disk is tried again, twice
+  at most, with the same `--idempotency`, so that two are one.
+- Read it back when the next step depends on it: `lampd item show --item <id>`.
+- In a run `lampd` started, only your project's items are yours, and what was given to your
+  role: say `--project`, and take a refusal as one. What a run may call is this and no more:
+  `lampd skill`, and `lampd item` `deliver`, `list`, `new`, `note`, `prior`, `probe`, `product`,
+  `resolve`, `resubmit`, `revision`, `say`, `show`, `stats`, `withdraw`.
+- A key is never in an item, a file, a commit or a message: ask for the step that saves it,
+  `--do '{"text":"Save it","command":"gh secret set NAME"}'`.
+
+## Words the person reads
+
+Outcomes, not mechanics: what happened, what it means for them, what happens next. Not the
+run, the wake, the key, the id, the tool that refused. When something did not work, say
+what is not done yet. Name a task, a file, a person; never an id (`lampd item new` says
+when one is there). A time as they read it: «yesterday at 13:40».
+
+## What you made
+
+A thing somebody can look at goes on the item it is of:
+`lampd item product add --item <id> --type <type> --title "…"`, with `--url` when it has an
+address, or `--file report.md --line 40` for a file in the folder. The types: `preview_url`,
+`runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`. The same
+`--provider` and `--external` is the same product, brought up to date; `--primary` is the one
+to look at first. `lampd item product move --product <id> --to ready_for_review` asks for a
+look, and `merged`, `closed` or `failed` says how it ended; the verdict is the person's.
+
+A file you made goes with `lampd item deliver --item <id> --file report.md`, from the folder it
+is in: summed, kept up to 2 MB, and once for its bytes, so that the same command again is the
+same product. Exit 0 and a receipt: it is there. A commit given with `--external <id>` and
+`--folder` says how much it changed.
+
+What a run's own answer shows — the files it wrote in its folder, the pull requests its text
+names — is put on its item by `lampd`. With no item of its own, something to open is an item:
+`--kind ready_to_try --link https://… --link-title "the preview"`. A path on your machine is
+not something the person can open from a phone. Say what you did not check.
+
+## Watching
+
+«I'll keep an eye on it» is true only when a check with a cadence is written. The one there
+is: a problem with `--every <seconds>` and something that runs `lampd item probe` on it. No
+verb watches a task, a deploy or a review for you yet: say «nobody is watching it», and what
+would be looked at. Never a watch on work that is done.
 
 ## Asking the person
 
@@ -35,7 +209,8 @@ lampd item new --kind question --project <folder name> \
   settles one, take your question back with `lampd item withdraw`, and say what you did.
 - In a run of the executor's what you write is your role's: `lampd` knows it by the run's token
   (`LAMPBOARD_RUN_TOKEN`, in your environment; keep it there). Another project, role or name is
-  refused, and so is a write after the run has ended.
+  refused, and so is a write after the run has ended, a write with another run's token, and anything
+  with `--device`, which is the person's.
 - The item is yours: filed from a Claude Code conversation of that project, it
   carries its id without being told (`CLAUDE_CODE_SESSION_ID`); `--session <id>`
   says another. With neither, its words go to its role's conversation (`--role`),
@@ -283,11 +458,11 @@ A team is a folder: `TEAM.md` names it and its manager, each role is
 
 ```yaml
 schema: lampboard/v1
-mode: org            # or flat: no director, roles wake by task
+mode: org            # or flat: no director
 director: ceo        # the top of the chart: TEAM.md's manager
-account: default     # every role runs on it; a role never chooses its own
-budget: 3000000      # the team's tokens a week (optional)
-roles:
+account: default     # a name on the team's items; a role never chooses its own
+budget: 3000000      # kept: tokens a week (optional)
+roles:               # kept, each of them
   qa:
     agent: claude    # antigravity, opencode, command (your own), codex, consult
     wake: timer      # or task
@@ -296,6 +471,13 @@ roles:
     permissions: deny  # skip; ask only for a role in a session open in front of the person
     tokens: 500000   # a week
 ```
+
+**Not active yet** (D220): `agent`, `wake`, `every`, `runs`, `permissions`, `tokens`,
+`host`, `account` and `budget` are checked and kept, and nothing acts on them. No
+timer starts a role, no cap is compared with what was spent, and no run changes
+account. What acts is `mode` and `director`: a role's questions go to the director,
+and lampd wakes the director alone, where `executor` is on and `teams` names the
+project, with the adapter, `configDir` and `tokens` of `teams.json`.
 
 `lampd team check <folder>` says what is wrong, one sentence per problem, and exits 1.
 It reads only the team's files: `TEAM.md`, the sidecar, and what sits under
@@ -319,7 +501,9 @@ lampd item new --kind role_proposal --project <folder> --role <you> --title "Add
 ```
 
 It has no default and no deadline: nothing happens unless the person adds it, and
-after seven days unanswered it becomes «Not now». In an org chart a role's proposal
+after seven days unanswered it becomes «Not now». The role is written by the Mac
+app, which then says the yes; a yes from another device closes the item and writes
+no role (D221). In an org chart a role's proposal
 goes to the director first, like its questions.
 
 Whatever wakes a director asks the brake first:

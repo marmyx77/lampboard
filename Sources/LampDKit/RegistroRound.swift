@@ -26,6 +26,7 @@ public struct RegistroRound {
     public func run(now: Date) throws -> [RegistroEvent] {
         // What the engine posted and a killed process did not write.
         if Store.exists(paths) { _ = try? Store.open(paths).flush() }
+        AgentGrants(paths: paths).seed(now: now)
         let store = RegistroStore(paths: paths)
         let read = store.load()
         let state = RegistroState(events: read.events)
@@ -62,6 +63,13 @@ public struct RegistroRound {
         // carried now if it runs (§7). Looked at here, never polled. Before the
         // teams: an answer a live session took is not carried again by a resume.
         events += AnswerCourier(paths: paths).run(now: now)
+        // The requests whose item another road closed.
+        _ = try? RequestDesk(paths: paths).reconcile(store.state(), now: now)
+        _ = try? RequestDesk(paths: paths).closeWithTask(store.state(), now: now)
+        _ = try? RequestDesk(paths: paths).markMoved(store.state())
+        // The choices left half done, and the ones nobody made in time.
+        _ = try? DecisionDesk(paths: paths).recover(now: now)
+        _ = try? DecisionDesk(paths: paths).sweepAll(now: now)
         // Whether what was delivered was taken up, and what its turn ended on.
         events += ItemPickup(paths: paths).run(now: now)
         ItemFiles(paths: paths).sweep(store.state(), now: now)

@@ -89,7 +89,7 @@ enum CodexQuotaProbeSuite {
         // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › clears other pending requests when a probe times out and kills a child that ignores SIGTERM
         // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › bounds shutdown even if a killed child never emits close
         // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › reaps a real subprocess that ignores SIGTERM
-        TestCase("quota-spawn-error.test.ts:178, :187, :209, :222 its input closed, no answer, a server that ignores SIGTERM: in its time, and gone") { t in
+        TestCase("quota-spawn-error.test.ts:178, :187, :209, :222, quota-windows.test.ts:861, :869 its input closed, no answer, a server that ignores SIGTERM: in its time, and gone") { t in
             let f = temp()
             defer { try? FileManager.default.removeItem(atPath: f) }
             t.expect(failure(probe(server(f, before: "exec <&-; sleep 0.2; exit 3"))) != nil)
@@ -99,6 +99,13 @@ enum CodexQuotaProbeSuite {
             t.expect(FakeClaude.pid(f + "/pid").map { FakeClaude.gone($0, within: 2) } == true, "killed")
             t.expectEqual(failure(probe(server(f, limits: "''", before: "while read -r l; do case \"$l\" in *'\"initialize\"'*) echo '{\"id\":1,\"result\":{}}';; esac; done"), timeout: 0.5))?.description,
                           "codex app-server timed out on account/rateLimits/read")
+            // npm's codex is a wrapper: what it started goes with it, and does not hold its pipes (verify2, V/c58.sh).
+            let wrapped = try? probe(server(f, before: "(trap '' TERM HUP; echo $$ > /dev/null; sh -c 'echo $PPID' > '\(f)/child'; while :; do sleep 0.2; done) &")).read()
+            t.expectEqual(wrapped?.windows.first?.usedPercent, 37)
+            t.expect(FakeClaude.pid(f + "/child").map { FakeClaude.gone($0, within: 2) } == true, "its child too")
+            let slow = Date()
+            t.expect(failure(probe(server(f, limits: "''", before: "read -r l; sleep 0.6; echo '{\"id\":1,\"result\":{}}'; sleep 60"), timeout: 1)) != nil)
+            t.expect(Date().timeIntervalSince(slow) < 2.5, "one time for all it asks")
             let kept = try? probe(server(f, end: "trap '' TERM; exec sleep 60")).read()
             t.expectEqual(kept?.windows.first?.usedPercent, 37, "its answer is kept, and it is not waited for")
             t.expect(FakeClaude.pid(f + "/pid").map { FakeClaude.gone($0, within: 2) } == true)

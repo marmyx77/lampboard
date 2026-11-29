@@ -88,7 +88,7 @@ public struct ItemDesk {
         case .close:
             guard entry.isOpen || entry.isPending else { return no(.closed, "\(action.item) is closed already") }
             if entry.isOpen, entry.item.kind == .problem, entry.hasCheck { return no(.checkCloses, "its check closes it, not a word") }
-        case .seen, .snooze, .done, .clear, .acceptUnverified:
+        case .seen, .snooze, .done, .clear, .acceptUnverified, .respond, .skip, .dismiss:
             break
         }
         return nil
@@ -98,6 +98,7 @@ public struct ItemDesk {
     /// one is first and the other is told (A-A11). Nothing slow in here.
     /// - Returns: why it was not taken; nil when it is written.
     public func take(_ action: RegistroAction, device: String, now: Date) throws -> ItemRefusal? {
+        if Self.requestVerbs.contains(action.verb) { return try take(request: action, device: device, now: now).refused }
         try LampDPaths.makeDirectory((RegistroStore(paths: paths).path as NSString).deletingLastPathComponent)
         return try FileLock.with(RegistroStore(paths: paths).path + ".desk.lock") {
             if let refused = refuse(action, device: device, now: now) {
@@ -162,7 +163,7 @@ public struct ItemDesk {
     public func follow(_ action: RegistroAction, device: String, now: Date) -> [RegistroEvent] {
         let store = RegistroStore(paths: paths)
         switch action.verb {
-        case .answer, .give, .undo, .say, .change, .retry:
+        case .answer, .give, .undo, .say, .change, .retry, .respond, .skip, .dismiss:
             return AnswerCourier(paths: paths).run(now: now, only: [action.item])
         case .did:
             guard let entry = store.state()[action.item], entry.isOpen, entry.checkAskedAt != nil, let command = entry.item.check else { return [] }

@@ -7822,6 +7822,62 @@ question: the person would have answered one question and the agent read another
 
 **Signal to revisit.** An adapter whose title has a counter, asking anew at every run.
 
+## D220 · A control that does nothing is drawn not active, with its reason, or is taken out
+
+**Decided.** No control, sentence, menu, `--help` line or document promises an effect that
+does not exist. Of the team pages' twenty-four that did:
+
+- **Not active, in its place** (`HubInactive`, `TeamStanding.Inactive`): a role's agent, when
+  it wakes, how it runs, its permissions, its cap and its machine; the project's account,
+  fallback and weekly budget; the manager's digest timer and fresh start. The kept value is
+  drawn dimmed, takes no click, and the plain reason is beside it. Nothing is rewritten: what
+  a team's file says stays in it, word for word, for the code that will read it.
+- **Taken out**: *Interview me*; the tick boxes of *How it works* that were not so (a wake on
+  your words, one mailbox, progress only in the Registro are unticked or said as they are);
+  the promises New project wrote into `CLAUDE.md` (parking at 80%, what a limit does).
+- **Made true**: *Goal* is a field of New project, written as `CLAUDE.md`'s `- Goal:` line,
+  which the project's page reads; a timer in a role's file silences no absence; the viewer's
+  links say *Open CLAUDE.md*, because it does not edit.
+- **Said as it is**: *Run now* leaves the manager a wake, taken where lampd's `executor` is on
+  and `teams` names the project; a chosen manager's conversation gets its items, and lampd's
+  first wake still opens another; what agents decide alone is an instruction in `CLAUDE.md`;
+  a template's unowned skills and its tasks are named as having no effect.
+
+**Why.** On 29 November 2026 the person asked for parity with a product whose controls work,
+and an inventory of ours found twenty-four that wrote keys nothing read. A control that
+answers a click with nothing teaches that the others may do the same.
+
+**Signal to revisit.** A setting here that gains a reader: its control comes back in the same
+change, with a case from the gesture to the effect.
+
+## D221 · A proposed role is written before its yes is said
+
+**Decided.** *Add*, in the team column or in the Mac's Inbox, writes the role into the team's
+folder first and answers the proposal after. A role that could not be written leaves its
+proposal open, with the reason; one written whose yes did not go is not written twice. The
+option itself says what it does (`RoleProposal.addDetail`): from another device the yes closes
+the item and no role is written, because only the Mac writes one today.
+
+**Why.** The yes was said first, so a write that failed closed the proposal with no role, and
+nobody was told.
+
+**Signal to revisit.** The node writing the role on the yes: then every device's yes is the
+same, and the Mac must stop writing it.
+
+## D222 · The team's keys and their readers are a list, checked at every run
+
+**Decided.** `Contracts/team-keys.json` names each key of a team with what reads it: code that
+acts (`engine`, `act`), the file it makes (`file`), or nothing, with the reason. The gate
+*Every control of the team pages has a reader* finds what the pages write in their source and
+fails on a key the list does not have, one nothing reads, a reader no longer in the code, or a
+key of the types the list forgot.
+
+**Why.** Every suite was green over the twenty-four: a suite asks whether the key is written.
+Run over the tree before D220 the check names nine keys written by controls and read by
+nothing.
+
+**Signal to revisit.** A control that writes by a road the check does not see: a helper in a
+file that is not in its `pages`.
 ## D210 · The engine's rows are in SQLite, in `lampd` alone
 
 **Decided.** Runs, wakes, roles, deliveries, requests, products, costs and routines are rows
@@ -8097,6 +8153,156 @@ nobody above it and nobody saw it.
 
 **Signal to revisit.** A role that stays pausing with no process of its own.
 
+## D235 · What is asked and how it left is counted, without its words
+
+**Decided.** `lampd item stats` counts, off the events: asked, said again, opened again,
+answered, settled, rejected, withdrawn, given, left to expire, reversed, and answered against
+the proposal — by kind and by agent, for a project, a role, a date on. `--rules` counts by the
+kind of work an agent names on an item (`--rule routing.assign`).
+
+- The audit holds kinds, actors, reasons and counts: never a title, a word, an id, a device.
+  A conversation is its project's name.
+- What a rule put away, or a term that passed, is **expired**: never counted as the person's no.
+- A command line outside a conversation is the person's, as the item's own page says; an agent
+  in its conversation writes its own name there, and what it puts away is **withdrawn**: no yes
+  and no no of the person's.
+- A reversal is an undo, or an answer other than the proposal. It is a number: nothing lowers
+  an agent's autonomy by itself.
+- It writes nothing, and nothing is sent anywhere.
+
+**Why.** Autonomy is lost by kind of work (§8 of the plan), and there were no numbers to say
+on which.
+
+**Signal to revisit.** A kind of work named once, by every item: names instead of a list.
+
+## D236 · The agents' manual is in the binary, and in every run the executor starts
+
+**Decided.** `docs/09` is the manual; `lampd` carries it word for word (`Scripts/embed-skill.py`)
+and writes it as a skill, one read-only folder a version, under `~/.local/share/lampboard/skill/`.
+
+- A run of Claude Code gets the folder (`--add-dir`) and, after a **fresh** run's instructions,
+  the twelve-line contract. A conversation taken up again is told nothing twice and keeps the
+  version it started with. Another agent gets the folder in `LAMPBOARD_SKILL`.
+- A headless run may call `lampd item new|probe|say|resolve|withdraw|note|show|list|prior|stats`
+  and `lampd skill` without a permission: with no shell it could not ask, whatever it was told.
+  None of the person's own verbs is there.
+- `references/commands.md` is the argument table itself, without the person's verbs; every
+  `lampd …` in the manual is tried against the real parser by a test.
+- A manual that cannot be written is said on standard error, and the run goes on.
+- A conversation somebody opened by hand is told nothing: a project that wants the line at its
+  start installs `lampd skill hook` as its `SessionStart` hook. Nothing installs it by itself.
+
+**Why.** No agent `lampd` started knew how to reach the person unless a project's own file said
+so (29 November 2026), and the tools it was given could not have called it.
+
+**Signal to revisit.** A fresh run that pays for the contract and never needs it, by the tokens.
+
+## D237 · A request has a shape, and its answer is one write with the Registro's
+
+**Decided.** The five kinds of docs/11 are read and checked in the Core, every problem told at
+once. `lampd item new --request` writes the item as any other and, in one transaction of the
+store, the request beside it; `item respond`, `item skip` and `item dismiss`, the person's
+verbs, move it and post what the Registro has to say in the same write.
+
+- **The Registro keeps its shape** (docs/10). Where no form is drawn the item carries the
+  request in plain words, and its plain choices as options: a single choice, or a yes and a no
+  that needs no reason. A press there answers the form. A **word** there closes the item, as a
+  word does, and is `answered_in_words`: never read as a yes or a no.
+- A request left — skipped, cancelled — is told to its agent as an answer is, by the same road,
+  so that it arrives and is not asked again. Set aside (`dismiss`), it stays open and
+  answerable: it leaves *To do* because the last word is the person's, and nothing is Done.
+- A newer form or confirmation of the **same owner**, kind and subject takes the older's place
+  (`parallel` keeps both). Another agent's, another kind's or another subject's is not touched.
+- Only the person resolves a request: `lampd guard` refuses the three verbs, and so does
+  `lampd` from inside a conversation. Who else may is A-I20's, and a decision of the owner's.
+- **Closed with its task.** A request filed by a run carries that run. When the task it was for
+  ends, what it still asked goes to the Expired place — not to Done, where only a word or a check
+  sends — each with its line, and opens again. A question overtaken by a newer word of the
+  person's on it (*said*, or written in its conversation; never a transcript that grew) is
+  history: it holds nothing, comes back to To do only with its agent's `--back`, and may be
+  answered after its task is done. A cancelled task closes history too. Nothing new is asked for
+  a closed task.
+- **What it is about.** A request may name a file, a commit, a page or a thing (`target`). `lampd`
+  reads a file's and a commit's version when it is asked, never as the agent says, and again when
+  it is answered: moved, the answer is refused with both versions, the request expires with the
+  verdicts given, and its agent is told to ask anew (D277). One that cannot be looked at is neither the
+  same nor another: nothing is decided. A page and a named thing are as their author says.
+- A yes to a confirmation or a list waits for the run that asks to end; a no never does.
+- A verdict that stands is not changed by a second one, and the second is refused with what
+  stands: a person told «said already» takes it for written. So is whatever comes after the end
+  and is not that very answer.
+- A length is counted as Paperclip's is, in UTF-16 units.
+- The phone and the Mac read a form beside its row (`facts.request`, versioned, docs/10) and
+  answer it in the desk's own step, the one the terminal takes; what is slow in it — a form's
+  patterns — is done before the step. An app that knows no forms reads what it always read.
+- A pattern never runs in `lampd` or in an app: a child is killed at its second, four at most.
+- One form, theirs has two it compares: a second one beside it is refused, so nothing can hide
+  a question that is needed. An address that a device does not open is refused, where theirs
+  takes paths and fragments of its own site.
+
+**Why.** A question with one flat list of options made agents ask one thing a turn, and made
+the person read a list of nine folders as prose.
+
+**Signal to revisit.** Requests answered in words more often than in their shape: the form
+does not ask what the person wants to say.
+
+## D238 · What the work made is on its item, by the executor too
+
+**Decided.** `lampd item product` is the agent's verb for the seven types of docs/11; the end of
+a run started as a unit puts on its item the files it wrote in its folder and the pull requests
+its text names, with the run they came from.
+
+- A product is of an item. A run that carries out no item and wrote none leaves none: no item
+  is made for it, so that nothing asks for the person's eyes that did not.
+- The same provider and external id on an item is one product, brought up to date; another type
+  under the same id is refused. What an update does not name is kept; what it says is nothing
+  is emptied.
+- An agent asks for a review and says how it ended; it does not approve its own work, and a
+  state is moved by the table, never patched.
+- A file is a path inside a folder on its machine: absolute, home and `..` are refused.
+- A file is delivered from the run's own folder (`item deliver`): summed, kept to 2 MB, written in
+  one transaction and read back; the same bytes on an item are the same product. What changed in
+  a commit is counted by git on this machine.
+- **One primary a type on an item**, as Paperclip's: step 60 of the store's schema moves the
+  index there from the contract's one an item.
+
+**Why.** «Ready to try» was the agent's word, and what a task made was in its text.
+
+**Signal to revisit.** A run whose files nobody opens, by the dozen: an artifact an item is
+then noise.
+
+## D239 · A run reads and writes its own project's items, and nothing of the person's
+
+**Decided.** The executor tells a run's process whose it is (`LAMPBOARD_RUN_PROJECT`, and the
+role of its team). Inside one, `lampd` takes a command on an item of that project, or given to
+that role; every other is refused with the reason, and so is `item list`, `stats` or `prior`
+with no `--project`. The rest of `lampd` is refused whole, by a list of what a run may call and
+not of what it may not: a verb added tomorrow is not a run's until somebody says it is. So a run
+reads no other project's Inbox, Today or transcripts, and starts, resumes or carries out no
+other run. Its own hooks (`guard`, `skill`) run inside it whoever it is.
+
+- It signs with its own name, its own role and its own conversation. Nowhere does an agent sign
+  as the person.
+- A newer question takes the place of an older one only when whoever runs `item new` owns both:
+  its conversation is read from what the nearest agent's program gave its child, its role from
+  its run, never from `--session` or `--role`.
+- The person at a terminal, the Mac and the phone carry no scope and keep what they have.
+- A conversation somebody opened carries none either: what it may do is as before.
+- Whose a run is, is read as D232 reads who runs a command: the unit in the cgroup, whose task
+  the ledger knows, else what the executor told the run's program, in this process or in any
+  above it, the outermost first. A command that cleans or changes its own variables is still under a program that was told. A
+  unit whose task is not known owns nothing.
+- It is a fence, as D232's: a program of the same account can write the same files, or ask
+  systemd to start it elsewhere. What it stops is a run acting on another's items in passing.
+- The person's verbs on a request are refused to an agent by the same reading (`Caller`).
+- A conversation taken up again keeps its version of the manual only while the words on disk are
+  that version's, all of them.
+
+**Why.** The first run with the manual could list and settle every project's items (29 November
+2026, a verifier's real run).
+
+**Signal to revisit.** A director that has to act on another project's item by its work.
+
 ## D250 · A run's log is a file that says by itself how it stands
 
 **Decided.** Each attempt of a run has a file, `task-logs/<execution>-<n>.ndjson`, a second
@@ -8185,14 +8391,26 @@ speaks the contract, and never takes a name of `lampd`'s own.
 - What an agent does not take (Codex has no turn limit, a program no session) is refused by its
   field's name, before anything starts. Only a team's wake, which says the same to whichever agent
   its role has, leaves it out.
-- **A director is run by the agent its file names**, when `teams.json` says no adapter. One the
-  executor does not run is said and the role is not woken: before, a director of opencode's was run
-  by Claude Code and nobody was told.
-- A session is gone on from only by the agent whose it is.
+- **Which agent runs a role, and a folder's agent, are the person's to let** (`lampd agents allow`),
+  kept in the engine's store and not in a file an agent writes: the role's file and `teams.json` say
+  what is wanted, and what is wanted and not let is not run. A grant is of the agent, the executable
+  and what is in it, its settings and its account; a folder's is of every file in it, links refused.
+  What changes after is not run, neither at the wake nor where the unit starts it, and one item asks
+  the person. Which model, how many turns and tokens, are not of a grant.
+- With no grant a role is run by Claude Code, whose tools are the same short list as ever. A role let
+  to Codex is not run by Claude Code because its file says so.
+- The directors `teams.json` had an adapter for at the first round after this came are let as they
+  were. What is written there later is asked.
+- A director's own file is read when `teams.json` says no adapter. Before, a director of opencode's
+  was run by Claude Code and nobody was told.
+- A session is gone on from only by the agent whose it is. A folder's label is nobody else's name.
 - An adapter's name nobody knows is read and kept in a row, and refused where it would run. An older
   `lampd` counts such a row as a line it cannot read.
-- A folder's `agent.json` is as trusted as `teams.json`, which names a command already: whoever can
-  write one can write the other.
+- It is a fence, as D232's: a program of the same account can write the store's file.
+
+**Why.** The first form held a folder's `agent.json` as trusted as `teams.json`; a verifier's agent
+wrote itself one, named it in its own project's file, and was run outside its sandbox (29 November
+2026).
 
 **Signal to revisit.** A capability refused that the agent has come to have.
 
@@ -8200,13 +8418,20 @@ speaks the contract, and never takes a name of `lampd`'s own.
 
 **Decided.** `codex exec --json`, the instructions on standard input, `workspace-write` with the
 network unless the settings say otherwise. Paperclip leaves the sandbox out by default; here it is
-left out only when the person asks (`bypassSandbox`, or a word of `extraArgs`), and a spec of an
-agent's that asks it is refused.
+left out only when the person asks (`bypassSandbox`).
+
+- **What a spec carries is a closed list**: five settings, each true or false, a model's name, an
+  effort of its table, a UUID. No word of a spec's own reaches the command line. The first form had a
+  list of what was refused (`extraArgs` with three words in it), and seven of nine went around it: a
+  TOML escape, `writable_roots`, `--add-dir`, a profile, an MCP server, `notify`, and any program.
+- **An agent starts Claude Code, or Codex with no setting that widens it and no account of its own.**
+  A command, a program, an address and a folder's agent are the person's to start (`SpecGate`).
 
 - **A turn Codex says is completed, with a last message, is a pass**, whatever the process exits
   with after it (D215's rule; Paperclip wants exit 0). An error it went on from is no failure.
 - Its error is read from its own `error` and `turn.failed`; its standard error and its plain words
-  only when it said none, except a lost sign-in. What the agent wrote is never read for a reason.
+  only when it said none, except a lost sign-in. What the agent wrote is never read for a reason, nor
+  a line about a tool or an MCP server for the account's sign-in.
 - A process that dies in the middle of a turn is `harness_crash`, transient, its thread kept. A run
   that stood still or ran out of time leaves no thread to go on from.
 - Only a UUID is resumed: Codex takes a name too, and would search for it. A thread that is no more
@@ -8239,6 +8464,8 @@ whole origin (`agentOrigins`), and a link-local one never. The name is resolved 
 it has must be allowed, and `curl` is given those (`--resolve`): no second resolution, no redirect,
 no proxy, none of the person's `.curlrc`. Whoever answered must be one of them.
 
+- Nor where a cloud keeps a machine's credentials on no link-local network, whoever named it. A
+  header that says where the request ends, or to whom it is, is not a setting's.
 - An address two readers could read two ways (a user, a backslash, a percent in the host) is refused.
 
 **Signal to revisit.** A `curl` that follows something it was told not to.
@@ -8251,18 +8478,29 @@ with why each is there, the digest. Every agent reads the same; the words are st
 
 **Signal to revisit.** An adapter that parses the words.
 
-## D267 · What a run writes is its role's by a token, not by what it says
+## D267 · A run's token is of its run: the unit's, or of what is below its process
 
-**Decided.** The unit makes a token as its run starts, random, told to the run's process alone
-(`LAMPBOARD_RUN_TOKEN`); the store keeps its digest, whose it is, and that it ends with the run or in
-two days. `lampd item`'s writes are held against it: another project, role or name is refused, and a
-role not said is put in. In a run's unit a write without it is refused.
+**Decided.** What a run may call, and for whom, is D239's list. A token says besides that a write
+comes from inside the run it names. The unit makes it as its run starts, random, told to the run's
+process alone (`LAMPBOARD_RUN_TOKEN`); the store keeps its digest, whose it is and the process that
+made it, and it ends with the run or in two days. A write of `lampd item` in a run carries it, and it
+is taken only in that run's unit or below that process: one lifted from another run's environment, or
+used anywhere else, is refused, and so is a write without one where one was given.
 
+- Where the cgroup does not say which unit it is, the run is the live one whose process is above, by
+  its number and its start, before anything the environment says. In a user's namespace of somebody's
+  own making, with neither to be read, nothing is its own.
+- A device is the person's: no verb of a run takes one.
 - Paperclip signs a token with the server's key. Here the agent is of the same account and could read
   the key; a random token leaves nothing to read.
-- It is a fence, as D232's: a program of the same account can write the same files.
-- A setting never sets it, and it is out of every text that is kept.
-- A run whose token could not be made runs without, and is refused nothing.
+- **What stays a fence**, as D232's: a program of the same account can write the same files, ask
+  systemd to start it in a unit of its own, or put files of its own over `/proc` in a namespace it
+  made. What is stopped is a run that writes as another, or as the person, through `lampd`.
+- A setting never sets it, and it is out of every text that is kept. A run whose token could not be
+  made runs without, and is refused nothing for it.
+
+**Why.** The first form took a token wherever it was, and held what a command signed against it but
+not the person's verbs: a run answered its own question as the person (29 November 2026).
 
 **Signal to revisit.** A run refused for a token it was not given.
 
@@ -8281,3 +8519,71 @@ app-server does not say is unknown, and both cumulative caps apply.
 **Why.** A role found broken at its first wake costs a wake and an item.
 
 **Signal to revisit.** The app-server's method renamed; a hello that is wanted every day.
+
+## D275 · A choice with effects: typed, signed, and shown before it is made
+
+**Decided.** An agent may propose a decision (`item new --request`, kind `decision`): one to
+eight options, each with up to ten effects `lampd` does itself when the person chooses it. Six,
+and no other: say on an item, make a task for a role, set a piece of work's status, give an item
+to a role, stop a tree of work, let a task go on without something it waits for. No shell: what a
+command does stays the frozen act's.
+
+- What each item it names was is written when it is proposed, and the whole is signed with a key
+  of this machine's (0600 in a 0700 folder, made once, never made where a signature is verified):
+  altered in the file, nothing of it is done.
+- Its proposer may do each of them then, and no more than fifty of one agent are open. It stands a
+  week unless it says, and thirty days at most.
+- An option that stops work says that it destroys, and is chosen only where its form is drawn. On
+  a plain page what each option does is in the words.
+- What an effect says is signed with the proposer's name: the person let it be said.
+- A bundle (`--bundle`) is up to fifty of them of one visit: all written, or none.
+
+**Why.** The only thing an item could do was one frozen command; a tap that gives work to a role
+or lets it go on had to be an agent reading an answer and doing it.
+
+**Signal to revisit.** A decision whose effects are all «say»: a question was enough.
+
+## D276 · Each effect is done once, with its rights read there, and says what came of it
+
+**Decided.** The choice is written first; then each effect is one transaction of the store, with
+the rows it changes, its Registro lines and what came of it. In it are read the rights of the
+proposer (its project and role, the role's state, STOP) and the items as they are: strict, and one
+moved, it is skipped. One that fails stops no other. The answer reaches the agent at the end, with
+«1 of 2 done» and why.
+
+- Killed between any two, the round (after a minute) or the person's own retry does the rest, and
+  nothing twice: two hundred kills at every point are a case.
+- An item an earlier strict effect of the same choice changed is not held to have moved.
+- A run at work is not stopped here: it is named. Its Stop is the executor's (D240).
+- A task let go on is made ready and not started.
+- Set aside by the person it is a no, and counts as one; its agent is told.
+
+**Why.** An effect done twice is worse than one not done, and a person told «done» reads no logs.
+
+**Signal to revisit.** Stopping a tree that mostly says «still running».
+
+## D277 · A choice nobody made expires, with why, and is not Done
+
+**Decided.** Its time came (`lapsed`), or every item its strict effects name is done since, or one
+is cancelled, withdrawn or gone (`stale_target`): it goes to the Expired place, nothing is done, and
+the question opens again in words. Lenient effects stand. Its agent is told only when it asked to
+be (`tellsOrigin`). Looked at by the round, in pages of a hundred.
+
+- What an asked thing became is shown beside the row before the tap (`changed`, and `changed` in
+  `bound`), and closes nothing. A request whose thing moved expires when the person answers it,
+  and only then is its agent told, once: with no answer refused, the question is the person's.
+
+**Why.** An agent told of every edit of its own file is noise; one never told waits for ever.
+
+**Signal to revisit.** Rows that say «changed» for days.
+
+## D278 · Sent back for changes is neither a yes nor a no
+
+**Decided.** A confirmation or a list may be answered `revise`, with what to change. It stays the
+person's question: its agent has the note as a word of theirs, makes the changes and sends the same
+question again (`item resubmit`), in a new version, bound to what it is about then. It is asked once
+at a time; a yes or a no may still come. A note's written-out line breaks are breaks.
+
+**Why.** A no with a reason closed the question, and the next one had another id and no history.
+
+**Signal to revisit.** A question sent back more than twice.

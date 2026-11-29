@@ -125,20 +125,48 @@ enum CodexRunSuite {
             t.expectEqual(Array(words.prefix(6)), ["-c", "features.shell_snapshot=false", "-c", #"shell_environment_policy.inherit="all""#,
                                                    "-c", "shell_environment_policy.ignore_default_excludes=true"])
             t.expectEqual(words[6], "-c")
-            t.expectEqual(words[7], "shell_environment_policy.include_only=[\"CODEX_HOME\",\"CURL_CA_BUNDLE\",\"DENO_CERT\",\"GIT_SSL_CAINFO\",\"HOME\",\"LAMPBOARD_RUN_TOKEN\","
-                          + "\"LANG\",\"LANGUAGE\",\"LC_ALL\",\"LC_CTYPE\",\"NODE_EXTRA_CA_CERTS\",\"PATH\",\"PROJECT\",\"REQUESTS_CA_BUNDLE\",\"SSL_CERT_DIR\",\"SSL_CERT_FILE\","
-                          + "\"TEMP\",\"TMP\",\"TMPDIR\",\"TZ\"]")
+            t.expectEqual(words[7], "shell_environment_policy.include_only=[\"CODEX_HOME\",\"CURL_CA_BUNDLE\",\"DENO_CERT\",\"GIT_SSL_CAINFO\",\"HOME\",\"LAMPBOARD_RUN_ID\",\"LAMPBOARD_RUN_MARK\","
+                          + "\"LAMPBOARD_RUN_PROJECT\",\"LAMPBOARD_RUN_ROLE\",\"LAMPBOARD_RUN_TOKEN\",\"LAMPBOARD_SKILL\",\"LANG\",\"LANGUAGE\",\"LC_ALL\",\"LC_CTYPE\",\"NODE_EXTRA_CA_CERTS\",\"PATH\","
+                          + "\"PROJECT\",\"REQUESTS_CA_BUNDLE\",\"SSL_CERT_DIR\",\"SSL_CERT_FILE\",\"TEMP\",\"TMP\",\"TMPDIR\",\"TZ\"]")
             t.expect(!words.joined(separator: " ").contains("fake-"), "no value")
             t.expectEqual(Array(words.dropFirst(8)), ["exec", "--json"] + sandbox + ["-"])
+        },
+        TestCase("the list of what a spec carries is closed: no word of its own reaches the command line, however it is spelt (verify2, V/ld.sh: 7 of 9 got out)") { t in
+            let spec = { (settings: [String: Engine.JSON]) in TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", settings: settings) }
+            for extra in [["--yolo"], ["-c", "sandbox_mode=\"danger-full-\\u0061ccess\""], ["-c", "sandbox_workspace_write.writable_roots=[\"/\"]"], ["--add-dir", "/"], ["--profile", "open"],
+                          ["-c", "mcp_servers.x.command=\"sh\""], ["-c", "notify=[\"sh\",\"-c\",\"id\"]"]] {
+                t.expectEqual(spec(["extraArgs": .array(extra.map(Engine.JSON.string))]).problem, "Codex has no setting extraArgs", "\(extra)")
+                t.expect(!CodexInvocation.of(spec(["extraArgs": .array(extra.map(Engine.JSON.string)), "args": .array(extra.map(Engine.JSON.string))]), environment: [:], insideRepository: true)
+                    .arguments.contains(extra[0] == "-c" ? extra[1] : extra[0]), "\(extra)")
+            }
+            for name in AgentRegistry.codex.settings.map(\.name) { t.expectEqual(spec([name: .string("--yolo")]).problem, "settings.\(name) is a bool") }
+            t.expectEqual(AgentRegistry.codex.settings.map(\.name), ["search", "fastMode", "network", "readOnly", "bypassSandbox"])
+            t.expectEqual(Array(CodexInvocation.of(spec(["readOnly": .bool(true)]), environment: [:], insideRepository: true).arguments.dropFirst(8)), ["exec", "--json", "--sandbox", "read-only", "-"])
+            t.expectEqual(spec(["readOnly": .bool(true), "bypassSandbox": .bool(true)]).problem, "settings: no sandbox, and nothing written in it")
+        },
+        TestCase("what an agent may start by itself: Claude Code, Codex in its sandbox, and nothing that runs a program, asks an address or takes another account") { t in
+            func why(_ adapter: TaskAdapter, _ settings: [String: Engine.JSON]? = nil, configDir: String? = nil) -> String? {
+                AgentGrant.startableByAgents(TaskSpec(id: "t", adapter: adapter, folder: "/w", instructions: "x", configDir: configDir, command: adapter == .process ? "/bin/codex" : nil, settings: settings))
+            }
+            for adapter in [TaskAdapter.command, .process, .http, TaskAdapter(rawValue: "mine")] { t.expectEqual(why(adapter), "\(adapter.rawValue) is the person's to start") }
+            t.expectNil(why(.claude))
+            t.expectNil(why(.claude, configDir: "/c"), "as it was")
+            t.expectNil(why(.codex))
+            t.expectEqual(why(.codex, configDir: "/c"), "configDir is the person's to ask", "a home of its own holds what Codex runs outside its sandbox")
+            for (name, ok) in [("search", true), ("fastMode", true), ("readOnly", true), ("network", true), ("bypassSandbox", false), ("extraArgs", false), ("later", false)] {
+                t.expectEqual(why(.codex, [name: .bool(true)]) == nil, ok, name)
+            }
+            t.expectNil(why(.codex, ["bypassSandbox": .null]))
+            t.expectEqual(why(.claude, ["search": .bool(true)]), "settings.search is the person's to ask")
         },
         TestCase("a spec's own words: the session only when it is a UUID, the settings, a resume after them") { t in
             let id = "11111111-1111-4111-8111-111111111111"
             var spec = TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", session: id, model: "gpt-5.5", effort: "high",
-                                settings: ["search": .bool(true), "network": .bool(false), "bypassSandbox": .bool(false), "extraArgs": .array([.string("--color"), .string("never")])])
+                                settings: ["search": .bool(true), "network": .bool(false), "bypassSandbox": .bool(false)])
             t.expectNil(spec.problem)
             t.expectEqual(Array(CodexInvocation.of(spec, environment: [:], insideRepository: true).arguments.dropFirst(8)),
                           ["--search", "exec", "--json", "-c", #"sandbox_mode="workspace-write""#, "-c", "sandbox_workspace_write.network_access=false",
-                           "--model", "gpt-5.5", "-c", #"model_reasoning_effort="high""#, "--color", "never",
+                           "--model", "gpt-5.5", "-c", #"model_reasoning_effort="high""#,
                            "-c", "sandbox_workspace_write.network_access=false", "resume", id, "-"])
             spec.session = "my thread"
             t.expectEqual(spec.problem, "a Codex session is a UUID", "a name would be searched for")
@@ -157,9 +185,7 @@ enum CodexRunSuite {
             (spec.model, spec.effort) = ("gpt-6-sol", nil)
             spec.maxTurns = 3
             t.expectEqual(spec.problem, "Codex takes no maxTurns", "what it has no word for is refused, not dropped")
-            for (asked, want) in [(["bypassSandbox": Engine.JSON.bool(true)], true), (["extraArgs": .array([.string("--yolo")])], true),
-                                  (["extraArgs": .array([.string("-s"), .string("danger-full-access")])], true), (["extraArgs": .array([.string("--full-auto")])], false),
-                                  (["extraArgs": .array([.string(bypass)])], true), ([:], false), (["bypassSandbox": .bool(false)], false)] {
+            for (asked, want) in [(["bypassSandbox": Engine.JSON.bool(true)], true), ([:], false), (["bypassSandbox": .bool(false)], false), (["readOnly": .bool(true)], false)] {
                 t.expectEqual(CodexInvocation.leavesSandbox(TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", settings: asked)), want, "\(asked)")
             }
             t.expect(!CodexInvocation.leavesSandbox(TaskSpec(id: "t", adapter: .claude, folder: "/w", instructions: "x", settings: ["bypassSandbox": .bool(true)])))
@@ -369,6 +395,13 @@ enum CodexRunSuite {
             t.expectEqual(failure([thread, failed("stream error")], stderr: "ERROR codex_core::auth: Failed to refresh token: 401 Unauthorized").code, .loginRequired)
             t.expectEqual(failure([thread, failed("stream error")], stderr: "model is at capacity").code, .unclassified, "only the sign-in is read around an error")
             t.expectEqual(failure([thread, failed("last status: 503")], stderr: "").cause, "provider_http_503")
+            // A tool's own sign-in is not the account's (verify2).
+            for (said, log) in [("boom", "2026 ERROR mcp: oauth 401 unauthorized for linear"), ("tool linear: invalid_grant", ""), ("boom", "ERROR rmcp::auth: refresh token has expired"),
+                                ("MCP server x: unexpected status 401 Unauthorized", ""), ("boom", "connector drive: not logged in")] {
+                t.expectEqual(failure([thread, failed(said)], stderr: log).code, .unclassified, "\(said) / \(log)")
+            }
+            t.expectEqual(failure([thread, failed("boom")], stderr: "ERROR mcp: oauth 401 unauthorized for linear\nERROR codex_core::auth: Failed to refresh token: 401 Unauthorized").code, .loginRequired,
+                          "the account's own line beside it is")
         },
     ]
 
@@ -414,6 +447,8 @@ enum CodexRunSuite {
             t.expectNil(gone.session)
             t.expectEqual(result([], stderr: "no rollout found for thread id x", exit: 1).failure?.code, .unclassified, "nothing was to be resumed")
             t.expectEqual(result([thread], stderr: "no rollout found for thread id x", exit: 1, session: dead).failure?.code, .harnessCrash, "another thread's noise")
+            let clean = result([failed("no rollout found for thread id x")], exit: 0, session: dead)
+            t.expectEqual([clean.failure?.code?.rawValue, clean.run?.droppedSession], ["unclassified", nil], "a clean exit is no thread lost, whatever it says")
             t.expectEqual(result([], stderr: "no rollout found for thread id x", exit: 130, signal: 2, session: dead).failure?.code, .killed, "a Ctrl-C starts nothing again")
         },
         TestCase("stopped: a turn that had ended stands; a run that stood still or ran out of time leaves no thread to go on from (execute.ts:1535)") { t in

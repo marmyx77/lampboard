@@ -12,5 +12,16 @@ extension StoreMigrations {
         ) STRICT;
         CREATE INDEX runTokensByRun ON runTokens(run);
         """),
+        // The unit's own process, in the run's words of a process: what is below it is the run.
+        StoreMigration(72, "a token's process", """
+        ALTER TABLE runTokens ADD COLUMN process TEXT;
+        """),
+        // What the person lets run: a role by this, a folder's agent as it is. The
+        // fingerprint is of all of it; another is not allowed.
+        StoreMigration(71, "what the person lets run", """
+        CREATE TABLE agentGrants (
+            subject TEXT PRIMARY KEY NOT NULL, fingerprint TEXT NOT NULL, words TEXT NOT NULL, grantedBy TEXT NOT NULL, grantedAt TEXT NOT NULL
+        ) STRICT;
+        """),
     ]
 }

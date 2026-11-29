@@ -109,7 +109,7 @@ extension RegistroCommand {
         case .accepted(let accepted): item = accepted
         case .toDirector(let blocked): item = blocked
         }
-        let lacks = ItemFormat.lacks(item)
+        let lacks = ItemFormat.lacks(item, form: o.flag("form"))
         if !lacks.isEmpty, format == .enforce {
             return .failed(([language.map { "not written. \($0)" } ?? "not written."] + lacks).joined(separator: "\n  "))
         }
@@ -154,6 +154,10 @@ extension RegistroCommand {
         if let words = o.value("closes-when") {
             guard words.count <= 200 else { return "--closes-when is at most 200 characters" }
             item.closesWhen = words
+        }
+        if let name = o.value("rule") {
+            if let why = ItemRule.problem(name) { return "--rule: \(why)" }
+            item.rule = name
         }
         if let id = o.value("prior") {
             guard let entry = state[id] else { return "--prior \(id) is not an item" }

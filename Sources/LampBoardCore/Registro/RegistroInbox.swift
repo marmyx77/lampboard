@@ -59,10 +59,13 @@ public struct RegistroInbox: Sendable {
         public var route: @Sendable (RegistroState.Entry) -> ItemRoute?
         /// The agents of a project an item can be given to here.
         public var targets: @Sendable (String) -> [GiveTarget]
+        /// The form an item asks with, as this machine keeps it.
+        public var request: @Sendable (RegistroState.Entry) -> RequestFacts?
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
-                    targets: @escaping @Sendable (String) -> [GiveTarget] = { _ in [] }) {
+                    targets: @escaping @Sendable (String) -> [GiveTarget] = { _ in [] },
+                    request: @escaping @Sendable (RegistroState.Entry) -> RequestFacts? = { _ in nil }) {
             self.now = now
             self.heartbeat = heartbeat
             self.directorsDown = directorsDown
@@ -71,6 +74,7 @@ public struct RegistroInbox: Sendable {
             self.language = language
             self.route = route
             self.targets = targets
+            self.request = request
         }
     }
 
@@ -164,7 +168,9 @@ public struct RegistroInbox: Sendable {
 
     private static func dress(_ row: inout Row, _ entry: RegistroState.Entry, _ context: Context, route: ItemRoute?) {
         let trip = ItemTrip.of(entry, route: route, now: context.now)
-        row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live, now: context.now)
+        let asked = context.request(entry).flatMap { Engine.RequestKind(rawValue: $0.kind) }
+        row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live,
+                                 historical: asked.map { RequestStanding.isHistorical(entry, kind: $0) } ?? false, now: context.now)
         row.facts = ItemFacts.of(entry, row: row, context, route: route, trip: trip)
     }
 
@@ -363,7 +369,7 @@ public enum RegistroInboxJSON {
     }
 
     /// What this `lampd` takes beyond 2.6: a button whose word is missing is not drawn.
-    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version"]
+    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version", "request"]
 
     public struct RowPayload: Codable, Sendable, Equatable {
         public var id: String
@@ -443,7 +449,19 @@ public enum RegistroInboxJSON {
                 return row
             }
         }
-        return out
+        return forms(out)
+    }
+
+    /// The forms of the rows until they fit, the first rows' first: the rest by `item.request`.
+    static func forms(_ rows: [RowPayload]) -> [RowPayload] {
+        var left = RequestFacts.payloadBudget
+        return rows.map { row in
+            guard let request = row.facts?.request else { return row }
+            var row = row
+            left -= request.size
+            if left < 0 { row.facts?.request = request.bare }
+            return row
+        }
     }
 
     public static func row(_ row: RegistroInbox.Row) -> RowPayload {

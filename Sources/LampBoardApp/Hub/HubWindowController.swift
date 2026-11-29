@@ -239,6 +239,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private func teamReport() -> [String: Any] {
         guard let teams = model.deps.teams else { return [:] }
         var out: [String: Any] = ["result": teams.result ?? NSNull(), "busy": teams.busy,
+                                  "lastAnswer": teams.lastAnswer.map { "\($0.item) \($0.option ?? "")" } ?? NSNull(),
                                   "lastAction": teams.lastAction.map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") } ?? NSNull()]
         switch teams.page {
         case .newProject?: out["page"] = "newProject"
@@ -268,8 +269,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             if let found = teams.team(ref) {
                 let host = found.host, live = found.live
                 out["column"] = [
-                    "from": host ?? "this Mac", "project": live.project, "header": HubTeamText.header(live),
-                    "roles": HubTeamText.lines(live), "proposals": live.proposals.map(\.role),
+                    "from": host ?? "this Mac", "project": live.project, "header": HubTeamText.header(live, lampd: host != nil),
+                    "roles": HubTeamText.lines(live, lampd: host != nil), "proposals": live.proposals.map(\.role),
                     "brake": live.brake, "absences": live.absences, "problems": live.problems,
                 ] as [String: Any]
             } else {
@@ -409,7 +410,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             let button = NSButton(image: NSImage(systemSymbolName: "folder.badge.plus", accessibilityDescription: "New project") ?? NSImage(),
                                   target: self, action: #selector(newProject))
             button.bezelStyle = .texturedRounded
-            button.toolTip = "New project… (⇧⌘N): a folder, the account, the rules and a team"
+            button.toolTip = "New project… (⇧⌘N): a folder, its CLAUDE.md and a team"
             button.keyEquivalent = "N"
             button.keyEquivalentModifierMask = [.command, .shift]
             button.setAccessibilityIdentifier(id.rawValue)
@@ -600,8 +601,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let o = wish["teamHow"] as? [String: Any], let r = ref(o) { model.openTeamHow(r) }
         if let o = wish["roleRun"] as? [String: Any], let r = ref(o), let role = o["role"] as? String { teams.page = .roleRun(r, role) }
         if let o = wish["addRole"] as? [String: Any], let r = ref(o) {
-            Task { await teams.addRole(r, name: o["name"] as? String ?? "", agent: o["agent"] as? String ?? "claude", wake: o["every"] as? Int,
-                                       runs: o["runs"] as? String ?? "task", tokens: o["tokens"] as? Int) }
+            Task { await teams.addRole(r, name: o["name"] as? String ?? "") }
         }
         if let section = wish["projectScroll"] as? String { model.projectScroll = section }
         if let o = wish["teamAct"] as? [String: Any], let r = ref(o), let verb = (o["verb"] as? String).flatMap(TeamAction.Verb.init(rawValue:)) {
@@ -610,7 +610,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let width = wish["sidebarWidth"] as? Double { split?.splitView.setPosition(width, ofDividerAt: 0) }
         if let o = wish["createProject"] as? [String: Any] {
             var p = NewProject(name: o["name"] as? String ?? "", parent: o["parent"] as? String ?? "", host: o["host"] as? String,
-                               purpose: o["purpose"] as? String ?? "", git: o["git"] as? Bool ?? false,
+                               purpose: o["purpose"] as? String ?? "", goal: o["goal"] as? String ?? "", git: o["git"] as? Bool ?? false,
                                account: o["account"] as? String ?? "default", budget: o["budget"] as? Int,
                                team: Self.draft(o, name: o["name"] as? String ?? ""))
             p.remote = o["remote"] as? String ?? ""

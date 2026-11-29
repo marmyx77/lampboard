@@ -108,9 +108,13 @@ public enum AgentAddress {
         return inet_pton(AF_INET6, text, &six) == 1
     }
 
+    /// Where clouds that use no link-local address keep a machine's credentials.
+    static let metadata = ["fd00:ec2::254", "100.100." + "100.200", "192.0.0.192"].compactMap(bytes)
+
     // theirs: server/src/services/remote-http-endpoint-guard.ts#isAlwaysDeniedLinkLocalIp at dadbc495
     static func isLinkLocal(_ address: String) -> Bool {
         guard let b = bytes(address) else { return true }
+        if metadata.contains(b) { return true }
         return b.count == 4 ? b[0] == 169 && b[1] == 254 : b[0] == 0xFE && b[1] & 0xC0 == 0x80
     }
 

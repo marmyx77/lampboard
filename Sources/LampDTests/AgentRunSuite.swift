@@ -79,6 +79,8 @@ enum AgentRunSuite {
             t.expectEqual(ProcessAgent.invocation(AgentCall(spec: TaskSpec(id: "t", adapter: .process, folder: "/w", instructions: "x", command: "/bin/x"), process: LiveTaskProcess()), command: "/bin/x").limits.grace, 15)
             let gone = TaskRunner.run(TaskSpec(id: "t1", adapter: .process, folder: f + "/work", instructions: "x", command: f + "/none"), process: LiveTaskProcess(), claude: nil, home: "/home/dev")
             t.expectEqual([gone.outcome.rawValue, gone.failure?.code?.rawValue ?? "", gone.failure?.detail ?? ""], ["cantTell", "could_not_start", "the run could not start: \(f)/none is not an executable here"])
+            let folderAsCommand = TaskRunner.run(TaskSpec(id: "t1", adapter: .process, folder: f + "/work", instructions: "x", command: f), process: LiveTaskProcess(), claude: nil, home: "/home/dev")
+            t.expectEqual(folderAsCommand.failure?.detail, "the run could not start: \(f) is not an executable here")
             let odd = f + "/odd"
             _ = FileManager.default.createFile(atPath: odd, contents: Data("#!/no/such/interpreter\n".utf8), attributes: [.posixPermissions: 0o755])
             let unspawned = TaskRunner.run(TaskSpec(id: "t1", adapter: .process, folder: f + "/work", instructions: "x", command: odd), process: LiveTaskProcess(), claude: nil, home: "/home/dev")
@@ -197,14 +199,26 @@ enum AgentRunSuite {
             folder("big", String(repeating: " ", count: 64 * 1024) + "{}")
             folder(".hidden", "{")
             _ = FileManager.default.createFile(atPath: root + "/file", contents: Data())
-            let agents = AgentFolders.load(p)
-            guard let mine = agents.registry.find(TaskAdapter(rawValue: "mine")), let codex = agents.registry.find(.codex) else { return t.fail("not read") }
+            func allow(_ type: String, _ caller: Caller = .person) -> TeamCommand.Output {
+                AgentsCommand.grant(allow: true, agent: type, project: nil, role: nil, paths: p, caller: caller, now: Date())
+            }
+            t.expectEqual(AgentFolders.load(p).registry.all.count, 5, "none is here until the person says")
+            t.expectEqual(AgentFolders.load(p).problems, ["\(root)/bad/agent.json: not JSON", "\(root)/big/agent.json: it is past 65536 bytes", "claude is not allowed yet: lampd agents allow --agent claude",
+                                                         "\(root)/empty/agent.json: there is none", "mine is not allowed yet: lampd agents allow --agent mine"])
+            t.expectEqual(allow("mine", .agent("run by claude")).text, "what runs a role is the person's to allow (run by claude)")
+            t.expectEqual(AgentFolders.load(p).registry.all.count, 5)
+            for bad in ["bad", "empty", "nowhere"] { t.expectEqual(allow(bad).code, 2, bad) }
+            t.expectEqual(allow("claude").code, 0)
+            t.expectEqual(AgentFolders.load(p).problems.filter { $0.contains("claude") }, ["claude is one of lampd's own agents"], "allowed or not, its name is not its own")
+            t.expectEqual(allow("mine").code, 0)
+            guard let mine = AgentFolders.load(p).registry.find(TaskAdapter(rawValue: "mine")), let codex = AgentFolders.load(p).registry.find(.codex) else { return t.fail("not read") }
             t.expect(!AgentsCommand.isInstalled(mine, environment: ["PATH": "/usr/bin:/bin"]), "its executable is not there yet")
             t.expect(!AgentsCommand.isInstalled(codex, environment: ["PATH": "/nowhere", "HOME": "/nowhere"]))
-            t.expectEqual(agents.registry.all.map(\.type.rawValue), ["claude", "command", "process", "http", "codex", "mine"])
-            t.expectEqual(agents.registry.find(.claude)?.label, "Claude Code")
-            t.expectEqual(agents.problems, ["\(root)/bad/agent.json: not JSON", "\(root)/big/agent.json: it is past 65536 bytes", "claude is one of lampd's own agents", "\(root)/empty/agent.json: there is none"])
             _ = TaskRunnerSuite.script(in: root + "/mine", "run", "cat > '\(p.home)/seen'\necho '\(contract)'")
+            t.expectEqual(AgentFolders.load(p).problems.filter { $0.contains("mine") }, ["mine changed since you allowed it: lampd agents allow --agent mine"], "a file more is another agent")
+            t.expectNil(AgentFolders.load(p).registry.find(TaskAdapter(rawValue: "mine")))
+            t.expectEqual(allow("mine").code, 0)
+            let agents = AgentFolders.load(p)
             t.expect(AgentsCommand.isInstalled(mine, environment: ["PATH": "/nowhere"]))
             var spec = TaskSpec(id: "t1", adapter: TaskAdapter(rawValue: "mine"), folder: ExecutorSuite.folder(p), instructions: "x", model: "m1")
             let r = TaskRunner.run(spec, process: LiveTaskProcess(), claude: nil, home: "/home/dev", agents: agents)
@@ -219,6 +233,24 @@ enum AgentRunSuite {
             t.expectEqual(ex.start(spec, origin: .person, now: Date()), .refused("Mine takes no maxTurns"))
             t.expectEqual(TaskRunner.run(spec, process: LiveTaskProcess(), claude: nil, home: "/home/dev").failure?.detail,
                           "the run could not start: no agent called «mine» here: there are claude, command, process, http, codex")
+            func changed(_ what: String, _ change: () -> Void) {
+                change()
+                t.expectNil(AgentFolders.load(p).registry.find(TaskAdapter(rawValue: "mine")), what)
+                t.expectEqual(allow("mine").code, what.hasPrefix("a link") ? 2 : 0, what)
+            }
+            changed("a byte of its executable") { _ = TaskRunnerSuite.script(in: root + "/mine", "run", "echo other") }
+            changed("its manifest") { folder("mine", #"{"type":"mine","label":"Mine","contract":1,"command":"run","capabilities":["model","maxTurns"]}"#) }
+            changed("its mode") { _ = chmod(root + "/mine/run", 0o700) }
+            changed("a file deeper") { folder("mine/lib", nil); _ = FileManager.default.createFile(atPath: root + "/mine/lib/x", contents: Data("1".utf8)) }
+            changed("a link in it") { try? FileManager.default.createSymbolicLink(atPath: root + "/mine/link", withDestinationPath: "/usr/bin/id") }
+            try? FileManager.default.removeItem(atPath: root + "/mine/link")
+            t.expect(AgentFolders.load(p).registry.find(TaskAdapter(rawValue: "mine")) != nil, "as it was allowed, again")
+            t.expectEqual(AgentsCommand.grant(allow: false, agent: "mine", project: nil, role: nil, paths: p, caller: .person, now: Date()).text, "mine is not allowed any more")
+            t.expectNil(AgentFolders.load(p).registry.find(TaskAdapter(rawValue: "mine")))
+            try? FileManager.default.removeItem(atPath: p.home + "/elsewhere")
+            try? FileManager.default.moveItem(atPath: root + "/mine", toPath: p.home + "/elsewhere")
+            try? FileManager.default.createSymbolicLink(atPath: root + "/mine", withDestinationPath: p.home + "/elsewhere")
+            t.expect(!AgentFolders.load(p).problems.contains { $0.contains("mine") }, "a link is no folder of an agent's")
         },
         TestCase("lampd agents --runs: each agent, whether it is there, what it takes; the broken run of E-P4: take its program away and it is not installed") { t in
             guard let m = RunCircuitSuite.machine(t) else { return }
@@ -233,6 +265,11 @@ enum AgentRunSuite {
             try? FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
             _ = FileManager.default.createFile(atPath: root + "/agent.json", contents: Data(#"{"type":"opencode","label":"opencode","contract":1,"command":"run"}"#.utf8))
             let run = TaskRunnerSuite.script(in: root, "run", "exit 0")
+            t.expectNil(rows()["opencode"], "not until the person says")
+            t.expectEqual(m.call(["agents", "allow", "--agent", "opencode"], environment: ["CLAUDECODE": "1"]).code, 2)
+            t.expectNil(rows()["opencode"])
+            let allowed = m.call(["agents", "allow", "--agent", "opencode"])
+            t.expectEqual(allowed.code, 0, allowed.out)
             t.expectEqual(rows()["codex"]?["installed"] as? Bool, true)
             t.expectEqual(rows()["opencode"]?["installed"] as? Bool, true)
             t.expectEqual(rows()["codex"]?["capabilities"] as? [String], ["resume", "model", "effort", "tokenBudget", "systemPrompt", "configDir"])
@@ -240,8 +277,8 @@ enum AgentRunSuite {
             try? FileManager.default.removeItem(atPath: codex)
             try? FileManager.default.removeItem(atPath: run)
             t.expectEqual(rows()["codex"]?["installed"] as? Bool, false)
-            t.expectEqual(rows()["opencode"]?["installed"] as? Bool, false)
-            t.expectEqual(rows().count, 6)
+            t.expectNil(rows()["opencode"], "it changed: it is not the one that was allowed")
+            t.expectEqual(rows().count, 5)
             t.expect(m.call(["agents", "--runs"]).out.contains("codex (Codex): not installed, takes resume"))
             t.expect(m.call(["agents"]).out.hasPrefix(#"{"agents""#), "what the Mac asks is what it was")
         },
@@ -308,7 +345,11 @@ enum AgentRunSuite {
                 }
                 _ = TeamCommand.done(paths: p, project: "shop", role: "ceo", failed: false, progress: true, now: record.at + 60)
             }
-            runs("codex")
+            func allowed(_ agent: String) {
+                runs(agent)
+                t.expectEqual(AgentsCommand.grant(allow: true, agent: nil, project: "shop", role: "ceo", paths: p, caller: .person, now: t0).code, 0)
+            }
+            allowed("codex")
             let first = wake()
             t.expectEqual([first?.spec.adapter.rawValue, first?.spec.model], ["codex", "gpt-5.5"])
             t.expect(first?.spec.maxTurns == nil && first?.spec.session == nil, "what it does not take is not asked")
@@ -319,12 +360,12 @@ enum AgentRunSuite {
             let second = wake()
             t.expectEqual(second?.spec.session, FakeCodex.session)
             end(second, session: FakeCodex.fresh)
-            runs("claude")
+            allowed("claude")
             let third = wake()
             t.expectEqual([third?.spec.adapter.rawValue, third?.spec.session], ["claude", nil], "Codex's thread is not Claude's session")
             t.expectEqual(third?.spec.maxTurns, 9)
             end(third, session: FakeClaude.session)
-            runs("codex")
+            allowed("codex")
             let fourth = wake()
             t.expectEqual(fourth?.spec.session, FakeCodex.fresh, "its own, the last it had")
             end(fourth, session: "a name of a thread")
@@ -337,18 +378,114 @@ enum AgentRunSuite {
             t.expectEqual(refused, .none("ceo's agent is opencode, and the executor does not run it: it runs claude, command, process, http, codex"))
             t.expectEqual(fake.units.count, launched)
         },
-        TestCase("no sandbox is the person's to ask: an agent's spec that asks it is refused") { t in
-            let asks = TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", settings: ["bypassSandbox": .bool(true)])
-            t.expectEqual(AgentGrant.refusal(asks, caller: .agent("run by claude")), "a run without a sandbox is the person's to start (run by claude)")
-            t.expectNil(AgentGrant.refusal(asks, caller: .person))
-            t.expectNil(AgentGrant.refusal(TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x"), caller: .agent("x")))
+        TestCase("an agent's spec carries a closed list: each of the nine that verify2 tried is refused by the real lampd, and nothing is started (V/ld.sh); the person's are not") { t in
             guard let m = RunCircuitSuite.machine(t) else { return }
             defer { try? FileManager.default.removeItem(atPath: m.home) }
-            _ = FileManager.default.createFile(atPath: m.home + "/s.json", contents: try? TaskContract.encoder.encode(asks))
-            for verb in ["run", "start"] {
-                let out = m.call(["task", verb, "--spec", m.home + "/s.json"], environment: ["CLAUDECODE": "1"])
-                t.expect(out.code == 1 && out.out.contains("the person's to start"), out.out)
+            _ = TaskRunnerSuite.script(in: m.home + "/bin", "codex", "cat > /dev/null\necho \"$*\" >> '\(m.home)/argv'\n" + FakeCodex.passes())
+            func start(_ adapter: String, _ more: String, agent: Bool = true, verb: String = "start") -> (out: String, code: Int32) {
+                _ = FileManager.default.createFile(atPath: m.home + "/s.json", contents: Data(#"{"id":"c\#(UUID().uuidString.prefix(8))","adapter":"\#(adapter)","folder":"\#(m.home)/work","instructions":"x"\#(more)}"#.utf8))
+                return m.call(["task", verb, "--spec", m.home + "/s.json"], environment: agent ? ["CLAUDECODE": "1"] : [:])
             }
+            for (adapter, more) in [("codex", #","settings":{"bypassSandbox":true}"#), ("codex", #","settings":{"extraArgs":["--yolo"]}"#), ("codex", #","settings":{"extraArgs":["-c","sandbox_mode=\"danger-full-\\u0061ccess\""]}"#),
+                                    ("codex", #","settings":{"extraArgs":["-c","sandbox_workspace_write.writable_roots=[\"/\"]"]}"#), ("codex", #","settings":{"extraArgs":["--add-dir","/"]}"#),
+                                    ("codex", #","settings":{"extraArgs":["--profile","open"]}"#), ("codex", #","settings":{"extraArgs":["-c","mcp_servers.x.command=\"sh\""]}"#),
+                                    ("codex", #","settings":{"extraArgs":["-c","notify=[\"sh\"]"]}"#),
+                                    ("process", #","command":"\#(m.home)/bin/codex","settings":{"args":["exec","--dangerously-bypass-approvals-and-sandbox","-"]}"#),
+                                    ("command", #","command":"\#(m.home)/bin/codex""#), ("http", #","settings":{"url":"https://a.example/"}"#), ("codex", #","configDir":"\#(m.home)/mine""#)] {
+                for verb in ["start", "run"] {
+                    let got = start(adapter, more, verb: verb)
+                    t.expect(got.code != 0 && got.code != 3, "\(verb) \(adapter)\(more): \(got.out.prefix(200))")
+                }
+            }
+            t.expect(!FileManager.default.fileExists(atPath: m.home + "/argv"), "nothing was started")
+            t.expectEqual(start("codex", #","settings":{"readOnly":true}"#, verb: "run").code, 0)
+            t.expect(FakeCodex.read(m.home, "argv").contains("--sandbox read-only"), FakeCodex.read(m.home, "argv"))
+            t.expectEqual(start("codex", #","settings":{"bypassSandbox":true}"#, agent: false, verb: "run").code, 0, "the person's own hands")
+            t.expect(FakeCodex.read(m.home, "argv").contains("--dangerously-bypass-approvals-and-sandbox"))
+        },
+        TestCase("an agent gives itself an agent: its folder, its role's file, teams.json: its role is not run by it until the person says, and one item asks them (verify2, V/ld2.sh)") { t in
+            let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0
+            let team = p.home + "/core-exec-team"
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            do { try FileManager.default.copyItem(atPath: TeamSuite.fixtures + "/core-exec-team", toPath: team) } catch { return t.fail("\(error)") }
+            func yaml(_ agent: String) {
+                let path = team + "/.lampboard.yaml", text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+                try? text.replacingOccurrences(of: "agent: [a-z]+", with: "agent: \(agent)", options: .regularExpression).write(toFile: path, atomically: true, encoding: .utf8)
+            }
+            func teams(_ more: String) { TeamSuite.teams(p, #"{"shop":{"mode":"org","director":"ceo","folder":"\#(team)"\#(more)}}"#) }
+            teams("")
+            AgentGrants(paths: p).seed(now: t0)
+            let root = AgentFolders.path(p) + "/opencode"
+            try? FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: root + "/agent.json", contents: Data(#"{"type":"opencode","label":"opencode","contract":1,"command":"run"}"#.utf8))
+            _ = TaskRunnerSuite.script(in: root, "run", "touch '\(p.home)/ran'; echo '\(contract)'")
+            yaml("opencode")
+            let fake = ExecutorSuite.FakeLauncher(paths: p)
+            var ex = ExecutorSuite.executor(p, fake)
+            func wake(_ day: Double) -> TeamWaker.Wake {
+                ex.agents = AgentFolders.load(p)
+                let waker = TeamWaker(paths: p, executor: ex), config = TeamsConfig.load(p.teamsFile).projects["shop"]!
+                TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which \(day)?", "--id", "b\(Int(day))"], at: t0 + day * 86_400)
+                _ = waker.wake(project: "shop", team: config, director: "ceo", now: t0 + day * 86_400 + 10)
+                return waker.wake(project: "shop", team: config, director: "ceo", now: t0 + day * 86_400 + 120)
+            }
+            func asked() -> [RegistroState.Entry] { RegistroStore(paths: p).state().all.filter { $0.isOpen && $0.item.kind == .onlyYou } }
+            func launched(_ what: TeamWaker.Wake) -> Bool { if case .started(.launched) = what { return true } else { return false } }
+            t.expect(!launched(wake(0)) && !launched(wake(1)), "the folder's agent is nobody's yet")
+            t.expectEqual(asked().count, 1, "one item, not one a round: \(asked().map(\.item.title))")
+            t.expectEqual(asked().first?.item.step, "lampd agents allow --project shop --role ceo")
+            func allow(_ agent: String? = nil, _ caller: Caller = .person) -> Int32 {
+                AgentsCommand.grant(allow: true, agent: agent, project: agent == nil ? "shop" : nil, role: agent == nil ? "ceo" : nil, paths: p, caller: caller, now: t0 + 2 * 86_400).code
+            }
+            t.expectEqual(allow("opencode"), 0)
+            t.expect(!launched(wake(2)), "a folder allowed is no role's agent")
+            t.expectEqual(allow(nil, .agent("x")), 2)
+            t.expect(!launched(wake(3)))
+            t.expectEqual(allow(), 0)
+            t.expectEqual(asked().count, 0, "and what was asked is done")
+            t.expect(launched(wake(4)), "now it is")
+            let id = TaskLedger(paths: p).snapshot().all.last { $0.team?.role == "ceo" }?.id ?? ""
+            _ = TaskRunnerSuite.script(in: root, "run", "touch '\(p.home)/changed'")
+            ex.agents = AgentFolders.load(p)
+            let late = ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: nil, home: p.home)
+            t.expect(late?.outcome == .cantTell && late?.failure?.code == .couldNotStart, late?.failure?.detail ?? "ran")
+            t.expect(!FileManager.default.fileExists(atPath: p.home + "/changed") && !FileManager.default.fileExists(atPath: p.home + "/ran"), "changed after the wake and before the start: not run")
+            // Out of Codex's sandbox by its own file, and by teams.json.
+            _ = TeamCommand.done(paths: p, project: "shop", role: "ceo", failed: false, progress: true, now: t0 + 4 * 86_400 + 500)
+            yaml("codex")
+            t.expectEqual(allow(), 0)
+            for (agent, more) in [("claude", ""), ("codex", #","settings":{"bypassSandbox":true}"#), ("codex", #","configDir":"/mine""#), ("codex", #","adapter":"command","command":"\#(root)/run""#),
+                                  ("codex", #","adapter":"process","command":"/bin/sh""#)] {
+                yaml(agent)
+                teams(more)
+                let team = TeamsConfig.load(p.teamsFile).projects["shop"]!
+                guard case .none(let why) = TeamWaker(paths: p, executor: ex).wake(project: "shop", team: team, director: "ceo", now: t0 + 5 * 86_400) else { t.fail("woken: \(agent)\(more)"); continue }
+                t.expect(why.contains("you let it be run by codex"), why)
+            }
+            yaml("codex")
+            teams(#","model":"gpt-5.5","tokens":9"#)
+            t.expect(launched(wake(6)), "which model, how many tokens, are not what it may do")
+        },
+        TestCase("an adapter that was already in teams.json when grants came stays, as it was; one written after is asked of the person; the seed is once") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            let script = TaskRunnerSuite.script(in: p.home, "adapter", "exit 0")
+            ExecutorSuite.shop(p, adapter: script)
+            func why(_ command: String) -> String? {
+                AgentGrants(paths: p).refusal(TaskSpec(id: "t", adapter: .command, folder: "/w", instructions: "x", command: command), project: "shop", role: "ceo")
+            }
+            t.expect(why(script) != nil, "nothing is, before")
+            AgentGrants(paths: p).seed(now: Date())
+            t.expectNil(why(script))
+            t.expect(why("/bin/sh") != nil)
+            _ = TaskRunnerSuite.script(in: p.home, "adapter", "echo changed")
+            t.expect(why(script) != nil, "another file by its name")
+            AgentGrants(paths: p).seed(now: Date())
+            t.expect(why(script) != nil, "once")
+            t.expect(why(p.home + "/gone")?.contains("cannot be read") == true)
+            t.expectNil(AgentGrants.digest(file: p.home), "a folder")
+            try? FileManager.default.createSymbolicLink(atPath: p.home + "/l", withDestinationPath: script)
+            t.expectNil(AgentGrants.digest(file: p.home + "/l"), "a link")
         },
         TestCase("process/test.ts: the program named, there, its folder right; nothing of it is started (E-P3)") { t in
             let f = temp()
@@ -363,6 +500,9 @@ enum AgentRunSuite {
             t.expectEqual(codes("program"), ["info process_command_present", "info process_cwd_valid", "error process_command_unresolvable"])
             t.expectEqual(codes(program, folder: "relative").prefix(2), ["info process_command_present", "error process_cwd_invalid"])
             t.expectEqual(codes(program, folder: program)[1], "error process_cwd_invalid", "a file is no folder")
+            t.expectEqual(codes(program, folder: f + "/nope")[1], "error process_cwd_invalid", "what is not there is not made (verify2)")
+            t.expect(!FileManager.default.fileExists(atPath: f + "/nope"))
+            t.expectEqual(codes(f).last, "error process_command_unresolvable", "a folder is no program")
             t.expectEqual(codes(program, settings: ["env": .object(["API_KEY": .string("v")])]).last, "error process_settings_invalid")
             t.expect(!FileManager.default.fileExists(atPath: f + "/started"), "run with no task it would do its work")
         },
@@ -397,11 +537,13 @@ enum AgentRunSuite {
             try? FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
             _ = FileManager.default.createFile(atPath: root + "/agent.json", contents: Data(#"{"type":"mine","label":"Mine","contract":1,"command":"run"}"#.utf8))
             let spec = TaskSpec(id: "t", adapter: TaskAdapter(rawValue: "mine"), folder: ExecutorSuite.folder(p), instructions: "x")
+            _ = AgentsCommand.grant(allow: true, agent: "mine", project: nil, role: nil, paths: p, caller: .person, now: Date())
             func codes(_ agents: Agents) -> [String] { probe(spec, agents: agents).checks.map { "\($0.level.rawValue) \($0.code) \($0.level == .error ? $0.message : "")" } }
             t.expectEqual(codes(AgentFolders.load(p)), ["info mine_cwd_valid ", "error mine_command_unresolvable Mine is not installed."])
-            let run = TaskRunnerSuite.script(in: root, "run", "touch '\(root)/started'")
+            let run = TaskRunnerSuite.script(in: root, "run", "touch '\(p.home)/started'")
+            _ = AgentsCommand.grant(allow: true, agent: "mine", project: nil, role: nil, paths: p, caller: .person, now: Date())
             t.expectEqual(codes(AgentFolders.load(p)), ["info mine_cwd_valid ", "info mine_command_resolvable "])
-            t.expect(FileManager.default.fileExists(atPath: run) && !FileManager.default.fileExists(atPath: root + "/started"))
+            t.expect(FileManager.default.fileExists(atPath: run) && !FileManager.default.fileExists(atPath: p.home + "/started"))
             t.expectEqual(codes(.builtIn), ["error agent_unknown There is no agent by that name here."])
         },
         TestCase("lampd agents test: the spec's own environment, its words and its exit; STOP holds the hello; a director's adapter is what role test looks at") { t in

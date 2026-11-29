@@ -69,7 +69,7 @@ public enum Capabilities {
                  place: "The Hub › Search or ask…"),
             item("Projects", "A folder here or on another machine, kept in the Hub: start a session there, or take up a past one.",
                  place: "The Hub › Projects › + Add"),
-            item("Teams", "Roles with a manager that filters what reaches you.", place: "A project's page › Add a team…"),
+            item("Teams", "Roles in a project's folder; in an org chart their questions go to the manager first. No role starts by itself yet.", place: "A project's page › Add a team…"),
             item("Stop a team", "Nothing new starts in that project until you resume it.", place: "A project's menu › Stop this team…"),
             item("New session", "Starts Claude Code, or another agent you have, in a folder here or on another machine, and opens it in the Hub.",
                  place: "The panel's ⋯ › New session…"),

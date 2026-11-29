@@ -20,11 +20,12 @@ public struct CodexInvocation: Equatable, Sendable {
         AgentSetting("search", .bool, "Web search"),
         AgentSetting("fastMode", .bool, "Fast mode"),
         AgentSetting("network", .bool, "Network in the sandbox"),
+        AgentSetting("readOnly", .bool, "Nothing written, in the sandbox"),
         AgentSetting("bypassSandbox", .bool, "No sandbox and no approvals"),
-        AgentSetting("extraArgs", .list, "More words"),
     ]
 
     static func problem(_ spec: TaskSpec) -> String? {
+        if spec.flag("bypassSandbox") == true, spec.flag("readOnly") == true { return "settings: no sandbox, and nothing written in it" }
         if let session = spec.session, !SessionId.isUUID(session) { return "a Codex session is a UUID" }
         if let effort = spec.effort, !CodexModels.efforts(spec.model).contains(effort) {
             return "\(spec.model ?? "Codex")'s effort is one of \(CodexModels.efforts(spec.model).joined(separator: ", "))"
@@ -50,14 +51,9 @@ public struct CodexInvocation: Equatable, Sendable {
 
     private static func matches(_ re: NSRegularExpression?, _ text: String) -> Bool { RunFailure.matches(re, text) }
 
-    /// Whether a spec asks for no sandbox, by its setting or by a word of its own:
-    /// the person's to ask, never an agent's.
-    public static func leavesSandbox(_ spec: TaskSpec) -> Bool {
-        guard spec.adapter == .codex else { return false }
-        if spec.flag("bypassSandbox") == true { return true }
-        let words = spec.list("extraArgs").joined(separator: " ").lowercased()
-        return ["--yolo", "--dangerously-bypass", "danger-full-access"].contains(where: words.contains)
-    }
+    /// Whether a spec asks for no sandbox. A spec has no words of its own to ask it by: its
+    /// settings are a closed list, each with a value that is no text (D263).
+    public static func leavesSandbox(_ spec: TaskSpec) -> Bool { spec.adapter == .codex && spec.flag("bypassSandbox") == true }
 
     // MARK: the words
 
@@ -93,9 +89,11 @@ public struct CodexInvocation: Equatable, Sendable {
     }
 
     /// A spec's, with the variables its shell may see.
-    public static func of(_ spec: TaskSpec, environment: [String: String], insideRepository: Bool) -> CodexInvocation {
+    /// - Parameter more: words of `lampd`'s own, never a spec's.
+    public static func of(_ spec: TaskSpec, environment: [String: String], insideRepository: Bool, more: [String] = []) -> CodexInvocation {
         var out = make(model: spec.model, effort: spec.effort, search: spec.flag("search") ?? false, fast: spec.flag("fastMode") ?? false,
-                       network: spec.flag("network") ?? true, bypass: spec.flag("bypassSandbox"), extra: spec.list("extraArgs"),
+                       network: spec.flag("network") ?? true, bypass: spec.flag("bypassSandbox"),
+                       extra: (spec.flag("readOnly") == true ? ["--sandbox", "read-only"] : []) + more,
                        resume: AgentRegistry.codex.resumable(spec.session), insideRepository: insideRepository)
         out.arguments = shell(environment) + out.arguments
         return out
@@ -110,6 +108,7 @@ public struct CodexInvocation: Equatable, Sendable {
 
     /// What a shell may need whether or not the run's environment has it.
     static let shellNames = ["PATH", "HOME", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "TEMP", "TMP", "CODEX_HOME",
+                             "LAMPBOARD_RUN_ID", "LAMPBOARD_RUN_MARK", "LAMPBOARD_RUN_PROJECT", "LAMPBOARD_RUN_ROLE", RunToken.variable, "LAMPBOARD_SKILL",
                              "SSL_CERT_FILE", "SSL_CERT_DIR", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS", "DENO_CERT", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"]
     private static let secretName = RunFailure.rx("key|secret|token")
 
@@ -117,7 +116,7 @@ public struct CodexInvocation: Equatable, Sendable {
     /// Names only: a value never reaches a command line.
     static func shellKeys(_ environment: [String: String]) -> [String] {
         let own = environment.keys.filter { name in
-            name.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil && (name == RunToken.variable || !matches(secretName, name))
+            name.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil && !matches(secretName, name)
         }
         return Set(shellNames + own).sorted()
     }

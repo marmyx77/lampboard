@@ -451,7 +451,7 @@ extension RoleSettings {
             problems.append("roles.\(role).permissions: a consult role runs no tools, so it has no permissions")
         }
         if s.host == .mac, s.wake == .timer {
-            notes.append("roles.\(role) wakes on a timer on the Mac, which sleeps: its wakes wait while the Mac does")
+            notes.append("roles.\(role) asks for a timer on the Mac, which sleeps: kept, and nothing starts it yet")
         }
         return (s, problems, notes)
     }

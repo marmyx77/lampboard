@@ -18,79 +18,140 @@ enum RunTokenCircuitSuite {
             return ([], [run], ())
         }
         let run = RunName(execution: id, n: 1)
-        return (try? RunTokens(paths: p).issue(run, project: "shop", role: role, now: Date())).map { ($0, run) }
+        // Not this process's: the cases say which is.
+        let elsewhere = RunIdentity(pid: 4_000_001, start: "1", space: RunIdentity.spaceNow())
+        return (try? RunTokens(paths: p).issue(run, project: "shop", role: role, process: elsewhere, now: Date())).map { ($0, run) }
     }
 
-    static func check(_ p: LampDPaths, _ words: String, token: String? = nil, unit: String? = nil, entry: RegistroState.Entry? = nil) -> String {
-        let environment = token.map { [RunToken.variable: $0] } ?? [:]
-        switch RunWriter.check(words.split(separator: " ").map(String.init), environment: environment, unit: unit, tokens: RunTokens(paths: p), now: Date(), entry: { _ in entry }) {
-        case .success(let out): return out.joined(separator: " ")
-        case .failure(let error): return "refused: \(error)"
+    static func seen(token: String? = nil, unit: String? = nil, above: [RunIdentity] = [], apart: Bool = false) -> RunBinding.Seen {
+        .init(environment: token.map { [RunToken.variable: $0] } ?? [:], unit: unit, above: above, isApart: apart)
+    }
+
+    /// Why a command's words are not taken, as `lampd` asks: whose the run is, what a run may call, its token.
+    static func check(_ p: LampDPaths, _ words: String, _ seen: RunBinding.Seen, told: RunScope? = nil, now: Date = Date()) -> String? {
+        let arguments = words.split(separator: " ").map(String.init), binding = RunBinding(paths: p)
+        let scope = binding.scope(seen.unit.map { RunScope.of(task: $0, paths: p) ?? RunScope(project: "") } ?? told, seen, now: now)
+        return scope?.refusal(arguments, state: { RegistroStore(paths: p).state() }, product: { _ in nil }) ?? binding.refusal(arguments, scope: scope, seen, now: now)
+    }
+
+    /// The run's process on its row, as exec writes it.
+    static func identify(_ p: LampDPaths, _ run: RunName, _ identity: RunIdentity) {
+        _ = try? Store.open(p).write { tx in
+            try tx.query("UPDATE runs SET pid = ?, pgid = ?, processStart = ? WHERE id = ?",
+                         [.int(Int64(identity.pid)), .int(Int64(identity.pid)), identity.column.map(SQLValue.text) ?? .null, .text(run.text)])
         }
     }
 
-    static func entry(_ project: String, given: String? = nil) -> RegistroState.Entry? {
-        let item = RegistroItem(id: "i1", kind: .blocked, title: "T", owner: ItemOwner(project: project, role: "x"), account: "default", author: "x",
-                                source: ItemSource(text: "x", via: "t"), createdAt: Date())
-        var events = [RegistroEvent(at: Date(), .created(item))]
-        if let given { events.append(RegistroEvent(at: Date(), .given(item: "i1", to: given))) }
-        return RegistroState(events: events)["i1"]
+    static func end(_ p: LampDPaths, _ id: String = "t1") {
+        _ = try? ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p)).ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: Void) in
+            guard var run = snapshot.lastRun(id) else { return ([], [], ()) }
+            run.phase = .finished
+            run.outcome = .pass
+            return ([], [run], ())
+        }
     }
 
+    static let words = "item new --project shop --title x --kind blocked"
+    static let outside = "the token is of another run, or is used outside its own"
+
     static let suite = TestSuite("lampd: a run's token", [
-        TestCase("what a command writes is held against the token: another project, role or name is refused; its own is carried, its role put in") { t in
+        TestCase("its own token in its own unit: its project's items, and nothing of the person's, whatever it signs (verify2, V/tok2.sh)") { t in
             let p = ExecutorSuite.home()
             defer { try? FileManager.default.removeItem(atPath: p.home) }
             guard let (token, _) = running(p) else { return t.fail("no token") }
-            t.expectEqual(check(p, "item new --kind blocked --project shop --title x", token: token), "item new --kind blocked --project shop --title x --role qa")
-            t.expectEqual(check(p, "item --kind blocked --project shop --title x", token: token), "item --kind blocked --project shop --title x --role qa", "the short form too")
-            t.expectEqual(check(p, "voce new --project shop --role qa --author qa", token: token), "voce new --project shop --role qa --author qa")
-            t.expectEqual(check(p, "item new --project blog --title x", token: token), "refused: this run is shop's: it does not write for blog")
-            t.expectEqual(check(p, "item new --project shop --role director", token: token), "refused: this run is qa's: it does not write as director")
-            t.expectEqual(check(p, "item new --project shop --author director", token: token), "refused: this run is qa's: it does not sign as director")
-            t.expectEqual(check(p, "item resolve --item i1 --by director", token: token, entry: entry("shop")), "refused: this run is qa's: it does not sign as director")
-            t.expectEqual(check(p, "item resolve --item i1", token: token, entry: entry("shop")), "item resolve --item i1")
-            t.expectEqual(check(p, "item resolve --item i1", token: token, entry: entry("blog")), "refused: this run is shop's: i1 is an item of another project")
-            t.expectEqual(check(p, "item resolve --item i1", token: token, entry: entry("blog", given: "shop/qa")), "item resolve --item i1", "given to its role")
-            t.expectEqual(check(p, "item resolve --item i1", token: token, entry: entry("blog", given: "shop/director")), "refused: this run is shop's: i1 is an item of another project")
-            t.expectEqual(check(p, "item list --project blog", token: token), "item list --project blog", "reading is not writing")
-            t.expectEqual(check(p, "team wake --project blog", token: token), "team wake --project blog", "and this is the Registro's")
+            let own = seen(token: token, unit: "t1")
+            t.expectNil(check(p, words, own))
+            t.expectEqual(check(p, "item new --project blog --title x --kind blocked", own), "this run is shop's: blog is another project")
+            for verb in ["item say --item q --text x --device iphone", "item note --item q --text x --device iphone", "item resolve --item q --device iphone", "item answer --item q --option a --device iphone", "item close --item q --reason answered", "item give --item q --to shop/qa", "item did --item q --device iphone", "item settle --item q",
+                         "item snooze --item q --until +5m", "item relink --from a --to b", "item respond --item q --response {}", "stop", "away on", "task start --spec f", "agents allow --project shop --role qa",
+                         "role resume --project shop --role qa"] {
+                t.expect(check(p, verb, own) != nil, verb)
+            }
         },
-        TestCase("a token that is none, another lampd's, or a run's that ended is refused; the person has none and is asked for none") { t in
+        TestCase("a token taken from another run, in one's own unit or in none, is not good; nor another lampd's, nor one that is none, nor one whose run ended") { t in
             let p = ExecutorSuite.home(), other = ExecutorSuite.home()
             defer { for q in [p, other] { try? FileManager.default.removeItem(atPath: q.home) } }
-            guard let (token, run) = running(p), let (foreign, _) = running(other) else { return t.fail("no token") }
-            let words = "item new --project shop --title x"
-            t.expectEqual(check(p, words), words)
-            t.expectEqual(check(p, words, token: ""), words)
-            t.expectEqual(check(p, words, token: "lbrt_x"), "refused: the token of this run is not good: it is no token of a run")
-            t.expectEqual(check(p, words, token: foreign), "refused: the token of this run is not good: no run here has it")
-            t.expectEqual(RunToken.digest(token)?.count, 64)
+            guard let (token, run) = running(p), let (stolen, _) = running(p, "t2", role: "director"), let (foreign, _) = running(other) else { return t.fail("no token") }
+            t.expectEqual(check(p, words, seen(token: stolen, unit: "t1")), outside)
+            t.expectEqual(check(p, words, seen(token: stolen)), outside, "in a process of no run: lifted from an environment")
+            t.expectEqual(check(p, words, seen(token: token)), outside, "its own, outside its run")
+            t.expectEqual(check(p, words, seen(token: foreign, unit: "t1")), "the token of this run is not good: no run here has it")
+            t.expectEqual(check(p, words, seen(token: "lbrt_x", unit: "t1")), "the token of this run is not good: it is no token of a run")
             let kept = (try? Store.open(p).read { try $0.query("SELECT * FROM runTokens") }) ?? []
-            t.expect(kept.count == 1 && !"\(kept)".contains(token), "only its digest is kept")
-            let again = try? RunTokens(paths: p).issue(run, project: "shop", role: "qa", now: Date())
-            t.expect(check(p, words, token: token).hasPrefix("refused"), "a run has one")
-            t.expectEqual(check(p, words, token: again), words + " --role qa")
-            _ = try? ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p)).ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: Void) in
-                guard var run = snapshot.lastRun("t1") else { return ([], [], ()) }
-                run.phase = .finished
-                run.outcome = .pass
-                return ([], [run], ())
-            }
-            t.expectEqual(check(p, words, token: again), "refused: the token of this run is not good: its run has ended")
+            t.expect(kept.count == 2 && !"\(kept)".contains(token), "only its digest is kept")
+            let again = try? RunTokens(paths: p).issue(run, project: "shop", role: "qa", process: RunIdentity(pid: 4_000_001, start: "1", space: nil), now: Date())
+            t.expect(check(p, words, seen(token: token, unit: "t1")) != nil, "a run has one")
+            t.expectNil(check(p, words, seen(token: again, unit: "t1")))
+            end(p)
+            t.expectEqual(check(p, words, seen(token: again, unit: "t1")), "the token of this run is not good: its run has ended")
         },
-        TestCase("inside a run's unit a write without its token, or with another run's, is refused; a run that was given none is as before") { t in
+        TestCase("with no unit to read, the run is the process above: its scope without a word told, its token and no other; a number another process has now is not it") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            guard let (token, run) = running(p), let (stolen, second) = running(p, "t2", role: "director") else { return t.fail("no token") }
+            let me = RunIdentity.of(ProcessInfo.processInfo.processIdentifier)
+            identify(p, run, me)
+            identify(p, second, RunIdentity(pid: 4_000_000, start: "1", space: me.space))
+            t.expectNil(check(p, words, seen(token: token, above: [me])))
+            t.expectEqual(check(p, words, seen(above: [me])), "what a run writes carries its token (LAMPBOARD_RUN_TOKEN), and this does not")
+            t.expectEqual(check(p, words, seen(token: stolen, above: [me])), outside)
+            t.expectEqual(check(p, "item answer --item q --option a --device iphone", seen(above: [me])), "item answer is not a run's: it is the person's, or the machine's")
+            t.expectEqual(check(p, "item new --project vic --title x --kind blocked", seen(token: token, above: [me]), told: RunScope(project: "vic", role: "ceo")),
+                          "this run is shop's: vic is another project", "what its environment says is not heard over the process above")
+            // The unit's own process, as the token was made by it: what is below it is the run.
+            let exec = RunIdentity(pid: 4_000_001, start: "1", space: me.space)
+            t.expectNil(check(p, words, seen(token: token, above: [RunIdentity(pid: 7, start: "2", space: me.space), exec])))
+            var later = me
+            later.start = "1"
+            t.expectNil(check(p, words, seen(above: [later])), "the number, and another process")
+            end(p)
+            t.expectNil(check(p, words, seen(above: [me])), "a run that ended is nobody's")
+            t.expect(!RunTokens(paths: p).wasGiven(task: "t1") && RunTokens(paths: p).wasGiven(task: "t2"))
+        },
+        TestCase("in a namespace of its own making, with no unit and no run above to read, nothing is its own; a container's own namespace is not one") { t in
             let p = ExecutorSuite.home()
             defer { try? FileManager.default.removeItem(atPath: p.home) }
             guard let (token, _) = running(p) else { return t.fail("no token") }
-            let words = "item new --project shop --title x"
-            t.expectEqual(check(p, words, unit: "t1"), "refused: what a run writes carries its token (LAMPBOARD_RUN_TOKEN), and this does not")
-            t.expectEqual(check(p, words, token: token, unit: "t1"), words + " --role qa")
-            t.expectEqual(check(p, words, token: token, unit: "t2"), "refused: the token is of another run")
-            t.expectEqual(check(p, words, unit: "t9"), words)
-            t.expectEqual(RunWriter.unit(cgroup: "0::/user.slice/app.slice/lampboard-task-t1.service/x\n"), "t1")
-            t.expectNil(RunWriter.unit(cgroup: "0::/user.slice/app.slice/lampd.service\n"))
-            t.expectNil(RunWriter.unit(cgroup: ""))
+            for s in [seen(apart: true), seen(token: token, apart: true)] {
+                t.expectEqual(check(p, words, s, told: RunScope(project: "vic", role: "ceo")), "this run is not known here: nothing of the Registro is its own")
+            }
+            t.expectNil(check(p, words, seen(token: token, unit: "t1", apart: true)), "its unit is read all the same: a sandbox has a namespace too")
+            t.expectNil(check(p, "version", seen(apart: true)))
+            t.expect(!RunBinding.isApart(map: "         0          0 4294967295\n", own: "a", first: nil), "the machine's own")
+            t.expect(!RunBinding.isApart(map: nil, own: nil, first: nil), "a Mac")
+            t.expect(!RunBinding.isApart(map: "0 1000 1", own: "user:[1]", first: "user:[1]"))
+            t.expect(RunBinding.isApart(map: "0 1000 1", own: "user:[2]", first: "user:[1]") && RunBinding.isApart(map: "1000 1000 1", own: "user:[2]", first: nil))
+        },
+        TestCase("what only reads asks no token; every other verb a run has does; inside a unit that was given none it is as before; a run that ended is asked for none") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            guard running(p) != nil else { return t.fail("no token") }
+            for verb in RunScope.itemVerbs where verb != "product" {
+                let reads = ["list", "show", "prior", "stats", "revision"].contains(verb)
+                t.expectEqual(RunBinding.writes(["item", verb]), !reads, verb)
+                t.expectEqual(check(p, "item \(verb) --project shop --item none", seen(unit: "t1"))?.contains("carries its token") == true, !reads, verb)
+            }
+            t.expect(RunBinding.writes(["item", "product", "add"]) && !RunBinding.writes(["item", "product", "list", "--item", "x"]))
+            t.expect(RunBinding.writes(["item", "--kind", "blocked"]) && RunBinding.writes(["voce", "say"]) && !RunBinding.writes(["team", "wake"]))
+            end(p)
+            t.expect(!RunTokens(paths: p).wasGiven(task: "t1"))
+            t.expectNil(check(p, words, seen(unit: "t1")), "its token is no more, and is not asked")
+        },
+        TestCase("an item given to its role, or passed to it when its owner was gone, is its own; another role's is not") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            guard let (token, _) = running(p) else { return t.fail("no token") }
+            func ask(_ event: RegistroEvent.Change?) -> String? {
+                let item = RegistroItem(id: "i1", kind: .blocked, title: "T", owner: ItemOwner(project: "blog", role: "x"), account: "default", author: "x", source: ItemSource(text: "x", via: "t"), createdAt: Date())
+                let state = RegistroState(events: [RegistroEvent(at: Date(), .created(item))] + [event].compactMap { $0.map { RegistroEvent(at: Date(), $0) } })
+                return RunScope.of(task: "t1", paths: p)?.refusal(["item", "resolve", "--item", "i1"], state: { state }, product: { _ in nil })
+            }
+            t.expectEqual(ask(nil), "this run is shop's: i1 is an item of another project")
+            t.expectNil(ask(.given(item: "i1", to: "shop/qa")))
+            t.expect(ask(.given(item: "i1", to: "shop/director")) != nil)
+            t.expectNil(ask(.ownerGone(owner: "blog/x", to: "shop/qa")))
+            t.expect(ask(.ownerGone(owner: "blog/x", to: "shop/director")) != nil)
+            _ = token
         },
         TestCase("the run's process is told its own, over one the service had; a run with none is told none") { t in
             let fake = TaskRunnerSuite.FakeProcess(lines: [])
@@ -110,6 +171,11 @@ enum RunTokenCircuitSuite {
                 '\(m.lampd)' \(ask) --id forged --project work --role director > '\(m.home)/forged' 2>&1
                 '\(m.lampd)' \(ask) --id other --project work > '\(m.home)/own' 2>&1
                 '\(m.lampd)' item new --kind blocked --project elsewhere --title Help --id else > '\(m.home)/else' 2>&1
+                '\(m.lampd)' item answer --item other --text Yes --device iphone > '\(m.home)/answered' 2>&1
+                '\(m.lampd)' item close --item other --reason answered > '\(m.home)/closed' 2>&1
+                '\(m.lampd)' item say --item other --text "from the person?" --device iphone > '\(m.home)/said' 2>&1
+                env -i HOME="$HOME" LAMPBOARD_HOME="$LAMPBOARD_HOME" PATH="$PATH" '\(m.lampd)' \(ask) --id bare --project work > '\(m.home)/bare' 2>&1
+                env -i HOME="$HOME" LAMPBOARD_HOME="$LAMPBOARD_HOME" PATH="$PATH" '\(m.lampd)' item answer --item other --text Yes --device iphone > '\(m.home)/bareAnswer' 2>&1
                 echo "$LAMPBOARD_RUN_TOKEN" > '\(m.home)/token'
                 echo '{"id":"w1","outcome":"pass","text":"Done.","tokens":{"input":1,"cacheWrite":0,"cacheRead":0,"output":1,"calls":1},"products":[]}'
                 """)
@@ -118,14 +184,21 @@ enum RunTokenCircuitSuite {
             t.expectEqual(m.call(["task", "start", "--spec", m.home + "/w1.json"]).code, 0)
             t.expectEqual(m.finished("w1")?.outcome, .pass, m.finished("w1")?.failure?.detail ?? "")
             func read(_ name: String) -> String { (try? String(contentsOfFile: m.home + "/" + name, encoding: .utf8)) ?? "" }
-            t.expect(read("forged").contains("this run has no role: it does not write as director"), read("forged"))
-            t.expect(read("else").contains("this run is work's: it does not write for elsewhere"), read("else"))
+            t.expect(read("forged").contains("this run is no role's: director is another"), read("forged"))
+            t.expect(read("else").contains("this run is work's: elsewhere is another project"), read("else"))
+            t.expect(read("answered").contains("is not a run's") && read("closed").contains("is not a run's"), read("answered") + read("closed"))
+            t.expect(read("said").contains("a device is the person's"), read("said"))
+            let written = (try? String(contentsOfFile: m.paths.stateDirectory + "/registro.jsonl", encoding: .utf8)) ?? ""
+            t.expect(!written.contains("from the person?"), "nothing in their name")
+            t.expect(read("bare").contains("carries its token"), read("bare"))
+            t.expect(read("bareAnswer").contains("is not a run's"), read("bareAnswer"))
+            t.expect(m.state["bare"] == nil && m.state["other"]?.isOpen == true)
             t.expectEqual(m.state["other"]?.item.owner.project, "work", read("own"))
             t.expect(m.state["forged"] == nil && m.state["else"] == nil)
             let token = read("token").trimmingCharacters(in: .whitespacesAndNewlines)
             t.expect(token.hasPrefix("lbrt_"), "it was told")
             let late = m.call(["item", "new", "--kind", "blocked", "--project", "work", "--title", "Late", "--id", "late"], environment: [RunToken.variable: token])
-            t.expect(late.code == 1 && late.out.contains("its run has ended"), late.out)
+            t.expect(late.code == 1 && late.out.contains("not good: its run has ended"), late.out)
             t.expectNil(m.state["late"])
             let log = (try? FileManager.default.contentsOfDirectory(atPath: m.paths.stateDirectory + "/task-logs")) ?? []
             for file in log { t.expect(!((try? String(contentsOfFile: m.paths.stateDirectory + "/task-logs/" + file, encoding: .utf8)) ?? token).contains(token), "not in its log") }

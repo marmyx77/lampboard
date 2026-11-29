@@ -36,6 +36,11 @@ extension AnswerCourier {
     /// A message of the person's in an item's conversation, or an answer taken back.
     static func note(_ message: ItemMessage, in entry: RegistroState.Entry, paths: LampDPaths) -> String {
         let id = entry.item.id
+        if message.what == RequestDesk.outcomeWord { return "On \(id) «\(title(entry))»: \(message.text)\nThe whole is in lampd item show --item \(id)." }
+        if message.what == RequestDesk.changedWord {
+            return "The person answered \(id) «\(title(entry))» and it was not taken: \(message.text). "
+                + "If the answer still matters, read that thing again and ask anew; what was judged before is in lampd item show --item \(id)."
+        }
         if message.what == "takeback" {
             return "The person took their answer back on \(id) «\(title(entry))». Stop what it started and wait for the next one; "
                 + "if something cannot be put back, say so." + closing(id)

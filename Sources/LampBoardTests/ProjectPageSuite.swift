@@ -35,8 +35,10 @@ enum ProjectPageSuite {
             t.expectEqual(nodes.map(\.level), [1, 2, 3])
             t.expectEqual(nodes.map(\.badge), ["manager · Claude Code", "Claude Code", "opencode"])
             t.expectEqual(nodes.map(\.stateText), ["working · Weekly plan", "needs you · Which staging host?", "resting"])
-            t.expectEqual(nodes.map(\.how), ["wakes by task · per task, then ends", "wakes by task · kept in tmux · reports to Director",
-                                             "every 2 hours · per task, then ends · reports to Builder"])
+            t.expectEqual(nodes.map(\.how), ["lampd wakes it on a class change, if set to", "nothing starts it by itself yet · reports to Director",
+                                             "nothing starts it by itself yet · reports to Builder"], "what starts it, never what its file asks for (D220)")
+            t.expectEqual(ProjectPage.nodes(team(mode: .flat)).map(\.how).first, "nothing starts it by itself yet", "a flat team's first role too")
+            t.expectEqual(ProjectPage.nodes(team(), lampd: false).first?.how, "no lampd holds this team: nothing wakes it", "read from a Mac's disk")
             t.expectEqual(nodes.map(\.cost), ["1.5 M tokens this week", nil, "600k tokens this week"])
             t.expectEqual(nodes.map(\.isDirector), [true, false, false])
             t.expectEqual(ProjectPage.nodes(team(mode: .flat)).map(\.level), [1, 1, 1], "a flat team has no levels")
@@ -45,6 +47,7 @@ enum ProjectPageSuite {
 
         TestCase("The headings: the team's, You, the items that wait") { t in
             t.expectEqual(ProjectPage.teamHeading(team()), "Team · org chart · live")
+            t.expectEqual(ProjectPage.teamHeading(team(mode: .flat), lampd: false), "Team · flat · from its files")
             t.expectEqual(ProjectPage.teamHeading(nil), "Team · only your conversations · live")
             t.expectEqual(ProjectPage.you(needs: 2, team: false, conversations: 1), "1 conversation", "no team: how many conversations")
             t.expectEqual(ProjectPage.you(needs: 0, team: false, conversations: 3), "3 conversations")
@@ -96,14 +99,16 @@ enum ProjectPageSuite {
             t.expectEqual(charter.budget, "2 M tokens a week")
             let rules = ProjectPage.rules(team: team(), charter: charter)
             t.expectEqual(rules.map(\.label), ["Account", "Agents decide alone", "Always yours", "Weekly budget", "Its news comes"])
-            t.expectEqual(rules[0].value, "studio · roles inherit it")
-            t.expectEqual(rules[2].value, NewProject.alwaysYours)
-            t.expectEqual(rules[3].value, "3 M tokens", "the team's budget, when it has one")
-            t.expectEqual(ProjectPage.rules(team: nil, charter: charter)[3].value, "2 M tokens a week")
+            t.expectEqual(rules[0].value, "studio · a name, not active yet: " + TeamStanding.Inactive.account.reason)
+            t.expect(rules[1].value.hasSuffix(" · a line of CLAUDE.md, an instruction: nothing enforces it"), rules[1].value)
+            t.expect(rules[2].value.hasPrefix(NewProject.alwaysYours + " · an instruction"), rules[2].value)
+            t.expectEqual(rules[3].value, "3 M tokens · not active yet: " + TeamStanding.Inactive.budget.reason, "the team's budget, when it has one")
+            t.expect(ProjectPage.rules(team: nil, charter: charter)[3].value.hasPrefix("2 M tokens a week · not active yet: "), "and CLAUDE.md's")
             let empty = ProjectPage.rules(team: nil, charter: ProjectPage.charter(claudeMD: "# x\n"))
-            t.expectEqual(empty.map(\.value)[0...1], ["default · roles inherit it", "nothing written yet: they ask"])
+            t.expectEqual(empty.map(\.value)[0...1], ["default · a name, not active yet: " + TeamStanding.Inactive.account.reason,
+                                                        "nothing written yet"])
             t.expectEqual(empty[3].value, "not set")
-            t.expectEqual(ProjectPage.charter(claudeMD: "# x\n").goal, nil, "no goal: the page offers to add one")
+            t.expectEqual(ProjectPage.charter(claudeMD: "# x\n").goal, nil, "no goal: the page says the line to write")
         },
     ])
 }

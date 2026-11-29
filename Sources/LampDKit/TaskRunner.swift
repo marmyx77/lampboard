@@ -44,11 +44,16 @@ public enum TaskRunner {
     /// Where `claude` is: the `PATH`, then `~/.local/bin`.
     public static func locateClaude(environment: [String: String]) -> String? { locate("claude", environment: environment) }
 
+    /// A file that can be run: a folder can be «executed» too, and is no program.
+    static func isProgram(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue && FileManager.default.isExecutableFile(atPath: path)
+    }
+
     static func locate(_ program: String, environment: [String: String]) -> String? {
-        let fm = FileManager.default
         let dirs = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
             + [environment["HOME"].map { $0 + "/.local/bin" }].compactMap { $0 }
-        return dirs.map { ($0 as NSString).appendingPathComponent(program) }.first { fm.isExecutableFile(atPath: $0) }
+        return dirs.map { ($0 as NSString).appendingPathComponent(program) }.first(where: isProgram)
     }
 
     /// Whose items they are: the configuration folder's name, or the default account.

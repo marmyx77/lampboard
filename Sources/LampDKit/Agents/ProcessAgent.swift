@@ -27,7 +27,7 @@ struct ProcessAgent: AgentAdapter {
     // theirs: server/src/adapters/process/execute.ts#execute at dadbc495
     func run(_ call: AgentCall) -> TaskResult {
         guard let command = call.spec.command else { return unrun(call, "the process adapter needs command, an absolute path") }
-        guard FileManager.default.isExecutableFile(atPath: command) else { return unrun(call, "\(command) is not an executable here") }
+        guard TaskRunner.isProgram(command) else { return unrun(call, "\(command) is not an executable here") }
         let output: TaskProcessOutput
         do {
             output = try call.process.run(Self.invocation(call, command: command), deadline: call.deadline) { _ in false }

@@ -14,7 +14,13 @@ extension TeamWaker {
         let agent: AgentDescriptor
         switch TeamSpec.agent(team, role: director, registry: executor.agents.registry) {
         case .success(let found): agent = found
-        case .failure(let error): return .none(error.message)
+        case .failure(let error):
+            Self.notAllowed(paths: paths, project: project, role: director, why: error.message, now: now)
+            return .none(error.message)
+        }
+        if let why = AgentGrants(paths: paths).refusal(TeamSpec.make(team, agent: agent, id: "x", folder: folder, instructions: "x", session: nil, wake: nil), project: project, role: director) {
+            Self.notAllowed(paths: paths, project: project, role: director, why: why, now: now)
+            return .none(why)
         }
         let key = "\(project)/\(director)"
         let ledger = TeamCommand.Ledgers(paths: paths).load()[key] ?? WakeBrake.Ledger()
