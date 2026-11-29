@@ -43,7 +43,7 @@ public enum ItemLog {
             return ("Answered \"\(label(answer, now))\" from \(ItemWords.device(device))", nil)
         case .freeMessage:
             return was?.isOpen == true && now.closed?.reason == .seenInConversation ? ("A message came into its conversation after it", nil) : nil
-        case .resolved(_, let by):
+        case .resolved(_, let by, _):
             return was?.isOpen == true && !now.isOpen ? ("Settled, says \(by)", "good") : nil
         case .withdrawn(_, let by):
             return was?.isOpen == true && !now.isOpen ? ("Withdrawn by \(by)", nil) : nil

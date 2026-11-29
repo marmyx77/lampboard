@@ -520,6 +520,17 @@ public struct ItemWords: Sendable {
         return by.isEmpty ? "" : "by \(device(by))"
     }
 
+    /// What made it done: a check's answer and a word are never said alike.
+    private func settled(_ row: RegistroInboxJSON.RowPayload) -> String {
+        guard let settled = row.facts?.settled else { return "" }
+        switch settled.by {
+        case "check": return " · done, the check confirms it"
+        case "agent": return " · done, says \(settled.name ?? "its agent")"
+        case "person": return row.facts?.onWord == true ? " · done, on your word" : ""
+        default: return ""
+        }
+    }
+
     /// Whether the answer arrived, for the history; nothing from an older `lampd`.
     private func arrived(_ row: RegistroInboxJSON.RowPayload) -> String {
         guard let delivery = row.facts?.delivery else { return "" }
@@ -538,17 +549,17 @@ public struct ItemWords: Sendable {
         // «By you» only for a device of the person's.
         let by = row.facts?.closedBy.flatMap { ItemActor($0).by }.map { " " + $0 } ?? ""
         switch row.closeReason.flatMap(CloseReason.init(rawValue:)) {
-        case .answered?: return (row.facts?.answer.map { "answered \"\($0)\"\(at)\(from)" } ?? "answered\(at)") + arrived(row)
+        case .answered?: return (row.facts?.answer.map { "answered \"\($0)\"\(at)\(from)" } ?? "answered\(at)") + arrived(row) + settled(row)
         case .done?: return row.facts?.onWord == true ? "done\(at), on your word: nothing checks it" : "done\(at)\(from)"
         case .verified?: return "done, verified\(at) by the check"
         case .recovered?: return "back\(at): the check passed"
-        case .given?: return "given to \(row.facts?.givenTo ?? "an agent")\(at)"
-        case .undone?: return "undone\(by)\(at)" + arrived(row)
+        case .given?: return "given to \(row.facts?.givenTo ?? "an agent")\(at)" + settled(row)
+        case .undone?: return "undone\(by)\(at)" + arrived(row) + settled(row)
         case .archived?: return "cleared\(by)\(at)"
         case .acceptedUnverified?: return "accepted unverified\(by)\(at): no check has seen it live"
         case .notNow?: return "not now: a week without an answer"
         case .superseded?: return "withdrawn by the agent\(at)"
-        case .resolved?: return "settled by its agent\(at)"
+        case .resolved?: return "settled\(at), says \(row.facts?.settled?.name ?? "its agent")"
         case .expiredExecuted?: return "no answer\(at): the frozen act ran"
         case .expiredHeld?: return "no answer\(at): nothing ran"
         case .seenInConversation?: return "a message came into its conversation after it\(at)"

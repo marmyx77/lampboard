@@ -83,11 +83,10 @@ public enum ItemFormat {
 /// Decisions already taken, found by their words.
 public enum ItemPriors {
 
-    static let small: Set<String> = ["the", "and", "for", "with", "che", "per", "con", "una", "del", "della", "non", "les", "des", "der", "die", "das"]
-
+    /// Words of more than three letters: short ones join sentences, in any language.
     static func words(_ text: String) -> Set<String> {
         let plain = text.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
-        return Set(String(plain).split(separator: " ").map(String.init).filter { $0.count > 2 && !small.contains($0) })
+        return Set(String(plain).split(separator: " ").map(String.init).filter { $0.count > 3 })
     }
 
     /// The decided, answered and settled items of a project whose words match,

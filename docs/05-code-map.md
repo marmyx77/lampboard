@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  43,298 lines · 279 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  43,366 lines · 279 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    39,580 lines · 202 files   shell: AppKit, network, windows
-  LampBoardTests/  27,319 lines · 170 files   1868 cases, instantaneous
+  LampBoardTests/  27,370 lines · 170 files   1870 cases, instantaneous
   LampBoardE2E/    7,237 lines · 29 files   240 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         9,201 lines · 50 files   lampd: the Linux machine's service
+  LampDKit/         9,165 lines · 49 files   lampd: the Linux machine's service
   LampD/              701 lines · 1 files   lampd's command line
-  LampDTests/         4,441 lines · 18 files   lampd's suite, on Linux
+  LampDTests/         4,449 lines · 18 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3243,7 +3243,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1868 cases
+## `LampBoardTests/` — 1870 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3600,7 +3600,6 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `ItemDesk.swift` | what the person does to an item, carried out the same way from the Mac's link, the phone's `v1` and `lampd item`: refused with its reason, else written, then what follows — the gift or the answer carried, the item's own check run (30 s, a command that only looks), the frozen act run after «to check», the mixed act split in two items |
 | `ItemFiles.swift` | the pictures of the items' conversations: `0600` in a folder an item, named by what they hold, told by their bytes, refused under 5 GB free, put together from their pieces, swept ninety days after the item is done (D197) |
 | `ItemPickup.swift` | whether an agent took the person's words up, and what its turn ended on, read from the transcript: our own message and work after it, or nothing |
-| `GuardPresence.swift` | whether the guard holds an agent that works in a folder: the courier names it no command the guard denies |
 | `LanguageFile.swift` | the language agents write to the person in, as this machine knows it |
 | `ItemReach.swift` | who can be reached about an item from this machine: `route`, the one answer to where the person's words go, which the page, `item show`, the courier and the push use (D196); `filer`, the conversation an item is filed from; the owner's conversation, running or at rest with its folder, and the agents of the project to give it to — the team's roles with a known conversation, the director the executor wakes, the conversations running there, a worktree's under its repository; `SessionBoxes.running` |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |

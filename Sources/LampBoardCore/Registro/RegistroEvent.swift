@@ -26,7 +26,8 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         /// on one after it.
         case freeMessage(session: String)
         /// The agent says its question is settled, after a free message.
-        case resolved(item: String, by: String)
+        /// With what came of it, the line its done row shows.
+        case resolved(item: String, by: String, result: String? = nil)
         /// The agent takes its item back: it leaves as superseded.
         case withdrawn(item: String, by: String)
         /// Parked until a date; it comes back by itself.

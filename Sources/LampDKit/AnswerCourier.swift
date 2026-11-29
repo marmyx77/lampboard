@@ -43,14 +43,14 @@ public struct AnswerCourier: Sendable {
 
     /// What the agent reads: the item, the answer, and what to do with it.
     /// One that comes late says when it was given: the world may have moved since.
-    public static func message(_ entry: RegistroState.Entry, now: Date? = nil, pictures: [String] = [], resolve: Bool = false) -> String? {
+    public static func message(_ entry: RegistroState.Entry, now: Date? = nil, pictures: [String] = []) -> String? {
         let late = entry.closed.flatMap { closed -> String? in
             guard let now, now.timeIntervalSince(closed.at) > lateAfter else { return nil }
             return " It was given at \(ISO8601DateFormatter().string(from: closed.at)) and could not reach you before."
         } ?? ""
         if entry.closed?.reason == .undone {
             return "Undo from the person on \(entry.item.id) «\(Self.title(entry))». Put it back as it was; "
-                + "if it cannot be put back, say why with lampd item note." + late + closing(entry.item.id, resolve: resolve)
+                + "if it cannot be put back, say why with lampd item note." + late + closing(entry.item.id)
         }
         guard entry.closed?.reason == .answered, let answer = entry.answer?.trimmed, !answer.isEmpty else { return nil }
         let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.id))" } ?? answer
@@ -58,29 +58,28 @@ public struct AnswerCourier: Sendable {
         let with = pictures.isEmpty ? "" : "\nPictures: " + pictures.joined(separator: ", ")
         let stop = said.last.map { ".!?".contains($0) } == true ? "" : "."
         return "Answer from the person on \(entry.item.id) «\(title)»: \(said)\(stop) "
-            + "Act on it; if it no longer applies, say so with lampd item note." + late + with + closing(entry.item.id, resolve: resolve)
+            + "Act on it; if it no longer applies, say so with lampd item note." + late + with + closing(entry.item.id)
     }
 
     /// What every message of the person's ends with: how to answer it, how to say
     /// it is settled, and in which language.
-    /// Never with a command the guard denies where that agent works.
-    static func closing(_ id: String, resolve: Bool) -> String {
-        "\nTo reply: lampd item say --item \(id) --text \"…\" (add --back if it is the person's turn again)."
-            + (resolve ? " When it is settled: lampd item resolve --item \(id) --text \"what came of it\"." : "")
-            + "\nReply in the language of their message."
+    static func closing(_ id: String) -> String {
+        "\nTo reply: lampd item say --item \(id) --text \"…\" (add --back if it is the person's turn again). "
+            + "When it is settled: lampd item resolve --item \(id) --result \"what came of it\".\n"
+            + "Reply in the language of their message."
     }
 
     /// A message of the person's in an item's conversation, or an answer taken back.
-    static func note(_ message: ItemMessage, in entry: RegistroState.Entry, paths: LampDPaths, resolve: Bool = false) -> String {
+    static func note(_ message: ItemMessage, in entry: RegistroState.Entry, paths: LampDPaths) -> String {
         let id = entry.item.id
         if message.what == "takeback" {
             return "The person took their answer back on \(id) «\(title(entry))». Stop what it started and wait for the next one; "
-                + "if something cannot be put back, say so." + closing(id, resolve: resolve)
+                + "if something cannot be put back, say so." + closing(id)
         }
         let files = ItemFiles(paths: paths)
         let pictures = (message.files ?? []).compactMap { files.path(item: id, file: $0.id) }
         return "Message from the person on \(id) «\(title(entry))»: \(message.text)"
-            + (pictures.isEmpty ? "" : "\nPictures: " + pictures.joined(separator: ", ")) + closing(id, resolve: resolve)
+            + (pictures.isEmpty ? "" : "\nPictures: " + pictures.joined(separator: ", ")) + closing(id)
     }
 
     /// The messages still to carry: the person's words and what takes an answer back.
@@ -190,12 +189,10 @@ public struct AnswerCourier: Sendable {
         return due.compactMap { entry in
             let route = reach.route(entry)
             guard let session = route.session,
-                  let message = Self.message(entry, now: now, pictures: pictures(entry), resolve: resolves(route)) else { return nil }
+                  let message = Self.message(entry, now: now, pictures: pictures(entry)) else { return nil }
             return (entry.item.id, session, message)
         }
     }
-
-    private func resolves(_ route: ItemRoute) -> Bool { GuardPresence.allows("resolve", folder: route.folder, paths: paths) }
 
     /// The pictures sent with the answer that stands.
     private func pictures(_ entry: RegistroState.Entry) -> [String] {
@@ -213,7 +210,7 @@ public struct AnswerCourier: Sendable {
         return due.compactMap { entry, word in
             let route = reach.route(entry)
             guard let session = route.session else { return nil }
-            return (entry.item.id, word.message.id, session, Self.note(word.message, in: entry, paths: paths, resolve: resolves(route)))
+            return (entry.item.id, word.message.id, session, Self.note(word.message, in: entry, paths: paths))
         }
     }
 
@@ -231,7 +228,7 @@ public struct AnswerCourier: Sendable {
             let route = reach.route(entry)
             guard route.kind == .live, let session = route.session else { return nil }
             return (entry.item.id, session, "The person is still waiting on \(entry.item.id) «\(Self.title(entry))»: you took their words up and nothing has settled it."
-                + Self.closing(entry.item.id, resolve: resolves(route)))
+                + Self.closing(entry.item.id))
         }
     }
 

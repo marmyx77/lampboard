@@ -42,6 +42,12 @@ public struct RegistroState: Sendable {
         public var settledAt: Date?
         public var result: String?
         public var settledOnWord = false
+        /// Who settled it, when it was an agent's word.
+        public var settledBy: String?
+        /// The last words on it are the person's: answered, written to, given or
+        /// undone since the last time it was asked. An agent's reply asks nothing;
+        /// `say --back`, or the item asked again, does.
+        public var personSpokeLast = false
         /// When an agent last wrote here.
         public var wroteBackAt: Date?
         /// Steps done, by place: who ticked each.
@@ -65,7 +71,8 @@ public struct RegistroState: Sendable {
                 && a.directorNote == b.directorNote && a.answer == b.answer && a.delivery == b.delivery && a.probe == b.probe
                 && a.openedAt == b.openedAt && a.givenAt == b.givenAt && a.gift == b.gift && a.messageAt == b.messageAt
                 && a.checkAskedAt == b.checkAskedAt && a.notYet == b.notYet && a.checkNote == b.checkNote
-                && a.closedBy == b.closedBy && a.settledOnWord == b.settledOnWord && a.log == b.log && a.thread == b.thread && a.settledAt == b.settledAt
+                && a.closedBy == b.closedBy && a.settledOnWord == b.settledOnWord && a.settledBy == b.settledBy
+                && a.personSpokeLast == b.personSpokeLast && a.log == b.log && a.thread == b.thread && a.settledAt == b.settledAt
                 && a.result == b.result && a.wroteBackAt == b.wroteBackAt && a.ticks == b.ticks && a.redirect == b.redirect
                 && a.signals == b.signals && a.joinedTo == b.joinedTo
         }
@@ -117,10 +124,12 @@ public struct RegistroState: Sendable {
             return [.answered, .undone, .given].contains(closed.reason) && settledAt == nil && way?.dropped != true
         }
 
-        /// Whether an agent may settle it: the last words are the person's. The rule
-        /// `item resolve` gets with the guard's leave; until then the guard denies
-        /// the verb and `resolveNarrowed` is off.
-        public var agentMaySettle: Bool { isPending }
+        /// Why an agent may not settle it now, in words, or nil (D198).
+        public var settleRefusal: String? {
+            if item.kind == .problem { return "its check closes it, not a word" }
+            if closed != nil, !isPending { return "it is closed already" }
+            return personSpokeLast ? nil : "the person has said nothing since it was asked: take your own question back with item withdraw"
+        }
 
         /// The way of the person's last words, and when they were said.
         public var way: AnswerDelivery? {
@@ -241,7 +250,7 @@ public struct RegistroState: Sendable {
             return [item.identityKey.flatMap { byIdentity[$0] } ?? item.id, item.id]
                 .reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         case .probe(let key, _): return byIdentity[key].map { [$0] } ?? []
-        case .answered(let id, _, _, _, _), .resolved(let id, _), .withdrawn(let id, _), .snoozed(let id, _), .given(let id, _),
+        case .answered(let id, _, _, _, _), .resolved(let id, _, _), .withdrawn(let id, _), .snoozed(let id, _), .given(let id, _),
              .seen(let id, _), .deadline(let id, _), .closed(let id, _, _), .directorNote(let id, _), .rescheduled(let id, _),
              .delivery(let id, _, _, _), .handed(let id, _, _, _), .did(let id, _), .checked(let id, _), .ran(let id, _, _, _),
              .split(let id, _), .reopened(let id, _),
@@ -293,6 +302,7 @@ public struct RegistroState: Sendable {
                 entry.closedBy = device
                 entry.delivery = AnswerDelivery()
                 entry.settledAt = nil
+                entry.personSpokeLast = true
                 entry.thread.append(Word(ItemMessage(id: "answer-\(entry.thread.count)", by: "you", text: ItemLog.label(option ?? text ?? "", entry),
                                                      at: at, device: device, what: "answer")))
             }
@@ -310,12 +320,17 @@ public struct RegistroState: Sendable {
                 }
                 entries[id] = entry
             }
-        case .resolved(let item, _):
+        case .resolved(let item, let by, let result):
             update(item) { entry in
-                if entry.isOpen, entry.item.kind != .problem { entry.closed = (.resolved, at) }
-                if entry.closed != nil { entry.settledAt = at }
+                guard entry.item.kind != .problem else { return }
                 // Settled by its agent after the answer: the answer was read.
                 if entry.closed?.reason == .answered, !entry.delivery.delivered { entry.delivery.take(.delivered, nil, at: at) }
+                guard entry.isOpen || entry.isPending else { return }
+                if entry.isOpen { entry.closed = (.resolved, at) }
+                entry.settledAt = at
+                entry.settledBy = by
+                entry.result = result
+                entry.personSpokeLast = false
             }
         case .withdrawn(let item, let by):
             update(item) { if $0.isOpen, $0.item.kind != .problem { $0.closed = (.superseded, at); $0.closedBy = by } }
@@ -326,6 +341,7 @@ public struct RegistroState: Sendable {
                 guard entry.isOpen else { return }
                 entry.givenTo = to
                 entry.givenAt = at
+                entry.personSpokeLast = to != "you"
                 entry.gift = AnswerDelivery()
             }
         case .seen(let item, _):
@@ -349,7 +365,7 @@ public struct RegistroState: Sendable {
                 entry.closed = (reason, at)
                 entry.closedBy = by
                 // An undo travels to the agent as an answer does.
-                if reason == .undone { entry.delivery = AnswerDelivery() }
+                if reason == .undone { entry.delivery = AnswerDelivery(); entry.personSpokeLast = true }
             }
         case .relinked(let from, let to):
             for id in order {
@@ -429,10 +445,14 @@ public struct RegistroState: Sendable {
                     // Their words on a done item open it again.
                     if message.what == nil, entry.canOpenAgain { Self.open(&entry) }
                     entry.settledAt = nil
+                    entry.settledBy = nil
+                    if message.what == nil { entry.personSpokeLast = true }
                 } else if message.by == "agent", message.read != true {
                     entry.wroteBackAt = at
-                    entry.result = message.text
-                    if back == true, entry.canOpenAgain { Self.open(&entry) }
+                    if back == true {
+                        if entry.canOpenAgain { Self.open(&entry) }
+                        entry.personSpokeLast = false
+                    }
                 }
             }
         case .carried(let item, let message, let session, let outcome, let detail):
@@ -462,8 +482,8 @@ public struct RegistroState: Sendable {
                     guard entry.settledAt == nil else { return }
                     entry.settledOnWord = true
                 }
+                if entry.closedBy == nil { entry.closedBy = by }
                 entry.settledAt = at
-                entry.closedBy = by
             }
         case .ticked(let item, let step, let on, let by):
             update(item) { entry in
@@ -518,6 +538,9 @@ public struct RegistroState: Sendable {
         entry.delivery = AnswerDelivery()
         entry.settledAt = nil
         entry.settledOnWord = false
+        entry.settledBy = nil
+        entry.result = nil
+        entry.personSpokeLast = false
         entry.givenTo = nil
         entry.givenAt = nil
         entry.gift = AnswerDelivery()
@@ -578,6 +601,8 @@ public struct RegistroState: Sendable {
             entry.joinedTo = nil
             if entry.isOpen {
                 entry.count += 1
+                // Asked again: what the person said before was to the question before.
+                entry.personSpokeLast = false
                 // Told again with more for the page: a step, a link, a reason.
                 entry.item.gesture = entry.item.gesture || item.gesture
                 entry.item.why = item.why ?? entry.item.why
@@ -600,6 +625,8 @@ public struct RegistroState: Sendable {
                 entry.thread = []
                 entry.settledAt = nil
                 entry.settledOnWord = false
+                entry.settledBy = nil
+                entry.personSpokeLast = false
                 entry.result = nil
                 entry.wroteBackAt = nil
                 entry.ticks = [:]

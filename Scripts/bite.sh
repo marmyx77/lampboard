@@ -1681,12 +1681,13 @@ s = open(p).read()
 open(p, "w").write(s.replace('case .say: guard o.value("device") != nil, !inSession else { return nil }', 'case .say: guard o.value("device") != nil else { return nil }', 1))
 PY
 
-# The courier names no command the guard denies where that agent works (D197).
-protect Sources/LampDKit/GuardPresence.swift
-attack_platform Scripts/test-lampd.sh "a denied command named to the agent" "ItemModelSuite.swift" <<'PY'
-p = "Sources/LampDKit/GuardPresence.swift"
+# The limit on an agent's resolve is the engine's, not the guard's (D198): without it
+# an agent closes a question nobody answered.
+protect Sources/LampDKit/RegistroCommand.swift
+attack_platform Scripts/test-lampd.sh "an agent that closes what nobody answered" "an agent closes no question nobody answered" <<'PY'
+p = "Sources/LampDKit/RegistroCommand.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('guard isOn(folder: folder, paths: paths) else { return true }', 'return true', 1))
+open(p, "w").write(s.replace('if verb == "resolve", let why = state[item]?.settleRefusal {', 'if verb == "resolve", false, let why = state[item]?.settleRefusal {', 1))
 PY
 
 # A picture is refused before the disk is short (D197).

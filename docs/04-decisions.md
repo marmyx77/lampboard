@@ -7584,12 +7584,36 @@ take it. It has a conversation, the person's words and the agents', with picture
   inside a conversation is refused; the courier names no command the guard denies where the
   agent works.
 
-**Open.** The guard denies agents `item resolve`, which is how they would settle what they
-were told. Its narrowing (only where the last words are the person's) is written and off:
-the person decides whether the guard lets it through.
-
 **Why.** Approved by the person on 29 November 2026 on a mock, after an answer that never
 left and an Inbox of twenty-eight items of which none said what came of it.
 
 **Signal to revisit.** Waiting filling with *no word back*; a picture somebody looks for
 after ninety days; an agent refused a true alarm by its format.
+
+## D198 · An agent settles an item only after the person's words
+
+**Decided.** `lampd item resolve --item <id> [--result <line>]` is how an agent says that what
+the person told it is done. The guard lets it through, and nothing else changes in the
+guard. The limit is in the engine: resolve is taken only on an item that is open or waiting
+and whose last words are the person's.
+
+- **The rule.** *The person spoke last* becomes true when they answer, write in the item's
+  conversation, give it to an agent, or undo it. It becomes false when the item is asked:
+  when it is created, when it is written again with its identity while it is open or opens
+  again, and when an agent writes `item say --back`. It becomes false too when the person
+  takes their answer back or opens the item again, and when it is settled. An agent's reply
+  without `--back` changes nothing: an agent that replies first can settle after.
+- A problem is never settled by a word, and an item closed already is refused. Each refusal
+  says why; a question of its own an agent takes back with `item withdraw`.
+- A message typed in the terminal is not the person's word on an item: nothing says who
+  typed it (D196).
+- **Done says which it was**: *verified by the check*, *says <agent>*, *on your word*. They
+  are never drawn alike, and each can be opened again. The line shown is `--result`; with
+  none, the closing words of the agent's turn.
+
+**Why.** Only a word or a check closes an item (D197), and the guard denied the word. The
+person allowed it on 29 November 2026, as relayed by the session that asked them; the
+proposal was this narrowing.
+
+**Signal to revisit.** An item settled that the person had not settled; an agent refused
+where the person had spoken.

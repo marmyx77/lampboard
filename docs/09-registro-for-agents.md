@@ -30,7 +30,7 @@ lampd item new --kind question --project <folder name> \
   <answer>`. Later, `lampd item show --item <id>` says
   whether it is still open, the answer, and how far the answer got («delivery»).
   What the person writes in your conversation never touches an item: when it
-  settles one, close it with `lampd item resolve --item <id>`.
+  settles one, take your question back with `lampd item withdraw`, and say what you did.
 - The item is yours: filed from a Claude Code conversation of that project, it
   carries its id without being told (`CLAUDE_CODE_SESSION_ID`); `--session <id>`
   says another. With neither, its words go to its role's conversation (`--role`),
@@ -89,8 +89,8 @@ strong match is put beside the question by itself.
 
 The person's words on an item come as `Message from the person on <id>…`, with the path of
 each picture. Answer with `lampd item say --item <id> --text "…"`, and `--back` when it is
-their turn again. `lampd item resolve --item <id> --text "<what came of it>"` settles it,
-where the guard allows it. Time settles nothing: with no word you are reminded once, two
+their turn again. `lampd item resolve --item <id> --result "<what came of it>"` settles it:
+it is taken only after the person's words on that item, and refused once you asked again. Time settles nothing: with no word you are reminded once, two
 hours after you took it up, and the person sees *no word back*. Reply in the language of
 their message; a new item is written in the language the command asks for.
 

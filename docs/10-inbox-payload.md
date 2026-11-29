@@ -81,8 +81,8 @@ When the turn that picked the words up ends, its closing words go into the threa
 agent's message with `read: true` (read from its conversation: plain text, cut). They close
 nothing. The courier's message ends with the two commands to use, `lampd item say` to reply
 and `lampd item resolve` when it is settled. Two hours after `picked` with neither, the agent
-gets one nudge, once, and only while its conversation runs (`at.nudged`). Where the guard is on,
-the courier names only what it allows: `resolve` is denied there (D197). A day after the
+gets one nudge, once, and only while its conversation runs (`at.nudged`). An agent's `resolve` is
+taken only where the last words are the person's (D198). A day after the
 nudge, or a day after the two hours when there was nobody to nudge (counted from `delivered`
 where `picked` cannot be seen), `trip.state` is
 `noWord` with its date in `at.noWord`: the row stays in waiting, group `agent`, with
@@ -102,7 +102,8 @@ from its conversation is not `lampd item say`: it does not stop the clock.
 | `suggested` | the agent offered first for «Nobody is on it», an id of `facts.give` |
 | `closesWhen` | «It closes when: …» |
 | `ifNothing`, `why`, `link`, `check`, `options` | as in 2.6; an option may have a `detail` |
-| `result` | what came of it, in its agent's words |
+| `result` | what came of it: `--result`, else the closing words of its agent's turn |
+| `settled` | what made it done: `by` is `check`, `agent` (only its word: draw «says `name`»), `person` or `rule`; `name`, `at`. Never drawn alike |
 | `format` | what the item lacks of its kind's format, in warn mode |
 | `thread` | the messages, oldest first: `id`, `by` (`you`, `agent`, `rule`), `name`, `text`, `at`, `device`, `files`, `stage`, `why`, `read` |
 

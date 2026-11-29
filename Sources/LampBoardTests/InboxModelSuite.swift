@@ -177,6 +177,57 @@ enum InboxModelSuite {
             t.expectEqual(state["b"]?.isOpen, true, "the cause over, it is a problem of its own again")
         },
 
+        TestCase("An agent settles only after the person's words: counted against the last time it was asked, not against a reply") { t in
+            func may(_ events: [RegistroEvent]) -> String? { RegistroState(events: [question] + events)["q"]?.settleRefusal }
+            let no = "the person has said nothing since it was asked: take your own question back with item withdraw"
+            t.expectEqual(may([]), no)
+            t.expectEqual(may([agent("a", 1)]), no, "its own words are not the person's")
+            t.expectEqual(may([R.ev(1, .freeMessage(session: "s1"))]), no, "nor is a message that says nobody's name")
+            t.expectNil(may([answered()]), "answered")
+            t.expectNil(may([you("m", 1)]), "written to")
+            t.expectNil(may([R.ev(1, .given(item: "q", to: "exit/director"))]), "given")
+            t.expectNil(may([answered(), agent("a", 2)]), "it replied first, and may settle it after")
+            t.expectNil(may([you("m", 1), agent("a", 2), agent("b", 3)]))
+            t.expectEqual(may([answered(), agent("a", 2, back: true)]), no, "it asked again: the answer was to the question before")
+            t.expectNil(may([answered(), agent("a", 2, back: true), you("m", 3)]), "and answered again")
+            let asked = R.item("q2", .question, identity: "cap")
+            let first = R.ev(0, .created(R.item("q", .question, identity: "cap")))
+            func again(_ more: [RegistroEvent]) -> String? { RegistroState(events: [first] + more)["q"]?.settleRefusal }
+            t.expectEqual(again([you("m", 1), R.ev(2, .created(asked))]), no, "asked again with its identity")
+            t.expectNil(again([answered(), R.ev(2, .created(asked))]), "an answer that stands is not asked again")
+            t.expectEqual(may([answered(), R.ev(2, .resolved(item: "q", by: "director"))]), "it is closed already")
+            t.expectEqual(may([answered(), R.ev(2, .resolved(item: "q", by: "director")), R.ev(3, .reopened(item: "q", by: "mac"))]), no, "opened again by the person: it waits for their words")
+            t.expectEqual(may([answered(), R.ev(2, .changed(item: "q", by: "mac"))]), no)
+            t.expectEqual(RegistroState(events: [R.ev(0, .created(R.item("q", .problem))), R.ev(1, .given(item: "q", to: "exit/director"))])["q"]?.settleRefusal, "its check closes it, not a word")
+            let undone = [R.ev(0, .created(R.item("q", .decided))), R.ev(1, .closed(item: "q", reason: .undone, by: "mac"))]
+            t.expectNil(RegistroState(events: undone)["q"]?.settleRefusal, "undone")
+        },
+
+        TestCase("Done says which it was: a check's answer, an agent's word, the person's; and each opens again") { t in
+            func settled(_ events: [RegistroEvent], _ now: Double = 9) -> (String, String, String)? {
+                guard let row = row(events, now), let s = row.facts?.settled else { return nil }
+                return (s.by, s.name ?? "-", ItemWords(now: R.at(now), calendar: ItemPageSuite.utc).closed(row))
+            }
+            var checked = R.item("q", .onlyYou)
+            checked.check = "true"
+            let check = [R.ev(0, .created(checked)), R.ev(1, .did(item: "q", by: "mac")), R.ev(2, .checked(item: "q", ok: true))]
+            let word = [question, answered()] + delivered(2) + [R.ev(5, .resolved(item: "q", by: "TS-Director", result: "Merged both."))]
+            let person = [question, answered()] + delivered(2) + [R.ev(5, .settled(item: "q", by: "mac"))]
+            t.expectEqual(settled(check)?.0, "check")
+            t.expectEqual(settled(check)?.2, "done, verified at 08:02 by the check")
+            t.expectEqual(settled(word)?.0, "agent")
+            t.expectEqual(settled(word)?.1, "TS-Director")
+            t.expect(settled(word)?.2.hasSuffix("· done, says TS-Director") == true, settled(word)?.2 ?? "-")
+            t.expect(settled(person)?.2.hasSuffix("· done, on your word") == true, settled(person)?.2 ?? "-")
+            t.expectEqual(row(word, 9)?.facts?.result, "Merged both.")
+            let bare = [question, answered()] + delivered(2) + [agent("r", 4, read: true), R.ev(5, .resolved(item: "q", by: "agent"))]
+            t.expectEqual(row(bare, 9)?.facts?.result, "On it.", "no result: what its turn ended on")
+            t.expect(settled(bare)?.2.contains("verified") == false && settled(bare)?.2.contains("check") == false, "never alike")
+            for events in [check, word, person] { t.expectEqual(place(events + [R.ev(10, .reopened(item: "q", by: "mac"))], 11).hasPrefix("todo/"), true) }
+            let cleared = [question, R.ev(1, .closed(item: "q", reason: .archived, by: "mac")), R.ev(2, .resolved(item: "q", by: "director"))]
+            t.expectEqual(settled(cleared)?.0, "person", "a late word does not take what the person closed")
+        },
+
         TestCase("However much waits, the payload fits a line: counted whole, carried to a bound, the rest by the page") { t in
             var events: [RegistroEvent] = []
             for i in 0..<600 {

@@ -89,6 +89,13 @@ public struct ItemPickup: Sendable {
         return size > Self.tail ? Array(all.dropFirst()) : all
     }
 
+    /// Settled by its agent with no result: its turn's closing words are the line
+    /// the done row shows, when that turn ends.
+    static func settledBare(_ entry: RegistroState.Entry, now: Date) -> Bool {
+        guard entry.settledBy != nil, entry.result == nil, let at = entry.settledAt else { return false }
+        return now.timeIntervalSince(at) < 24 * 3600
+    }
+
     /// One look at the words delivered and not settled; what it saw, appended.
     @discardableResult
     public func run(now: Date) -> [RegistroEvent] {
@@ -96,7 +103,7 @@ public struct ItemPickup: Sendable {
         let state = store.state()
         var out: [RegistroEvent] = []
         var read: [String: [String]] = [:]
-        for entry in state.all where entry.isWithAgent {
+        for entry in state.all where entry.isWithAgent || Self.settledBare(entry, now: now) {
             guard let way = entry.way, way.delivered, let session = way.session, let since = way.at,
                   now.timeIntervalSince(since) <= RegistroState.answerWindow else { continue }
             let closing = entry.thread.contains { $0.message.read == true && $0.message.at >= since }

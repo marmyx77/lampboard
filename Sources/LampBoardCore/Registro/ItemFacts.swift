@@ -130,6 +130,9 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var suggested: String?
     public var closesWhen: String?
     public var result: String?
+    /// What made it done: `check`, `agent` (with its name: only its word),
+    /// `person`, or `rule`. The four are never drawn alike.
+    public var settled: Settled?
     public var format: [String]?
     public var thread: [Message]?
     public var trip: ItemTrip?
@@ -138,6 +141,12 @@ public struct ItemFacts: Codable, Sendable, Hashable {
         public var step: ItemStep
         /// Who ticked it; nil, not done.
         public var done: String?
+    }
+
+    public struct Settled: Codable, Sendable, Hashable {
+        public var by: String
+        public var name: String?
+        public var at: Date
     }
 
     /// A message as a page draws it: one of the person's with its own stage.
@@ -173,7 +182,12 @@ extension ItemFacts {
         facts.estimate = item.estimate
         facts.notBetween = item.notBetween
         facts.signals = entry.signals.isEmpty ? nil : entry.signals
-        facts.result = entry.result
+        facts.settled = settled(entry, route: route)
+        // What its agent said came of it; else what its turn ended on; else its last words.
+        if facts.settled != nil {
+            facts.result = entry.result ?? entry.thread.last { $0.message.read == true }?.message.text
+                ?? entry.thread.last { $0.message.by == "agent" }?.message.text
+        }
         let done = row.place?.view == ItemPlace.View.done.rawValue
         facts.thread = messages(entry, route: route, trip: trip, last: done ? messagesDone : messagesOpen, now: context.now)
         // What it asked stays on a page whose words are still on their way.
@@ -208,7 +222,7 @@ extension ItemFacts {
         } else {
             facts.closedBy = entry.closedBy
             facts.answer = entry.answer.map { ItemLog.label($0, entry) }
-            facts.onWord = entry.closed?.reason == .done && entry.closedBy != nil && !entry.hasCheck ? true : nil
+            facts.onWord = entry.settledOnWord || (entry.closed?.reason == .done && entry.closedBy != nil && !entry.hasCheck) ? true : nil
             facts.link = item.link
         }
         if verbs.contains(.undo), entry.item.kind == .decided || entry.canReopen { facts.undoUntil = entry.closed.map { $0.at.addingTimeInterval(undoWindow) } }
@@ -219,6 +233,22 @@ extension ItemFacts {
             facts.givenNote = entry.gift.note ?? "waiting for its session to run"
         }
         return facts
+    }
+
+    /// Who or what made it done, or nil while nothing has.
+    static func settled(_ entry: RegistroState.Entry, route: ItemRoute?) -> Settled? {
+        guard !entry.isOpen, !entry.isPending, let closed = entry.closed else { return nil }
+        func by(_ who: String, _ name: String? = nil) -> Settled { Settled(by: who, name: name, at: entry.settledAt ?? closed.at) }
+        if closed.reason == .verified || closed.reason == .recovered { return by("check") }
+        if entry.settledOnWord { return by("person") }
+        if let agent = entry.settledBy { return by("agent", agent == "agent" ? entry.item.owner.role ?? route?.name ?? entry.item.owner.project : agent) }
+        if closed.reason == .superseded { return by("agent", entry.closedBy == "agent" ? entry.item.owner.role : entry.closedBy) }
+        switch ItemActor(entry.closedBy ?? "") {
+        case .person: return by("person")
+        case .agent(let name): return by("agent", name)
+        case .commandLine: return by("person", "the command line")
+        case .rule: return by("rule")
+        }
     }
 
     static func messages(_ entry: RegistroState.Entry, route: ItemRoute?, trip: ItemTrip?, last: Int, now: Date) -> [Message]? {

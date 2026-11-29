@@ -116,43 +116,51 @@ enum ItemModelSuite {
             t.expect(texts(box, 2).last?.contains("Pictures: ") == true, "an answer's pictures too")
         },
 
-        TestCase("Where the guard is on, the agent is told only commands it may use") { t in
+        TestCase("The guard lets an agent resolve and speak, and nothing else it did not; the courier names both commands everywhere") { t in
             let h = A.home()
             guard let box = A.FakeBox(path: h.socket) else { return t.fail("no fake box") }
             defer { box.stop() }
             A.startSession(h)
-            guard let free = ask(h) else { return t.fail("not written") }
-            t.expectNil(D.press(h, RegistroAction(item: free, verb: .say, text: "One"), at: t0 + 1))
-            t.expect(texts(box, 1).last?.contains("lampd item resolve --item \(free)") == true, "no guard: both commands")
+            guard let id = ask(h) else { return t.fail("not written") }
             let settings = #"{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"sh -c '\"$HOME/.local/bin/lampd\" guard 2>/dev/null; exit 0'"}]}]}}"#
             _ = FileManager.default.createFile(atPath: h.paths.claudeDirectory + "/settings.json", contents: Data(settings.utf8))
-            t.expectNil(D.press(h, RegistroAction(item: free, verb: .say, text: "Two"), at: t0 + 2))
-            let last = texts(box, 2).last ?? ""
-            t.expect(last.contains("lampd item say --item \(free)") && !last.contains("resolve"), last)
-            t.expect(GuardPresence.isOn(folder: nil, paths: h.paths), "a folder not known is taken as guarded")
-            for verb in ["tick", "wake", "reopen", "change", "retry", "join", "settle", "resolve"] {
-                guard case .deny = OnlyYouGuard.check(tool: "Bash", command: "lampd item \(verb) --item x", .init(stopped: false, away: false)) else { t.fail("\(verb) goes through"); continue }
+            t.expectNil(D.press(h, RegistroAction(item: id, verb: .say, text: "One"), at: t0 + 1))
+            let last = texts(box, 1).last ?? ""
+            t.expect(last.contains("lampd item say --item \(id)") && last.contains("lampd item resolve --item \(id) --result"), last)
+            for verb in ["answer", "close", "seen", "give", "snooze", "did", "undo", "run", "split", "tick", "wake", "reopen", "change", "retry", "join", "settle"] {
+                guard case .deny(let category, _) = OnlyYouGuard.check(tool: "Bash", command: "lampd item \(verb) --item x", .init(stopped: false, away: false)) else { t.fail("\(verb) goes through"); continue }
+                t.expectEqual(category, .brake)
             }
-            for command in ["lampd item say --item x --text hi --device mac", "lampd language it"] {
+            for command in ["lampd item say --item x --text hi --device mac", "lampd language it", "lampd resume", "lampd away off"] {
                 guard case .deny = OnlyYouGuard.check(tool: "Bash", command: command, .init(stopped: false, away: false)) else { t.fail("\(command) goes through"); continue }
             }
-            t.expectEqual(OnlyYouGuard.check(tool: "Bash", command: "lampd item say --item x --text hi", .init(stopped: false, away: false)), .allow)
+            for command in ["lampd item say --item x --text hi", "lampd item resolve --item x --result ok"] {
+                t.expectEqual(OnlyYouGuard.check(tool: "Bash", command: command, .init(stopped: false, away: false)), .allow, command)
+                guard case .deny = OnlyYouGuard.check(tool: "Bash", command: command, .init(stopped: true, away: false)) else { t.fail("not under STOP"); continue }
+            }
         },
 
-        TestCase("Resolve, narrowed, is taken only where the last words are the person's; until then it is as it was") { t in
+        TestCase("Resolve is taken only where the last words are the person's, and is refused in words where they are not") { t in
             let h = A.home()
-            guard let id = ask(h) else { return t.fail("not written") }
-            func resolve(_ narrowed: Bool) -> RegistroCommand.Outcome {
-                RegistroCommand.voce(["resolve", "--item", id, "--text", "Done"], now: t0 + 90, state: h.store.state(), narrowed: narrowed)
+            guard let id = ask(h), let feed = D.new(h, ["--kind", "problem", "--project", "shop", "--title", "Feed", "--identity", "feed"]) else { return t.fail("not written") }
+            func resolve(_ item: String, at: Double) -> String {
+                let outcome = RegistroCommand.voce(["resolve", "--item", item, "--result", "Moved"], now: t0 + at, state: h.store.state())
+                if case .wrote(let events, _) = outcome { try? h.store.append(events) }
+                return D.refused(outcome)
             }
-            t.expect(D.refused(resolve(true)).contains("no words of the person's"), "nobody answered it")
-            t.expectEqual(RegistroCommand.resolveNarrowed, false, "off until the guard lets the verb through")
-            t.expectEqual(D.refused(resolve(false)), "")
+            t.expectEqual(resolve(id, at: 1), "\(id): the person has said nothing since it was asked: take your own question back with item withdraw")
+            t.expectEqual(h.store.state()[id]?.isOpen, true, "an agent closes no question nobody answered")
+            t.expectEqual(resolve(feed, at: 2), "\(feed): its check closes it, not a word")
             t.expectNil(D.press(h, RegistroAction(item: id, verb: .answer, text: "The first"), at: t0 + 60))
-            guard case .wrote(let events, _) = resolve(true) else { return t.fail("refused after an answer") }
-            try? h.store.append(events)
-            t.expectEqual(h.store.state()[id]?.result, "Done")
-            t.expectEqual(h.store.state()[id]?.isWithAgent, false)
+            guard case .wrote(let back, _) = RegistroCommand.voce(["say", "--item", id, "--text", "Which port?", "--back"], now: t0 + 61, state: h.store.state()) else { return t.fail("not said") }
+            try? h.store.append(back)
+            t.expect(resolve(id, at: 62).contains("since it was asked"), "it asked a new thing after the answer")
+            t.expectNil(D.press(h, RegistroAction(item: id, verb: .say, text: "8080"), at: t0 + 63))
+            guard case .wrote(let reply, _) = RegistroCommand.voce(["say", "--item", id, "--text", "On it"], now: t0 + 64, state: h.store.state()) else { return t.fail("not said") }
+            try? h.store.append(reply)
+            t.expectEqual(resolve(id, at: 65), "", "a reply first does not shut it out")
+            t.expectEqual(h.store.state()[id]?.result, "Moved")
+            t.expectEqual(resolve(id, at: 66), "\(id): it is closed already")
         },
 
         TestCase("Picked up: our message in the transcript and the agent's work after it, and nothing less; the turn's closing words are kept as read") { t in

@@ -27,10 +27,6 @@ import LampBoardCore
 ///   lampd item note --item id --text t
 public enum RegistroCommand {
 
-    /// `item resolve` taken only where the last words are the person's
-    /// (`agentMaySettle`). Off: it goes on with the guard's leave, not before.
-    public static let resolveNarrowed = false
-
     public enum Outcome: Equatable {
         case wrote([RegistroEvent], echo: String)
         case failed(String)
@@ -41,7 +37,7 @@ public enum RegistroCommand {
     ///   from, for a project and a role (`ItemReach.filer`).
     /// - Parameter inSession: written from inside a conversation: an agent's word.
     public static func voce(_ args: [String], now: Date, teams: TeamsConfig = .init(), inSession: Bool = false,
-                            state: RegistroState = .init(), narrowed: Bool = resolveNarrowed, format: ItemFormat.Mode = .warn, language: String? = nil,
+                            state: RegistroState = .init(), format: ItemFormat.Mode = .warn, language: String? = nil,
                             filer: (String, String?) -> String? = { _, _ in nil }) -> Outcome {
         var list = args
         let verb = list.first.map { $0.hasPrefix("--") ? "new" : $0 } ?? "new"
@@ -190,18 +186,15 @@ public enum RegistroCommand {
             let change: RegistroEvent.Change
             switch verb {
             case "seen": change = .seen(item: item, device: need("device") ?? "unknown")
-            case "resolve": change = .resolved(item: item, by: need("by") ?? "agent")
+            case "resolve":
+                let result = need("result")?.trimmed.nilIfEmpty
+                if let result, result.count > 500 { return .failed("--result is at most 500 characters") }
+                change = .resolved(item: item, by: need("by") ?? "agent", result: result)
             default: change = .withdrawn(item: item, by: need("by") ?? "agent")
             }
-            if verb == "resolve", narrowed, let entry = state[item], !entry.agentMaySettle {
-                return .failed("\(item) has no words of the person's to settle: take your own question back with item withdraw")
-            }
-            var events = [RegistroEvent(at: now, change)]
-            if verb == "resolve", let text = need("text")?.trimmed.nilIfEmpty {
-                guard text.count <= ItemMessage.maxText else { return .failed("--text is at most \(ItemMessage.maxText) characters") }
-                events.insert(RegistroEvent(at: now, .said(item: item, message: spoken(item, text, by: need("by"), now: now), back: nil)), at: 0)
-            }
-            return .wrote(events, echo: item)
+            // The limit on an agent's word is here, not in the guard (D198).
+            if verb == "resolve", let why = state[item]?.settleRefusal { return .failed("\(item): \(why)") }
+            return .wrote([RegistroEvent(at: now, change)], echo: item)
 
         case "say":
             // An agent's reply: the person's own goes through `ItemDesk`.
@@ -420,7 +413,7 @@ public enum RegistroCommand {
         for event in events {
             let id: String?
             switch event.change {
-            case .answered(let item, _, _, _, _), .resolved(let item, _), .withdrawn(let item, _), .snoozed(let item, _),
+            case .answered(let item, _, _, _, _), .resolved(let item, _, _), .withdrawn(let item, _), .snoozed(let item, _),
                  .given(let item, _), .seen(let item, _), .closed(let item, _, _), .directorNote(let item, _),
                  .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _), .handed(let item, _, _, _),
                  .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _), .reopened(let item, _),
