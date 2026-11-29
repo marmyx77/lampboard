@@ -10,7 +10,6 @@ struct HubRoleHistory: View {
     let context: HubRoleContext
     @State private var revisions: [CrewRevision]?
     @State private var failed: String?
-    @State private var working = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -24,7 +23,7 @@ struct HubRoleHistory: View {
                     Text("Nothing was changed yet.").css(12.5).foregroundStyle(HubPalette.muted).padding(.top, 14)
                 } else {
                     box(revisions)
-                    Text("Restore adds a new change. The cap is never restored.").crewWords(12).foregroundStyle(HubPalette.muted).padding(.top, 8)
+                    Text(CrewAsk.noRestore + ".").crewWords(12).foregroundStyle(HubPalette.muted).padding(.top, 8)
                 }
             } else { CrewSkeleton(rows: 3) }
         }
@@ -33,8 +32,8 @@ struct HubRoleHistory: View {
 
     private func asked(_ revision: CrewRevision) -> some View {
         CrewNote(icon: .file, title: "\(context.role.name)'s files were changed by \(revision.run == nil ? "somebody else" : "a run")", text: revision.summary + ". It is on the disk, and holds until you say.") {
-            Button("Keep it") { answer(revision, "keep") }.crew(.primary, .small)
-            Button("Put it back as it was") { answer(revision, "restore") }.crew(.plain, .small)
+            Button("Keep it") { keep(revision) }.crew(.primary, .small)
+            Button("Put it back as it was") {}.crew(.plain, .small).disabled(true).help(CrewAsk.noRestore)
             Button("See the change") { look.revision = revision.seq }.crew(.ghost, .small)
         }
     }
@@ -46,7 +45,7 @@ struct HubRoleHistory: View {
                 CrewRow(title: one.summary, small: one.who(clock: .init(), now: Date()), first: index == 0) {
                     Button("See") { look.revision = look.revision == one.seq ? nil : one.seq }.crew(look.revision == one.seq ? .on : .ghost, .small)
                     if index == 0 { CrewTag(text: "now") } else {
-                        Button("Restore") { restore(one) }.crew(.plain, .small).disabled(working || !context.canAct)
+                        Button("Restore") {}.crew(.plain, .small).disabled(true).help(CrewAsk.noRestore)
                     }
                 }
                 if look.revision == one.seq {
@@ -71,19 +70,9 @@ struct HubRoleHistory: View {
         failed = answer?.history == nil ? answer?.words ?? "\(context.machine) does not answer." : nil
     }
 
-    private func restore(_ revision: CrewRevision) {
-        guard let host = context.host else { return }
-        working = true
-        Task {
-            defer { working = false }
-            await crew.act(.init(.restore, project: context.ref.name, role: context.slug, seq: revision.seq), host: host, said: "Restored as a new change. The cap stays as it is.")
-            await load()
-        }
-    }
-
-    private func answer(_ revision: CrewRevision, _ option: String) {
+    private func keep(_ revision: CrewRevision) {
         guard let host = context.host, let item = revision.item else { return }
-        if teams.answerItem(RegistroAction(item: item, verb: .answer, option: option), host: host) { crew.show(option == "keep" ? "Kept" : "Put back as it was") }
+        if teams.answerItem(RegistroAction(item: item, verb: .answer, option: "keep"), host: host) { crew.show("Kept") }
         else { crew.refused = "Not sent: \(context.machine) is not connected." }
         Task { try? await Task.sleep(for: .seconds(2)); await load() }
     }

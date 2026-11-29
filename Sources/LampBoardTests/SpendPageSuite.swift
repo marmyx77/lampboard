@@ -8,7 +8,7 @@ enum SpendPageSuite {
     static let t0 = CrewWordsSuite.t0
     static let clock = CrewWordsSuite.clock
     /// The Monday after `t0`.
-    static let monday = Date(timeIntervalSince1970: 1_796_083_200)
+    static let monday = Date(timeIntervalSince1970: 1_796_601_600)
 
     static func card(_ scope: BudgetScope = .role("shop", "qa"), _ amount: Int = 600_000, spent: Int = 600_000, state: String = "reached", metric: BudgetPolicy.Metric = .tokens,
                      window: CostWindow = .week, live: Int = 0, held: Int = 0, known: Bool = true, end: Date? = nil) -> SpendCaps.Card {

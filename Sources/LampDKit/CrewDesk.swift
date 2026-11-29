@@ -128,7 +128,8 @@ public struct CrewDesk {
         case .write: return files(ask, .write(ask.path ?? "", Data((ask.text ?? "").utf8), expect: ask.expect))
         case .remove: return files(ask, .remove(ask.path ?? "", expect: ask.expect))
         case .save: return save(ask)
-        case .restore: return said(ask, TeamCommand.restore(paths: paths, project: ask.project, seq: ask.seq ?? 0, path: ask.path, expect: nil, caller: caller, now: now()), fine: [0])
+        // No road: a restore of p-roles 7da5b8b5 takes away files that are not text. It comes with its mended sha.
+        case .restore: return no(ask, CrewAsk.noRestore)
         case .duplicate: return said(ask, RoleCommand.duplicate(paths: paths, project: ask.project, role: ask.role ?? "", caller: caller, now: now), fine: [0])
         case .purge: return said(ask, RolePurge.run(paths: paths, project: ask.project, role: ask.role ?? "", caller: caller), fine: [0])
         case .revise: return said(ask, RoleHireDesk.live(paths, environment: environment).answer(project: ask.project, role: ask.role ?? "", yes: false, note: ask.text, caller: caller), fine: [0])

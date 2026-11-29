@@ -14,10 +14,10 @@ struct CrewMeter: View {
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 4).fill(HubPalette.soft)
+                RoundedRectangle(cornerRadius: 4).fill(HubPalette.soft).frame(height: 8)
                 UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 4, bottomTrailingRadius: reserve > 0 ? 0 : 4, topTrailingRadius: reserve > 0 ? 0 : 4)
-                    .fill(color).frame(width: w * min(1, max(0, fill)))
-                if reserve > 0 { stripes(w * reserve).frame(width: w * reserve).offset(x: w * fill) }
+                    .fill(color).frame(width: w * min(1, max(0, fill)), height: 8)
+                if reserve > 0 { stripes(w * reserve).frame(width: w * reserve, height: 8).offset(x: w * fill) }
                 if let mark { Rectangle().fill(HubPalette.inkSoft).frame(width: 2, height: 14).offset(x: w * mark, y: -3).help("Tells you at \(Int(mark * 100))%") }
             }
         }

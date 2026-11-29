@@ -87,6 +87,8 @@ public struct CrewAsk: Codable, Equatable, Sendable {
     }
 
     public static let words = 8_000
+    /// Why «Restore» and «Put it back» cannot be pressed yet.
+    public static let noRestore = "Not yet: putting files back may take away those that are not text"
 
     /// Why it cannot be taken, or nil: names are names, never paths.
     public var problem: String? {

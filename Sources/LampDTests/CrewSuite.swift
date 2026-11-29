@@ -352,7 +352,7 @@ enum CrewSuite {
             t.expectEqual(TeamFolder.check(folder: c.folder).team?.role("cto")?.settings.tokens, 300_000)
             t.expectEqual(TeamFolder.applied("\(second.out)\nexit 3").passed, false, "and the Mac reads it as refused")
         },
-        with("each change of a role is kept, who made it and what it was; one on the disk is told; a restore is a new change (T-L23)") { t, c in
+        with("each change of a role is kept, who made it and what it was; one on the disk is told; a restore has no road yet (T-L23)") { t, c in
             func history() -> [CrewRevision] { CrewSuite.ask(c, .init(.history, project: "shop", role: "cto"))?.history ?? [] }
             let before = history().count
             func token() -> String? { CrewSuite.ask(c, .init(.file, project: "shop", role: "cto", path: "AGENTS.md"))?.token }
@@ -366,11 +366,12 @@ enum CrewSuite {
             _ = c.lampd(["round"])
             t.expectEqual(history().first?.lines, ["+ I may deploy."], "\(history().map(\.summary))")
             t.expect(history().first?.by != "person")
+            // Until a restore keeps the files that are not text, it has no road from here: nothing is asked of the team's files.
             let seq = try need(history().dropFirst().first?.seq)
-            t.expectEqual(CrewSuite.ask(c, .init(.restore, project: "shop", role: "cto", seq: seq))?.ok, true)
-            t.expect(!(try String(contentsOfFile: path, encoding: .utf8)).contains("deploy"))
-            t.expectEqual(history().count, before + 3, "a new change")
-            t.expectEqual(history().first?.summary, "Restored an earlier version")
+            try Data([0, 1, 2, 255]).write(to: URL(fileURLWithPath: c.folder + "/agents/cto/logo.png"))
+            t.expectEqual(CrewSuite.ask(c, .init(.restore, project: "shop", role: "cto", seq: seq))?.ok, false)
+            t.expect(FileManager.default.fileExists(atPath: c.folder + "/agents/cto/logo.png"), "kept")
+            t.expect((try String(contentsOfFile: path, encoding: .utf8)).contains("deploy"), "as it was")
         },
     ]
 }

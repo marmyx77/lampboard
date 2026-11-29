@@ -1,30 +1,23 @@
 # Code map
 
-~183,400 lines of Swift across fourteen targets. For each file: what it contains, why
-~167,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~196,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  54,299 lines · 365 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    40,243 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  34,296 lines · 199 files   2244 cases, instantaneous
-  LampBoardCore/  49,708 lines · 331 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    40,243 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  31,590 lines · 189 files   2092 cases, instantaneous
-  LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
+  LampBoardCore/  57,078 lines · 384 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    43,920 lines · 221 files   shell: AppKit, network, windows
+  LampBoardTests/  35,601 lines · 206 files   2337 cases, instantaneous
+  LampBoardE2E/    7,499 lines · 30 files   250 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         20,638 lines · 167 files   lampd: the Linux machine's service
-  LampD/              799 lines · 1 files   lampd's command line
-  LampDTests/         17,057 lines · 64 files   lampd's suite, on Linux
-  LampDKit/         17,305 lines · 144 files   lampd: the Linux machine's service
+  LampDKit/         23,392 lines · 185 files   lampd: the Linux machine's service
   LampD/              792 lines · 1 files   lampd's command line
-  LampDTests/         12,500 lines · 42 files   lampd's suite, on Linux
+  LampDTests/         19,865 lines · 71 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2702,12 +2695,52 @@ A name that is free among the roles there are; line breaks that came written out
 The roles as a list: their order, what may be done with each and why not, a copy, the
 filters, the badge of a life (`RoleBadge`).
 
+### `TeamApplyWire.swift`
+What the Mac writes to `lampd team apply`: the files, and what they were made from (D292).
+
 ### `TeamRevision.swift`
 What changed of a team, role by role and field by field, in a line; two texts' difference.
 
 ### `AgentChoice.swift`
 The agents a role can run: Claude Code, Antigravity, opencode, the person's own
 command, Codex only where it is installed.
+
+## `Crew/` and `Spend/` — the team pages and Usage (D290–D294)
+
+### `CrewWire.swift`
+What a team page of the Hub asks a machine (`CrewAsk`), strictly read, and what comes
+back (`CrewAnswer`); a change of a team's files with what it was made from.
+
+### `CrewModel.swift`
+A role as its page reads it: its life and holds, its run, its cap, what is in line, its
+messages, its last runs, why it did not run; a role being set up; a change kept.
+
+### `CrewWords.swift`
+What a role says: the lamp, the words, the holds as a list, the cap's line; a failed
+test as one of its causes (`CrewFailure`), from the engine's fixed words alone.
+
+### `CrewCauses.swift`
+The engine's reasons in a person's words: who woke, why it waits, why it did not run.
+
+### `CrewPage.swift`
+The run's card (going, quiet, stopping, not ended, just stopped), how a run ended, the
+last runs, what is said before a role is taken out.
+
+### `CrewChart.swift`
+The team as the project page draws it, its filters and legend.
+
+### `CrewLog.swift`
+A run's log as lines, its foot, its tries.
+
+### `SpendWire.swift`
+What the Usage page asks (`SpendAsk`) and reads: caps, figures, tasks, accounts, gaps.
+
+### `SpendPage.swift`
+What Usage says: a cap's card, what is typed for one, a raise and a change, the
+periods, the lines, the days, what is not counted.
+
+### `SpendMath.swift`
+Two machines' figures as one, with what is missing of both.
 
 ## `Probe/`
 
@@ -3193,6 +3226,30 @@ on a click (the mock's `runView`): what the machine said of it, read only, and
 «Run now», confirmed with what it may spend, which asks its machine for a wake
 through the brake (STOP holds it, the caps bound it).
 
+### `HubCrew.swift` · `HubSpend.swift`
+The links of the team pages and of Usage: an ask down the Mac link, its answer by its
+id, what was last heard and when; nothing shown as done before the machine says so.
+
+### `HubCrewStyle.swift` · `HubCrewParts.swift`
+The approved mocks 4 and 5 as colours, lamps, icons, buttons, notes, boxes, fields.
+
+### `HubCrewChart.swift`
+The team of the project page: you, your conversations, the roles with their lives, the
+proposed and the unfinished; filters, several chosen, the project's pause.
+
+### `HubRolePage.swift` · `HubRoleNow.swift` · `HubRoleLog.swift` · `HubRoleSettings.swift` · `HubRoleHistory.swift` · `HubRoleSetup.swift`
+A role's page: its header, menu, keys and the question before a pause; what holds it,
+its test, its run, what is in line; its log followed; its settings and instructions,
+saved from what was read; its changes; a role proposed and one being set up.
+
+### `HubUsagePage.swift` · `HubCapCard.swift`
+Usage: overview, caps, accounts, not counted; a cap's card, its raise and its change,
+and the caps of a project.
+
+### `HubCrewTest.swift`
+The machine «test» of those pages under a fake home, the window drawn by itself, and
+the team's chart as a picture.
+
 ### `HubMockStyle.swift`
 The approved mock's measures for the views drawn to match it: its line height of 1.4
 (SwiftUI's own line measured once), its buttons, links, lamps, chevron, machine chip
@@ -3320,7 +3377,7 @@ palette is one for the whole app, so the Hub sets it when its window comes forwa
 | `RemoteSessionReader.swift` | 113 | asks another machine over ssh; `nil` means no answer, `[]` means nothing running |
 | `RemoteCommand.swift` | 162 | runs a Python script on another machine over ssh: one shape, one set of timeouts, errors that name the fix; an answer longer than asked for stops ssh |
 | `RemoteTunnel.swift` | 457 | the reverse ssh tunnel per host, kept alive with backoff, on a connection of its own whatever the user's `ControlMaster` says (D83); `ExitOnForwardFailure` makes a taken port a reason, and `TunnelRefusal` says whether that reason is on this Mac; since W5 it runs `lampd mac-link` on the node, reads its heartbeats into `MacNodeLinkWatch`, moves to the next port while `lampd` holds the hooks' one and back when that is free, and writes the Mac's lines (`MacToNode`) down its standard input (D182) |
-| `RemoteFleet.swift` | 286 | every configured machine: its tunnel, its hooks, what it last said; follows the preference list live; every check repairs stale hooks over there, and a tunnel coming back up after a failed check asks again; the list read again on the remote poll's clock, since a host added from a terminal raises no notification here; a node's mod brought to this app's version at the check (D83); the nodes whose `lampd` answers on the link (`lampdHealthy`), the person's presence and the Mac's settings told to each at once and again at each new link, a node's choices handed to `NodeChoicesSync` (W5) |
+| `RemoteFleet.swift` | 327 | every configured machine: its tunnel, its hooks, what it last said; follows the preference list live; every check repairs stale hooks over there, and a tunnel coming back up after a failed check asks again; the list read again on the remote poll's clock, since a host added from a terminal raises no notification here; a node's mod brought to this app's version at the check (D83); the nodes whose `lampd` answers on the link (`lampdHealthy`), the person's presence and the Mac's settings told to each at once and again at each new link, a node's choices handed to `NodeChoicesSync` (W5) |
 | `NodeChoicesSync.swift` | 107 | the person's choices about a node's rows kept in step with its `lampd` (W5, §2.12): the panel's renames, hides, mutes and reorders sent as commands by difference, the node's choices applied back without an echo, the panel's own copy merged once per node (`nodes.migrationsSent`) |
 | `NodeDeviceCarry.swift` | 66 | a phone's keys carried to a node at pairing and taken back at Forget (W5, §2.4): `lampd devices add` and `revoke` through Python's `subprocess` with an argument list over the Mac's ssh, and the node's address and host keys read from this Mac's own `ssh -G` and `known_hosts` |
 | `StateStoreDead.swift` | 24 | the last session to die without a word: its own process asked about, because an empty read of the living is never believed |
@@ -3545,8 +3602,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2244 cases
-## `LampBoardTests/` — 2092 cases
+## `LampBoardTests/` — 2337 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3827,7 +3883,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 245 cases
+## `LampBoardE2E/` — 250 cases
 
 | Suite | Covers |
 |---|---|
@@ -3942,6 +3998,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RoleFiles.swift` · `RoleCommand+Files.swift` | a role's files on the disk (`lampd role files`, `read`, `write`, `remove`), a link anywhere on the way refused; what a fresh session of it begins with, and the fingerprint a change of them makes another; the team as a tree (`lampd role chart`) |
 | `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure |
 | `RoleHireDesk.swift` · `RoleProof.swift` | a yes to a role proposal carried out (D234): taken once with the proposal as it was, written, tested, ready or the item the person's again with why; who may propose (`lampd role may`); what a passed test is worth again |
+| `CrewRead.swift` · `CrewDesk.swift` · `SpendDesk.swift` | the Hub's team pages and Usage asked over the Mac link: the store read, and the engine's own verbs, the person's alone (D290, D293) |
 | `Roles/TeamDesk.swift` · `Roles/TeamSaves.swift` · `RoleCommand+History.swift` | the one door to a team's files (D270): read, compared with what the writer read, checked, written and kept under one lock; `lampd team history`, `diff`, `restore`, `account`. **Touching** the order of the row and the files loses a save cut short |
 | `Roles/TeamEdits.swift` | what a run changed of its team's files, asked of the person, kept or put back (D271) |
 | `Roles/RoleMembers.swift` · `Roles/RoleAssignDesk.swift` · `RoleCommand+Roster.swift` | a team's roles as they stand; which role runs a command, whether it may give, edit or comment (D272), what giving did; `lampd role may`, `show`, `proposals`, `duplicate` |
@@ -4081,6 +4138,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and seventy-six violations and demands two hundred and seventy-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
-| `Scripts/bite.sh` | commits two hundred and forty-eight violations and demands two hundred and forty-eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and eighty-two violations and demands two hundred and eighty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

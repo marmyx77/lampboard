@@ -79,11 +79,14 @@ struct CrewBox<Content: View>: View {
 /// `.bh` / `.bf`: a box's heading, and its foot.
 struct CrewBoxHead<Trailing: View>: View {
     let title: String
+    /// Beside the title, quieter.
+    var hint: String? = nil
     @ViewBuilder var trailing: () -> Trailing
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text(title).css(12.5, .semibold)
+                if let hint { Text(hint).css(12).foregroundStyle(HubPalette.muted) }
                 Spacer(minLength: 8)
                 trailing()
             }

@@ -381,6 +381,9 @@ public enum SpendPage {
         public var id: String { day }
     }
 
+    /// «12 November», of `2026-11-12`.
+    public static func day(_ iso: String) -> String { bars([.init(day: iso, tokens: 0)]).bars.first?.long ?? iso }
+
     /// The axis' top, a round number over the busiest day, and its bars.
     public static func bars(_ days: [SpendUsage.Day]) -> (top: Int, bars: [Bar]) {
         let most = days.map(\.tokens).max() ?? 0

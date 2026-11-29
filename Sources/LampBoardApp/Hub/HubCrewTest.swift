@@ -130,6 +130,9 @@ final class HubCrewTestMachine {
                 }
             }
         }
+        if let o = wish["teamPicture"] as? [String: Any], let r = ref(o), let found = teams.team(r) {
+            HubCrewPicture.save(found.live, crew: teams.crew?.teams[HubCrew.Key(host: found.host ?? "", project: r.name, role: nil)], you: "", name: r.name)
+        }
         if let o = wish["capAct"] as? [String: Any], let spend = teams.spend, let verb = (o["verb"] as? String).flatMap(SpendAsk.Verb.init(rawValue:)) {
             Task { await spend.act(.init(verb, cap: o["cap"] as? [String: String], incident: o["incident"] as? String, amount: o["amount"] as? String), host: "test") }
         }

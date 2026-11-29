@@ -11,7 +11,7 @@ enum SpendSuite {
         return CrewSuite.lines(c, line, until: { $0.contains { $0.spend?.id == ask.id } }, within: within).compactMap(\.spend).first { $0.id == ask.id }
     }
 
-    /// 150 tokens of the project's, seen.
+    /// 150 tokens read of the project's and one written, seen.
     static func spent(_ c: CostCircuit) {
         BudgetCircuitSuite.config(c)
         // The store is there from the first thing said to it.
@@ -26,13 +26,13 @@ enum SpendSuite {
             CostCircuitSuite.with(t) { c in
                 spent(c)
                 let by = ask(c, SpendAsk(.usage, period: "7d", by: .project, zone: "UTC"))?.usage
-                t.expectEqual(by?.report.total.tokens, 150)
+                t.expectEqual(by?.report.total.tokens, 151)
                 t.expectEqual(by?.report.rows.map(\.key), ["shop"])
                 t.expectEqual(by?.days.count, 14)
-                t.expectEqual(by?.days.last?.tokens, 150)
+                t.expectEqual(by?.days.last?.tokens, 151)
                 t.expectEqual(by?.projects, ["shop"])
                 t.expectEqual(ask(c, SpendAsk(.usage, period: "7d", by: .item, zone: "UTC"))?.usage?.tasks.map(\.title), ["No task"])
-                t.expectEqual(ask(c, SpendAsk(.split, period: "7d", project: "shop", zone: "UTC"))?.split?.reduce(0) { $0 + $1.totals.tokens }, 150)
+                t.expectEqual(ask(c, SpendAsk(.split, period: "7d", project: "shop", zone: "UTC"))?.split?.reduce(0) { $0 + $1.totals.tokens }, 151)
                 let wrong = ask(c, SpendAsk(.usage, from: "2026-11-29", to: "2026-11-24", by: .role, zone: "UTC"))
                 t.expectEqual(wrong?.ok, false)
                 t.expectEqual(wrong?.words, "the range ends before it begins")

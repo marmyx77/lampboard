@@ -18,7 +18,7 @@ struct HubUsagePage: View {
                     Spacer(minLength: 8)
                     if spend.loading { ProgressView().controlSize(.small) }
                 }
-                .padding(.horizontal, 24).frame(height: 52)
+                .padding(.horizontal, 24).frame(height: 53)
                 CrewRule()
             }
             ScrollView(.vertical) {
@@ -120,8 +120,8 @@ struct HubUsageOverview: View {
     var body: some View {
         let asking = spend.cards.filter { SpendPage.card($0.card, now: Date()).asks }
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(asking, id: \.card.id) { asked($0.host, $0.card).padding(.bottom, 8) }
-            period
+            VStack(alignment: .leading, spacing: 8) { ForEach(asking, id: \.card.id) { asked($0.host, $0.card) } }
+            period.padding(.top, asking.isEmpty ? 0 : 10)
             if spend.datesWrong { EmptyView() }
             else if let usage = spend.total { figures(usage) }
             else if spend.loading { CrewSkeleton(rows: 6) }
@@ -155,7 +155,7 @@ struct HubUsageOverview: View {
             CrewSegments(choices: SpendPage.Period.allCases.map { ($0.rawValue, $0.label) }, value: spend.wish.period.rawValue, press: { spend.wish.period = SpendPage.Period(rawValue: $0) ?? .days7 }, y: 5)
             CrewPick(label: "Project", value: $spend.wish.project, choices: [(String?.none, "All projects")] + (spend.total?.projects ?? []).map { (String?.some($0), $0) }).frame(width: 150)
         }
-        .padding(.top, 10).padding(.bottom, 14)
+        .padding(.bottom, 14)
         if spend.wish.period == .custom {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
@@ -177,7 +177,7 @@ struct HubUsageOverview: View {
                 }
             }
         }
-        .padding(.top, 4).padding(.bottom, 16)
+        .padding(.bottom, 16)
         days(usage)
         CrewSegments(choices: SpendPage.splits.map { ($0.by.rawValue, $0.label) }, value: spend.wish.by.rawValue, press: { spend.wish.by = CostGrouping(rawValue: $0) ?? .role }, y: 5).padding(.top, 18)
         table(usage)
@@ -337,7 +337,7 @@ struct HubUsageCaps: View {
                 }
                 .frame(maxWidth: 760, minHeight: 240)
             } else {
-                Text(SpendPage.counts(spend.cards.map(\.card))).crewWords(12).foregroundStyle(HubPalette.muted).padding(.top, 10).padding(.bottom, 6)
+                Text(SpendPage.counts(spend.cards.map(\.card))).crewWords(12).foregroundStyle(HubPalette.muted).padding(.bottom, 6)
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(drawn, id: \.card.id) { HubCapCard(spend: spend, host: $0.host, card: $0.card, machine: hosts.count > 1 ? $0.host : nil) }
                 }
@@ -384,7 +384,9 @@ struct HubUsageAccounts: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(limits.enumerated()), id: \.offset) { index, report in limit(report, first: index == 0) }
             ForEach(spend.accounts.keys.sorted(), id: \.self) { host in
-                ForEach(spend.accounts[host] ?? []) { account in registered(host, account) }
+                ForEach(spend.accounts[host] ?? []) { account in
+                    registered(host, account).padding(.top, limits.isEmpty && host == spend.accounts.keys.min() && account.id == spend.accounts[host]?.first?.id ? 0 : 14)
+                }
             }
             if limits.isEmpty, spend.accounts.values.allSatisfy(\.isEmpty) {
                 Text(spend.loading ? "Reading…" : "No account is read yet. Turn on Account allowance in Settings to see its limits.").crewWords(12.5).foregroundStyle(HubPalette.muted)
@@ -394,8 +396,7 @@ struct HubUsageAccounts: View {
 
     private func limit(_ report: AllowanceReport, first: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            CrewBoxHead(title: report.label) {
-                Text("Claude subscription, on \(report.machine)").css(12).foregroundStyle(HubPalette.muted)
+            CrewBoxHead(title: report.label, hint: "Claude subscription, on \(report.machine)") {
                 Button("Read again", action: reread).crew(.ghost, .small)
             }
             ForEach(Array(report.limits.limits.enumerated()), id: \.offset) { index, one in
@@ -424,7 +425,7 @@ struct HubUsageAccounts: View {
     private func registered(_ host: String, _ a: SpendAccount) -> some View {
         let key = host + "|" + a.account
         return VStack(alignment: .leading, spacing: 0) {
-            CrewBoxHead(title: SpendPage.account(a.account)) { Text("\(billing(a)), on \(host)").css(12).foregroundStyle(HubPalette.muted) }
+            CrewBoxHead(title: SpendPage.account(a.account), hint: "\(billing(a)), on \(host)") { EmptyView() }
             CrewBoxFoot {
                 Text(words(a))
                 Spacer(minLength: 8)
@@ -442,7 +443,6 @@ struct HubUsageAccounts: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(HubPalette.panel))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HubPalette.line, lineWidth: 1))
         .frame(maxWidth: 760, alignment: .leading)
-        .padding(.top, 14)
     }
 
     private func billing(_ a: SpendAccount) -> String {
@@ -460,7 +460,7 @@ struct HubUsageAccounts: View {
         var out: [String] = []
         if let fee = a.monthlyMicro { out.append("\(SpendPage.money(fee)) a month, the same however much you use") }
         out.append("\(SpendPage.tokens(a.totals)) tokens this month")
-        if a.totals.owedMicroUsd > 0 { out.append("\(SpendPage.money(a.totals.owedMicroUsd)) paid by use" + (a.totals.estimated > 0 ? ", worked out from the price list" + (spend.usage.values.compactMap(\.ratesOf).max().map { " of \($0)" } ?? "") : "")) }
+        if a.totals.owedMicroUsd > 0 { out.append("\(SpendPage.money(a.totals.owedMicroUsd)) paid by use" + (a.totals.estimated > 0 ? ", worked out from the price list" + (spend.usage.values.compactMap(\.ratesOf).max().map { " of \(SpendPage.day($0))" } ?? "") : "")) }
         return out.joined(separator: ". ") + "."
     }
 

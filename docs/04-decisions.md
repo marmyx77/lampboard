@@ -8653,3 +8653,78 @@ the price» closed the proposal as a no; a cap agreed to was read by nobody.
 first wake.
 
 **Signal to revisit.** A draft nobody finishes or drops for a month.
+
+## D290 · The Hub's team pages ask over the Mac's link, and an act is the person's by who runs the process
+
+**Decided.** `MacToNode.crew` carries one ask with an id; `NodeToMac.crew` its answer, with the
+same id. Reads come from the store, the Registro and the runs' own word (`CrewRead`); each act is
+a verb the engine already has (`CrewDesk`): nothing is done there that `lampd role`, `task`,
+`team` and `budget` do not do.
+
+- An act is refused when an agent is above the process that carries it (`Caller`), whatever the
+  line says of itself; the link itself is refused to one before. The role verbs of `TeamAction`
+  are read the same way, where they had been the person's by their road.
+- A field an ask has and this `lampd` does not know is not taken as less: nothing is done.
+- An answer runs apart from the beats, and lines are written one at a time.
+- The Mac waits a bounded time for an answer. None in time is said as not answered, the last
+  reading stays with its hour, and nothing is shown as done. An older `lampd` answers nothing:
+  that too is said.
+- An ask about a run, a task, a message or a draft is of its own project and role.
+
+**Why.** The pages needed thirty reads and verbs; thirty fields on the link would have been
+thirty rights to check.
+
+**Signal to revisit.** The Mac's lines signed as the iPhone's are.
+
+## D291 · A role's page says what the engine says, and no more
+
+**Decided.** The approved mock 4, copied, with these differences, each for want of an effect:
+
+- «Send now», «Up» and «Edit» on a message, «Log in on lab», «Checks again», «Finished work is
+  checked by», «Runs at the same time», «Where it may write», «Model», the automatic brake's
+  note and «Clear the error» are not drawn: no verb of this base does them.
+- «Restore» and «Put it back» are drawn and cannot be pressed: a restore takes away files that
+  are not text, until lane roles has mended it. The desk refuses the verb.
+- «Not tested yet» is a state the mock has not: a role's test is the person's yes (D230), so one
+  that waits for it is not «being tested».
+- A role taken out leaves its reports to its boss, as the team's files do: they are not left with
+  none.
+- A draft is saved on its machine, where the engine keeps it (D274), and not on the Mac.
+- Pausing a role that works asks first, because it stops the run; Stop is one press (choice 5).
+- «Run now» and «Give it a task» are offered for the roles `lampd` runs: a word nobody would read
+  is not taken.
+
+**Why.** A control without an effect is a lie the person finds at the worst time.
+
+**Signal to revisit.** Each of those verbs as it lands: `integrazione.md` names the caller.
+
+## D292 · What the Mac writes to a team says what it was made from
+
+**Decided.** `TeamApplyWire` and the pages' saves carry the files as they were read; a file changed
+since is refused by `TeamDesk`, or, for a team on this Mac, by the same comparison here. A file's
+save carries its token. The page says it, keeps what was typed, and offers theirs or mine.
+
+**Why.** The second of two writes won, and the first was nobody's (T-L21).
+
+## D293 · Usage is every machine's, asked when it is looked at
+
+**Decided.** `MacToNode.spend`, as D290. Each machine keeps its own ledger and caps; the page adds
+them, with what is missing of each, and says which did not answer. The figures are read again
+every half minute while the page is open; the link at the column's foot moves when a machine says
+its teams again, never at a tick. It is red only when a cap has stopped something and waits
+(choice 2). A raise under what was spent is refused on the page and by the machine.
+
+- What an account's limits are comes from the panel's own reading; what went through it, from the
+  machines' ledgers.
+- «Other costs», «Put away» and the Undo of «Keep it paused» are not drawn: the engine keeps
+  neither of them.
+
+**Signal to revisit.** A machine whose ledger takes more than a second to sum.
+
+## D294 · Several lamps of a role are not a session's
+
+**Decided.** A role has five lamps a session has not: being prepared (blue), paused (a blue ring),
+not working (red), proposed (a dashed ring), leaving or a draft (a dotted one). They are drawn on
+the team's chart and on a role's page, and nowhere a session is.
+
+**Why.** A paused role shown resting was asked why it did nothing.
