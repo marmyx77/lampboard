@@ -22,6 +22,8 @@ enum AgentRegistrySuite {
     static let good = #""type":"mine","label":"Mine","contract":1,"command":"bin/run""#
 
     static let suite = TestSuite("The agents' registry", [
+        // theirs: server/src/__tests__/adapter-registry.test.ts › server adapter registry › registers external adapters and exposes them through lookup helpers
+        // theirs: server/src/__tests__/adapter-registry.test.ts › server adapter registry › removes external adapters when unregistered
         TestCase("adapter-registry.test.ts:80, :91 an agent added is found by its name; taken away, it is not") { t in
             var registry = AgentRegistry()
             t.expectNil(registry.find(TaskAdapter(rawValue: "mine")))
@@ -33,6 +35,7 @@ enum AgentRegistrySuite {
             guard case .failure(let error) = registry.require(TaskAdapter(rawValue: "mine")) else { return t.fail("found") }
             t.expectEqual(error.message, "no agent called «mine» here: there are claude, command, process, http, codex")
         },
+        // theirs: server/src/__tests__/adapter-registry.test.ts › server adapter registry › ships … adapters as built-ins and still accepts external overrides
         TestCase("adapter-registry.test.ts:134 lampd's own are there, and no folder takes a name of theirs, or one already taken") { t in
             var registry = AgentRegistry()
             t.expectEqual(registry.add(agent("claude")), "claude is one of lampd's own agents")
@@ -45,6 +48,9 @@ enum AgentRegistrySuite {
             }
             t.expectNil(registry.add(agent(String(repeating: "a", count: 40))))
         },
+        // theirs: server/src/__tests__/adapter-registry.test.ts › server adapter registry › exposes capability flags from registered adapters
+        // theirs: server/src/__tests__/adapter-registry.test.ts › server adapter registry › returns undefined for capability flags on adapters that do not set them
+        // theirs: server/src/__tests__/adapter-registry.test.ts › server adapter registry › built-in claude_local adapter declares capability flags
         TestCase("adapter-registry.test.ts:216, :242, :252 what an agent takes is what it says; what it does not say it does not take") { t in
             for capability in AgentDescriptor.Capability.allCases {
                 t.expect(agent("mine", capabilities: [capability]).has(capability), capability.rawValue)
@@ -54,6 +60,7 @@ enum AgentRegistrySuite {
             t.expectEqual(AgentRegistry.codex.capabilities, [.resume, .model, .effort, .tokenBudget, .systemPrompt, .configDir])
             t.expectEqual(AgentRegistry.process.capabilities + AgentRegistry.http.capabilities, [])
         },
+        // theirs: server/src/adapters/registry.test.ts › built-in runtime connection tool delivery › requires every built-in adapter to declare its expected delivery strategy
         TestCase("registry.test.ts:93 every one of lampd's own says how the manual reaches it, how it is tested, what it streams") { t in
             let want: [(TaskAdapter, AgentDescriptor.Manual, AgentDescriptor.Test, Bool, AgentDescriptor.Session)] = [
                 (.claude, .flag, .hello, true, .uuid), (.command, .folder, .lookup, false, .word), (.process, .folder, .lookup, false, .none),
@@ -68,6 +75,9 @@ enum AgentRegistrySuite {
                 t.expectEqual(found?.session, session, type.rawValue)
             }
         },
+        // theirs: server/src/__tests__/adapter-registry.test.ts › resolveExternalAdapterRegistration › preserves module-provided sessionManagement
+        // theirs: server/src/__tests__/adapter-registry.test.ts › resolveExternalAdapterRegistration › falls back to the hardcoded registry when the module omits sessionManagement
+        // theirs: server/src/__tests__/adapter-registry.test.ts › resolveExternalAdapterRegistration › leaves sessionManagement undefined when neither module nor registry provides one
         TestCase("adapter-registry.test.ts:499, :527, :548 the session management it says is its own; lampd's own have theirs; one that says none has none") { t in
             let own = AgentDescriptor.SessionManagement(resumes: true, compacts: false, rotates: true)
             var registry = AgentRegistry()
@@ -239,6 +249,8 @@ enum AgentRegistrySuite {
             t.expectEqual(payload.items.map(\.id), ["a", "c"])
             t.expectEqual(payload.items.last?.why, "given")
             t.expectEqual([payload.project, payload.role, payload.digest.joined()], ["shop", "director", "line"])
+            let both = WakePayload.of(RegistroState(events: events + [RegistroEvent(at: at.addingTimeInterval(9), .given(item: "a", to: "shop/director"))]), project: "shop", role: "director", since: nil, digest: [])
+            t.expectEqual(both.items.map(\.id), ["a", "c"], "blocked and given too, and here once")
             t.expectEqual(WakePayload.of(state, project: "shop", role: "other", since: nil, digest: []).items.map(\.id), ["a"], "given to another role")
         },
     ])

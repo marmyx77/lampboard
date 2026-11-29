@@ -8,6 +8,7 @@ import Foundation
 /// A finished `codex exec --json` run read into the contract. Pure.
 public enum CodexTaskRun {
 
+    // theirs: packages/adapters/codex-local/src/server/execute.ts#execute (toResult) at dadbc495
     public static func result(spec: TaskSpec, stream: CodexStreamReader, stderr: String, exitCode: Int32, signal: Int32? = nil,
                               startedAt: Date, endedAt: Date, interruption: ClaudeTaskRun.Interruption? = nil, account: String = "default",
                               known: [String] = [], local: TimeZone = .current) -> TaskResult {
@@ -44,7 +45,7 @@ public enum CodexTaskRun {
         }
         let found = CodexFailure.diagnose(stream, stderr: stderr, exitCode: exitCode, signal: signal, resumed: spec.session != nil, now: endedAt, local: local)
         // Secrets out first, then cut.
-        let said = String(verdict.clean(CodexFailure.words(stream, stderr: stderr, exitCode: exitCode)).prefix(300))
+        let said = String(verdict.clean(CodexFailure.words(stream, stderr: stderr, exitCode: exitCode, signal: signal)).prefix(300))
         let failure = TaskFailure(code: found.cls, detail: said, resetsAt: found.resetsAt, source: found.source,
                                   cause: found.kind ?? RunFailureCause.of(status: found.status, family: found.cls.family, signal: signal,
                                                                           exitCode: exitCode, said: true))

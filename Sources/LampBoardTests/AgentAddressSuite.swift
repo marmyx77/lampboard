@@ -27,11 +27,16 @@ enum AgentAddressSuite {
     static let contract = #"{"id":"t1","outcome":"pass","text":"Done.","tokens":{"input":1,"cacheWrite":0,"cacheRead":0,"output":2,"calls":1},"products":[]}"#
 
     static let suite = TestSuite("An agent's address", [
+        // theirs: server/src/__tests__/http-adapter-remote-fetch.test.ts › HTTP adapter guarded fetch › parses only comma-separated exact HTTP(S) origins
         TestCase("http-adapter-remote-fetch.test.ts:8 exact origins only: no path, no user, no other scheme") { t in
             t.expectEqual(AgentAddress.origins(["http://127.0.0.1:3100", "HTTPS://INTERNAL.EXAMPLE:8443/", "https://internal.example/path", "https://user:pass@internal.example",
                                                 "file:///tmp/socket", "not-a-url", "https://a.example/?x=1", "https://b.example/#f", "https://c.example:443"]),
                           ["http://127.0.0.1:3100", "https://internal.example:8443", "https://c.example"])
         },
+        // theirs: server/src/__tests__/http-adapter-remote-fetch.test.ts › HTTP adapter guarded fetch › allows public HTTP(S) endpoints by default and forces manual redirects
+        // theirs: server/src/__tests__/remote-http-endpoint-guard.test.ts › remote HTTP endpoint guard › blocks hostnames that resolve to private network addresses
+        // theirs: server/src/__tests__/remote-http-endpoint-guard.test.ts › remote HTTP endpoint guard › allows hostnames when every resolved address is public
+        // theirs: server/src/__tests__/http-adapter-remote-fetch.test.ts › HTTP adapter guarded fetch › rejects private DNS results before opening a socket
         TestCase("http-adapter-remote-fetch.test.ts:24 a public address needs no leave; :80 a name that answers with a private one is refused before anything is dialled") { t in
             t.expectEqual(approve("https://93.184.216.34/hook"), "93.184.216.34")
             t.expectEqual(approve("http://internal.example/hook", answers: ["10.0.0.8"]), "privateNetwork")
@@ -40,6 +45,9 @@ enum AgentAddressSuite {
             t.expectEqual(approve("http://nowhere.example/hook"), "unresolved")
             t.expectEqual(approve("http://odd.example/hook", answers: ["not-an-address"]), "privateNetwork")
         },
+        // theirs: server/src/__tests__/http-adapter-remote-fetch.test.ts › HTTP adapter guarded fetch › blocks private endpoint %s unless its exact origin is allowlisted
+        // theirs: server/src/__tests__/http-adapter-remote-fetch.test.ts › HTTP adapter guarded fetch › allows an exact private origin without allowing a sibling port
+        // theirs: server/src/__tests__/remote-http-endpoint-guard.test.ts › remote HTTP endpoint guard › allows intended private address %s when private networking is allowed
         TestCase("http-adapter-remote-fetch.test.ts:41, :54 a private origin only when that very one is allowed; its sibling port is not") { t in
             for url in ["http://127.0.0.1:3100/hook", "http://10.0.0.8/hook", "http://172.16.0.8/hook", "http://192.168.1.8/hook", "http://localhost/hook", "http://a.localhost/hook"] {
                 t.expectEqual(approve(url, answers: ["127.0.0.1"]), "privateNetwork", url)
@@ -53,6 +61,9 @@ enum AgentAddressSuite {
                 t.expect(!approve("http://\(address)/mcp", allowed: ["http://\(address)"]).contains("private"), address)
             }
         },
+        // theirs: server/src/__tests__/http-adapter-remote-fetch.test.ts › HTTP adapter guarded fetch › rejects metadata link-local addresses even when their origin is allowlisted
+        // theirs: server/src/__tests__/remote-http-endpoint-guard.test.ts › remote HTTP endpoint guard › always rejects link-local literal %s when private networking is allowed
+        // theirs: server/src/__tests__/remote-http-endpoint-guard.test.ts › remote HTTP endpoint guard › always rejects link-local DNS answer %s when private networking is allowed
         TestCase("http-adapter-remote-fetch.test.ts:70, remote-http-endpoint-guard.test.ts: a link-local address never, whoever allowed it and however it is written") { t in
             for host in ["169.254.169.254", "169.254.0.1", "[::ffff:169.254.169.254]", "[::ffff:a9fe:a9fe]", "[fe80::1]", "[febf::1]"] {
                 t.expectEqual(approve("http://\(host)/latest/meta-data/", allowed: ["http://\(host)"]), "privateNetwork", host)
@@ -61,8 +72,9 @@ enum AgentAddressSuite {
                 t.expectEqual(approve("https://operator.example/x", allowed: ["https://operator.example"], answers: [answer]), "privateNetwork", answer)
             }
         },
+        // theirs: server/src/__tests__/remote-http-endpoint-guard.test.ts › remote HTTP endpoint guard › rejects reserved IPv6 endpoint %s
         TestCase("every reserved network, at its edges") { t in
-            for address in ["0.0.0.0", "0.255.255.255", "10.0.0.0", "10.255.255.255", "100.64.0.0", "100.127.255.255", "127.0.0.1", "127.255.255.255", "169.254.0.0", "172.16.0.0",
+            for address in ["0.0.0.0", "0.255.255.255", "10.0.0.0", "10.255.255.255", "100." + "64.0.0", "100." + "127.255.255", "127.0.0.1", "127.255.255.255", "169.254.0.0", "172.16.0.0",
                             "172.31.255.255", "192.0.0.1", "192.0.2.1", "192.88.99.1", "192.168.0.0", "192.168.255.255", "198.18.0.0", "198.19.255.255", "198.51.100.1", "203.0.113.1",
                             "224.0.0.1", "255.255.255.255", "::", "::1", "::7f00:1", "fc00::1", "fdff::1", "fe80::1", "febf::1", "fec0::1", "ff02::1", "100::", "100::1", "2001::1",
                             "2001:20::1", "2001:2f::1", "2001:1ff::1", "2001:db8::1", "2002:7f00:1::", "64:ff9b::7f00:1", "64:ff9b:1::1", "::ffff:10.0.0.1", "::ffff:7f00:1", "x", ""] {
@@ -87,6 +99,8 @@ enum AgentAddressSuite {
             t.expectEqual(approve("http://0x7f.1/", answers: ["127.0.0.1"]), "privateNetwork")
             t.expect(AgentAddress.same("::ffff:10.0.0.1", "10.0.0.1") && !AgentAddress.same("10.0.0.1", "10.0.0.2") && !AgentAddress.same("x", "x"))
         },
+        // theirs: server/src/adapters/http/execute.test.ts › http adapter execute › delivers the complete runtime connection descriptor and shared guidance
+        // theirs: server/src/adapters/http/execute.test.ts › http adapter execute › sends the server snapshot instead of a configured payload instruction block
         TestCase("execute.test.ts:16, :73 what is sent: the template's fields, and the run's own over them; nothing of its settings") { t in
             let one = spec(["payloadTemplate": .object(["greeting": .string("hi"), "task": .string("forged"), "context": .object(["text": .string("forged")]), "runId": .string("forged"),
                                                         "agentId": .string("forged")])])
@@ -99,6 +113,8 @@ enum AgentAddressSuite {
             let bare = try! JSONSerialization.jsonObject(with: HTTPTaskRun.body(one, run: nil, role: nil)) as? [String: Any] ?? [:]
             t.expect(bare["runId"] is NSNull && bare["agentId"] is NSNull, "a forged one is not there either")
         },
+        // theirs: server/src/adapters/http/execute.test.ts › http adapter execute › reports configured request timeout as timed_out
+        // theirs: server/src/services/heartbeat-stop-metadata.test.ts › heartbeat stop metadata › keeps the HTTP millisecond policy internally consistent
         TestCase("execute.test.ts:85, heartbeat-stop-metadata.test.ts:83 a timeout in whole milliseconds, said as it was asked; 0 is the run's own time") { t in
             let late = run(spec(["timeoutMs": .number(1)]), nil, fault: .timedOut(milliseconds: 1))
             t.expectEqual([late.outcome.rawValue, late.failure?.code?.rawValue ?? ""], ["cantTell", "timeout"])
@@ -131,13 +147,15 @@ enum AgentAddressSuite {
             t.expectEqual([away.outcome.rawValue, away.failure?.code?.rawValue ?? "", away.failure?.detail ?? ""],
                           ["fail", "connection", "HTTP POST https://agent.example/hook was not reached: no route"])
             t.expectEqual(run(spec([:]), nil, fault: .broken("reset")).outcome, .cantTell, "it was sent: what it did nobody knows")
+            let leaked = HTTPTaskRun.result(spec: spec([:]), answer: nil, fault: .broken("it said fake-very-secret"), address: "https://agent.example", startedAt: Date(), endedAt: Date(), known: ["fake-very-secret"])
+            t.expect(leaked.failure?.detail.contains("very-secret") == false, leaked.failure?.detail ?? "none")
             t.expectEqual(run(spec([:]), 200, contract, interruption: .asked(signal: 15)).failure?.code, .killed)
         },
         TestCase("its settings: the address, the method, a header that carries a secret only from a file") { t in
             t.expectNil(spec(["method": .string("PUT"), "headers": .object(["X-Team": .string("a")]), "headerFiles": .object(["Authorization": .string("/k")])]).problem)
             t.expectEqual(spec(["url": .string("ftp://x")]).problem, "settings.url: the address is no http or https address")
             t.expectEqual(spec(["method": .string("GET")]).problem, "settings.method is one of POST, PUT, PATCH")
-            for name in ["Authorization", "cookie", "X-Api-Key", "X-Auth-Token"] {
+            for name in ["Authorization", "cookie", "X-Api-Key", "X-Auth-Token", "Proxy-Authorization"] {
                 t.expectEqual(spec(["headers": .object([name: .string("v")])]).problem, "settings.headers: \(name) carries a secret, and a spec is kept in plain text: use headerFiles")
             }
             t.expectEqual(spec(["headers": .object(["a b": .string("v")])]).problem, "settings.headers: «a b» is no header")

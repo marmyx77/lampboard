@@ -13,14 +13,17 @@ public struct AgentRegistry: Equatable, Sendable {
 
     public init(_ all: [AgentDescriptor] = AgentRegistry.builtIn) { self.all = all }
 
+    // theirs: server/src/adapters/registry.ts#findServerAdapter at dadbc495
     public func find(_ type: TaskAdapter) -> AgentDescriptor? { all.first { $0.type == type } }
 
+    // theirs: server/src/adapters/registry.ts#requireServerAdapter at dadbc495
     /// The agent, or why there is none by that name.
     public func require(_ type: TaskAdapter) -> Result<AgentDescriptor, TaskSpecError> {
         if let found = find(type) { return .success(found) }
         return .failure(TaskSpecError(message: "no agent called «\(type.rawValue)» here: there are \(all.map(\.type.rawValue).joined(separator: ", "))"))
     }
 
+    // theirs: server/src/adapters/registry.ts#registerServerAdapter at dadbc495
     /// Why an agent cannot be added, or nil when it was.
     public mutating func add(_ agent: AgentDescriptor) -> String? {
         guard TaskAdapter.isName(agent.type.rawValue) else { return "«\(agent.type.rawValue)» is no agent's name" }
@@ -31,6 +34,7 @@ public struct AgentRegistry: Equatable, Sendable {
         return nil
     }
 
+    // theirs: server/src/adapters/registry.ts#unregisterServerAdapter at dadbc495
     /// Whether it was there to take away; one of `lampd`'s own is not taken.
     @discardableResult
     public mutating func remove(_ type: TaskAdapter) -> Bool {

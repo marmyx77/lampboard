@@ -4,6 +4,7 @@
 // instead of armed with a timer, for every agent. See Ported/PAPERCLIP.md.
 import Foundation
 
+// theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.ts#createCodexOutputInactivityMonitor at dadbc495
 /// How long a run has neither written nor worked, and whether that is too long. Any
 /// byte of either stream counts, and any work of its processes; once it says it is too
 /// long it says nothing more.
@@ -24,6 +25,7 @@ public struct RunInactivity: Equatable, Sendable {
         lastActivityAt = startedAt
     }
 
+    // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.ts#resolveCodexInactivityTimeout at dadbc495
     /// A spec's seconds: nothing said is half an hour, 0 is never.
     public static func timeout(_ seconds: Int?) -> TimeInterval? {
         guard let seconds else { return standard }
@@ -49,6 +51,7 @@ public struct RunInactivity: Equatable, Sendable {
         return true
     }
 
+    // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.ts#formatOutputInactivityMonitorErrorMessage at dadbc495
     /// `monitor: no codex activity (output or process) for 30m 0s`.
     public static func message(_ agent: String, elapsed: TimeInterval) -> String {
         let total = max(0, Int(elapsed.rounded()))

@@ -27,6 +27,8 @@ struct HTTPAgent: AgentAdapter {
     /// What curl says last on standard error: the status and the address it spoke to.
     static let mark = "lampd-http "
 
+    // theirs: server/src/adapters/http/execute.ts#execute at dadbc495
+    // theirs: server/src/services/remote-http-fetch.ts#guardedRemoteHttpFetch at dadbc495
     func run(_ call: AgentCall) -> TaskResult {
         let spec = call.spec
         let address: String

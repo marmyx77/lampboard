@@ -6,6 +6,7 @@
 // Ported/PAPERCLIP.md.
 import Foundation
 
+// theirs: packages/adapters/codex-local/src/server/parse.ts#createCodexJsonlParser at dadbc495
 /// A `codex exec --json` stream read line by line, with nothing kept that grows with it.
 public struct CodexStreamReader: Sendable {
 
@@ -121,6 +122,7 @@ public struct CodexStreamReader: Sendable {
     /// The turn ended well, and the agent wrote something.
     public var completed: Bool { terminal == .completed && !summary.isEmpty }
 
+    // theirs: packages/adapters/codex-local/src/server/parse.ts#isCodexHarnessCrash at dadbc495
     /// The protocol began and nothing ended it: the process died under the agent (a
     /// crash of its tools' transport, a kill), whatever words are in its output.
     public func crashed(exitCode: Int32) -> Bool { exitCode != 0 && sawEvent && terminal == nil }

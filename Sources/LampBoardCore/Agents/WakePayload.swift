@@ -6,6 +6,8 @@
 // See Ported/PAPERCLIP.md.
 import Foundation
 
+// theirs: packages/adapter-utils/src/server-utils.ts#normalizePaperclipWakePayload at dadbc495
+// theirs: packages/adapter-utils/src/server-utils.ts#stringifyPaperclipWakePayload at dadbc495
 /// Why a role is woken and what for, the same for every agent (E-P6): as data in the
 /// spec's `wake`, and as the words every agent is given.
 public struct WakePayload: Codable, Equatable, Sendable {

@@ -104,7 +104,7 @@ enum AgentProbesSuite {
                 t.expect(!test.has("codex_native_auth_present"))
             }
         },
-        bench("codex-local-adapter-environment.test.ts :60 an unrelated plugin login warning is not a model authentication failure; a real refusal is") { t, b in
+        bench("codex-local-adapter-environment.test.ts :73, :79 an unrelated plugin login warning is not a model authentication failure; a real refusal is") { t, b in
             b.fake("codex", stderr: pluginNoise + "\nUnable to start turn: disk is full", exit: 1)
             let full = b.test(.codex, model: "")
             t.expect(full.has("codex_hello_probe_failed") && !full.has("codex_hello_probe_auth_required"))
@@ -112,7 +112,7 @@ enum AgentProbesSuite {
             b.fake("codex", stderr: pluginNoise + "\nInvalid API key", exit: 1)
             t.expect(b.test(.codex, model: "").has("codex_hello_probe_auth_required"))
         },
-        bench("codex-local-adapter-environment.test.ts :85 the hello runs without plugins or project documents, keeps no session and writes nothing") { t, b in
+        bench("codex-local-adapter-environment.test.ts :84 the hello runs without plugins or project documents, keeps no session and writes nothing") { t, b in
             b.fake("codex", stdout: codexHello)
             _ = b.test(.codex, model: "gpt-5.6-sol", effort: "high")
             let words = b.read("args").split(separator: "\n").map(String.init)

@@ -29,6 +29,7 @@ enum CodexAgentSuite {
             t.expectEqual(r.run?.invocation?.promptCharacters, "You are QA.\n\nWrite it.".count)
             t.expectEqual(TaskRunner.account(TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", configDir: f + "/codex-work")), "codex-work")
         },
+        // theirs: server/src/__tests__/codex-local-execute.test.ts › codex execute › emits a command note that Codex auto-applies repo-scoped AGENTS.md files
         TestCase("inside a repository, above it too, the check is not skipped; codex-local-execute.test.ts:341 the folder's AGENTS.md is said") { t in
             let f = FakeCodex.folder(FakeCodex.passes())
             defer { try? FileManager.default.removeItem(atPath: f) }
@@ -50,6 +51,7 @@ enum CodexAgentSuite {
             t.expectEqual(RunBilling.codex(["CODEX_API_KEY": "fake"]).kind, .api)
             t.expectEqual(RunBilling.codex(["OPENAI_API_KEY": " "]).kind, .subscription)
         },
+        // theirs: server/src/__tests__/codex-local-execute.test.ts › codex execute › retries missing resume only before a session starts (started=%s)
         TestCase("codex-local-execute.test.ts:792 a thread that is no more: one fresh start in the same run, only when none had begun") { t in
             for started in [true, false] {
                 let f = FakeCodex.folder("""
@@ -81,6 +83,7 @@ enum CodexAgentSuite {
             _ = FakeCodex.run(f, session: FakeCodex.session)
             t.expectEqual(FakeCodex.read(f, "calls").split(separator: "\n").count, 1, "a signal")
         },
+        // theirs: server/src/__tests__/codex-local-execute.test.ts › codex execute › classifies mid-turn harness crashes as retryable transient upstream errors
         TestCase("codex-local-execute.test.ts:825, and kill -9 in the middle of a turn: a crash of the harness, transient, its thread kept") { t in
             let f = FakeCodex.folder([FakeCodex.thread(), FakeCodex.message("Starting the task.")].map(FakeClaude.say).joined(separator: "\n") + "\nkill -9 $$")
             defer { try? FileManager.default.removeItem(atPath: f) }
@@ -89,6 +92,7 @@ enum CodexAgentSuite {
                           ["fail", "harness_crash", "transient", FakeCodex.session, "SIGKILL"])
             t.expectEqual(r.failure?.cause, "transient_upstream")
         },
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.integration.test.ts › codex inactivity monitor (integration: real subprocess) › kills a codex child that goes silent after one event and surfaces a monitor failure
         TestCase("output-inactivity-monitor.integration.test.ts:69 silent after one event it is stopped, five seconds between the signals; its thread is not kept; its log is whole") { t in
             let f = FakeCodex.folder("trap '' TERM\n" + FakeClaude.say(FakeCodex.thread()) + "\nexec sleep 60")
             defer { try? FileManager.default.removeItem(atPath: f) }
@@ -102,6 +106,7 @@ enum CodexAgentSuite {
             t.expect(took > 5.5 && took < 15, "stopped after the five seconds, and not after the thirty: \(took)")
             t.expectEqual(r.run?.cleanup?.killed, true)
         },
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.integration.test.ts › codex inactivity monitor (integration: real subprocess) › allows a long silent build while the child process group is consuming CPU
         TestCase("output-inactivity-monitor.integration.test.ts:19 a silent build that uses the processor is left to work") { t in
             let f = FakeCodex.folder(FakeClaude.say(FakeCodex.thread()) + "\nend=$(($(date +%s)+3)); while [ $(date +%s) -lt $end ]; do i=0; while [ $i -lt 20000 ]; do i=$((i+1)); done; done\n" + FakeCodex.passes("Built."))
             defer { try? FileManager.default.removeItem(atPath: f) }
@@ -132,6 +137,17 @@ enum CodexAgentSuite {
             let run = ExecutorSuite.runs(p, "c1").last
             t.expectEqual([run?.session, run?.account, run?.phase.rawValue], [FakeCodex.session, "codex:default", "finished"])
             t.expectEqual(run?.tokens?.total, 14)
+            // Whether the agent began is read from its records; a program's from anything it prints.
+            func began(_ id: String) -> Bool? { ((try? Store.open(p).read { try $0.get(Engine.Run.self, id + "#1") }) ?? nil)?.workStarted }
+            t.expectEqual(began("c1"), true)
+            let program = TaskRunnerSuite.script(in: p.home, "program", "echo words")
+            _ = ex.start(TaskSpec(id: "p1", adapter: .process, folder: ExecutorSuite.folder(p), instructions: "x", command: program), origin: .person, now: ExecutorSuite.t0)
+            t.expectEqual(ex.exec(id: "p1", run: 1, process: LiveTaskProcess(), claude: nil, home: p.home)?.outcome, .pass)
+            t.expectEqual(began("p1"), true)
+            FakeCodex.write(f, "echo 'error: unexpected argument'; exit 2")
+            _ = ex.start(TaskSpec(id: "c2", adapter: .codex, folder: ExecutorSuite.folder(p), instructions: "x"), origin: .person, now: ExecutorSuite.t0)
+            t.expectEqual(ex.exec(id: "c2", run: 1, process: LiveTaskProcess(), claude: nil, home: p.home)?.outcome, .fail)
+            t.expect(began("c2") != true, "words that are no record are not the agent's")
             t.expectEqual(TaskExecutor.continuity(ExecutorSuite.runs(p, "c1"))?.resume, FakeCodex.session)
             var log = ""
             _ = RunCommand(paths: p, environment: [:]).log(["--id", "c1"]) { log += $0; return true }
@@ -155,6 +171,39 @@ enum CodexAgentSuite {
             t.expectEqual(Set(open.compactMap(\.item.step)), ["codex login", "CODEX_HOME='\(f)/it'\\''s' codex login"])
             t.expectEqual(Set(open.map(\.item.kind)), [.onlyYou])
             t.expectEqual(ExecutorSuite.task(p, "a1")?.status, .suspended)
+        },
+    ])
+
+    /// E-C6: packages/adapters/codex-local/src/server/process-activity-monitor.test.ts, on the samples
+    /// every agent's run is judged by.
+    static let activity = TestSuite("lampd: whether a silent run works", [
+        // theirs: packages/adapters/codex-local/src/server/process-activity-monitor.test.ts › createCodexProcessActivityMonitor › requires a baseline and ignores sub-threshold CPU changes
+        // theirs: packages/adapters/codex-local/src/server/process-activity-monitor.test.ts › createCodexProcessActivityMonitor › reports %s as process activity
+        // theirs: packages/adapters/codex-local/src/server/process-activity-monitor.test.ts › createCodexProcessActivityMonitor › resets its comparison baseline after an unavailable sample
+        TestCase("process-activity-monitor.test.ts:32, :51, :74 a baseline first; processor, disk and processes; a sample that could not be taken begins again") { t in
+            func sample(_ ticks: Int, _ bytes: Int, _ pids: [pid_t] = [100]) -> RunActivity.Sample { .init(ticks: ticks, bytes: bytes, pids: pids) }
+            func worked(_ samples: [RunActivity.Sample?]) -> [Bool] {
+                var activity = RunActivity(every: 15)
+                return samples.map { activity.worked($0) }
+            }
+            t.expectEqual(worked([sample(100, 1000), sample(114, 1000)]), [false, false])
+            t.expectEqual(worked([sample(100, 1000), sample(115, 1000)]), [false, true])
+            t.expectEqual(worked([sample(100, 1000), sample(100, 1001)]), [false, true])
+            t.expectEqual(worked([sample(100, 1000), sample(100, 1000, [100, 101])]), [false, true])
+            t.expectEqual(worked([sample(100, 1000), nil, sample(200, 2000), sample(215, 2000)]), [false, false, false, true])
+            t.expectEqual(worked([sample(100, 1000), sample(110, 1000), sample(120, 1000)]), [false, false, false], "each is held against the one before")
+            t.expectEqual(worked([sample(100, 1000), sample(90, 900)]), [false, false], "less is no work")
+            var quick = RunActivity(every: 0.3)
+            _ = quick.worked(sample(1, 0))
+            t.expect(quick.worked(sample(2, 0)), "one tick at least, however often it is looked at")
+        },
+        TestCase("process-activity-monitor.ts: a process's line in /proc, whatever its name; what it read and wrote") { t in
+            let stat = "42 (my (odd) name) R 1 77 77 0 -1 4194304 100 0 0 0 12 30 0 0 20 0 1 0 100 0 0"
+            let read = RunProcessTable.parse(stat: stat)
+            t.expectEqual([read?.state, read?.name, read.map { "\($0.group)" }, read.map { "\($0.ticks)" }], ["R", "my (odd) name", "77", "42"])
+            t.expect(RunProcessTable.parse(stat: "42 name") == nil && RunProcessTable.parse(stat: "42 (x) R 1") == nil)
+            t.expectEqual(RunProcessTable.parse(io: "rchar: 5\nread_bytes: 10\nwrite_bytes: 20\ncancelled_write_bytes: 7\n"), 30)
+            t.expectEqual(RunProcessTable.parse(io: ""), 0)
         },
     ])
 }

@@ -5,6 +5,7 @@
 // code loaded into `lampd`. See Ported/PAPERCLIP.md.
 import Foundation
 
+// theirs: server/src/adapters/plugin-loader.ts#loadExternalAdapterPackage at dadbc495
 /// An agent of the person's own, in a folder: `agents/<type>/agent.json` beside
 /// `lampd`'s configuration, and the executable it names. It is run as the `command`
 /// agent is: the spec on standard input, the contract's answer on standard output.

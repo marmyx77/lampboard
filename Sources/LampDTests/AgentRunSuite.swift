@@ -164,6 +164,9 @@ enum AgentRunSuite {
                 t.expectEqual([r.failure?.code?.rawValue, r.failure?.cause], ["could_not_start", "http_header_file"], name)
             }
             _ = FileManager.default.createFile(atPath: f + "/key", contents: Data("Bearer fake-very-secret-3".utf8))
+            _ = FileManager.default.createFile(atPath: f + "/words", contents: Data("Key fakeone two".utf8))
+            let whole = ask(FakeCurl(body: contract.replacingOccurrences(of: "Done.", with: "you sent Key fakeone two")), ["headerFiles": .object(["Authorization": .string(f + "/words")])])
+            t.expect(!whole.text.contains("fakeone"), whole.text)
             let echo = ask(FakeCurl(body: contract.replacingOccurrences(of: "Done.", with: "you sent fake-very-secret-3")), ["headerFiles": .object(["Authorization": .string(f + "/key")])])
             t.expect(echo.outcome == .pass && !echo.text.contains("very-secret"), echo.text)
         },
@@ -195,10 +198,14 @@ enum AgentRunSuite {
             folder(".hidden", "{")
             _ = FileManager.default.createFile(atPath: root + "/file", contents: Data())
             let agents = AgentFolders.load(p)
+            guard let mine = agents.registry.find(TaskAdapter(rawValue: "mine")), let codex = agents.registry.find(.codex) else { return t.fail("not read") }
+            t.expect(!AgentsCommand.isInstalled(mine, environment: ["PATH": "/usr/bin:/bin"]), "its executable is not there yet")
+            t.expect(!AgentsCommand.isInstalled(codex, environment: ["PATH": "/nowhere", "HOME": "/nowhere"]))
             t.expectEqual(agents.registry.all.map(\.type.rawValue), ["claude", "command", "process", "http", "codex", "mine"])
             t.expectEqual(agents.registry.find(.claude)?.label, "Claude Code")
             t.expectEqual(agents.problems, ["\(root)/bad/agent.json: not JSON", "\(root)/big/agent.json: it is past 65536 bytes", "claude is one of lampd's own agents", "\(root)/empty/agent.json: there is none"])
             _ = TaskRunnerSuite.script(in: root + "/mine", "run", "cat > '\(p.home)/seen'\necho '\(contract)'")
+            t.expect(AgentsCommand.isInstalled(mine, environment: ["PATH": "/nowhere"]))
             var spec = TaskSpec(id: "t1", adapter: TaskAdapter(rawValue: "mine"), folder: ExecutorSuite.folder(p), instructions: "x", model: "m1")
             let r = TaskRunner.run(spec, process: LiveTaskProcess(), claude: nil, home: "/home/dev", agents: agents)
             t.expectEqual([r.outcome.rawValue, r.text, r.adapter.rawValue], ["pass", "Done.", "mine"], r.failure?.detail ?? "")
@@ -263,6 +270,72 @@ enum AgentRunSuite {
             let claude = TeamSpec.make(team, agent: AgentRegistry.builtIn[0], id: "i", folder: "/w", instructions: "x", session: "s", wake: nil)
             t.expectEqual([claude.command, claude.model, claude.session], [nil, "gpt-5.5", "s"])
             t.expectEqual(TeamSpec.make(team, agent: AgentRegistry.builtIn[2], id: "i", folder: "/w", instructions: "x", session: "s", wake: nil).command, "/bin/x")
+        },
+        TestCase("a director woken for real: by the agent of its file, with why as data (E-P6); on its own session the next time, and never on another agent's; one the executor does not run is not woken") { t in
+            let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0
+            let team = p.home + "/core-exec-team"
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            do { try FileManager.default.copyItem(atPath: TeamSuite.fixtures + "/core-exec-team", toPath: team) } catch { return t.fail("\(error)") }
+            let yaml = (try? String(contentsOfFile: team + "/.lampboard.yaml", encoding: .utf8)) ?? ""
+            func runs(_ agent: String) {
+                let changed = yaml.replacingOccurrences(of: "  ceo:\n    agent: claude\n", with: "  ceo:\n    agent: \(agent)\n")
+                t.expect(changed != yaml || agent == "claude", "the fixture's director is found")
+                try? changed.write(toFile: team + "/.lampboard.yaml", atomically: true, encoding: .utf8)
+            }
+            TeamSuite.teams(p, #"{"shop":{"mode":"org","director":"ceo","folder":"\#(team)","model":"gpt-5.5","maxTurns":9}}"#)
+            let fake = ExecutorSuite.FakeLauncher(paths: p)
+            let ex = ExecutorSuite.executor(p, fake)
+            let waker = TeamWaker(paths: p, executor: ex)
+            let config = TeamsConfig.load(p.teamsFile).projects["shop"]!
+            var day = 0.0
+            func wake() -> TaskRecord? {
+                let at = t0 + day * 86_400
+                TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which staging?", "--id", "b\(Int(day))"], at: at)
+                day += 1
+                _ = waker.wake(project: "shop", team: config, director: "ceo", now: at + 10)
+                let before = fake.units.count
+                guard case .started(.launched) = waker.wake(project: "shop", team: config, director: "ceo", now: at + 120), fake.units.count == before + 1 else { return nil }
+                return TaskLedger(paths: p).snapshot().all.filter { $0.team?.role == "ceo" }.max { $0.at < $1.at }
+            }
+            func end(_ record: TaskRecord?, session: String?) {
+                guard let record else { return t.fail("not woken") }
+                _ = try? ex.ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: Void) in
+                    guard var run = snapshot.lastRun(record.id) else { return ([], [], ()) }
+                    run.phase = .finished
+                    run.outcome = .pass
+                    run.session = session
+                    return ([], [run], ())
+                }
+                _ = TeamCommand.done(paths: p, project: "shop", role: "ceo", failed: false, progress: true, now: record.at + 60)
+            }
+            runs("codex")
+            let first = wake()
+            t.expectEqual([first?.spec.adapter.rawValue, first?.spec.model], ["codex", "gpt-5.5"])
+            t.expect(first?.spec.maxTurns == nil && first?.spec.session == nil, "what it does not take is not asked")
+            t.expectEqual(first?.spec.wake?.items.map { [$0.id, $0.kind, $0.why] }, [["b0", "blocked", "blocked"]])
+            t.expectEqual([first?.spec.wake?.project, first?.spec.wake?.role], ["shop", "ceo"])
+            t.expect(first?.spec.wake?.digest.contains { $0.contains("Which staging?") } == true && first?.spec.instructions.contains("Which staging?") == true, "the same, as words")
+            end(first, session: FakeCodex.session)
+            let second = wake()
+            t.expectEqual(second?.spec.session, FakeCodex.session)
+            end(second, session: FakeCodex.fresh)
+            runs("claude")
+            let third = wake()
+            t.expectEqual([third?.spec.adapter.rawValue, third?.spec.session], ["claude", nil], "Codex's thread is not Claude's session")
+            t.expectEqual(third?.spec.maxTurns, 9)
+            end(third, session: FakeClaude.session)
+            runs("codex")
+            let fourth = wake()
+            t.expectEqual(fourth?.spec.session, FakeCodex.fresh, "its own, the last it had")
+            end(fourth, session: "a name of a thread")
+            let fifth = wake()
+            t.expect(fifth != nil && fifth?.spec.session == nil, "what is no UUID is not resumed, and nobody is refused for it")
+            end(fifth, session: nil)
+            runs("opencode")
+            let launched = fake.units.count
+            let refused = waker.wake(project: "shop", team: config, director: "ceo", now: t0 + day * 86_400)
+            t.expectEqual(refused, .none("ceo's agent is opencode, and the executor does not run it: it runs claude, command, process, http, codex"))
+            t.expectEqual(fake.units.count, launched)
         },
         TestCase("no sandbox is the person's to ask: an agent's spec that asks it is refused") { t in
             let asks = TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", settings: ["bypassSandbox": .bool(true)])

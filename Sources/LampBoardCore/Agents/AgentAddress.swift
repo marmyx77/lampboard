@@ -41,6 +41,7 @@ public enum AgentAddress {
         public var url: String { origin + path }
     }
 
+    // theirs: server/src/services/remote-http-endpoint-guard.ts#parseRemoteHttpEndpoint at dadbc495
     public static func endpoint(_ text: String?) -> Result<Endpoint, Refusal> {
         guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return .failure(.missing) }
         // What two readers of an address may read two ways is not read at all.
@@ -58,6 +59,7 @@ public enum AgentAddress {
         return .success(Endpoint(scheme: scheme, host: host, port: parts.port ?? (scheme == "https" ? 443 : 80), path: path, isIPv6: six))
     }
 
+    // theirs: server/src/adapters/http/remote-fetch.ts#httpAdapterPrivateEndpointAllowlist at dadbc495
     /// Exact http and https origins, as the person writes them; what is not one is left out.
     public static func origins(_ given: [String]) -> Set<String> {
         Set(given.compactMap { text in
@@ -66,6 +68,7 @@ public enum AgentAddress {
         })
     }
 
+    // theirs: server/src/services/remote-http-endpoint-guard.ts#resolveApprovedRemoteHttpAddresses at dadbc495
     /// The addresses that may be dialled, as the name resolved once: none of them may
     /// be one it must not reach, or none is dialled.
     public static func approved(_ endpoint: Endpoint, allowed: Set<String>, resolve: (String) -> [String]) -> Result<[String], Refusal> {
@@ -88,6 +91,7 @@ public enum AgentAddress {
 
     // MARK: addresses
 
+    // theirs: server/src/services/remote-http-endpoint-guard.ts#normalizeIpAddress at dadbc495
     /// Four bytes or sixteen; an IPv4 address written as an IPv6 one is its four.
     static func bytes(_ address: String) -> [UInt8]? {
         let text = address.split(separator: "%", maxSplits: 1).first.map(String.init) ?? ""
@@ -104,11 +108,13 @@ public enum AgentAddress {
         return inet_pton(AF_INET6, text, &six) == 1
     }
 
+    // theirs: server/src/services/remote-http-endpoint-guard.ts#isAlwaysDeniedLinkLocalIp at dadbc495
     static func isLinkLocal(_ address: String) -> Bool {
         guard let b = bytes(address) else { return true }
         return b.count == 4 ? b[0] == 169 && b[1] == 254 : b[0] == 0xFE && b[1] & 0xC0 == 0x80
     }
 
+    // theirs: server/src/services/remote-http-endpoint-guard.ts#isPrivateOrReservedIp at dadbc495
     /// Private, reserved, or no address at all.
     static func isPrivate(_ address: String) -> Bool {
         guard let b = bytes(address) else { return true }
@@ -122,6 +128,7 @@ public enum AgentAddress {
         return b[0] == 0x20 && b[1] == 0x01 && (b[2] < 0x02 || (b[2] == 0x0D && b[3] == 0xB8))
     }
 
+    // theirs: server/src/services/remote-http-endpoint-guard.ts#isPrivateOrReservedIpv4 at dadbc495
     private static func isPrivate4(_ a: UInt8, _ b: UInt8, _ c: UInt8) -> Bool {
         switch a {
         case 0, 10, 127: return true

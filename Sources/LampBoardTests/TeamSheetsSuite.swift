@@ -171,6 +171,10 @@ enum TeamSheetsSuite {
             t.expectEqual(AgentChoice.offered(installed: ["claude", "codex"]), [.claude, .command, .codex])
             t.expectEqual(AgentChoice.offered(installed: ["claude"], current: .opencode), [.claude, .opencode, .command])
             t.expectEqual(AgentChoice.allCases.map(\.label), ["Claude Code", "Antigravity", "opencode", "Your command", "Codex"])
+            // Chosen once and taken away since: it stays in the list and says so (E-P4).
+            t.expectEqual(AgentChoice.opencode.title(installed: ["claude"]), "opencode (not installed)")
+            t.expectEqual([AgentChoice.opencode.title(installed: ["opencode"]), AgentChoice.opencode.title(installed: []), AgentChoice.command.title(installed: ["claude"])],
+                          ["opencode", "opencode", "Your command"])
             // The same agents as New session's list, by its ids.
             t.expectEqual(AgentChoice.allCases.compactMap(\.session?.id), ["claude", "agy", "opencode", "codex"])
             t.expectEqual(AgentChoice.allCases.compactMap(\.session?.name), ["Claude Code", "Antigravity", "opencode", "Codex"])

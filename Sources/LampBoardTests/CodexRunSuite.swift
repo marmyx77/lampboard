@@ -26,6 +26,8 @@ enum CodexRunSuite {
     static let suite = TestSuite("Codex: its command line, its stream, its errors", invocation + stream + errors)
 
     static let invocation = [
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › keeps the browser policy and exact execution arguments consistent for $config
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › preserves explicit sandbox/profile arguments %j
         TestCase("codex-args.test.ts:6 the sandbox by its words and its settings; :267 explicit words kept, none added") { t in
             typealias M = CodexInvocation
             t.expectEqual(args(M.make(extra: ["--sandbox", "read-only"])), ["exec", "--json", "--sandbox", "read-only", "-"])
@@ -41,6 +43,9 @@ enum CodexRunSuite {
             }
             t.expectEqual(args(M.make(extra: ["-c", "xsandbox_mode=1"])).contains(sandbox[1]), true, "another key is not the sandbox's")
         },
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › defaults direct and resumed launches to full bypass (%s)
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › makes legacy settings operable for session %s
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › preserves the existing explicit bypass configuration
         TestCase("codex-args.test.ts:20, :256, :291 a first run and a resumed one have the same sandbox, left out only when asked") { t in
             for session in [nil, "existing-session"] {
                 let plain = args(CodexInvocation.make(resume: session)), asked = args(CodexInvocation.make(bypass: true, resume: session))
@@ -53,6 +58,14 @@ enum CodexRunSuite {
             t.expect(legacy.contains(sandbox[1]) && legacy.contains(sandbox[3]) && !legacy.contains(bypass))
             t.expectEqual(Array(legacy.suffix(3)), ["resume", "existing-session", "-"])
         },
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › forwards %s, its supported reasoning effort, and fast mode
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › rewrites the legacy bare gpt-5.6 alias to gpt-5.6-sol and applies fast mode
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › enables Codex fast mode overrides for GPT-5.4
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › enables Codex fast mode overrides for GPT-5.5
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › enables Codex fast mode overrides for manual models
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › enables Codex fast mode overrides when model is omitted (CLI default)
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › ignores fast mode for known unsupported models
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › ignores fast mode for gpt-5.4-mini
         TestCase("codex-args.test.ts:27, :53, :66, :91, :114, :137, :157, :178 the model, its effort, the fast mode where there is one") { t in
             for (model, effort) in [("gpt-6-astra", "ultra"), ("gpt-6.1-sol", "ultra"), ("gpt-6-sol", "ultra"), ("gpt-6-luna", "max"), ("gpt-5.6-sol", "ultra"),
                                     ("gpt-5.6-terra", "ultra"), ("gpt-5.6-luna", "max")] {
@@ -83,6 +96,10 @@ enum CodexRunSuite {
             t.expect(CodexInvocation.make(model: "gpt-5").notes.isEmpty, "not asked, not said")
             t.expectEqual(CodexInvocation.make(effort: #"a"b\c"#, bypass: true).arguments[4], #"model_reasoning_effort="a\"b\\c""#, "one string, whatever is in it")
         },
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › adds --skip-git-repo-check when requested
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › does not add a second --skip-git-repo-check when extraArgs already carry it
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › does not add a second --skip-git-repo-check when the legacy args field carries it
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › keeps the operator's --skip-git-repo-check when the sandbox injection is not requested
         TestCase("codex-args.test.ts:196, :215, :236, :248 --skip-git-repo-check outside a repository, never twice") { t in
             t.expectEqual(CodexInvocation.make(model: "gpt-5.5", bypass: true, insideRepository: false).arguments,
                           ["exec", "--json", "--skip-git-repo-check", bypass, "--model", "gpt-5.5", "-"])
@@ -91,6 +108,8 @@ enum CodexRunSuite {
             t.expectEqual(CodexInvocation.make(extra: ["--skip-git-repo-check"]).arguments.filter { $0 == "--skip-git-repo-check" }.count, 1, "the person's own copy stays")
             t.expect(!CodexInvocation.make().arguments.contains("--skip-git-repo-check"), "inside one it is not said")
         },
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › preserves an explicit network denial after defaults
+        // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › honors a disabled execution-target network policy even with an agent override
         TestCase("codex-args.test.ts:280, :286 a network that is denied stays denied, whatever the extra words say") { t in
             let own = CodexInvocation.make(extra: ["-c", "sandbox_workspace_write.network_access=false"]).arguments
             t.expect(own.lastIndex(of: "sandbox_workspace_write.network_access=false")! > own.firstIndex(of: sandbox[3])!)
@@ -129,6 +148,13 @@ enum CodexRunSuite {
             t.expectEqual(spec.problem, "gpt-5.5's effort is one of minimal, low, medium, high, xhigh")
             spec.model = "gpt-6-sol"
             t.expectNil(spec.problem)
+            spec.model = "gpt-5.6-luna"
+            t.expectEqual(spec.problem, "gpt-5.6-luna's effort is one of low, medium, high, xhigh, max", "ultra is not luna's")
+            spec.effort = "minimal"
+            t.expectEqual(spec.problem, "gpt-5.6-luna's effort is one of low, medium, high, xhigh, max")
+            spec.model = nil
+            t.expectNil(spec.problem, "Codex's own choice takes it")
+            (spec.model, spec.effort) = ("gpt-6-sol", nil)
             spec.maxTurns = 3
             t.expectEqual(spec.problem, "Codex takes no maxTurns", "what it has no word for is refused, not dropped")
             for (asked, want) in [(["bypassSandbox": Engine.JSON.bool(true)], true), (["extraArgs": .array([.string("--yolo")])], true),
@@ -141,6 +167,9 @@ enum CodexRunSuite {
     ]
 
     static let stream = [
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › parseCodexJsonl › does not invent zero usage for %s without counters
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › parseCodexJsonl › rejects missing or invalid completion counters: %j
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › parseCodexJsonl › distinguishes explicit zero usage from missing usage
         TestCase("parse.test.ts:13, :18, :21 what is not counted is no zero; a count that cannot be is none") { t in
             for type in ["turn.failed", "error", "turn.completed"] {
                 let r = read(line(["type": type]))
@@ -158,6 +187,8 @@ enum CodexRunSuite {
             let edge = read(#"{"type":"turn.completed","usage":{"input_tokens":2,"output_tokens":9007199254740991,"cached_input_tokens":2}}"#)
             t.expectEqual([edge.tokens.input, edge.tokens.cacheRead, edge.tokens.output], [0, 2, 9_007_199_254_740_991], "all of it cached; the largest whole number")
         },
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › parseCodexJsonl › captures session id, assistant summary, usage, and error message
+        // theirs: server/src/__tests__/codex-local-adapter.test.ts › codex_local parser › extracts session, summary, usage, and terminal error message
         TestCase("parse.test.ts:26, codex-local-adapter.test.ts:7 the thread, the answer, the counters apart, the error; a later turn's counters missing are not whole") { t in
             let r = read(thread, message("Recovered response"), completed, failed("resume failed"))
             t.expectEqual(r.session, "thread_123")
@@ -168,6 +199,7 @@ enum CodexRunSuite {
             t.expectEqual(r.terminal, .failed)
             t.expect(!r.completed, "a turn that failed after one that did not")
         },
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › parseCodexJsonl › uses the last agent message as the summary when commentary updates precede the final answer
         TestCase("parse.test.ts:57 the last message is the answer; what it thought is not; an empty one changes nothing") { t in
             let r = read(thread, line(["type": "item.completed", "item": ["type": "reasoning", "text": "Checking the procedure"]]),
                          message("I'm reading the docs now."), message("  Fixed, and the tests pass.\n"), message(""), completed)
@@ -207,6 +239,9 @@ enum CodexRunSuite {
             t.expectEqual(read(change("a.md", "add"), change("a.md", "update"), change("b.md", "delete"), change("c.md", "update", "failed"), change("/w/d.md", "update")).products,
                           ["a.md", "/w/d.md"])
         },
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexHarnessCrash › classifies a nonzero exit with no protocol-terminal event as a harness crash
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexHarnessCrash › does not classify runs whose turn reached a protocol-terminal event
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexHarnessCrash › does not classify successful exits or streams that never spoke the protocol
         TestCase("parse.test.ts:106, :113, :134 a protocol that began and nothing ended, and no clean exit, is a crash of the harness") { t in
             let open = read(thread, message("Checking now."), line(["type": "item.started", "item": ["type": "command_execution"]]))
             t.expect(open.sawEvent && open.terminal == nil)
@@ -219,6 +254,8 @@ enum CodexRunSuite {
     ]
 
     static let errors = [
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › classifyCodexAuthRefreshFailure › classifies explicit refresh-token failure messages
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › classifyCodexAuthRefreshFailure › does not classify bare 401 or quota messages as auth-refresh failures
         TestCase("parse.test.ts:165, :180 a refresh token used, gone by, taken back; a bare 401 and a limit are none of them") { t in
             t.expectEqual(CodexFailure.refresh("provider error: refresh_token_reused"), .reused)
             t.expectEqual(CodexFailure.refresh("OAuth failed: refresh token has expired"), .expired)
@@ -229,9 +266,13 @@ enum CodexRunSuite {
             // The sentence of Codex 0.153.2.
             t.expectEqual(CodexFailure.refresh("Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again."), .reused)
             t.expectEqual(CodexFailure.refresh("Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again."), .invalidated)
-            t.expectEqual(CodexFailure.refresh("oauth" + String(repeating: "x", count: 81) + " 401"), nil, "eighty characters apart is another sentence")
+            t.expectEqual(CodexFailure.refresh("oauth" + String(repeating: "x", count: 80) + " 401"), nil, "eighty characters apart is another sentence")
             t.expectEqual(CodexFailure.refresh("oauth" + String(repeating: "x", count: 79) + " 401"), .invalidated)
         },
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexUnknownSessionError › detects the current missing-rollout thread error
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexUnknownSessionError › still detects existing stale-session wordings
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexUnknownSessionError › does not classify unrelated Codex failures as stale sessions
+        // theirs: server/src/__tests__/codex-local-adapter.test.ts › codex_local stale session detection › treats missing rollout path as an unknown session error
         TestCase("parse.test.ts:187, :196, :202, codex-local-adapter.test.ts:28 a thread that is no more, in nine wordings and two of 0.153.2") { t in
             for text in ["Error: thread/resume: thread/resume failed: no rollout found for thread id d448e715-7607-4bcc-91fc-7a3c0c5a9632", "unknown thread id", "unknown session",
                          "state db missing rollout path for thread abc", "state db returned stale rollout path for thread abc", "session abc not found", "thread abc not found",
@@ -241,6 +282,11 @@ enum CodexRunSuite {
             }
             t.expect(!CodexFailure.isUnknownSession("model overloaded"))
         },
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexTransientUpstreamError › classifies the remote-compaction high-demand failure as transient upstream
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexTransientUpstreamError › classifies usage-limit windows as provider quota and extracts the retry time
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexTransientUpstreamError › classifies model-capacity messages as provider quota without reset metadata
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexTransientUpstreamError › parses explicit timezone hints on usage-limit retry windows
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexTransientUpstreamError › does not classify deterministic compaction errors as transient
         TestCase("parse.test.ts:208, :222, :233, :241, :250 high demand is transient; a limit is a quota, with its moment; a capacity has none; a wrong parameter is neither") { t in
             t.expect(CodexFailure.isTransient("Error running remote compact task: We're currently experiencing high demand, which may cause temporary errors."))
             t.expect(CodexFailure.isTransient("We're currently experiencing high demand, which may cause temporary errors."))
@@ -249,6 +295,7 @@ enum CodexRunSuite {
             let now = ISO8601DateFormatter().date(from: "2026-04-22T20:29:02Z")!
             t.expect(CodexFailure.isQuota(limit) && !CodexFailure.isTransient(limit))
             t.expectEqual(CodexFailure.retryNotBefore(limit, now: now, local: rome), ISO8601DateFormatter().date(from: "2026-04-22T21:31:00Z"), "the machine's own clock")
+            t.expect(!CodexFailure.isTransient("You've hit your usage limit: high demand, temporary errors."), "a limit is not waited for as a throttle is")
             let capacity = "The requested model is at capacity. Please try again later."
             t.expect(CodexFailure.isQuota(capacity) && !CodexFailure.isTransient(capacity))
             t.expectNil(CodexFailure.retryNotBefore(capacity, now: now, local: rome))
@@ -263,6 +310,13 @@ enum CodexRunSuite {
             t.expectEqual(CodexFailure.retryNotBefore("You've hit your usage limit. Try again at 5:31 PM (Nowhere/Land).", now: now, local: rome),
                           ISO8601DateFormatter().date(from: "2026-04-23T15:31:00Z"), "a zone nobody knows is the machine's, as theirs")
         },
+        // theirs: packages/adapters/codex-local/src/server/execute.stderr-error.test.ts › codex_local stderr fallback error derivation › skips the benign YOLO approvals warning and surfaces the real stderr error
+        // theirs: packages/adapters/codex-local/src/server/execute.stderr-error.test.ts › codex_local stderr fallback error derivation › skips adapter-injected [paperclip] diagnostic lines when picking the fallback error
+        // theirs: packages/adapters/codex-local/src/server/execute.stderr-error.test.ts › codex_local stderr fallback error derivation › falls back to the first non-empty stderr line when every line is benign
+        // theirs: packages/adapters/codex-local/src/server/execute.stderr-error.test.ts › codex_local stderr fallback error derivation › falls back to the exit-code message when stderr is empty
+        // theirs: packages/adapters/codex-local/src/server/execute.stderr-error.test.ts › firstMeaningfulStderrLine › returns the first line that is not a known benign warning
+        // theirs: packages/adapters/codex-local/src/server/execute.stderr-error.test.ts › firstMeaningfulStderrLine › keeps the first non-empty line when all lines are benign
+        // theirs: packages/adapters/codex-local/src/server/execute.stderr-error.test.ts › firstMeaningfulStderrLine › returns an empty string for blank input
         TestCase("execute.stderr-error.test.ts:124, :139, :153, :161, :171, :178, :182 the first line that may say why") { t in
             let yolo = "YOLO mode is enabled. All tool calls will be automatically approved."
             let none = CodexStreamReader()
@@ -277,6 +331,11 @@ enum CodexRunSuite {
             t.expectEqual(CodexFailure.firstMeaningful("") + CodexFailure.firstMeaningful(" \n\t\n"), "")
             _ = none
         },
+        // theirs: server/src/__tests__/codex-local-execute.test.ts › codex execute › classifies remote-compaction high-demand failures as retryable transient upstream errors
+        // theirs: server/src/__tests__/codex-local-execute.test.ts › codex execute › classifies mid-turn harness crashes as retryable transient upstream errors
+        // theirs: server/src/__tests__/codex-local-execute.test.ts › codex execute › persists retry-not-before metadata for codex provider quota failures
+        // theirs: server/src/__tests__/codex-local-execute.test.ts › codex execute › classifies Codex refresh-token auth failures without credential telemetry
+        // theirs: packages/adapters/codex-local/src/server/parse.test.ts › isCodexHarnessCrash › stays structural: agent output discussing network errors does not affect classification
         TestCase("codex-local-execute.test.ts:740, :825, :887, :952 the class and its cause; parse.test.ts:143 what the agent wrote is no reason") { t in
             let compact = failure([], stderr: "Error running remote compact task: We're currently experiencing high demand, which may cause temporary errors.")
             t.expectEqual([compact.code?.rawValue, compact.family.rawValue], ["busy", "transient_upstream"])
@@ -344,7 +403,7 @@ enum CodexRunSuite {
         },
         TestCase("kill -9 in the middle of a turn is the harness's crash, and its thread is gone on from; before any event it is a kill") { t in
             let crash = result([thread, message("Working.")], exit: 137, signal: 9)
-            t.expectEqual([crash.failure?.code?.rawValue, crash.session], ["harness_crash", "thread_123"])
+            t.expectEqual([crash.failure?.code?.rawValue, crash.session, crash.failure?.detail], ["harness_crash", "thread_123", "Codex was killed (SIGKILL)"])
             t.expectEqual(result([], exit: 137, signal: 9).failure?.code, .killed)
             t.expectEqual(result([thread], exit: 2).failure?.code, .harnessCrash)
         },
@@ -395,6 +454,7 @@ enum CodexRunSuite {
     static func item(_ phase: String, _ item: [String: Any]) -> [[String]] { entries(["type": "item.\(phase)", "item": item]) }
 
     static let log = TestSuite("Codex: its run's log, as a person reads it", [
+        // theirs: server/src/__tests__/codex-local-adapter.test.ts › codex_local ui stdout parser › parses turn and reasoning lifecycle events
         TestCase("codex-local-adapter.test.ts:37 a turn's beginning says nothing here; what it thinks and what it says are its own") { t in
             t.expectEqual(entries(["type": "thread.started", "thread_id": "x"]), [["start", "-", "Codex started (model codex)"]])
             t.expectEqual(entries(["type": "thread.started", "model": "gpt-6-sol"]), [["start", "-", "Codex started (model gpt-6-sol)"]])
@@ -403,6 +463,8 @@ enum CodexRunSuite {
             t.expectEqual(item("completed", ["type": "agent_message", "text": "hello"]), [["say", "-", "hello"]])
             t.expectEqual(item("completed", ["type": "agent_message", "text": ""]) + item("started", ["type": "reasoning"]), [])
         },
+        // theirs: server/src/__tests__/codex-local-adapter.test.ts › codex_local ui stdout parser › parses command execution and file changes
+        // theirs: server/src/__tests__/codex-local-adapter.test.ts › codex_local cli formatter › prints lifecycle, command execution, file change, and error events
         TestCase("codex-local-adapter.test.ts:57, :179 a command asked and answered, by its exit; the files it changed") { t in
             t.expectEqual(item("started", ["id": "item_2", "type": "command_execution", "command": "/bin/zsh -lc ls", "status": "in_progress"]), [["tool", "command_execution", "/bin/zsh -lc ls"]])
             func ran(_ code: Any, _ out: String, _ status: String = "completed") -> [[String]] {
@@ -421,6 +483,8 @@ enum CodexRunSuite {
             t.expectEqual(item("completed", ["type": "file_change", "changes": [], "status": "failed"]), [["error", "-", "file changes failed"]])
             t.expectEqual(item("started", ["type": "file_change", "changes": seven]), [])
         },
+        // theirs: server/src/__tests__/codex-local-adapter.test.ts › codex_local ui stdout parser › parses error items and failed turns
+        // theirs: server/src/__tests__/codex-local-adapter.test.ts › codex_local cli formatter › prints lifecycle, command execution, file change, and error events
         TestCase("codex-local-adapter.test.ts:125, :179 an item that is an error, a turn that failed, an error of its own") { t in
             t.expectEqual(item("completed", ["id": "item_0", "type": "error", "message": "recorded with model a but resuming with b"]), [["stderr", "-", "recorded with model a but resuming with b"]])
             t.expectEqual(entries(["type": "turn.failed", "error": ["message": "model access denied"], "usage": ["input_tokens": 10]]), [["error", "-", "model access denied"]])

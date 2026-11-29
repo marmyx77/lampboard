@@ -13,6 +13,8 @@ import Musl
 import Darwin
 #endif
 
+// theirs: packages/adapters/codex-local/src/server/quota.ts#CodexRpcClient at dadbc495
+// theirs: packages/adapters/codex-local/src/server/quota.ts#fetchCodexRpcQuota at dadbc495
 /// Codex's windows asked of `codex app-server` (E-C8): the account is read, no turn is
 /// started, no file of the sign-in's is opened here.
 struct CodexQuotaProbe {

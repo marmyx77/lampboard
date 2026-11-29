@@ -48,6 +48,7 @@ public enum RunToken {
         case ended = "its run has ended"
     }
 
+    // theirs: server/src/agent-auth-jwt.ts#createLocalAgentJwt at dadbc495
     /// A token and what the store keeps of it.
     public static func issue(run: String, execution: String, project: String, role: String?, instance: String, now: Date,
                              random: [UInt8]? = nil) -> (token: String, record: Record) {
@@ -70,6 +71,7 @@ public enum RunToken {
         SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
+    // theirs: server/src/agent-auth-jwt.ts#verifyLocalAgentJwt at dadbc495
     /// - Parameters:
     ///   - find: the record a digest has in this machine's store.
     ///   - live: whether a run goes on, by its id.

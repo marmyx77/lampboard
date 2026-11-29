@@ -5,6 +5,7 @@
 // a name that is not in it is refused. See Ported/PAPERCLIP.md.
 import Foundation
 
+// theirs: packages/adapter-utils/src/types.ts#ConfigFieldSchema at dadbc495
 /// One setting an agent takes in a spec's `settings`.
 public struct AgentSetting: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case string, bool, number, list, map, object }

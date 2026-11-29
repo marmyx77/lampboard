@@ -22,6 +22,7 @@ public enum CodexFailure {
     static let invalidGrant = RunFailure.rx(#"\binvalid_grant\b"#)
     static let contextual = RunFailure.rx(#"(?:(?:oauth|refresh|access[_\s-]?token|bearer|credential).{0,80}(?:\b401\b|unauthori[sz]ed|\binvalid[\s-]grant\b)|(?:\b401\b|unauthori[sz]ed|\binvalid[\s-]grant\b).{0,80}(?:oauth|refresh|access[_\s-]?token|bearer|credential))"#)
 
+    // theirs: packages/adapters/codex-local/src/server/parse.ts#classifyCodexAuthRefreshFailure at dadbc495
     public static func refresh(_ text: String) -> RefreshFailure? {
         if RunFailure.matches(reused, text) { return .reused }
         if RunFailure.matches(expired, text) { return .expired }
@@ -33,8 +34,10 @@ public enum CodexFailure {
     static let capacity = RunFailure.rx(#"(?:model (?:is )?at capacity|at capacity for this model|is at capacity|capacity limit)"#)
     static let quota = RunFailure.rx(#"(?:you(?:'|’)ve hit your usage limit|usage limit|model (?:is )?at capacity|at capacity for this model|capacity limit|quota exceeded|to use codex with your chatgpt plan, upgrade)"#)
 
+    // theirs: packages/adapters/codex-local/src/server/parse.ts#isCodexProviderQuotaError at dadbc495
     public static func isQuota(_ text: String) -> Bool { RunFailure.matches(quota, text) }
 
+    // theirs: packages/adapters/codex-local/src/server/parse.ts#extractCodexRetryNotBefore at dadbc495
     /// When a spent window comes back: Codex writes the machine's own clock.
     public static func retryNotBefore(_ text: String, now: Date, local: TimeZone = .current) -> Date? {
         guard RunFailure.matches(usageLimit, text) else { return nil }
@@ -45,6 +48,7 @@ public enum CodexFailure {
     static let compaction = RunFailure.rx(#"remote\s+compact\s+task"#)
     static let demand = RunFailure.rx(#"high\s+demand|temporary\s+errors"#)
 
+    // theirs: packages/adapters/codex-local/src/server/parse.ts#isCodexTransientUpstreamError at dadbc495
     public static func isTransient(_ text: String) -> Bool {
         guard !isQuota(text), RunFailure.matches(upstream, text) else { return false }
         return RunFailure.matches(compaction, text) || RunFailure.matches(demand, text)
@@ -52,6 +56,7 @@ public enum CodexFailure {
 
     static let unknown = RunFailure.rx(#"unknown (session|thread)|session .* not found|thread .* not found|conversation .* not found|missing rollout path for thread|state db missing rollout path|state db returned stale rollout path|no rollout found for (?:thread|conversation) id|no thread with id"#)
 
+    // theirs: packages/adapters/codex-local/src/server/parse.ts#isCodexUnknownSessionError at dadbc495
     public static func isUnknownSession(_ text: String) -> Bool { RunFailure.matches(unknown, text) }
 
     // MARK: standard error
@@ -63,11 +68,13 @@ public enum CodexFailure {
         ClaudeStreamReader.lines(of: text).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
+    // theirs: packages/adapters/codex-local/src/server/execute.ts#stripCodexRolloutNoise at dadbc495
     /// Without the lines about threads that are not this run's.
     public static func withoutNoise(_ stderr: String) -> String {
         stderr.components(separatedBy: "\n").filter { !RunFailure.matches(noise, $0.trimmingCharacters(in: .whitespacesAndNewlines)) }.joined(separator: "\n")
     }
 
+    // theirs: packages/adapters/codex-local/src/server/execute.ts#firstMeaningfulStderrLine at dadbc495
     /// The first line that may say why; the first of all when every one is harmless.
     public static func firstMeaningful(_ stderr: String) -> String {
         let all = lines(stderr)
@@ -125,19 +132,19 @@ public enum CodexFailure {
         // Around a message that says why in words nobody knows, only the sign-in counts:
         // the rest of the log may be about a tool's own service.
         if let found = stream.errorMessage == nil ? around : (own ?? (around?.cls == .loginRequired ? around : nil)) { return found }
-        if stream.crashed(exitCode: exitCode) || (signal != nil && stream.sawEvent && stream.terminal == nil) {
-            return RunDiagnosis(.harnessCrash, .process)
-        }
+        // A signal's exit is 128 and it: it is no clean one either.
+        if stream.crashed(exitCode: exitCode) { return RunDiagnosis(.harnessCrash, .process) }
         if signal != nil { return RunDiagnosis(.killed, .process) }
         return RunDiagnosis(.unclassified, .none)
     }
 
     /// What a person reads of it: Codex's own error, else the first line that says
     /// something, else how it exited.
-    static func words(_ stream: CodexStreamReader, stderr: String, exitCode: Int32) -> String {
+    static func words(_ stream: CodexStreamReader, stderr: String, exitCode: Int32, signal: Int32? = nil) -> String {
         if let said = stream.errorMessage { return said }
         let line = firstMeaningful(withoutNoise(stderr))
         if !line.isEmpty { return line }
-        return stream.plain.first { !RunFailure.matches(benign, $0) } ?? "Codex exited with code \(exitCode)"
+        return stream.plain.first { !RunFailure.matches(benign, $0) } ?? signal.map { "Codex was killed (\(RunFailureCause.signalName($0)))" }
+            ?? "Codex exited with code \(exitCode)"
     }
 }

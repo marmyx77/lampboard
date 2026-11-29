@@ -8,6 +8,7 @@ import Foundation
 /// A record of `codex exec --json` as a person reads it.
 extension RunLogEntry {
 
+    // theirs: packages/adapters/codex-local/src/ui/parse-stdout.ts#parseCodexStdoutLine at dadbc495
     /// Nil when the record is not Codex's.
     static func codex(_ type: String, _ object: [String: Any], line: String, _ one: (Kind, String, String?) -> RunLogEntry) -> [RunLogEntry]? {
         switch type {
@@ -31,6 +32,7 @@ extension RunLogEntry {
         return text
     }
 
+    // theirs: packages/adapters/codex-local/src/ui/parse-stdout.ts#parseCodexItem at dadbc495
     private static func codexItem(_ item: [String: Any], done: Bool, _ one: (Kind, String, String?) -> RunLogEntry) -> [RunLogEntry] {
         let type = text(item["type"]), bad = isBad(item)
         switch type {
@@ -67,6 +69,7 @@ extension RunLogEntry {
         item["is_error"] as? Bool == true || ["failed", "errored", "error", "cancelled"].contains(text(item["status"]))
     }
 
+    // theirs: packages/adapters/codex-local/src/ui/parse-stdout.ts#parseToolUseItem at dadbc495
     /// A tool of a server's, or an item of a kind nobody here knows.
     private static func tool(_ item: [String: Any], _ type: String, done: Bool, bad: Bool, _ one: (Kind, String, String?) -> RunLogEntry) -> [RunLogEntry] {
         let known = ["tool_use", "tool_result", "mcp_tool_call", "web_search"].contains(type)

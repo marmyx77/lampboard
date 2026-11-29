@@ -30,6 +30,7 @@ public struct CodexQuota: Equatable, Sendable {
     static let root = "codex"
     static let session = "5h limit", week = "Weekly limit"
 
+    // theirs: packages/adapters/codex-local/src/server/quota.ts#mapCodexRpcQuota at dadbc495
     /// The result of `account/rateLimits/read`, and of `account/read` for the plan.
     public init(_ result: [String: Engine.JSON], account: [String: Engine.JSON] = [:]) {
         let first = result.object("rateLimits"), others = result.object("rateLimitsByLimitId")
@@ -50,6 +51,7 @@ public struct CodexQuota: Equatable, Sendable {
         plan = said.isEmpty ? (own.isEmpty ? nil : own) : said
     }
 
+    // theirs: packages/adapters/codex-local/src/server/quota.ts#normalizeCodexUsedPercent at dadbc495
     /// Both are percentage points, a fraction of one too; past a hundred it is a hundred.
     static func percent(_ value: Engine.JSON?) -> Double? {
         guard case .number(let n)? = value, n.isFinite else { return nil }
@@ -63,6 +65,7 @@ public struct CodexQuota: Equatable, Sendable {
         return Window(label: label, usedPercent: percent(window["usedPercent"]), resetsAt: resets)
     }
 
+    // theirs: packages/adapters/codex-local/src/server/quota.ts#parseCreditBalance at dadbc495
     private static func credits(_ value: Engine.JSON?) -> Window? {
         guard case .object(let credits)? = value, credits["unlimited"] != .bool(true) else { return nil }
         func dollars(_ n: Double) -> String { String(format: "$%.2f remaining", n) }
@@ -94,6 +97,7 @@ public struct CodexQuota: Equatable, Sendable {
         case result(id: Int, [String: Engine.JSON]), error(id: Int, String)
     }
 
+    // theirs: packages/adapters/codex-local/src/server/quota.ts#CodexRpcClient (onStdout) at dadbc495
     /// A reply of the app-server's, or nil for a line that is none.
     public static func reply(_ line: String) -> Reply? {
         guard case .object(let frame)? = try? JSONDecoder().decode(Engine.JSON.self, from: Data(line.trimmingCharacters(in: .whitespacesAndNewlines).utf8)),

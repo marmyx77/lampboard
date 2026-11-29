@@ -209,7 +209,7 @@ struct HubTeamEditor: View {
                         Picker("", selection: Binding(get: { AgentChoice(role.wrappedValue.settings.agent) },
                                                       set: { role.wrappedValue.settings.agent = $0.agent })) {
                             ForEach(AgentChoice.offered(installed: installed, current: AgentChoice(r.settings.agent)), id: \.self) {
-                                Text($0.label).tag($0)
+                                Text($0.title(installed: installed)).tag($0)
                             }
                         }
                     }

@@ -33,12 +33,14 @@ public enum PlainTaskRun {
         return nil
     }
 
+    // theirs: server/src/adapters/process/execute.ts#executeProcess at dadbc495
     /// Its variables, those that are `lampd`'s own left out: what a run is told of
     /// itself comes from the run.
     public static func environment(_ spec: TaskSpec) -> [String: String] {
         spec.map("env").filter { !$0.key.hasPrefix("LAMPBOARD_") && !$0.key.hasPrefix("LAMPD_") }
     }
 
+    // theirs: server/src/adapters/process/execute.ts#executeProcess at dadbc495
     public static func result(spec: TaskSpec, stdout: String, stderr: String, exitCode: Int32, signal: Int32? = nil, startedAt: Date, endedAt: Date,
                               interruption: ClaudeTaskRun.Interruption? = nil, account: String = "default", known: [String] = []) -> TaskResult {
         let verdict = AgentVerdict(spec: spec, startedAt: startedAt, endedAt: endedAt, account: account, known: known, signal: signal)

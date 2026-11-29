@@ -8,6 +8,7 @@ import Foundation
 /// Claude's models, in the order they are shown.
 public enum ClaudeModels {
 
+    // theirs: packages/adapters/claude-local/src/index.ts#models at dadbc495
     public static let known = ["claude-fable-5-2", "claude-mythos-5", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5", "claude-fable-5-1", "claude-fable-5",
                                "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5", "claude-sonnet-5", "claude-sonnet-4-6",
                                "claude-sonnet-4-5"]
@@ -27,6 +28,7 @@ public enum ClaudeModels {
         public var snapshot: Int
     }
 
+    // theirs: packages/adapters/claude-local/src/server/model-order.ts#parseClaudeModelId at dadbc495
     /// Nil for an id that is no Claude model's.
     public static func key(_ id: String) -> Key? {
         var bare = id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -54,6 +56,7 @@ public enum ClaudeModels {
         return nil
     }
 
+    // theirs: packages/adapters/claude-local/src/server/model-order.ts#sortClaudeModels at dadbc495
     /// The newest release of each family first, by capability; then the older ones the
     /// same way; what is no Claude model at the end, as it came.
     public static func sorted(_ ids: [String]) -> [String] {

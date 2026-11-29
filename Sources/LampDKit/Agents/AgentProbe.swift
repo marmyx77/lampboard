@@ -26,6 +26,7 @@ extension RoleProbe {
         EnvironmentTest(agent: adapter.rawValue, checks: checks, testedAt: now(), ran: false)
     }
 
+    // theirs: server/src/adapters/process/test.ts#testEnvironment at dadbc495
     private func program(_ config: ProbeConfig) -> [EnvironmentCheck] {
         var checks = [config.command.map { EnvironmentCheck("process_command_present", .info, "Configured command: \($0)") }
             ?? EnvironmentCheck("process_command_missing", .error, "A program needs a command.", hint: "Name an executable by its absolute path.")]
@@ -38,6 +39,7 @@ extension RoleProbe {
         return checks + settings(.process, config)
     }
 
+    // theirs: server/src/adapters/http/test.ts#testEnvironment at dadbc495
     private func address(_ config: ProbeConfig) -> [EnvironmentCheck] {
         let spec = TaskSpec(id: "test", adapter: .http, folder: config.folder, instructions: Probe.prompt, settings: config.settings)
         guard let url = spec.text("url"), !url.trimmed.isEmpty else {

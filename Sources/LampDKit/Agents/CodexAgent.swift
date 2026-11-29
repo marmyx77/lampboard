@@ -29,6 +29,7 @@ struct CodexAgent: AgentAdapter {
         }
     }
 
+    // theirs: packages/adapters/codex-local/src/server/execute.ts#execute at dadbc495
     func run(_ call: AgentCall) -> TaskResult {
         guard let codex = locate(call.environment) else { return unrun(call, "no codex on this machine") }
         let first = attempt(call, codex: codex)
@@ -72,6 +73,7 @@ struct CodexAgent: AgentAdapter {
                                input: Data(prompt(call.spec).utf8), limits: limits), words.notes)
     }
 
+    // theirs: packages/adapters/codex-local/src/server/execute.ts#execute (runAttempt) at dadbc495
     func attempt(_ call: AgentCall, codex: String) -> (result: TaskResult, stream: CodexStreamReader) {
         let (invocation, notes) = Self.invocation(call, codex: codex)
         let reading = Reading()

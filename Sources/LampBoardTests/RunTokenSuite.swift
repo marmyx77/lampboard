@@ -21,6 +21,8 @@ enum RunTokenSuite {
     }
 
     static let suite = TestSuite("A run's token", [
+        // theirs: server/src/__tests__/agent-auth-jwt.test.ts › agent local JWT › creates and verifies a token
+        // theirs: server/src/__tests__/agent-auth-jwt.test.ts › agent local JWT › keeps live-plane heartbeat tokens authenticating across mint/verify
         TestCase("agent-auth-jwt.test.ts:53 made and verified: the run, its project, its role; :220 again and again while the run goes on") { t in
             let (token, record) = issue()
             t.expect(token.hasPrefix("lbrt_") && token.count == 48, token)
@@ -30,6 +32,8 @@ enum RunTokenSuite {
             t.expect(Set((0..<50).map { _ in RunToken.issue(run: "t#1", execution: "t", project: "p", role: nil, instance: "i", now: now).token }).count == 50, "no two are the same")
             t.expectEqual(issue(random: 255).token, "lbrt_" + String(repeating: "_", count: 42) + "8", "in an alphabet a command line and an address take")
         },
+        // theirs: server/src/__tests__/agent-auth-jwt.test.ts › agent local JWT › returns null when secret is missing
+        // theirs: server/src/__tests__/agent-auth-jwt.test.ts › agent local JWT › rejects issuer/audience mismatch
         TestCase("agent-auth-jwt.test.ts:88 one that no run here has is nobody's; :120 what is no token of a run is not looked for") { t in
             let (token, record) = issue()
             t.expectEqual(verify(token, []), "unknown")
@@ -40,6 +44,8 @@ enum RunTokenSuite {
             }
             t.expectEqual(looked, 0)
         },
+        // theirs: server/src/__tests__/agent-auth-jwt.test.ts › agent local JWT › rejects expired tokens
+        // theirs: server/src/__tests__/agent-auth-jwt.test.ts › agent local JWT › defaults TTL to 48h when …AGENT_JWT_TTL_SECONDS is unset
         TestCase("agent-auth-jwt.test.ts:111, :262 it is good for two days, and not for a second more; not before it was made") { t in
             let (token, record) = issue()
             t.expectEqual(record.expiresAt.timeIntervalSince(record.issuedAt), 48 * 3600)
@@ -48,6 +54,9 @@ enum RunTokenSuite {
             t.expectEqual(verify(token, [record], at: now.addingTimeInterval(-61)), "expired")
             t.expectEqual(verify(token, [record], at: now.addingTimeInterval(-60)), "t#1 shop/qa", "a clock put right by a minute")
         },
+        // theirs: server/src/__tests__/agent-auth-jwt.test.ts › agent local JWT › stamps the minting instance id into the token claims
+        // theirs: server/src/__tests__/agent-auth-jwt.test.ts › agent local JWT › rejects a fork/worktree-minted token on the live control plane
+        // theirs: server/src/__tests__/agent-auth-jwt.test.ts › agent local JWT › rejects a token whose instance_id claim is forged to match the live plane
         TestCase("agent-auth-jwt.test.ts:194, :202, :233 it is of the lampd that made it, and no other takes it, whatever the record says") { t in
             let (token, record) = issue("/fork/engine.db")
             t.expectEqual(record.instance, "/fork/engine.db")
@@ -85,6 +94,12 @@ enum RunTokenSuite {
     /// packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts; what it says with
     /// timers is said here by asking at the moment.
     static let inactivity = TestSuite("A run that stands still", [
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › resolveCodexInactivityTimeout › defaults to 30 minutes
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › resolveCodexInactivityTimeout › uses default when value is unset
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › resolveCodexInactivityTimeout › treats explicit null as disabled
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › resolveCodexInactivityTimeout › returns configured value for positive numbers
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › resolveCodexInactivityTimeout › falls back to default for non-positive numbers
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › resolveCodexInactivityTimeout › falls back to default for non-number, non-null values
         TestCase("output-inactivity-monitor.test.ts:54, :58, :65, :72, :79, :92 half an hour when nothing is said; 0 is never; a number is it") { t in
             t.expectEqual(RunInactivity.standard, 1800)
             t.expectEqual(RunInactivity.timeout(nil), 1800)
@@ -93,11 +108,14 @@ enum RunTokenSuite {
             let spec = { (n: Int) in TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", inactivitySeconds: n) }
             t.expectEqual(spec(-1).problem, "inactivitySeconds is 0 for never, or from a minute to a day", "theirs takes the default for it; here it is refused")
         },
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › createCodexOutputInactivityMonitor (acceptance criteria 3: disabled) › resolveCodexInactivityTimeout returns disabled for null and the adapter creates no monitor
         TestCase("output-inactivity-monitor.test.ts:310 never is no monitor") { t in
             t.expectNil(RunInactivity(timeout: nil, startedAt: now))
             t.expectNil(RunInactivity(timeout: 0, startedAt: now))
             t.expectNil(RunInactivity(timeout: -1, startedAt: now))
         },
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › formatOutputInactivityMonitorErrorMessage › formats minutes and seconds
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › CODEX_OUTPUT_INACTIVITY_MONITOR_SIGTERM_GRACE_MS › matches the 5-second grace window required by NEE-81
         TestCase("output-inactivity-monitor.test.ts:101, :326 its words; five seconds between the two signals") { t in
             t.expectEqual(RunInactivity.message("codex", elapsed: 1800), "monitor: no codex activity (output or process) for 30m 0s")
             t.expectEqual(RunInactivity.message("codex", elapsed: 1803), "monitor: no codex activity (output or process) for 30m 3s")
@@ -105,6 +123,8 @@ enum RunTokenSuite {
             t.expectEqual(RunInactivity.message("codex", elapsed: -4), "monitor: no codex activity (output or process) for 0m 0s")
             t.expectEqual(RunInactivity.grace, 5)
         },
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › createCodexOutputInactivityMonitor (acceptance criteria 1: fires) › fires after timeoutMs when child emits one event then goes silent
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › createCodexOutputInactivityMonitor (acceptance criteria 1: fires) › only fires once even if more silence elapses after firing
         TestCase("output-inactivity-monitor.test.ts:116, :151 one event and then silence: at the limit and not before, and once") { t in
             var m = monitor(60)
             m.wrote(at: now.addingTimeInterval(10))
@@ -116,6 +136,11 @@ enum RunTokenSuite {
             m.worked(at: now.addingTimeInterval(501))
             t.expectEqual([m.lastActivityAt, m.firedAt], [now.addingTimeInterval(10), now.addingTimeInterval(70)], "and nothing after it counts")
         },
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › createCodexOutputInactivityMonitor (acceptance criteria 1: fires) › resets on non-JSON stdout bytes
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › createCodexOutputInactivityMonitor (acceptance criteria 1: fires) › resets on process activity without output
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › createCodexOutputInactivityMonitor (acceptance criteria 2: does not fire) › keeps long verification alive while non-JSON stdout and stderr bytes continue
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › createCodexOutputInactivityMonitor (acceptance criteria 2: does not fire) › does not fire when events arrive every (threshold - 1s)
+        // theirs: packages/adapters/codex-local/src/server/output-inactivity-monitor.test.ts › createCodexOutputInactivityMonitor (acceptance criteria 2: does not fire) › multiple events in one chunk all reset the timer
         TestCase("output-inactivity-monitor.test.ts:170, :196, :221, :251, :281 any byte and any work start it again, at the second before too") { t in
             var m = monitor(60)
             for i in 1...10 {

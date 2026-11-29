@@ -44,6 +44,8 @@ enum CodexQuotaProbeSuite {
     }
 
     static let suite = TestSuite("lampd: Codex's windows", [
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › reads account quota with a supported approval policy and never starts a model turn
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › tolerates non-object lines and parses fragmented, out-of-order replies
         TestCase("quota-spawn-error.test.ts:96, :137 the account is read, no turn is started; lines that are no reply, replies out of order and in pieces; nothing is left behind") { t in
             let f = temp()
             defer { try? FileManager.default.removeItem(atPath: f) }
@@ -57,7 +59,11 @@ enum CodexQuotaProbeSuite {
             t.expectEqual(asked, ["initialize", "initialized", "account/rateLimits/read", "account/read"])
             t.expect(FakeClaude.pid(f + "/pid").map { FakeClaude.gone($0, within: 2) } == true)
         },
-        TestCase("quota-spawn-error.test.ts:119, :131, :249 an error keeps its class; an answer that is none; the sign-in said on its standard error") { t in
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › rejects RPC error envelopes and preserves their authentication classification
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › rejects an invalid result envelope (%s)
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › classifies app-server refresh-token failures as quota probe auth errors
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › does not crash the process when codex is missing; getQuotaWindows returns ok: false
+        TestCase("quota-spawn-error.test.ts:119, :131, :249, :387 an error keeps its class; an answer that is none; the sign-in said on its standard error") { t in
             let f = temp()
             defer { try? FileManager.default.removeItem(atPath: f) }
             t.expectEqual(failure(probe(server(f, limits: #"'{"id":2,"error":{"message":"OAuth failed: refresh token has expired"}}'"#)))?.refresh, .expired)
@@ -65,8 +71,10 @@ enum CodexQuotaProbeSuite {
             let said = failure(probe(server(f, before: "echo 'OAuth failed: invalid_grant' >&2; exit 1")))
             t.expectEqual([said?.description, said?.refresh?.rawValue], ["OAuth failed: invalid_grant", "refresh_token_invalidated"])
             t.expectEqual(failure(probe(server(f, before: "exit 0")))?.description, "codex app-server closed unexpectedly")
-            t.expectEqual(failure(probe(f + "/none"))?.description, "codex could not be started", ":387 a codex that is not there is no crash")
+            t.expectEqual(failure(probe(f + "/none"))?.description, "codex could not be started", "a codex that is not there is no crash")
         },
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › bounds stdout buffering with and without a completed frame (newline: %s)
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › bounds stderr diagnostics when the process exits
         TestCase("quota-spawn-error.test.ts:156, :166 what it says is bounded, with a newline and without; so is what it says wrong, its end kept") { t in
             let f = temp()
             defer { try? FileManager.default.removeItem(atPath: f) }
@@ -77,6 +85,10 @@ enum CodexQuotaProbeSuite {
             let long = failure(probe(server(f, before: "head -c 131072 /dev/zero | tr '\\0' x >&2; printf ' end of diagnostic' >&2; exit 1")))?.description ?? ""
             t.expect(long.utf8.count <= 4000 && long.hasSuffix("end of diagnostic"), "\(long.count)")
         },
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › handles a broken stdin without an uncaught stream error
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › clears other pending requests when a probe times out and kills a child that ignores SIGTERM
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › bounds shutdown even if a killed child never emits close
+        // theirs: packages/adapters/codex-local/src/server/quota-spawn-error.test.ts › CodexRpcClient spawn failures › reaps a real subprocess that ignores SIGTERM
         TestCase("quota-spawn-error.test.ts:178, :187, :209, :222 its input closed, no answer, a server that ignores SIGTERM: in its time, and gone") { t in
             let f = temp()
             defer { try? FileManager.default.removeItem(atPath: f) }

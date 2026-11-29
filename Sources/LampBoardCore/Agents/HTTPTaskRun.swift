@@ -46,7 +46,7 @@ public enum HTTPTaskRun {
         }
         for (name, value) in spec.map("headers").sorted(by: { $0.key < $1.key }) {
             guard isHeader(name), isValue(value) else { return "settings.headers: «\(name)» is no header" }
-            if SecretRedaction.isSecretName(name.utf8) || ["authorization", "cookie", "proxy-authorization"].contains(name.lowercased()) {
+            if SecretRedaction.isSecretName(name.utf8) {
                 return "settings.headers: \(name) carries a secret, and a spec is kept in plain text: use headerFiles"
             }
         }
@@ -67,6 +67,7 @@ public enum HTTPTaskRun {
 
     public static func method(_ spec: TaskSpec) -> String { spec.text("method") ?? "POST" }
 
+    // theirs: server/src/adapters/http/execute.ts#execute at dadbc495
     /// What is sent: the configured fields, and the run's own over them.
     public static func body(_ spec: TaskSpec, run: String?, role: String?) -> Data {
         var object: [String: Engine.JSON] = [:]
@@ -86,6 +87,7 @@ public enum HTTPTaskRun {
         return value
     }
 
+    // theirs: server/src/adapters/http/execute.ts#execute at dadbc495
     /// - Parameters:
     ///   - address: the request, as it is said to the person: never its query.
     public static func result(spec: TaskSpec, answer: Answer?, fault: Fault? = nil, address: String, startedAt: Date, endedAt: Date,

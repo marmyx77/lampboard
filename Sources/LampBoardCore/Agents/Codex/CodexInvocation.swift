@@ -43,6 +43,7 @@ public struct CodexInvocation: Equatable, Sendable {
     static let sandboxWord = RunFailure.rx(#"^(--sandbox(?:=|$)|-s|--profile(?:=|$)|-p|--full-auto$|--yolo$|--dangerously-bypass-approvals-and-sandbox$)"#)
     static let sandboxValue = RunFailure.rx(#"^(?:(?:--config=|-c=?)\s*)?(?:sandbox_mode|profile)\s*="#)
 
+    // theirs: packages/adapters/codex-local/src/index.ts#resolveCodexLocalCliPolicy at dadbc495
     static func policy(extra: [String], bypass: Bool?) -> Policy {
         Policy(explicitSandbox: extra.contains { matches(sandboxWord, $0) || matches(sandboxValue, $0) }, bypass: bypass ?? false)
     }
@@ -62,6 +63,7 @@ public struct CodexInvocation: Equatable, Sendable {
 
     static let skipCheck = "--skip-git-repo-check"
 
+    // theirs: packages/adapters/codex-local/src/server/codex-args.ts#buildCodexExecArgs at dadbc495
     /// - Parameters:
     ///   - insideRepository: outside one Codex refuses to start unless it is told.
     public static func make(model: String? = nil, effort: String? = nil, search: Bool = false, fast: Bool = false, network: Bool = true,
@@ -106,17 +108,16 @@ public struct CodexInvocation: Equatable, Sendable {
 
     // MARK: what its shell is given
 
-    static let providerKeys: Set<String> = ["OPENAI_API_KEY", "CODEX_API_KEY"]
     /// What a shell may need whether or not the run's environment has it.
     static let shellNames = ["PATH", "HOME", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "TEMP", "TMP", "CODEX_HOME",
                              "SSL_CERT_FILE", "SSL_CERT_DIR", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS", "DENO_CERT", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"]
     private static let secretName = RunFailure.rx("key|secret|token")
 
+    // theirs: packages/adapter-utils/src/codex-shell-environment.ts#codexShellEnvironmentKeys at dadbc495
     /// Names only: a value never reaches a command line.
     static func shellKeys(_ environment: [String: String]) -> [String] {
         let own = environment.keys.filter { name in
-            name.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil && !providerKeys.contains(name.uppercased())
-                && (name == RunToken.variable || !matches(secretName, name))
+            name.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil && (name == RunToken.variable || !matches(secretName, name))
         }
         return Set(shellNames + own).sorted()
     }

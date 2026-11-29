@@ -30,6 +30,7 @@ public struct TaskAdapter: RawRepresentable, Codable, Hashable, Sendable, Custom
     }
 }
 
+// theirs: packages/adapter-utils/src/types.ts#ServerAdapterModule at dadbc495
 /// What an agent is and what it takes: the one entry of it in the registry.
 public struct AgentDescriptor: Codable, Equatable, Sendable {
 
@@ -48,6 +49,7 @@ public struct AgentDescriptor: Codable, Equatable, Sendable {
     /// program, asks its address, or nothing.
     public enum Test: String, Codable, Sendable { case hello, lookup, address }
 
+    // theirs: packages/adapter-utils/src/session-compaction.ts#AdapterSessionManagement at dadbc495
     /// How its context is kept small.
     public struct SessionManagement: Codable, Equatable, Sendable {
         public var resumes: Bool
