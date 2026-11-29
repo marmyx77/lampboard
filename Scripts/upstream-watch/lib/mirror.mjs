@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 export class Mirror {
   #blobs = new Map();
   #trees = new Map();
+  #bytes = 0;
 
   constructor(path) {
     this.path = path;
@@ -30,6 +31,7 @@ export class Mirror {
         map.set(path, meta.split(" ")[2]);
       }
       this.#trees.set(commit, map);
+      if (this.#trees.size > 6) this.#trees.delete(this.#trees.keys().next().value);
     }
     return this.#trees.get(commit);
   }
@@ -46,8 +48,19 @@ export class Mirror {
       const end = r.stdout.indexOf(10, at);
       const [, type, size] = r.stdout.subarray(at, end).toString().split(" ");
       if (type !== "blob") throw new Error(`${blob}: ${type}`);
-      this.#blobs.set(blob, r.stdout.subarray(end + 1, end + 1 + Number(size)).toString("utf8"));
+      this.#keep(blob, r.stdout.subarray(end + 1, end + 1 + Number(size)).toString("utf8"));
       at = end + 1 + Number(size) + 1;
+    }
+  }
+
+  // The oldest go when there are too many: a file is read again at little cost.
+  #keep(blob, text) {
+    this.#blobs.set(blob, text);
+    this.#bytes += text.length;
+    for (const [old, t] of this.#blobs) {
+      if (this.#bytes < 400e6 || old === blob) break;
+      this.#blobs.delete(old);
+      this.#bytes -= t.length;
     }
   }
 

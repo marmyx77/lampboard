@@ -5,6 +5,7 @@
 //   watch.mjs hash    --mirror DIR path#name       a hook for a register line, as JSON
 //   watch.mjs follow  --mirror DIR [--from A] --to B [--per-commit] [--json FILE]
 //   watch.mjs report  --json FILE [--dispositions FILE] [--out FILE]     for a person
+//   watch.mjs judge   --mirror DIR --json FILE [--out FILE]   which cases can be run against ours
 //   watch.mjs advance --mirror DIR --json FILE --dispositions FILE       only with none open
 //
 // The mirror is a bare clone this tool only reads: it fetches nothing.
@@ -18,6 +19,7 @@ import { Reader } from "./lib/snapshot.mjs";
 import { readRegister } from "./lib/register.mjs";
 import { compare, followed, setupChanged } from "./lib/compare.mjs";
 import { perCommit } from "./lib/commits.mjs";
+import { judgeCase } from "./lib/judge.mjs";
 import { hookFor, verify } from "./lib/verify.mjs";
 import { reportText } from "./lib/report.mjs";
 import { advance, readDispositions } from "./lib/advance.mjs";
@@ -107,6 +109,23 @@ const commands = {
     return 0;
   },
 
+  // Which of the changed and new cases can be run against ours, and which cannot and why.
+  judge(args) {
+    const { reader, register } = open(args);
+    const result = JSON.parse(readFileSync(args.json, "utf8"));
+    const map = JSON.parse(readFileSync(args.map ?? join(here, "judge-map.json"), "utf8"));
+    const cases = result.findings.filter((f) => f.kind === "case" && f.class !== "gone" && f.class !== "moved only");
+    const judged = cases.map((f) => {
+      const [path, ...title] = f.to?.includes(" › ") ? f.to.split(" › ") : [f.to ?? f.path, f.name];
+      return { ...judgeCase(reader, result.to, path, title.join(" › "), map), class: f.class, path, title: title.join(" › "), rows: f.rows, ours: oursOf(register, f) };
+    });
+    if (args.out) writeFileSync(args.out, JSON.stringify(judged));
+    const by = {};
+    for (const j of judged) { const k = j.can === "no" ? `no: ${j.why.replace(/imports .*/, "imports something else")}` : j.can; by[k] = (by[k] ?? 0) + 1; }
+    console.log(JSON.stringify({ cases: judged.length, ...by }));
+    return 0;
+  },
+
   advance(args) {
     const all = open(args);
     const result = JSON.parse(readFileSync(args.json, "utf8"));
@@ -123,6 +142,8 @@ function commitsOf(touching, f) {
   return [...new Set([...paths].flatMap((p) => touching.get(p) ?? []))].slice(0, 12);
 }
 
+const oursOf = (register, f) => [...new Set(register.lines.filter((l) => f.rows.includes(l.id)).flatMap((l) => l.ours.map((o) => `${o.path}#${o.symbol}`)))].slice(0, 6);
+
 const releaseNotes = (changes) => changes.filter((c) => c.status !== "D" && /^releases\/.*\.md$/.test(c.path)).map((c) => c.path);
 
 // What this tool knows it cannot see, counted on what is followed.
@@ -138,5 +159,5 @@ function blindSpots(register, follow, reader, commit) {
 
 const args = parseArgs(process.argv.slice(3));
 const command = commands[process.argv[2]];
-if (!command) { console.error("watch.mjs verify | hash | follow | report | advance"); process.exit(3); }
+if (!command) { console.error("watch.mjs verify | hash | follow | report | judge | advance"); process.exit(3); }
 process.exitCode = command(args);

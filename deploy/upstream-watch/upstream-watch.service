@@ -1,0 +1,17 @@
+# What happened upstream to what LampBoard took (D269). Nothing installs this unit and
+# nothing enables it: the paths below are the person's to fill in an override.
+
+[Unit]
+Description=LampBoard: what changed upstream in what was ported
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/upstream-watch/env
+ExecStart=/bin/bash -c 'exec "$UPSTREAM_REPO/deploy/upstream-watch/upstream-watch.sh"'
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=4G
+TimeoutStartSec=30min

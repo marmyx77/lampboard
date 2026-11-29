@@ -78,17 +78,22 @@ function groupBy(list, key) {
 
 export class Reader {
   #views = new Map();
-  constructor(ts, mirror, keep = 600) { this.ts = ts; this.mirror = mirror; this.keep = keep; }
+  #held = 0;
+  // A syntax tree is some thirty times its text: what is held is counted in text.
+  constructor(ts, mirror, keep = 30e6) { this.ts = ts; this.mirror = mirror; this.keep = keep; }
 
   view(commit, path) {
     const blob = this.mirror.blob(commit, path);
     if (!blob) return null;
     const key = `${blob} ${path}`;
     let view = this.#views.get(key);
-    if (!view) {
-      view = new FileView(this.ts, path, this.mirror.text(commit, path));
-      this.#views.set(key, view);
-      if (this.#views.size > this.keep) this.#views.delete(this.#views.keys().next().value);
+    if (view) this.#views.delete(key);
+    else { view = new FileView(this.ts, path, this.mirror.text(commit, path)); this.#held += view.text.length; }
+    this.#views.set(key, view);
+    while (this.#held > this.keep && this.#views.size > 2) {
+      const [old, gone] = this.#views.entries().next().value;
+      this.#views.delete(old);
+      this.#held -= gone.text.length;
     }
     return view;
   }

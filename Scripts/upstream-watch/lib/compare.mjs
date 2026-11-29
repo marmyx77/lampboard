@@ -153,10 +153,12 @@ class Places {
       // By name first: what had a name before is not a newcomer, and hashing is dear.
       const old = new Map();
       for (const x of before ? this.reader.view(this.from, before)?.[kind] ?? [] : []) old.set(x.path ?? x.title, (old.get(x.path ?? x.title) ?? 0) + 1);
-      for (const x of now) {
+      // Kept light: where it is and how long, not its tree. A month touches ten thousand files.
+      now.forEach((x, at) => {
         const left = old.get(x.path ?? x.title) ?? 0;
-        if (left) old.set(x.path ?? x.title, left - 1); else list.push({ path, item: x });
-      }
+        if (left) { old.set(x.path ?? x.title, left - 1); return; }
+        list.push({ path, at, name: x.path ?? x.title, last: x.path ? x.path.split(".").pop() : x.name, kind: x.kind ?? "case", depth: x.depth ?? 0, size: x.end - x.start });
+      });
     }
     return (this[key] = list);
   }
@@ -168,12 +170,11 @@ class Places {
     if (this[key]) return this[key];
     const bySize = new Map(), byName = new Map();
     for (const f of this.#fresh(kind)) {
-      const k = `${f.item.kind ?? "case"} ${f.item.end - f.item.start}`;
+      const k = `${f.kind} ${f.size}`;
       if (!bySize.has(k)) bySize.set(k, []);
       bySize.get(k).push(f);
-      const name = f.item.path ? f.item.path.split(".").pop() : f.item.name;
-      if (!byName.has(name)) byName.set(name, []);
-      byName.get(name).push(f);
+      if (!byName.has(f.last)) byName.set(f.last, []);
+      byName.get(f.last).push(f);
     }
     return (this[key] = { bySize, byName });
   }
@@ -183,7 +184,7 @@ class Places {
     const size = gone.end - gone.start, room = 2 + Math.round(size / 10);
     for (let d = 0; d <= room; d += 1) {
       for (const n of d ? [size - d, size + d] : [size]) {
-        const found = (bySize.get(`${gone.kind ?? "case"} ${n}`) ?? []).find((f) => f.item.hash === gone.hash);
+        const found = (bySize.get(`${gone.kind ?? "case"} ${n}`) ?? []).find((f) => this.reader.view(this.to, f.path)[kind][f.at].hash === gone.hash);
         if (found) return found;
       }
     }
@@ -193,17 +194,17 @@ class Places {
   declaration(home, gone) {
     const last = gone[0].path.split(".").pop();
     const exact = gone[0].canon === undefined || gone[0].canon.length > 60 ? this.#exact("declarations", gone[0]) : null;
-    if (exact) return { exact: true, to: `${exact.path}#${exact.item.path}` };
-    const named = (this.#index("declarations").byName.get(last) ?? []).filter((f) => f.item.kind === gone[0].kind
-      && (f.item.depth <= 2 || f.path === home) && last.length > 5);
-    return named.length === 1 ? { exact: false, to: `${named[0].path}#${named[0].item.path}` } : null;
+    if (exact) return { exact: true, to: `${exact.path}#${exact.name}` };
+    const named = (this.#index("declarations").byName.get(last) ?? []).filter((f) => f.kind === gone[0].kind
+      && (f.depth <= 2 || f.path === home) && last.length > 5);
+    return named.length === 1 ? { exact: false, to: `${named[0].path}#${named[0].name}` } : null;
   }
 
   testCase(home, gone) {
     const exact = this.#exact("cases", gone);
-    if (exact) return { exact: true, to: `${exact.path} › ${exact.item.title}` };
+    if (exact) return { exact: true, to: `${exact.path} › ${exact.name}` };
     const named = this.#index("cases").byName.get(gone.name) ?? [];
-    return named.length === 1 ? { exact: false, to: `${named[0].path} › ${named[0].item.title}` } : null;
+    return named.length === 1 ? { exact: false, to: `${named[0].path} › ${named[0].name}` } : null;
   }
 }
 
