@@ -17,6 +17,8 @@ let suites: [TestSuite] = [
     RestingFoldSuite.suite,
     BarCountSuite.suite,
     MenusSuite.suite,
+    AppLaunchSuite.suite,
+    AppMenusSuite.suite,
     SettingsCatalogSuite.suite,
     WelcomeSuite.suite,
     DemoScriptSuite.suite,
