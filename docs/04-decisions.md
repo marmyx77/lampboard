@@ -8516,3 +8516,140 @@ An account is its folder's name in the home, and its name with where it is outsi
 folders of one name are two accounts and two files.
 
 **Signal to revisit.** A provider with no such endpoint.
+
+## D270 · A team's files have one door, what was read is what is changed, and it is the person's
+
+**Decided.** `lampd` writes a team's files — `team apply`, a hire, `role write`, `role
+remove`, a restore — through `TeamDesk` alone: one lock, the files read, compared with what
+the writer read, checked as a team, written, and kept.
+
+- A writer says what it read: the whole team's token (`team apply --expect`), each file's text
+  (`base`), or one file's token (`role write --expect`, required for a file that is there).
+  Another by now, nothing is written: exit 3. A token is under this machine's key.
+- **Every change is kept**: who, when, from where, each file before and after, and what of
+  which role changed (`team history`, `team diff`). Paperclip keeps the last content only; here
+  each, and `team restore` puts back any of them, as one more change. The row is written before
+  the files and finished after: a save cut short is whole or taken back.
+- What somebody else changed on the disk is kept too, with nobody's name.
+- A change of the agent, of how it runs, of the permissions, of the machine or of the account
+  sets a role being prepared, tried or started again back to the beginning of its phase. One
+  that stands goes on.
+- A role's cap in the team's settings, changed there, is the cap that holds from then
+  (`RoleCaps`). A restore changes no cap and nothing of what a role may do.
+- **An agent changes no file of a team that is there**, nor registers what it wrote by hand:
+  not its own words, not another's, not a skill, a cap, a permission, an account, a director.
+  Paperclip lets an agent edit a peer within its grants; here none is given (D232).
+
+**A fence and a wall.** The verbs, and what they refuse an agent, are a fence: a program of the
+same account can write the files, the store and `teams.json`, or speak to the service's socket.
+Closed with the rest of `lampd`'s roads: `resume` (STOP and a project's stop), `mac-link`,
+`v1-stdio --role action`, `devices add`. What is a wall is kept where a file of the team cannot
+reach it: holds, caps in force, what a role may do, the history. What goes round the fence is
+seen (D271).
+
+**Why.** Two editors overwrote each other and nobody could say who had changed a role; an agent
+could raise its own cap with one command.
+
+**Discarded.** A guard on every Write and Edit of the team's folder: it holds in Claude Code
+alone, and the person's own conversation edits these files at their word.
+
+**Signal to revisit.** A change of a team that is in no history, or a save refused that nobody
+else had touched.
+
+## D271 · What a run changed of its team is asked of the person, and holds until they say
+
+**Decided.** Each round looks at the teams' files. A change nobody saved, made while a run of
+the team's was going, is one item: what changed, by which run as far as it is known, *Keep it*
+or *Put it back as it was*. No default, no deadline, and no agent answers it. With no run going
+it is the person's own editing: kept in the history, and not asked. Starter work under
+`projects/` is work. The change is on the disk meanwhile, and is in force.
+
+- Put back only while the files are as the run left them; changed since, the item opens again.
+
+**Why.** Paperclip gives a run a copy and holds its edits aside. A role here works in the
+project's own folder, so the edit is made before anybody can hold it.
+
+**Signal to revisit.** A person asked about what they wrote themselves.
+
+## D272 · Who may be given work, by whom, and why it waits
+
+**Decided.** An item is given to a role that stands, works or is paused, under managers that
+are there. Not to one that ended, waits for a yes, is no role, answers to one that ended, or
+whose life cannot be read: refused to everybody, with what to do. One that is over, and those
+it leaves with nobody to answer to, are not started either (`RoleGate`).
+
+- **The person may give work to a role that is paused; an agent may not.** Nor hand work back
+  to who handed it down while that is open; nor, in an org chart, give it to a role that is
+  neither below it nor its manager, until the person says `--assign project` or names the
+  roles; nor in another project.
+- Seven of Paperclip's eleven switches of one role on another's items, on until the person
+  turns one off (`role may --deny`), each refusal naming the setting. Four are not here: no
+  agent configures a role, and an item's words have no mentions.
+- Back to who wrote the item itself is an answer; back to who wrote what it is part of is a loop.
+- Which role asks is read from the run's unit, then from its conversation. An agent that is no
+  role is held by what holds every agent, and by no switch. An item it writes says whose it is:
+  a claim, not a gift. A fence, as D232's.
+- **Given, it wakes the role once, or says why it waits** (`AssignmentWake`): the key is the
+  item and the moment it was given. *The seam:* lane work wakes by that key, and looks again at
+  what waits when the role goes on; `RoleAssignDesk.given` is the function. A hold nobody but a
+  cap put is passed to the manager; the person's own is not.
+- The page offers first the role it is suggested to, that handed it, or that last wrote in it,
+  and none that takes no work.
+
+**Why.** Work was given to names that nobody would ever start, and nobody said so.
+
+**Signal to revisit.** A refusal the person has to work round by hand twice.
+
+## D273 · A yes counts wherever it was said; words are what to change
+
+**Decided.**
+
+- **The person's yes to a role's own proposal, on its way to its director, makes the role.**
+  The director filters what reaches the person; what the person has read and answered needs no
+  filter, and an answer of theirs is never lost. Its director's own words of the same proposal
+  are closed when the role is ready. No agent says that yes.
+- **Words on a proposal are what to change** (`role revise`): neither a yes nor a no. Its
+  proposer proposes it again, other words, as another item with what was asked beside it. The
+  same words again are refused with what was asked. Paperclip replaces the payload of one
+  approval; here an item never becomes other words than those the person read (D234).
+- A proposal's answers and what is read of it are its own: no option and no description of its
+  writer's takes their place.
+- A role that may not propose does not under another's name or under none: whoever runs the verb
+  is read as D272 says. A proposal is taken back by who wrote it, its role or its conversation;
+  no agent marks one read, puts it off, gives it away, or speaks on it as a device.
+- The team's files changed between their reading and the role's writing: nothing is written
+  over, and the next round carries the yes.
+- **The cap it was proposed with holds from the yes**, the person's, in the write that begins
+  its life; a cap the person set before stays.
+- What a yes does is the item's own steps, ticked by the machine alone.
+- The person's own program is told of a role that became ready (`onHired` in `teams.json`), on
+  standard input, once, with 30 seconds; what came of it is said by its exit code.
+- A team's account is a folder of the person's map (`team account`); one with none is said, and
+  its roles run on the default account.
+
+**Why.** A yes given on the item the person had in front of them made nothing; «yes, at half
+the price» closed the proposal as a no; a cap agreed to was read by nobody.
+
+**Signal to revisit.** A person who answers a proposal twice.
+
+## D274 · A role is tried, drafted and copied before it is one, and taken off the books when it cost nothing
+
+**Decided.** The person's, from any of `lampd role`'s verbs; no agent.
+
+- `role test --draft -`: settings that are not saved, over the role's or the team's, kept
+  nowhere; a key said for it is the test's alone, and only a variable that signs in is taken.
+- `role draft`: a name and what is known so far, changed by what is said against its revision,
+  tested, dropped, or finished: frozen, proposed by the person and said yes to at once, by the
+  road every yes takes (D234). It is a row and no role: nothing holds it because nothing runs.
+- `role duplicate` is a draft with a role's words and settings, and a name of its own.
+- `role purge`: one that ended or was refused, is in no team, and spent nothing. Its spending
+  is never taken away, so one that spent stays, ended. Its folder stays where it was moved.
+- `terminate`, `purge`, `remove` and `team restore` want `--yes`.
+- What a screen shows of a role — its badge, what may be done and why not — is made by `lampd`
+  and travels with the team. The screens wait for their mock; so does a chart in two dimensions
+  (the approved mock is a tree).
+
+**Why.** Closing a sheet lost the role being written, and a mistake in it was found by its
+first wake.
+
+**Signal to revisit.** A draft nobody finishes or drops for a month.

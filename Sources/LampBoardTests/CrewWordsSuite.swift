@@ -194,13 +194,9 @@ enum CrewWordsSuite {
             t.expectNil(MacNodeLink.decode(MacToNode.self, line.replacingOccurrences(of: #""verb""#, with: #""until":"x","verb""#)))
         },
 
-        TestCase("only what changed is written, and only while it is what was read (T-L21)") { t in
+        TestCase("only what changed is written (T-L21)") { t in
             let change = CrewChange(files: ["a": "2", "b": "1", "new": "n"], was: ["a": "1", "b": "1"])
             t.expectEqual(change.changed, ["a": "2", "new": "n"])
-            t.expectEqual(change.stale(now: ["a": "1", "b": "9"]), [], "b is not this change's")
-            t.expectEqual(change.stale(now: ["a": "3", "b": "1"]), ["a"])
-            t.expectEqual(change.stale(now: ["a": "2", "b": "1", "new": "n"]), [], "already so")
-            t.expectEqual(change.stale(now: ["a": "1", "new": "theirs"]), ["new"])
         },
 
         TestCase("a moment, as a person says it") { t in

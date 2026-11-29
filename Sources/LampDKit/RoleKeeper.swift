@@ -42,7 +42,7 @@ public struct RoleKeeper {
 
     /// The roles proposed and not answered: inert, nothing of them written (T-H02).
     public func proposed(_ project: String) -> [(role: String, item: String)] {
-        RegistroStore(paths: paths).state().all.filter { $0.isOpen && $0.item.kind == .roleProposal && $0.item.owner.project == project }
+        RegistroStore(paths: paths).state().all.filter { RoleProposal.stage(of: $0) == .proposed && $0.item.owner.project == project }
             .compactMap { entry in entry.item.proposal.map { ($0.role, entry.item.id) } }.sorted { $0.0 < $1.0 }
     }
 
@@ -86,12 +86,16 @@ public struct RoleKeeper {
     /// A role that comes to the team by the person's yes: it waited for one, and is
     /// prepared. One that ended, under the same name, begins again as another; one that
     /// stands is not begun again.
+    /// - Parameter cap: tokens a week it was approved with, put in the write that begins its life.
     @discardableResult
-    public func hire(project: String, role: String) throws -> RoleStanding {
+    public func hire(project: String, role: String, cap: Int? = nil, by: String = "person") throws -> RoleStanding {
         let id = "\(project)/\(role)"
         let store = EngineRoleStore(try Store.open(paths))
         let begun = RoleStanding(id: id, state: .pendingApproval, operation: RoleOperation(id: newId()), updatedAt: now())
-        try store.begin(begun)
+        try store.begin(begun) { tx in
+            guard let cap else { return }
+            try RoleCaps.hired(project, role, cap, by: by, in: tx)
+        }
         try store.update(id) { found in
             guard let found, found.state == .pendingApproval else { return nil }
             return found.changed(.approve, .init(operationId: newId()), now: now()).standing

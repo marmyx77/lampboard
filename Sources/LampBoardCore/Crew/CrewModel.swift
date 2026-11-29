@@ -10,12 +10,55 @@ public struct CrewTeam: Codable, Equatable, Sendable {
     public var projectStopped: Bool
     /// Why the roles' life cannot be read: they are then as the team says, and no more.
     public var problem: String?
+    /// The roles being set up, not in the team yet.
+    public var drafts: [CrewDraft]
 
-    public init(project: String, at: Date, roles: [CrewRole], stopped: Bool = false, projectStopped: Bool = false, problem: String? = nil) {
-        self.project = project; self.at = at; self.roles = roles; self.stopped = stopped; self.projectStopped = projectStopped; self.problem = problem
+    public init(project: String, at: Date, roles: [CrewRole], stopped: Bool = false, projectStopped: Bool = false, problem: String? = nil, drafts: [CrewDraft] = []) {
+        self.project = project; self.at = at; self.roles = roles; self.stopped = stopped; self.projectStopped = projectStopped; self.problem = problem; self.drafts = drafts
     }
 
     public func role(_ slug: String) -> CrewRole? { roles.first { $0.slug == slug } }
+}
+
+/// A role being set up (T-L26): what was said of it, and which writing of it.
+public struct CrewDraft: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var revision: Int
+    public var fields: [String: Engine.JSON]
+    public var savedAt: Date
+    public init(id: String, revision: Int, fields: [String: Engine.JSON], savedAt: Date) { self.id = id; self.revision = revision; self.fields = fields; self.savedAt = savedAt }
+
+    public func text(_ key: String) -> String {
+        switch fields[key] {
+        case .string(let text)?: return text
+        default: return ""
+        }
+    }
+}
+
+/// One change of a role's files, as it is kept (T-L23).
+public struct CrewRevision: Codable, Equatable, Sendable, Identifiable {
+    public var seq: Int
+    public var at: Date
+    /// `person`, `disk`, a run…
+    public var by: String
+    public var run: String?
+    public var summary: String
+    /// `- ` what was, `+ ` what is.
+    public var lines: [String]
+    /// The question it opened, while the person has not answered it.
+    public var item: String?
+    public var id: Int { seq }
+
+    public init(seq: Int, at: Date, by: String, run: String? = nil, summary: String, lines: [String] = [], item: String? = nil) {
+        self.seq = seq; self.at = at; self.by = by; self.run = run; self.summary = summary; self.lines = lines; self.item = item
+    }
+
+    /// «you, today 08:12».
+    public func who(clock: CrewWords.Clock, now: Date) -> String {
+        let name = by == "person" ? "you" : by == "disk" ? "on the disk" : run.map { "a run, \($0)" } ?? by
+        return name + ", " + clock.day(at, now: now)
+    }
 }
 
 /// One role as it stands: its life, what holds it, its run.
@@ -156,7 +199,8 @@ public struct CrewRolePage: Codable, Equatable, Sendable {
     public var skips: [CrewSkip]
     /// The run nobody knows the end of.
     public var unsure: CrewRun?
-    public var mayPropose: Bool
+    /// What it may do: `propose`, `assign`, and the engine's switches by name.
+    public var may: [String: Bool]
     /// Who answers to it: they lose their boss if it goes.
     public var reports: [String]
     public var openItems: Int
@@ -164,8 +208,8 @@ public struct CrewRolePage: Codable, Equatable, Sendable {
     public var hasCosts: Bool
 
     public init(project: String, at: Date, role: CrewRole, line: [CrewLine] = [], messages: [CrewMessage] = [], runs: [CrewRun] = [], skips: [CrewSkip] = [],
-                unsure: CrewRun? = nil, mayPropose: Bool = true, reports: [String] = [], openItems: Int = 0, heir: String = "you", hasCosts: Bool = false) {
+                unsure: CrewRun? = nil, may: [String: Bool] = [:], reports: [String] = [], openItems: Int = 0, heir: String = "you", hasCosts: Bool = false) {
         self.project = project; self.at = at; self.role = role; self.line = line; self.messages = messages; self.runs = runs; self.skips = skips
-        self.unsure = unsure; self.mayPropose = mayPropose; self.reports = reports; self.openItems = openItems; self.heir = heir; self.hasCosts = hasCosts
+        self.unsure = unsure; self.may = may; self.reports = reports; self.openItems = openItems; self.heir = heir; self.hasCosts = hasCosts
     }
 }

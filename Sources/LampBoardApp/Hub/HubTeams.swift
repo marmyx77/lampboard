@@ -154,28 +154,29 @@ final class HubTeams: ObservableObject {
     }
 
     /// The team as it is now, read whole (instructions and all).
-    func package(_ ref: HubProjectRef) async -> (team: TeamPackage, extra: [String: String])? {
+    func package(_ ref: HubProjectRef) async -> (team: TeamPackage, extra: [String: String], files: [String: String])? {
         guard let files = await files(ref), let team = TeamFormat.check(files: files, folder: ref.name).team else { return nil }
-        return (team, files.filter { $0.key.hasPrefix("skills/") || $0.key.hasPrefix("projects/") })
+        return (team, files.filter { $0.key.hasPrefix("skills/") || $0.key.hasPrefix("projects/") }, files)
     }
 
     // MARK: - Writing
 
     /// A team written into the project's folder and registered (§4.7).
     @discardableResult
-    func apply(_ ref: HubProjectRef, files: [String: String], removing: [String] = [], directorSession: String? = nil) async -> Bool {
+    func apply(_ ref: HubProjectRef, files: [String: String], removing: [String] = [], directorSession: String? = nil, base: [String: String]? = nil) async -> Bool {
         busy = true
         defer { busy = false }
         let (passed, text): (Bool, String)
         if let host = ref.host {
-            let change = (try? JSONEncoder().encode(TeamDiffWire(files: files, remove: removing, directorSession: directorSession))) ?? Data()
+            // What it was made from goes with it: changed by somebody since, it is refused there (T-L21).
+            let change = (try? JSONEncoder().encode(TeamApplyWire(files: files, remove: removing, directorSession: directorSession, base: base))) ?? Data()
             // The script always ends in `exit <code>`, so ssh's own exit is 0 unless ssh failed.
             let out = await ProjectSource.ssh(host, TeamFolder.applyScript(folder: ref.root), input: change)
             (passed, text) = TeamFolder.applied(out ?? "")
         } else {
             let root = ref.root, file = Self.localTeamsFile, keep = Self.removedRoles
             (passed, text) = await Task.detached {
-                Self.applyHere(folder: root, files: files, removing: removing, teamsFile: file, keep: keep, directorSession: directorSession)
+                Self.applyHere(folder: root, files: files, removing: removing, teamsFile: file, keep: keep, directorSession: directorSession, base: base)
             }.value
         }
         result = text
@@ -188,7 +189,14 @@ final class HubTeams: ObservableObject {
     /// `~/.lampboard/teams.json`. Nothing on this Mac keeps a Registro, so a
     /// leaving role's items stay where they are.
     nonisolated static func applyHere(folder: String, files: [String: String]?, removing: [String], teamsFile: URL,
-                                      keep: String, directorSession: String? = nil) -> (Bool, String) {
+                                      keep: String, directorSession: String? = nil, base: [String: String]? = nil) -> (Bool, String) {
+        // As a machine's `TeamDesk` compares it: what it would write over is what was read.
+        if let files, let base {
+            let found = TeamFolder.read(folder: folder).files
+            if let path = files.keys.sorted().first(where: { files[$0] != found[$0] && found[$0] != base[$0] }) {
+                return (false, "✗ \(path) changed since you read it: read it again, and say what you change of it\nNothing written.")
+            }
+        }
         let applied = TeamFolder.apply(folder: folder, files: files, removing: removing, keep: keep)
         guard let team = applied.team else {
             return (false, (applied.problems.map { "✗ \($0)" } + [applied.wrote ? "" : "Nothing written."]).filter { !$0.isEmpty }
@@ -294,7 +302,7 @@ final class HubTeams: ObservableObject {
                                           reportsTo: read.team.director ?? read.team.manager, settings: settings))
         let problems = draft.problems
         guard problems.isEmpty else { result = problems.joined(separator: "\n"); return false }
-        guard await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name))) else { return false }
+        guard await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), base: read.files) else { return false }
         result = "Added \(clean)."
         return true
     }
@@ -311,7 +319,7 @@ final class HubTeams: ObservableObject {
             else { draft.roles[index].settings.wake = .task; draft.roles[index].settings.every = nil }
         }
         if let freshEachWake { draft.roles[index].settings.runs = freshEachWake ? .task : .tmux }
-        return await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)))
+        return await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), base: read.files)
     }
 
     /// Stop, resume or wake a team on its machine (`lampd stop|resume --project`,
@@ -319,10 +327,18 @@ final class HubTeams: ObservableObject {
     /// of this Mac's disk runs nothing, so there is nothing to stop or wake there.
     func act(_ action: TeamAction, ref: HubProjectRef) {
         stopAsk = nil
-        guard let host = team(ref)?.host else { result = "This Mac runs no team: nothing to \(action.verb.rawValue)."; return }
+        guard let host = team(ref)?.host else { result = "This Mac runs no team: there is nothing of it to change from here."; return }
         lastAction = action
         let went = sendTeam(host, action)
-        let what = action.verb == .wake ? "wake \(action.role ?? "the manager")" : action.verb.rawValue + " the team"
+        let what: String
+        switch action.verb {
+        case .wake: what = "wake \(action.role ?? "the manager")"
+        case .stop, .resume: what = action.verb.rawValue + " the team"
+        case .rolePause: what = "pause \(action.role ?? "the role")"
+        case .roleResume: what = "resume \(action.role ?? "the role")"
+        case .roleRetry: what = "try \(action.role ?? "the role") again"
+        case .roleEnd: what = "end \(action.role ?? "the role")"
+        }
         result = went ? "Sent to \(host): \(what)." : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
         Diagnostics.log("teams: \(action.verb.rawValue) \(action.project)\(action.role.map { "/" + $0 } ?? "") → \(host): \(went ? "sent" : "not sent")")
     }
@@ -337,11 +353,4 @@ final class HubTeams: ObservableObject {
         guard let data = try? Data(contentsOf: file), let fixed = try? decoder.decode(TeamsWire.self, from: data) else { return fleet }
         return fleet.map { $0.merging(["test": fixed]) { mine, _ in mine } }.eraseToAnyPublisher()
     }
-}
-
-/// `lampd team apply --files -`'s standard input.
-private struct TeamDiffWire: Encodable {
-    let files: [String: String]
-    let remove: [String]
-    let directorSession: String?
 }

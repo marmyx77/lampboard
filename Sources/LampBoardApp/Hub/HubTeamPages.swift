@@ -286,6 +286,8 @@ struct HubTeamChangePage: View {
     var done: () -> Void = {}
     @State private var draft: TeamDraft?
     @State private var original: TeamPackage?
+    /// The files it was read from: what is written is compared with them (T-L21).
+    @State private var base: [String: String]?
     @State private var start: HubTeamStart = .blank
     @State private var reviewing = false
     @State private var managerFrom: String = ""
@@ -376,6 +378,7 @@ struct HubTeamChangePage: View {
         if change {
             guard let read = await teams.package(ref) else { return }
             original = read.team
+            base = read.files
             draft = TeamDraft(read.team, extra: read.extra)
             start = .current
             if let preset = teams.preset {
@@ -410,7 +413,7 @@ struct HubTeamChangePage: View {
 
     private func applyChange(_ diff: TeamChange) async {
         guard let draft else { return }
-        if await teams.apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), removing: diff.diff.leaving) {
+        if await teams.apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), removing: diff.diff.leaving, base: base) {
             teams.close()
             done()
         }

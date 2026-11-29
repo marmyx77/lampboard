@@ -41,7 +41,9 @@ public struct CrewRead {
                 let health = found.roles.contains { $0.slug == slug } ? RoleChain.health(of: slug, in: found.roles, over: over, paused: paused) : nil
                 return try role(standing, switches: switches, run: live[slug], health: health, cap: caps[slug], team: found.team)
             }
-            return CrewTeam(project: project, at: now, roles: roles, stopped: files.stopped, projectStopped: files.projectStopped(project))
+            let drafts = try RoleDrafts(paths: paths).all(project).filter { $0.state == .open }
+                .map { CrewDraft(id: $0.id, revision: $0.revision, fields: $0.draft, savedAt: $0.updatedAt) }
+            return CrewTeam(project: project, at: now, roles: roles, stopped: files.stopped, projectStopped: files.projectStopped(project), drafts: drafts)
         } catch {
             return CrewTeam(project: project, at: now, roles: [], stopped: files.stopped, projectStopped: files.projectStopped(project),
                             problem: "the roles' life cannot be read: \(error)")
@@ -144,7 +146,9 @@ public struct CrewRead {
         page.reports = names.filter { $0.reportsTo == slug }.map(\.slug)
         page.heir = found.team.mode == .org ? found.team.director.flatMap { $0 == slug ? nil : $0 } ?? "you" : "you"
         page.openItems = RegistroStore(paths: paths).state().all.filter { $0.isOpen && $0.item.owner.project == project && $0.item.owner.role == slug }.count
-        page.mayPropose = ((try? RoleMay.said(paths: paths, project: project, role: slug)) ?? nil)?.proposes ?? true
+        if let state = try? RoleSwitches.state(paths: paths, project: project, role: slug) {
+            page.may = state.effective.merging(["propose": state.proposes, "assign": state.effective[RoleInteraction.assignRoles.rawValue] ?? true]) { _, new in new }
+        }
         guard Store.exists(paths), let store = try? Store.open(paths) else { return page }
         try? store.read { tx in
             try line(&page, WakeDesk.Scope(project: project, role: slug), tx)

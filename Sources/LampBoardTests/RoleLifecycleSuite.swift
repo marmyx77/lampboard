@@ -75,6 +75,21 @@ enum RoleLifecycleSuite {
     ]
 
     static let holds: [TestCase] = [
+        TestCase("a retry at the moment a lease ends takes the work; a moment before, it only asks for another look (T-L25)") { t in
+            let now = Date(timeIntervalSince1970: 1_800_000_000)
+            for (left, taken) in [(-1.0, true), (0, true), (1, false)] {
+                var op = RoleOperation(id: "o")
+                op.leaseOwner = "w"; op.leaseUntil = now.addingTimeInterval(left); op.retryRequired = true
+                var standing = RoleStanding(id: "p/r", state: .verifying, operation: op, updatedAt: now)
+                standing.error = "why"
+                let after = standing.changed(.retry, .init(operationId: "n"), now: now).standing
+                t.expectEqual(after?.operation?.leaseOwner, taken ? nil : "w", "\(left)")
+                t.expectEqual(after?.operation?.recheckRequested, !taken, "\(left)")
+                t.expectEqual(after?.operation?.retryRequired, !taken, "\(left)")
+                t.expectEqual(after?.error, taken ? nil : "why", "\(left)")
+                t.expectEqual(after?.operation?.id, "o", "the same operation")
+            }
+        },
         // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › keeps a manual hold when company policy changes
         bench("lifecycle.test.ts :859 keeps a manual hold when company policy changes (here the project's stop)") { t, b in
             b.work()

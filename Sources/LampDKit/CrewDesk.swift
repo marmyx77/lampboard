@@ -60,12 +60,11 @@ public struct CrewDesk {
                 let data = try files.read(ask.path ?? "")
                 guard let text = String(data: data, encoding: .utf8), !data.contains(0) else { return no(ask, "\(ask.path ?? "") is not text") }
                 out.text = text
+                out.token = try token(ask, folder)
             } catch let refusal as RoleFiles.Refusal { return no(ask, refusal.description) } catch { return no(ask, "\(error)") }
         case .history:
-            guard let folder = TeamsConfig.load(paths.teamsFile).projects[ask.project]?.folder else { return no(ask, "\(ask.project) has no team on this machine") }
-            let kept = RoleHistory(paths: paths)
-            kept.look(ask.project, folder: folder, now: now())
-            out.history = kept.read(ask.project, ask.role ?? "")
+            guard let desk = TeamDesk(paths: paths, project: ask.project) else { return no(ask, "\(ask.project) has no team on this machine") }
+            do { out.history = try history(desk, ask.role ?? "", before: ask.seq) } catch { return no(ask, "\(error)") }
         default: return no(ask, "not read")
         }
         return out
@@ -82,6 +81,38 @@ public struct CrewDesk {
         return row.project == ask.project && (ask.role == nil || row.role == ask.role)
     }
 
+    /// The file as it stands, by the token a save of it must name.
+    private func token(_ ask: CrewAsk, _ folder: String) throws -> String? {
+        let path = "agents/\(ask.role ?? "")/\(ask.path ?? "")"
+        return try TeamDesk(paths: paths, folder: folder).disk()[path].map { TeamDesk.fileToken($0, path, try RoleProof.machineKey(paths)) }
+    }
+
+    static let historyShown = 30
+    static let diffLines = 60
+
+    private func history(_ desk: TeamDesk, _ role: String, before: Int?) throws -> [CrewRevision] {
+        // The team's own file says its roles' settings: a change of it is every role's that it names.
+        let (saves, _) = try desk.history(before: before, limit: 100)
+        let open = RegistroStore(paths: paths).state()
+        var out: [CrewRevision] = []
+        for save in saves where out.count < Self.historyShown {
+            let files = try desk.save(save.seq).files
+            let mine = files.filter { $0.path.hasPrefix("agents/\(role)/") }
+            let changes = save.changes.filter { $0.role == role }
+            guard !mine.isEmpty || !changes.isEmpty else { continue }
+            var lines: [String] = []
+            for file in files where mine.contains(where: { $0.path == file.path }) || file.path == TeamFormat.sidecar && !changes.isEmpty {
+                let (removed, added) = TeamRevision.diff(file.beforeText ?? "", file.afterText ?? "")
+                lines += removed.map { "- " + $0 } + added.map { "+ " + $0 }
+            }
+            if lines.count > Self.diffLines { lines = Array(lines.prefix(Self.diffLines)) + ["  \(lines.count - Self.diffLines) more lines"] }
+            out.append(CrewRevision(seq: save.seq, at: save.at, by: save.by, run: save.run,
+                                    summary: TeamRevision.summary(changes: changes, files: mine.map { String($0.path.dropFirst("agents/\(role)/".count)) }, restored: save.restoredFrom != nil),
+                                    lines: lines, item: save.item.flatMap { open[$0]?.isOpen == true ? $0 : nil }))
+        }
+        return out
+    }
+
     // MARK: act
 
     private func act(_ ask: CrewAsk) -> CrewAnswer {
@@ -92,15 +123,16 @@ public struct CrewDesk {
         case .discard: return discard(ask)
         case .wake: return wake(ask, text: nil)
         case .give: return wake(ask, text: ask.text)
-        case .may:
-            return said(ask, RoleMay.set(paths: paths, project: ask.project, role: ask.role ?? "", proposes: ask.on == true, caller: caller), fine: [0])
-        case .test, .draft: return test(ask)
-        case .write: return files(ask, .write(ask.path ?? "", Data((ask.text ?? "").utf8)))
-        case .remove: return files(ask, .remove(ask.path ?? ""))
+        case .may: return may(ask)
+        case .test: return test(ask)
+        case .write: return files(ask, .write(ask.path ?? "", Data((ask.text ?? "").utf8), expect: ask.expect))
+        case .remove: return files(ask, .remove(ask.path ?? "", expect: ask.expect))
         case .save: return save(ask)
-        case .add: return add(ask)
-        case .keep:
-            do { try RoleHistory(paths: paths).keep(ask.project, ask.role ?? ""); return yes(ask) } catch { return no(ask, "\(error)") }
+        case .restore: return said(ask, TeamCommand.restore(paths: paths, project: ask.project, seq: ask.seq ?? 0, path: ask.path, expect: nil, caller: caller, now: now()), fine: [0])
+        case .duplicate: return said(ask, RoleCommand.duplicate(paths: paths, project: ask.project, role: ask.role ?? "", caller: caller, now: now), fine: [0])
+        case .purge: return said(ask, RolePurge.run(paths: paths, project: ask.project, role: ask.role ?? "", caller: caller), fine: [0])
+        case .revise: return said(ask, RoleHireDesk.live(paths, environment: environment).answer(project: ask.project, role: ask.role ?? "", yes: false, note: ask.text, caller: caller), fine: [0])
+        case .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop: return draft(ask)
         case .team, .role, .log, .files, .file, .history: return no(ask, "not done")
         }
     }
@@ -160,80 +192,63 @@ public struct CrewDesk {
         return said(ask, TeamCommand.queueWake(paths: paths, project: ask.project, role: ask.role, text: text, now: now()))
     }
 
-    private func test(_ ask: CrewAsk) -> CrewAnswer {
-        if RegistroSwitches(paths: paths).stopped(project: ask.project) { return no(ask, "\(ask.project) is stopped: nothing is started") }
-        let config: ProbeConfig
-        if ask.verb == .test {
-            switch RoleCommand.config(paths: paths, project: ask.project, role: ask.role) {
-            case .failure(let error): return no(ask, "\(error)")
-            case .success(let found): config = found.config
-            }
-        } else {
-            guard let team = TeamsConfig.load(paths.teamsFile).projects[ask.project], let folder = team.folder else { return no(ask, "\(ask.project) has no team on this machine") }
-            var draft = ProbeConfig(agent: AgentChoice(RoleSettings.Agent(rawValue: ask.agent ?? "") ?? .claude), folder: folder, maxTurns: team.maxTurns)
-            if let configDir = team.configDir { draft.environment["CLAUDE_CONFIG_DIR"] = configDir }
-            draft.command = team.command
-            config = draft
+    private func may(_ ask: CrewAsk) -> CrewAnswer {
+        let on = ask.on == true
+        var patch = RoleSwitches.Patch()
+        switch ask.text ?? "" {
+        case "propose": patch.propose = on
+        // Off is to nobody: a role that gives work gives it to the roles of its team.
+        case "assign": patch = on ? .init(allow: [RoleInteraction.assignRoles.rawValue]) : .init(deny: [RoleInteraction.assignRoles.rawValue])
+        case let name: patch = on ? .init(allow: [name]) : .init(deny: [name])
         }
-        let surroundings = RunSurroundings.live(paths: paths, environment: environment)
-        let probe = RoleProbe(process: LiveTaskProcess(), trusted: surroundings.environment)
-        var result = probe.test(config)
-        result.checks += surroundings.unsure.map { EnvironmentCheck("run_environment_unsure", .warn, $0) }
-        var out = CrewAnswer(id: ask.id, ok: true)
-        out.test = result
+        return said(ask, RoleSwitches.may(paths: paths, project: ask.project, role: ask.role ?? "", patch: patch, json: false, caller: caller), fine: [0])
+    }
+
+    private func test(_ ask: CrewAsk) -> CrewAnswer {
+        let output = RoleCommand.test(paths: paths, project: ask.project, role: ask.role, hello: true, json: true, draft: ask.text.map { Data($0.utf8) }, environment: environment)
+        return tested(ask, output)
+    }
+
+    /// A test's own words, read back: what failed is an answer, what could not be asked is a refusal.
+    private func tested(_ ask: CrewAsk, _ output: TeamCommand.Output) -> CrewAnswer {
+        struct Wire: Decodable { let agent: String, ran: Bool, testedAt: Date, checks: [EnvironmentCheck] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let wire = try? decoder.decode(Wire.self, from: Data(output.text.utf8)) else { return no(ask, output.text) }
+        var out = yes(ask)
+        out.test = EnvironmentTest(agent: wire.agent, checks: wire.checks, testedAt: wire.testedAt, ran: wire.ran)
         return out
     }
 
     private func files(_ ask: CrewAsk, _ what: RoleCommand.FileAsk) -> CrewAnswer {
-        // The words the page read: somebody's since are not written over (T-I02).
-        if case .write(let path, _) = what, let change = ask.change,
-           let folder = TeamsConfig.load(paths.teamsFile).projects[ask.project]?.folder, let files = RoleFiles(folder: folder, role: ask.role ?? "") {
-            let found = (try? files.read(path)).map { String(decoding: $0, as: UTF8.self) }
-            if found != change.was[path] {
-                var out = no(ask, "Changed while you were editing")
-                out.now = found.map { [path: $0] } ?? [:]
-                return out
-            }
-        }
-        return said(ask, RoleCommand.files(paths: paths, project: ask.project, role: ask.role ?? "", ask: what, caller: caller).output, fine: [0])
+        let output = RoleCommand.files(paths: paths, project: ask.project, role: ask.role ?? "", ask: what, caller: caller).output
+        var out = said(ask, output, fine: [0])
+        if output.code == 3 { out.stale = true }
+        return out
     }
 
-    // MARK: the team's files
-
+    /// Only what changed is written, and only while it is what was read: `TeamDesk` compares.
     private func save(_ ask: CrewAsk) -> CrewAnswer {
         guard let change = ask.change, let folder = TeamsConfig.load(paths.teamsFile).projects[ask.project]?.folder else { return no(ask, "\(ask.project) has no team on this machine") }
-        do {
-            try LampDPaths.makeDirectory(paths.stateDirectory)
-            return try FileLock.with(paths.stateDirectory + "/team-save.lock") {
-                let found = TeamFolder.read(folder: folder).files
-                let stale = change.stale(now: found)
-                guard stale.isEmpty else {
-                    var out = no(ask, "Changed while you were editing: " + stale.joined(separator: ", "))
-                    out.now = found.filter { stale.contains($0.key) }
-                    return out
-                }
-                let leaving = change.removing ?? []
-                let kept = found.filter { file in !leaving.contains { file.key.hasPrefix("agents/\($0)/") } }
-                let files = kept.merging(change.changed) { _, new in new }
-                if let why = RoleGate.applyRefusal(paths: paths, folder: folder, files: files, caller: caller) { return no(ask, why) }
-                let output = TeamCommand.apply(paths: paths, folder: folder, change: .init(files: files, remove: leaving), now: now())
-                return said(ask, output, fine: [0])
-            }
-        } catch { return no(ask, "\(error)") }
+        let found = TeamFolder.read(folder: folder).files
+        if let why = RoleGate.applyRefusal(paths: paths, folder: folder, files: found.merging(change.changed) { _, new in new }, caller: caller) { return no(ask, why) }
+        let output = TeamCommand.apply(paths: paths, folder: folder, change: .init(files: change.changed, remove: change.removing ?? [], base: change.was), now: now())
+        var out = said(ask, output, fine: [0])
+        if output.code == 3 { out.stale = true }
+        return out
     }
 
-    /// Written as a change is, and then begun: prepared, and tested before it works.
-    private func add(_ ask: CrewAsk) -> CrewAnswer {
-        let role = ask.role ?? ""
-        if TeamsConfig.load(paths.teamsFile).projects[ask.project]?.roles?.contains(role) == true { return no(ask, "\(role) is already in the team") }
-        let written = save(ask)
-        guard written.ok else { return written }
-        guard TeamsConfig.load(paths.teamsFile).projects[ask.project]?.roles?.contains(role) == true else { return no(ask, "\(role) was not written into the team") }
-        do {
-            _ = try RoleKeeper(paths: paths, runs: SystemdRoleRuns(paths: paths, environment: environment) ?? NoRoleRuns()).hire(project: ask.project, role: role)
-        } catch { return no(ask, "\(role) is written; it could not be begun: \(error)") }
-        // The person's hand is the yes to its test.
-        _ = RoleCommand.life("retry", paths: paths, project: ask.project, role: role, json: false, environment: environment)
-        return yes(ask, written.words)
+    private func draft(_ ask: CrewAsk) -> CrewAnswer {
+        let verbs: [CrewAsk.Verb: String] = [.draftNew: "new", .draftSet: "set", .draftTest: "test", .draftFinish: "finish", .draftDrop: "drop"]
+        // A draft is asked of its own project.
+        if ask.verb != .draftNew, ((try? RoleDrafts(paths: paths).get(ask.draft ?? ""))?.project) != ask.project { return no(ask, "no such draft: \(ask.draft ?? "")") }
+        let environment = self.environment, paths = self.paths
+        let output = RoleCommand.draft(
+            verbs[ask.verb] ?? "", paths: paths, project: ask.project, id: ask.draft, name: ask.verb == .draftNew ? ask.text : nil, expecting: ask.expect.flatMap(Int.init),
+            data: { Data((ask.text ?? "").utf8) }, hello: true, json: true, caller: caller,
+            probe: { RoleProbe(process: LiveTaskProcess(), trusted: RunSurroundings.live(paths: paths, environment: environment).environment) },
+            hire: { RoleHireDesk.live(paths, environment: environment).run($0) }, now: now)
+        if ask.verb == .draftTest { return tested(ask, output) }
+        return said(ask, output)
     }
 }

@@ -931,6 +931,7 @@ which of the two is happening is what stops the next person hunting for a bug.
 | | |
 |---|---|
 | Domain tests | **2244**, instantaneous |
+| Domain tests | **2092**, instantaneous |
 | End-to-end tests | **245**, about a minute |
 | Build | clean, no warnings — CI builds with `-warnings-as-errors` |
 | Unbounded process waits | **0** — every one carries a deadline |

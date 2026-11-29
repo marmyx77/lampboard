@@ -112,11 +112,12 @@ enum CrewSuite {
                 .init(.retry, project: "shop", role: "cto"), .init(.stop, project: "shop", role: "ceo", task: "work"), .init(.again, project: "shop", role: "ceo", task: "work"),
                 .init(.takeOut, project: "shop", task: "work"), .init(.putBack, project: "shop", task: "work"),
                 .init(.quiet, project: "shop", role: "ceo", run: "work#1"), .init(.discard, project: "shop", role: "ceo", wake: "w"), .init(.wake, project: "shop", role: "ceo"),
-                .init(.give, project: "shop", role: "ceo", text: "Do it"), .init(.may, project: "shop", role: "ceo", on: false), .init(.test, project: "shop", role: "ceo"),
-                .init(.draft, project: "shop", agent: "claude"), .init(.write, project: "shop", role: "ceo", text: "Mine", path: "notes.md"),
+                .init(.give, project: "shop", role: "ceo", text: "Do it"), .init(.may, project: "shop", role: "ceo", text: "propose", on: false), .init(.test, project: "shop", role: "ceo"),
+                .init(.write, project: "shop", role: "ceo", text: "Mine", path: "notes.md"), .init(.restore, project: "shop", role: "ceo", seq: 1),
+                .init(.duplicate, project: "shop", role: "ceo"), .init(.purge, project: "shop", role: "ceo"), .init(.revise, project: "shop", role: "ceo", text: "Less"),
+                .init(.draftNew, project: "shop", text: "Returns", draft: "d1"), .init(.draftSet, project: "shop", text: "{}", draft: "d1"), .init(.draftTest, project: "shop", draft: "d1"),
+                .init(.draftFinish, project: "shop", draft: "d1"), .init(.draftDrop, project: "shop", draft: "d1"),
                 .init(.remove, project: "shop", role: "ceo", path: "notes.md"), .init(.save, project: "shop", change: .init(files: ["agents/ceo/AGENTS.md": "x"], was: [:])),
-                .init(.add, project: "shop", role: "new", change: .init(files: [:], was: [:])),
-                .init(.keep, project: "shop", role: "ceo"),
             ]
             t.expectEqual(Set(acts.map(\.verb)), Set(CrewAsk.Verb.allCases.filter { !$0.isRead }), "every act there is")
             let files = TeamFolder.read(folder: c.folder).files
@@ -157,35 +158,57 @@ enum CrewSuite {
             t.expectEqual(seen.runs.first.map { CrewPage.end($0).words }, "stopped by your pause")
             t.expectEqual(seen.role.holds, [.manual])
         },
-        with("a role that enters by the person's hand is written, begun and tried: never ready without its test") { t, c in
+        with("a role is set up on its machine as it is written, tested without being saved, and enters only tested (T-L26, T-L13, T-H02)") { t, c in
             let before = TeamFolder.read(folder: c.folder).files
-            var draft = TeamDraft(try need(TeamFolder.check(folder: c.folder).team))
-            t.expectEqual(draft.addRole(name: "Returns"), "returns")
-            let files = draft.files(slug: "shop")
+            t.expectEqual(CrewSuite.ask(c, .init(.draftNew, project: "shop", text: "Returns", draft: "d1"))?.ok, true)
+            func draft() -> CrewDraft? { CrewSuite.ask(c, CrewAsk(.team, project: "shop"))?.team?.drafts.first }
+            t.expectEqual(draft()?.text("name"), "Returns")
+            let words = #"{"agent":"claude","reportsTo":"cto","tokens":300000,"instructions":"You take returns."}"#
+            t.expectEqual(CrewSuite.ask(c, .init(.draftSet, project: "shop", text: words, expect: "1", draft: "d1"))?.ok, true)
+            t.expectEqual(draft()?.revision, 2)
+            t.expectEqual(CrewSuite.ask(c, .init(.draftSet, project: "shop", text: words, expect: "1", draft: "d1"))?.ok, false, "from an older writing of it")
+            t.expectEqual(CrewSuite.ask(c, .init(.draftTest, project: "other", draft: "d1"))?.ok, false, "another project's")
             // This claude says no hello.
             c.claude("echo nothing")
-            let answer = CrewSuite.ask(c, .init(.add, project: "shop", role: "returns", change: .init(files: files, was: before.filter { files[$0.key] != nil })), within: 60)
-            t.expectEqual(answer?.ok, true, answer?.words ?? "no answer")
-            t.expectEqual(standing(c, "returns")?.state, .verifying)
-            t.expect(standing(c, "returns")?.error != nil, "it says why")
-            let role = try need(CrewSuite.ask(c, CrewAsk(.team, project: "shop"))?.team?.role("returns"))
-            t.expect(CrewWords.state(role, agent: "Claude Code", machine: "lab").text.hasPrefix("test failed · "), CrewWords.state(role).text)
-            t.expectEqual(CrewSuite.ask(c, .init(.add, project: "shop", role: "returns", change: .init(files: files, was: [:])))?.ok, false, "once")
+            let test = CrewSuite.ask(c, .init(.draftTest, project: "shop", draft: "d1"), within: 60)
+            t.expectEqual(test?.test?.agent, "claude", test?.words ?? "")
+            t.expectEqual(TeamFolder.read(folder: c.folder).files, before, "nothing of it is saved by testing it")
+            t.expectNil(standing(c, "returns"))
+            let finished = CrewSuite.ask(c, .init(.draftFinish, project: "shop", draft: "d1"), within: 60)
+            t.expect(finished != nil, "answered")
+            t.expect(standing(c, "returns")?.state != .ready, "never ready without its test: \(String(describing: standing(c, "returns")?.state))")
+            t.expectNil(draft()?.id, "no more being set up")
         },
-        with("May propose, off and on, is the engine's own word of it") { t, c in
-            t.expectEqual(page(c, "cto")?.mayPropose, true)
-            t.expectEqual(CrewSuite.ask(c, .init(.may, project: "shop", role: "cto", on: false))?.ok, true)
-            t.expectEqual(page(c, "cto")?.mayPropose, false)
+        with("a draft thrown away is nobody's, and the same one again is the same") { t, c in
+            _ = CrewSuite.ask(c, .init(.draftNew, project: "shop", text: "Returns", draft: "d1"))
+            t.expectEqual(CrewSuite.ask(c, .init(.draftDrop, project: "shop", draft: "d1"))?.ok, true)
+            t.expectEqual(CrewSuite.ask(c, CrewAsk(.team, project: "shop"))?.team?.drafts.count, 0)
+            t.expectEqual(CrewSuite.ask(c, .init(.draftNew, project: "shop", text: "Returns", draft: "d1"))?.ok, true, "Undo")
+            t.expectEqual(CrewSuite.ask(c, CrewAsk(.team, project: "shop"))?.team?.drafts.first?.id, "d1")
+        },
+        with("what a role may do, off and on, is the engine's own word of it (T-H12, T-C09)") { t, c in
+            t.expectEqual(page(c, "cto")?.may["propose"], true)
+            t.expectEqual(CrewSuite.ask(c, .init(.may, project: "shop", role: "cto", text: "propose", on: false))?.ok, true)
+            t.expectEqual(CrewSuite.ask(c, .init(.may, project: "shop", role: "cto", text: "assign", on: false))?.ok, true)
+            t.expectEqual(CrewSuite.ask(c, .init(.may, project: "shop", role: "cto", text: RoleInteraction.commentOnOthers.rawValue, on: false))?.ok, true)
+            let may = page(c, "cto")?.may
+            t.expectEqual([may?["propose"], may?["assign"], may?[RoleInteraction.commentOnOthers.rawValue]], [false, false, false])
             t.expectNotNil(RoleMay.refusal(paths: c.paths, project: "shop", role: "cto"))
+            t.expectEqual(CrewSuite.ask(c, .init(.may, project: "shop", role: "cto", text: "anything", on: false))?.ok, false)
         },
-        with("a draft is tested as it would run and nothing is saved; under STOP nothing is started") { t, c in
+        with("settings not saved are tested as they would run; under STOP nothing is started (T-L13)") { t, c in
             let before = TeamFolder.read(folder: c.folder).files
-            let test = CrewSuite.ask(c, .init(.draft, project: "shop", agent: "claude"), within: 60)?.test
-            t.expectEqual(test?.agent, "claude")
-            t.expect(test?.checks.isEmpty == false)
+            let test = CrewSuite.ask(c, .init(.test, project: "shop", role: "cto", text: #"{"agent":"claude"}"#), within: 60)
+            t.expectEqual(test?.test?.agent, "claude", test?.words ?? "")
+            t.expectEqual(CrewSuite.ask(c, .init(.test, project: "shop", role: "cto", text: #"{"token":"x"}"#))?.ok, false)
             t.expectEqual(TeamFolder.read(folder: c.folder).files, before)
             try RegistroSwitches(paths: c.paths).setStopped(project: "shop", true)
-            t.expectEqual(CrewSuite.ask(c, .init(.draft, project: "shop", agent: "claude"))?.ok, false)
+            t.expectNil(CrewSuite.ask(c, .init(.test, project: "shop", role: "cto", text: #"{"agent":"claude"}"#))?.test)
+        },
+        with("a copy of a role is set up, not made; one that left is removed for good only when it cost nothing (T-L29, T-L19)") { t, c in
+            t.expectEqual(CrewSuite.ask(c, .init(.duplicate, project: "shop", role: "cfo"))?.ok, true)
+            t.expectEqual(CrewSuite.ask(c, CrewAsk(.team, project: "shop"))?.team?.drafts.first?.text("name"), "CFO Copy")
+            t.expectEqual(CrewSuite.ask(c, .init(.purge, project: "shop", role: "cfo"))?.ok, false, "it is in the team")
         },
     ]
 
@@ -247,73 +270,84 @@ enum CrewSuite {
     ]
 
     static let files: [TestCase] = [
-        with("a role's files are read and written; somebody's since is not written over; a path out of its folder is refused") { t, c in
+        with("a role's files are read and written; somebody's since is not written over; a path out of its folder is refused (T-I02)") { t, c in
             t.expectEqual(CrewSuite.ask(c, .init(.files, project: "shop", role: "cto"))?.files?.map(\.path), ["AGENTS.md"])
-            let text = try need(CrewSuite.ask(c, .init(.file, project: "shop", role: "cto", path: "AGENTS.md"))?.text)
+            let read = CrewSuite.ask(c, .init(.file, project: "shop", role: "cto", path: "AGENTS.md"))
+            let text = try need(read?.text), token = try need(read?.token)
             let path = c.folder + "/agents/cto/AGENTS.md"
+            t.expectEqual(CrewSuite.ask(c, .init(.write, project: "shop", role: "cto", text: text + "\nMine.", path: "AGENTS.md"))?.ok, false, "not written over unread")
             try (text + "\nSomebody else's.").write(toFile: path, atomically: true, encoding: .utf8)
-            let stale = CrewSuite.ask(c, .init(.write, project: "shop", role: "cto", text: text + "\nMine.", path: "AGENTS.md", change: .init(files: [:], was: ["AGENTS.md": text])))
+            let stale = CrewSuite.ask(c, .init(.write, project: "shop", role: "cto", text: text + "\nMine.", path: "AGENTS.md", expect: token))
             t.expectEqual(stale?.ok, false)
-            t.expectEqual(stale?.now?["AGENTS.md"], text + "\nSomebody else's.")
+            t.expectEqual(stale?.stale, true, stale?.words ?? "")
             t.expect(try String(contentsOfFile: path, encoding: .utf8).hasSuffix("Somebody else's."))
-            let fresh = CrewSuite.ask(c, .init(.write, project: "shop", role: "cto", text: text + "\nMine.", path: "AGENTS.md", change: .init(files: [:], was: ["AGENTS.md": text + "\nSomebody else's."])))
+            let again = try need(CrewSuite.ask(c, .init(.file, project: "shop", role: "cto", path: "AGENTS.md")))
+            let fresh = CrewSuite.ask(c, .init(.write, project: "shop", role: "cto", text: text + "\nMine.", path: "AGENTS.md", expect: again.token))
             t.expectEqual(fresh?.ok, true, fresh?.words ?? "")
             t.expectNil(CrewSuite.ask(c, .init(.file, project: "shop", role: "cto", path: "../ceo/AGENTS.md"), within: 2)?.text)
         },
-        with("the settings are written only while they are what was read: otherwise nothing is, and what they are now comes back") { t, c in
+        with("the settings are written only while they are what was read: the second of two is refused, said, and nothing of it written (T-L21)") { t, c in
             let was = TeamFolder.read(folder: c.folder).files
+            func change(_ tokens: Int) throws -> CrewChange {
+                var draft = TeamDraft(try need(TeamFolder.check(folder: c.folder).team))
+                draft.roles[draft.roles.firstIndex { $0.slug == "cto" }!].settings.tokens = tokens
+                return CrewChange(files: draft.files(slug: "shop"), was: was)
+            }
+            let first = try change(300_000), second = try change(900_000)
+            t.expectEqual(CrewSuite.ask(c, .init(.save, project: "shop", role: "cto", change: first))?.ok, true)
+            t.expectEqual(TeamFolder.check(folder: c.folder).team?.role("cto")?.settings.tokens, 300_000)
+            let stale = CrewSuite.ask(c, .init(.save, project: "shop", role: "cto", change: second))
+            t.expectEqual(stale?.ok, false)
+            t.expectEqual(stale?.stale, true, stale?.words ?? "")
+            t.expect(stale?.words?.contains("changed since you read it") == true, stale?.words ?? "")
+            t.expectEqual(TeamFolder.check(folder: c.folder).team?.role("cto")?.settings.tokens, 300_000)
+            // A file this does not change is nobody's conflict.
+            let path = c.folder + "/agents/cfo/AGENTS.md"
+            try (was["agents/cfo/AGENTS.md"]! + "\nChanged.").write(toFile: path, atomically: true, encoding: .utf8)
+            let now = TeamFolder.read(folder: c.folder).files
             var draft = TeamDraft(try need(TeamFolder.check(folder: c.folder).team))
-            draft.roles[draft.roles.firstIndex { $0.slug == "cto" }!].settings.tokens = 300_000
-            let files = draft.files(slug: "shop")
-            let mine = CrewChange(files: files, was: was.filter { files[$0.key] != nil })
-            try (was["agents/cto/AGENTS.md"]! + "\nChanged.").write(toFile: c.folder + "/agents/cto/AGENTS.md", atomically: true, encoding: .utf8)
-            t.expectEqual(CrewSuite.ask(c, .init(.save, project: "shop", role: "cto", change: mine))?.ok, true, "a file this does not change is nobody's conflict")
-            t.expectEqual(TeamFolder.check(folder: c.folder).team?.role("cto")?.settings.tokens, 300_000)
-            let again = CrewSuite.ask(c, .init(.save, project: "shop", role: "cto", change: mine))
-            t.expectEqual(again?.ok, true, "the same change again is not a conflict")
-            var other = draft
-            other.roles[other.roles.firstIndex { $0.slug == "cto" }!].settings.tokens = 900_000
-            let theirs = CrewChange(files: other.files(slug: "shop"), was: mine.was)
-            let stale = CrewSuite.ask(c, .init(.save, project: "shop", role: "cto", change: theirs))
-            t.expectEqual(stale?.ok, false, "made from what it no longer is")
-            t.expect(stale?.now?.isEmpty == false)
-            t.expectEqual(TeamFolder.check(folder: c.folder).team?.role("cto")?.settings.tokens, 300_000)
+            draft.roles[draft.roles.firstIndex { $0.slug == "cto" }!].settings.tokens = 500_000
+            var stillRead = now
+            stillRead["agents/cfo/AGENTS.md"] = was["agents/cfo/AGENTS.md"]
+            var mine = draft.files(slug: "shop")
+            mine["agents/cfo/AGENTS.md"] = was["agents/cfo/AGENTS.md"]
+            t.expectEqual(CrewSuite.ask(c, .init(.save, project: "shop", role: "cto", change: .init(files: mine, was: stillRead)))?.ok, true)
+            t.expect(try String(contentsOfFile: path, encoding: .utf8).hasSuffix("Changed."), "and is not written over")
         },
-        with("each change of a role is kept, who made it and what it was; one from outside is told, and the person's keep ends it (T-L23, T-I05)") { t, c in
-            func history() -> [CrewRevision] { CrewSuite.ask(c, .init(.history, project: "shop", role: "cto"))?.history?.revisions ?? [] }
-            t.expectEqual(history().map(\.title), ["Added to the team"], "the person's own apply")
+        with("the Mac's own words to «lampd team apply» say what they were made from: the second of two is refused (T-L21, the Mac against the node)") { t, c in
+            let was = TeamFolder.read(folder: c.folder).files
+            func mac(_ tokens: Int) throws -> (code: Int32, out: String, err: String) {
+                var draft = TeamDraft(try need(TeamFolder.check(folder: c.folder).team))
+                draft.roles[draft.roles.firstIndex { $0.slug == "cto" }!].settings.tokens = tokens
+                let wire = TeamApplyWire(files: draft.files(slug: "shop"), remove: [], directorSession: nil, base: was)
+                return c.lampd(["team", "apply", "--folder", c.folder, "--files", "-"], input: try JSONEncoder().encode(wire))
+            }
+            t.expectEqual(try mac(300_000).code, 0)
+            let second = try mac(900_000)
+            t.expectEqual(second.code, 3, second.out + second.err)
+            t.expect((second.out + second.err).contains("changed since you read it"), second.out + second.err)
+            t.expectEqual(TeamFolder.check(folder: c.folder).team?.role("cto")?.settings.tokens, 300_000)
+            t.expectEqual(TeamFolder.applied("\(second.out)\nexit 3").passed, false, "and the Mac reads it as refused")
+        },
+        with("each change of a role is kept, who made it and what it was; one on the disk is told; a restore is a new change (T-L23)") { t, c in
+            func history() -> [CrewRevision] { CrewSuite.ask(c, .init(.history, project: "shop", role: "cto"))?.history ?? [] }
+            let before = history().count
+            func token() -> String? { CrewSuite.ask(c, .init(.file, project: "shop", role: "cto", path: "AGENTS.md"))?.token }
             let text = try need(CrewSuite.ask(c, .init(.file, project: "shop", role: "cto", path: "AGENTS.md"))?.text)
-            _ = CrewSuite.ask(c, .init(.write, project: "shop", role: "cto", text: text + "\nTests first.", path: "AGENTS.md"))
-            t.expectEqual(history().map(\.title), ["AGENTS.md changed", "Added to the team"])
-            t.expectEqual(history().first?.by, CrewRevision.you)
-            t.expectEqual(history().first?.lines.contains("+ Tests first."), true)
+            t.expectEqual(CrewSuite.ask(c, .init(.write, project: "shop", role: "cto", text: text + "\nTests first.", path: "AGENTS.md", expect: token()))?.ok, true)
+            t.expectEqual(history().count, before + 1)
+            t.expectEqual(history().first?.by, "person")
+            t.expectEqual(history().first?.lines.contains("+ Tests first."), true, "\(history().first?.lines ?? [])")
             let path = c.folder + "/agents/cto/AGENTS.md"
             try (String(contentsOfFile: path, encoding: .utf8) + "\nI may deploy.").write(toFile: path, atomically: true, encoding: .utf8)
-            t.expectEqual(history().first?.by, CrewRevision.outside)
-            t.expectEqual(CrewHistory(history()).unread?.lines, ["+ I may deploy."])
-            t.expectEqual(CrewSuite.ask(c, .init(.keep, project: "shop", role: "cto"))?.ok, true)
-            t.expectNil(CrewHistory(history()).unread)
-            t.expectEqual(history().count, 3, "a look that finds nothing new keeps nothing")
-        },
-        with("a restore is a new change, and the cap stays as it is (T-L23)") { t, c in
-            var draft = TeamDraft(try need(TeamFolder.check(folder: c.folder).team))
-            let at = draft.roles.firstIndex { $0.slug == "cto" }!
-            draft.roles[at].settings.wake = .timer
-            draft.roles[at].settings.every = 60
-            draft.roles[at].settings.tokens = 300_000
-            func save(_ d: TeamDraft) -> Bool? {
-                let files = d.files(slug: "shop"), was = TeamFolder.read(folder: c.folder).files
-                return CrewSuite.ask(c, .init(.save, project: "shop", role: "cto", change: .init(files: files, was: was.filter { files[$0.key] != nil })))?.ok
-            }
-            t.expectEqual(save(draft), true)
-            let kept = try need(CrewSuite.ask(c, .init(.history, project: "shop", role: "cto"))?.history?.revisions)
-            t.expect(kept[0].title.hasPrefix("Wake: by task to every 60 min"), kept[0].title)
-            let back = try need(kept[1].after.restored(onto: TeamDraft(try need(TeamFolder.check(folder: c.folder).team)), slug: "cto"))
-            t.expectEqual(save(back), true)
-            let role = TeamFolder.check(folder: c.folder).team?.role("cto")
-            t.expectEqual(role?.settings.wake, .task)
-            t.expectEqual(role?.settings.tokens, 300_000, "the cap")
-            t.expectEqual(CrewSuite.ask(c, .init(.history, project: "shop", role: "cto"))?.history?.revisions.count, 3)
+            _ = c.lampd(["round"])
+            t.expectEqual(history().first?.lines, ["+ I may deploy."], "\(history().map(\.summary))")
+            t.expect(history().first?.by != "person")
+            let seq = try need(history().dropFirst().first?.seq)
+            t.expectEqual(CrewSuite.ask(c, .init(.restore, project: "shop", role: "cto", seq: seq))?.ok, true)
+            t.expect(!(try String(contentsOfFile: path, encoding: .utf8)).contains("deploy"))
+            t.expectEqual(history().count, before + 3, "a new change")
+            t.expectEqual(history().first?.summary, "Restored an earlier version")
         },
     ]
 }
