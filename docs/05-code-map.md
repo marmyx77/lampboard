@@ -1,23 +1,27 @@
 # Code map
 
-~170,200 lines of Swift across fourteen targets. For each file: what it contains, why
-~170,200 lines of Swift across fourteen targets. For each file: what it contains, why
-~170,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~170,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~170,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~170,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  53,798 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  53,841 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    44,105 lines · 219 files   shell: AppKit, network, windows
-  LampBoardTests/  31,642 lines · 186 files   2178 cases, instantaneous
+  LampBoardTests/  31,667 lines · 186 files   2179 cases, instantaneous
   LampBoardE2E/    7,651 lines · 31 files   263 cases, the real binary
-  LampBoardCore/  53,798 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  53,841 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    44,105 lines · 219 files   shell: AppKit, network, windows
-  LampBoardTests/  31,642 lines · 186 files   2178 cases, instantaneous
+  LampBoardTests/  31,667 lines · 186 files   2179 cases, instantaneous
   LampBoardE2E/    7,651 lines · 31 files   263 cases, the real binary
-  LampBoardCore/  53,798 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  53,841 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    44,105 lines · 219 files   shell: AppKit, network, windows
-  LampBoardTests/  31,642 lines · 186 files   2178 cases, instantaneous
+  LampBoardTests/  31,667 lines · 186 files   2179 cases, instantaneous
+  LampBoardE2E/    7,651 lines · 31 files   263 cases, the real binary
+  LampBoardCore/  53,841 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    44,105 lines · 219 files   shell: AppKit, network, windows
+  LampBoardTests/  31,667 lines · 186 files   2179 cases, instantaneous
   LampBoardE2E/    7,651 lines · 31 files   263 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -25,15 +29,18 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         15,114 lines · 128 files   lampd: the Linux machine's service
+  LampDKit/         15,118 lines · 128 files   lampd: the Linux machine's service
   LampD/              737 lines · 1 files   lampd's command line
-  LampDTests/         8,693 lines · 33 files   lampd's suite, on Linux
-  LampDKit/         15,114 lines · 128 files   lampd: the Linux machine's service
+  LampDTests/         8,726 lines · 33 files   lampd's suite, on Linux
+  LampDKit/         15,118 lines · 128 files   lampd: the Linux machine's service
   LampD/              737 lines · 1 files   lampd's command line
-  LampDTests/         8,693 lines · 33 files   lampd's suite, on Linux
-  LampDKit/         15,114 lines · 128 files   lampd: the Linux machine's service
+  LampDTests/         8,726 lines · 33 files   lampd's suite, on Linux
+  LampDKit/         15,118 lines · 128 files   lampd: the Linux machine's service
   LampD/              737 lines · 1 files   lampd's command line
-  LampDTests/         8,693 lines · 33 files   lampd's suite, on Linux
+  LampDTests/         8,726 lines · 33 files   lampd's suite, on Linux
+  LampDKit/         15,118 lines · 128 files   lampd: the Linux machine's service
+  LampD/              737 lines · 1 files   lampd's command line
+  LampDTests/         8,726 lines · 33 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3475,9 +3482,10 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2178 cases
-## `LampBoardTests/` — 2178 cases
-## `LampBoardTests/` — 2178 cases
+## `LampBoardTests/` — 2179 cases
+## `LampBoardTests/` — 2179 cases
+## `LampBoardTests/` — 2179 cases
+## `LampBoardTests/` — 2179 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

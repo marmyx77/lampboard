@@ -54,7 +54,7 @@ public struct TeamInstallPlan: Sendable, Equatable {
     public var errors: [String] = []
     /// The files to write, under the folder; what is there and stays is not among them.
     public var files: [String: String] = [:]
-    /// The files there already that the plan writes over: kept aside first.
+    /// The files there already that the plan writes over: none, and kept in what is shown.
     public var replaced: [String] = []
 
     // MARK: names
@@ -105,7 +105,12 @@ public struct TeamInstallPlan: Sendable, Equatable {
         let check = TeamFormat.check(files: merged, folder: folder, skills: known)
         plan.errors += check.problems.map(\.description)
         plan.inputs = TeamNeeds.of(merged, env: env).needs
-        plan.replaced = plan.files.keys.filter { current[$0] != nil && current[$0] != plan.files[$0] }.sorted()
+        // New files only, and of a team's own kinds: whatever made the plan (D306).
+        plan.files = plan.files.filter { current[$0.key] != $0.value }
+        for path in plan.files.keys.sorted() {
+            if current[path] != nil { plan.errors.append("\(path) is there already: an install writes over nothing") }
+            if let why = TeamPackageFiles.refusal(path, plan.files[path]!) { plan.errors.append("\(path) \(why)") }
+        }
         return plan
     }
 
@@ -309,7 +314,13 @@ extension TeamInstallPlan {
                 if !wanted.isSuperset(of: team.roles.map(\.slug)) { trimmed(&plan, &sidecar) }
             }
             let text = YamlWriter.text(.map(sidecar), first: ["schema", "mode", "director", "account", "budget", "origin", "roles"])
-            if isNew || Frontmatter.yaml(current[TeamFormat.sidecar] ?? "") != sidecar { plan.files[TeamFormat.sidecar] = text }
+            guard !isNew else { return plan.files[TeamFormat.sidecar] = text }
+            // The team's settings are the person's file: what a role asked for is said, not written.
+            let asked = plan.roles.filter { settings[$0.becomes] != nil && $0.action != .skip }
+            for step in asked.sorted(by: { $0.becomes < $1.becomes }) {
+                let words = (settings[step.becomes]?.map ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key): \($0.value.text ?? "…")" }.joined(separator: ", ")
+                plan.warnings.append("\(step.becomes) joins with the usual settings: \(words) is for you to write in \(TeamFormat.sidecar)")
+            }
         }
 
         /// A team taken in part has for its manager the head of what was taken.

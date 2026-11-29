@@ -48,10 +48,14 @@ public struct TeamPackageFiles: Sendable, Equatable {
         return odd(fields) ?? fields["routine"]?.map.flatMap(odd)
     }
 
+    /// Why a file is none of those a team may bring, or nil.
+    public static func refusal(_ path: String, _ text: String) -> String? { refusal(path, PlainPath.parts(path), text) }
+
     private static func refusal(_ path: String, _ parts: [String], _ text: String) -> String? {
         guard PlainPath.read(path) == path else { return "is not a path of a team's" }
         if path == TeamFormat.entry || path == TeamFormat.sidecar { return nil }
         if path.hasSuffix("/TASK.md") || path.hasSuffix("/PROJECT.md"), let key = asks(text) { return "asks for \(key): a team from outside may not" }
+        guard TeamFolder.places.contains(parts[0]) else { return "is in none of a team's places" }
         if parts.count == 1 { return "is a file where a folder of the team's is" }
         if parts[0] == "skills" {
             guard parts.count > 2 else { return "is none of a team's: a skill lives at skills/<skill>/SKILL.md" }

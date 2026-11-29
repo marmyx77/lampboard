@@ -93,8 +93,24 @@ public enum TeamFolderCommand {
         let values = try TeamNeeds.filling(given, inputs: wanted, env: before)
         guard !values.isEmpty else { return Output(text: "nothing to set", code: 0) }
         guard ignored(folder) else { throw SkillShelf.Problem("git would track \(folder)/.env: add .env to .gitignore first") }
-        try AtomicFile.write(Data(DotEnv.setting(values, in: before).utf8), to: folder + "/.env")
+        try append(try DotEnv.addition(values, to: before), to: folder + "/.env", after: before)
         return Output(text: "set: " + values.keys.sorted().joined(separator: ", "), code: 0)
+    }
+
+    /// At the end of the file and nowhere else, in one write; a file that changed
+    /// since it was read, or is a link, is left.
+    public static func append(_ text: String, to path: String, after before: String) throws {
+        guard !text.isEmpty else { return }
+        let isNew = before.isEmpty && !FileManager.default.fileExists(atPath: path)
+        let fd = open(path, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC | (isNew ? O_CREAT | O_EXCL : 0), 0o600)
+        guard fd >= 0 else { throw SkillShelf.Problem("\(path) could not be opened: nothing written") }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_size == off_t(before.utf8.count) else { throw SkillShelf.Problem("\(path) changed meanwhile: nothing written") }
+        guard fchmod(fd, 0o600) == 0 else { throw SkillShelf.Problem("\(path) could not be kept to the account: nothing written") }
+        let bytes = Array(text.utf8)
+        guard write(fd, bytes, bytes.count) == bytes.count else { throw SkillShelf.Problem("\(path) was not written whole: look at its end") }
+        guard fsync(fd) == 0 else { throw SkillShelf.Problem("\(path) could not be written to the disk") }
     }
 
     /// No repository, or one that ignores `.env` and does not have it.

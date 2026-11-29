@@ -1,7 +1,7 @@
 import Foundation
 
-/// A project's `.env`, read for its names and changed a value at a time: every
-/// other byte a person wrote there stays.
+/// A project's `.env`, read for its names and added to at its end: no byte a
+/// person wrote there is written again.
 public enum DotEnv {
 
     public static func isName(_ s: String) -> Bool { s.range(of: #"^[A-Za-z_][A-Za-z0-9_]*\z"#, options: .regularExpression) != nil }
@@ -11,8 +11,8 @@ public enum DotEnv {
         var text: String
         var name: String?
         var isSet: Bool
-        /// How its last line ends: a line feed, with a carriage return, or nothing.
-        var ending: String
+        /// Its value opens a quote that never closes.
+        var isOpen = false
     }
 
     /// The file entry by entry: put together again they are the file.
@@ -23,19 +23,19 @@ public enum DotEnv {
             let end = rest.firstIndex(of: "\n").map { rest.index(after: $0) } ?? rest.endIndex
             var line = rest[..<end]
             guard let (name, value) = assignment(line) else {
-                out.append(Entry(text: String(line), name: nil, isSet: false, ending: ""))
+                out.append(Entry(text: String(line), name: nil, isSet: false))
                 rest = rest[end...]
                 continue
             }
             // A quote that opens here and closes on a later line: its lines are the value's.
-            if let quote = rest[value..<end].first, "'\"`".unicodeScalars.contains(quote), let close = closing(quote, rest[rest.index(after: value)...]), close >= end {
-                let last = rest[close...].firstIndex(of: "\n").map { rest.index(after: $0) } ?? rest.endIndex
-                line = rest[..<last]
+            var isOpen = false
+            if let quote = rest[value..<end].first, "'\"`".unicodeScalars.contains(quote) {
+                let close = closing(quote, rest[rest.index(after: value)...])
+                isOpen = close == nil
+                if let close, close >= end { line = rest[..<(rest[close...].firstIndex(of: "\n").map { rest.index(after: $0) } ?? rest.endIndex)] }
             }
             let said = String(rest[value..<line.endIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
-            let whole = String(line)
-            let ending = whole.unicodeScalars.last == "\n" ? (whole.unicodeScalars.dropLast().last == "\r" ? "\r\n" : "\n") : ""
-            out.append(Entry(text: whole, name: name, isSet: !said.isEmpty && !["\"\"", "''", "``"].contains(said), ending: ending))
+            out.append(Entry(text: String(line), name: name, isSet: !said.isEmpty && !["\"\"", "''", "``"].contains(said), isOpen: isOpen))
             rest = rest[line.endIndex...]
         }
         return out
@@ -64,25 +64,17 @@ public enum DotEnv {
     /// The names that have a value.
     public static func names(_ text: String) -> Set<String> { Set(entries(text).filter(\.isSet).compactMap(\.name)) }
 
-    /// The text with those values in place of what had them, or at its end. Every
-    /// other byte stays.
-    public static func setting(_ values: [String: String], in text: String) -> String {
-        var left = values
-        let all = entries(text)
+    /// What goes at the file's end for those values: nothing a person wrote is written
+    /// again, and a name that has a value there is the person's to change.
+    public static func addition(_ values: [String: String], to text: String) throws -> String {
+        let all = entries(text), had = Set(all.filter(\.isSet).compactMap(\.name))
+        let taken = values.keys.filter(had.contains).sorted()
+        guard taken.isEmpty else { throw TeamNeeds.Problem("\(taken.joined(separator: ", ")) has a value in .env: it is changed there, by you") }
+        guard !all.contains(where: \.isOpen) else { throw TeamNeeds.Problem("a quote in .env never closes: nothing is added after it") }
+        guard !values.isEmpty else { return "" }
         // As the file ends its lines.
         let usual = all.first { $0.text.unicodeScalars.last == "\n" }.map { $0.text.unicodeScalars.dropLast().last == "\r" ? "\r\n" : "\n" } ?? "\n"
-        var out = ""
-        for entry in all {
-            guard let name = entry.name, let value = values[name] else {
-                out += entry.text
-                continue
-            }
-            // Every one of that name: a second one would win over the first.
-            out += "\(name)=\(quoted(value))" + entry.ending
-            left[name] = nil
-        }
-        if !out.isEmpty, out.unicodeScalars.last != "\n" { out += usual }
-        return out + left.keys.sorted().map { "\($0)=\(quoted(left[$0]!))\(usual)" }.joined()
+        return (text.isEmpty || text.unicodeScalars.last == "\n" ? "" : usual) + values.keys.sorted().map { "\($0)=\(quoted(values[$0]!))\(usual)" }.joined()
     }
 
     /// Single quotes, which nothing inside is read between; double ones for a

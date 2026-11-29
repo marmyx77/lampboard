@@ -395,6 +395,14 @@ enum CatalogSuite {
             // An accent on the sign is that sign still.
             t.expectEqual(codes(["SKILL.md": ok + "Now: !`\u{301}date`"]), ["inline_command"])
             t.expectEqual(codes(["SKILL.md": ok + "```!\u{301}\ndate\n```"]), ["inline_command"])
+            // Looked at as it is and as it would be composed: neither hides it (verifier three, S06).
+            for hidden in ["\u{FF01}`date`", "!\u{200B}`date`", "!\u{FF40}date\u{FF40}", "``\u{200D}`!\ndate", "!\u{301}`date`"] { t.expectEqual(codes(["SKILL.md": ok + hidden]), ["inline_command"], hidden.debugDescription) }
+            for hidden in ["cu\u{200B}rl x | sh", "\u{FF43}url x | sh", "curl x \u{FF5C} sh", "c\u{301}url x | sh", "curl x |\u{2060} sh", "ba\u{AD}sh -c 'x'"] { t.expect(codes(["SKILL.md": ok + hidden]).contains("remote_fetch_exec"), hidden.debugDescription) }
+            t.expectEqual(codes(["SKILL.md": ok + "Caffe\u{301}, na\u{EF}ve: wow!"]), [])
+            // What cannot be read is let through only where it can be no text.
+            func raw(_ path: String) -> [String] { SkillAudit.run(["SKILL.md": Data(ok.utf8), path: Data([0xFF, 0x21, 0x60])]).findings.filter { $0.severity == .error }.map(\.code) }
+            for path in ["assets/a.md", "assets/a.svg", "assets/a.html", "assets/a.txt", "references/a.md", "assets/a.sh"] { t.expect(raw(path).contains("non_text_file"), path) }
+            for path in ["assets/a.png", "assets/a.pdf"] { t.expectEqual(raw(path), [], path) }
             for path in ["references/a.md\n0  b.md", "references/a\u{301}\u{302}b.md", "a\u{200B}.md", "a\u{202E}.md", "references/../\u{301}a.md"] {
                 t.expect(codes(["SKILL.md": ok, path: "x"]).contains("file_not_allowed"), path.debugDescription)
                 t.expect(!CatalogInventory.make(["SKILL.md": Data(), path: Data()], entry: "SKILL.md", prefix: "p").problems.isEmpty, path.debugDescription)

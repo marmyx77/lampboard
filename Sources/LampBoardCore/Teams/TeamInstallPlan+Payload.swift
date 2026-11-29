@@ -36,6 +36,6 @@ extension TeamInstallPlan {
         return errors.map { "✗ \($0)" } + roles.map { one("role", $0) } + projects.map { one("project", $0) }
             + routines.map { r in "+ routine \(r.title)" + (r.schedules.first.map { ", \($0.cron) \($0.zone)" } ?? "") + (r.paused ? ", paused" : "") }
             + skills.map { "· skill \($0.ref) (\($0.type.rawValue))" } + inputs.filter { !$0.isSet }.map { "· \($0.input.required ? "needs" : "may have") \($0.input.key)" }
-            + warnings.map { "· \($0)" }
+            + files.keys.sorted().map { "> \($0)" } + warnings.map { "· \($0)" }
     }
 }

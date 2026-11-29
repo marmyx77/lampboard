@@ -105,9 +105,8 @@ enum TeamInstallCommand {
             return Output(text: text, code: plan.errors.isEmpty ? 0 : 1)
         }
         guard asker.isPerson else { return try request(plan, p, arguments, folder, paths: paths, asker: asker, now: now) }
-        try TeamFolderCommand.clear(plan.files.keys.filter { had[$0] == nil }.sorted(), in: folder)
-        try keepAside(plan.replaced, of: folder, paths: paths, now: now)
-        try TeamFolder.write(plan.files, to: folder, now: now)
+        try TeamFolderCommand.clear(plan.files.keys.sorted(), in: folder)
+        try TeamFolder.writeNew(plan.files, to: folder)
         return try finish(plan, p, g, folder, paths: paths, now: now, json: json)
     }
 
@@ -115,17 +114,6 @@ enum TeamInstallCommand {
         var fields = Frontmatter.yaml(sidecar)
         fields["origin"] = .map(["id": .string(origin.id), "key": origin.key.map(Frontmatter.Value.string) ?? .null, "hash": origin.hash.map(Frontmatter.Value.string) ?? .null])
         return YamlWriter.text(.map(fields), first: ["schema", "mode", "director", "account", "budget", "origin", "roles"])
-    }
-
-    /// What a plan writes over is kept in lampd's state first.
-    static func keepAside(_ replaced: [String], of folder: String, paths: LampDPaths, now: Date) throws {
-        guard !replaced.isEmpty else { return }
-        let base = paths.stateDirectory + "/replaced-team-files/\((folder as NSString).lastPathComponent)-\(Int(now.timeIntervalSince1970))"
-        for path in replaced {
-            let to = base + "/" + path
-            try FileManager.default.createDirectory(atPath: (to as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-            if let data = FileManager.default.contents(atPath: folder + "/" + path) { try data.write(to: URL(fileURLWithPath: to)) }
-        }
     }
 
     // MARK: asked for (F31)

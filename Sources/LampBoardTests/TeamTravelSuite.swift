@@ -37,27 +37,28 @@ enum TeamTravelSuite {
             t.expectEqual(why { _ = try TeamNeeds.filling(["REGION": "us"], inputs: inputs(needy), env: "") }, "required and not given: BOT_TOKEN")
             t.expectEqual(why { _ = try TeamNeeds.filling(["BOT_TOKEN": "a\0b"], inputs: inputs(needy), env: "") }, "BOT_TOKEN is not a text")
         },
-        TestCase(".env: the person's lines stay, a name there twice is set twice, a value is quoted as it must be") { t in
-            let text = "# mine\nexport BOT_TOKEN=old\n\nOTHER = keep me\nBOT_TOKEN=older"
-            t.expectEqual(DotEnv.setting(["BOT_TOKEN": "a b", "NEW": "x$y"], in: text), "# mine\nBOT_TOKEN='a b'\n\nOTHER = keep me\nBOT_TOKEN='a b'\nNEW='x$y'\n")
-            t.expectEqual(DotEnv.setting(["A": "2"], in: "A=0\nB=1\nexport A=1\n"), "A=2\nB=1\nA=2\n")
-            t.expectEqual(DotEnv.setting(["A": "it's \"$x\" `y`\n\\"], in: ""), "A=\"it's \\\"\\$x\\\" \\`y\\`\\n\\\\\"\n")
-            t.expectEqual(DotEnv.setting(["A": "plain-1.2"], in: "\n"), "\nA=plain-1.2\n")
-            // Windows line ends: every line is a line, and stays as it ends.
-            t.expectEqual(DotEnv.setting(["AAA": "9"], in: "AAA=1\r\nBBB=2\r\nOTHER=keep\r\n"), "AAA=9\r\nBBB=2\r\nOTHER=keep\r\n")
-            t.expectEqual(DotEnv.setting(["NEW": "9"], in: "AAA=1\r\nBBB=2"), "AAA=1\r\nBBB=2\r\nNEW=9\r\n")
+        TestCase(".env: no byte there is written again, what is new goes at its end, a name with a value is the person's (verifier three, F22)") { t in
+            func added(_ values: [String: String], _ text: String) -> String { do { return try DotEnv.addition(values, to: text) } catch { return "\(error)" } }
+            t.expectEqual(added(["BOT_TOKEN": "a b", "NEW": "x$y"], "# mine\n\nOTHER = keep me\nBOT_TOKEN="), "\nBOT_TOKEN='a b'\nNEW='x$y'\n")
+            t.expectEqual(added(["A": "it's \"$x\" `y`\n\\"], ""), "A=\"it's \\\"\\$x\\\" \\`y\\`\\n\\\\\"\n")
+            t.expectEqual(added(["A": "plain-1.2"], "\n"), "A=plain-1.2\n")
+            t.expectEqual(added([:], "A=1"), "")
+            // A value there is left.
+            let there = " has a value in .env: it is changed there, by you"
+            for text in ["A=1", "export A=1\n", "A=\nA=1\n", "A=1\r\nB=2\r\n", "\u{FEFF}A=1\n", "B='x\ny'\nA=1\n", "A='never closed\nB=1\n"] { t.expectEqual(added(["A": "2"], text), "A" + there, text.debugDescription) }
+            t.expectEqual(added(["A": "2", "B": "2", "C": "2"], "B=1\nA=1\n"), "A, B" + there)
+            t.expectEqual(added(["C": "2"], "A='never closed\nB=1\n"), "a quote in .env never closes: nothing is added after it")
+            // Windows line ends: every line is a line, and the new one ends as they do.
+            t.expectEqual(added(["NEW": "9"], "AAA=1\r\nBBB=2"), "\r\nNEW=9\r\n")
+            t.expectEqual(added(["NEW": "9"], "AAA=1\r\nBBB=2\r\n"), "NEW=9\r\n")
             t.expectEqual(DotEnv.names("AAA=1\r\nBBB=\r\nCCC=2\r\n"), ["AAA", "CCC"])
-            // A value over lines is one value: nothing inside it is a line of the file's.
+            // A value over lines is one value: a name inside it is nobody's.
             for quote in ["'", "\"", "`"] {
-                let key = "KEYFILE=\(quote)-----BEGIN\nAAA=inside\n-----END\(quote) # mine\nAAA=1\n"
-                t.expectEqual(DotEnv.setting(["AAA": "9"], in: key), key.replacingOccurrences(of: "\nAAA=1", with: "\nAAA=9"), quote)
-                t.expectEqual(DotEnv.names(key), ["KEYFILE", "AAA"], quote)
-                t.expectEqual(DotEnv.setting(["KEYFILE": "x"], in: key), "KEYFILE=x\nAAA=1\n", quote)
+                let key = "KEYFILE=\(quote)-----BEGIN\nAAA=inside\n-----END\(quote) # mine\n"
+                t.expectEqual(added(["AAA": "9"], key), "AAA=9\n", quote)
+                t.expectEqual(DotEnv.names(key + "BBB=1\n"), ["KEYFILE", "BBB"], quote)
             }
-            t.expectEqual(DotEnv.setting(["B": "2"], in: "A=\"one \\\" two\nB=in\"\nB=1\n"), "A=\"one \\\" two\nB=in\"\nB=2\n", "an escaped quote does not close")
-            t.expectEqual(DotEnv.setting(["B": "2"], in: "A='never closed\nB=1\n"), "A='never closed\nB=2\n", "one that never closes is that line's")
-            t.expectEqual(DotEnv.setting(["B": "2"], in: "\u{FEFF}B=1\n=x\n# B=3\nwords\n\n"), "B=2\n=x\n# B=3\nwords\n\n")
-            for same in ["", "\r\n", "A=1", "A=1\n\n\n", "A='x\ny'\r\nB", "  # c\r\n\tZ =\n"] { t.expectEqual(DotEnv.setting([:], in: same), same.isEmpty || same.hasSuffix("\n") || same.hasSuffix("\r\n") ? same : same + (same.contains("\r\n") ? "\r\n" : "\n"), same.debugDescription) }
+            t.expectEqual(added(["B": "2"], "A=\"one \\\" two\nB=in\"\n"), "B=2\n", "an escaped quote does not close")
             t.expectEqual(DotEnv.names("A=1\nB=\nC=\"\"\nD=''\n#E=1\nexport F=2\n G = 3\n1H=4\nno line"), ["A", "F", "G"])
         },
         TestCase("company-portability :3375 sensitive names with a separator and without; a monkey is none") { t in

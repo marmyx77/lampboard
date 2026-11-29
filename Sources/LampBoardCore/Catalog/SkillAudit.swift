@@ -140,6 +140,16 @@ public struct SkillAudit: Sendable, Equatable {
         return SkillAudit(findings: out.sorted { ($0.severity.rawValue, $0.code, $0.path ?? "") < ($1.severity.rawValue, $1.code, $1.path ?? "") })
     }
 
+    /// The text as it is, composed, and without what is drawn on a letter or not drawn
+    /// at all: what one form hides another one shows.
+    static func forms(_ text: String) -> [String] {
+        let bare = String(String.UnicodeScalarView(text.decomposedStringWithCompatibilityMapping.unicodeScalars.filter {
+            ![.nonspacingMark, .spacingMark, .enclosingMark, .format].contains($0.properties.generalCategory)
+        }))
+        return [text, text.precomposedStringWithCompatibilityMapping, bare].reduce(into: []) { out, form in if !out.contains(where: { $0.utf8.elementsEqual(form.utf8) }) { out.append(form) } }
+    }
+    static let binary: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "pdf"]
+
     private static func look(_ path: String, _ data: Data, _ files: [String: Data]) -> [Finding] {
         var out: [Finding] = []
         func find(_ code: String, _ severity: Severity, _ message: String) {
@@ -149,7 +159,8 @@ public struct SkillAudit: Sendable, Equatable {
         if let why = refusal(file: path) { find("file_not_allowed", .error, why) }
         if data.count > CatalogInventory.maxBytes { find("oversized_file", .error, "Skill file exceeds \(CatalogInventory.maxBytes) bytes.") }
         let text = data.contains(0) ? nil : String(data: data, encoding: .utf8)
-        guard kind == .asset || text != nil else {
+        // Only a picture's kind may be no text: anything else that cannot be read is refused.
+        guard text != nil || (kind == .asset && binary.contains((path as NSString).pathExtension.lowercased())) else {
             find("non_text_file", .error, "Non-asset skill files must be UTF-8 text.")
             return out
         }
@@ -157,12 +168,13 @@ public struct SkillAudit: Sendable, Equatable {
         // A text asset is read too: a folder's name must not hide what it says.
         guard let text else { return out }
         // Claude Code runs what stands between !` and ` before the skill is read.
-        if PlainPath.has(text, "!`") || PlainPath.has(text, "```!") { find("inline_command", .error, "A command run while the skill is read is not allowed.") }
-        let all = NSRange(text.startIndex..., in: text)
+        let forms = Self.forms(text)
+        if forms.contains(where: { PlainPath.has($0, "!`") || PlainPath.has($0, "```!") }) { find("inline_command", .error, "A command run while the skill is read is not allowed.") }
+        func has(_ regex: NSRegularExpression) -> Bool { forms.contains { regex.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil } }
         // A file of the machine's taken into the text as it is read.
-        if outside.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil { find("outside_reference", .error, "A reference to a file outside the skill is not allowed.") }
-        for p in patterns where p.regex.firstMatch(in: text, range: all) != nil { find(p.code, p.severity, p.message) }
-        if kind == .script, shellEval.firstMatch(in: text, range: all) != nil, !out.contains(where: { $0.code == "remote_fetch_exec" }) {
+        if has(outside) { find("outside_reference", .error, "A reference to a file outside the skill is not allowed.") }
+        for p in patterns where has(p.regex) { find(p.code, p.severity, p.message) }
+        if kind == .script, has(shellEval), !out.contains(where: { $0.code == "remote_fetch_exec" }) {
             find("remote_fetch_exec", .error, "Remote-fetch or dynamic execution pattern is not allowed.")
         }
         return out
