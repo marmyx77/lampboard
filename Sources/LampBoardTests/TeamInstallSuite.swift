@@ -173,10 +173,15 @@ enum TeamInstallSuite {
                 if path != "TEAM.md" { t.expect(p.errors.contains(said), "\(p.errors)") }
                 t.expect(!p.errors.isEmpty || p.files[path] == nil, path)
             }
+            // A package not read from outside, such as one carried, is held to the same list.
+            var odd = template("front-desk")
+            odd["agents/front-desk/.mcp.json"] = "{}"
+            t.expect(plan(odd, folder: "front-desk").errors.contains { $0.hasPrefix("agents/front-desk/.mcp.json ") }, "\(plan(odd, folder: "front-desk").errors)")
             let held = plan(template("front-desk"), into: ["agents/front-desk/AGENTS.md": "---\nname: Mine\n---\n\nMine.\n"], folder: "front-desk")
             t.expectNil(held.files["agents/front-desk/AGENTS.md"], "a person's role is not written over")
             for path in ["agents/lead/.claude/settings.json", "agents/lead/.mcp.json", ".mcp.json", ".claude/settings.json", ".claude/hooks/a.sh", ".github/workflows/x.md", "agents/lead/run.sh", "skills/m/run.sh",
-                         "skills/m/Scripts/a.sh", "agents/lead/CLAUDE.md", "agents/lead/claude.MD", "settings.json", "README.md", "agents/../x.md", "/etc/x.md", ".env", "agents/lead/.env.md"] {
+                         "skills/m/Scripts/a.sh", "agents/lead/CLAUDE.md", "agents/lead/claude.MD", "settings.json", "README.md", "agents/../x.md", "/etc/x.md", ".env", "agents/lead/.env.md",
+                         "docs/a.md", "other/x/AGENTS.md", "src/main.md"] {
                 t.expectNotNil(TeamPackageFiles.refusal(path, "x"), path)
             }
             for path in ["TEAM.md", ".lampboard.yaml", "agents/a/AGENTS.md", "agents/a/notes.md", "projects/p/PROJECT.md", "projects/p/tasks/t/TASK.md", "skills/m/SKILL.md", "skills/m/references/a.md"] {
