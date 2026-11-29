@@ -11,19 +11,67 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 
 | LampBoard file | Paperclip source, at dadbc495 | what changed | behaviours |
 |---|---|---|---|
+| `Scripts/eval-manual.py` | see the file |  | A-M21 |
+| `Sources/LampBoardCore/Decisions/Decision.swift` | see the file | an item of the Registro where theirs is an issue, a role of its project where theirs is an agent; one person decides | A-D01, A-D02 |
+| `Sources/LampBoardCore/Decisions/DecisionReader.swift` | see the file |  | A-D01, A-D02 |
 | `Sources/LampBoardCore/Engine/EngineRole.swift` | server/src/modules/agent-lifecycle/domain/policy.ts, `transition`, `compatibilityStatus`, `isLifecycleWorkPending` and `assertAgentPurgeAllowed` | the table written out, refusals returned and not thrown, «complete» from «resuming» told where to go by the caller | T-L01, T-L02, T-L03, T-L04 |
+| `Sources/LampBoardCore/Products/DiffTotals.swift` | see the file | read from git's own count, not from an event | A-W09 |
+| `Sources/LampBoardCore/Products/LiveProduct.swift` | see the file | one machine; a service is what answers at its address | A-W07, A-W08 |
+| `Sources/LampBoardCore/Products/ProductDraft.swift` | see the file |  | A-W06 |
 | `Sources/LampBoardCore/Registro/ClaudeTaskRun.swift` | packages/adapters/claude-local/src/server/parse.ts, `createClaudeStreamParser` (the session id from `system`/`init`, the assistant's records and the result; the text from `result.result`, else the assistant's text blocks; the cost from `total_cost_usd`) and `claudeModelUsageTotals` (the result's per-model ledger) | one pure reading of a finished run into LampBoard's task contract, the cache written kept apart from the input, the per-message ledger read by `TranscriptTokens` when there is no per-model one, failures named by `RunFailure`, the files written read from the tool calls | E-E22, E-E23, E-E27, E-E28 |
-| `Sources/LampBoardCore/Registro/QuotaReset.swift` | server/src/services/provider-quota-reset.ts, `parseProviderQuotaClockReset` | Foundation's calendar and time zones in place of Intl | E-F7 |
-| `Sources/LampBoardCore/Registro/RunFailure.swift` | packages/adapters/claude-local/src/server/parse.ts, the failure classifiers (`detectClaudeLoginRequired`, `isClaudeProviderQuotaError`, `isClaudeTransientUpstreamError`, `isClaudeMaxTurnsResult`, `isClaudeRefusalResult`, `isClaudeUnknownSessionError`, …) | one function returning one category, in the order Paperclip's checks exclude each other | E-E29, E-E30, E-F1, E-F2, E-F3, E-F4, E-F5, E-F6 |
-| `Sources/LampBoardCore/Registro/RunFailurePatterns.swift` | packages/adapters/claude-local/src/server/parse.ts, the failure classifiers (`detectClaudeLoginRequired`, `isClaudeProviderQuotaError`, `isClaudeTransientUpstreamError`, `isClaudeMaxTurnsResult`, `isClaudeRefusalResult`, `isClaudeUnknownSessionError`, …) | one function returning one category, in the order Paperclip's checks exclude each other | E-E29, E-E30, E-F1, E-F2, E-F3, E-F4, E-F5 |
+| `Sources/LampBoardCore/Registro/ItemAudit.swift` | `server/src/services/issue-thread-interactions.ts`, `interactionCreatedDimensions` and `interactionResolvedDimensions` |  | A-I36 |
+| `Sources/LampBoardCore/Registro/OrderPin.swift` | ui/src/lib/inboxOrderPin.ts and ui/src/hooks/useInboxSortAttention.ts | keys instead of rows, no children of a row (the Inbox has none), the timers as a pure clock | A-U09 |
+| `Sources/LampBoardCore/Registro/QuotaReset.swift` | server/src/services/provider-quota-reset.ts, `parseProviderQuotaClockReset` | Foundation's calendar and time zones in place of Intl, a zone's name in any case | E-F7 |
+| `Sources/LampBoardCore/Registro/RuleStats.swift` | `server/src/services/decisions.ts`, `stats` |  | A-D12 |
+| `Sources/LampBoardCore/Registro/RunFailure.swift` | packages/adapters/claude-local/src/server/parse.ts, the failure classifiers (`detectClaudeLoginRequired`, `isClaudeProviderQuotaError`, `isClaudeTransientUpstreamError`, `isClaudeMaxTurnsResult`, `isClaudeRefusalResult`, `isClaudeUnknownSessionError`, `isClaudePoisonedPreviousMessageIdError`, `isClaudeImageProcessingError`, `isClaudeModelNotFoundError`, `extractClaudeLoginUrl`, …) and the success rule of execute.ts (`parsedSucceeded`) | one diagnosis with one class, the structured fields Claude Code writes read before any words, the words of the corpus added, stderr and plain output read only where the result says nothing, a link only to the provider's own site | E-E29, E-E30, E-F1, E-F2, E-F3, E-F4, E-F5, E-F6 |
+| `Sources/LampBoardCore/Registro/RunFailurePatterns.swift` | packages/adapters/claude-local/src/server/parse.ts, the failure classifiers (`detectClaudeLoginRequired`, `isClaudeProviderQuotaError`, `isClaudeTransientUpstreamError`, `isClaudeMaxTurnsResult`, `isClaudeRefusalResult`, `isClaudeUnknownSessionError`, `isClaudePoisonedPreviousMessageIdError`, `isClaudeImageProcessingError`, `isClaudeModelNotFoundError`, `extractClaudeLoginUrl`, …) and the success rule of execute.ts (`parsedSucceeded`) | one diagnosis with one class, the structured fields Claude Code writes read before any words, the words of the corpus added, stderr and plain output read only where the result says nothing, a link only to the provider's own site | E-E29, E-E30, E-F1, E-F2, E-F3, E-F4, E-F5 |
 | `Sources/LampBoardCore/Registro/SessionHandoff.swift` | server/src/services/native-runtime/native-session-handoff.ts, `renderNativeSessionHandoff` | LampBoard's words and retrieval commands, a transcript's entries in place of an issue's comments, no database | E-S9 |
 | `Sources/LampBoardCore/Registro/TranscriptTokens.swift` | packages/adapters/claude-local/src/server/parse.ts, `createClaudeStreamParser` (its per-message usage ledger) | a transcript's records instead of a stream, four counters kept apart, calls and context per call | E-E22 |
+| `Sources/LampBoardCore/Registro/Untrusted.swift` | server/src/services/recovery/successful-run-handoff.ts, `readUntrustedText`, `readInlineUntrustedText` and `fenceUntrustedText`, and the words of the plugin session message of packages/adapter-utils/src/server-utils.ts | one place for every prompt | A-M19 |
+| `Sources/LampBoardCore/Requests/ItemTarget.swift` | see the file | what is judged here is a file, a commit, a published page or a thing named by its author, where theirs is a document or an attachment of an issue | A-I09 |
+| `Sources/LampBoardCore/Requests/Multiline.swift` | packages/shared/src/validators/text.ts |  | A-I05, A-I15 |
+| `Sources/LampBoardCore/Requests/QuestionPattern.swift` | ui/src/components/task-chat/question-validation-pattern.ts, `matchSafeQuestionValidationPattern` | Swift's characters as UTF-16 units, as theirs are | A-I03 |
+| `Sources/LampBoardCore/Requests/RequestPayload.swift` | see the file |  | A-D11, A-I01, A-I02, A-I03, A-I05, A-I06, A-I07, A-I08, A-I09, A-I11, A-I12 |
+| `Sources/LampBoardCore/Requests/RequestReader.swift` | see the file |  | A-I20 |
+| `Sources/LampBoardCore/Requests/RequestResponse.swift` | see the file |  | A-D14, A-I25 |
+| `Sources/LampBoardCore/Requests/RequestShape.swift` | packages/shared/src/validators/issue.ts |  | A-I01, A-I02, A-I03, A-I05, A-I06, A-I07 |
+| `Sources/LampBoardCore/Requests/RequestStanding.swift` | see the file | newer direction is the person's word on the item itself (D196), never a transcript that grew | A-I14, A-I18 |
+| `Sources/LampBoardCore/Requests/RequestWords.swift` | see the file |  | A-I25 |
+| `Sources/LampBoardCore/Run/ClaudeModelGate.swift` | packages/adapters/claude-local/src/server/cli-capabilities.ts, models.ts (`isBedrockModelId`) and src/index.ts (`resolveClaudeModel`) | with no model said none is passed, and the account's own default holds | E-E6, E-N6 |
+| `Sources/LampBoardCore/Run/ClaudeStreamReader.swift` | packages/adapters/claude-local/src/server/parse.ts, `createClaudeStreamParser` | the cache written kept apart, the API error and the rate limit the run ended on kept, the files written read from the tool calls, what is kept is bounded | E-E22 |
+| `Sources/LampBoardCore/Run/OutputTail.swift` | packages/adapter-utils/src/server-utils.ts, `appendWithByteCap` | bytes kept in place, trimmed when they double | E-E16 |
+| `Sources/LampBoardCore/Run/RunFailureCause.swift` | server/src/services/heartbeat/run-failure-cause.ts and packages/shared/src/run-failure-cause.ts | Foundation's errors in place of JavaScript's, no database, the typed kind of Claude Code beside the provider's category | E-F9 |
+| `Sources/LampBoardCore/Run/RunReceipt.swift` | packages/adapters/claude-local/src/server/parse.ts (`claudeModelReceipts`), packages/adapters/claude-local/src/server/execute.ts (`isBedrockAuth`, `resolveClaudeBillingType`) and packages/adapter-utils/src/api-billing-type.ts | the cache written apart, the key Claude Code says it used read before the environment | E-E23 |
+| `Sources/LampBoardCore/Run/SecretRedaction.swift` | packages/adapter-utils/src/command-redaction.ts and packages/adapter-utils/src/sigv4-presigned-url.ts | the names found by a scan of the bytes instead of regular expressions, which overflow on a long run of letters here and then match nothing; quoted authorization values; no masking of home folders, which are the person's own | E-E20 |
+| `Sources/LampBoardCore/Run/SecretScan.swift` | see the file | one walk over the bytes, linear whatever the text | E-E20 |
+| `Sources/LampBoardCore/Run/SessionId.swift` | packages/adapters/claude-local/src/server/execute.ts (the UUID a session must be to be resumed) and server/src/services/heartbeat/run-state.ts (`truncateDisplayId`, `isCanonicalSessionIdForAdapter`) | two adapters, no session parameters but the id | E-H4, E-S4, E-S5 |
+| `Sources/LampBoardCore/Run/SignedLinks.swift` | packages/adapter-utils/src/sigv4-presigned-url.ts |  | E-E20 |
+| `Sources/LampBoardCore/Run/UsageCheckpoint.swift` | packages/adapter-utils/src/usage-checkpoint.ts | the totals already read once (`ClaudeStreamReader`) are saved, not their records; a pace, since a file is written and not a row | E-E21 |
 | `Sources/LampBoardCore/Teams/AssignedWork.swift` | server/src/services/recovery/assigned-work-invariant.ts, `evaluateAssignedWork` and its settling grace, and the review finding of recovery/issue-graph-liveness.ts (`in_review_without_action_path`) | the Registro's open items owned by a role in place of tasks; LampBoard's closed list of waiting reasons; a dependency followed through the items given on, so two roles waiting on each other are seen | E-R1, E-R2, E-R3 |
 | `Sources/LampBoardCore/Teams/Frontmatter.swift` | packages/teams-catalog/src/frontmatter.ts, `parseFrontmatterMarkdown` and its small YAML reader | a nested block takes the indent it is written at (not two more than its key), a list may sit at its key's indent, single-quoted strings, flow lists read without JSON | T-F13 |
 | `Sources/LampBoardCore/Teams/RoleProposal.swift` | server/src/modules/agent-lifecycle/domain/policy.ts, `transition` (the hire's states: pending approval, preparing, verifying, ready), and the fields of `createAgentHireSchema` in packages/shared/src/validators/agent.ts | only the hire's part of the machine; «not now» and withdrawn as ends; who may move it (the person, a rule, an agent) checked; a budget in tokens, not cents | T-C04, T-H01, T-H05, T-H08, T-H10, T-L01, T-L27 |
 | `Sources/LampBoardCore/Teams/TeamCatalog.swift` | see the file |  | T-F15 |
 | `Sources/LampBoardCore/Teams/TeamFormat.swift` | packages/teams-catalog/src/catalog-builder.ts, the team checks of `buildCatalogTeam`, `validateLocalReferences`, `resolveTeamReference`, `readSlug` | files handed in, no disk; a role is the folder it sits in; no skill catalog; external includes refused; the reporting chain checked for loops and depth; the sidecar is `.lampboard.yaml`, with its own rules | T-F01, T-F04, T-F05 |
 | `Sources/LampBoardCore/Teams/WakeBrake.swift` | server/src/services/issue-rewake-throttle.ts, `computeIssueRewakeCooldownMs` and `evaluateIssueRewakeThrottle`, with its constants | a director's wakes in place of an issue's re-wakes; «no actionable work» (`skipTimerWhenNoActionableWork`, heartbeat/timer-policy.ts) is an empty digest or the same fingerprint; wakes coalesced and gathered in a ledger; a minimum interval; every skip kept with its reason | E-W20, E-W21 |
+| `Sources/LampBoardCore/Wakes/RecoveryWords.swift` | see the file | LampBoard's words and verbs; who is asked is a role or the person | A-M17 |
+| `Sources/LampBoardCore/Wakes/RunContinuation.swift` | server/src/services/recovery/run-liveness-continuations.ts, `decideRunLivenessContinuation` | a role instead of an agent, no companies; LampBoard's words | A-M09 |
+| `Sources/LampBoardCore/Wakes/StopClassifier.swift` | server/src/services/task-watchdogs.ts, `classifyTaskWatchdogSubtree` | no companies; a tree of a project's work, whose waits are items of the Registro; the fingerprint is written as theirs, byte for byte, so that their recorded incident proves it | A-M11 |
+| `Sources/LampBoardCore/Wakes/WakePrompt.swift` | packages/adapter-utils/src/server-utils.ts, `selectPaperclipPromptSections`, `selectPaperclipTaskMarkdown`, `selectInitialCommunicationGuidance` and the parts of `renderPaperclipWakePrompt` they own | LampBoard's words; a task, its words and its items instead of an issue and its thread | A-M04 |
+| `Sources/LampDKit/Decisions/BundleCommand.swift` | see the file |  | A-D11 |
+| `Sources/LampDKit/Decisions/DecisionDesk+Expiry.swift` | see the file | a look of the round over the open ones, in pages, where theirs is a queue of hints | A-D08, A-D13 |
+| `Sources/LampDKit/Decisions/DecisionDesk+Run.swift` | see the file | an effect is one transaction of the store, its rows, its Registro lines and what came of it together | A-D07 |
+| `Sources/LampDKit/Decisions/DecisionDesk.swift` | see the file | a decision is a request of an item; no companies and no members | A-D04, A-D05, A-D06, A-D09 |
+| `Sources/LampDKit/Decisions/DecisionEffects.swift` | see the file |  | A-D02, A-D07 |
+| `Sources/LampDKit/Decisions/DecisionSigning.swift` | server/src/services/decision-signing.ts | the key is in lampd's own state folder | A-D04 |
+| `Sources/LampDKit/LiveTaskProcess.swift` | packages/adapter-utils/src/server-utils.ts, `runChildProcess`: the group signalled, the grace, the cleanup after the terminal result | a run whose own process is gone ends with it and what it left is stopped, the run's mark beside its group, the inactivity monitor for every adapter | E-E14, E-E15, E-E16, E-E18, E-E2 |
+| `Sources/LampDKit/Products/ProductDeliver.swift` | see the file | there is no upload, a file of the run's own folder is summed, kept and written in one transaction | A-W12 |
+| `Sources/LampDKit/Products/ProductDesk.swift` | `server/src/services/work-products.ts` |  | A-W01 |
+| `Sources/LampDKit/Requests/PatternChild.swift` | see the file | a process of this lampd instead of a worker thread | A-I03 |
+| `Sources/LampDKit/Requests/PlanReview.swift` | see the file | a plan is a file of the run's folder, and who wrote a version is read from what the file was when each run began and ended | A-I43 |
+| `Sources/LampDKit/Requests/RequestDesk+Again.swift` | see the file | the same item, its words said in its conversation | A-D14 |
+| `Sources/LampDKit/Requests/RequestDesk+Target.swift` | see the file | files and commits read by `lampd`; see Ported/PAPERCLIP.md | A-I09, A-I10, A-I28 |
+| `Sources/LampDKit/RunEnvironment.swift` | packages/adapter-utils/src/server-utils.ts, the strip lists of `runChildProcess` | the variables Claude Code 2.1.332 gives its own children added, the run's mark | E-E4 |
+| `Sources/LampDKit/RunProcessTable.swift` | packages/adapters/codex-local/src/server/process-activity-monitor.ts | the run's mark beside its group, one sample a caller asks for | E-C6 |
 
 Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 86, later 244, not-taken 18, ours 1, ported 175, rewritten 37; delivered or engine only 299. Of their cases: adapted 970, later 3744, not-ported 2979, same 1119, unknown 60.
 
@@ -33,6 +81,14 @@ Texts adapted, not code: the five example teams in `Tests/teams/` follow the tea
 Paperclip's catalog (`packages/teams-catalog/catalog/`), with generic names, its own
 keys and words removed, and LampBoard's sidecar added. The app carries the same texts
 as New project's templates, in `Sources/LampBoardCore/Teams/TeamCatalog.swift`.
+
+The agents' manual (`docs/09-registro-for-agents.md`): its contract, its table of kinds and
+its rules on asking, verifying writes, watching and style follow `skills/paperclip/SKILL.md`,
+in LampBoard's words and for LampBoard's commands.
+
+The scenarios of `Scripts/eval-manual.py` follow `evals/promptfoo/tests/core.yaml`,
+`governance.yaml` and `release-gates.yaml`: the thirteen, without the gateway's and the
+memory's, each judged on LampBoard's own files instead of the model's words.
 
 Rules taken as rules, not as code (the design is Paperclip's, the code is not):
 the status-card fingerprint before a model call (`RegistroDigest`), the closed list

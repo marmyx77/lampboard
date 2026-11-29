@@ -1,0 +1,168 @@
+// Ported from Paperclip (github.com/paperclipai/paperclip),
+// packages/adapter-utils/src/command-redaction.ts and
+// packages/adapter-utils/src/sigv4-presigned-url.ts at dadbc495. MIT, Copyright
+// (c) 2025 Paperclip AI. Changed: the names found by a scan of the bytes instead
+// of regular expressions, which overflow on a long run of letters here and then
+// match nothing; quoted authorization values; no masking of home folders, which
+// are the person's own. See Ported/PAPERCLIP.md.
+import Foundation
+
+/// Credentials taken out of a text before it is kept or shown (E20): the values
+/// the run was given, whatever is said to be a secret by its name, and what is
+/// one by its shape. A link signed for one operation stays usable.
+public enum SecretRedaction {
+
+    public static let redacted = "***REDACTED***"
+
+    /// What every place that keeps or shows a run's text calls, before it cuts it.
+    /// - Parameter known: what the run was given and must not say, any order.
+    public static func text(_ text: String, known: [String]) -> String {
+        guard !text.isEmpty else { return text }
+        var out = text
+        // The longer first: one value may hold another.
+        for value in Set(known.filter { $0.utf8.count >= 4 }).sorted(by: { ($0.utf8.count, $0) > ($1.utf8.count, $1) }) {
+            for form in forms(value) where out.contains(form) { out = out.replacingOccurrences(of: form, with: redacted) }
+        }
+        return diagnostic(out)
+    }
+
+    /// A value as JSON writes it, and as an address does.
+    static func forms(_ value: String) -> [String] {
+        var out = [value]
+        if let data = try? JSONSerialization.data(withJSONObject: [value], options: [.withoutEscapingSlashes]) {
+            let quoted = String(decoding: data, as: UTF8.self).dropFirst(2).dropLast(2)
+            if quoted != value { out.append(String(quoted)) }
+        }
+        if let encoded = value.addingPercentEncoding(withAllowedCharacters: .alphanumerics), encoded != value { out.append(encoded) }
+        return out
+    }
+
+    /// `redactCommandText`: options, assignments, headers, tokens by their shape.
+    public static func command(_ text: String) -> String {
+        guard mayHold(text) else { return text }
+        let signed = SignedLinks.protect(text, holdsSecret: holdsToken)
+        return signed.restore(tokens(named(signed.text, json: false)))
+    }
+
+    /// `redactDiagnosticText`: the same, and JSON's fields, escaped or not.
+    public static func diagnostic(_ text: String) -> String {
+        guard mayHold(text) else { return text }
+        let signed = SignedLinks.protect(text, holdsSecret: holdsToken)
+        return signed.restore(tokens(named(signed.text, json: false))).scanned(json: true)
+    }
+
+    // MARK: names
+
+    static let names = #"(?:api[-_]?key|(?:access[-_]?|auth[-_]?)?token|token|authorization(?:[-_]?code)?|bearer|secrets?|passwd|passwords?|credentials?|jwt|private[-_]?key|cookie|connectionstring)(?:[-_]?(?:value|header|prod(?:uction)?|dev(?:elopment)?|test|staging|primary|secondary))*"#
+    static let nameAtEnd = RunFailure.rx("\(names)$")
+    static let hints = ["api", "key", "token", "auth", "bearer", "secret", "pass", "credential", "jwt", "private", "cookie", "connectionstring",
+                        "sk-", "sk_live_", "sk_test_", "rk_live_", "rk_test_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
+                        "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "akia", "asia", "aiza", "glpat-"]
+
+    static func mayHold(_ text: String) -> Bool {
+        if text.contains(".") { return true }
+        let lower = text.lowercased()
+        return hints.contains { lower.contains($0) }
+    }
+
+    /// Whether a name says it is a secret: the words at its end.
+    public static func isSecretName<S: Sequence>(_ name: S) -> Bool where S.Element == UInt8 {
+        // The words are short: the end of a long run is enough.
+        let tail = String(decoding: Array(name).suffix(160), as: UTF8.self)
+        return RunFailure.matches(nameAtEnd, tail)
+    }
+
+    static func named(_ text: String, json: Bool) -> String { text.scanned(json: json) }
+
+    // MARK: shapes
+
+    static let bearer = RunFailure.rx(#"(\bAuthorization\s*:?\s*(?:Bearer|Basic)\s+)[^\s"'`]+"#)
+    static let standaloneBearer = RunFailure.rx(#"(\bBearer\s+)(?=[^\s"'`]*\d)[A-Za-z0-9._~+/=-]{16}[A-Za-z0-9._~+/=-]*"#)
+    static func exact(_ pattern: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: pattern) }
+    static let openAI = #"\bsk-[A-Za-z0-9_-]{12}[A-Za-z0-9_-]*\b"#
+    static let underscored = #"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16}[A-Za-z0-9]*\b"#
+    static let gitHub = #"\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{16}[A-Za-z0-9_]*\b"#
+    static let shapes = [openAI, underscored, gitHub, #"\bxox[baprs]-[A-Za-z0-9-]{10}[A-Za-z0-9-]*\b"#, #"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"#,
+                         #"\bAIza[0-9A-Za-z_-]{20}[0-9A-Za-z_-]*\b"#, #"\bglpat-[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*\b"#].map(exact)
+    static let standalone = exact("\(openAI)|\(gitHub)|\(underscored)")
+    static let dotted = exact(#"\b(?<![A-Za-z0-9_]-{0,8})[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*){2}(?:\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*)?\b"#)
+    static let pem = exact(#"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z]+ )*PRIVATE KEY-----|$)"#)
+
+    static func replace(_ re: NSRegularExpression?, in text: String, with template: String) -> String {
+        guard let re else { return text }
+        return re.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
+    }
+
+    static func tokens(_ text: String) -> String {
+        var out = replace(bearer, in: text, with: "$1\(redacted)")
+        out = replace(standaloneBearer, in: out, with: "$1\(redacted)")
+        for shape in shapes { out = replace(shape, in: out, with: redacted) }
+        out = replace(pem, in: out, with: redacted)
+        return replaceJWTs(out)
+    }
+
+    static func jwts(_ text: String) -> [NSRange] {
+        guard let dotted, text.contains(".") else { return [] }
+        return dotted.matches(in: text, range: NSRange(text.startIndex..., in: text)).map(\.range)
+            .filter { Range($0, in: text).map { looksLikeJWT(String(text[$0])) } ?? false }
+    }
+
+    static func replaceJWTs(_ text: String) -> String {
+        let found = jwts(text)
+        guard !found.isEmpty else { return text }
+        let out = NSMutableString(string: text)
+        for range in found.reversed() { out.replaceCharacters(in: range, with: redacted) }
+        return out as String
+    }
+
+    static func holdsToken(_ text: String) -> Bool {
+        if let standalone, standalone.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil { return true }
+        return !jwts(text).isEmpty
+    }
+
+    /// An encoded JSON header, not a dotted name.
+    public static func looksLikeJWT(_ value: String) -> Bool {
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3 || parts.count == 5 else { return false }
+        for (i, part) in parts.enumerated() {
+            // Compact JWE direct encryption has no encrypted-key value.
+            if parts.count == 5, i == 1, part.isEmpty { continue }
+            guard !part.isEmpty, part.utf8.allSatisfy(isNameByte) else { return false }
+        }
+        if parts[0].hasPrefix("eyJ") { return true }
+        var header = parts[0].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        header += String(repeating: "=", count: (4 - header.count % 4) % 4)
+        guard let data = Data(base64Encoded: header),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        return object["alg"] is String
+    }
+
+    static func isNameByte(_ b: UInt8) -> Bool {
+        (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x2D || b == 0x5F
+    }
+
+    // MARK: the environment
+
+    static let credentialSegments: Set<String> = ["TOKEN", "TOKENS", "SECRET", "SECRETS", "PASSWORD", "PASSWD", "PASSPHRASE", "CREDENTIAL",
+                                                  "CREDENTIALS", "PRIVATE", "BEARER", "AUTHORIZATION", "APIKEY"]
+    static let publicNames: Set<String> = ["PUBLIC_KEY_PATH", "PUBLIC_KEY", "SORT_KEY", "CACHE_KEY", "ROUTING_KEY", "PARTITION_KEY", "IDEMPOTENCY_KEY", "KEYBOARD_LAYOUT"]
+
+    /// The values of an environment a run must not say: under a name that says
+    /// secret, or a secret by their shape, and the password of an address. Not
+    /// every value under a name nobody knows, as Paperclip's: here those are
+    /// folders and settings, and a report without them says nothing.
+    public static func secrets(of environment: [String: String]) -> [String] {
+        var out = Set<String>()
+        for (key, value) in environment where !value.isEmpty {
+            let segments = key.uppercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+            let named = segments.contains { credentialSegments.contains($0) }
+                || segments.last == "KEY" || (segments.last == "ID" && segments.dropLast().last == "KEY") || isSecretName(key.utf8)
+            let known = publicNames.contains(key.uppercased())
+            if (named && !known) || SignedLinks.holds(value) || diagnostic(value) != value || looksLikeJWT(value) { out.insert(value) }
+            if let password = URLComponents(string: value)?.percentEncodedPassword, !password.isEmpty {
+                out.formUnion([value, password, password.removingPercentEncoding ?? password])
+            }
+        }
+        return out.sorted { ($0.count, $0) > ($1.count, $1) }
+    }
+}

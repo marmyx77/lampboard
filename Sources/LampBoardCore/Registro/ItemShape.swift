@@ -130,6 +130,9 @@ public struct ItemAsked: Sendable, Hashable {
         slots = item.slots.map { $0.map(Self.plain) }
     }
 
+    /// A title as it is compared.
+    static func words(_ title: String) -> String { plain(title) }
+
     /// Letters and digits, in lower case, one space between words: a number is part
     /// of what is asked.
     static func plain(_ text: String) -> String {
@@ -170,14 +173,15 @@ extension RegistroItem {
         visit = again.visit ?? visit
         closesWhen = again.closesWhen ?? closesWhen
         links = again.links ?? links
+        rule = again.rule ?? rule
         lacks = again.lacks
     }
 }
 
 /// Where a row stands in the new Inbox: the view, and its section there.
 public struct ItemPlace: Codable, Sendable, Hashable {
-    public enum View: String, Sendable { case todo, waiting, done }
-    public enum Group: String, Sendable { case decide, `do`, know, stuck, agent, check, later, answered, closed, told }
+    public enum View: String, Sendable { case todo, waiting, done, expired }
+    public enum Group: String, Sendable { case decide, `do`, know, stuck, agent, check, later, answered, closed, told, expired }
 
     public var kind: String
     public var view: String
@@ -193,14 +197,18 @@ public struct ItemPlace: Codable, Sendable, Hashable {
     }
 
     /// Time moves nothing to done: only an agent's word, a check, or the person.
-    /// - Parameter inHand: somebody is on it: its conversation runs.
-    public static func of(_ entry: RegistroState.Entry, trip: ItemTrip?, inHand: Bool, now: Date) -> ItemPlace {
+    /// - Parameters:
+    ///   - inHand: somebody is on it: its conversation runs.
+    ///   - historical: a question overtaken by a newer word of the person's (A-I18).
+    public static func of(_ entry: RegistroState.Entry, trip: ItemTrip?, inHand: Bool, historical: Bool = false, now: Date) -> ItemPlace {
         let ask = ItemAsk.of(entry.item)
         let folded = trip?.state == ItemTrip.noWord ? true : nil
         if trip?.kind == .stuck { return ItemPlace(ask, .waiting, .stuck) }
         if let closed = entry.closed {
             let person = closed.reason == .answered || closed.reason == .undone
             if entry.isPending { return ItemPlace(ask, .waiting, .agent, folded: folded) }
+            // Not Done: nothing of it was decided.
+            if [.taskClosed, .staleTarget, .lapsed].contains(closed.reason) { return ItemPlace(ask, .expired, .expired) }
             if [.decided, .delivered, .readyToTry].contains(entry.item.kind), !person { return ItemPlace(ask, .done, .told) }
             return ItemPlace(ask, .done, person ? .answered : .closed)
         }
@@ -211,6 +219,8 @@ public struct ItemPlace: Codable, Sendable, Hashable {
         default: break
         }
         if entry.isWithAgent { return ItemPlace(ask, .waiting, .agent, folded: folded) }
+        // Its agent answered the newer word, and asked nothing again.
+        if historical { return ItemPlace(ask, .waiting, .agent, folded: true) }
         if ask == .know, inHand { return ItemPlace(ask, .waiting, .agent) }
         let group: Group = switch ask { case .decide: .decide; case .do: .do; case .know: .know }
         return ItemPlace(ask, .todo, group)

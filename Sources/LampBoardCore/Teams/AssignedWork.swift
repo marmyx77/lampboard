@@ -116,6 +116,8 @@ public enum AssignedWork {
     static func evaluate(_ entry: RegistroState.Entry, role: String, open: [RegistroState.Entry], facts: Facts) -> Verdict? {
         let item = entry.item
         if item.kind == .decided || (item.kind == .delivered && item.verified) { return nil }
+        // What the executor says of the role's own run is the signal already (D207, D215).
+        if item.kind == .problem, item.author == "lampd", item.identityKey?.hasPrefix("executor:") == true { return nil }
         // 1. A live run.
         if let run = facts.liveRuns[role] { return .liveRun(run) }
         // 2. A durable intent.

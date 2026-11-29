@@ -31,6 +31,8 @@ public enum V1Request: Equatable, Sendable {
     /// A picture going up (the action key), and one asked for.
     case upload(ItemUpload)
     case fetch(ItemFetch)
+    /// A request asked for whole (D237): either key, answered as a picture is.
+    case request(ItemRequestFetch)
 
     /// The `op` each request travels under.
     public var op: String {
@@ -48,11 +50,12 @@ public enum V1Request: Equatable, Sendable {
         case .done: return "inbox.done"
         case .upload: return "item.upload"
         case .fetch: return "item.fetch"
+        case .request: return "item.request"
         }
     }
 
     public static let ops: Set<String> = ["hello", "state", "events", "transcript", "cmd", "push.register", "devices", "inbox", "today", "item",
-                                           "inbox.done", "item.upload", "item.fetch"]
+                                           "inbox.done", "item.upload", "item.fetch", "item.request"]
 }
 
 /// The low-power actions a phone may ask of a source (§2.2). Each is a choice

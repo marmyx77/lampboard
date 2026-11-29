@@ -924,6 +924,60 @@ s = open(p).read()
 open(p, "w").write(s.replace("let entries = Menus.project(state)", "let entries = Array(Menus.project(state).dropFirst())", 1))
 PY
 
+chapter "The agents' manual"
+
+# The manual edited in docs/09 and not in the binary: two manuals.
+protect docs/09-registro-for-agents.md
+attack_swift "a manual that is not the binary's" "Scripts/embed-skill.py" 1 <<'PY'
+p = "docs/09-registro-for-agents.md"
+s = open(p).read()
+open(p, "w").write(s.replace("Do the work in this run.", "Do the work some day.", 1))
+PY
+
+chapter "Requests and what the work made"
+
+# A malformed field of a request dropped in silence: the question reaches nobody.
+protect Sources/LampBoardCore/Requests/RequestShape.swift
+attack_swift "a request's unknown field dropped in silence" "a field nobody knows is one" 1 <<'PY'
+p = "Sources/LampBoardCore/Requests/RequestShape.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard strict else { return }", "if strict || !strict { return }", 1))
+PY
+
+# A path out of its folder kept as a product's file.
+protect Sources/LampBoardCore/Products/ProductDraft.swift
+attack_swift "a product's file out of its folder" "a path stays in its folder" 1 <<'PY'
+p = "Sources/LampBoardCore/Products/ProductDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('.contains("..") { return "goes out', '.contains("...") { return "goes out', 1))
+PY
+
+# A tree with something alive said to be stopped.
+protect Sources/LampBoardCore/Wakes/StopClassifier.swift
+attack_swift "live work said to be stopped" "a tree too deep to have been read" 1 <<'PY'
+p = "Sources/LampBoardCore/Wakes/StopClassifier.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if !live.isEmpty { return .live(live) }", "if live.count > 9 { return .live(live) }", 1))
+PY
+
+chapter "What is counted"
+
+# An item a rule put away counted as the person's no: autonomy lost for nothing.
+protect Sources/LampBoardCore/Registro/ItemAudit.swift
+attack_swift "a thing left to expire counted as a no" "never counts as the person's no" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemAudit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("case .rule: return .expired", "case .rule: return .rejected", 1))
+PY
+
+# A title in the numbers.
+protect Sources/LampBoardCore/Registro/ItemAudit.swift
+attack_swift "an item's words in the audit" "Private title is in" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemAudit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("role: entry.item.owner.role,", "role: entry.item.title,", 1))
+PY
+
 chapter "A broken thing nobody is on"
 
 # The sentence that tells a person to look away, said of a problem no
@@ -1293,6 +1347,46 @@ attack_swift "the tunnel's ssh told to run no command" "no -N, the command last"
 p = "Sources/LampBoardCore/V1/MacNodeLink.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("        SSHHardening.options + [\n", '        ["-N"] + SSHHardening.options + [\n', 1))
+PY
+
+# D215: a result that says success is a success, whatever the process exits with.
+protect Sources/LampBoardCore/Registro/RunFailure.swift
+attack_swift "a success judged by its exit" "a result that says success is a success whatever the exit" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/RunFailure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if succeeded(trace.result) { return refused ? refusal : nil }', 'if succeeded(trace.result), trace.exitCode == 0 { return refused ? refusal : nil }', 1))
+PY
+
+# D215: the structured fields decide before any words.
+protect Sources/LampBoardCore/Run/ClaudeErrorEvidence.swift
+attack_swift "the typed fields of an API error not read" "E-F6" 1 <<'PY'
+p = "Sources/LampBoardCore/Run/ClaudeErrorEvidence.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let kind, let cls = Self.kinds[kind] { return (cls, nil) }', '', 1))
+PY
+
+# D215: an MCP server's 401 signs nobody out.
+protect Sources/LampBoardCore/Registro/RunFailure.swift
+attack_swift "a tool's stderr read beside the provider's words" "the order of the classes" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/RunFailure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if said.isEmpty {\n            structured = false\n            said =', 'if true {\n            structured = false\n            said = said +', 1))
+PY
+
+# E22: U+2028 is a character of a JSON string, not the end of a line.
+protect Sources/LampBoardCore/Run/ClaudeStreamReader.swift
+attack_swift "a record split at U+2028" "a line ends at a newline and at nothing else" 1 <<'PY'
+p = "Sources/LampBoardCore/Run/ClaudeStreamReader.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('text.utf8.split(separator: 0x0A).map { String(decoding: $0.last == 0x0D ? $0.dropLast() : $0, as: UTF8.self) }', 'text.split(whereSeparator: \\.isNewline).map(String.init)', 1))
+PY
+
+# D215: what a process prints sends the person to the provider's own site and nowhere else.
+protect Sources/LampBoardCore/Registro/RunFailurePatterns.swift
+attack_swift "a sign-in link to anybody's site" "on the provider" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/RunFailurePatterns.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(?:[a-z0-9-]+\\.)*(?:claude\\.ai', '(?:[a-z0-9.-]*)(?:claude\\.ai', 1))
 PY
 
 # ADR-69, B1: a deadline that runs whatever the act is.
@@ -2291,6 +2385,134 @@ s = open(p).read()
 open(p, "w").write(s.replace("if case .refused(let why, let code) = LampDArguments.check(arguments) {", "if environment[\"NEVER\"] != nil, case .refused(let why, let code) = LampDArguments.check(arguments) {", 1))
 PY
 
+# The manual in a run's command line by a function nobody calls: the agent told nothing.
+protect Sources/LampD/main.swift
+attack_platform Scripts/test-lampd.sh "a run without the agents' manual" "an agent with the skill alone files an item" <<'PY'
+p = "Sources/LampD/main.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("process: SkilledProcess(LiveTaskProcess(", "process: (LiveTaskProcess(", 1).replace("), paths: paths, selfPath: selfPath), claude: TaskRunner", ")), claude: TaskRunner", 1))
+PY
+
+# A command in the manual that the binary does not take: the agent copies it, and is refused.
+protect Sources/LampBoardCore/Manual/AgentManualText.swift
+attack_platform Scripts/test-lampd.sh "a command in the manual that is not there" "every lampd command in the manual is one the binary takes" <<'PY'
+p = "Sources/LampBoardCore/Manual/AgentManualText.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("--kind blocked --open", "--kind blocked --pending", 1))
+PY
+
+# A word at a plain page read as a form's yes: an agent acts on what nobody agreed to.
+protect Sources/LampBoardCore/Requests/RequestPlain.swift
+attack_platform Scripts/test-lampd.sh "a word read as a form's yes" "a word is no yes of a form" <<'PY'
+p = "Sources/LampBoardCore/Requests/RequestPlain.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if option == Self.acceptOption || option == Self.rejectOption {", "if option == nil {\n                response = .object([\"decision\": .string(\"accept\")])\n            } else if option == Self.acceptOption || option == Self.rejectOption {", 1))
+PY
+
+# An agent that answers its own request, from inside its conversation.
+protect Sources/LampDKit/Requests/RequestCommand.swift
+attack_platform Scripts/test-lampd.sh "an agent answering for the person" "nobody answers for the person" <<'PY'
+p = "Sources/LampDKit/Requests/RequestCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if case .agent(let why) = caller { return", "if case .agent(let why) = caller, args.isEmpty { return", 1))
+PY
+
+# A newer request taking the place of another agent's: their question gone unasked.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "another agent's request replaced" "takes the older's place, and no other's" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("entry.isOpen, Self.sameOwner(entry.item, item),", "entry.isOpen,", 1))
+PY
+
+# The same, said of itself: an agent that names another's conversation.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent taken at its word" "another agent's question is never taken away" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("Self.sameOwner(entry.item, item), asker.owns(entry.item),", "Self.sameOwner(entry.item, item),", 1))
+PY
+
+# Another verdict after the end, told as written.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "a second verdict told as written" "verdicts in two sittings" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return .no(again(item,", "if row.state == .answered, request.kind == .requestItemVerdicts { return .no(.already) }\n            return .no(again(item,", 1))
+PY
+
+# A run whose own hook is refused: the guard would fail open.
+protect Sources/LampDKit/RunScope.swift
+attack_platform Scripts/test-lampd.sh "the guard refused inside a run" "the run's own hooks run inside it" <<'PY'
+p = "Sources/LampDKit/RunScope.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\"guard\", \"skill\"", "\"skill\"", 1))
+PY
+
+# What its task's end closed, put among the done.
+protect Sources/LampBoardCore/Registro/ItemShape.swift
+attack_platform Scripts/test-lampd.sh "closed with its task, as done" "closed with its task is not Done" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemShape.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if [.taskClosed, .staleTarget, .lapsed]", "if [.staleTarget, .lapsed]", 1))
+PY
+
+# A yes to a file that changed while the person read it.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "a yes to a file that changed" "the file changes while the person reads" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if look, let why = try targetRefusal", "if look, device.isEmpty, let why = try targetRefusal", 1))
+PY
+
+# The same file delivered twice, two products.
+protect Sources/LampDKit/Products/ProductDeliver.swift
+attack_platform Scripts/test-lampd.sh "a file delivered twice" "is asked again and is the same product" <<'PY'
+p = "Sources/LampDKit/Products/ProductDeliver.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\"sha256:\" + sha),", "\"sha256:\" + sha + UUID().uuidString),", 1))
+PY
+
+# An effect done twice: killed between two, done again from the first.
+protect Sources/LampDKit/Decisions/DecisionDesk+Run.swift
+attack_platform Scripts/test-lampd.sh "an effect done twice" "killed at any moment, two hundred times" <<'PY'
+p = "Sources/LampDKit/Decisions/DecisionDesk+Run.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("for n in option.effects.indices {", "try store.write { tx in _ = try tx.query(\"DELETE FROM decisionEffects WHERE item = ?\", [.text(item)]) }\n            for n in option.effects.indices {", 1))
+PY
+
+# A decision altered in the file, done as it was altered.
+protect Sources/LampDKit/Decisions/DecisionSigning.swift
+attack_platform Scripts/test-lampd.sh "an altered decision done" "altered in the file" <<'PY'
+p = "Sources/LampDKit/Decisions/DecisionSigning.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return zip(expected, actual)", "return true || zip(expected, actual)", 1))
+PY
+
+# The rights of a proposer not read again when an effect is done.
+protect Sources/LampDKit/Decisions/DecisionEffects.swift
+attack_platform Scripts/test-lampd.sh "an effect past its proposer's rights" "a right lost since is a no" <<'PY'
+p = "Sources/LampDKit/Decisions/DecisionEffects.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let why = try rights.refusal(effect.items + tree", "if n > 90, let why = try rights.refusal(effect.items + tree", 1))
+PY
+
+# A run that settles another project's items.
+protect Sources/LampD/main.swift
+attack_platform Scripts/test-lampd.sh "a run with no scope" "its own project's items and what its role was given" <<'PY'
+p = "Sources/LampD/main.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("   let scope = RunScope.current(", "   environment[\"NEVER\"] != nil, let scope = RunScope.current(", 1))
+PY
+
+# What a run made, left in its text: an engine nobody calls.
+protect Sources/LampD/main.swift
+attack_platform Scripts/test-lampd.sh "a run's products written nowhere" "both are on its item, with its run" <<'PY'
+p = "Sources/LampD/main.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("do { try ProductDesk(paths: paths).adopt(", "if environment[\"NEVER\"] != nil { do { try ProductDesk(paths: paths).adopt(", 1).replace("is not on its item: \\(error)\\n\".utf8))\n        }", "is not on its item: \\(error)\\n\".utf8))\n        } }", 1))
+PY
+
 # A stopped project's answered task started again by the round: the executor is
 # a reader of the project's STOP like the brake and the guard.
 protect Sources/LampDKit/TaskExecutor+Resume.swift
@@ -2768,6 +2990,70 @@ attack_platform Scripts/test-lampd.sh "a transition the document invents" "every
 p = "docs/11-engine-contract.md"
 s = open(p).read()
 open(p, "w").write(s.replace("| `succeeded` | nothing |", "| `succeeded` | `stop` → `cancelled` |", 1))
+PY
+
+# D216: a run is stopped whole.
+protect Sources/LampDKit/RunProcessTable.swift
+attack_platform Scripts/test-lampd.sh "a stop that signals the process and not what it started" "past the deadline the whole group" <<'PY'
+p = "Sources/LampDKit/RunProcessTable.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('kill(-group, number)\n        guard Self.pids() != nil else { return }\n        for entry in alive() { kill(entry.pid, number) }', 'kill(group, number)', 1))
+PY
+
+# D216: what led a session of its own is found by the run's mark.
+protect Sources/LampDKit/RunProcessTable.swift
+attack_platform Scripts/test-lampd.sh "a tool's own session left behind" "a child that left the group" <<'PY'
+p = "Sources/LampDKit/RunProcessTable.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('$0.split(separator: "\\0").contains { $0 == "\\(RunEnvironment.mark)=\\(mark)" }', '$0.isEmpty', 1))
+PY
+
+# D216: SIGTERM, the grace, SIGKILL.
+protect Sources/LampDKit/RunSupervision.swift
+attack_platform Scripts/test-lampd.sh "a run that never answers SIGTERM" "one that ignores SIGTERM is killed" <<'PY'
+p = "Sources/LampDKit/RunSupervision.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('killed = true\n        table.signal(SIGKILL)', 'killed = true', 1))
+PY
+
+# D216: a run gets nothing of the session lampd was started in.
+protect Sources/LampDKit/RunEnvironment.swift
+attack_platform Scripts/test-lampd.sh "a session's token handed to a run" "E-E4" <<'PY'
+p = "Sources/LampDKit/RunEnvironment.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('for (key, value) in over { out[key] = value }\n        for key in nesting + serviceManager { out[key] = nil }', 'for (key, value) in over { out[key] = value }', 1))
+PY
+
+# D217: a dead session is replaced only when nothing was done.
+protect Sources/LampDKit/ClaudeRunner.swift
+attack_platform Scripts/test-lampd.sh "a run that had worked started again" "a run that had done something is not started again" <<'PY'
+p = "Sources/LampDKit/ClaudeRunner.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('code.healsWithFreshSession, !first.worked,', 'code.healsWithFreshSession, first.worked || !first.worked,', 1))
+PY
+
+# D215: a failure with no class surfaces.
+protect Sources/LampDKit/TaskExecutor+Failure.swift
+attack_platform Scripts/test-lampd.sh "a failure nobody can name, shown to nobody" "no failed task is silent" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Failure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard failed, let failure = result.failure else { return }', 'guard failed, let failure = result.failure, failure.code == .refusal else { return }', 1))
+PY
+
+# D216: a run killed outright still counts.
+protect Sources/LampDKit/TaskExecutor+Reap.swift
+attack_platform Scripts/test-lampd.sh "what a killed run had spent, lost" "everything killed outright at half" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Reap.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('run = RunCheckpoints(paths: paths).lost(run)', '_ = RunCheckpoints(paths: paths)', 1))
+PY
+
+# D219: secrets out first, then cut.
+protect Sources/LampBoardCore/Registro/ClaudeTaskRun.swift
+attack_platform Scripts/test-lampd.sh "a run's failure said with the value it was given" "a run that says what it read in a .env" <<'PY'
+p = "Sources/LampBoardCore/Registro/ClaudeTaskRun.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("String(SecretRedaction.text(said, known: known).prefix(300))", "String(SecretRedaction.text(said, known: []).prefix(300))", 1))
 PY
 
 chapter "lampd's contract timer"

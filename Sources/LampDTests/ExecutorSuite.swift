@@ -462,6 +462,36 @@ enum ExecutorSuite {
             let file = (try? String(contentsOfFile: p.registroFile, encoding: .utf8)) ?? ""
             t.expect(file.contains(#""from":"\#(old)""#) && file.contains(#""to":"s-7""#), "the chain of ids is written")
         },
+
+        TestCase("E-E26: a director whose last wake ended at its turn limit wakes fresh, from the handoff of the session it left; one that lost its connection goes on") { t in
+            for (code, fresh) in [(RunErrorClass.maxTurns, true), (.connection, false)] {
+                let p = home()
+                config(p, #"{"executor":true,"teams":["shop"]}"#)
+                shop(p, adapter: "", adapterKind: "claude")
+                let old = "d1e2f3a4-1111-4aaa-8bbb-000000000001"
+                let dir = p.claudeDirectory + "/projects/-work-shop"
+                try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                let lines = [
+                    #"{"type":"user","uuid":"u1","timestamp":"2027-01-15T08:00:00Z","cwd":"/work/shop","origin":{"kind":"human"},"message":{"role":"user","content":"Review the board."}}"#,
+                    #"{"type":"assistant","uuid":"a1","timestamp":"2027-01-15T08:01:00Z","cwd":"/work/shop","message":{"id":"m1","role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Reviewed: two blocked."}],"usage":{"input_tokens":10,"cache_read_input_tokens":1000,"output_tokens":5}}}"#,
+                ]
+                _ = FileManager.default.createFile(atPath: "\(dir)/\(old).jsonl", contents: Data((lines.joined(separator: "\n") + "\n").utf8))
+                let earlier = TaskSpec(id: "shop-ceo-0", adapter: .claude, folder: folder(p), instructions: "x")
+                try? TaskLedger(paths: p).write(
+                    tasks: [TaskRecord(id: "shop-ceo-0", spec: earlier, origin: .auto, team: .init(project: "shop", role: "ceo"), status: .failed, at: t0 - 900)],
+                    runs: [TaskRunRecord(task: "shop-ceo-0", run: 1, unit: "lampboard-task-shop-ceo-0", phase: .finished, at: t0 - 900,
+                                         account: "claude:default", outcome: .fail, failure: TaskFailure(code: code, detail: "x"), session: old,
+                                         evidence: fresh ? RunEvidence(droppedSession: old) : nil)])
+                TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which staging?", "--id", "b1"], at: t0 - 10)
+                let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: executor(p, FakeLauncher(paths: p))))
+                _ = try? round.run(now: t0)
+                _ = try? round.run(now: t0 + 120)
+                guard let id = TaskLedger(paths: p).snapshot().all.last?.id, let woken = task(p, id), id != "shop-ceo-0" else { t.fail("not woken"); continue }
+                t.expectEqual(woken.spec.session, fresh ? nil : old, code.rawValue)
+                t.expectEqual(woken.rotatedFrom, fresh ? old : nil, code.rawValue)
+                t.expectEqual(woken.spec.instructions.contains("handoff note") && woken.spec.instructions.contains("Reviewed: two blocked"), fresh, code.rawValue)
+            }
+        },
     ])
 
     static func ex(_ p: LampDPaths, _ launcher: UnitLauncher) -> TaskExecutor { executor(p, launcher) }

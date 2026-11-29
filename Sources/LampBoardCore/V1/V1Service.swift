@@ -157,6 +157,10 @@ public struct V1Service {
         case .fetch(let fetch):
             if let problem = fetch.problem { return refuse(.badRequest, problem) }
             return [V1ServerMessage(re: re, .piece(source.fetch(fetch)))]
+        case .request(let fetch):
+            // Read by either key, as the Inbox is.
+            if let problem = fetch.problem { return refuse(.badRequest, problem) }
+            return [V1ServerMessage(re: re, .piece(source.request(fetch)))]
         case .today:
             // Readings ask nothing: the read key sees them as the action key does.
             guard let today = source.today(at: now) else { return refuse(.notFound, "this machine keeps no readings") }

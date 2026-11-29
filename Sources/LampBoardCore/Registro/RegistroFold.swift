@@ -247,7 +247,7 @@ public struct RegistroState: Sendable {
     public var all: [Entry] { order.compactMap { entries[$0] } }
 
     public mutating func apply(_ event: RegistroEvent) {
-        let ids = subjects(event)
+        let ids = touched(by: event)
         let before = ids.map { entries[$0] }
         change(event)
         for (id, was) in zip(ids, before) {
@@ -258,7 +258,7 @@ public struct RegistroState: Sendable {
     }
 
     /// The items an event may change, before it does.
-    private func subjects(_ event: RegistroEvent) -> [String] {
+    func touched(by event: RegistroEvent) -> [String] {
         switch event.change {
         case .created(let item):
             if let key = item.idempotencyKey, byIdempotency[key] != nil { return [] }
@@ -469,7 +469,8 @@ public struct RegistroState: Sendable {
             update(item) { entry in
                 guard !entry.thread.contains(where: { $0.message.id == message.id }) else { return }
                 entry.thread.append(Word(message))
-                if message.by == "you" {
+                // What came too late is only there to be read.
+                if message.by == "you", message.what != "late" {
                     // Their words on a done item open it again.
                     if message.what == nil, entry.canOpenAgain { Self.open(&entry, at: at) }
                     entry.settledAt = nil
@@ -729,6 +730,7 @@ public struct RegistroState: Sendable {
                 entry.item.suggested = item.suggested
                 entry.item.closesWhen = item.closesWhen
                 entry.item.links = item.links
+                entry.item.rule = item.rule ?? entry.item.rule
                 entry.item.lacks = item.lacks
                 if item.kind == .problem { entry.probe = entry.probe.reopened(at: at) }
             } else {

@@ -135,6 +135,8 @@ public struct InboxList: Sendable {
             return "\(decide.count) to decide, \(act.count) to do" + (minutes > 0 ? ", about \(minutes) min" : "")
         case .waiting: return stuckCount > 0 ? "\(stuckCount) did not arrive" : "Nothing for you here"
         case .done: return "Kept for good, nothing is deleted"
+        // Drawn by no app until its mock is approved (docs/10).
+        case .expired: return ""
         }
     }
 
@@ -143,7 +145,7 @@ public struct InboxList: Sendable {
     /// The projects to look at, in the order the three views meet them.
     public var projects: [String] {
         let order: [ItemPlace.View: Int] = [.todo: 0, .waiting: 1, .done: 2], asks: [ItemAsk: Int] = [.decide: 0, .do: 1, .know: 2]
-        let met = (rows + pages).enumerated().sorted { a, b in
+        let met = (rows + pages).filter { $0.view != .expired }.enumerated().sorted { a, b in
             let x = (order[a.element.view] ?? 0, a.element.view == .todo ? asks[a.element.ask] ?? 0 : 0, a.offset)
             let y = (order[b.element.view] ?? 0, b.element.view == .todo ? asks[b.element.ask] ?? 0 : 0, b.offset)
             return x < y
@@ -158,6 +160,7 @@ public struct InboxList: Sendable {
         case .todo: return todoSections
         case .waiting: return waitingSections
         case .done: return doneSections
+        case .expired: return []
         }
     }
 
@@ -170,6 +173,7 @@ public struct InboxList: Sendable {
         case .todo: return "Nothing to do" + (looking.project.map { " in \($0)" } ?? "") + "."
         case .waiting: return "Nothing is waiting on anyone."
         case .done: return looking.query.trimmed.isEmpty ? "Nothing here yet." : "Nothing matches \"\(looking.query.trimmed)\"."
+        case .expired: return nil
         }
     }
 
@@ -351,7 +355,7 @@ extension InboxList {
             let stuck = group(row) == .stuck
             return Line(icon: stuck ? .know : .wait, said: local[row.id]?.say.text ?? row.lastWords, under: (name ?? row.project) + account,
                         right: travel(row), tone: stuck ? .bad : .plain, gone: false)
-        case .done:
+        case .done, .expired:
             return Line(icon: .check, said: row.lastWords.map { "You: \($0)" }, under: row.facts?.result ?? words.closed(row),
                         right: words.clock(Self.doneAt(row)), tone: .plain, gone: true)
         }

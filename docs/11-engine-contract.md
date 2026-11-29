@@ -243,6 +243,12 @@ The engine's side of an item that asks. `payload` is what the kind adds (A-I02 t
 | `result` `resolvedBy` `resolvedAt` | the person's answer (lane 6) |
 | `createdAt` `updatedAt` | the store |
 
+Step 61 adds `bound`: what the request is about at the version it was asked of, written by
+`item new --request`, and by what finds it moved (lane 6). Step 62 adds `decisions`,
+`decisionEffects` and `itemLinks`, lane 6's own (D275); step 63 `planRuns`, its own too (nothing calls it
+yet: it asks `TaskSpec` which file is a task's plan). Their effects write `work` (a row made, its
+state by `move`, its `role`) and an execution's `status` and `waitingOn`, which are lane 2's.
+
 ### `products`
 
 | columns | who |

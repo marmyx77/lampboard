@@ -29,85 +29,115 @@ public struct ItemDesk {
         return result.status == 126 || result.status == 127 ? nil : result.status == 0
     }
 
-    /// Why this machine does not take the action now, or nil.
-    public func refusal(_ action: RegistroAction, device: String, now: Date) -> String? {
-        if let problem = action.problem { return problem }
+    /// Why this machine does not take the action now, in words, or nil.
+    public func refusal(_ action: RegistroAction, device: String = "", now: Date) -> String? { refuse(action, device: device, now: now)?.why }
+
+    /// Why this machine does not take the action now, with its code, or nil.
+    public func refuse(_ action: RegistroAction, device: String, now: Date) -> ItemRefusal? {
+        func no(_ code: ItemRefusal.Code, _ why: String) -> ItemRefusal { ItemRefusal(item: action.item, why: why, code: code) }
+        if let problem = action.problem { return no(.invalid, problem) }
         let state = RegistroStore(paths: paths).state()
-        guard let entry = state[action.item] else { return "no such item: \(action.item)" }
+        guard let entry = state[action.item] else { return no(.notFound, "no such item: \(action.item)") }
         switch action.verb {
         case .give:
-            guard entry.isOpen else { return "\(action.item) is closed already" }
+            guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
             // A name nobody answers to would take the item away and tell no one.
             guard let to = action.to, to != "you" else { return nil }
             let reach = ItemReach(paths: paths, state: state)
             guard reach.conversation(of: to, project: entry.item.owner.project) != nil || reach.wakes(to) else {
-                return "no conversation of \(GiveTarget.name(of: to)) is known on this machine"
+                return no(.nobodyToTell, "no conversation of \(GiveTarget.name(of: to)) is known on this machine")
             }
         case .did:
-            guard entry.isOpen else { return "\(action.item) is closed already" }
+            guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
         case .undo:
-            guard entry.canReopen || (entry.item.kind == .decided && entry.closed?.reason != .undone) else { return "nothing to undo in \(action.item)" }
-            if let closed = entry.closed, now.timeIntervalSince(closed.at) > ItemFacts.undoWindow { return "its week to undo has passed" }
+            guard entry.canReopen || (entry.item.kind == .decided && entry.closed?.reason != .undone) else { return no(.nothingToUndo, "nothing to undo in \(action.item)") }
+            if let closed = entry.closed, now.timeIntervalSince(closed.at) > ItemFacts.undoWindow { return no(.undoExpired, "its week to undo has passed") }
         case .run:
             guard entry.isOpen, entry.deadlineOutcome == .toCheck, let act = entry.item.act, act.actClass == .reversible else {
-                return "\(action.item) has no act the person may run from here"
+                return no(.noAct, "\(action.item) has no act the person may run from here")
             }
             let switches = RegistroSwitches(paths: paths)
-            if switches.stopped(project: entry.item.owner.project) { return "STOP is on: lampd resume first" }
+            if switches.stopped(project: entry.item.owner.project) { return no(.stopped, "STOP is on: lampd resume first") }
         case .split:
             guard entry.isOpen, let split = entry.item.act?.split(), split.reversible != nil, split.rest != nil else {
-                return "\(action.item) has no mixed act to split"
+                return no(.notSplittable, "\(action.item) has no mixed act to split")
             }
         case .say, .answer:
             let files = ItemFiles(paths: paths)
-            if (action.files ?? []).contains(where: { files.path(item: action.item, file: $0) == nil }) { return "a picture that is not here: send it again" }
-            guard action.verb == .answer else { return nil }
+            if (action.files ?? []).contains(where: { files.path(item: action.item, file: $0) == nil }) { return no(.missingFile, "a picture that is not here: send it again") }
+            guard action.verb == .answer else { break }
             // The first answer stands; only one that did not arrive is given again
             // (D206), and neither that one nor the first to what it asked before (D200).
             let stuck = stuck(entry, in: state, now: now)
-            if entry.isOpen || stuck, let why = entry.stale(option: action.option, version: action.version) { return why }
-            return entry.answerRefusal(option: entry.read(option: action.option, version: action.version).option, text: action.text,
-                                       files: action.files ?? [], seq: action.seq, device: device, stuck: stuck, at: now)
+            if entry.isOpen || stuck, let why = entry.stale(option: action.option, version: action.version) { return no(.stale, why) }
+            return answering(action, entry, device: device, stuck: stuck, now: now)
         case .tick:
-            guard entry.isOpen, entry.item.steps?.indices.contains(action.step ?? -1) == true else { return "\(action.item) has no such step" }
+            guard entry.isOpen, entry.item.steps?.indices.contains(action.step ?? -1) == true else { return no(.noSuchStep, "\(action.item) has no such step") }
         case .wake:
-            guard entry.isOpen, entry.snoozedUntil != nil else { return "\(action.item) is not put off" }
+            guard entry.isOpen, entry.snoozedUntil != nil else { return no(.notPutOff, "\(action.item) is not put off") }
         case .reopen:
-            guard entry.canOpenAgain else { return "\(action.item) cannot be opened again" }
+            guard entry.canOpenAgain else { return no(.cannotReopen, "\(action.item) cannot be opened again") }
         case .change:
-            guard entry.closed?.reason == .answered, entry.isPending else { return "\(action.item) has no answer to take back" }
+            guard entry.closed?.reason == .answered, entry.isPending else { return no(.nothingToTakeBack, "\(action.item) has no answer to take back") }
         case .retry:
-            guard entry.isPending else { return "nothing of \(action.item) is on its way" }
+            guard entry.isPending else { return no(.nothingOnItsWay, "nothing of \(action.item) is on its way") }
             if let to = action.to, ItemReach(paths: paths, state: state).conversation(of: to, project: entry.item.owner.project) == nil {
-                return "no conversation of \(GiveTarget.name(of: to)) is known on this machine"
+                return no(.nobodyToTell, "no conversation of \(GiveTarget.name(of: to)) is known on this machine")
             }
         case .join:
-            guard entry.isOpen, let to = action.to, state[to]?.isOpen == true else { return "both items have to be open" }
+            guard entry.isOpen, let to = action.to, state[to]?.isOpen == true else { return no(.bothOpen, "both items have to be open") }
         case .spoke:
-            guard entry.isOpen || entry.isPending else { return "\(action.item) is closed already" }
+            guard entry.isOpen || entry.isPending else { return no(.closed, "\(action.item) is closed already") }
         case .close:
-            guard entry.isOpen || entry.isPending else { return "\(action.item) is closed already" }
-            if entry.isOpen, entry.item.kind == .problem, entry.hasCheck { return "its check closes it, not a word" }
-        case .seen, .snooze, .done, .clear, .acceptUnverified:
+            guard entry.isOpen || entry.isPending else { return no(.closed, "\(action.item) is closed already") }
+            if entry.isOpen, entry.item.kind == .problem, entry.hasCheck { return no(.checkCloses, "its check closes it, not a word") }
+        case .seen, .snooze, .done, .clear, .acceptUnverified, .respond, .skip, .dismiss:
             break
         }
         return nil
     }
 
-    /// The words of an answer refused because the question changed: kept in the
-    /// item's conversation, and sent nowhere.
+    /// Why the answer does not go: the first one stands.
+    private func answering(_ action: RegistroAction, _ entry: RegistroState.Entry, device: String, stuck: Bool, now: Date) -> ItemRefusal? {
+        ItemRefusal.answering(entry, option: entry.read(option: action.option, version: action.version).option, text: action.text,
+                              files: action.files ?? [], seq: action.seq, device: device, stuck: stuck, now: now)
+    }
+
+    /// Asked and written as one: of two devices that answer in the same instant,
+    /// one is first and the other is told (A-A11). Nothing slow in here.
+    /// - Returns: why it was not taken; nil when it is written.
+    public func take(_ action: RegistroAction, device: String, now: Date) throws -> ItemRefusal? {
+        if Self.requestVerbs.contains(action.verb) { return try take(request: action, device: device, now: now).refused }
+        try LampDPaths.makeDirectory((RegistroStore(paths: paths).path as NSString).deletingLastPathComponent)
+        return try FileLock.with(RegistroStore(paths: paths).path + ".desk.lock") {
+            if let refused = refuse(action, device: device, now: now) {
+                keep(action, device: device, now: now)
+                return refused
+            }
+            do { _ = try write(action, device: device, now: now) } catch let refused as Refused { return refused.refusal }
+            return nil
+        }
+    }
+
+    /// The words of an answer refused — the question changed, or another was
+    /// first: kept in the item's conversation, and sent nowhere.
     public func keep(_ action: RegistroAction, device: String, now: Date) {
         let store = RegistroStore(paths: paths)
         let state = store.state()
-        guard action.verb == .answer, let entry = state[action.item], entry.isOpen || stuck(entry, in: state, now: now),
-              entry.stale(option: action.option, version: action.version) != nil, let event = action.event(at: now, device: device) else { return }
-        try? store.append(event)
+        guard action.verb == .answer, let entry = state[action.item] else { return }
+        let stuck = stuck(entry, in: state, now: now)
+        if entry.isOpen || stuck, entry.stale(option: action.option, version: action.version) != nil {
+            if let event = action.event(at: now, device: device) { try? store.append(event) }
+        } else if !entry.isOpen, answering(action, entry, device: device, stuck: stuck, now: now) != nil,
+                  let words = entry.late(option: action.option, text: action.text, at: now, device: device) {
+            try? store.append(RegistroEvent(at: now, .said(item: action.item, message: words, back: nil)))
+        }
     }
 
     /// Refused between the question and the write: another device's answer came first.
     public struct Refused: Error, Equatable, CustomStringConvertible {
-        public let why: String
-        public var description: String { why }
+        public let refusal: ItemRefusal
+        public var description: String { refusal.why }
     }
 
     /// The action written. The slow part (a message, a check, an act) is
@@ -153,10 +183,10 @@ public struct ItemDesk {
     }
 
     private func answer(_ action: RegistroAction, device: String, now: Date, in store: RegistroStore) throws -> [RegistroEvent] {
-        if let why = refusal(action, device: device, now: now) {
+        if let refused = refuse(action, device: device, now: now) {
             // Asked anew since the caller looked: the words are kept here too (D200).
             keep(action, device: device, now: now)
-            throw Refused(why: why)
+            throw Refused(refusal: refused)
         }
         // The same answer from the same device, sent again because its reply was lost.
         let state = store.state()
@@ -176,7 +206,7 @@ public struct ItemDesk {
     public func follow(_ action: RegistroAction, device: String, now: Date) -> [RegistroEvent] {
         let store = RegistroStore(paths: paths)
         switch action.verb {
-        case .answer, .give, .undo, .say, .change, .retry:
+        case .answer, .give, .undo, .say, .change, .retry, .respond, .skip, .dismiss:
             return AnswerCourier(paths: paths).run(now: now, only: [action.item])
         case .did:
             guard let entry = store.state()[action.item], entry.isOpen, entry.checkAskedAt != nil, let command = entry.item.check else { return [] }
@@ -186,7 +216,7 @@ public struct ItemDesk {
         case .run:
             // One run at a time: a second press finds the first one's lock, then its result.
             return (try? FileLock.with(store.path + ".run.lock") { () -> [RegistroEvent] in
-                guard refusal(action, device: device, now: now) == nil, let act = store.state()[action.item]?.item.act else { return [] }
+                guard refuse(action, device: device, now: now) == nil, let act = store.state()[action.item]?.item.act else { return [] }
                 let event: RegistroEvent
                 switch self.act(act) {
                 case .ran: event = RegistroEvent(at: now, .ran(item: action.item, by: device, ok: true, detail: nil))

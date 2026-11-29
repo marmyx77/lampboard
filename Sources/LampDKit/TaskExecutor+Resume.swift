@@ -12,9 +12,10 @@ extension TaskExecutor {
         let snapshot = ledger.snapshot()
         guard let known = snapshot.tasks[id] else { return .refused("no task \(id)") }
         var spec = known.spec
-        let lastSession = snapshot.runs[id]?.reversed().compactMap(\.session).first
-        if let lastSession {
-            spec.session = lastSession
+        let next = Self.continuity(snapshot.runs[id] ?? [], prompt: known.spec.appendSystemPrompt)
+        if let next {
+            // Nil when the last run dropped it: the task starts afresh.
+            spec.session = next.resume
             spec.instructions = Self.resumedInstructions(known, state: RegistroStore(paths: paths).state())
         }
         var record = known
@@ -58,7 +59,7 @@ extension TaskExecutor {
             if record.team.map({ projectStopped($0.project) }) == true || entries.contains(where: { projectStopped($0.item.owner.project) }) { continue }
             guard entries.count == record.waitingOn.count, entries.allSatisfy({ $0.closed?.reason == .answered }),
                   entries.allSatisfy({ !$0.delivery.delivered && !$0.delivery.unknown }) else { continue }
-            let session = snapshot.runs[record.id]?.reversed().compactMap(\.session).first
+            let session = Self.continuity(snapshot.runs[record.id] ?? [])?.resume
             if let session, boxes.find(session) != nil { continue }
             let road = session ?? "task:\(record.id)"
             let claims = entries.map { RegistroEvent(at: now, .delivery(item: $0.item.id, session: road, outcome: .sending,

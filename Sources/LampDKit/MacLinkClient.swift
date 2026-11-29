@@ -196,23 +196,17 @@ public final class MacLinkClient: @unchecked Sendable {
         // whether or not the service answers.
         if let action = line.item {
             let desk = ItemDesk(paths: paths)
-            func refuse(_ why: String) {
-                FileHandle.standardError.write(Data("lampd mac-link: \(action.verb.rawValue) refused: \(why)\n".utf8))
-                // Said back, so that the page never shows «sent» for something refused.
-                if let text = MacNodeLink.encode(NodeToMac(refused: ItemRefusal(item: action.item, why: why), at: line.at)) { _ = write(text) }
-            }
-            if let why = desk.refusal(action, device: "mac", now: line.at) {
-                desk.keep(action, device: "mac", now: line.at)
-                return refuse(why)
-            }
             do {
-                _ = try desk.write(action, device: "mac", now: line.at)
+                if let refused = try desk.take(action, device: "mac", now: line.at) {
+                    FileHandle.standardError.write(Data("lampd mac-link: \(action.verb.rawValue) refused: \(refused.why)\n".utf8))
+                    // Said back, so that the page never shows «sent» for something refused.
+                    if let text = MacNodeLink.encode(NodeToMac(refused: refused, at: line.at)) { _ = write(text) }
+                    return
+                }
                 // Then what follows — the agent's message, the check, the act —
                 // apart: the link's next line never waits on it (§7).
                 let paths = self.paths
                 follow { ItemDesk(paths: paths).follow(action, device: "mac", now: line.at) }
-            } catch let refused as ItemDesk.Refused {
-                refuse(refused.why)
             } catch {
                 FileHandle.standardError.write(Data("lampd mac-link: not kept: \(error)\n".utf8))
             }
@@ -220,12 +214,13 @@ public final class MacLinkClient: @unchecked Sendable {
         }
         // The done items and the pictures: read and kept here, answered on the link.
         // Apart, so that a picture never holds a beat.
-        if line.done != nil || line.upload != nil || line.fetch != nil {
+        if line.done != nil || line.upload != nil || line.fetch != nil || line.request != nil {
             let files = ItemFiles(paths: paths)
             var answer = NodeToMac(at: line.at)
             if let query = line.done { answer.done = ItemReach.done(paths: paths, query, now: line.at) }
             if let upload = line.upload { answer.piece = files.take(upload) }
             if let fetch = line.fetch { answer.piece = files.give(fetch) }
+            if let fetch = line.request { answer.piece = RequestDesk(paths: paths).give(fetch) }
             if let text = MacNodeLink.encode(answer) { _ = write(text) } else { tooLarge(line) }
             return
         }

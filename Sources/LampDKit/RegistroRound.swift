@@ -27,7 +27,8 @@ public struct RegistroRound {
         // What the engine posted and a killed process did not write.
         if Store.exists(paths) { _ = try? Store.open(paths).flush() }
         let store = RegistroStore(paths: paths)
-        let state = store.state()
+        let read = store.load()
+        let state = RegistroState(events: read.events)
         var open: [String: [(key: String, title: String)]] = [:]
         for entry in state.all where entry.isOpen && entry.item.kind == .problem {
             if let key = entry.item.identityKey { open[entry.item.owner.project, default: []].append((key, entry.item.title)) }
@@ -44,6 +45,7 @@ public struct RegistroRound {
             case .toDirector(let blocked): return RegistroEvent(at: event.at, .created(blocked))
             }
         }
+        events += RegistroUnreadable.events(skipped: read.skipped, newer: read.skipped > 0 ? store.newer() : 0, state: state, now: now)
         events += RegistroSweep.due(state, now: now)
         events += directors(state, teams: teams, now: now)
         try store.append(events)
@@ -52,6 +54,13 @@ public struct RegistroRound {
         // carried now if it runs (§7). Looked at here, never polled. Before the
         // teams: an answer a live session took is not carried again by a resume.
         events += AnswerCourier(paths: paths).run(now: now)
+        // The requests whose item another road closed.
+        _ = try? RequestDesk(paths: paths).reconcile(store.state(), now: now)
+        _ = try? RequestDesk(paths: paths).closeWithTask(store.state(), now: now)
+        _ = try? RequestDesk(paths: paths).markMoved(store.state())
+        // The choices left half done, and the ones nobody made in time.
+        _ = try? DecisionDesk(paths: paths).recover(now: now)
+        _ = try? DecisionDesk(paths: paths).sweepAll(now: now)
         // Whether what was delivered was taken up, and what its turn ended on.
         events += ItemPickup(paths: paths).run(now: now)
         ItemFiles(paths: paths).sweep(store.state(), now: now)

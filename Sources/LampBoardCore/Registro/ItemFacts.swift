@@ -148,6 +148,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var filed: String?
     public var thread: [Message]?
     public var trip: ItemTrip?
+    /// The form it asks with (D237), when it is one.
+    public var request: RequestFacts?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep
@@ -196,6 +198,8 @@ extension ItemFacts {
         facts.route = route
         facts.delivery = row.delivery
         facts.trip = trip
+        facts.request = context.request(entry)?.carried()
+        if facts.request?.state == RequestState.pending.rawValue, open { facts.verbs += [RegistroAction.Verb.respond, .skip, .dismiss].map(\.rawValue) }
         facts.version = entry.version
         facts.askedAt = entry.askedAt
         facts.estimate = item.estimate
@@ -283,7 +287,7 @@ extension ItemFacts {
             if message.text.count > ItemMessage.maxText { message.text = String(message.text.prefix(ItemMessage.maxText)) + "…" }
             // Said there, or carried with its answer: it has no way of its own.
             guard message.by == "you", message.what != "spoke", message.what != "files",
-                  message.what != "stale" else { return Message(message: message) }
+                  message.what != "stale", message.what != "late" else { return Message(message: message) }
             // The last answer's way is the item's; an earlier one was replaced.
             // One that stands no more keeps the stage it had.
             let way = message.what == "answer" && message.id == answer && entry.closed?.reason == .answered ? entry.delivery

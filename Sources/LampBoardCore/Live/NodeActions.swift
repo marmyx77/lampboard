@@ -214,6 +214,14 @@ public enum NodeAction: Equatable, Sendable {
         // `item close` is 2.6's, with a reason: the person's word is `settle` on the command line.
         case .close: words = ["settle", "--item", q(action.item), "--device", device]
         case .retry: words = ["retry", "--item", q(action.item), "--device", device] + (action.to.map { ["--to", q($0)] } ?? [])
+        case .respond:
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            let json = action.response.flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+            words = ["respond", "--item", q(action.item), "--response", q(json), "--device", device]
+        case .skip, .dismiss:
+            words = [action.verb.rawValue, "--item", q(action.item), "--device", device] + (action.text.map { ["--reason", q($0)] } ?? [])
+                + (action.cancel == true ? ["--cancel"] : [])
         case .join: words = ["join", "--item", q(action.item), "--to", q(action.to ?? ""), "--device", device]
         case .snooze:
             words = ["snooze", "--item", q(action.item), "--until", q(ISO8601DateFormatter().string(from: action.until ?? Date()))]

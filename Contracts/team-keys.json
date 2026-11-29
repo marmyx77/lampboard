@@ -458,6 +458,58 @@
       "seen": [
         "tokens 9"
       ]
+    },
+    "Team.timeoutSeconds": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "timeoutSeconds: team.timeoutSeconds"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "timeout 11"
+      ]
+    },
+    "Team.inactivitySeconds": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "inactivitySeconds: team.inactivitySeconds"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "still 120"
+      ]
+    },
+    "Team.model": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "model: adapter == .claude ? team.model"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "model sonnet"
+      ]
+    },
+    "Team.effort": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "effort: adapter == .claude ? team.effort"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "effort low"
+      ]
     }
   },
   "shown": {

@@ -22,20 +22,21 @@ public enum RequestState: String, EngineState {
 
 extension Engine {
 
-    /// The five kinds, as Paperclip names them.
+    /// The five kinds, as Paperclip names them, and a choice with effects (A-D01).
     public enum RequestKind: String, Codable, Sendable, CaseIterable {
         case askUserQuestions = "ask_user_questions"
         case requestConfirmation = "request_confirmation"
         case requestCheckboxConfirmation = "request_checkbox_confirmation"
         case requestItemVerdicts = "request_item_verdicts"
         case suggestTasks = "suggest_tasks"
+        case decision
 
         /// The words of the person's each kind takes. What the machine does —
         /// cancel, expire, fail — every kind takes.
         public var takes: Set<RequestState.Event> {
             let decided: Set<RequestState.Event>
             switch self {
-            case .askUserQuestions: decided = [.answer]
+            case .askUserQuestions, .decision: decided = [.answer]
             case .requestItemVerdicts: decided = [.answer, .reject]
             case .requestConfirmation, .requestCheckboxConfirmation, .suggestTasks: decided = [.accept, .reject]
             }
@@ -63,7 +64,7 @@ extension Engine {
         public static let table = "requests"
         public static let key = ["item"]
         public static let columns: [String: Column] = [
-            "version": .int, "schemaVersion": .int, "payload": .json, "result": .json,
+            "version": .int, "schemaVersion": .int, "payload": .json, "result": .json, "bound": .json,
             "resolvedAt": .date, "createdAt": .date, "updatedAt": .date,
         ]
 
@@ -75,6 +76,8 @@ extension Engine {
         public var payload: JSON
         public var state: RequestState
         public var result: JSON?
+        /// What it is about, at the version it was asked of (`RequestBound`).
+        public var bound: JSON?
         public var continuation: Continuation
         /// Who may resolve it: `anyone`, `person`, a role.
         public var resolver: String
