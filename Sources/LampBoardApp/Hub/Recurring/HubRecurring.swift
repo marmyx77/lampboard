@@ -323,6 +323,7 @@ final class HubRecurring: ObservableObject {
             case .key: self?.newKey = answer.keys?.first
             case .test: self?.say("Test mode: calls start nothing")
             case .live: self?.say("Live. The last real call is shown again.")
+            case .call: self?.say("Test sent. Nothing started.")
             default: self?.say("Saved")
             }
         }

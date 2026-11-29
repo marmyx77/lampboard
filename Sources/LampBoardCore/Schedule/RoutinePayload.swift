@@ -100,12 +100,15 @@ public enum RoutinePayload {
         public var into: String?
         /// The run of the engine that asked for it (R24).
         public var causedBy: String?
+        /// It failed, and its task went on and passed then.
+        public var passedAt: Date?
         public var payload: Engine.JSON?
 
         public init(id: String, word: RoutineHistory.Word, detail: String, at: Date, due: Date?, ended: Date?, source: String, label: String?, by: String, role: String?, item: String?, into: String?,
-                    causedBy: String?, payload: Engine.JSON?) {
+                    causedBy: String?, passedAt: Date? = nil, payload: Engine.JSON?) {
             (self.id, self.word, self.detail, self.at, self.due, self.ended, self.source, self.label) = (id, word, detail, at, due, ended, source, label)
             (self.by, self.role, self.item, self.into, self.causedBy, self.payload) = (by, role, item, into, causedBy, payload)
+            self.passedAt = passedAt
         }
     }
 

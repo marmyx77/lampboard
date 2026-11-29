@@ -20,6 +20,7 @@ extension RoutineDesk {
                                    label: RoutineHistory.label(t.label, kind: t.kind.rawValue), by: "call", role: nil, item: nil, into: nil, causedBy: nil, payload: h.payload)
             }
         }
+        if try triggers(id).contains(where: { try detail(trigger: $0.id).standing }) { history += try silent(routine) }
         history = Array(history.sorted { ($0.at, $0.id) > ($1.at, $1.id) }.prefix(RoutineHistory.limit))
         let all = try revisions(id)
         let shown = all.enumerated().map { i, r in
@@ -49,7 +50,22 @@ extension RoutineDesk {
         let refusedCall = triggers.contains { $0.1.lastDelivery?.status == .rejected }
         return RoutinePayload.Row(r, kind: kind, refused: r.isDraft ? nil : try unassignable(r.project, r.role), projectStopped: stopped, scope: scope, triggers: shown, next: next,
                                   last: recent.first { $0.word != .running }, running: recent.first { $0.word == .running },
-                                  isNotFine: refusedCall || [.failed, .notStarted].contains(recent.first?.word))
+                                  isNotFine: refusedCall || (recent.first?.passedAt == nil && [.failed, .notStarted].contains(recent.first?.word)))
+    }
+
+    /// The wakes of its role that ended with nothing said of this check (R18).
+    private func silent(_ r: Engine.Routine) throws -> [RoutinePayload.Run] {
+        guard let role = r.role, let stand = try triggers(r.id).first(where: { try detail(trigger: $0.id).standing }) else { return [] }
+        let (woke, said) = try store.read { tx in
+            (try tx.query("SELECT id, startedAt, endedAt FROM runs WHERE project = ? AND role = ? AND endedAt IS NOT NULL AND startedAt >= ? ORDER BY startedAt DESC LIMIT 50",
+                          [.text(r.project), .text(role), .text(EngineRowCodec.stamp(stand.createdAt))]),
+             try tx.query("SELECT createdAt FROM routineRuns WHERE \"trigger\" = ?", [.text(stand.id)]).compactMap { Self.date($0["createdAt"]) })
+        }
+        return woke.compactMap { row in
+            guard let id = row["id"]?.text, let from = Self.date(row["startedAt"]), let to = Self.date(row["endedAt"]), !said.contains(where: { $0 >= from && $0 <= to }) else { return nil }
+            return RoutinePayload.Run(id: "silent-" + id, word: .silent, detail: "It woke and said nothing about it", at: to, due: nil, ended: to, source: Source.standing.rawValue, label: nil, by: "\(r.project)/\(role)",
+                                      role: nil, item: nil, into: nil, causedBy: id, payload: nil)
+        }
     }
 
     func run(_ r: Engine.RoutineRun) throws -> RoutinePayload.Run {
@@ -64,7 +80,7 @@ extension RoutineDesk {
         }
         return RoutinePayload.Run(id: r.id, word: RoutineHistory.word(r.state, item: r.item, live: live), detail: line, at: r.createdAt, due: r.dueAt, ended: r.endedAt,
                                   source: (detail?.source ?? .manual).rawValue, label: RoutineHistory.label(trigger?.label, kind: trigger?.kind.rawValue), by: detail?.by ?? "", role: detail?.role,
-                                  item: r.item, into: r.into, causedBy: detail?.causedBy, payload: order?.payload)
+                                  item: r.item, into: r.into, causedBy: detail?.causedBy, passedAt: detail?.passedAt, payload: order?.payload)
     }
 
     // MARK: many at once (R25)
@@ -92,5 +108,31 @@ extension RoutineDesk {
         let made = try create(project: r.project, title: String((r.title + ", copy").prefix(200)), text: r.description, role: r.role, catchUp: r.catchUp == .enqueueMissedWithCap ? .each : .skip,
                               inputs: RoutineInputs(r.variables), by: by)
         return try move(made.id, .pause, by: by)
+    }
+}
+
+extension RoutineDesk {
+
+    /// A team's recurring task, made a routine with its schedules (F20): paused when
+    /// its file says so or nobody does it.
+    public func bring(_ r: TeamRoutine, project: String, by: String) throws -> Engine.Routine {
+        var made = try create(project: project, title: r.title, text: r.text, role: r.paused ? r.role : r.role, catchUp: r.catchUp, inputs: RoutineInputs(declared: r.variables), by: by)
+        var change = Change()
+        (change.concurrency, change.priority) = (r.concurrency, r.priority)
+        made = try update(made.id, base: nil, change, asker: .person).routine
+        for s in r.schedules { _ = try schedule(made.id, cron: s.cron, zone: s.zone, label: s.label) }
+        if r.paused, made.state == .active { made = try move(made.id, .pause, by: by) }
+        return made
+    }
+
+    /// The routines of a project as a team's tasks: what travels with it (F20).
+    public func exported(_ project: String) throws -> [(slug: String, text: String)] {
+        try list(project: project).filter { $0.state != .archived }.map { r in
+            let schedules = try triggers(r.id).compactMap { t -> Schedule? in
+                guard t.kind == .schedule, let cron = t.cron, let zone = t.timezone else { return nil }
+                return Schedule(cron: cron, zone: zone, label: t.label)
+            }
+            return (TeamRoutine.slug(r.title), TeamRoutine.task(r, schedules: schedules, project: project))
+        }
     }
 }

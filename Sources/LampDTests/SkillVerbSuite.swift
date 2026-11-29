@@ -387,7 +387,9 @@ enum SkillVerbSuite {
             t.expect(out.code == 0 && out.text.contains("not applied"), out.text)
             t.expect(!FileManager.default.fileExists(atPath: base + "/front-desk/src"), "the team's own files alone")
             t.expect(!FileManager.default.fileExists(atPath: p.teamsFile), "not in teams.json")
-            t.expect(run(p, ["team", "install", zip, "--folder", base + "/front-desk"]).text.hasSuffix("change it instead"), "there is one")
+            // Into the one there, beside it: the role that is there is not written over (F23).
+            let beside = run(p, ["team", "install", zip, "--folder", base + "/front-desk"])
+            t.expect(beside.code == 0 && beside.text.contains("· role front-desk-2: rename"), beside.text)
             let repo = repository(files.reduce(into: [:]) { $0["teams/front-desk/" + $1.key] = $1.value })
             t.expect(run(p, ["team", "install", "https://github.com/example/teams?path=teams/front-desk", "--folder", p.home + "/x/front-desk"], git: repo.git).text.contains(repo.commit), "at its commit")
             for (name, change) in [("command", [".lampboard.yaml": "schema: lampboard/v1\nmode: flat\naccount: default\nroles:\n  front-desk:\n    agent: command\n"]),
@@ -409,7 +411,7 @@ enum SkillVerbSuite {
             let role = files.keys.sorted().first { $0.hasPrefix("agents/") }!
             put(base, role, "the person's")
             var out = run(p, ["team", "install", zip, "--folder", base])
-            t.expectEqual(out.text, "\(role) is there already\nnothing written in \(base)")
+            t.expect(out.code == 1 && out.text.hasSuffix("nothing written in \(base)"), out.text)
             t.expectEqual(try? String(contentsOfFile: base + "/" + role, encoding: .utf8), "the person's")
             t.expect(!FileManager.default.fileExists(atPath: base + "/TEAM.md"), "nothing beside it")
             let linked = p.home + "/l/front-desk"
@@ -417,7 +419,7 @@ enum SkillVerbSuite {
             put(linked, "README.md", "x")
             try? FileManager.default.createSymbolicLink(atPath: linked + "/agents", withDestinationPath: p.home + "/outside")
             out = run(p, ["team", "install", zip, "--folder", linked])
-            t.expect(out.code == 1 && out.text.hasPrefix("agents there is not a folder"), out.text)
+            t.expect(out.code == 1 && out.text.contains("agents: is a link"), out.text)
             t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: p.home + "/outside")), ["x.md"])
         },
 
@@ -490,6 +492,43 @@ enum SkillVerbSuite {
             t.expect(run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "add", "wireframe"]).text.contains("· kept/mine is no skill any more"), "said")
             t.expectEqual(run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "replace"]).text.split(separator: "\n").first.map(String.init), "shop/qa: no skills")
             t.expectEqual(shelf(p).roles, [:])
+        },
+        // theirs: server/src/__tests__/agent-skills-routes.test.ts › agent skill routes › round-trips latest assignments without inventing beta version pins
+        // theirs: server/src/__tests__/agent-skills-routes.test.ts › agent skill routes › accepts version pins while beta skills are enabled
+        // theirs: server/src/__tests__/company-skills-service.test.ts › companySkillService.list › seeds an initial version on create and snapshots a version on each changed save
+        // theirs: server/src/__tests__/company-skills-service.test.ts › companySkillService.list › reads installed versions without upstream access and ignores cosmetic provenance changes
+        // theirs: server/src/__tests__/company-skills-routes.test.ts › company skill mutation permissions › creates skill versions and logs the mutation
+        TestCase("agent-skills-routes :420 :725 and company-skills-service :2646 :115 :306 a version for each changed save, each there to be read; a role on a pin stays on it, one on none is on the last, and no pin is made by itself") { t in
+            let p = TeamSuite.home()
+            _ = new(p, "Mine", "mine", "First.")
+            func edit(_ text: String, _ version: Int) -> Int32 { run(p, ["skill", "edit", "--skill", "mine", "--version", "\(version)"], good("Mine", text)).code }
+            t.expectEqual(edit("Second.", 1), 0)
+            t.expectEqual(edit("Second.", 2), 0)
+            t.expectEqual(shelf(p).find("mine")?.versions.map(\.n), [1, 2], "the same again is no version")
+            t.expectEqual(run(p, ["skill", "versions", "--skill", "mine"]).text.split(separator: "\n").map { $0.split(separator: " ")[0].description }, ["2", "1"])
+            func read(_ version: String) -> String { run(p, ["skill", "file", "--skill", "mine", "--path", "SKILL.md", "--version", version]).text }
+            t.expect(read("1").contains("First.") && read("2").contains("Second."), read("1"))
+            t.expectEqual(read("9"), "mine has no version 9")
+            func assign(_ role: String, _ mode: String, _ skills: [String]) -> (code: Int32, text: String) { run(p, ["skill", "assign", "--role", role, "--mode", mode] + skills) }
+            t.expectEqual(assign("shop/qa", "replace", ["mine@1", "qa-acceptance"]).code, 0)
+            t.expectEqual(assign("shop/dev", "replace", ["mine"]).code, 0)
+            t.expectEqual(run(p, ["skill", "given", "--role", "shop/qa"]).text, "kept/mine at 1, pinned\nlampboard/bundled/quality/qa-acceptance")
+            t.expectEqual(run(p, ["skill", "given", "--role", "shop/dev"]).text, "kept/mine at 2")
+            t.expectEqual(edit("Third.", 2), 0)
+            t.expectEqual(shelf(p).given("shop/qa").first?.version, 1)
+            t.expectEqual(shelf(p).given("shop/dev").first?.version, 3)
+            t.expectEqual(assign("shop/qa", "add", ["wireframe"]).code, 0)
+            t.expectEqual(shelf(p).given("shop/qa").first?.version, 1, "what it was on it stays on")
+            for (bad, why) in [("mine@9", "mine has no version 9"), ("wireframe@1", "wireframe is not kept: only what is kept has versions")] { t.expectEqual(assign("shop/qa", "add", [bad]).text, why) }
+            t.expectEqual(run(p, ["skill", "rename", "--skill", "mine", "--name", "Ours"]).code, 0)
+            t.expectEqual(shelf(p).given("shop/qa").first.map { "\($0.key) \($0.version ?? 0) \($0.pinned)" }, "kept/ours 1 true", "by its new name too")
+            t.expectEqual(assign("shop/qa", "add", ["ours"]).code, 0)
+            t.expectEqual(shelf(p).given("shop/qa").first?.pinned, false, "asked with no version it goes with the skill")
+            _ = assign("shop/qa", "add", ["ours@2"])
+            _ = assign("shop/qa", "remove", ["ours"])
+            t.expectEqual(shelf(p).pins, [:], "gone with it")
+            // A shelf written before there were pins is read as it is.
+            t.expectEqual((try? JSONDecoder().decode(SkillShelf.self, from: Data("{\"skills\":[],\"roles\":{\"a/b\":[\"x\"]}}".utf8)))?.roles, ["a/b": ["x"]])
         },
         TestCase("onboarding-chat-route :35 :55 by the verb: one chat, opened at once from everywhere; no item, no task, no wake") { t in
             let p = TeamSuite.home()

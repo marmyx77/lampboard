@@ -351,7 +351,7 @@ enum RoutineRulesSuite {
             for time in ["9:00", "24:00", "09:60", "09:00\n", ""] { t.expectNil(c(.daily, time), time) }
             t.expectNil(try? JSONDecoder().decode(RoutineCadence.self, from: Data(#"{"frequency":"weekly","time":"09:00"}"#.utf8)), "decoded it is judged too")
             t.expectNotNil(try? JSONDecoder().decode(RoutineCadence.self, from: Data(#"{"frequency":"daily","time":"09:00"}"#.utf8)))
-            // theirs: server/src/__tests__/routine-suggestions.test.ts › routine suggestions › refuses incomplete cadences and template placeholders
+            // theirs: server/src/__tests__/routine-suggestions.test.ts › routine suggestions › rejects incomplete cadences and template placeholders
             for (title, text) in [("Report {{x}}", "a"), ("a", "Write {{date}}"), ("", "a"), (" ", "a"), ("a", " "), (String(repeating: "x", count: 201), "a")] {
                 t.expectNotNil(RoutineCadence.problem(title: title, instructions: text), title)
             }
@@ -376,8 +376,8 @@ enum RoutineRulesSuite {
 
         // MARK: ui/src/lib/routine-list-view.test.ts: R25
 
-        // theirs: ui/src/lib/routine-list-view.test.ts › routine list view › applies AND across filter categories and OR within each category
-        // theirs: server/src/__tests__/routines-e2e.test.ts › filters the list in the query: words, status and routines filed under no responsibility
+        // theirs: ui/src/lib/routine-list-view.test.ts › routine list views › applies AND across filter categories and OR within each category
+        // theirs: server/src/__tests__/routines-e2e.test.ts › routine routes end-to-end › an agent acting for the routine's person › filters the list in the query: words, status and routines filed under no responsibility
         TestCase("routine-list-view :23 and routines-e2e :1185 all the categories, any of each; one put away is shown when it is asked for") { t in
             func row(_ title: String, project: String, role: String?, state: RoutineState = .active, notFine: Bool = false) -> RoutinePayload.Row {
                 var r = routine
@@ -401,10 +401,10 @@ enum RoutineRulesSuite {
 
         // MARK: server/src/__tests__/agent-timer-deadlines.test.ts: R28
 
-        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › normalizes hire requests to disable timer heartbeats by default
-        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › derives a real interval deadline from the last checked heartbeat
-        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › preserves the instance scan floor for short intervals and repeated policy writes
-        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › is quiet for inactive timer policy %j
+        // theirs: server/src/__tests__/agent-permissions-routes.test.ts › agent permission routes › normalizes hire requests to disable timer heartbeats by default
+        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › agent timer owned deadlines › derives a real interval deadline from the last checked heartbeat
+        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › agent timer owned deadlines › preserves the instance scan floor for short intervals and repeated policy writes
+        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › agent timer owned deadlines › is quiet for inactive timer policy %j
         TestCase("agent-timer-deadlines :103 :134 :141 and agent-permissions-routes :1584 off by itself; due an interval after the last wake; never more often than the floor") { t in
             t.expectEqual(RoleTimer.read(nil), RoleTimer())
             t.expectEqual(RoleTimer.read(.object([:]))?.enabled, false)
@@ -418,9 +418,9 @@ enum RoutineRulesSuite {
             t.expectEqual(due(RoleTimer(enabled: true, every: 600, skipWhenNothingToDo: true), work: true), at(600))
             t.expectEqual(due(RoleTimer(enabled: true, every: 600), work: false), at(600), "only when it says so")
         },
-        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › uses the next UTC day for a reached daily run cap, and no deadline for a zero cap
-        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › defers a reached daily cost cap until UTC midnight
-        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › keeps a zero cost cap quiet even when today's positive run cap was also reached
+        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › agent timer owned deadlines › uses the next UTC day for a reached daily run cap, and no deadline for a zero cap
+        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › agent timer owned deadlines › defers a reached daily cost cap until UTC midnight
+        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › agent timer owned deadlines › keeps a zero cost cap quiet even when today's positive run cap was also reached
         TestCase("agent-timer-deadlines :151 :160 :387 a day's cap reached waits for the next day; a cap of none never wakes") { t in
             let timer = RoleTimer(enabled: true, every: 600, dailyRuns: 3, dailyTokens: 100)
             func due(_ runs: Int, _ tokens: Int, _ timer: RoleTimer = timer) -> Date? { timer.due(last: t0, workToDo: nil, today: .init(runs: runs, tokens: tokens), tomorrow: at(86_400)) }

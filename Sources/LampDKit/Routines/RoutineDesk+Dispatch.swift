@@ -138,6 +138,20 @@ extension RoutineDesk {
             case .failed(let why): if let row = try? fail(run, why) { changed.append(row) }
             }
         }
+        if after == nil { changed += try passed() }
         return (changed, rows.count > page ? rows[page - 1].id : nil)
+    }
+
+    /// One that failed and whose task was taken up again and passed: it failed, and
+    /// that it passed is written beside it. Looked for among the last of them.
+    private func passed() throws -> [Engine.RoutineRun] {
+        let failed = try store.read { tx in
+            try tx.all(Engine.RoutineRun.self, where: "state = 'failed' AND item IS NOT NULL AND id IN (SELECT run FROM routineRunDetails WHERE passedAt IS NULL) AND endedAt > ?",
+                       [.text(EngineRowCodec.stamp(now().addingTimeInterval(-30 * 86_400)))], order: "endedAt DESC, id").prefix(100)
+        }
+        return try failed.filter { run in
+            guard try store.read({ try Self.item($0, run.item!) }) == .finished else { return false }
+            return try store.write { try !$0.query("UPDATE routineRunDetails SET passedAt = ? WHERE run = ? AND passedAt IS NULL RETURNING run", [.text(EngineRowCodec.stamp($0.at)), .text(run.id)]).isEmpty }
+        }
     }
 }

@@ -12,12 +12,15 @@ public struct TeamPackageFiles: Sendable, Equatable {
     public var problems: [String] = []
 
     /// What is outside the team's own places is left, and not said.
-    public static func take(_ bytes: [String: Data]) -> TeamPackageFiles {
+    /// - Parameter expected: how many files were sent, when their sender said so.
+    // theirs: server/src/services/company-portability.ts#assertInlineSourceComplete at dadbc495
+    public static func take(_ bytes: [String: Data], expected: Int? = nil) -> TeamPackageFiles {
         var out = TeamPackageFiles()
+        if let expected, expected != bytes.count { out.problems.append("the package is not whole: \(bytes.count) of \(expected) files came") }
         for path in bytes.keys.sorted() {
             let data = bytes[path]!, parts = PlainPath.parts(path)
             guard path == TeamFormat.entry || path == TeamFormat.sidecar || TeamFolder.places.contains(parts[0]) else { continue }
-            if let why = refusal(path, parts) {
+            if let why = refusal(path, parts, String(decoding: data, as: UTF8.self)) {
                 out.problems.append("\(path) \(why)")
             } else if parts[0] == "skills" {
                 out.skills[path] = data
@@ -34,9 +37,21 @@ public struct TeamPackageFiles: Sendable, Equatable {
         files[path] = text
     }
 
-    private static func refusal(_ path: String, _ parts: [String]) -> String? {
+    /// What a project's or a task's header may not set: where it runs, with what, as whom.
+    // theirs: server/src/services/company-portability.ts#the agent-safe checks of projects, issues and routines at dadbc495
+    private static func asks(_ text: String) -> String? {
+        let words = ["adapter", "workspace", "command", "permission", "hook", "execution", "runtime", "account", "model"]
+        func odd(_ fields: [String: Frontmatter.Value]) -> String? {
+            fields.keys.sorted().first { key in words.contains { key.lowercased().contains($0) } || (key == "env" && fields[key]?.map?.isEmpty == false) }
+        }
+        let fields = Frontmatter.parse(text).fields
+        return odd(fields) ?? fields["routine"]?.map.flatMap(odd)
+    }
+
+    private static func refusal(_ path: String, _ parts: [String], _ text: String) -> String? {
         guard PlainPath.read(path) == path else { return "is not a path of a team's" }
         if path == TeamFormat.entry || path == TeamFormat.sidecar { return nil }
+        if path.hasSuffix("/TASK.md") || path.hasSuffix("/PROJECT.md"), let key = asks(text) { return "asks for \(key): a team from outside may not" }
         if parts.count == 1 { return "is a file where a folder of the team's is" }
         if parts[0] == "skills" {
             guard parts.count > 2 else { return "is none of a team's: a skill lives at skills/<skill>/SKILL.md" }

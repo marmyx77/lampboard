@@ -32,12 +32,18 @@ public enum RoutineAsker: Equatable, Sendable {
     static let variables = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "LAMPBOARD_RUN_MARK", "CODEX_SANDBOX", "OPENCODE"]
 
     public static func of(environment: [String: String], cgroup: String, team: (String) -> TaskRecord.TeamRef?) -> RoutineAsker {
-        if let unit = cgroup.split(whereSeparator: { $0 == "/" || $0 == "\n" }).first(where: { $0.hasPrefix(TaskExecutor.unitPrefix) && $0.hasSuffix(".service") }) {
-            let id = String(unit.dropFirst(TaskExecutor.unitPrefix.count).dropLast(".service".count))
+        if let id = task(cgroup: cgroup) {
             return team(id).map { .role(project: $0.project, role: $0.role) } ?? .agent
         }
         return variables.contains { !(environment[$0] ?? "").isEmpty } ? .agent : .person
     }
+
+    /// The task of the executor whose run this process is in.
+    public static func task(cgroup: String) -> String? {
+        cgroup.split(whereSeparator: { $0 == "/" || $0 == "\n" }).first { $0.hasPrefix(TaskExecutor.unitPrefix) && $0.hasSuffix(".service") }
+            .map { String($0.dropFirst(TaskExecutor.unitPrefix.count).dropLast(".service".count)) }
+    }
+    public static func currentTask() -> String? { task(cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? "") }
 
     public static func current(paths: LampDPaths) -> RoutineAsker {
         of(environment: ProcessInfo.processInfo.environment, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? "",
@@ -56,8 +62,8 @@ public enum RoutineAsker: Equatable, Sendable {
 
     /// What only the person does, however it is written on the line (D226, D300).
     static let persons: [String: Set<String>] = [
-        "routine": ["new", "schedule", "reschedule", "on", "resume", "restore", "run", "tick", "clock", "hook", "rehook", "rotate", "test", "live", "duplicate", "accept", "decline", "bring-back", "resume-all"],
-        "skill": ["add", "update", "reset", "remove", "rename", "fork", "edit", "new", "assign"], "team": ["install"],
+        "routine": ["new", "schedule", "reschedule", "on", "resume", "restore", "run", "tick", "clock", "hook", "rehook", "rotate", "test", "send-test", "live", "duplicate", "accept", "decline", "bring-back", "resume-all"],
+        "interview": ["open", "dismiss"], "skill": ["add", "update", "reset", "remove", "rename", "fork", "edit", "new", "assign"],
     ]
 
     public func refusal(_ arguments: [String]) -> String? {

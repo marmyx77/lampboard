@@ -110,6 +110,7 @@ if case .refused(let why, let code) = LampDArguments.check(arguments) {
     FileHandle.standardError.write(Data("lampd: \(why)\n".utf8))
     exit(code)
 }
+if let why = InterviewDesk.refusal(arguments, task: RoutineAsker.currentTask(), paths: paths) { fail(why, code: 1) }
 
 switch arguments.first {
 case "serve":
@@ -396,6 +397,11 @@ case "round":
         let events = try RegistroRound(paths: paths).run(now: Date())
         print("\(events.count) event\(events.count == 1 ? "" : "s")")
     } catch { fail("\(error)", code: 1) }
+case "interview":
+    let output = InterviewCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths), task: RoutineAsker.currentTask())
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
 case "routine":
     let output = RoutineCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths))
     if output.code == 2 { fail(output.text) }
@@ -444,9 +450,9 @@ case "team":
     case "files":
         guard let folder = option("folder") else { fail("team files needs --folder") }
         output = TeamCommand.files(folder: folder)
-    case "inputs", "export", "install", "chat":
+    case "inputs", "export", "install", "preview", "catalog", "inspect", "chat":
         if let why = RoutineAsker.current(paths: paths).refusal(arguments) { fail(why, code: 1) }
-        output = TeamFolderCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() })
+        output = TeamFolderCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths))
             ?? TeamCommand.Output(text: "no such verb", code: 2)
     default:
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"

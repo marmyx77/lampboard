@@ -97,7 +97,8 @@ final class HubRecurringTestMachine {
             answer.moved = wire.value?.routines.filter { $0.state == .paused && byAll.contains($0.id) }.map(\.id)
             answer.moved?.forEach { change($0) { $0.state = .active } }
             byAll = []
-        case .stop, .call: answer.why = "lampd on this machine does not do this yet"
+        case .call: change(a.routine) { $0.hook?.received = Date(); $0.hook?.body = "test = true" }
+        case .stop: answer.why = "lampd on this machine does not do this yet"
         }
     }
 

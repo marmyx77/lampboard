@@ -29,6 +29,8 @@ extension RoutineDesk {
         public var by: String
         /// The run of the engine that asked for it (R24).
         public var causedBy: String?
+        /// It had failed, and its task went on and passed (R30).
+        public var passedAt: Date?
     }
 
     public enum Source: String, Codable, Sendable, CaseIterable { case schedule, manual, api, webhook, standing }
@@ -92,7 +94,7 @@ extension RoutineDesk {
     static func detail(_ tx: StoreTransaction, run: String) throws -> RunDetail? {
         guard let row = try tx.query("SELECT * FROM routineRunDetails WHERE run = ?", [.text(run)]).first, let source = row["source"]?.text.flatMap(Source.init) else { return nil }
         return RunDetail(source: source, fingerprint: row["fingerprint"]?.text ?? "", revision: row["revision"]?.int ?? 0, role: row["role"]?.text, by: row["by"]?.text ?? "",
-                         causedBy: row["causedBy"]?.text)
+                         causedBy: row["causedBy"]?.text, passedAt: date(row["passedAt"]))
     }
 
     public func detail(run id: String) throws -> RunDetail? { try store.read { try Self.detail($0, run: id) } }

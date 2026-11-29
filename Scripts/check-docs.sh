@@ -676,7 +676,7 @@ head_ "Code ported from Paperclip is credited"
 # asks that its notice travel with every copy, and a public product must not
 # carry another product's names in its code. So: every file that says it was
 # ported is in the registry, the licence and the NOTICE entry exist, and the
-# sources hold no `PAPERCLIP_` or `paperclipai` outside an attribution line.
+# sources hold no `PAPERCLIP_` or `paperclipai` outside an attribution line, or a case of theirs named whole.
 PORTED=0
 python3 - <<'PORTPY' || PORTED=$?
 import re, subprocess, sys
@@ -710,7 +710,7 @@ for path in files:
         if f"`{path}`" not in registry:
             problems.append(f"{path} says it was ported and is not listed in {REGISTRY}")
     for number, line in enumerate(text.splitlines(), 1):
-        if re.search(r"PAPERCLIP_|paperclipai", line) and "github.com/paperclipai/paperclip" not in line:
+        if re.search(r"PAPERCLIP_|paperclipai", line) and "github.com/paperclipai/paperclip" not in line and not line.lstrip().startswith("// theirs: "):
             problems.append(f"{path}:{number} carries Paperclip's own names: {line.strip()[:60]}")
 print(f"    {len(files)} Swift files read, {ported} ported and credited", file=sys.stderr)
 for problem in problems[:10]:
@@ -1048,6 +1048,8 @@ import glob, os, re, sys
 # Where a team's folder may be read at all: what checks it, shows it or writes it.
 READERS = {"CatalogCommand.swift", "CatalogFolder.swift", "TeamCommand.swift", "SkillCommand.swift", "SkillCommand+Make.swift", "SkillStore.swift",
            "GitSource.swift", "TeamFolderCommand.swift",
+           # A team written into a folder, by the person: it runs nothing.
+           "TeamInstallCommand.swift",
            # Who reports to whom, read to refuse a role whose boss is gone.
            "RoutineDesk+Assign.swift"}
 # What a team from outside asks for, read to refuse it.

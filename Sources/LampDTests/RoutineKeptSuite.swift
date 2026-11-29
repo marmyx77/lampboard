@@ -19,8 +19,8 @@ enum RoutineKeptSuite {
     static func team(_ p: LampDPaths, roles: [String] = ["qa", "dev"], director: String? = nil, folder: String? = nil) { M.team(p, roles: roles, director: director, folder: folder) }
     static func role(_ p: LampDPaths, _ name: String, _ state: RoleState) { M.role(p, name, state) }
     static func set(_ p: LampDPaths, wake id: String, _ state: WakeState) { M.set(p, wake: id, state) }
-    static func engineRun(_ t: Assertions, _ p: LampDPaths, _ id: String, _ state: RunState, wake: String? = nil, as wakeState: WakeState = .delivered, role: String = "qa", started: Date = R.t0) {
-        M.engineRun(t, p, id, state, wake: wake, as: wakeState, role: role, started: started)
+    static func engineRun(_ t: Assertions, _ p: LampDPaths, _ id: String, _ state: RunState, wake: String? = nil, as wakeState: WakeState = .delivered, role: String = "qa", started: Date = R.t0, ended: Date? = nil) {
+        M.engineRun(t, p, id, state, wake: wake, as: wakeState, role: role, started: started, ended: ended)
     }
 
     static let suite = TestSuite("lampd: routines, kept", [
@@ -204,6 +204,11 @@ enum RoutineKeptSuite {
             let row = (try? d.page(r.id))?.history.first
             t.expectEqual(row.map { "\($0.word.rawValue) \($0.detail) \($0.source) \($0.causedBy ?? "")" }, "finished answered 2 standing run-3")
             t.expectEqual((try? d.page(r.id))?.routine.kind, .standing)
+            // A wake that said nothing of it, and one that did.
+            engineRun(t, p, "quiet", .succeeded, started: at(5010), ended: at(5020))
+            engineRun(t, p, "said", .succeeded, started: at(4990), ended: at(5005))
+            engineRun(t, p, "before", .succeeded, started: at(-10), ended: at(-5))
+            t.expectEqual((try? d.page(r.id))?.history.map { "\($0.word.rawValue) \($0.causedBy ?? "")" }, ["did_not_report quiet#1", "finished run-3"])
             _ = try? d.move(r.id, .pause, by: "you")
             t.expectEqual(why { _ = try d.report(r.id, .nothingNeeded, note: nil, asker: qa) }, "this check is paused or put away: there is nothing to say")
             t.expectEqual((try? d.standing(project: "shop", role: "qa"))?.count, 0)
@@ -252,8 +257,8 @@ enum RoutineKeptSuite {
 
         // MARK: what became of them (R30, R14)
 
-        // theirs: server/src/__tests__/routine-execution-status-worker.test.ts › routine execution status worker › reconstructs a backlog in bounded keyset pages while retaining a scoped hint behind the cursor
-        // theirs: server/src/__tests__/routine-execution-status-worker.test.ts › routine execution status worker › retains startup and first work during drain without passive owner calls
+        // theirs: server/src/__tests__/routine-execution-status-worker.test.ts › reconstructs a backlog in bounded keyset pages while retaining a scoped hint behind the cursor
+        // theirs: server/src/__tests__/routine-execution-status-worker.test.ts › retains startup and first work during drain without passive owner calls
         // theirs: server/src/__tests__/routines-service.test.ts › routine service live-execution coalescing › moves transient routine run failures into completion context
         TestCase("routine-execution-status :90 :50 and routines-service :712 a run is over when its item is, whoever looks and whenever: a page at a time, after a restart too, and never while a wake of it is still to be") { t in
             let p = TeamSuite.home(), hands = Hands()
@@ -291,6 +296,14 @@ enum RoutineKeptSuite {
             t.expectEqual(changed.count, 5)
             t.expectEqual((try? d.page(r.id))?.history.map(\.word).sorted { $0.rawValue < $1.rawValue }, [.failed, .failed, .failed, .finished, .finished, .running, .running, .running])
             t.expectEqual((try? again.reconcile())?.changed.count, 0, "once")
+            // The one that failed for good is taken up by a person, and passes: it failed, and it passed.
+            engineRun(t, p, "taken", .succeeded, wake: runs[7].item!)
+            t.expectEqual((try? again.reconcile())?.changed.map(\.id), [runs[7].id])
+            let shown = (try? d.page(r.id))?.history.first { $0.id == runs[7].id }
+            t.expectEqual(shown?.word, .failed)
+            t.expectEqual(shown?.detail, "max_turns")
+            t.expectEqual(shown?.passedAt, t0)
+            t.expectEqual((try? again.reconcile())?.changed.count, 0, "once")
         },
 
         // MARK: the offer (R19): routine-suggestions.test.ts
@@ -321,8 +334,8 @@ enum RoutineKeptSuite {
             t.expectEqual((try? d.list(project: nil))?.count, 0)
         },
         // theirs: server/src/__tests__/routine-suggestions.test.ts › routine suggestions › holds an offer made before the task is done until it finishes successfully
-        // theirs: server/src/__tests__/routine-suggestions.test.ts › routine suggestions › makes one routine from a double submit
-        // theirs: server/src/__tests__/routine-suggestions.test.ts › routine suggestions › refuses work a routine created, the onboarding task, bar conversations, cancelled tasks, agents and the flag being off
+        // theirs: server/src/__tests__/routine-suggestions.test.ts › routine suggestions › a person turns a task into a routine › makes one routine from a double submit
+        // theirs: server/src/__tests__/routine-suggestions.test.ts › routine suggestions › a person turns a task into a routine › refuses work a routine created, the onboarding task, bar conversations, cancelled tasks, agents and the flag being off
         // theirs: server/src/__tests__/routine-suggestions.test.ts › routine suggestions › withdraws the offer when the task is cancelled
         // theirs: server/src/__tests__/routine-suggestions.test.ts › routine suggestions › reopens the offer when the routine cannot be created
         // theirs: server/src/__tests__/routine-suggestions.test.ts › routine suggestions › does not take over an accept that may still be running
@@ -358,9 +371,9 @@ enum RoutineKeptSuite {
 
         // MARK: role timers (R28): agent-timer-deadlines.test.ts
 
-        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › claims a due timer only once and publishes its timestamp change at outer commit
-        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › dispatches at the saved deadline and reconstructs the following deadline after restart
-        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › disarms on pause and reactivates only after lifecycle resume completes
+        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › agent timer owned deadlines › claims a due timer only once and publishes its timestamp change at outer commit
+        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › agent timer owned deadlines › dispatches at the saved deadline and reconstructs the following deadline after restart
+        // theirs: server/src/__tests__/agent-timer-deadlines.test.ts › agent timer owned deadlines › disarms on pause and reactivates only after lifecycle resume completes
         TestCase("agent-timer-deadlines :485 :571 :505 due it is claimed once; after a restart from what is kept; held by STOP or a role that is gone it is not due") { t in
             let p = TeamSuite.home(), clock = R.Clock()
             team(p)

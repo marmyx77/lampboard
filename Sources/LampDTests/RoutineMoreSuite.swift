@@ -151,7 +151,7 @@ enum RoutineMoreSuite {
             for who in agents {
                 for no in [["routine", "clock", "on"], ["routine", "new", "--project", "x"], ["routine", "on", "--trigger", "t"], ["routine", "run", "--routine", "r"], ["routine", "rotate", "--trigger", "t"],
                            ["routine", "hook", "--routine", "r"], ["routine", "accept", "--task", "t"], ["routine", "timer", "--role", "a/b", "--set", "-"], ["skill", "add", "x"], ["skill", "scan", "f", "--import", "a"],
-                           ["team", "install", "z"], ["team", "inputs", "--folder", "f", "--set", "-"], ["routine", "live", "--trigger", "t"], ["routine", "resume-all"]] {
+                           ["team", "inputs", "--folder", "f", "--set", "-"], ["routine", "live", "--trigger", "t"], ["routine", "resume-all"]] {
                     t.expectNotNil(who.refusal(no), "\(who) \(no)")
                 }
                 for yes in [["routine", "list"], ["routine", "show", "--routine", "r"], ["routine", "report", "--routine", "r"], ["routine", "offer", "--task", "t"], ["routine", "update", "--routine", "r"], ["skill", "list"],
@@ -169,7 +169,7 @@ enum RoutineMoreSuite {
             t.expectEqual(RoutineAsker.of(environment: [:], cgroup: unit, team: { _ in nil }), .agent, "a run of nobody's")
             // The binary itself, from inside an agent's session.
             let home = binaryHome()
-            for (arguments, code) in [(["routine", "clock", "on"], Int32(1)), (["skill", "new", "--name", "x"], 1), (["team", "install", "/nowhere.zip", "--folder", home.p.home + "/x"], 1), (["routine", "list"], 0)] {
+            for (arguments, code) in [(["routine", "clock", "on"], Int32(1)), (["skill", "new", "--name", "x"], 1), (["routine", "list"], 0)] {
                 for out in binary(t, home.environment.merging(["CLAUDECODE": "1"]) { $1 }, arguments) {
                     t.expectEqual(out.code, code, "\(arguments): \(out.text)")
                     if code == 1 { t.expect(out.text.contains("only the person does this"), out.text) }

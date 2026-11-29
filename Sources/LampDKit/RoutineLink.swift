@@ -10,7 +10,7 @@ public struct RoutineLink {
 
     /// What this machine's engine does when it is asked. A verb that is not here
     /// is drawn off on the screen; the lane that writes it adds it here.
-    static let can: [RoutineAction.Verb] = [.list, .history, .create, .reschedule, .pause, .resume, .archive, .restore, .run, .edit, .back, .key, .test, .live, .trust, .offer, .pauseAll, .resumeAll]
+    static let can: [RoutineAction.Verb] = [.list, .history, .create, .reschedule, .pause, .resume, .archive, .restore, .run, .edit, .back, .key, .test, .live, .trust, .offer, .pauseAll, .resumeAll, .call]
     /// Parts of a verb the screen asks for by name.
     static let parts = ["run.once", "create.way"]
     static let most = 500
@@ -122,7 +122,8 @@ public struct RoutineLink {
         }
         let values = RoutineOrder(r.payload)?.variables.mapValues(\.words) ?? [:]
         let why = [.finished, .joined].contains(state) ? nil : state == .skipped ? skipped(shown.detail, r.error) : [.acted, .nothingNeeded, .failed, .notStarted].contains(state) ? shown.detail : nil
-        return RoutineRunWire(id: r.id, state: state, at: r.dueAt ?? r.createdAt, ended: r.endedAt, why: why, by: r.trigger == nil ? (shown.by.isEmpty ? "hand" : shown.by) : nil, values: values, item: r.item)
+        return RoutineRunWire(id: r.id, state: state, at: r.dueAt ?? r.createdAt, ended: r.endedAt, why: why, by: r.trigger == nil ? (shown.by.isEmpty ? "hand" : shown.by) : nil, values: values, item: r.item,
+                              passed: shown.passedAt)
     }
 
     /// The reason alone: the page says «Skipped» beside it.
@@ -134,6 +135,7 @@ public struct RoutineLink {
         switch w {
         case .waiting: return .received
         case .running: return .running
+        case .silent: return .silent
         case .finished: return .finished
         case .joined: return .joined
         case .skipped: return .skipped
@@ -187,7 +189,10 @@ public struct RoutineLink {
             guard let mode = Self.modes.first(where: { $0.0 == a.trust })?.1 else { return }
             try desk.rehook(trigger, mode: mode, asker: asker)
         case .offer: try offer(a, desk, &answer)
-        case .list, .stop, .call: answer.why = "lampd on this machine does not do this yet"
+        case .call:
+            let sent = try desk.sendTest(trigger, asker: asker)
+            if sent.status >= 400 { throw RoutineDesk.Problem(sent.body) }
+        case .list, .stop: answer.why = "lampd on this machine does not do this yet"
         }
     }
 
@@ -198,6 +203,8 @@ public struct RoutineLink {
                 RoutineRunWire(id: "\(t.id)-call-\(n)", state: h.word == .test ? .test : .refused, at: h.at, ended: h.at, why: h.why)
             }
         }
+        // A standing check that woke and said nothing: a line of its own, of no run.
+        runs += try desk.page(id).history.filter { $0.word == .silent }.map { RoutineRunWire(id: $0.id, state: .silent, at: $0.at, ended: $0.ended, why: $0.detail) }
         runs.sort { ($0.at, $0.id) > ($1.at, $1.id) }
         answer.runs = Array(runs.prefix(limit))
         answer.more = runs.count > limit

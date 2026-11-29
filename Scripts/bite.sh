@@ -792,6 +792,54 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard start <= at, start + size == at else", "guard start <= at, size >= 0 else", 1))
 PY
 
+# A mark on a slash, and the part after it is another part.
+protect Sources/LampBoardCore/Catalog/ZipArchive.swift
+attack_swift "a path of an archive parted by what it looks like" "a path that leaves, a link" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/ZipArchive.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let parts = PlainPath.parts(path)", "let parts = path.split(separator: \"/\", omittingEmptySubsequences: false).map(String.init)", 1))
+PY
+
+# A value over lines in a project's .env, and a line inside it.
+protect Sources/LampBoardCore/Teams/DotEnv.swift
+attack_swift "a value over lines edited inside" "the person's lines stay" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/DotEnv.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("close >= end {", "close >= end, false {", 1))
+PY
+
+# A call from outside signed an hour ago.
+protect Sources/LampBoardCore/Schedule/WebhookAuth.swift
+attack_swift "a signed call taken whenever it comes" "a signature with its time" 1 <<'PY'
+p = "Sources/LampBoardCore/Schedule/WebhookAuth.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("<= Double(window) * 1000", "<= Double(window) * 2000", 1))
+PY
+
+# A team from outside with a program in it.
+protect Sources/LampBoardCore/Catalog/TeamPackageFiles.swift
+attack_swift "a hidden folder brought by a team from outside" "brings words: nothing hidden" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/TeamPackageFiles.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if parts.contains(where: { $0.hasPrefix(\".\") }) { return \"is hidden, and a team from outside brings nothing hidden\" }", "", 1))
+PY
+
+# A first task's yes, taken from an agent.
+protect Sources/LampBoardCore/Interview/FirstTask.swift
+attack_swift "an agent's own words taken for the person's yes" "in their own words, on this task" 1 <<'PY'
+p = "Sources/LampBoardCore/Interview/FirstTask.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("message.isPersons, message.task == c.task", "message.task == c.task", 1))
+PY
+
+# A plan changed after its yes.
+protect Sources/LampBoardCore/Interview/FirstTask.swift
+attack_swift "a yes to other words taken for a yes to these" "a saved plan needs a yes to its own words" 1 <<'PY'
+p = "Sources/LampBoardCore/Interview/FirstTask.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard let target, target == c.plan else { return nil }", "guard target != nil else { return nil }", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract

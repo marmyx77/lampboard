@@ -101,6 +101,8 @@ let suites: [TestSuite] = [
     SkillsScreenSuite.suite,
     RoutineVariablesSuite.suite,
     RoutineRulesSuite.suite,
+    TeamInstallSuite.suite,
+    FirstTaskSuite.suite,
     TeamWorkSuite.suite,
     TeamSheetsSuite.suite,
     ProjectPageSuite.suite,

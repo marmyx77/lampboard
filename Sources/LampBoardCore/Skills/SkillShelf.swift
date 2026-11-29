@@ -65,8 +65,18 @@ public struct SkillShelf: Codable, Sendable, Equatable {
     public var skills: [KeptSkill] = []
     /// By `project/role`.
     public var roles: [String: [String]] = [:]
+    /// A role that keeps one version of a skill, by its key: it stays on it when the
+    /// skill goes on (S05). Nobody is on a pin that was not asked for.
+    public var pins: [String: [String: Int]] = [:]
 
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        skills = try c.decodeIfPresent([KeptSkill].self, forKey: .skills) ?? []
+        roles = try c.decodeIfPresent([String: [String]].self, forKey: .roles) ?? [:]
+        pins = try c.decodeIfPresent([String: [String: Int]].self, forKey: .pins) ?? [:]
+    }
 
     static func key(_ slug: String) -> String { "kept/\(slug)" }
 
@@ -211,6 +221,7 @@ public struct SkillShelf: Codable, Sendable, Equatable {
         if key != old.key {
             for (role, keys) in roles where keys.contains(old.key) {
                 roles[role] = keys.map { $0 == old.key ? key : $0 }
+                if let n = pins[role]?.removeValue(forKey: old.key) { pins[role, default: [:]][key] = n }
                 moved.append(role)
             }
         }
@@ -225,7 +236,10 @@ public struct SkillShelf: Codable, Sendable, Equatable {
         base.slug = slug ?? parent.slug
         let origin = KeptSkill.Origin(source: .fork, locator: parent.origin.locator, commit: parent.origin.commit, hash: r.hash, parent: parent.id)
         let made = keep(base, origin: origin, onConflict: .rename, id: id, at: at).skill
-        for role in asked { roles[role] = roles[role]!.map { $0 == parent.key ? made.key : $0 } }
+        for role in asked {
+            roles[role] = roles[role]!.map { $0 == parent.key ? made.key : $0 }
+            pins[role]?[parent.key] = nil
+        }
         return made
     }
 
@@ -253,8 +267,42 @@ public struct SkillShelf: Codable, Sendable, Equatable {
     public mutating func assign(_ role: String, _ mode: String?, _ refs: [String]) throws -> SkillRoster.Change {
         let parts = role.split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty }) else { throw Problem("a role is <project>/<role>") }
-        let change = try SkillRoster.apply(mode, refs, to: roles[role] ?? [], resolve: resolve)
+        let asked = try refs.map(pinned)
+        let change = try SkillRoster.apply(mode, asked.map(\.ref), to: roles[role] ?? [], resolve: resolve)
         roles[role] = change.skills.isEmpty ? nil : change.skills
+        // What it was on it stays on; asked again with no version, it goes with the skill.
+        var kept = (pins[role] ?? [:]).filter { change.skills.contains($0.key) }
+        for one in asked { if let key = resolve(one.ref) { kept[key] = change.skills.contains(key) ? one.version : nil } }
+        pins[role] = kept.isEmpty ? nil : kept
         return change
+    }
+
+    /// `kept/mine@2`: a version of a skill kept here, and one it had.
+    private func pinned(_ raw: String) throws -> (ref: String, version: Int?) {
+        guard let at = raw.lastIndex(of: "@"), let n = Int(raw[raw.index(after: at)...]) else { return (raw, nil) }
+        let ref = String(raw[..<at])
+        guard let skill = find(ref) else { throw Problem("\(ref) is not kept: only what is kept has versions") }
+        guard skill.versions.contains(where: { $0.n == n }) else { throw Problem("\(skill.slug) has no version \(n)") }
+        return (ref, n)
+    }
+
+    /// What a role has, each with the version it is on: the pinned one, or the last.
+    public struct Given: Codable, Sendable, Equatable {
+        public var key: String
+        public var slug: String
+        public var version: Int?
+        public var hash: String
+        public var pinned: Bool
+    }
+
+    public func given(_ role: String) -> [Given] {
+        (roles[role] ?? []).compactMap { key in
+            if let skill = find(key) {
+                let pin = pins[role]?[skill.key]
+                guard let version = skill.versions.last(where: { $0.n == pin }) ?? skill.versions.last else { return nil }
+                return Given(key: skill.key, slug: skill.slug, version: version.n, hash: version.hash, pinned: pin != nil)
+            }
+            return CatalogLookup.find(key, CarriedSkills.skills).map { Given(key: $0.key, slug: $0.slug, version: nil, hash: $0.contentHash, pinned: false) }
+        }
     }
 }

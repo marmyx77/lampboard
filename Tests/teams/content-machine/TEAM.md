@@ -7,6 +7,9 @@ manager: agents/content-lead/AGENTS.md
 includes:
   - skills/content-calendar/SKILL.md
   - projects/content-operations/PROJECT.md
+recommendedForCompanyTypes:
+  - media
+  - marketing
 tags:
   - content
   - marketing

@@ -77,12 +77,12 @@ enum RoutineLinkSuite {
         TestCase("What it does is said: what is not in it answers that it is not there yet, and nothing starts by itself") { t in
             let p = TeamSuite.home()
             let wire = link(p).wire()
-            t.expectEqual(wire.can, ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run", "edit", "back", "key", "test", "live", "trust", "offer", "pauseAll", "resumeAll",
+            t.expectEqual(wire.can, ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run", "edit", "back", "key", "test", "live", "trust", "offer", "pauseAll", "resumeAll", "call",
                                       "run.once", "create.way"])
             t.expectEqual(wire.timer, false)
             t.expectEqual(wire.carries, false)
             let made = link(p).act(ask(.create, draft: draft()))
-            for verb in [RoutineAction.Verb.stop, .call] {
+            for verb in [RoutineAction.Verb.stop] {
                 t.expectEqual(link(p).act(ask(verb, made.routine, trigger: RoutineID.make("trigger"))).why, "lampd on this machine does not do this yet", verb.rawValue)
             }
         },
@@ -263,8 +263,12 @@ enum RoutineLinkSuite {
             t.expectNotNil(fresh)
             t.expect(fresh != hooked.key.key, "another")
             t.expect(!(link(p).line() ?? "").contains(fresh ?? "-"), "nor does that one again")
+            t.expectNil(link(p).act(RoutineAction(ask: "s", verb: .call, routine: id, trigger: hook.trigger)).why, "a test sent, in test")
+            t.expectNotNil(link(p).wire().routines.first?.hook?.received, "and shown, as received")
+            RoutineSuite.idle(t, p)
             t.expectNil(link(p).act(RoutineAction(ask: "l", verb: .live, routine: id, trigger: hook.trigger)).why)
             t.expectEqual(link(p).wire().routines.first?.hook?.test, false)
+            t.expectNotNil(link(p).act(RoutineAction(ask: "s2", verb: .call, routine: id, trigger: hook.trigger)).why, "live: no test is sent")
             t.expectNil(link(p).act(RoutineAction(ask: "t", verb: .trust, routine: id, trigger: hook.trigger, trust: .signature)).why)
             t.expectEqual(link(p).wire().routines.first?.hook?.trust, .signature)
         },

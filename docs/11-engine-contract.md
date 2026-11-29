@@ -538,6 +538,7 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
   (put away, standing, the address of a call, its test, its last call; never its key),
   `routineCalls` (the calls that made no run), `routineTestReceipts`, `routineRunDetails` (what a
   run was of), `routineSwitches` (the clock, off), `roleTimers`, `routineOffers`.
+  Step 51: `interviews`, `interviewProposals` (a first task's plan and what the person said).
 - **Reads**: `wakes`, `runs`, `work`, to say whether a run's item is live or over; `roles`, to say
   whether a role may be given work; `costEvents`, for the day's cap of a role's timer.
 - **Makes** an item in the Registro with `post`, and a wake through lane 2's admission.

@@ -18,7 +18,7 @@ import LampBoardCore
 ///   lampd routine clock [on|off]                                    whether anything starts by itself
 ///   lampd routine when --cron c --zone z [--count n]                the moments it would be, and nothing else
 ///   lampd routine hook --routine id --mode m [--label l] [--window s] [--live]   an address calls come in by; its key is shown once
-///   lampd routine rehook|test|live|rotate --trigger id
+///   lampd routine rehook|test|send-test|live|rotate --trigger id
 ///   lampd routine stand --routine id | standing --role p/r | report --routine id --outcome acted|nothing_needed [--note n]
 ///   lampd routine timer --role p/r [--set -] | timers               how often a role wakes by itself
 ///   lampd routine offer --task t --title t --instructions i --every daily|weekdays|weekly|monthly [--day d] --time HH:MM [--message m]

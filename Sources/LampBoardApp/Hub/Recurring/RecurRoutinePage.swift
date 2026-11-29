@@ -281,7 +281,7 @@ struct RecurHook: View {
         RecHint(RecurringWords.called(hook.lastCall, refused: hook.refused, now: now, zone: .current))
         if hook.test {
             RecNote(tone: .plain, icon: .know, title: "Test mode", text: "Calls are received and shown here. Nothing starts.") {
-                Button("Send a test") {}.buttonStyle(RecButtonStyle()).why(RecurringPage.why(machine, .call, now: now).map { _ in "Not from here yet: call its address, and it is shown here" })
+                Button("Send a test") { recurring.call(ref, .call, hook) }.buttonStyle(RecButtonStyle()).why(RecurringPage.why(machine, .call, now: now))
                 Button("Go live") { recurring.call(ref, .live, hook) }.buttonStyle(RecButtonStyle(kind: .primary)).why(RecurringPage.why(machine, .live, now: now))
             }
             .padding(.top, 12)
