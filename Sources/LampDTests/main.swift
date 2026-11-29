@@ -62,6 +62,7 @@ let suites: [TestSuite] = [
     CodexAgentSuite.activity,
     CodexQuotaProbeSuite.suite,
     RunTokenCircuitSuite.suite,
+    CallerSuite.suite,
     RunCircuitSuite.suite,
     ItemRefusalSuite.suite,
     RunInvocationSuite.suite,

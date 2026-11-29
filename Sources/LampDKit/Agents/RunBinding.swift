@@ -76,12 +76,7 @@ public struct RunBinding {
 
     private static func link(_ path: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: path) }
 
-    /// Not the machine's own namespace, nor the one its first process is in (a container's).
-    static func isApart(map: String?, own: String?, first: String?) -> Bool {
-        guard let map else { return false }
-        if map.split(whereSeparator: \.isWhitespace).map(String.init) == ["0", "0", "4294967295"] { return false }
-        return own == nil || first == nil || own != first
-    }
+    static func isApart(map: String?, own: String?, first: String?) -> Bool { Caller.isApart(map: map, own: own, first: first) }
 
     static func parents(of pid: Int32, read: (String) -> String? = RunProcessTable.read) -> [Int32] {
         var out: [Int32] = [], current = pid
