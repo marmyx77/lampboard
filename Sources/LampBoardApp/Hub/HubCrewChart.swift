@@ -16,6 +16,7 @@ struct HubCrewChart: View {
     @State private var find = ""
     @State private var all = false
     @State private var choosing = false
+    @State private var showsLeft = false
     @State private var chosen: Set<String> = []
 
     var body: some View {
@@ -27,6 +28,13 @@ struct HubCrewChart: View {
         let some = CrewChart.filtered(nodes, filter, find: find)
         let drawn = all || some.count <= CrewChart.shown + 2 ? some : Array(some.prefix(CrewChart.shown))
         VStack(alignment: .leading, spacing: 0) {
+            if let wrong = live?.live.problems, !wrong.isEmpty {
+                CrewNote(look: .bad, icon: .know, title: "The team could not be read", text: wrong.joined(separator: " ") + " Runs already going are not touched, no new one starts.") {
+                    Button("Try again") { teams.reload(ref); if let host { Task { await crew.reload(team: ref.name, host: host) } } }.crew(.plain, .small)
+                    Button("Open the file") { model.revealFile?(TeamFormat.entry) }.crew(.plain, .small)
+                }
+                .padding(.bottom, 8)
+            }
             if let problem = crew.problems[key], host != nil { old(problem, crew.teams[key]?.at, host: host ?? "") }
             if let why = crew.teams[key]?.problem { CrewNote(look: .bad, icon: .know, title: "The team's life could not be read", text: why) { retry(host) } }
             if many || filter != .all { filters(many: many) } else { Color.clear.frame(height: 8) }
@@ -36,6 +44,9 @@ struct HubCrewChart: View {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     ForEach(drawn) { node($0, faded: crew.problems[key] != nil && host != nil) }
                 }
+                let left = live.map { CrewChart.left($0.live, crew.teams[key]) } ?? []
+                if showsLeft { ForEach(left) { node($0, faded: false) } }
+                if !left.isEmpty { Button(showsLeft ? "Hide those that left" : "\(left.count) left the team") { showsLeft.toggle() }.crew(.ghost, .small).accessibilityIdentifier("hub.crew.left") }
                 if drawn.count < some.count { Button("Show the other \(some.count - drawn.count)") { all = true }.crew(.plain, .small) }
             }
             legend

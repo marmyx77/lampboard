@@ -64,6 +64,14 @@ public enum CrewChart {
     /// Drawn before «Show the other …».
     public static let shown = 20
 
+    /// The roles that left, still kept: shown only when they are asked for.
+    public static func left(_ team: TeamLive, _ crew: CrewTeam?) -> [Node] {
+        (crew?.roles ?? []).filter { gone in gone.state == .terminated && !team.roles.contains { $0.slug == gone.slug } }.map { gone in
+            Node(id: gone.slug, slug: gone.slug, kind: .role, level: 1, name: gone.slug, badge: "", lamp: .off, text: "left the team", tone: .plain, frame: .plain,
+                 how: "what it did and what it cost are kept", cost: nil, heat: .plain, boss: nil, lost: nil, session: nil, isDirector: false, isRunning: false, isHeld: false, isBad: false)
+        }
+    }
+
     public static func nodes(_ team: TeamLive, crew: CrewTeam? = nil, awake: [String: Awake] = [:], drafts: [Draft] = [], machine: String = "this machine",
                              clock: CrewWords.Clock = .init()) -> [Node] {
         func name(_ slug: String) -> String { team.roles.first { $0.slug == slug }?.name ?? slug }

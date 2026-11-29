@@ -218,6 +218,7 @@ enum CrewWordsSuite {
             let nodes = CrewChart.nodes(live, crew: crew, awake: ["director": .init(lamp: .awaiting, text: "asks"), "coder": .init(lamp: .working, text: "working")],
                                         drafts: [.init(id: "d1", name: "", agent: "Claude Code", saved: "yesterday")], clock: clock)
             t.expectEqual(nodes.map(\.slug), ["director", "coder", "qa", "legacy", "growth", "d1"], "one that has left is not drawn")
+            t.expectEqual(CrewChart.left(live, crew).map(\.slug), ["old"], "kept, and shown when asked for")
             t.expectEqual(nodes.map(\.level), [0, 1, 2, 1, 1, 1])
             t.expectEqual(nodes[0].text, "asks")
             t.expectEqual(nodes[0].badge, "manager · Claude Code")

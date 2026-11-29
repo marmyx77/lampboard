@@ -59,8 +59,11 @@ struct HubRolePage: View {
     @FocusState private var focused: Bool
 
     private var context: HubRoleContext? {
-        guard let (host, live) = teams.team(ref), let role = live.roles.first(where: { $0.slug == slug }) else { return nil }
+        guard let (host, live) = teams.team(ref) else { return nil }
         let key = HubCrew.Key(host: host ?? "", project: ref.name, role: slug)
+        // One that is leaving, or left, is no more in the team's files: its page is still its own.
+        let kept = crew.teams[HubCrew.Key(host: host ?? "", project: ref.name, role: nil)]?.role(slug)
+        guard let role = live.roles.first(where: { $0.slug == slug }) ?? kept.map({ TeamLive.Role(slug: $0.slug, name: $0.slug, agent: "claude", how: "leaving the team") }) else { return nil }
         return HubRoleContext(ref: ref, slug: slug, host: host, live: live, role: role, page: crew.pages[key],
                               team: crew.teams[HubCrew.Key(host: host ?? "", project: ref.name, role: nil)], problem: crew.problems[key],
                               connected: host.map { crew.reaches($0) } ?? false)
