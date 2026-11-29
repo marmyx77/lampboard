@@ -24,6 +24,8 @@ public struct TaskExecutor {
     /// What the unit's process gets of this one's environment.
     public var environment: [String: String]
     public var deadline: TimeInterval
+    /// Who asks about the plan a run leaves.
+    public var plan = RunPlan.none
     /// What is left of a conversation, for a fresh one to start from; nil for none.
     public var history: ((String) -> String?)?
     /// The skills a task's runs have, from where the person keeps them; injected,

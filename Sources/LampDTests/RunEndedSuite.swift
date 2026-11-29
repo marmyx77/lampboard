@@ -196,6 +196,55 @@ enum RunEndedSuite {
             while !scratches(m.paths).isEmpty, Date() < until { usleep(50_000) }
             t.expectEqual(scratches(m.paths), [])
         },
+
+        TestCase("A-I43: whoever asks about a plan is told when a run begins and when it ends, whatever the end; a task with no plan tells nobody; one that cannot be told stops nothing") { t in
+            let p = H.home()
+            var ex = H.executor(p)
+            let told = RunGrantedSuite.Collected()
+            let folder = ExecutorSuite.folder(p)
+            ex.plan = RunPlan(began: { id, n, spec in told.add("began \(id)#\(n) \(spec.planFile ?? "") \((try? String(contentsOfFile: spec.folder + "/PLAN.md", encoding: .utf8)) ?? "none")") },
+                              ended: { end, spec in told.add("ended \(end.execution)#\(end.run) \(end.project) \(end.role ?? "-") \((try? String(contentsOfFile: spec.folder + "/PLAN.md", encoding: .utf8)) ?? "none")") })
+            func run(_ id: String, _ body: String, _ change: (inout TaskSpec) -> Void = { _ in }) -> TaskResult? {
+                var spec = TaskSpec(id: id, adapter: .claude, folder: folder, instructions: "x", planFile: "PLAN.md")
+                change(&spec)
+                _ = ex.start(spec, origin: .person, team: TaskRecord.TeamRef(project: "shop", role: "qa"), now: Date())
+                return ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, body), home: p.home)
+            }
+            _ = run("p1", "printf one > PLAN.md\n" + FakeClaude.say(FakeClaude.result("Planned.")))
+            t.expectEqual(told.all, ["began p1#1 PLAN.md none", "ended p1#1 shop qa one"])
+            _ = run("p2", "printf two > PLAN.md\nkill -9 $$")
+            _ = run("p3", "exit 0") { $0.configDir = p.home + "/nobody" }
+            t.expectEqual(Array(told.all.dropFirst(2)), ["began p2#1 PLAN.md one", "ended p2#1 shop qa two", "began p3#1 PLAN.md two", "ended p3#1 shop qa two"], "killed, and never started")
+            _ = run("p4", FakeClaude.say(FakeClaude.result("Done."))) { $0.planFile = nil }
+            t.expectEqual(told.all.count, 6, "it plans in no file")
+            struct Broken: Error, CustomStringConvertible { var description: String { "the store is full" } }
+            ex.plan = RunPlan(began: { _, _, _ in throw Broken() }, ended: { _, _ in throw Broken() })
+            let broken = run("p5", FakeClaude.say(FakeClaude.result("Done.")))
+            t.expectEqual(broken?.outcome, .pass)
+            t.expectEqual(broken?.run?.notes?.filter { $0.contains("the store is full") }.count, 2, "\(broken?.run?.notes ?? [])")
+        },
+
+        TestCase("A-I43: exec killed between the two: whoever proves it dead closes the pair, once told; a run that never began opens none") { t in
+            guard let m = RunCircuitSuite.machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            let told = RunGrantedSuite.Collected()
+            var ex = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none })
+            ex.plan = RunPlan(began: { id, n, _ in told.add("began \(id)#\(n)") }, ended: { end, _ in told.add("ended \(end.execution)#\(end.run) \(end.session ?? "-")") })
+            _ = m.start("plan", FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.assistant("Working.")) + "\nprintf half > PLAN.md\necho $$ > '\(m.home)/claude.pid'\nsleep 300", plan: "PLAN.md")
+            guard FakeClaude.pid(m.home + "/claude.pid") != nil, let unit = FakeClaude.pid(m.home + "/unit.pid") else { return t.fail("not running") }
+            usleep(300_000)
+            kill(unit, SIGKILL)
+            t.expect(RunCircuitSuite.free(m, "plan", within: 25), "nothing of it is left")
+            t.expectEqual(told.all, [], "its end is told by nobody yet")
+            t.expectEqual(ex.reap(now: Date()), ["plan"])
+            t.expectEqual(told.all, ["ended plan#1 \(FakeClaude.session)"], "and by whoever proved it, with its session")
+            t.expectEqual(ex.reap(now: Date()), [])
+            t.expectEqual(told.all.count, 1)
+            _ = TaskRunnerSuite.script(in: m.home + "/bin", "systemd-run", "exit 0")
+            _ = m.start("never", "exit 0", plan: "PLAN.md")
+            t.expectEqual(ex.reap(now: Date() + 95), ["never"])
+            t.expectEqual(told.all.count, 1, "it never began: no pair to close")
+        },
     ])
 
     /// A process whose time is over sooner than it was told.

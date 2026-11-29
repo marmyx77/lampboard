@@ -42,10 +42,10 @@ enum RunCircuitSuite {
         var paths: LampDPaths { LampDPaths.current(environment: environment) }
         var state: RegistroState { RegistroStore(paths: paths).state() }
 
-        func start(_ id: String, _ claude: String, timeout: Int? = nil) -> (out: String, code: Int32) {
+        func start(_ id: String, _ claude: String, timeout: Int? = nil, plan: String? = nil) -> (out: String, code: Int32) {
             let script = "#!/bin/sh\necho \"$@\" >> '\(home)/calls'\ncat > '\(home)/stdin'\n" + claude + "\n"
             _ = FileManager.default.createFile(atPath: home + "/bin/claude", contents: Data(script.utf8), attributes: [.posixPermissions: 0o755])
-            let spec = TaskSpec(id: id, adapter: .claude, folder: home + "/work", instructions: "Tidy the notes.", timeoutSeconds: timeout)
+            let spec = TaskSpec(id: id, adapter: .claude, folder: home + "/work", instructions: "Tidy the notes.", timeoutSeconds: timeout, planFile: plan)
             let file = home + "/\(id).json"
             _ = FileManager.default.createFile(atPath: file, contents: try? TaskContract.encoder.encode(spec))
             return call(["task", "start", "--spec", file])

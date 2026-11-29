@@ -40,6 +40,7 @@ extension TaskExecutor {
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: spec.adapter == .command)
         recorder.start()
+        let unplanned = planBegan(record, run: n)
         let (told, scratch) = told(process.tapped(by: recorder), record: record, run: n, home: home, bundle: bundle, now: startedAt)
         var result = TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
                                     checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
@@ -50,6 +51,7 @@ extension TaskExecutor {
         recorder.finish()
         var evidence = result.run ?? RunEvidence()
         bundle.notes.forEach { evidence.note($0) }
+        [unplanned, planEnded(record, run: n, session: result.session, at: now())].forEach { why in why.map { evidence.note($0) } }
         if !bundle.skills.isEmpty { (evidence.skills, evidence.bundle) = (bundle.skills, bundle.key) }
         evidence.granted = grant(record)?.line
         if let left {

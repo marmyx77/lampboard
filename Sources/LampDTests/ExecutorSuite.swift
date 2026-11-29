@@ -422,6 +422,11 @@ enum ExecutorSuite {
             _ = ex.start(TaskSpec(id: "qa-1", adapter: .command, folder: folder(p), instructions: "Fix it.", command: adapter(p)),
                          origin: .auto, team: .init(project: "shop", role: "qa"), now: t0 + 60)
             _ = try? round.run(now: t0 + 120)
+            // Its exec claimed it: one only launched would be given up by now.
+            if var began = runs(p, "qa-1").last {
+                (began.phase, began.at) = (.started, t0 + 121)
+                try? ex.ledger.write(runs: [began])
+            }
             _ = try? round.run(now: t0 + 240)
             t.expectEqual(RegistroStore(paths: p).state().all.filter { $0.item.identityKey == "shop:absence:p1" }.count, 1)
             t.expectEqual(absent()?.isOpen, false, "a live run: the absence passes and closes")

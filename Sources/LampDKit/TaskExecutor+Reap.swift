@@ -15,8 +15,8 @@ extension TaskExecutor {
     /// Never started again by themselves.
     @discardableResult
     public func reap(now: Date) -> [String] {
-        let lost = (try? ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: [(TaskRecord, TaskRunRecord)]) in
-            var found: [(TaskRecord, TaskRunRecord)] = []
+        let lost = (try? ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: [(TaskRecord, TaskRunRecord, Bool)]) in
+            var found: [(TaskRecord, TaskRunRecord, Bool)] = []
             for record in snapshot.all {
                 guard var run = snapshot.lastRun(record.id), run.phase.isLive else { continue }
                 // Not claimed by its exec within a start's own time: it never will be, since
@@ -37,11 +37,13 @@ extension TaskExecutor {
                 after.status = .unknown
                 after.reason = dead ? "its run's process ended and said nothing" : unclaimed ? "its run never began: nothing was done" : "its run never said it ended"
                 after.at = now
-                found.append((after, run))
+                found.append((after, run, !unclaimed))
             }
             return (found.map(\.0), found.map(\.1), found)
         }) ?? []
-        for (record, run) in lost {
+        for (record, run, began) in lost {
+            // Killed between the two: whoever proves it dead closes what it opened.
+            if began { _ = planEnded(record, run: run.run, session: run.session, at: now) }
             noteLost(record, run, now: now)
             RunCheckpoints(paths: paths).settle(record.id, run.run)
             RunLock.forget(paths, record.id, run.run)

@@ -32,10 +32,12 @@ public struct TaskSpec: Codable, Sendable, Equatable {
     /// The person may speak to its runs while they go (`RunMail`). Off when nothing
     /// is said: how Claude Code takes it was read in the binary, and not run.
     public var steer: Bool?
+    /// Where its runs write the plan they make first, in its folder (A-I43).
+    public var planFile: String?
 
     public init(id: String, adapter: TaskAdapter, folder: String, instructions: String, session: String? = nil,
                 maxTurns: Int? = nil, tokenBudget: Int? = nil, configDir: String? = nil, command: String? = nil,
-                timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil, appendSystemPrompt: String? = nil, steer: Bool? = nil) {
+                timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil, appendSystemPrompt: String? = nil, steer: Bool? = nil, planFile: String? = nil) {
         self.id = id
         self.adapter = adapter
         self.folder = folder
@@ -51,10 +53,11 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         self.effort = effort
         self.appendSystemPrompt = appendSystemPrompt
         self.steer = steer
+        self.planFile = planFile
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command, timeoutSeconds, inactivitySeconds, model, effort, appendSystemPrompt, steer
+        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command, timeoutSeconds, inactivitySeconds, model, effort, appendSystemPrompt, steer, planFile
     }
 
     /// Every field written, a missing value as `null`: the other adapters read
@@ -76,6 +79,7 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         try c.encodeOrNull(effort, forKey: .effort)
         try c.encodeOrNull(appendSystemPrompt, forKey: .appendSystemPrompt)
         try c.encodeOrNull(steer, forKey: .steer)
+        try c.encodeOrNull(planFile, forKey: .planFile)
     }
 
     /// Why this task cannot run, or nil.
@@ -87,6 +91,11 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         if let tokenBudget, tokenBudget < 1 { return "tokenBudget must be at least 1" }
         if let model, model.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,199}$"#, options: .regularExpression) == nil { return "model is a model's name" }
         if let effort, !ClaudeModelGate.efforts.contains(effort) { return "effort is one of \(ClaudeModelGate.efforts.joined(separator: ", "))" }
+        if let planFile {
+            let parts = planFile.split(separator: "/", omittingEmptySubsequences: false)
+            if planFile.hasPrefix("/") || planFile.utf8.count > 512 || parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
+                || planFile.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) { return "planFile is a file of its folder, or null" }
+        }
         if steer == true, adapter != .claude { return "steer is Claude Code's" }
         if let appendSystemPrompt, let problem = SystemPrompt.problem(appendSystemPrompt) { return problem }
         if let timeoutSeconds, timeoutSeconds != 0, !(10...7 * 86_400).contains(timeoutSeconds) {

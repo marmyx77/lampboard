@@ -70,13 +70,14 @@ public struct RunMailbox: Equatable, Sendable {
     func settle(_ paths: LampDPaths, owner: String) -> [RunMail] {
         guard FileManager.default.fileExists(atPath: folder) else { return [] }
         _ = close(force: true)
-        let mails = (files("said") + files("sent")).compactMap(read).sorted { ($0.at, $0.id) < ($1.at, $1.id) }
-        for mail in mails {
+        // By their names, which say the moment finer than what is inside.
+        let mails = (files("said") + files("sent")).sorted().compactMap { file in read(file).map { (file, $0) } }
+        for (file, mail) in mails {
             try? LampDPaths.makeDirectory(Self.left(paths))
-            if let data = try? TaskContract.encoder.encode(LeftMail(owner: owner, mail: mail)) { try? AtomicFile.write(data, to: Self.left(paths) + "/" + name(mail, "json")) }
+            if let data = try? TaskContract.encoder.encode(LeftMail(owner: owner, mail: mail)) { try? AtomicFile.write(data, to: Self.left(paths) + "/" + String(file.dropLast(4)) + "json") }
         }
         try? FileManager.default.removeItem(atPath: folder)
-        return mails
+        return mails.map(\.1)
     }
 
     /// The messages put by for an owner, the first said first: taken with it.
