@@ -87,6 +87,8 @@ let suites: [TestSuite] = [
     SearchE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 7),
     LiveViewE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 8),
     HubE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 9),
+    InboxE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 14),
+    InboxTalkE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 15),
     HubTeamsE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 11),
     HubColumnE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 12),
     AppShellE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 13),

@@ -85,11 +85,13 @@ struct HubConversationView: View {
                 lampMaster
             }
         case .terminal(let target):
+            HubInboxStrip(model: model)
             header { terminalButtons(target) }
             HubTerminalHost(model: model, target: target)
                 .accessibilityIdentifier("hub.terminal.session")
         case .inWindow:
             if model.heading != nil {
+                HubInboxStrip(model: model)
                 header { EmptyView() }
                 VStack(spacing: 12) {
                     Spacer()
@@ -101,6 +103,7 @@ struct HubConversationView: View {
                 .frame(maxWidth: .infinity)
             }
         case .reading:
+            HubInboxStrip(model: model)
             if let session = model.session { reading(session) }
         case .inbox:
             if let feed = model.deps.inbox { HubInboxView(feed: feed, sessions: model.deps.store.sessions.count) }

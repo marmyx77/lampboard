@@ -1,23 +1,23 @@
 # Code map
 
-~149,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~155,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  46,026 lines · 299 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    40,421 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  28,767 lines · 175 files   1935 cases, instantaneous
-  LampBoardE2E/    7,453 lines · 29 files   247 cases, the real binary
+  LampBoardCore/  47,646 lines · 307 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    42,853 lines · 222 files   shell: AppKit, network, windows
+  LampBoardTests/  29,336 lines · 176 files   1962 cases, instantaneous
+  LampBoardE2E/    8,644 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         11,031 lines · 99 files   lampd: the Linux machine's service
+  LampDKit/         11,048 lines · 99 files   lampd: the Linux machine's service
   LampD/              704 lines · 1 files   lampd's command line
-  LampDTests/         6,285 lines · 25 files   lampd's suite, on Linux
+  LampDTests/         6,298 lines · 25 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2295,6 +2295,27 @@ order, the timeline, the provenance. An open item in Needs you or Broken always 
 button that moves it forward, or says it leaves by itself — with «Nothing for you to do» before it only while somebody is on it: its conversation runs, or an agent was given it. `ItemWords`: the
 sentences of the page and of the rows.
 
+### `InboxStand.swift`
+Where a row stands in the three views, also from a `lampd` that does not say; the person's
+last words on it, the reply not looked at.
+
+### `InboxList.swift`
+The new Inbox's list (D201): the tabs and their numbers, the sections, the lead, what a row
+says, the next item, the column's line, the headline other pages point with.
+
+### `InboxItem.swift` · `InboxTrip.swift` · `ItemButton.swift`
+One item as a conversation: who it is with, what it asks, what can be done, its thread, where
+the next words go; the boxes that say where the last ones are, and the details. Every button
+is one its machine takes.
+
+### `InboxSay.swift`
+What one press says and the verb it leaves as; what is said here and not heard back
+(`InboxLocal`); what is kept through a crash (`InboxDrafts`).
+
+### `SpokeWatch.swift` · `AgentLanguage.swift`
+Whether a line typed in the conversation opened from an item is the person's own (D199); and
+the choices of «Language agents write to you in», and whose choice wins.
+
 ### `PlainText.swift`
 An agent's Markdown as plain words, for a title; and `ProjectName`, the project a
 folder belongs to: a worktree's is its repository.
@@ -2608,7 +2629,7 @@ before the interface, every change told to the nodes' `lampd` and to the
 phone's notifications (Q8); before the Mac sleeps the nodes hear `asleep` at
 once and the phone gets the last word, waiting a few seconds for the relay.
 
-### `AppDelegateHub.swift` · 78
+### `AppDelegateHub.swift` · 96
 The Hub's wiring apart from the delegate's start: its test routes on the server —
 what it shows, opening it, Send typed as the person would, the files column, a
 reply as it arrives, the remote index probe — and the other machines'
@@ -2865,24 +2886,27 @@ line, the weather, To read with a line's detail a touch away, Open the digest an
 Listen when they have links, Since yesterday, Where you left off (a click opens the
 session), and the line that says Today never rings and never asks.
 
-### `HubInbox.swift`
-The Registro's Inbox in the Hub (D191): `HubInboxFeed` keeps every machine's Inbox
-as one, from what their `lampd` sends on the tunnel's link, and is what the list and
-the page press: an option (Touch ID first when it is only the person's), a reply, a
-gift, a date, «I did it», undo; a refusal, here or the machine's, said under the
-buttons; the mock's keys. An item chosen is an item seen. The row at the top of the
-column — the one number, what is most urgent, the whole headline as its tooltip —
-and `HubInboxHands`, what a button does outside the Registro.
+### `HubInbox.swift` · `HubInboxPress.swift` · `HubInboxSay.swift`
+The Registro's Inbox in the Hub (D191, D201): `HubInboxFeed` keeps every machine's Inbox as
+one and what the person looks at; its buttons and keys; what they write and press, held six
+seconds, gone, kept, or given back with the reason.
 
-### `HubInboxList.swift`
-The list as the approved mock draws it: the sentence and what is being checked,
-Broken, Needs you, FYI folded by project, the History, the foot; the rows, their
-marks, and the keys.
+### `HubInboxLink.swift` · `HubInboxDone.swift` · `HubInboxFiles.swift` · `HubInboxStore.swift`
+The machines as the Inbox reaches them, and the one the tests play; the done items by the
+page; the pictures up and down, a piece at a time; the drafts on this Mac's disk.
 
-### `HubInboxPage.swift`
-An item's page as the mock draws it, from `ItemPage`: the kind, what it is, the live
-state, «If you do nothing» with the frozen act, why you, the step with its Copy, the
-buttons and what they open, the timeline, the provenance.
+### `HubInboxHands.swift` · `HubInboxStrip.swift` · `HubInboxTest.swift`
+What a button does outside the Registro, and the column's row; the item over the
+conversation opened from it, and what is told of a line typed there; the tests' report.
+
+### `HubInboxList.swift` · `HubInboxPage.swift` · `HubInboxAsk.swift` · `HubInboxTrip.swift`
+The page as the approved mock draws it: the views and rows; an item's header and words; what
+it asks, its buttons and their sheets; the boxes with their rail.
+
+### `HubInboxThread.swift` · `HubInboxEditor.swift` · `HubInboxParts.swift` · `HubInboxStyle.swift`
+The conversation, the composer and the details; its field, which sends on Return, takes
+pictures, and never takes the keys by itself; the frozen act, the lamps, the thumbnails; the
+mock's colours, lines, buttons and icons.
 
 ### `HubFilesModel.swift` · 216
 The open session's project as the Hub shows it (D156): its tree, what git and the
@@ -2996,7 +3020,7 @@ rules as lines of CLAUDE.md, the team — and what Create will do; Attach a proj
 a folder, what LampBoard found there (`AttachFindings`), Attach, and a session there
 now with the choices every start has.
 
-### `HubTestDrop.swift` · 165
+### `HubTestDrop.swift` · 188
 A click, a key and a drop on the Hub as AppKit hands them, made by hand for the end-to-end
 suites on a fake home: its own pasteboard, files or text, and a dragging info that
 carries it.
@@ -3090,8 +3114,8 @@ palette is one for the whole app, so the Hub sets it when its window comes forwa
 | `RemoteSessionReader.swift` | 113 | asks another machine over ssh; `nil` means no answer, `[]` means nothing running |
 | `RemoteCommand.swift` | 162 | runs a Python script on another machine over ssh: one shape, one set of timeouts, errors that name the fix; an answer longer than asked for stops ssh |
 | `RemoteTunnel.swift` | 457 | the reverse ssh tunnel per host, kept alive with backoff, on a connection of its own whatever the user's `ControlMaster` says (D83); `ExitOnForwardFailure` makes a taken port a reason, and `TunnelRefusal` says whether that reason is on this Mac; since W5 it runs `lampd mac-link` on the node, reads its heartbeats into `MacNodeLinkWatch`, moves to the next port while `lampd` holds the hooks' one and back when that is free, and writes the Mac's lines (`MacToNode`) down its standard input (D182) |
-| `RemoteFleet.swift` | 286 | every configured machine: its tunnel, its hooks, what it last said; follows the preference list live; every check repairs stale hooks over there, and a tunnel coming back up after a failed check asks again; the list read again on the remote poll's clock, since a host added from a terminal raises no notification here; a node's mod brought to this app's version at the check (D83); the nodes whose `lampd` answers on the link (`lampdHealthy`), the person's presence and the Mac's settings told to each at once and again at each new link, a node's choices handed to `NodeChoicesSync` (W5) |
-| `NodeChoicesSync.swift` | 107 | the person's choices about a node's rows kept in step with its `lampd` (W5, §2.12): the panel's renames, hides, mutes and reorders sent as commands by difference, the node's choices applied back without an echo, the panel's own copy merged once per node (`nodes.migrationsSent`) |
+| `RemoteFleet.swift` | 327 | every configured machine: its tunnel, its hooks, what it last said; follows the preference list live; every check repairs stale hooks over there, and a tunnel coming back up after a failed check asks again; the list read again on the remote poll's clock, since a host added from a terminal raises no notification here; a node's mod brought to this app's version at the check (D83); the nodes whose `lampd` answers on the link (`lampdHealthy`), the person's presence and the Mac's settings told to each at once and again at each new link, a node's choices handed to `NodeChoicesSync` (W5) |
+| `NodeChoicesSync.swift` | 131 | the person's choices about a node's rows kept in step with its `lampd` (W5, §2.12): the panel's renames, hides, mutes and reorders sent as commands by difference, the node's choices applied back without an echo, the panel's own copy merged once per node (`nodes.migrationsSent`); the language agents write in, told to each machine once it has said its own and taken from the one that chose last (D201) |
 | `NodeDeviceCarry.swift` | 66 | a phone's keys carried to a node at pairing and taken back at Forget (W5, §2.4): `lampd devices add` and `revoke` through Python's `subprocess` with an argument list over the Mac's ssh, and the node's address and host keys read from this Mac's own `ssh -G` and `known_hosts` |
 | `StateStoreDead.swift` | 24 | the last session to die without a word: its own process asked about, because an empty read of the living is never believed |
 | `StateStoreNodes.swift` | 22 | read, unread and taken off in the panel told to the row's node; the same acts arriving from the node, told to nobody |
@@ -3315,7 +3339,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1935 cases
+## `LampBoardTests/` — 1962 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3591,7 +3615,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 247 cases
+## `LampBoardE2E/` — 277 cases
 
 | Suite | Covers |
 |---|---|
@@ -3799,6 +3823,7 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/check-contract.sh` | the assumptions about Claude Code, static or `--live`; `--record` re-records the golden baseline; `--node` on a Linux machine, from lampd's copy, without running Claude Code for its version |
 | `Scripts/lampd-build.sh` | `lampd` as one static Linux binary, with the Static Linux SDK in the `swift` image pinned by digest (D178). Exits 3 without docker |
 | `Scripts/lampd-install.sh` | installs `lampd` for this account from this checkout: the binary and its link, the contract's runner, the units and `deploy/tmux/lampboard.conf` (as `~/.config/lampd/tmux.conf`, read by a line of the person's own `~/.tmux.conf`, never written) marked with their commit; refuses a unit it did not write; `--uninstall` |
+| `Scripts/test-inbox-e2e.sh` | the Hub's Inbox on its own: every path of the approved mock's test, and the conversation opened from an item; the piece `bite.sh` attacks |
 | `Scripts/test-hub-column-e2e.sh` | the Hub's column on its own: what its rows say on hover, and LampMaster's way in with no row; the piece `bite.sh` attacks |
 | `Scripts/test-parity-e2e.sh` | the Mac app's parity with `lampd`'s golden files on its own (`LampBoardE2E parity`), each recorded session with a process, through two sweeps; exits 3 off a Mac; attacked by `bite.sh --parity` |
 | `Scripts/test-lampd.sh` | `lampd` on a fake node behind OpenSSH (D178): its suite, the recorded hooks against the parity files, every route with an owner, the conformance battery, the phone's lines, one rule for the files, the service stopped, the node's tmux with the repository's options, the app one version behind, and the hooks' port in tee (D181) with `Tests/NodeFixture/tee.py` playing the Mac's end and the relay. Exits 3 without docker; attacked by `bite.sh --lampd` and `--tee` |
@@ -3809,5 +3834,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and sixty-two violations and demands two hundred and sixty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and eighty-two violations and demands two hundred and eighty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

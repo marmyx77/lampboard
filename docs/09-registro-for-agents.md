@@ -78,10 +78,12 @@ An item's page offers the person a way forward. Write it, do not describe it:
   The page shows it, and «I did it» runs it at once: done, or «Not yet». Without it a step closes on the
   person's word, the page says so, and they may take it back for a week; a problem waits for its own probe.
 - `--if-nothing "<words>"`: what happens if they do nothing. Always.
+- `--link <https…>` with `--link-title "<after Open>"`, at most three, the titles in their order.
 - `--do '<json>'`, once a step, in order: `text`, and when they help `note`, `command`,
   `link` (`url`, `title`), `who` (`agent` for a step you do). `--ask-file "<name>"` asks for a
   picture, once each.
 - `--with <item>`, at most three: done in the same visit, each is shown beside the other.
+  `--with <item>="to Vercel"` says what the visit is: *Same visit to Vercel*.
 - `--estimate <minutes>`, `--not-between "15:00-22:00 after the final"`, `--closes-when "<words>"`,
   `--suggest <project/role>` (who could take it), `--option-detail id="<what it does>"`.
 - `--cause <item>`: another sign of an open item's cause. It becomes a signal of that item.

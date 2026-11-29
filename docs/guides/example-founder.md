@@ -547,10 +547,12 @@ lampd away off      # on node
 ```
 
 and `lampd resume` if STOP was pulled. On the Mac, the Inbox is the first row of
-the Hub's column, with the count of what needs you, also on the Dock; it shows
-every machine's items together. Its page has the same buttons: an option, *I did it*,
-*Reply…*, *Give to…*, *Snooze…*, *Undo*, *Clear*, *Accept unverified* for delivered work
-nobody checked. *See in Inbox*, on a project's page, lists only its items. **History** shows what closed and why. In a terminal on the node,
+the Hub's column, with the count of what there is to do, also on the Dock; it shows
+every machine's items together, in **To do**, **Waiting** and **Done**. An item is a
+conversation: its choices or its steps, *Let an agent do it…*, *Not now…*, *Accept
+unverified* for delivered work nobody checked, and a field that says where your words go.
+*See in Inbox*, on a project's page, lists only its items. **Done** shows what closed, on
+whose word, and opens it again. In a terminal on the node,
 `lampd inbox` prints the same Inbox.
 
 **During the day**, the panel does the rest: amber asks, green has an answer,

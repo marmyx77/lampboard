@@ -63,7 +63,7 @@ public enum Capabilities {
             item("Hand over", "Pass what one session knows to another.", tryIt: .bar("/handoff @")),
             item("The Hub", "Each session in its own terminal, Claude Code itself; the project's files beside it; the sessions in VS Code read.",
                  setting: .liveOpensBackground, place: "The Hub button at the panel's foot, ⌘⇧L, or a row's menu › Open in the Hub"),
-            item("Inbox", "What waits on you, with a proposal and a deadline.", place: "The Hub › Inbox"),
+            item("Inbox", "What waits on you, and where each of your answers is.", place: "The Hub › Inbox"),
             item("Today", "What to read today, and what your agents did.", place: "The Hub › Today"),
             item("Search or ask", "In the Hub: a session, a past conversation, an action, or a question to LampMaster.",
                  place: "The Hub › Search or ask…"),

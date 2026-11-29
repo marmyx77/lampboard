@@ -21,7 +21,9 @@ extension RegistroCommand {
         case .answer: guard o.value("device") != nil, !files.isEmpty || o.value("option") != nil || o.value("text") != nil else { return nil }
         default: return nil
         }
-        return (RegistroAction(item: item, verb: verb, option: o.value("option"), text: o.value("text"), to: o.value("to"),
+        // The words of a gift are the person's: never a conversation's.
+        let text = verb == .give && (inSession || o.value("device") == nil) ? nil : o.value("text")
+        return (RegistroAction(item: item, verb: verb, option: o.value("option"), text: text, to: o.value("to"),
                                seq: o.value("seq").flatMap(Int.init), files: files.isEmpty ? nil : files,
                                step: o.value("step").flatMap(Int.init), on: o.flag("off") ? false : nil,
                                version: o.value("version").flatMap(Int.init)), o.value("device") ?? "lampd item")

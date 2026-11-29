@@ -95,6 +95,8 @@ final class HubModel: ObservableObject {
     }
 
     @Published var selected: String?
+    /// The item the conversation at the centre was opened from, while it is.
+    @Published var fromItem: HubFromItem?
     /// A project whose Resume sheet a probe asked for, by its folder: the
     /// projects' section opens it as the project's menu would.
     @Published var resumeAsked: String?
@@ -184,6 +186,13 @@ final class HubModel: ObservableObject {
         choose(id)
     }
 
+    /// A conversation opened from an item of the Inbox: read, and with the item over it.
+    func openFromItem(_ from: HubFromItem) {
+        if deps.store.state.sessions[from.session] != nil { deps.store.markSeen(sessionId: from.session) }
+        fromItem = from
+        choose(from.session)
+    }
+
     /// The menu of a conversation, for the centre's header (P12).
     func conversationMenu(_ session: SessionState) -> SessionMenuContext? {
         guard let panel = deps.panel(), let actions = rowActions?() else { return nil }
@@ -249,6 +258,7 @@ final class HubModel: ObservableObject {
 
     private func open(_ id: String?) {
         if id != nil { deps.teams?.page = nil }
+        if let from = fromItem, id != from.session { fromItem = nil }
         showFiles(id)
         refreshCentre()
     }
@@ -429,12 +439,12 @@ final class HubModel: ObservableObject {
     /// `agent`: another agent than Claude Code (r5.3 §21), in tmux.
     func startSession(folder: String, host: String?, name: String? = nil, keepsRunning: Bool = true,
                       permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil,
-                      agent: SessionAgent? = nil) {
+                      agent: SessionAgent? = nil, reveal: Bool = true) {
         failure = nil
         let id = SessionLauncher.newSessionId()
         launcher?.launch(folder: folder, host: host,
                          start: agent.map { .agent($0, sessionId: id) } ?? .new(sessionId: id, account: account),
-                         name: name,
+                         name: name, reveal: reveal,
                          keepsRunning: keepsRunning, permissions: permissions) { [weak self] reason in
             if let reason { self?.failed("The session did not start", reason) }
         }
@@ -455,9 +465,9 @@ final class HubModel: ObservableObject {
     /// in `permissions` when chosen (D185), in `account` when chosen (D187, D188).
     /// The history is one for every account, so any of them can take it up.
     func resumeSession(_ id: String, folder: String, host: String?, keepsRunning: Bool = true,
-                       permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil) {
+                       permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil, reveal: Bool = true) {
         failure = nil
-        launcher?.launch(folder: folder, host: host, start: .resume(sessionId: id, account: account), name: nil,
+        launcher?.launch(folder: folder, host: host, start: .resume(sessionId: id, account: account), name: nil, reveal: reveal,
                          keepsRunning: keepsRunning, permissions: permissions) { [weak self] reason in
             if let reason { self?.failed("The conversation was not taken up", reason) }
         }

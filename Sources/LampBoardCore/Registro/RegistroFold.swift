@@ -297,6 +297,7 @@ public struct RegistroState: Sendable {
                 entry.openedAt = at
                 entry.probe = entry.probe.reopened(at: at)
                 entry.closedBy = nil
+                entry.freezeGift()
                 entry.givenTo = nil
                 entry.givenAt = nil
                 entry.gift = AnswerDelivery()
@@ -358,6 +359,7 @@ public struct RegistroState: Sendable {
         case .given(let item, let to):
             update(item) { entry in
                 guard entry.isOpen else { return }
+                entry.freezeGift()
                 entry.givenTo = to
                 entry.givenAt = at
                 entry.personSpokeLast = to != "you"
@@ -456,12 +458,12 @@ public struct RegistroState: Sendable {
         case .reopened(let item, _):
             update(item) { entry in
                 guard entry.canOpenAgain else { return }
-                Self.open(&entry)
+                Self.open(&entry, at: at)
             }
         case .changed(let item, _):
             update(item) { entry in
                 guard entry.closed?.reason == .answered else { return }
-                Self.open(&entry)
+                Self.open(&entry, at: at)
             }
         case .said(let item, let message, let back):
             update(item) { entry in
@@ -469,14 +471,18 @@ public struct RegistroState: Sendable {
                 entry.thread.append(Word(message))
                 if message.by == "you" {
                     // Their words on a done item open it again.
-                    if message.what == nil, entry.canOpenAgain { Self.open(&entry) }
+                    if message.what == nil, entry.canOpenAgain { Self.open(&entry, at: at) }
                     entry.settledAt = nil
                     entry.settledBy = nil
-                    if message.what == nil { entry.personSpokeLast = true }
+                    if message.what == nil {
+                        entry.personSpokeLast = true
+                        // Their words hold what would run at its deadline, as an answer does.
+                        entry.messageAt = at
+                    }
                 } else if message.by == "agent", message.read != true {
                     entry.wroteBackAt = at
                     if back == true {
-                        if entry.canOpenAgain { Self.open(&entry) }
+                        if entry.canOpenAgain { Self.open(&entry, at: at) }
                         entry.personSpokeLast = false
                     }
                 }
@@ -564,9 +570,11 @@ public struct RegistroState: Sendable {
     }
 
     /// Open again, as it was asked: what the person did to it before stays in its
-    /// conversation, not in its state.
-    private static func open(_ entry: inout Entry) {
+    /// conversation, not in its state. Nothing runs by itself on what was closed once.
+    private static func open(_ entry: inout Entry, at: Date) {
+        entry.messageAt = at
         entry.freezeAnswer()
+        entry.freezeGift()
         entry.closed = nil
         entry.closedBy = nil
         entry.checkAskedAt = nil
@@ -668,6 +676,7 @@ public struct RegistroState: Sendable {
                 // The same thing again, a new episode: what the person did to
                 // the last one does not carry over (review, finding 8).
                 entry.freezeAnswer()
+                entry.freezeGift()
                 entry.closed = nil
                 entry.count += 1
                 entry.openedAt = at
@@ -719,6 +728,7 @@ public struct RegistroState: Sendable {
                 entry.item.prior = item.prior
                 entry.item.suggested = item.suggested
                 entry.item.closesWhen = item.closesWhen
+                entry.item.links = item.links
                 entry.item.lacks = item.lacks
                 if item.kind == .problem { entry.probe = entry.probe.reopened(at: at) }
             } else {

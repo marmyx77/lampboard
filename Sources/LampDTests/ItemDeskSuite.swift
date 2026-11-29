@@ -61,16 +61,19 @@ enum ItemDeskSuite {
                                    "--step", "make host", "--link", "https://example.com/hosts"]) else { return t.fail("not written") }
             let inbox = ItemReach.inbox(paths: h.paths, state: h.store.state(), now: t0 + 1, heartbeat: t0)
             t.expectEqual(inbox.rows.first?.facts?.give, [GiveTarget(id: "shop/director", name: "director", live: true)])
-            t.expectNil(press(h, RegistroAction(item: id, verb: .give, to: "shop/director"), at: t0 + 60))
+            t.expectNil(press(h, RegistroAction(item: id, verb: .give, text: "Please take this one.", to: "shop/director"), at: t0 + 60))
             let got = box.settle(1)
             t.expectEqual(got.count, 1)
             guard let wire = got.first.flatMap(A.content) else { return t.fail("not the box's two lines") }
             let text = A.text(wire.user)
-            for part in ["given to you: \(id) «Which host?» [shop]", "Two are free.", "make host", "https://example.com/hosts", "Decide it under the project's rules"] {
+            for part in ["given to you: \(id) «Which host?» [shop]", "Two are free.", "make host", "https://example.com/hosts", "They say: Please take this one.", "Decide it under the project's rules"] {
                 t.expect(text.contains(part), "\(part) in \(text)")
             }
             let entry = h.store.state()[id]
             t.expectEqual(entry?.closed?.reason, .given)
+            t.expectEqual(entry?.thread.map(\.message.text), ["Please take this one."])
+            t.expectNil(RegistroCommand.action(["give", "--item", id, "--to", "x", "--text", "Forged", "--device", "mac"], inSession: true)?.action.text, "a conversation says nothing in the person's name")
+            t.expectEqual(RegistroCommand.action(["give", "--item", id, "--to", "x", "--text", "Mine", "--device", "phone"])?.action.text, "Mine")
             for minute in 2...4 { _ = AnswerCourier(paths: h.paths).run(now: t0 + Double(60 * minute)) }
             _ = try? RegistroRound(paths: h.paths).run(now: t0 + 600)
             t.expectEqual(box.settle(2).count, 1, "not sent again")

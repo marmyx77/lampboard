@@ -1484,6 +1484,110 @@ s = open(p).read()
 open(p, "w").write(s.replace('        return asked.shapeChanged(by: again)', '        return false', 1))
 PY
 
+# Words held for a question that changed do not leave (D200, D201).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "a held answer sent to another question" "they stop, and say so" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        RegistroInboxJSON.changed(RegistroAction(item: row.id, verb: .answer, version: version), row)', '        false', 1))
+PY
+
+# A crash in the six seconds sends nothing: a choice held is kept, never held again (D201).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "a held choice that leaves after a crash" "nothing leaves by itself" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('out.local[item] = InboxLocal(held.say, .kept)', 'out.local[item] = held', 1))
+PY
+
+# Nothing leaves before its six seconds (D201).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "the six seconds not waited" "nothing is due before" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('stage == .held && now.timeIntervalSince(say.pressed) >= HeldWords.wait', 'stage == .held', 1))
+PY
+
+# The badge is all of To do, what nobody is on with it (D201).
+protect Sources/LampBoardCore/Registro/InboxList.swift
+attack_platform Scripts/test-linux.sh "a badge without what nobody is on" "what nobody is on counts" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('public var todoCount: Int { rows.filter { view($0) == .todo }.count }', 'public var todoCount: Int { rows.filter { view($0) == .todo && $0.ask != .know }.count }', 1))
+PY
+
+# Red on Waiting is only what did not arrive (D201).
+protect Sources/LampBoardCore/Registro/InboxList.swift
+attack_platform Scripts/test-linux.sh "a red number for what merely waits" "waiting is not red" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('tone: stuck > 0 ? .bad : .plain', 'tone: waitingCount > 0 ? .bad : .plain', 1))
+PY
+
+# A button is a verb its machine takes on that item now (D201).
+protect Sources/LampBoardCore/Registro/InboxItem.swift
+attack_platform Scripts/test-linux.sh "a button its machine refuses" "No button does nothing" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxItem.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('func has(_ verb: RegistroAction.Verb) -> Bool { takes.contains(verb.rawValue) }', 'func has(_ verb: RegistroAction.Verb) -> Bool { facts != nil }', 1))
+PY
+
+# The person's words hold what would run at its deadline, as an answer does (D201).
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-linux.sh "an act that runs under the person's words" "a message of theirs on the item" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("as an answer does.\n                        entry.messageAt = at", "as an answer does.", 1))
+PY
+
+# Nothing runs by itself on an item opened again (D201).
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-linux.sh "an act that runs on an answer taken back" "the answer taken back" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        entry.messageAt = at\n        entry.freezeAnswer()", "        entry.freezeAnswer()", 1))
+PY
+
+# An item joined to another is its sign, and not a row of its own (D201).
+protect Sources/LampBoardCore/Registro/RegistroInbox.swift
+attack_platform Scripts/test-linux.sh "a joined item shown twice" "shown under it and nowhere else" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroInbox.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if entry.joinedTo != nil { return nil }", "if entry.joinedTo != nil, now < closed.at { return nil }", 1))
+PY
+
+# The words of a gift given to another since are not drawn as on their way (D201).
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "a gift's words still on their way to the agent before" "stands no more when it is given to another" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if !gift.delivered { thread[i].way.dropped = true }", "", 1))
+PY
+
+# A line with a paste in it is not the person's word (D199, D201).
+protect Sources/LampBoardCore/Registro/SpokeWatch.swift
+attack_platform Scripts/test-linux.sh "a pasted line told as the person's" "pasted" <<'PY'
+p = "Sources/LampBoardCore/Registro/SpokeWatch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let theirs = typed > 0 && !foreign', 'let theirs = typed > 0 || foreign', 1))
+PY
+
+# A stage with no proof is not drawn as reached (docs/10, D201).
+protect Sources/LampBoardCore/Registro/InboxTrip.swift
+attack_platform Scripts/test-linux.sh "a stage drawn with no date" "a name, with no date" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxTrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return .init(name.1, now: waiting && index == reached + 1)', 'return .init(name.1 + " " + words.when(here.now), .on)', 1))
+PY
+
+# The language chosen last wins between machines (D201).
+protect Sources/LampBoardCore/Registro/AgentLanguage.swift
+attack_platform Scripts/test-linux.sh "an older choice of language told over a newer one" "the machine's is newer" <<'PY'
+p = "Sources/LampBoardCore/Registro/AgentLanguage.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return machine.at < mine.at && machine.value != mine.value', 'return machine.value != mine.value', 1))
+PY
+
 # The same words written again ask nothing new (D198): counted as a question, an
 # adapter that runs every hour keeps an agent from settling anything.
 protect Sources/LampBoardCore/Registro/RegistroFold.swift
@@ -2603,6 +2707,65 @@ p = "Sources/LampBoardApp/App/ConversationMenu.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("MenuEntriesView(entries: entries)", "MenuEntriesView(entries: context.entries)", 1)
                     .replace("entries = context?.entries ?? []", "entries = []", 1))
+PY
+
+chapter "The Inbox sends what was pressed, once, in its time"
+
+# The words written down only when they leave: a crash in the six seconds loses them.
+protect Sources/LampBoardApp/Hub/HubInboxSay.swift
+attack_platform Scripts/test-inbox-e2e.sh "the drafts not written when they are pressed" "a crash in the six seconds" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        drafts = next\n        store.save(next)\n', '        drafts = next\n', 1))
+PY
+
+# The composer taking the keys as the page opens, as the Hub's field once did.
+protect Sources/LampBoardApp/Hub/HubInboxEditor.swift
+attack_platform Scripts/test-inbox-e2e.sh "the composer takes the keys by itself" "no field takes the keys as the Hub opens" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxEditor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        context.coordinator.focus = focus\n        let scroll', '        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { view.window?.makeFirstResponder(view) }\n        let scroll', 1))
+PY
+
+# What its machine refused thrown away instead of given back.
+protect Sources/LampBoardApp/Hub/HubInboxSay.swift
+attack_platform Scripts/test-inbox-e2e.sh "refused words not given back" "the held answer stops and says so" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            return takeBack(id, "Not sent: \\(refused.why).")', '            return forget(id)', 1))
+PY
+
+# Every Return in the conversation opened from an item told as the person's word.
+protect Sources/LampBoardApp/Hub/HubInboxStrip.swift
+attack_platform Scripts/test-inbox-e2e.sh "any line told as theirs" "put there by something else are not told" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxStrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            guard theirs, shared.process', '            guard key == .enter, shared.process', 1))
+PY
+
+# Into an attach that ended nothing reached the agent: it is not the person's word (D199, D201).
+protect Sources/LampBoardApp/Hub/HubInboxStrip.swift
+attack_platform Scripts/test-inbox-e2e.sh "a line into an ended attach told as theirs" "an attach that ended is not told" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxStrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard theirs, shared.process?.running == true, shared.getTerminal().bracketedPasteMode, let from", "guard theirs, let from", 1))
+PY
+
+# A text view greys Paste out for a picture: the field must take it (D201).
+protect Sources/LampBoardApp/Hub/HubInboxEditor.swift
+attack_platform Scripts/test-inbox-e2e.sh "a picture that ⌘V does not paste in the field" "pasted in the field" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxEditor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("isEditable, HubInboxPictures.has(.general) { return true }", "isEditable, HubInboxPictures.has(.general) { return super.validateUserInterfaceItem(item) }", 1))
+PY
+
+# VoiceOver reads the list, then the item (D201).
+protect Sources/LampBoardApp/Hub/HubInboxList.swift
+attack_platform Scripts/test-inbox-e2e.sh "the list and the item read line by line across them" "VoiceOver meets a page" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('.accessibilityElement(children: .contain).accessibilityLabel("List").accessibilityIdentifier("hub.inbox.side")', '', 1)
+    .replace('.accessibilityElement(children: .contain).accessibilityLabel("Item").accessibilityIdentifier("hub.inbox.chosen")', '', 1))
 PY
 
 chapter "The Mac's parity holds through the sweeps"

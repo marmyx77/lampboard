@@ -24,6 +24,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     var appReport: (() -> [String: Any])?
     let shell = HubWindowShell()
     private var sidebarHost: NSHostingController<HubSidebarView>?
+    /// The system's own panel, while it is open.
+    private var choosing: NSOpenPanel? { NSApp.windows.lazy.compactMap { $0 as? NSOpenPanel }.first(where: \.isVisible) }
     private var toolButtons: [NSToolbarItem.Identifier: NSButton] = [:]
     private var toolSymbols: [NSToolbarItem.Identifier: String] = [:]
     var cancellables = Set<AnyCancellable>()
@@ -185,7 +187,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "status": session?.status.rawValue ?? NSNull(),
             "windowNumber": window?.windowNumber ?? 0,
             "guide": model.guideShown,
-            "inboxRows": model.deps.inbox?.inbox?.rows.count ?? -1,
+            "fromItem": model.fromItem?.id ?? NSNull(),
+            "choosing": choosing.map { ["several": $0.allowsMultipleSelection, "folders": $0.canChooseDirectories] } ?? NSNull(),
+            "inboxRows": model.deps.inbox?.inbox.map { InboxList.rows($0).count } ?? -1,
             "inboxPage": model.deps.inbox?.report ?? [:],
             "inboxHeadline": model.deps.inbox?.inbox?.headline ?? NSNull(),
             "todayHeadline": model.deps.today?.today.headline ?? NSNull(),
@@ -327,7 +331,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         let inbox = model.deps.inbox
         let lastItem = NSSplitViewItem(viewController: Self.column(HubLastColumnView(
             files: model.files, shells: model.shells, teams: model.deps.teams,
-            needsYou: { project in inbox?.inbox?.rows.filter { $0.section == "needsYou" && $0.project == project }.count ?? 0 },
+            needsYou: { project in inbox?.inbox?.rows.filter { $0.view == .todo && $0.project == project }.count ?? 0 },
             addRole: { [weak self] ref in self?.model.addRole(ref) })))
         lastItem.minimumThickness = 260
         lastItem.canCollapse = true
@@ -576,6 +580,27 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         // A project's «Resume a past conversation…», by its folder on this Mac.
         if let path = wish["resumeSheet"] as? String { model.resumeAsked = path }
+        // The terminal at the centre given the keys, and a key pressed in the window.
+        if wish["terminalKeys"] as? Bool == true {
+            guard case .terminal(let target) = model.centre, let terminal = model.terminal(for: target), let window, terminal.window === window,
+                  window.makeFirstResponder(terminal) else { return false }
+        }
+        if let o = wish["key"] as? [String: Any], let code = o["code"] as? Int, let characters = o["characters"] as? String, let window {
+            HubTestDrop.key(UInt16(code), characters, keys: o["command"] as? Bool == true ? .command : [], in: window)
+        }
+        // Files let go on the Inbox's field, as AppKit hands them to it.
+        if let paths = wish["inboxDrop"] as? [String] {
+            func field(_ view: NSView) -> HubInboxEditor.Field? { view as? HubInboxEditor.Field ?? view.subviews.lazy.compactMap(field).first }
+            guard let field = window?.contentView.flatMap(field) else { return false }
+            return HubTestDrop.drop(on: field, files: paths, text: nil)
+        }
+        // Files let go at a point of the screen as accessibility counts it.
+        if let o = wish["dropAt"] as? [String: Any], let paths = o["files"] as? [String], let root = window?.contentView {
+            guard let at = HubTestDrop.point(o) else { return false }
+            return HubTestDrop.drop(files: paths, at: at, in: root)
+        }
+        if wish["cancelChoosing"] as? Bool == true { choosing?.cancel(nil) }
+        if wish["backToInbox"] as? Bool == true { model.backToInbox() }
         // The Inbox's page, as a click on its rows and buttons.
         if let press = wish["inbox"] as? [String: Any], model.deps.inbox?.applyTest(press) != true { return false }
         applyTeamWish(wish)

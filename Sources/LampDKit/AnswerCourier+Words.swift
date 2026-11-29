@@ -61,6 +61,7 @@ extension AnswerCourier {
         if let detail = item.detail?.trimmed.nilIfEmpty { parts.append(String(detail.prefix(2000))) }
         if let step = item.step { parts.append("The step: \(step)") }
         if let link = item.link { parts.append("The link: \(link.url)") }
+        if let words = entry.giftWords { parts.append("They say: \(entry.thread[words].message.text)") }
         parts.append(item.kind == .problem
             ? "It leaves the Inbox when its check passes, not on your word."
             : "Decide it under the project's rules and write the decision in the Registro (lampd item new --kind decided); "

@@ -136,6 +136,8 @@ public struct ItemDesk {
         if action.verb == .spoke, let entry = store.state()[action.item], entry.personSpokeLast, entry.thread.last?.message.what == "spoke" { return [] }
         guard let event = action.event(at: now, device: device) else { return [] }
         var events = [event]
+        // What they said as they gave it, in its conversation.
+        if action.verb == .give, action.to != "you", let words = action.text?.trimmed, !words.isEmpty { events.insert(message(ItemMessage.gift, words), at: 0) }
         // The agent has the answer, or may have: it is told that it was taken back.
         if action.verb == .change, let way = store.state()[action.item]?.delivery, way.delivered || way.unknown { events.append(message("takeback", "")) }
         if action.verb == .split, let entry = store.state()[action.item], let rest = Self.rest(of: entry, now: now) {
