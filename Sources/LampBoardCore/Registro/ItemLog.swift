@@ -82,6 +82,7 @@ public enum ItemLog {
         case .changed: return was?.isOpen == false && now.isOpen ? ("You took your answer back", nil) : nil
         case .retried(_, let to, _): return ("Sent again" + (to.map { " to \(GiveTarget.name(of: $0))" } ?? ""), nil)
         case .joined(_, let into, _): return now.item.id == into ? ("Another sign of the same cause", nil) : ("The same as \(into)", nil)
+        case .spoke: return was?.thread.count != now.thread.count ? ("You wrote in the conversation", nil) : nil
         case .reopened(_, let by):
             return was?.isOpen == false && now.isOpen ? ("Opened again " + (ItemActor(by).by ?? "by a rule"), nil) : nil
         case .ownerGone(_, let to):

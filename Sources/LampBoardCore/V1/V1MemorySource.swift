@@ -141,6 +141,7 @@ public final class V1MemorySource: V1Source {
             focusedAt[peer.device] = now
             return nil
         }
+        if command.action == .language { return nil }
         if command.action == .order {
             for (place, id) in (command.ids ?? []).enumerated() {
                 guard let row = rows[id] else { continue }
@@ -162,7 +163,7 @@ public final class V1MemorySource: V1Source {
         case .mute: upsert(row.with(session: row.session.with(muted: command.on ?? true)), at: now); return nil
         case .dismiss: remove(id: id, at: now); return nil
         // Calming a blink changes how the panel draws a row, not what the row says.
-        case .calmBlink, .focus, .order: return nil
+        case .calmBlink, .focus, .order, .language: return nil
         }
         upsert(row.with(extras: extras), at: now)
         return nil

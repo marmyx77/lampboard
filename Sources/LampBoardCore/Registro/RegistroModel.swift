@@ -205,6 +205,8 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     public var prior: ItemPrior?
     /// The agent offered first when nobody is on it: an id `GiveTarget` has.
     public var suggested: String?
+    /// What is done in the same visit: other items, by id.
+    public var related: [String]?
     /// What closes it, in words.
     public var closesWhen: String?
     /// What it lacks of its kind's format, accepted all the same (`ItemFormat`).

@@ -128,6 +128,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var prior: ItemPrior?
     public var signals: [ItemSignal]?
     public var suggested: String?
+    /// The items done in the same visit: told by either, none of them done.
+    public var related: [String]?
     public var closesWhen: String?
     public var result: String?
     /// What made it done: `check`, `agent` (with its name: only its word),
@@ -258,7 +260,8 @@ extension ItemFacts {
         return words.map { word in
             var message = word.message
             if message.text.count > ItemMessage.maxText { message.text = String(message.text.prefix(ItemMessage.maxText)) + "…" }
-            guard message.by == "you" else { return Message(message: message) }
+            // Said there, or carried with its answer: it has no way of its own.
+            guard message.by == "you", message.what != "spoke", message.what != "files" else { return Message(message: message) }
             // The last answer's way is the item's; an earlier one was replaced.
             let way: RegistroState.AnswerDelivery? = message.what == "answer" ? (message.id == answer && entry.closed != nil ? entry.delivery : nil) : word.way
             guard let way else { return Message(message: message) }

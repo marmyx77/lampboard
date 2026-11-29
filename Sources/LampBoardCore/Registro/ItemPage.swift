@@ -240,6 +240,30 @@ public struct ItemPage: Sendable, Equatable {
     public struct SnoozeChoice: Sendable, Equatable {
         public var title: String
         public var until: Date
+        /// The small words after it: the window's own label.
+        public var small: String?
+
+        public init(title: String, until: Date, small: String? = nil) {
+            self.title = title
+            self.until = until
+            self.small = small
+        }
+    }
+
+    /// The choices for an item that should not be done in a window: first the moment
+    /// the window ends, said in the person's own zone. The same on the Mac and on the
+    /// phone.
+    public static func snoozes(now: Date, window: ItemWindow?, calendar: Calendar = .current) -> [SnoozeChoice] {
+        let usual = snoozes(now: now, calendar: calendar)
+        guard let window, let end = window.nextEnd(after: now, calendar: calendar) else { return usual }
+        let words = ItemWords(now: now, calendar: calendar)
+        let hour = calendar.component(.hour, from: end)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now).map { calendar.isDate(end, inSameDayAs: $0) } ?? false
+        let day = calendar.isDate(end, inSameDayAs: now) ? (hour >= 18 ? "Tonight" : "Today") : tomorrow ? "Tomorrow" : ""
+        let title = day.isEmpty ? words.when(end) : day + " " + words.clock(end)
+        // The same moment is offered once.
+        return [SnoozeChoice(title: title, until: end, small: window.label ?? "after \(window.from)–\(window.to)")]
+            + usual.filter { abs($0.until.timeIntervalSince(end)) >= 60 }
     }
 
     /// The mock's choices: in three hours, tomorrow and the next Monday at 9.

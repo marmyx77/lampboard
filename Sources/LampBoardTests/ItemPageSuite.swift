@@ -156,7 +156,7 @@ enum ItemPageSuite {
             t.expectEqual(page(events, now: 2, runs: ["exit"]).map { texts($0.page)[0] }, "If you do nothing|The act below runs at 09:01, after its checks.")
             t.expectEqual(page(events, now: 2).map { texts($0.page)[0] },
                           "If you do nothing|The act below does not run at 09:01: this project does not run its proposals by itself.")
-            t.expectEqual(page(events + [R.ev(1, .freeMessage(session: "s1"))], now: 2, runs: ["exit"]).map { texts($0.page)[0] },
+            t.expectEqual(page(events + [R.ev(1, .freeMessage(session: "s1"))], now: 2, runs: ["exit"]).flatMap { texts($0.page).first },
                           "If you do nothing|The act below does not run at 09:01: a message came into its conversation after it.")
             let wipe = FrozenAct(parts: [ActPart(type: .delete, summary: "Remove the worktree"), ActPart(type: .setting, summary: "Keep the cap")],
                                  preconditions: [ActPrecondition(id: "c", summary: "clean")])

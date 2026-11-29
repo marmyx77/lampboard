@@ -25,7 +25,7 @@ new app reads `row.place` and nothing else:
 the history carried are at most eighty there, the folded last, and the rest are asked by the
 page (`done` with `view` `waiting`). Conversations are cut to fit a line of the Mac's link. `payload.counts` has `decide`, `do`, `know`, `minutes`,
 `stuck`, `agent`, `check`, `later`; the badge is `decide + do + know`. `payload.can` lists what this
-`lampd` takes: `say`, `files`, `trip`, `done`. A button whose word is not there is not drawn.
+`lampd` takes: `say`, `files`, `trip`, `done`, `spoke`, `language`. A button whose word is not there is not drawn.
 
 | item kind | asks | when |
 |---|---|---|
@@ -96,7 +96,8 @@ from its conversation is not `lampd item say`: it does not stop the clock.
 | `steps` | in order: `text`, `note`, `command`, `link` (`url`, `title`), `who` (`person`, `agent`); `done` says who ticked it |
 | `slots` | the names of the pictures asked for, in order |
 | `estimate` | minutes |
-| `notBetween` | `from`, `to` as `HH:mm`, and the `zone` they are in |
+| `notBetween` | `from`, `to` as `HH:mm`, the `zone` they are in (none: the person's), and a short `label`. The snooze it offers is `ItemPage.snoozes(now:window:calendar:)`, its small words the label |
+| `related` | items of the same visit, by id, at most three, none of them done; each names the other |
 | `prior` | a decision already taken: `item`, `text`, `at` |
 | `signals` | one cause, several identities: `identity`, `title`, `count`, `last` |
 | `suggested` | the agent offered first for «Nobody is on it», an id of `facts.give` |
@@ -125,7 +126,16 @@ is `MacToNode.item`; over `v1` the op `item`, action key; over ssh `lampd item <
 | `change` | | the answer taken back: open again, and the agent is told when it had it |
 | `retry` | `to` | what is stuck, sent again, to the route or to one of `facts.give`; with no word back, the question asked again |
 | `close` | | done on the person's word; `reopen` takes it back (`lampd item settle`) |
+| `spoke` | | they wrote in the conversation opened from the item (D199) |
 | `join` | `to` | the same as another item: one stays, the other is its signal |
+
+**`spoke` is the app's word, and the app's duty.** It is sent when the person sends a line in
+the app's own terminal, with the conversation opened from that item and still on it, and only
+for keys the app itself passed on: never for text pasted or typed by automation, never for a
+line sent from another terminal, another window or another app, and never because a
+transcript grew. An app that cannot tell does not send it. In `thread` it is a message by
+`you` with `what: "spoke"`, the words *you wrote in the conversation*, no `stage`, and it is
+not in `trip`. A second line after it is not a second message.
 
 A refusal comes back as today: `NodeToMac.refused`, `v1` `bad_request`.
 
@@ -160,7 +170,9 @@ terminal. A page that does not fit a line of the link comes shorter, with its `n
 «Language agents write to you in» is a preference with its date, like the others
 (`RowPreferences.language`: `system`, or a BCP-47 tag), merged the same way. `system` means
 nothing on a node, so the Mac also says what it resolves to (`MacNodeSettings.language`).
-`system` with no Mac known, and no preference at all, ask for no language: never English by default.
+The phone sets it with the `cmd` of the other preferences: action `language`, the value in
+`name`, either key; an older source refuses it. `payload.language` is what was chosen here (absent:
+nothing), and on a merged page only what the machines agree on. `system` with no Mac known, and no preference at all, ask for no language: never English by default.
 An agent is told in what `lampd item new` prints, and in a refusal («Write in Italian»);
 and every message of the person's that the courier carries ends with «Reply in the language
 of their message». `lampd` refuses nothing for its language.

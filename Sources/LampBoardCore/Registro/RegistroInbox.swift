@@ -18,7 +18,6 @@ public struct RegistroInbox: Sendable {
         public var count: Int
         public var phase: ProblemPhase?
         public var deadline: Date?
-        public var maybeAnswered: Bool
         /// The director had not seen it when it reached the person (Q8b).
         public var directorUnseen: Bool
         public var directorNote: String?
@@ -53,13 +52,15 @@ public struct RegistroInbox: Sendable {
         public var runs: Set<String>
         /// STOP is on.
         public var stopped: Bool
+        /// The language the person chose for what agents write to them.
+        public var language: String?
         /// Where the person's words about an item go, as this machine knows it;
         /// nil where no machine is asked.
         public var route: @Sendable (RegistroState.Entry) -> ItemRoute?
         /// The agents of a project an item can be given to here.
         public var targets: @Sendable (String) -> [GiveTarget]
 
-        public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false,
+        public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
                     targets: @escaping @Sendable (String) -> [GiveTarget] = { _ in [] }) {
             self.now = now
@@ -67,6 +68,7 @@ public struct RegistroInbox: Sendable {
             self.directorsDown = directorsDown
             self.runs = runs
             self.stopped = stopped
+            self.language = language
             self.route = route
             self.targets = targets
         }
@@ -105,6 +107,28 @@ public struct RegistroInbox: Sendable {
             }
         }
         rows = Self.sorted(out)
+        relate(state)
+    }
+
+    public static let relatedShown = 3
+
+    /// The items of the same visit, each way, the ones in a view and not done.
+    private mutating func relate(_ state: RegistroState) {
+        let here = Set((rows + more).filter { $0.place?.view != ItemPlace.View.done.rawValue }.map(\.id))
+        var pairs: [String: [String]] = [:]
+        for entry in state.all where here.contains(entry.item.id) {
+            for other in entry.item.related ?? [] where here.contains(other) && other != entry.item.id {
+                if pairs[entry.item.id]?.contains(other) != true { pairs[entry.item.id, default: []].append(other) }
+                if pairs[other]?.contains(entry.item.id) != true { pairs[other, default: []].append(entry.item.id) }
+            }
+        }
+        func with(_ row: Row) -> Row {
+            var row = row
+            row.facts?.related = pairs[row.id].map { Array($0.prefix(Self.relatedShown)) }
+            return row
+        }
+        rows = rows.map(with)
+        more = more.map(with)
     }
 
     /// Problems inside their silent wait, and questions with their agent or
@@ -158,7 +182,7 @@ public struct RegistroInbox: Sendable {
         let now = context.now
         var row = Row(id: item.id, section: .fyi, mark: .grey, title: PlainText.line(item.title), project: item.owner.project,
                       account: item.account, count: entry.count, phase: nil, deadline: item.deadline,
-                      maybeAnswered: false, directorUnseen: false, directorNote: entry.directorNote,
+                      directorUnseen: false, directorNote: entry.directorNote,
                       ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil,
                       detail: item.detail, options: item.options, actClass: item.act?.actClass,
                       // What silence would approve, as it would run: the command
@@ -299,6 +323,8 @@ public enum RegistroInboxJSON {
         public var more: [RowPayload]?
         public var counts: Counts?
         public var can: [String]?
+        /// The language agents write in, as the person chose it here: `system`, a tag.
+        public var language: String?
     }
 
     public struct Counts: Codable, Sendable, Equatable {
@@ -336,7 +362,7 @@ public enum RegistroInboxJSON {
     }
 
     /// What this `lampd` takes beyond 2.6: a button whose word is missing is not drawn.
-    public static let can = ["say", "files", "trip", "done"]
+    public static let can = ["say", "files", "trip", "done", "spoke", "language"]
 
     public struct RowPayload: Codable, Sendable, Equatable {
         public var id: String
@@ -349,6 +375,7 @@ public enum RegistroInboxJSON {
         public var phase: String?
         public var deadline: Date?
         public var time: Date
+        /// Always false since D196: an app of 2.6 needs the key.
         public var maybeAnswered: Bool
         public var directorUnseen: Bool
         public var directorNote: String?
@@ -388,7 +415,7 @@ public enum RegistroInboxJSON {
         return Payload(headline: inbox.headline, needsYou: inbox.needsYouCount, broken: inbox.brokenCount,
                 cantCheck: inbox.cantCheck, heartbeat: inbox.context.heartbeat,
                 rows: rows, checking: inbox.checking, pending: inbox.pending, stopped: inbox.context.stopped ? true : nil,
-                more: more.isEmpty ? nil : more, counts: counts, can: can)
+                more: more.isEmpty ? nil : more, counts: counts, can: can, language: inbox.context.language)
     }
 
     /// Waiting rows older than the history carried, at most this many: the rest by
@@ -421,7 +448,7 @@ public enum RegistroInboxJSON {
     public static func row(_ row: RegistroInbox.Row) -> RowPayload {
         RowPayload(id: row.id, section: row.section.rawValue, mark: row.mark.rawValue, title: row.title,
                    project: row.project, account: row.account, count: row.count, phase: row.phase?.rawValue,
-                   deadline: row.deadline, time: row.time, maybeAnswered: row.maybeAnswered,
+                   deadline: row.deadline, time: row.time, maybeAnswered: false,
                    directorUnseen: row.directorUnseen, directorNote: row.directorNote,
                    ownerGoneTo: row.ownerGoneTo, closeReason: row.closeReason?.rawValue,
                    detail: row.detail, options: row.options.isEmpty ? nil : row.options,
@@ -458,9 +485,17 @@ extension RegistroInboxJSON {
         var cantCheck = false
         var beat: Date?
         var checking = 0, pending = 0, stopped = false
+        func hosted(_ row: RowPayload, _ host: String) -> RowPayload {
+            var row = row
+            row.id = "\(host)/\(row.id)"
+            let related = row.facts?.related
+            row.facts?.related = related?.map { "\(host)/\($0)" }
+            return row
+        }
         var more: [RowPayload] = []
         var counts: Counts?
         var cans: [Set<String>] = []
+        var languages: Set<String> = []
         for host in inboxes.keys.sorted() {
             let inbox = inboxes[host]!
             needsYou += inbox.needsYou
@@ -469,19 +504,12 @@ extension RegistroInboxJSON {
             checking += inbox.checking ?? 0
             pending += inbox.pending ?? 0
             stopped = stopped || inbox.stopped == true
-            more += (inbox.more ?? []).map { row in
-                var row = row
-                row.id = "\(host)/\(row.id)"
-                return row
-            }
+            more += (inbox.more ?? []).map { hosted($0, host) }
             if let own = inbox.counts { counts = (counts ?? Counts()) + own }
             cans.append(Set(inbox.can ?? []))
+            if let language = inbox.language { languages.insert(language) }
             if let at = inbox.heartbeat { beat = beat.map { min($0, at) } ?? at } else { cantCheck = true }
-            rows += inbox.rows.map { row in
-                var row = row
-                row.id = "\(host)/\(row.id)"
-                return row
-            }
+            rows += inbox.rows.map { hosted($0, host) }
         }
         let order = ["broken", "needsYou", "fyi", "history"]
         rows.sort { a, b in
@@ -511,6 +539,8 @@ extension RegistroInboxJSON {
                        checking: checking, pending: pending, stopped: stopped ? true : nil,
                        more: more.isEmpty ? nil : more, counts: counts,
                        // Only what every machine takes.
-                       can: cans.dropFirst().reduce(cans.first ?? []) { $0.intersection($1) }.sorted())
+                       can: cans.dropFirst().reduce(cans.first ?? []) { $0.intersection($1) }.sorted(),
+                       // Said only where the machines agree.
+                       language: languages.count == 1 ? languages.first : nil)
     }
 }

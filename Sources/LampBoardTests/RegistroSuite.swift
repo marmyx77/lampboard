@@ -126,7 +126,7 @@ enum RegistroSuite {
             let q = item("vercel", .question, deadline: at(60))
             let state = RegistroState(events: [ev(0, .created(q)), ev(5, .freeMessage(session: "s1"))])
             t.expect(state["vercel"]!.isOpen, "state['vercel']!.isOpen")
-            t.expectEqual(inbox([ev(0, .created(q)), ev(5, .freeMessage(session: "s1"))], now: 6).rows.first?.maybeAnswered, false, "said nowhere")
+            t.expectEqual(inbox([ev(0, .created(q)), ev(5, .freeMessage(session: "s1"))], now: 6).rows.first?.facts?.thread, nil, "said nowhere")
             t.expectEqual(state["vercel"]!.messageAt, at(5), "kept, for the deadline's act")
             let answered = RegistroState(events: [ev(0, .created(q)),
                 ev(6, .answered(item: "vercel", option: "keep", text: nil, seq: 4, device: "mac"))])

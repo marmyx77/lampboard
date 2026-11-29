@@ -76,6 +76,8 @@ public struct ItemDesk {
             }
         case .join:
             guard entry.isOpen, let to = action.to, state[to]?.isOpen == true else { return "both items have to be open" }
+        case .spoke:
+            guard entry.isOpen || entry.isPending else { return "\(action.item) is closed already" }
         case .close:
             guard entry.isOpen || entry.isPending else { return "\(action.item) is closed already" }
             if entry.isOpen, entry.item.kind == .problem, entry.hasCheck { return "its check closes it, not a word" }
@@ -105,6 +107,8 @@ public struct ItemDesk {
             try store.append(event)
             return [event]
         }
+        // A line after a line is one word: the second says nothing the first did not.
+        if action.verb == .spoke, let entry = store.state()[action.item], entry.personSpokeLast, entry.thread.last?.message.what == "spoke" { return [] }
         guard let event = action.event(at: now, device: device) else { return [] }
         var events = [event]
         if action.verb == .answer, files?.isEmpty == false { events.insert(message("files", ""), at: 0) }
@@ -140,7 +144,7 @@ public struct ItemDesk {
                 }
                 return (try? store.append(event)) != nil ? [event] : []
             }) ?? []
-        case .seen, .snooze, .done, .clear, .acceptUnverified, .split, .tick, .wake, .reopen, .join, .close:
+        case .seen, .snooze, .done, .clear, .acceptUnverified, .split, .tick, .wake, .reopen, .join, .close, .spoke:
             return []
         }
     }

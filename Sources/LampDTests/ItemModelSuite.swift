@@ -127,7 +127,7 @@ enum ItemModelSuite {
             t.expectNil(D.press(h, RegistroAction(item: id, verb: .say, text: "One"), at: t0 + 1))
             let last = texts(box, 1).last ?? ""
             t.expect(last.contains("lampd item say --item \(id)") && last.contains("lampd item resolve --item \(id) --result"), last)
-            for verb in ["answer", "close", "seen", "give", "snooze", "did", "undo", "run", "split", "tick", "wake", "reopen", "change", "retry", "join", "settle"] {
+            for verb in ["answer", "close", "seen", "give", "snooze", "did", "undo", "run", "split", "tick", "wake", "reopen", "change", "retry", "join", "settle", "spoke"] {
                 guard case .deny(let category, _) = OnlyYouGuard.check(tool: "Bash", command: "lampd item \(verb) --item x", .init(stopped: false, away: false)) else { t.fail("\(verb) goes through"); continue }
                 t.expectEqual(category, .brake)
             }
@@ -251,7 +251,7 @@ enum ItemModelSuite {
             t.expectNil(RegistroCommand.action(words, inSession: true)?.device, "inside a conversation nobody speaks as the person")
             t.expectNil(RegistroCommand.action(["say", "--item", "x", "--text", "Yes"])?.device)
             t.expect(!D.refused(RegistroCommand.voce(words, now: t0, inSession: true)).isEmpty, "and it is refused, not written as something else")
-            for verb in [RegistroAction.Verb.tick, .wake, .reopen, .change, .retry, .join, .close] {
+            for verb in [RegistroAction.Verb.tick, .wake, .reopen, .change, .retry, .join, .close, .spoke] {
                 let action = RegistroAction(item: "x", verb: verb, to: verb == .join ? "y" : nil, step: 0)
                 let line = NodeAction.itemArguments(action).split(separator: " ").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }
                 t.expectEqual(RegistroCommand.action(line)?.action.verb, verb, verb.rawValue)
@@ -311,6 +311,52 @@ enum ItemModelSuite {
             if case .done(let page)? = reply(.done(DoneQuery(query: "host")), .read) { t.expectEqual(page.total, 1) } else { t.fail("the read key asks the done items") }
             if case .error(let failure)? = reply(.upload(up), .read) { t.expectEqual(failure.code, .forbidden) } else { t.fail("a picture up needs the action key") }
             if case .piece(let piece)? = reply(.fetch(ItemFetch(item: id, file: file.id)), .read) { t.expectEqual(piece.last, true) } else { t.fail("a picture down") }
+        },
+
+        TestCase("They wrote in the conversation: from the Mac's link, written once, for resolve; an agent cannot say it for them") { t in
+            let h = A.home()
+            guard let id = ask(h) else { return t.fail("not written") }
+            let link = MacLinkClient(paths: h.paths, write: { _ in true })
+            link.follow = { $0() }
+            func resolve(_ at: Double) -> String { D.refused(RegistroCommand.voce(["resolve", "--item", id], now: t0 + at, state: h.store.state())) }
+            t.expect(!resolve(1).isEmpty, "nothing said yet")
+            for at in 2..<5 { link.take(MacNodeLink.encode(MacToNode(item: RegistroAction(item: id, verb: .spoke), at: t0 + Double(at))) ?? "") }
+            t.expectEqual(h.store.load().events.count, 2, "a line after a line is one")
+            t.expectEqual(resolve(6), "")
+            t.expectEqual(AnswerCourier(paths: h.paths).run(now: t0 + 7).count, 0, "it travels nowhere")
+            t.expectNil(RegistroCommand.action(["spoke", "--item", id, "--device", "mac"], inSession: true)?.device, "from inside a conversation it is nobody's")
+            t.expectNil(RegistroCommand.action(["spoke", "--item", id])?.device, "nor with no device")
+            t.expect(!D.refused(RegistroCommand.voce(["spoke", "--item", id, "--device", "mac"], now: t0 + 8, inSession: true)).isEmpty, "refused")
+        },
+
+        TestCase("The same visit and the window's words are read, and refused when they name nothing") { t in
+            let h = A.home()
+            guard let one = ask(h) else { return t.fail("not written") }
+            func new(_ more: [String]) -> RegistroCommand.Outcome {
+                RegistroCommand.voce(["new", "--kind", "only_you", "--project", "shop", "--title", "Sign"] + more, now: t0 + 1, state: h.store.state())
+            }
+            guard case .wrote(let events, _) = new(["--with", one, "--not-between", "15:00-22:00 after the final"]), case .created(let item)? = events.first?.change else { return t.fail("refused") }
+            t.expectEqual(item.related, [one])
+            t.expectEqual(item.notBetween?.label, "after the final")
+            t.expect(D.refused(new(["--with", "nope"])).contains("not an item still in the Inbox"), "one that is not there")
+            t.expectEqual(D.refused(new(["--with", one, "--with", one, "--with", one, "--with", one])), "at most 3 --with")
+        },
+
+        TestCase("The phone sets the language with the op of the other preferences, with no Mac at all, and reads it back in the Inbox") { t in
+            let h = A.home()
+            _ = ask(h)
+            let source = NodeSource(identity: F.node, mode: .files, paths: h.paths, version: "test", startedAt: t0)
+            let phone = V1Peer(device: "phone", role: .read)
+            t.expectNil(source.inbox(at: t0)?.language, "nothing chosen")
+            let choose = V1Command(action: .language, name: "it")
+            t.expectNil(choose.problem)
+            t.expectNil(source.perform(choose, by: phone, at: t0 + 1)?.message)
+            t.expectEqual(source.inbox(at: t0 + 2)?.language, "it")
+            t.expectEqual(LanguageFile.sentence(h.paths), "Write in Italian.")
+            for bad in [nil, "", "Italian please", "it; rm -rf x"] as [String?] { t.expectNotNil(V1Command(action: .language, name: bad).problem, bad ?? "nothing") }
+            _ = source.perform(V1Command(action: .language, name: "system"), by: phone, at: t0 + 3)
+            t.expectNil(LanguageFile.sentence(h.paths), "system, and no Mac heard: none is asked for")
+            t.expectEqual(V1Action.language.needsSession, false)
         },
 
         TestCase("The language on a node: what the person chose, or what the Mac says; a node alone asks for none") { t in

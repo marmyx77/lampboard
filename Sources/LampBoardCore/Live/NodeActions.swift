@@ -184,7 +184,7 @@ public enum NodeAction: Equatable, Sendable {
             for file in action.files ?? [] { words += ["--file", q(file)] }
         case .tick:
             words = ["tick", "--item", q(action.item), "--step", String(action.step ?? 0), "--device", device] + (action.on == false ? ["--off"] : [])
-        case .wake, .reopen, .change: words = [action.verb.rawValue, "--item", q(action.item), "--device", device]
+        case .wake, .reopen, .change, .spoke: words = [action.verb.rawValue, "--item", q(action.item), "--device", device]
         // `item close` is 2.6's, with a reason: the person's word is `settle` on the command line.
         case .close: words = ["settle", "--item", q(action.item), "--device", device]
         case .retry: words = ["retry", "--item", q(action.item), "--device", device] + (action.to.map { ["--to", q($0)] } ?? [])

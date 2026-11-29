@@ -1,13 +1,13 @@
 # Code map
 
-~140,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~140,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  43,366 lines · 279 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  43,523 lines · 280 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    39,580 lines · 202 files   shell: AppKit, network, windows
-  LampBoardTests/  27,370 lines · 170 files   1870 cases, instantaneous
+  LampBoardTests/  27,487 lines · 170 files   1874 cases, instantaneous
   LampBoardE2E/    7,237 lines · 29 files   240 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         9,165 lines · 49 files   lampd: the Linux machine's service
+  LampDKit/         9,176 lines · 49 files   lampd: the Linux machine's service
   LampD/              701 lines · 1 files   lampd's command line
-  LampDTests/         4,449 lines · 18 files   lampd's suite, on Linux
+  LampDTests/         4,495 lines · 18 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2209,7 +2209,10 @@ The events read into the items as they stand: a known identity counts up or reop
 the same item within seven days, a repeated write is dropped, a message in
 the conversation touches no declared item, a problem closes only by its probe; an answer's
 delivery — delivered once, a claim without its result left unknown and never sent
-again, failures counted with their note — reset when the item reopens. `ProbeTrack`: the
+again, failures counted with their note — reset when the item reopens.
+
+### `ProbeTrack.swift`
+A problem's probe runs: the
 five phases — checking for fifteen minutes, broken, back for two passing runs,
 history, and can't tell when the probe errs or has not run in its cadence — with
 short drops that add up past a fifth of two hours counted as broken.
@@ -2237,7 +2240,8 @@ event's `by` is; only the person's own devices are «you» (D196).
 
 ### `ItemShape.swift`
 What an item can carry for the person to act (`ItemStep`, `ItemWindow`, `ItemPrior`,
-`ItemSignal`), what it asks of them (`ItemAsk`, derived for every kind) and where it stands
+`ItemSignal`), what a second writing of it changes (`ItemAsked`), when its window ends
+(`ItemWindow.nextEnd`), what it asks of them (`ItemAsk`, derived for every kind) and where it stands
 (`ItemPlace`): time moves nothing to done (D197).
 
 ### `ItemThread.swift`
@@ -3243,7 +3247,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1870 cases
+## `LampBoardTests/` — 1874 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3712,5 +3716,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and ninety-six violations and demands one hundred and ninety-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and ninety-nine violations and demands one hundred and ninety-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

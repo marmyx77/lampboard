@@ -52,7 +52,7 @@ public enum OnlyYouGuard {
         (.root, "runs as root",
          #"(^|[\n;&|(`'"]\s*|\$\(\s*|\b(then|do|else|xargs|time|command|exec|nohup|env(\s+\w+=\S+)*)\s+|\bssh\s+(-\S+\s+)*\S+\s+)(/usr/bin/|/bin/)?sudo(\s|$)"#),
         (.brake, "changes LampBoard's brake",
-         #"\blampd\s+(resume|away|guard\s+--off)\b|\blampd\s+(item|voce)\s+(answer|close|seen|give|snooze|did|undo|run|split|tick|wake|reopen|change|retry|join|settle)\b|\blampd\s+(item|voce)\s+(say|attach)\b[^;&|\n]*--device\b|\blampd\s+language\s+\w|guard\.json|/lampd/(stop|away)\b"#),
+         #"\blampd\s+(resume|away|guard\s+--off)\b|\blampd\s+(item|voce)\s+(answer|close|seen|give|snooze|did|undo|run|split|tick|wake|reopen|change|retry|join|settle|spoke)\b|\blampd\s+(item|voce)\s+(say|attach)\b[^;&|\n]*--device\b|\blampd\s+language\s+\w|guard\.json|/lampd/(stop|away)\b"#),
         // A submission, not a word in a file: the tools that submit, or a POST.
         (.storeReview, "submits to App Store review or external TestFlight",
          #"(?i)\b(fastlane|deliver)\b[^;&|\n]*submit[_-]?for[_-]?review|\bdeliver\b[^;&|\n]*--submit|-X\s*POST\b[^;&|\n]*(reviewSubmissions|appStoreVersionSubmissions|betaAppReviewSubmissions)|(reviewSubmissions|appStoreVersionSubmissions|betaAppReviewSubmissions)[^;&|\n]*-X\s*POST\b"#),

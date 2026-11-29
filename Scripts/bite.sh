@@ -995,10 +995,10 @@ PY
 
 # ADR-69, B3: «situazione?» typed in the conversation closing the question.
 protect Sources/LampBoardCore/Registro/RegistroFold.swift
-attack_swift "a free message that closes a question" "B3: «situazione?»" 1 <<'PY'
+attack_swift "a free message that closes a question" "B3: a message in the conversation touches" 1 <<'PY'
 p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("                entry.maybeAnswered = true\n", "                entry.closed = (.answered, at)\n", 1))
+open(p, "w").write(s.replace("                    entry.messageAt = at\n", "                    entry.closed = (.answered, at)\n", 1))
 PY
 
 # ADR-69, P10 in the domain: the guard that lets root through.
@@ -1185,6 +1185,31 @@ attack_platform Scripts/test-linux.sh "a picture's id that may be a path" "../..
 p = "Sources/LampBoardCore/Registro/ItemThread.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('#"^[0-9a-f]{32}\\.(png|jpg|gif|webp|heic)$"#', '#"^.+$"#', 1))
+PY
+
+# The same words written again ask nothing new (D198): counted as a question, an
+# adapter that runs every hour keeps an agent from settling anything.
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-linux.sh "the same words taken for a new question" "the same words" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if entry.asked.changed(by: item) {', 'if true {', 1))
+PY
+
+# A line of the person's in the conversation has no trip (D199): nothing carried it.
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-linux.sh "a trip for words nothing carried" "no trip" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('thread.last(where: { $0.message.by == "you" && $0.message.what == nil })', 'thread.last(where: { $0.message.by == "you" && $0.message.what != "answer" })', 1))
+PY
+
+# An hour the clocks give twice: the window is over at the second (D199).
+protect Sources/LampBoardCore/Registro/ItemShape.swift
+attack_platform Scripts/test-linux.sh "a window that ends before it is over" "an hour that comes twice" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemShape.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('repeatedTimePolicy: .last', 'repeatedTimePolicy: .first', 1))
 PY
 
 # A message in a conversation answers nothing (D196), but no act runs by itself
@@ -1678,7 +1703,7 @@ protect Sources/LampDKit/RegistroCommand.swift
 attack_platform Scripts/test-lampd.sh "an agent that speaks as the person" "inside a conversation nobody speaks as the person" <<'PY'
 p = "Sources/LampDKit/RegistroCommand.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('case .say: guard o.value("device") != nil, !inSession else { return nil }', 'case .say: guard o.value("device") != nil else { return nil }', 1))
+open(p, "w").write(s.replace('case .say, .spoke: guard o.value("device") != nil, !inSession else { return nil }', 'case .say, .spoke: guard o.value("device") != nil else { return nil }', 1))
 PY
 
 # The limit on an agent's resolve is the engine's, not the guard's (D198): without it

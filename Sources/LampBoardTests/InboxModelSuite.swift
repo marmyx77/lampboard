@@ -228,6 +228,123 @@ enum InboxModelSuite {
             t.expectEqual(settled(cleared)?.0, "person", "a late word does not take what the person closed")
         },
 
+        TestCase("They wrote in the conversation: their word for resolve, drawn once, with no trip, closing and opening nothing") { t in
+            func spoke(_ at: Double) -> RegistroEvent { R.ev(at, .spoke(item: "q", device: "mac")) }
+            func entry(_ events: [RegistroEvent]) -> RegistroState.Entry? { RegistroState(events: [question] + events)["q"] }
+            let one = [spoke(1)]
+            t.expectNil(entry(one)?.settleRefusal)
+            t.expectEqual(place([question] + one, 2), "todo/decide", "nothing moves")
+            t.expectNil(row([question] + one, 2)?.facts?.trip, "no trip")
+            t.expectEqual(row([question] + one, 2)?.facts?.thread?.map { "\($0.message.by) \($0.message.text) \($0.stage ?? "-")" }, ["you you wrote in the conversation -"])
+            t.expectEqual(entry(one + [spoke(2), spoke(3)])?.thread.count, 1, "a line after a line is one word")
+            t.expectEqual(entry(one + [agent("a", 2), spoke(3)])?.thread.count, 3)
+            t.expectNotNil(entry(one + [agent("a", 2, back: true)])?.settleRefusal, "asked again after it")
+            t.expectEqual(row([question, you("m", 1), spoke(2)], 3)?.facts?.trip?.message, "m", "the trip stays the message's")
+            let closed = [answered()] + delivered(2) + [R.ev(3, .resolved(item: "q", by: "x"))]
+            t.expectEqual(entry(closed + [spoke(4)]), entry(closed), "a done item is not touched")
+            let due = R.item("q", .question, deadline: R.at(10), act: FrozenAct(parts: R.reversible.parts, preconditions: [ActPrecondition(id: "c", summary: "c", check: "true")]),
+                             options: [ItemOption(id: "a", label: "A", recommended: true)])
+            let spoken = RegistroState(events: [R.ev(0, .created(due)), R.ev(0, .seen(item: "q", device: "mac")), spoke(1)])["q"]!
+            t.expectEqual(RegistroDeadline.decide(spoken, R.situation(now: 20)), .held, "and no act runs by itself after it")
+        },
+
+        TestCase("Written again is asked again only when what it asks changed, in its question, options, steps or pictures") { t in
+            var base = R.item("q", .question, identity: "cap", options: [ItemOption(id: "a", label: "Keep 60 $"), ItemOption(id: "b", label: "Raise it")])
+            base.title = "Cap at 60 $ or accept 115 $?"
+            base.steps = [ItemStep(text: "Open the page", command: "make open")]
+            base.slots = ["The bill"]
+            func again(_ change: (inout RegistroItem) -> Void) -> Bool {
+                var item = base
+                item.id = "q2"
+                change(&item)
+                let state = RegistroState(events: [R.ev(0, .created(base)), you2, R.ev(2, .created(item))])
+                return state["q"]?.settleRefusal != nil
+            }
+            let you2 = R.ev(1, .said(item: "q", message: ItemMessage(id: "m", by: "you", text: "Keep it", at: R.at(1)), back: nil))
+            t.expect(!again { _ in }, "the same words")
+            t.expect(!again { $0.title = "  cap at 60 $, or accept 115 $ " }, "case, spaces, punctuation")
+            t.expect(!again { $0.options = $0.options.reversed(); $0.detail = "Seen again at 14:10" }, "the order of the options, the detail")
+            t.expect(!again { $0.options = []; $0.steps = nil; $0.slots = nil }, "what is not said is as it was")
+            t.expect(!again { $0.options[0].detail = "Nothing changes" }, "a line under an option")
+            t.expect(again { $0.title = "Cap at 80 $ or accept 115 $?" }, "a number in the question")
+            t.expect(again { $0.options[1].label = "Raise it to 150 $" }, "an option's words")
+            t.expect(again { $0.options.append(ItemOption(id: "c", label: "Stop")) }, "an option more")
+            t.expect(again { $0.steps = [ItemStep(text: "Open the page", command: "make open-all")] }, "a step's command")
+            t.expect(again { $0.slots = ["The bill", "The forecast"] }, "a picture more")
+            // A check every hour, then a real change, then the same again.
+            var changed = base
+            changed.title = "Cap at 80 $ or accept 115 $?"
+            func events(_ items: [RegistroItem]) -> [RegistroEvent] {
+                [R.ev(0, .created(base)), you2] + items.enumerated().map { i, item in var i2 = item; i2.id = "r\(i)"; return R.ev(Double(2 + i), .created(i2)) }
+            }
+            t.expectNil(RegistroState(events: events([base, base, base]))["q"]?.settleRefusal)
+            t.expectNotNil(RegistroState(events: events([base, changed, changed]))["q"]?.settleRefusal)
+            var ticked = [R.ev(0, .created(base)), R.ev(1, .ticked(item: "q", step: 0, on: true, by: "mac")), R.ev(2, .created(base))]
+            t.expectEqual(RegistroState(events: ticked)["q"]?.ticks, [0: "mac"], "a tick outlives the same steps")
+            var other = base
+            other.steps = [ItemStep(text: "Something else")]
+            ticked.append(R.ev(3, .created(other)))
+            t.expectEqual(RegistroState(events: ticked)["q"]?.ticks, [:], "and not other ones")
+        },
+
+        TestCase("The same visit: told by either, at most three, only what is in a view and not done") { t in
+            func item(_ id: String, with: [String] = []) -> RegistroEvent {
+                var item = R.item(id, .onlyYou)
+                item.related = with.isEmpty ? nil : with
+                return R.ev(0, .created(item))
+            }
+            func related(_ events: [RegistroEvent], _ id: String) -> [String]? { row(events, 2, id)?.facts?.related }
+            let two = [item("a"), item("b", with: ["a", "b", "gone"])]
+            t.expectEqual(related(two, "a"), ["b"])
+            t.expectEqual(related(two, "b"), ["a"], "not itself, not one that is not there")
+            t.expectNil(related(two + [R.ev(1, .closed(item: "a", reason: .done, by: "mac"))], "b"), "dropped when the other is done")
+            t.expectEqual(related(two + [R.ev(1, .snoozed(item: "a", until: R.at(60)))], "b"), ["a"], "put off is still in a view")
+            let hub = [item("a"), item("b", with: ["a"]), item("c", with: ["a"]), item("d", with: ["a"]), item("e", with: ["a"])]
+            t.expectEqual(related(hub, "a")?.count, 3)
+            t.expectEqual(related(hub, "e"), ["a"])
+            let merged = RegistroInboxJSON.merge(["node": RegistroInboxJSON.payload(inbox(two, 2))])
+            t.expectEqual(merged?.rows.first { $0.id == "node/b" }?.facts?.related, ["node/a"], "named as the merged page names it")
+        },
+
+        TestCase("After the window: its next end, across midnight and the clocks' changes, in the person's own zone") { t in
+            func calendar(_ zone: String) -> Calendar {
+                var c = Calendar(identifier: .gregorian)
+                c.timeZone = TimeZone(identifier: zone)!
+                return c
+            }
+            func at(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
+            func say(_ date: Date?) -> String { date.map { ISO8601DateFormatter().string(from: $0) } ?? "nil" }
+            let rome = calendar("Europe/Rome")
+            func end(_ window: String, _ now: String, zone: String? = "Europe/Rome", _ c: Calendar? = nil) -> String {
+                say(ItemWindow(window, zone: zone)?.nextEnd(after: at(now), calendar: c ?? rome))
+            }
+            t.expectEqual(end("15:00-22:00", "2026-11-29T08:27:00Z"), "2026-11-29T21:00:00Z")
+            t.expectEqual(end("15:00-22:00", "2026-11-29T21:00:00Z"), "2026-11-30T21:00:00Z", "at its end, the next one")
+            t.expectEqual(end("22:00-02:00", "2026-11-29T22:30:00Z"), "2026-11-30T01:00:00Z", "across midnight")
+            t.expectEqual(end("22:00-02:00", "2026-11-29T23:30:00Z"), "2026-11-30T01:00:00Z", "past midnight, inside it")
+            // Clocks forward, 29 March 2026: 02:30 is skipped, 22:00 is one hour earlier in UTC.
+            t.expectEqual(end("15:00-22:00", "2026-03-28T22:00:00Z"), "2026-03-29T20:00:00Z")
+            t.expectEqual(end("23:00-02:30", "2026-03-28T23:30:00Z"), "2026-03-29T01:00:00Z", "an hour that is not there")
+            // Back, 25 October 2026: 02:30 comes twice; the second is when it is over.
+            t.expectEqual(end("23:00-02:30", "2026-10-24T22:30:00Z"), "2026-10-25T01:30:00Z", "an hour that comes twice")
+            t.expectEqual(end("23:00-02:30", "2026-10-25T00:45:00Z"), "2026-10-25T01:30:00Z", "between the two")
+            t.expectEqual(end("15:00-22:00", "2026-11-29T08:27:00Z", zone: nil, calendar("America/New_York")), "2026-11-30T03:00:00Z", "with no zone, the person's")
+            t.expectEqual(end("15:00-22:00", "2026-11-29T08:27:00Z", zone: "Europe/Rome", calendar("America/New_York")), "2026-11-29T21:00:00Z", "with one, its own")
+            let window = ItemWindow("15:00-22:00 after the final", zone: "Europe/Rome")
+            t.expectEqual(window?.label, "after the final")
+            func first(_ c: Calendar, _ now: String) -> String {
+                let choice = ItemPage.snoozes(now: at(now), window: window, calendar: c).first
+                return "\(choice?.title ?? "-") | \(choice?.small ?? "-")"
+            }
+            t.expectEqual(first(rome, "2026-11-29T08:27:00Z"), "Tonight 22:00 | after the final")
+            t.expectEqual(first(rome, "2026-11-29T21:30:00Z"), "Tomorrow 22:00 | after the final")
+            t.expectEqual(first(calendar("America/New_York"), "2026-11-29T08:27:00Z"), "Today 16:00 | after the final", "said in the person's zone")
+            t.expectEqual(ItemPage.snoozes(now: at("2026-11-29T08:27:00Z"), window: nil, calendar: rome).count, 3, "no window, the usual three")
+            let nine = ItemWindow("20:00-09:00")
+            t.expectEqual(ItemPage.snoozes(now: at("2026-11-29T18:00:00Z"), window: nine, calendar: rome).map(\.title), ["Tomorrow 09:00", "In 3 hours"], "the same moment once")
+            for bad in ["15:00", "22:00-22:00", "15:00-24:00", "15:00-22:00 " + String(repeating: "x", count: 41)] { t.expectNil(ItemWindow(bad), bad) }
+        },
+
         TestCase("However much waits, the payload fits a line: counted whole, carried to a bound, the rest by the page") { t in
             var events: [RegistroEvent] = []
             for i in 0..<600 {

@@ -90,6 +90,9 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         case retried(item: String, to: String?, by: String)
         /// The same as another item, which keeps it as a signal.
         case joined(item: String, into: String, by: String)
+        /// The person sent a line of their own in the conversation they had opened
+        /// from the item, in the Hub's own terminal: the app passed on the keys.
+        case spoke(item: String, device: String)
     }
 }
 
@@ -125,6 +128,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case say, tick, wake, reopen, change, retry, join
         /// Settled on the person's word.
         case close
+        /// They wrote in the conversation opened from the item (`RegistroEvent.Change.spoke`).
+        case spoke
     }
 
     public var item: String
@@ -199,6 +204,7 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case .run: return nil
         case .split: return RegistroEvent(at: now, .split(item: item, by: device))
         case .close: return RegistroEvent(at: now, .settled(item: item, by: device))
+        case .spoke: return RegistroEvent(at: now, .spoke(item: item, device: device))
         case .tick: return RegistroEvent(at: now, .ticked(item: item, step: step ?? 0, on: on ?? true, by: device))
         case .wake: return RegistroEvent(at: now, .woken(item: item, by: device))
         case .reopen: return RegistroEvent(at: now, .reopened(item: item, by: device))

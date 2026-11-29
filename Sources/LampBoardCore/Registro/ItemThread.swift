@@ -48,7 +48,9 @@ public struct ItemMessage: Codable, Sendable, Hashable {
     public var at: Date
     public var device: String?
     public var files: [ItemFile]?
-    /// Nothing for words; `answer` for an answer; `takeback` for an answer taken back.
+    /// Nothing for words; `answer` for an answer; `takeback` for an answer taken
+    /// back; `files` for an answer's pictures; `spoke` for a line of theirs in the
+    /// conversation, whose words are there and not here.
     public var what: String?
     /// An agent's closing words, read from its conversation: they close nothing.
     public var read: Bool?
@@ -67,6 +69,8 @@ public struct ItemMessage: Codable, Sendable, Hashable {
     }
 
     public static let maxText = 4000
+    /// What a `spoke` says.
+    public static let spokeText = "you wrote in the conversation"
     /// How much of a turn's closing words is kept.
     public static let maxRead = 600
 }

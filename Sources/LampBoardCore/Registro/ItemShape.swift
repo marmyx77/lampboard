@@ -32,15 +32,35 @@ public struct ItemStep: Codable, Sendable, Hashable {
 public struct ItemWindow: Codable, Sendable, Hashable {
     public var from: String
     public var to: String
+    /// The zone its hours are in; without one, the person's.
     public var zone: String?
+    /// What it is, in a few words: «after the final».
+    public var label: String?
 
-    /// `15:00-22:00`, or nil.
+    /// `15:00-22:00`, and what comes after it is its label; or nil.
     public init?(_ text: String, zone: String? = nil) {
-        let parts = text.split(whereSeparator: { $0 == "-" || $0 == "–" }).map { $0.trimmingCharacters(in: .whitespaces) }
+        let words = text.trimmed.split(maxSplits: 1, whereSeparator: \.isWhitespace).map(String.init)
+        guard let hours = words.first else { return nil }
+        let label = words.count > 1 ? words[1].trimmed : nil
+        guard (label ?? "").count <= 40 else { return nil }
+        let parts = hours.split(whereSeparator: { $0 == "-" || $0 == "–" }).map { $0.trimmingCharacters(in: .whitespaces) }
         guard parts.count == 2, parts.allSatisfy(Self.isClock), parts[0] != parts[1] else { return nil }
         from = parts[0]
         to = parts[1]
         self.zone = zone
+        self.label = label
+    }
+
+    /// The next moment the window ends after `now`: across midnight, and across a
+    /// change of the clocks. An hour the clocks skip is the moment after it; one
+    /// that comes twice is the second, when the window is over for sure.
+    public func nextEnd(after now: Date, calendar: Calendar) -> Date? {
+        var calendar = calendar
+        if let zone = zone.flatMap(TimeZone.init(identifier:)) { calendar.timeZone = zone }
+        let clock = to.split(separator: ":").compactMap { Int($0) }
+        guard clock.count == 2 else { return nil }
+        return calendar.nextDate(after: now, matching: DateComponents(hour: clock[0], minute: clock[1], second: 0),
+                                 matchingPolicy: .nextTime, repeatedTimePolicy: .last)
     }
 
     static func isClock(_ text: String) -> Bool {
@@ -93,6 +113,44 @@ public enum ItemAsk: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// What an item asks, put in the form two writings of it are compared in: its
+/// question, options, steps and pictures, with case, spaces and punctuation left
+/// out. What a writing does not say it leaves as it was.
+public struct ItemAsked: Sendable, Hashable {
+    public var question: String
+    public var options: [String]?
+    public var steps: [String]?
+    public var slots: [String]?
+
+    public init(_ item: RegistroItem) {
+        question = Self.plain(item.title)
+        options = item.options.isEmpty ? nil : item.options.map { Self.join([$0.id, Self.plain($0.label), $0.onlyYou ? "only" : ""]) }.sorted()
+        let said = item.steps ?? item.step.map { [ItemStep(text: "", command: $0)] }
+        steps = said.map { $0.map { Self.join([Self.plain($0.text), $0.command?.trimmed ?? "", $0.link?.url ?? "", $0.who ?? "person"]) } }
+        slots = item.slots.map { $0.map(Self.plain) }
+    }
+
+    /// Letters and digits, in lower case, one space between words: a number is part
+    /// of what is asked.
+    static func plain(_ text: String) -> String {
+        String(text.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " })
+            .split(separator: " ").joined(separator: " ")
+    }
+
+    private static func join(_ parts: [String]) -> String { parts.joined(separator: "\u{1F}") }
+
+    /// The same item written again: what it says now, what it does not say kept.
+    func told(_ item: RegistroItem) -> ItemAsked {
+        var next = ItemAsked(item)
+        next.options = next.options ?? options
+        next.steps = next.steps ?? steps
+        next.slots = next.slots ?? slots
+        return next
+    }
+
+    func changed(by item: RegistroItem) -> Bool { told(item) != self }
+}
+
 extension RegistroItem {
     /// The same item told again with more: what is new, what is not said kept.
     mutating func take(_ again: RegistroItem) {
@@ -102,6 +160,7 @@ extension RegistroItem {
         notBetween = again.notBetween ?? notBetween
         prior = again.prior ?? prior
         suggested = again.suggested ?? suggested
+        related = again.related ?? related
         closesWhen = again.closesWhen ?? closesWhen
         lacks = again.lacks
     }

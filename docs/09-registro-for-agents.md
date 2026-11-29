@@ -77,7 +77,8 @@ An item's page offers the person a way forward. Write it, do not describe it:
 - `--do '<json>'`, once a step, in order: `text`, and when they help `note`, `command`,
   `link` (`url`, `title`), `who` (`agent` for a step you do). `--ask-file "<name>"` asks for a
   picture, once each.
-- `--estimate <minutes>`, `--not-between 15:00-22:00`, `--closes-when "<words>"`,
+- `--with <item>`, at most three: done in the same visit, each is shown beside the other.
+- `--estimate <minutes>`, `--not-between "15:00-22:00 after the final"`, `--closes-when "<words>"`,
   `--suggest <project/role>` (who could take it), `--option-detail id="<what it does>"`.
 - `--cause <item>`: another sign of an open item's cause. It becomes a signal of that item.
 
@@ -90,7 +91,8 @@ strong match is put beside the question by itself.
 The person's words on an item come as `Message from the person on <id>…`, with the path of
 each picture. Answer with `lampd item say --item <id> --text "…"`, and `--back` when it is
 their turn again. `lampd item resolve --item <id> --result "<what came of it>"` settles it:
-it is taken only after the person's words on that item, and refused once you asked again. Time settles nothing: with no word you are reminded once, two
+it is taken only after the person's words on that item, and refused once you asked
+something else. Time settles nothing: with no word you are reminded once, two
 hours after you took it up, and the person sees *no word back*. Reply in the language of
 their message; a new item is written in the language the command asks for.
 

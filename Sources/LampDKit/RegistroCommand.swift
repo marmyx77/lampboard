@@ -212,7 +212,7 @@ public enum RegistroCommand {
             guard let item = need("item"), let to = need("to") else { return .failed("item give needs --item and --to") }
             return .wrote([RegistroEvent(at: now, .given(item: item, to: to))], echo: item)
 
-        case "did", "undo", "run", "split", "tick", "wake", "reopen", "change", "settle", "retry", "join":
+        case "did", "undo", "run", "split", "tick", "wake", "reopen", "change", "settle", "retry", "join", "spoke":
             // Carried out by `ItemDesk`: here only the words are checked.
             guard need("item") != nil else { return .failed("item \(verb) needs --item") }
             return .failed("item \(verb) is carried out where the Registro is")
@@ -286,7 +286,7 @@ public enum RegistroCommand {
             item.estimate = minutes
         }
         if let text = o.value("not-between") {
-            guard let window = ItemWindow(text, zone: TimeZone.current.identifier) else { return "--not-between is HH:mm-HH:mm" }
+            guard let window = ItemWindow(text, zone: TimeZone.current.identifier) else { return "--not-between is HH:mm-HH:mm, and what it is in at most 40 characters" }
             item.notBetween = window
         }
         if let words = o.value("closes-when") {
@@ -297,6 +297,12 @@ public enum RegistroCommand {
             guard let entry = state[id] else { return "--prior \(id) is not an item" }
             item.prior = ItemPrior(item: id, text: entry.result ?? entry.answer ?? entry.item.title, at: entry.closed?.at ?? entry.openedAt)
         }
+        let with = o.values("with")
+        if with.count > RegistroInbox.relatedShown { return "at most \(RegistroInbox.relatedShown) --with" }
+        for id in with {
+            guard let entry = state[id], entry.isOpen || entry.isPending else { return "--with \(id) is not an item still in the Inbox" }
+        }
+        item.related = with.isEmpty ? nil : with
         item.suggested = o.value("suggest")
         item.steps = steps.isEmpty ? nil : steps
         item.slots = slots.isEmpty ? nil : slots
@@ -315,7 +321,7 @@ public enum RegistroCommand {
         case .give, .did, .undo, .run, .split, .wake, .reopen, .change, .retry, .join, .close, .tick: break
         // Words with a device are the person's, from outside a conversation; an
         // agent's are `item say` without one.
-        case .say: guard o.value("device") != nil, !inSession else { return nil }
+        case .say, .spoke: guard o.value("device") != nil, !inSession else { return nil }
         // With pictures, an answer needs the desk; without, it is `voce`'s as ever.
         case .answer: guard !files.isEmpty else { return nil }
         default: return nil
@@ -347,7 +353,6 @@ public enum RegistroCommand {
     /// `lampd item show`: what the agent that asked needs — open or closed, why,
     /// the answer and how far it got, the deadline's outcome.
     public static func showJSON(_ entry: RegistroState.Entry, route: ItemRoute? = nil, now: Date = Date()) -> String {
-        // «maybeAnswered» stays for who reads it: a message in the conversation answers nothing.
         var object: [String: Any] = ["id": entry.item.id, "kind": entry.item.kind.rawValue, "title": entry.item.title,
                                      "open": entry.isOpen, "count": entry.count, "maybeAnswered": false]
         if let at = entry.messageAt { object["messageInConversation"] = ISO8601DateFormatter().string(from: at) }
@@ -362,7 +367,8 @@ public enum RegistroCommand {
         if let delivery = ItemDelivery.of(entry, route: route, now: now) { object["delivery"] = deliveryText(delivery) }
         if !entry.thread.isEmpty {
             object["thread"] = entry.thread.suffix(20).map { word -> [String: Any] in
-                ["by": word.message.by == "you" ? "the person" : word.message.name ?? word.message.by, "text": word.message.text,
+                ["by": word.message.by == "you" ? "the person" : word.message.name ?? word.message.by,
+                 "text": word.message.what == "spoke" ? "wrote in your conversation" : word.message.text,
                  "at": ISO8601DateFormatter().string(from: word.message.at)]
             }
         }
@@ -418,7 +424,7 @@ public enum RegistroCommand {
                  .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _), .handed(let item, _, _, _),
                  .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _), .reopened(let item, _),
                  .said(let item, _, _), .carried(let item, _, _, _, _), .picked(let item, _), .nudged(let item, _), .settled(let item, _),
-                 .ticked(let item, _, _, _), .woken(let item, _), .changed(let item, _), .retried(let item, _, _):
+                 .ticked(let item, _, _, _), .woken(let item, _), .changed(let item, _), .retried(let item, _, _), .spoke(let item, _):
                 id = item
             case .ownerGone(let owner, _):
                 // An owner with nothing open is a name mistyped, not a success.

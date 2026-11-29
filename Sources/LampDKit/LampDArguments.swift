@@ -64,14 +64,14 @@ public enum LampDArguments {
              values: ["kind", "project", "title", "role", "session", "account", "author", "detail", "identity", "idempotency", "deadline",
                       "option", "recommended", "only-you-option", "act", "seq", "via", "every", "waiting", "proposal", "id", "text",
                       "provider-message", "why", "step", "check", "link", "link-title", "if-nothing", "do", "ask-file", "estimate",
-                      "not-between", "option-detail", "suggest", "closes-when", "prior", "cause"],
-             repeated: ["option", "only-you-option", "do", "ask-file", "option-detail"], flags: ["gesture", "verified"], freeText: true,
+                      "not-between", "option-detail", "suggest", "closes-when", "prior", "cause", "with"],
+             repeated: ["with", "option", "only-you-option", "do", "ask-file", "option-detail"], flags: ["gesture", "verified"], freeText: true,
              usage: "item new --kind <k> --project <p> --title <t> [--role r] [--session id] [--account a] [--author a] [--detail d] "
                  + "[--identity k] [--idempotency k] [--deadline <date>|+<n>m] [--option id=label]… [--recommended id] [--only-you-option id]… "
                  + "[--act <json>] [--seq n] [--via v] [--every s] [--waiting reason] [--proposal <json>] [--id id] [--text t] "
                  + "[--provider-message m] [--gesture] [--verified] [--why w] [--step <command>] [--check <command>] "
                  + "[--link <https…>] [--link-title t] [--if-nothing w] [--do <step json>]… [--ask-file name]… [--estimate minutes] "
-                 + "[--not-between HH:mm-HH:mm] [--option-detail id=words]… [--suggest project/role] [--closes-when w] [--prior item] [--cause item]\n"
+                 + "[--not-between \"HH:mm-HH:mm what it is\"] [--option-detail id=words]… [--suggest project/role] [--closes-when w] [--prior item] [--cause item] [--with item]…\n"
                  + ItemFormat.examples),
         Verb(path: ["item", "probe"], values: ["project", "identity"], flags: ["ok", "fail", "error"],
              usage: "item probe --project p --identity k --ok|--fail|--error"),
@@ -87,6 +87,7 @@ public enum LampDArguments {
         Verb(path: ["item", "reopen"], values: ["item", "device"], usage: "item reopen --item id"),
         Verb(path: ["item", "change"], values: ["item", "device"], usage: "item change --item id   (takes the answer back)"),
         Verb(path: ["item", "settle"], values: ["item", "device"], usage: "item settle --item id   (done, on the person's word)"),
+        Verb(path: ["item", "spoke"], values: ["item", "device"], usage: "item spoke --item id --device d   (the person's own app says they wrote in its conversation)"),
         Verb(path: ["item", "retry"], values: ["item", "to", "device"], usage: "item retry --item id [--to <project/role|project#session>]"),
         Verb(path: ["item", "join"], values: ["item", "to", "device"], usage: "item join --item id --to <the item it is the same as>"),
         Verb(path: ["item", "attach"], values: ["item", "name"], usage: "item attach --item id [--name n]   (a picture on standard input; prints its id)"),

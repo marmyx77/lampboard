@@ -71,7 +71,7 @@ public enum ItemFormat {
       lampd item new --kind only_you --project shop --title "Replace the hosting token" --why "It needs your login." \\
         --do '{"text":"Create a token","link":{"url":"https://example.com/tokens","title":"the tokens"}}' \\
         --do '{"text":"Save it","command":"gh secret set TOKEN","note":"It asks for it hidden"}' \\
-        --check "test -f deployed" --closes-when "a deploy goes through" --estimate 5 --not-between 15:00-22:00 \\
+        --check "test -f deployed" --closes-when "a deploy goes through" --estimate 5 --not-between "15:00-22:00 after the final" \\
         --if-nothing "Whoever saw the old one can act on the site."
       pictures instead of steps: --ask-file "Indexing, Pages" --ask-file "Crawl stats"
     Know (--kind problem): a state with its check, and who could take it

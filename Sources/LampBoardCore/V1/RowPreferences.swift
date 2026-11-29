@@ -70,6 +70,9 @@ public struct RowPreferences: Equatable, Sendable {
             return
         case .focus, .calmBlink:
             return
+        case .language:
+            if let name = command.name { setLanguage(name, at: now) }
+            return
         default:
             break
         }
@@ -82,7 +85,7 @@ public struct RowPreferences: Equatable, Sendable {
         case .hide: row.hidden = Stamped(command.on ?? true, at: now)
         case .mute: row.muted = Stamped(command.on ?? true, at: now)
         case .dismiss: row.dismissedAt = Stamped(now, at: now)
-        case .order, .focus, .calmBlink: break
+        case .order, .focus, .calmBlink, .language: break
         }
         rows[id] = row
     }

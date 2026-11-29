@@ -48,6 +48,8 @@ public struct RegistroState: Sendable {
         /// undone since the last time it was asked. An agent's reply asks nothing;
         /// `say --back`, or the item asked again, does.
         public var personSpokeLast = false
+        /// What it asks, as it was last asked.
+        public var asked: ItemAsked
         /// When an agent last wrote here.
         public var wroteBackAt: Date?
         /// Steps done, by place: who ticked each.
@@ -72,7 +74,7 @@ public struct RegistroState: Sendable {
                 && a.openedAt == b.openedAt && a.givenAt == b.givenAt && a.gift == b.gift && a.messageAt == b.messageAt
                 && a.checkAskedAt == b.checkAskedAt && a.notYet == b.notYet && a.checkNote == b.checkNote
                 && a.closedBy == b.closedBy && a.settledOnWord == b.settledOnWord && a.settledBy == b.settledBy
-                && a.personSpokeLast == b.personSpokeLast && a.log == b.log && a.thread == b.thread && a.settledAt == b.settledAt
+                && a.personSpokeLast == b.personSpokeLast && a.asked == b.asked && a.log == b.log && a.thread == b.thread && a.settledAt == b.settledAt
                 && a.result == b.result && a.wroteBackAt == b.wroteBackAt && a.ticks == b.ticks && a.redirect == b.redirect
                 && a.signals == b.signals && a.joinedTo == b.joinedTo
         }
@@ -255,7 +257,7 @@ public struct RegistroState: Sendable {
              .delivery(let id, _, _, _), .handed(let id, _, _, _), .did(let id, _), .checked(let id, _), .ran(let id, _, _, _),
              .split(let id, _), .reopened(let id, _),
              .said(let id, _, _), .carried(let id, _, _, _, _), .picked(let id, _), .nudged(let id, _), .settled(let id, _), .ticked(let id, _, _, _), .woken(let id, _),
-             .changed(let id, _), .retried(let id, _, _):
+             .changed(let id, _), .retried(let id, _, _), .spoke(let id, _):
             return [id]
         case .joined(let id, let into, _): return [id, into]
         case .freeMessage, .relinked, .ownerGone: return order.filter { entries[$0]?.isOpen == true }
@@ -455,6 +457,16 @@ public struct RegistroState: Sendable {
                     }
                 }
             }
+        case .spoke(let item, let device):
+            update(item) { entry in
+                // It closes nothing, opens nothing and travels nowhere: it was said there.
+                guard entry.isOpen || entry.isPending else { return }
+                entry.personSpokeLast = true
+                entry.messageAt = at
+                guard entry.thread.last?.message.what != "spoke" else { return }
+                entry.thread.append(Word(ItemMessage(id: "spoke-\(entry.thread.count)", by: "you", text: ItemMessage.spokeText,
+                                                     at: at, device: device, what: "spoke")))
+            }
         case .carried(let item, let message, let session, let outcome, let detail):
             update(item) { entry in
                 guard let i = entry.thread.firstIndex(where: { $0.message.id == message }) else { return }
@@ -601,8 +613,13 @@ public struct RegistroState: Sendable {
             entry.joinedTo = nil
             if entry.isOpen {
                 entry.count += 1
-                // Asked again: what the person said before was to the question before.
-                entry.personSpokeLast = false
+                // Asked again only when what it asks changed: the same words from a
+                // check that runs every hour ask nothing new.
+                if entry.asked.changed(by: item) {
+                    entry.personSpokeLast = false
+                    if item.steps != nil, entry.asked.steps != ItemAsked(item).steps { entry.ticks = [:] }
+                }
+                entry.asked = entry.asked.told(item)
                 // Told again with more for the page: a step, a link, a reason.
                 entry.item.gesture = entry.item.gesture || item.gesture
                 entry.item.why = item.why ?? entry.item.why
@@ -627,6 +644,7 @@ public struct RegistroState: Sendable {
                 entry.settledOnWord = false
                 entry.settledBy = nil
                 entry.personSpokeLast = false
+                entry.asked = ItemAsked(item)
                 entry.result = nil
                 entry.wroteBackAt = nil
                 entry.ticks = [:]
@@ -682,7 +700,7 @@ public struct RegistroState: Sendable {
 
     private mutating func insert(_ item: RegistroItem, at: Date) {
         guard entries[item.id] == nil else { skipped += 1; return }
-        var entry = Entry(item: item, openedAt: at)
+        var entry = Entry(item: item, asked: ItemAsked(item), openedAt: at)
         if item.kind == .problem { entry.probe.downSince = at }
         entries[item.id] = entry
         order.append(item.id)
@@ -694,96 +712,5 @@ public struct RegistroState: Sendable {
         guard var entry = entries[id] else { skipped += 1; return }
         change(&entry)
         entries[id] = entry
-    }
-}
-
-/// A problem's probe runs, enough to say its phase at any moment.
-public struct ProbeTrack: Sendable, Hashable {
-    /// Silent checking before a failure shows (§3.3).
-    public static let grace: TimeInterval = 15 * 60
-    /// Probe runs that must pass in a row before Back becomes History.
-    public static let watchRuns = 2
-    /// Down more than this share of a window is Broken even when no episode
-    /// outlasts the grace (I2).
-    public static let flapShare = 0.2
-    public static let flapWindow: TimeInterval = 2 * 3600
-
-    public var downSince: Date?
-    public var confirmedBroken = false
-    public var okStreak = 0
-    public var lastRun: Date?
-    public var lastError: Date?
-    /// Past down episodes, for the flapping rule and «intermittent».
-    public var episodes: [Episode] = []
-
-    public struct Episode: Sendable, Hashable {
-        public var start: Date
-        public var end: Date
-    }
-
-    public init() {}
-
-    /// The same problem again: a new episode starts, the past ones stay, so
-    /// that drops shorter than the grace still add up (I2).
-    func reopened(at: Date) -> ProbeTrack {
-        var next = ProbeTrack()
-        next.episodes = episodes
-        next.downSince = at
-        return next
-    }
-
-    mutating func record(ok: Bool?, at: Date) {
-        lastRun = at
-        guard let ok else { lastError = at; return }
-        lastError = nil
-        if ok {
-            if let since = downSince {
-                episodes.append(Episode(start: since, end: at))
-                if at.timeIntervalSince(since) >= Self.grace { confirmedBroken = true }
-                downSince = nil
-            }
-            okStreak += 1
-        } else {
-            okStreak = 0
-            if downSince == nil { downSince = at }
-            if let since = downSince, at.timeIntervalSince(since) >= Self.grace { confirmedBroken = true }
-            if flapping(now: at) { confirmedBroken = true }
-        }
-    }
-
-    /// A probe passed and the item may leave: either it never showed (still
-    /// inside the grace, not flapping) or it passed `watchRuns` in a row after
-    /// showing.
-    func recovered(grace: TimeInterval) -> Bool {
-        guard downSince == nil else { return false }
-        if !confirmedBroken && !flapping(now: lastRun ?? .distantPast) { return true }
-        return okStreak >= Self.watchRuns
-    }
-
-    /// Down time in the last window, as a share of it.
-    public func downShare(now: Date) -> Double {
-        let from = now.addingTimeInterval(-Self.flapWindow)
-        var down: TimeInterval = 0
-        for episode in episodes where episode.end > from {
-            down += episode.end.timeIntervalSince(max(episode.start, from))
-        }
-        if let since = downSince { down += now.timeIntervalSince(max(since, from)) }
-        return down / Self.flapWindow
-    }
-
-    public func flapping(now: Date) -> Bool { downShare(now: now) > Self.flapShare }
-
-    /// The phase at `now`, given how often the probe should run.
-    public func phase(now: Date, every: TimeInterval?, closed: Bool) -> ProblemPhase {
-        if closed { return .history }
-        if lastError != nil { return .cantTell }
-        if let every, let last = lastRun ?? downSince, now.timeIntervalSince(last) > every + max(60, every * 0.5) {
-            return .cantTell
-        }
-        if let since = downSince {
-            if confirmedBroken || now.timeIntervalSince(since) >= Self.grace || flapping(now: now) { return .broken }
-            return .checking
-        }
-        return confirmedBroken || flapping(now: now) ? .back : .checking
     }
 }

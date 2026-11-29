@@ -7599,14 +7599,20 @@ and whose last words are the person's.
 
 - **The rule.** *The person spoke last* becomes true when they answer, write in the item's
   conversation, give it to an agent, or undo it. It becomes false when the item is asked:
-  when it is created, when it is written again with its identity while it is open or opens
-  again, and when an agent writes `item say --back`. It becomes false too when the person
+  when it is created, when it opens again as a new episode, when it is written again with its
+  identity while open and **what it asks changed**, and when an agent writes `item say --back`. It becomes false too when the person
   takes their answer back or opens the item again, and when it is settled. An agent's reply
   without `--back` changes nothing: an agent that replies first can settle after.
+- What it asks is its question, its options (id, words, only-you), its steps (words, command,
+  link, who) and its pictures, with case, spaces and punctuation left out. Numbers count. The
+  detail, a line under an option and the order of the options do not, and what a writing
+  leaves out is as it was: the same words from a check that runs every hour ask nothing new.
+  The page keeps the question and the options it was first asked with, as it always did: to
+  change them, take the item back and ask again.
 - A problem is never settled by a word, and an item closed already is refused. Each refusal
   says why; a question of its own an agent takes back with `item withdraw`.
-- A message typed in the terminal is not the person's word on an item: nothing says who
-  typed it (D196).
+- A message typed in a terminal is not the person's word on an item: nothing says who typed
+  it (D196). The one exception is D199's.
 - **Done says which it was**: *verified by the check*, *says <agent>*, *on your word*. They
   are never drawn alike, and each can be opened again. The line shown is `--result`; with
   none, the closing words of the agent's turn.
@@ -7617,3 +7623,28 @@ proposal was this narrowing.
 
 **Signal to revisit.** An item settled that the person had not settled; an agent refused
 where the person had spoken.
+
+## D199 · What the person writes in the conversation opened from an item is their word on it
+
+**Decided.** The Hub knows which keys the person pressed in its own terminal, which no
+transcript does. When they send a line there, in the conversation they opened from an item,
+the app says so (`spoke`: the item and the device, no words). It counts as the last word for
+an agent's resolve (D198), is drawn as *you wrote in the conversation*, holds back the item's
+act, and has no trip, because nothing carried it. It closes nothing and opens nothing. The
+guard denies it to agents, and from inside a conversation it is refused.
+
+With it, three things the approved mock has:
+
+- **The same visit** (`--with`, at most three): told by either item, dropped when the other is
+  done.
+- **After the window**: `--not-between "15:00-22:00 after the final"` has a label, and the
+  moment the window ends is worked out in Core for the Mac and the phone: in the window's own
+  zone, said in the person's. An hour the clocks skip is the moment after it, and one that
+  comes twice is the second.
+- **The language from the phone**: the `cmd` the other preferences use, with no Mac needed.
+
+**Why.** Without it an item settled in its conversation, as the mock has it, could never be
+resolved by its agent.
+
+**Signal to revisit.** A `spoke` for a line the person did not press: the app that sent it is
+wrong, and the resolve after it was not theirs to allow.
