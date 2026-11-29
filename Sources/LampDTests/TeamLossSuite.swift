@@ -21,7 +21,30 @@ enum TeamLossSuite {
     }
     static let image = "agents/ceo/a.bin", pixels: [UInt8] = [73, 0, 77, 255, 1]
 
-    static let suite = TestSuite("lampd: nothing of a team is lost", lost + unread + limits + registered)
+    static let suite = TestSuite("lampd: nothing of a team is lost", lost + unread + limits + registered + edges)
+
+    static let edges: [TestCase] = [
+        bench("verify3: a path and its bytes are told apart however they run together; a role that leaves keeps what is written into it; a page of the history is at most a hundred") { t, b, d in
+            let sha = String(repeating: "a", count: 64)
+            func one(_ path: String, _ sha: String) -> [String: TeamDesk.File] { [path: TeamDesk.File(sha: sha, text: nil, bytes: 0)] }
+            t.expect(try d.token(one("agents/x", "b" + sha)) != d.token(one("agents/xb", sha)))
+            let before = d.disk()
+            let after = try d.applied(Edit(write: ["agents/qa/kept.md": "k"], retire: ["qa"]), to: before)
+            t.expectEqual(after["agents/qa/kept.md"]?.text, "k")
+            t.expectNil(after[D.entry])
+            for n in 0..<102 { try d.commit(Edit(write: [D.note: "\(n)"]), by: "person", source: "apply") }
+            t.expectEqual(try d.history(limit: 1000).saves.count, 100)
+            t.expectEqual(try d.history(limit: 0).saves.count, 1)
+        },
+        bench("verify3: sixteen folders down is read, seventeen is a thing that cannot be read") { t, b, d in
+            let sixteen = "agents/" + Array(repeating: "d", count: 15).joined(separator: "/")
+            D.put(b, sixteen + "/x.md", "x")
+            t.expectEqual(d.disk()[sixteen + "/x.md"]?.text, "x")
+            D.put(b, sixteen + "/e/y.md", "y")
+            t.expectNil(d.disk()[sixteen + "/e/y.md"])
+            t.expect(d.disk()[sixteen + "/e"]?.sha.hasPrefix("deep:") == true)
+        },
+    ]
 
     // MARK: nothing is lost
 

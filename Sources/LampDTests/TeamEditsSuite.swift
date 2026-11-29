@@ -250,6 +250,38 @@ enum TeamEditsSuite {
             t.expect(TeamDeskSuite.text(b, entry)?.contains("b\n") == true)
             t.expectEqual(items(b)[3].isOpen, true)
         },
+        bench("verify3: with no run going, what a role may do and spend changed on the disk is asked all the same, by nobody's name; its words are not; asked once") { t, b in
+            round(b)
+            TeamLossSuite.settings(b, "permissions: deny", "permissions: skip")
+            TeamLossSuite.settings(b, "600000", "900000000")
+            round(b); round(b)
+            t.expectEqual(items(b).map(\.item.title), ["somebody changed the team's files"])
+            t.expect(items(b).first?.item.detail?.contains("permissions") == true, items(b).first?.item.detail ?? "")
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "Words."))
+            round(b)
+            t.expectEqual(items(b).count, 1)
+            press(b, "restore")
+            t.expect(TeamDeskSuite.text(b, ".lampboard.yaml")?.contains("900000000") == false)
+            t.expect(TeamDeskSuite.text(b, entry)?.contains("Words.") == true)
+            for what in ["agent: codex", "host: mac"] {
+                round(b)
+                TeamLossSuite.settings(b, "  qa:\n", "  qa:\n    \(what)\n")
+                round(b)
+                t.expectEqual(items(b).last?.isOpen, true, what)
+                press(b, "restore")
+            }
+        },
+        bench("verify3: a run's change of its role and of starter work, put back: the role's goes back, the work stays") { t, b in
+            round(b)
+            b.start("qa")
+            let was = TeamDeskSuite.text(b, entry)!
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "x"))
+            TeamDeskSuite.put(b, "projects/first-project/notes.md", "work")
+            round(b)
+            press(b, "restore")
+            t.expectEqual(TeamDeskSuite.text(b, entry), was)
+            t.expectEqual(TeamDeskSuite.text(b, "projects/first-project/notes.md"), "work")
+        },
         bench("bytes that are another's by now are not put back over, though neither is text") { t, b in
             round(b)
             b.start("qa")

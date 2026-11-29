@@ -119,6 +119,34 @@ extension RoleSetupSuite {
             try H.desk(b).settle(Store.open(b.paths))
             t.expectEqual(b.probe.read("hired"), "hired\nhired\nhired\n")
         },
+        bench("verify3: a program that is not executable, or a folder, is said as that; one that cannot be started too") { t, b in
+            try program(b, "exit 0")
+            for (path, said) in [(b.probe.root + "/plain", "Your program for new roles is not executable: nothing was told."), (b.probe.root, "Your program for new roles is not executable: nothing was told."),
+                                 ("hired", "Your program for new roles is not executable: nothing was told.")] {
+                RoleFilesSuite.put(b.probe.root + "/plain", Data("x".utf8))
+                _ = try TeamCommand.updateTeams(b.paths) { $0.projects[b.project]?.onHired = path; $0.projects[b.project]?.roles?.append("growth") }
+                let item = H.propose(b)
+                let proposal = try RoleProposal.read(Data(payload.utf8), project: "x").get()
+                RoleHiredHook(paths: b.paths, now: { b.now }).call(.init(item: item, role: "growth", project: b.project, answeredAt: b.now, proposal: proposal, tries: 1, state: .ready, reason: nil, updatedAt: b.now)) { _ in }
+                t.expectEqual(H.words(b, item), [said], path)
+                _ = H.store(b); try H.store(b).append(RegistroEvent(at: b.now, .withdrawn(item: item, by: "x")))
+            }
+        },
+        bench("verify3: three finishes of one draft at once make one proposal, one yes, one role") { t, b in
+            _ = draft(b, ["new", "--name", "Growth", "--id", "d"])
+            _ = draft(b, ["set", "--id", "d"], input: #"{"tokens":1,"reportsTo":"cto"}"#)
+            final class Said: @unchecked Sendable { let lock = NSLock(); var all: [TeamCommand.Output] = []; func add(_ o: TeamCommand.Output) { lock.lock(); all.append(o); lock.unlock() } }
+            let box = Said(), group = DispatchGroup()
+            for _ in 0..<3 { group.enter(); DispatchQueue.global().async { box.add(draft(b, ["finish", "--id", "d"])); group.leave() } }
+            group.wait()
+            let said = box.all
+            let made = H.store(b).state().all.filter { $0.item.proposal?.role == "growth" }
+            t.expectEqual(made.count, 1)
+            t.expectEqual(made.first.flatMap { stage(b, $0.item.id) }, .ready, said.map(\.text).joined(separator: " | "))
+            t.expectEqual(b.probe.calls, ["hello"])
+            t.expectEqual(said.filter { $0.text.contains("tested and ready") }.count >= 1, true, said.map(\.text).joined(separator: " | "))
+            t.expectEqual(said.filter { $0.text.contains("could not be carried out") }.count, 0, said.map(\.text).joined(separator: " | "))
+        },
         bench("a program that does not end is said as that, and the role stays ready") { t, b in
             try program(b, "sleep 30")
             let item = H.propose(b)

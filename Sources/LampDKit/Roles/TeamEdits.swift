@@ -36,11 +36,20 @@ public struct TeamEdits {
         try desk.locked { store in
             try desk.adopt(store, desk.disk())
             let written = RegistroStore(paths: paths).state()
-            let found = try store.read { try $0.all(TeamSave.self, where: "project = ? AND source = 'disk' AND state = 'saved' AND run IS NOT NULL AND (item IS NULL OR item != ?)",
+            let found = try store.read { try $0.all(TeamSave.self, where: "project = ? AND source = 'disk' AND state = 'saved' AND (item IS NULL OR item != ?)",
                                                     [.text(project), .text(Self.nothing)], order: "seq") }
-            // Not asked yet, or named and killed before it was written.
-            for save in found where save.item.map({ written[$0] == nil }) ?? true { try ask(store, save) }
+            // Not asked yet, or named and killed before it was written; with no run going, a change
+            // of what a role may do or spend is asked all the same: nobody knows whose it is.
+            for save in found where save.item.map({ written[$0] == nil }) ?? true {
+                if save.run != nil || Self.limits(save.changes) { try ask(store, save) } else if save.item == nil { try store.write { try $0.query("UPDATE teamSaves SET item = ? WHERE project = ? AND seq = ?", [.text(Self.nothing), .text(project), .int(Int64(save.seq))]) } }
+            }
         }
+    }
+
+    /// What a role may do or spend, where it runs and on which account: the person's (D270).
+    static func limits(_ changes: [TeamRevision.Change]) -> Bool {
+        let fields: Set<String> = ["permissions", "tokens", "agent", "runs", "host", "joined", "account", "budget", "manager", "shape"]
+        return changes.contains { !fields.isDisjoint(with: $0.fields) }
     }
 
     /// In the place of an item: a change there is nothing to ask about.
@@ -76,7 +85,7 @@ public struct TeamEdits {
         guard !mine.isEmpty else { return try name(Self.nothing) }
         let runs = (save.run ?? "").components(separatedBy: ",").map { ($0, Self.role(of: $0, project: save.project, in: paths)) }
         let roles = Set(runs.compactMap(\.1)).sorted(), others = runs.filter { $0.1 == nil }.map { "\($0.0) (a run of no role of the team)" }.sorted()
-        let who = roles.count == 1 && others.isEmpty ? roles[0] : roles.isEmpty && others.count == 1 ? "a run of no role of the team" : "a run of \((roles + others).joined(separator: " or "))"
+        let who = runs.isEmpty || save.run == nil ? "somebody" : roles.count == 1 && others.isEmpty ? roles[0] : roles.isEmpty && others.count == 1 ? "a run of no role of the team" : "a run of \((roles + others).joined(separator: " or "))"
         let own = roles.count == 1 && others.isEmpty && mine.allSatisfy { $0.path.hasPrefix("agents/\(roles[0])/") }
         let team = TeamsConfig.load(paths.teamsFile).projects[save.project]
         let detail = mine.map(Self.lines).joined(separator: "\n\n")

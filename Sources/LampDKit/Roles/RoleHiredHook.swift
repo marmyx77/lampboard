@@ -33,7 +33,8 @@ public struct RoleHiredHook {
         guard let program = team?.onHired else { return }
         guard !isSaid(hire) else { return }
         let said: String
-        if !program.hasPrefix("/") || !FileManager.default.isExecutableFile(atPath: program) {
+        if !program.hasPrefix("/") || !FileManager.default.isExecutableFile(atPath: program)
+            || (try? FileManager.default.attributesOfItem(atPath: program))?[.type] as? FileAttributeType != .typeRegular {
             said = "Your program for new roles is not executable: nothing was told."
         } else {
             let encoder = JSONEncoder()
