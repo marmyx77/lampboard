@@ -1,13 +1,13 @@
 # Code map
 
-~147,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~148,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  45,352 lines · 296 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  46,458 lines · 304 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  28,230 lines · 173 files   1908 cases, instantaneous
+  LampBoardTests/  28,819 lines · 177 files   1984 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -2419,6 +2419,26 @@ as a project installs it, a failure of its own read as «let it go». Categories
 directives switch off. Everyday work — builds, a push of one's branch, an internal
 TestFlight upload, reading mail — goes on.
 
+## `Schedule/`
+
+When something runs by the clock. Pure: no timer is on, and nothing here starts anything;
+the scheduler's tick, when it comes, is the caller.
+
+### `Cron.swift`, `CronClock.swift`, `MissedTicks.swift`
+Five fields, read strictly, each refusal with its field; the next tick in a zone, found by
+walking days; what a change of the clocks does (D225); and how many runs the ticks missed
+while the machine slept are worth, at most 25.
+
+### `RoutineVariables.swift`
+The `{{names}}` in a routine's title and text: their kinds, defaults, what is missing, and
+the words of one run.
+
+## `Interview/`
+
+### `InterviewText.swift`
+What a project's first agent says before any model is called: the greeting, the persona,
+and the card with two ways to start, refused when broken. The card's ids are fixed.
+
 ## `Teams/`
 
 The teams of a project (§4.7 and §9 of the plan "la cosa sola"): the folder that
@@ -2427,10 +2447,15 @@ check that no open work is left with nobody to pick it up. Pure, like the Regist
 they read: `lampd team` brings the disk and the clock.
 
 ### `Frontmatter.swift`
-The part of YAML a team's files use — a markdown file's header between two `---`
-lines, and the `.lampboard.yaml` sidecar: maps at any indent, lists, scalars, quoted
-strings, flow lists; what it cannot read stays a string for the validator to name.
-Ported from Paperclip's `parseFrontmatterMarkdown` (MIT; `Ported/PAPERCLIP.md`).
+A markdown file's header between two `---` lines, and the `.lampboard.yaml` sidecar;
+what it cannot read stays a string for the validator to name. Ported from Paperclip's
+`parseFrontmatterMarkdown` (MIT; `Ported/PAPERCLIP.md`).
+
+### `YamlReader.swift`, `YamlFlow.swift`, `YamlWriter.swift`
+The part of YAML those files and the skills' use: maps at any indent, lists, quoted
+strings with YAML's escapes, block scalars with their chomping, lists and maps on one
+line, a plain text over several. Nesting stops at 64. What the writer writes the reader
+gives back as it was: the suite checks it on every text that is hard to quote.
 
 ### `TeamFormat.swift`
 A team folder in the Agent Companies format: `TEAM.md` (name, description, schema,
@@ -3291,7 +3316,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1908 cases
+## `LampBoardTests/` — 1984 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3783,5 +3808,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and twenty-eight violations and demands two hundred and twenty-eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and thirty-one violations and demands two hundred and thirty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

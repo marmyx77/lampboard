@@ -686,6 +686,30 @@ s = open(p).read()
 open(p, "w").write(s.replace("facts?.session?.live == true || facts?.givenTo != nil", "facts != nil", 1))
 PY
 
+# A run lost one night a year, and one that comes twice: no day but those two shows it.
+protect Sources/LampBoardCore/Schedule/CronClock.swift
+attack_swift "a schedule lost in the hour the clocks skip" "the hour the clocks skip runs once" 1 <<'PY'
+p = "Sources/LampBoardCore/Schedule/CronClock.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("out.insert(found.first ?? afterGap(wall: wall))", "out.formUnion(found)", 1))
+PY
+
+# Asleep for a week, then everything missed at once.
+protect Sources/LampBoardCore/Schedule/MissedTicks.swift
+attack_swift "the missed runs with no cap" "the cap is 25" 1 <<'PY'
+p = "Sources/LampBoardCore/Schedule/MissedTicks.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("public static let cap = 25", "public static let cap = 2500", 1))
+PY
+
+# A team's accents lost with no word said.
+protect Sources/LampBoardCore/Teams/YamlFlow.swift
+attack_swift "an escaped accent read as the letters of its escape" "written as escapes are themselves" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/YamlFlow.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let scalar = plain[c] { return [scalar] }", "if c == \"u\" { return [c] }\n        if let scalar = plain[c] { return [scalar] }", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract

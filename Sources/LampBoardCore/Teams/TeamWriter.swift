@@ -70,21 +70,9 @@ public enum TeamWriter {
         return "---\n" + fields.joined(separator: "\n") + "\n---\n" + (text.isEmpty ? "" : "\n" + text + "\n")
     }
 
-    /// A one-line string as the header reads it back: in double quotes, with
-    /// its quotes and backslashes escaped and its line breaks as `\n`.
+    /// A one-line string as the header reads it back; a line break of any kind is one.
     static func quote(_ s: String) -> String {
-        var out = "\""
-        for c in s {
-            switch c {
-            case "\"": out += "\\\""
-            case "\\": out += "\\\\"
-            case "\n": out += "\\n"
-            case "\r": continue
-            case "\t": out += "\\t"
-            default: out.append(c)
-            }
-        }
-        return out + "\""
+        YamlWriter.quote(s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n"))
     }
 }
 

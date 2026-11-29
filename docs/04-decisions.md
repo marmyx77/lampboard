@@ -7907,3 +7907,18 @@ not allowed by a missing `if`.
 
 **Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
 to ask for: the line is missing from its table.
+
+## D225 · A schedule follows the clock on the wall, and runs once a day it is due
+
+**Decided.** A cron with an hour of its own follows the clock on the wall. An hour the clocks
+skip runs once, as soon as they have jumped; an hour that comes twice runs the first time
+only. A cron on every hour follows elapsed time: it runs in both, and adds nothing for the
+one skipped. A day of the month and a weekday both restricted are joined with «or», as cron
+does. A zone is a name of the zone database, never an abbreviation. Ticks missed while
+nothing ran are skipped unless the schedule asks for each, and then at most 25 run.
+
+**Why.** Paperclip tries every minute: a daily run at 02:30 is lost one night in spring and
+comes twice one night in autumn, and its server joins the two days with «and» while its own
+preview says «or». A preview that is not what happens is worse than none.
+
+**Signal to revisit.** Somebody who wants the second of the two hours.
