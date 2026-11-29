@@ -177,7 +177,7 @@ public final class NodePushes: @unchecked Sendable {
                 guard let registered = devices[alert.device] else { continue }
                 let content = next(PushContent(source: identity.name, journal: state.journal, seq: 0, at: now, title: alert.title,
                                                body: alert.body, session: alert.session, event: alert.event, counts: counts,
-                                               quiet: alert.quiet ? true : nil))
+                                               quiet: alert.quiet ? true : nil, about: alert.event == .summary ? .sessions : nil))
                 if let request = seal(content, kind: .alert, urgent: alert.urgent, to: alert.device, registered.registration,
                                       capability: registered.registration.capability, token: registered.registration.token, key: key, now: now) {
                     work.append((alert.device, request, .alert, alert.event, alert.session))
@@ -275,7 +275,7 @@ public final class NodePushes: @unchecked Sendable {
                     guard fresh.contains(line.id), rings else { continue }
                     guard !holds.holds(.alert, at: now) else { held += 1; continue }
                     let content = next(PushContent(source: identity.name, journal: state.journal, seq: 0, at: now, title: line.title,
-                                                   body: line.body, session: nil, event: .summary, counts: counts))
+                                                   body: line.body, session: nil, event: .summary, counts: counts, about: .inbox))
                     if let request = seal(content, kind: .alert, urgent: false, to: id, registration,
                                           capability: registration.capability, token: registration.token, key: key, now: now) {
                         work.append((id, request, .alert, .summary))
@@ -287,7 +287,7 @@ public final class NodePushes: @unchecked Sendable {
                     guard !holds.holds(.alert, at: now) else { held += 1; continue }
                     let content = next(PushContent(source: identity.name, journal: state.journal, seq: 0, at: now, title: line.title,
                                                    body: line.body, session: nil, event: .summary, counts: counts,
-                                                   quiet: known == nil ? nil : true))
+                                                   quiet: known == nil ? nil : true, about: .inbox))
                     if let request = seal(content, kind: .alert, urgent: false, to: id, registration,
                                           capability: registration.capability, token: registration.token, key: key, now: now,
                                           collapseId: PushCollapse.id(item: line.id, secret: secret)) {
@@ -370,7 +370,7 @@ public final class NodePushes: @unchecked Sendable {
     private func next(_ content: PushContent) -> PushContent {
         state.seq += 1
         return PushContent(source: content.source, journal: content.journal, seq: state.seq, at: content.at, title: content.title,
-                           body: content.body, session: content.session, event: content.event, counts: content.counts, quiet: content.quiet)
+                           body: content.body, session: content.session, event: content.event, counts: content.counts, quiet: content.quiet, about: content.about)
     }
 
     private func seal(_ content: PushContent, kind: PushKind, urgent: Bool, to device: String, _ registration: V1PushRegistration,

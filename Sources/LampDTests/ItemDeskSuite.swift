@@ -121,6 +121,21 @@ enum ItemDeskSuite {
             t.expect(h.store.state()[other]?.gift.note?.hasSuffix("give it to another agent.") == true, h.store.state()[other]?.gift.note ?? "")
         },
 
+        TestCase("A problem is given to its agent once, and stays until its check passes") { t in
+            let h = A.home()
+            guard let box = A.FakeBox(path: h.socket) else { return t.fail("no fake box") }
+            defer { box.stop() }
+            A.startSession(h)
+            teams(h)
+            guard let id = new(h, ["--kind", "problem", "--project", "shop", "--title", "Feed down", "--identity", "feed", "--every", "300"]) else { return t.fail("not written") }
+            t.expectNil(press(h, RegistroAction(item: id, verb: .give, to: "shop/director"), at: t0 + 60))
+            for minute in 2...4 { _ = AnswerCourier(paths: h.paths).run(now: t0 + Double(60 * minute)) }
+            let got = box.settle(2)
+            t.expectEqual(got.count, 1, "given to its agent once")
+            t.expect(got.first.flatMap(A.content).map { A.text($0.user).contains("when its check passes") } == true, "not on its word")
+            t.expectEqual(h.store.state()[id]?.isOpen, true)
+        },
+
         TestCase("The agents offered are the project's: a worktree's conversation is its repository's, another project's is not") { t in
             let h = A.home()
             guard let box = A.FakeBox(path: h.socket) else { return t.fail("no fake box") }

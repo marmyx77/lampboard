@@ -62,7 +62,7 @@ An item's page offers the person a way forward. Write it, do not describe it:
 - `--link https://… --link-title "pull request 12"`: an «Open pull request 12» button.
   Web addresses only.
 - `--check "<command>"`: one command that only looks, and exits 0 once it is done.
-  «I did it» runs it at once: done, or «Not yet». Without it a step closes on the
+  The page shows it, and «I did it» runs it at once: done, or «Not yet». Without it a step closes on the
   person's word, and the page says so; a problem waits for its own probe.
 - `--if-nothing "<words>"`: what happens if they do nothing.
 

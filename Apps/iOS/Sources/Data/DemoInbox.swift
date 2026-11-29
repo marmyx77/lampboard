@@ -26,7 +26,15 @@ enum DemoInbox {
         let toHistory: Bool
     }
 
-    static func payload(start: Date, elapsed: TimeInterval, gone: [String: Gone]) -> RegistroInboxJSON.Payload? {
+    /// What an item's page draws (`ItemFacts`), as `lampd` would send it.
+    private static func facts(owner: String, opened: Date, verbs: [String], more: [String: Any] = [:]) -> [String: Any] {
+        ["openedAt": iso(opened), "owner": "\(owner)/director", "ownerName": "director", "verbs": verbs, "hand": false,
+         "give": [["id": "\(owner)/director", "name": "director", "live": true], ["id": "\(owner)/builder", "name": "builder", "live": false]]]
+            .merging(more) { _, new in new }
+    }
+
+    /// - Parameter asked: «I did it» was said of the broken backup: its check says not yet.
+    static func payload(start: Date, elapsed: TimeInterval, gone: [String: Gone], asked: Bool = false) -> RegistroInboxJSON.Payload? {
         let now = start.addingTimeInterval(elapsed)
         var rows: [[String: Any]] = []
         func row(_ id: String, _ section: String, _ mark: String, _ title: String, project: String, time: Date,
@@ -34,6 +42,8 @@ enum DemoInbox {
             var value: [String: Any] = [
                 "id": id, "section": section, "mark": mark, "title": title, "project": project, "account": "demo",
                 "count": 1, "time": iso(time), "maybeAnswered": false, "directorUnseen": false, "kind": kind, "via": "cli",
+                "facts": facts(owner: project, opened: section == "needsYou" ? now.addingTimeInterval(-40 * 60) : time,
+                               verbs: section == "fyi" ? ["accept_unverified"] : ["answer", "done", "snooze", "give"]),
             ]
             value.merge(extra) { _, new in new }
             if let left = gone[id] {
@@ -47,7 +57,15 @@ enum DemoInbox {
             rows.append(value)
         }
         row("backup", "broken", "red", "Nightly backup not written since 06:10", project: "infra",
-            time: now.addingTimeInterval(-3.5 * 3600), kind: "problem", extra: ["phase": "broken", "count": 2])
+            time: now.addingTimeInterval(-3.5 * 3600), kind: "problem", extra: [
+                "phase": "broken", "count": 2, "detail": "The backup disk answers, and the job is signed out.",
+                "facts": facts(owner: "infra", opened: now.addingTimeInterval(-3.5 * 3600), verbs: ["did", "snooze", "give"], more: [
+                    "hand": true, "why": "The sign-in is yours.", "step": "backup login --name infra",
+                    "check": ["last": iso(now.addingTimeInterval(-240)), "ok": false, "every": 300, "good": 0, "needed": 2, "notYet": asked],
+                    "timeline": [["at": iso(now.addingTimeInterval(-3.5 * 3600)), "text": "Reported"],
+                                 ["at": iso(now.addingTimeInterval(-3.2 * 3600)), "text": "Still failing after the wait: Broken", "tone": "bad"]],
+                ]),
+            ])
         let deadline = now.addingTimeInterval(2 * 3600)
         row("merge", "needsYou", "amber", "Merge the search rewrite into main?", project: "search", time: deadline,
             kind: "question", extra: [
@@ -62,7 +80,12 @@ enum DemoInbox {
                             ["id": "lapse", "label": "Let it lapse", "recommended": false, "onlyYou": false]],
             ])
         row("key", "needsYou", "amber", "Rotate the staging key on the dashboard", project: "api",
-            time: now.addingTimeInterval(-25 * 60), kind: "only_you")
+            time: now.addingTimeInterval(-25 * 60), kind: "only_you", extra: [
+                "facts": facts(owner: "api", opened: now.addingTimeInterval(-25 * 60), verbs: ["answer", "done", "snooze", "did", "give"], more: [
+                    "hand": true, "why": "Keys are yours by rule: no agent holds them.", "step": "keys rotate staging --verify",
+                    "link": ["url": "https://example.com/keys", "title": "the dashboard"],
+                ]),
+            ])
         row("docs", "fyi", "grey", "Shipped the docs, version 2.4", project: "docs",
             time: now.addingTimeInterval(-90 * 60), kind: "delivered", extra: ["verified": false])
         row("logo", "history", "grey", "Picked the new logo", project: "site",

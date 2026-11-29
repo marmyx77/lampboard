@@ -9,11 +9,16 @@ import SwiftUI
 struct InboxView: View {
     @Environment(LightsStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
     @State private var historyShown = false
+    /// The item whose page is open.
+    @State private var path: [String] = []
+    /// A conversation of an item, opened on the Sessions tab.
+    var open: (Destination) -> Void = { _ in }
 
     var body: some View {
         let board = store.inboxBoard
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if let inbox = board.payload {
                     Section {
@@ -41,7 +46,9 @@ struct InboxView: View {
                                 .listRowBackground(Theme.window)
                                 .accessibilityIdentifier("inbox.history")
                             if historyShown {
-                                ForEach(history, id: \.id) { row in InboxRowView(row: row, state: nil, buttons: [], press: { _ in }) }
+                                ForEach(history, id: \.id) { row in
+                                    InboxRowView(row: row, state: nil, buttons: [], press: { _ in }, show: { path.append(row.id) })
+                                }
                             }
                         }
                     }
@@ -65,6 +72,7 @@ struct InboxView: View {
             .refreshable { await store.loadInbox(fresh: true) }
             // Each time the tab is shown: what waits now.
             .task { await store.loadInbox(fresh: true) }
+            .navigationDestination(for: String.self) { InboxItemView(rowId: $0, open: open) }
         }
         .accessibilityIdentifier("inbox.screen")
     }
@@ -76,20 +84,32 @@ struct InboxView: View {
         let buttons = takes ? InboxButton.buttons(for: row) : []
         let idle = state != .sending && !isTaken(state)
         return InboxRowView(row: row, state: state, buttons: buttons, unpaired: !takes,
-                            press: { button in Task { await store.press(button, on: row) } })
+                            press: { press($0, row) }, show: { path.append(row.id) })
             .contextMenu {
                 if idle {
                     ForEach(buttons) { button in
-                        Button(button.title) { Task { await store.press(button, on: row) } }
+                        Button(button.title) { press(button, row) }
                     }
                 }
             }
             .swipeActions(edge: .trailing) {
-                if idle, let snooze = buttons.first(where: { $0.kind == .snooze }) {
+                // Every open question and problem can be put off, whatever its buttons.
+                if idle, takes, row.section != "fyi" {
+                    let snooze = InboxButton(kind: .snooze, label: "Tomorrow 9:00", prominent: false, onlyYou: false)
                     Button("Tomorrow") { Task { await store.press(snooze, on: row) } }
                         .tint(Theme.accent)
                 }
             }
+    }
+
+    /// A button: sent to the machine, or opened here.
+    private func press(_ button: InboxButton, _ row: RegistroInboxJSON.RowPayload) {
+        switch button.kind {
+        case .link(let url): openURL(url)
+        case .open(let id):
+            if let session = store.session(id) { open(store.destination(for: session)) } else { path.append(row.id) }
+        default: Task { await store.press(button, on: row) }
+        }
     }
 
     private func isTaken(_ state: InboxBoard.RowState?) -> Bool {
@@ -105,15 +125,26 @@ private struct InboxRowView: View {
     let buttons: [InboxButton]
     var unpaired = false
     let press: (InboxButton) -> Void
+    /// The item's page.
+    var show: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Circle().fill(InboxText.color(row.mark)).frame(width: 9, height: 9).padding(.top, 5)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                // The project and the one time, on one line as the mock has them (`.t2`).
-                Text(InboxText.meta(row)).font(.footnote).foregroundStyle(Theme.muted)
+                // A tap on the words opens the item's page, as in the mock.
+                Button(action: show) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        // The project and the one time, on one line as the mock has them (`.t2`).
+                        Text(InboxText.meta(row)).font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("inbox.show.\(row.id)")
                 if let note = row.directorNote {
                     Text("The director: \(note)").font(.footnote).foregroundStyle(Theme.muted)
                 }

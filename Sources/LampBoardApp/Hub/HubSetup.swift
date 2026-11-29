@@ -11,6 +11,7 @@ enum HubSetup {
     static func make(
         store: StateStore, panel: PanelController, live: LiveWindowController, server: SignalServer?, port: UInt16,
         inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>? = nil,
+        refusals: AnyPublisher<(host: String, refused: ItemRefusal), Never> = Empty().eraseToAnyPublisher(),
         teams: AnyPublisher<[String: TeamsWire], Never>? = nil,
         todays: AnyPublisher<[String: TodayJSON.Payload], Never>? = nil,
         sendToNode: @escaping (MacToNode, String) -> Bool = { _, _ in false }
@@ -65,7 +66,11 @@ enum HubSetup {
             }
         )
         deps.inbox = inboxes.map { publisher in
-            HubInboxFeed(inboxes: publisher) { host, action in sendToNode(MacToNode(item: action, at: Date()), host) }
+            HubInboxFeed(inboxes: publisher, refusals: refusals) { host, action in
+                // Under a fake home the machine «test» takes whatever is pressed.
+                if AppConfig.isUsingHomeOverride, host == "test" { return true }
+                return sendToNode(MacToNode(item: action, at: Date()), host)
+            }
         }
         deps.bar = panel.bar
         deps.column = { [weak panel] in
@@ -96,6 +101,7 @@ enum HubSetup {
         }
         let model = HubModel(deps: deps)
         let hub = HubWindowController(model: model)
+        deps.inbox?.hands = inboxHands(model: model, store: store)
         panel.openHub = { [weak hub] id in hub?.show(session: id) }
         let launcher = SessionLauncher(store: store) { [weak hub] started in hub?.show(started) }
         model.launcher = launcher
@@ -163,6 +169,39 @@ enum HubSetup {
             if hub?.isOpen == false { model?.close() }
         }
         return hub
+    }
+
+    /// What the Inbox's buttons do outside the Registro. Under a fake home
+    /// nothing leaves the app: no browser, no pasteboard, no Touch ID.
+    static func inboxHands(model: HubModel, store: StateStore) -> HubInboxHands {
+        var hands = HubInboxHands()
+        hands.show = { [weak model] id in
+            guard let model, store.state.session(named: id) != nil else { return false }
+            store.markSeen(sessionId: id)
+            model.selected = id
+            return true
+        }
+        hands.resume = { [weak model] id, folder, host in
+            guard !AppConfig.isUsingHomeOverride else { return }
+            model?.resumeSession(id, folder: folder, host: host)
+        }
+        hands.proposal = { [weak model] host, item, add in
+            guard let teams = model?.deps.teams else { return false }
+            for team in teams.nodes[host]?.teams ?? [] {
+                guard let proposal = team.proposals.first(where: { $0.item == item }) else { continue }
+                let ref = HubProjectRef(root: team.folder, host: host == "test" ? nil : host)
+                Task { await teams.answer(proposal, host: host, ref: ref, add: add) }
+                return true
+            }
+            return false
+        }
+        guard AppConfig.isUsingHomeOverride else {
+            hands.open = { NSWorkspace.shared.open($0) }
+            return hands
+        }
+        hands.copy = { _ in }
+        hands.confirm = { _, answer in answer(true) }
+        return hands
     }
 
     /// Where a session's transcript is read: the file here, or its path on its machine.

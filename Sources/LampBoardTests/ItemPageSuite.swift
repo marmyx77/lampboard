@@ -107,7 +107,7 @@ enum ItemPageSuite {
             t.expectEqual(page.actions.map(\.title), ["Open session", "Give to…"])
             t.expectEqual(page.give.map(\.name), ["director", "builder"])
             t.expectEqual(texts(page).first, "Live state|08:20 · failed|every 5 minutes|" + ItemPage.nothing)
-            t.expect(page.session == nil, "the session is among the buttons")
+            t.expectEqual(page.session?.title, "Open session", "at the end of the provenance, as the mock")
             // At rest, its conversation is taken up again; unknown, there is no button that does nothing.
             t.expectEqual(Self.page(broken(), now: 21, live: false)?.page.actions.map(\.title), ["Resume session"])
             t.expectEqual(Self.page(broken(), now: 21)?.page.actions, [])
@@ -168,6 +168,7 @@ enum ItemPageSuite {
             var step = R.item("key", .onlyYou, gesture: true)
             step.check = "test -f /tmp/example-key"
             var events = [R.ev(0, .created(step)), act("key", .did, 1)]
+            t.expectEqual(page([R.ev(0, .created(step))], now: 1)?.page.status, "«I did it» runs its check: test -f /tmp/example-key", "shown before it runs")
             guard let checking = page(events, now: 1) else { return t.fail("closed on a word") }
             t.expectEqual(checking.page.actions.first?.title, "Checking…")
             t.expectEqual(checking.page.status, "Checking…")
@@ -181,9 +182,9 @@ enum ItemPageSuite {
             t.expectEqual(done.row.section, "history")
             t.expectEqual(done.row.closeReason, "verified")
             t.expectEqual(done.page.closed, "done, verified at 08:04 by the check")
-            t.expectEqual(done.page.timeline.map(\.text), ["Written", "You said you did it, from mac", "You said done; the check says not yet",
-                                                           "You said you did it, from mac", "The check could not run",
-                                                           "You said you did it, from mac", "The check sees it done"])
+            t.expectEqual(done.page.timeline.map(\.text), ["Written", "You said you did it, from Mac", "You said done; the check says not yet",
+                                                           "You said you did it, from Mac", "The check could not run",
+                                                           "You said you did it, from Mac", "The check sees it done"])
         },
 
         TestCase("I did it, with no check: the person's word closes it, and it says so") { t in

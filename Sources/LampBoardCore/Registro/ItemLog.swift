@@ -40,7 +40,7 @@ public enum ItemLog {
             return checked(ok)
         case .answered(_, _, _, _, let device):
             guard was?.isOpen == true, now.closed?.reason == .answered, let answer = now.answer else { return nil }
-            return ("Answered «\(label(answer, now))» from \(device)", nil)
+            return ("Answered \"\(label(answer, now))\" from \(ItemWords.device(device))", nil)
         case .freeMessage:
             guard was?.maybeAnswered == false, now.maybeAnswered else {
                 return was?.isOpen == true && now.closed?.reason == .seenInConversation ? ("You wrote in the conversation after it", nil) : nil
@@ -66,7 +66,7 @@ public enum ItemLog {
             }
         case .closed(_, let reason, let by):
             guard was?.closed?.reason != now.closed?.reason else { return nil }
-            return (CloseText.word(reason) + (by.isEmpty ? "" : " by \(by)"), nil)
+            return (CloseText.word(reason) + (by.isEmpty ? "" : " by \(ItemWords.device(by))"), nil)
         case .ownerGone(_, let to):
             return was?.ownerGoneTo != now.ownerGoneTo ? ("Its owner is gone: passed to \(to)", nil) : nil
         case .directorNote(_, let text):
@@ -80,7 +80,7 @@ public enum ItemLog {
             case .failed: return (detail ?? "Not delivered yet", "bad")
             }
         case .did(_, let by):
-            return was?.isOpen == true ? ("You said you did it, from \(by)", nil) : nil
+            return was?.isOpen == true ? ("You said you did it, from \(ItemWords.device(by))", nil) : nil
         case .ran(_, _, let ok, let detail):
             return ok ? ("You ran the act", nil) : ("You ran the act: \(detail ?? "it failed")", "bad")
         case .split:

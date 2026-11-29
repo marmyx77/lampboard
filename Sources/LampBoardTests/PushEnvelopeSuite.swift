@@ -37,6 +37,24 @@ enum PushEnvelopeSuite {
             t.expectEqual(PushEnvelope.open(sealed, with: receiving), content(), "what was sealed")
         },
 
+        TestCase("What a push with no session is about: as it says; from an older source, by the Registro's own titles only") { t in
+            func push(_ title: String, _ about: PushAbout? = nil, session: String? = nil, event: PushEvent = .summary) -> PushContent {
+                PushContent(source: "m", journal: "j", seq: 1, at: t0, title: title, body: "", session: session, event: event, about: about)
+            }
+            t.expectEqual(push("studio").subject, .sessions, "a Mac going to sleep, what a push with no session is about")
+            t.expectEqual(push("LampBoard").subject, .sessions, "what waited while the person was in one session")
+            t.expectEqual(push("Needs you · shop").subject, .inbox)
+            t.expectEqual(push("Broken · shop · ×2").subject, .inbox)
+            t.expectEqual(push("studio", .inbox).subject, .inbox, "what it says wins")
+            t.expectNil(push("shop", event: .waiting).subject)
+            // An older reader ignores the field; a newer word is not a refusal.
+            let encoder = JSONEncoder()
+            guard let data = try? encoder.encode(push("x", .inbox)) else { return t.fail("not encoded") }
+            t.expectEqual((try? JSONDecoder().decode(PushContent.self, from: data))?.about, .inbox)
+            let odd = String(decoding: data, as: UTF8.self).replacingOccurrences(of: #""about":"inbox""#, with: #""about":"tomorrow""#)
+            t.expectEqual((try? JSONDecoder().decode(PushContent.self, from: Data(odd.utf8)))?.about, .sessions)
+        },
+
         TestCase("An envelope for another pair does not open") { t in
             guard let sending = keys()?.mac,
                   let sealed = try? PushEnvelope.seal(content(), with: sending),

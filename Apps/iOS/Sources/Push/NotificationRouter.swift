@@ -55,13 +55,14 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         let session = verified ? info["session"] as? String : nil
         let source = verified ? info["source"] as? String : nil
         let event = verified ? info["event"] as? String : nil
+        let about = verified ? info["about"] as? String : nil
         let action = response.actionIdentifier
         await MainActor.run {
             switch action {
             case PushCategories.silence:
                 if let session, let source { AppModel.store.silence(session: session, sourceId: source) }
             case UNNotificationDefaultActionIdentifier, PushCategories.open:
-                if let url = PushLink.url(sourceId: source, session: session, event: event) {
+                if let url = PushLink.url(sourceId: source, session: session, event: event, about: about) {
                     UIApplication.shared.open(url)
                 }
             default:

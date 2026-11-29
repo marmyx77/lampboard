@@ -1,14 +1,14 @@
 # Code map
 
-~130,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~131,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  40,364 lines · 265 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    36,195 lines · 188 files   shell: AppKit, network, windows
-  LampBoardTests/  26,163 lines · 166 files   1803 cases, instantaneous
-  LampBoardE2E/    6,163 lines · 27 files   207 cases, the real binary
+  LampBoardCore/  40,397 lines · 265 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    37,090 lines · 190 files   shell: AppKit, network, windows
+  LampBoardTests/  26,182 lines · 166 files   1804 cases, instantaneous
+  LampBoardE2E/    6,298 lines · 27 files   210 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -17,7 +17,7 @@ Sources/
   NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
   LampDKit/         8,326 lines · 45 files   lampd: the Linux machine's service
   LampD/              635 lines · 1 files   lampd's command line
-  LampDTests/         3,900 lines · 17 files   lampd's suite, on Linux
+  LampDTests/         3,915 lines · 17 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2665,7 +2665,7 @@ the Dock when it was minimised (a panel's click does not activate LampBoard, and
 macOS 14 may not), redraws the sidebar when the panel changes — an order, a name,
 a mute —, and on a fake home says what it shows, for the tests.
 
-### `HubSetup.swift` · 161
+### `HubSetup.swift` · 217
 Builds the Hub and wires it to the panel, the live view and the Dock.
 
 ### `HubModel.swift` · 446
@@ -2698,14 +2698,22 @@ session), and the line that says Today never rings and never asks.
 
 ### `HubInbox.swift`
 The Registro's Inbox in the Hub (D191): `HubInboxFeed` keeps every machine's Inbox
-as one, from what their `lampd` sends on the tunnel's link; the row at the top of
-the column — the one number, and the headline, or in red that the checks stopped;
-the page at the centre — the headline and the beat, Broken, Needs you, FYI, the
-History folded, a mark, a title and one time per row — and beside it what an item
-is, what happens if the person does nothing, what the proposal does, and the buttons:
-the options, only the true default drawn as one and an only-you option never first,
-tomorrow at nine, done, clear, accept unverified; an item chosen is an item seen,
-and every gesture goes to the machine that keeps it, on the tunnel's link.
+as one, from what their `lampd` sends on the tunnel's link, and is what the list and
+the page press: an option (Touch ID first when it is only the person's), a reply, a
+gift, a date, «I did it», undo; a refusal, here or the machine's, said under the
+buttons; the mock's keys. An item chosen is an item seen. The row at the top of the
+column — the one number, what is most urgent, the whole headline as its tooltip —
+and `HubInboxHands`, what a button does outside the Registro.
+
+### `HubInboxList.swift`
+The list as the approved mock draws it: the sentence and what is being checked,
+Broken, Needs you, FYI folded by project, the History, the foot; the rows, their
+marks, and the keys.
+
+### `HubInboxPage.swift`
+An item's page as the mock draws it, from `ItemPage`: the kind, what it is, the live
+state, «If you do nothing» with the frozen act, why you, the step with its Copy, the
+buttons and what they open, the timeline, the provenance.
 
 ### `HubFilesModel.swift` · 216
 The open session's project as the Hub shows it (D156): its tree, what git and the
@@ -3119,7 +3127,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1803 cases
+## `LampBoardTests/` — 1804 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3389,7 +3397,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 207 cases
+## `LampBoardE2E/` — 210 cases
 
 | Suite | Covers |
 |---|---|
@@ -3578,5 +3586,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and fifty-one violations and demands one hundred and fifty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and fifty-eight violations and demands one hundred and fifty-eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

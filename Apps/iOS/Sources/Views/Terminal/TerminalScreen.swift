@@ -21,6 +21,10 @@ struct TerminalScreen: View {
     let openReading: () -> Void
     /// Somewhere else: the project's shell (W3).
     var openElsewhere: (Destination) -> Void = { _ in }
+    /// Off screen because another tab is in front (iPad, P2): true, and the
+    /// client stays; what to give back if the window leaves it meanwhile.
+    var hidden: (@escaping () -> Void) -> Bool = { _ in false }
+    var shown: () -> Void = {}
 
     @State private var terminal: TerminalSession?
     /// A Yes on a command that destroys, waiting for the second yes.
@@ -190,10 +194,21 @@ struct TerminalScreen: View {
         } message: { pending in
             Text(pending.ask)
         }
-        .onAppear(perform: attach)
+        .onAppear {
+            shown()
+            attach()
+        }
         // A terminal off screen is a connection given back: with NodeLink it is an
         // ssh channel and a tmux client, not only a view.
-        .onDisappear(perform: detach)
+        .onDisappear {
+            guard let terminal else { return }
+            let id = sessionId, terminals = store.terminals
+            guard !hidden({
+                terminal.onDroppedFiles = nil
+                terminals.park(id)
+            }) else { return }
+            detach()
+        }
         .onChange(of: sessionId) { _, _ in
             detach()
             attach()

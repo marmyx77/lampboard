@@ -160,7 +160,7 @@ public final class MacPushes: @unchecked Sendable {
                 guard let registered = devices[alert.device] else { continue }
                 let content = next(PushContent(source: identity.name, journal: state.journal, seq: 0, at: now, title: alert.title,
                                                body: alert.body, session: alert.session, event: alert.event, counts: counts,
-                                               quiet: alert.quiet ? true : nil))
+                                               quiet: alert.quiet ? true : nil, about: alert.event == .summary ? .sessions : nil))
                 if let request = seal(content, kind: .alert, urgent: alert.urgent, device: alert.device, registered.registration,
                                       capability: registered.registration.capability, token: registered.registration.token,
                                       key: key, now: now) {
@@ -200,7 +200,7 @@ public final class MacPushes: @unchecked Sendable {
                 let registration = registered.registration
                 if let note {
                     let content = next(PushContent(source: identity.name, journal: state.journal, seq: 0, at: now, title: note.title,
-                                                   body: note.body, session: nil, event: .summary, counts: counts))
+                                                   body: note.body, session: nil, event: .summary, counts: counts, about: .sessions))
                     if let request = seal(content, kind: .alert, urgent: false, device: id, registration,
                                           capability: registration.capability, token: registration.token, key: key, now: now) {
                         work.append(Work(device: id, request: request, kind: .alert, event: .summary, session: nil))
@@ -285,7 +285,7 @@ public final class MacPushes: @unchecked Sendable {
     private func next(_ content: PushContent) -> PushContent {
         state.seq += 1
         return PushContent(source: content.source, journal: content.journal, seq: state.seq, at: content.at, title: content.title,
-                           body: content.body, session: content.session, event: content.event, counts: content.counts, quiet: content.quiet)
+                           body: content.body, session: content.session, event: content.event, counts: content.counts, quiet: content.quiet, about: content.about)
     }
 
     private func seal(_ content: PushContent, kind: PushKind, urgent: Bool, device: String, _ registration: V1PushRegistration,

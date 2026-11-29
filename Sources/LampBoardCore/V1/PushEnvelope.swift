@@ -86,9 +86,13 @@ public struct PushContent: Codable, Equatable, Sendable {
     /// Delivered without a sound: the other devices' copy, two minutes after
     /// the one last used rang and nobody opened it (Q9).
     public let quiet: Bool?
+    /// What a news with no session is about, and so what its tap opens: an item
+    /// of the Registro, or what waits among the sessions. `nil` from a source
+    /// that predates it.
+    public let about: PushAbout?
 
     public init(source: String, journal: String, seq: Int, at: Date, title: String, body: String, session: String?,
-                event: PushEvent? = nil, counts: PushCounts? = nil, quiet: Bool? = nil) {
+                event: PushEvent? = nil, counts: PushCounts? = nil, quiet: Bool? = nil, about: PushAbout? = nil) {
         self.v = PushEnvelope.version
         self.source = source
         self.journal = journal
@@ -100,6 +104,26 @@ public struct PushContent: Codable, Equatable, Sendable {
         self.event = event
         self.counts = counts
         self.quiet = quiet
+        self.about = about
+    }
+
+    /// What it is about: as it says, or, from a source that does not say, the
+    /// Registro only when its title is one of the Registro's own (`lampd` wrote
+    /// «Needs you · …» and «Broken · …» before it named it).
+    public var subject: PushAbout? {
+        if let about { return about }
+        guard session == nil, event == .summary else { return nil }
+        return title.hasPrefix("Needs you · ") || title.hasPrefix("Broken · ") ? .inbox : .sessions
+    }
+}
+
+/// What a news with no session is about.
+public enum PushAbout: String, Codable, Sendable {
+    case inbox, sessions
+
+    /// A word this does not know is not one: the envelope still opens.
+    public init(from decoder: Decoder) throws {
+        self = PushAbout(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .sessions
     }
 }
 

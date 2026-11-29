@@ -136,8 +136,7 @@ public struct ItemPage: Sendable, Equatable {
         let lines = facts?.timeline ?? []
         timeline = row.section == "broken" || lines.count > 1 ? lines : []
         provenance = words.provenance(row)
-        // A broken item has it among its buttons.
-        session = row.section == "broken" ? nil : Self.session(facts)
+        session = Self.session(facts)
     }
 
     /// The owner's conversation as a button: opened when it runs, taken up
@@ -490,15 +489,25 @@ public struct ItemWords: Sendable {
             return "You said you did it at \(when(asked)). Its own check says it" + (due.map { ", by \(when($0))." } ?? ".")
         }
         if check.notYet { return "Not yet: the check still fails." }
-        return check.note
+        // What a press would run is shown before it is pressed.
+        return check.note ?? check.command.map { "«I did it» runs its check: \($0)" }
+    }
+
+    /// The device as a person calls it.
+    static func device(_ name: String) -> String {
+        switch name {
+        case "mac": return "Mac"
+        case "phone": return "iPhone"
+        default: return name
+        }
     }
 
     /// How it left, in the mock's words.
     func closed(_ row: RegistroInboxJSON.RowPayload) -> String {
         let at = " at \(when(row.time))"
-        let from = row.facts?.closedBy.map { " from \($0)" } ?? ""
+        let from = row.facts?.closedBy.map { " from \(Self.device($0))" } ?? ""
         switch row.closeReason.flatMap(CloseReason.init(rawValue:)) {
-        case .answered?: return row.facts?.answer.map { "answered «\($0)»\(at)\(from)" } ?? "answered\(at)"
+        case .answered?: return row.facts?.answer.map { "answered \"\($0)\"\(at)\(from)" } ?? "answered\(at)"
         case .done?: return row.facts?.onWord == true ? "done\(at), on your word: nothing checks it" : "done\(at)\(from)"
         case .verified?: return "done, verified\(at) by the check"
         case .recovered?: return "back\(at): the check passed"

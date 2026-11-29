@@ -2,43 +2,92 @@ import AppKit
 import Combine
 import Foundation
 import LampBoardCore
+import LocalAuthentication
 import SwiftUI
 
 /// The Registro's Inbox in the Hub (ADR-69, D191): one row at the top of the
 /// column, and one page at the centre — Broken, Needs you, FYI, History. The
-/// rows of the sessions do not change: the Inbox sits above them, apart.
+/// rows of the sessions do not change: the Inbox sits above them, apart. The
+/// list is `HubInboxList`, an item's page `HubInboxPage`.
 @MainActor
 final class HubInboxFeed: ObservableObject {
+
+    /// A choice opened under an item's buttons.
+    enum Opened: String { case give, snooze, reply }
+
     /// Every machine's Inbox, as one (the person sees everything, Q9).
     @Published private(set) var inbox: RegistroInboxJSON.Payload?
     @Published var chosen: String? {
         didSet {
             guard chosen != oldValue else { return }
-            // A draft belongs to the item it was written for (finding 9).
+            // A draft belongs to the item it was written for (finding 9), and
+            // so does what was last said of one.
             reply = ""
+            opened = nil
+            sent = nil
+            copied = false
             if let chosen { act(chosen, .seen) }
         }
     }
     @Published var historyShown = false
+    /// The projects of FYI folded open.
+    @Published var groups: Set<String> = []
     /// The words being written as an answer, for the chosen item.
     @Published var reply = ""
-    /// What was last sent, said under the buttons until the next Inbox comes.
+    @Published var opened: Opened?
+    /// The Step's Copy, just pressed.
+    @Published var copied = false
+    /// The day of Snooze…'s own field.
+    @Published var snoozeDay = Date().addingTimeInterval(7 * 86400)
+    /// What was last sent, or why it was not, under the buttons until the next Inbox comes.
     @Published private(set) var sent: String?
-    private var watch: AnyCancellable?
+    /// A refusal of an item that is not the one shown any more.
+    @Published private(set) var notice: String?
+    private var watches: Set<AnyCancellable> = []
     /// Sends an action to the machine that keeps the item: its host, the action;
     /// false when no link to that machine is up and nothing went.
     private let send: (String, RegistroAction) -> Bool
+    /// What a button does outside the Registro; set once the Hub is built.
+    var hands = HubInboxHands()
+    /// For the tests' report: what was sent, and what was opened.
+    private(set) var pressed: [RegistroAction] = []
+    private(set) var went: [String] = []
 
     init(inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>,
+         refusals: AnyPublisher<(host: String, refused: ItemRefusal), Never> = Empty().eraseToAnyPublisher(),
          send: @escaping (String, RegistroAction) -> Bool) {
         self.send = send
-        watch = inboxes.map(RegistroInboxJSON.merge).receive(on: RunLoop.main)
+        inboxes.map(RegistroInboxJSON.merge).receive(on: RunLoop.main)
             .sink { [weak self] merged in
-                self?.inbox = merged
-                self?.sent = nil
+                guard let self else { return }
+                // A refusal stays while its item does: the next beat, a moment
+                // later, must not wipe the reason.
+                if self.inbox != merged, self.refusal == nil || merged?.rows.contains(where: { $0.id == self.chosen }) == false {
+                    self.sent = nil
+                    self.refusal = nil
+                }
+                self.inbox = merged
                 // The one number, on the Dock too (§4.1): what needs the person.
                 NSApp?.dockTile.badgeLabel = HubInboxText.badge(merged)
             }
+            .store(in: &watches)
+        refusals.receive(on: RunLoop.main)
+            .sink { [weak self] host, refused in self?.refused(host: host, refused) }
+            .store(in: &watches)
+    }
+
+    /// The machine's reason, kept under the buttons of its item.
+    private var refusal: ItemRefusal?
+
+    func refused(host: String, _ refused: ItemRefusal) {
+        refusal = refused
+        let id = "\(host)/\(refused.item)"
+        guard chosen == id else {
+            // The person moved on: said at the top of the list, by its item.
+            notice = "Not done on «\(inbox?.rows.first { $0.id == id }?.title ?? refused.item)»: \(refused.why)."
+            return
+        }
+        sent = "Not done: \(refused.why)."
     }
 
     /// For the tests and the demo: a fixed Inbox.
@@ -54,19 +103,241 @@ final class HubInboxFeed: ObservableObject {
     }
 
     @discardableResult
-    func act(_ id: String, _ verb: RegistroAction.Verb, option: String? = nil, text: String? = nil, until: Date? = nil) -> Bool {
+    func act(_ id: String, _ verb: RegistroAction.Verb, option: String? = nil, text: String? = nil, until: Date? = nil,
+             to: String? = nil) -> Bool {
         guard let (host, item) = Self.split(id) else { return false }
-        let went = send(host, RegistroAction(item: item, verb: verb, option: option, text: text, until: until))
+        let action = RegistroAction(item: item, verb: verb, option: option, text: text, until: until, to: to)
+        // Refused here for the same reason it would be refused there, and said.
+        if let problem = action.problem {
+            sent = "Not sent: \(problem)."
+            return false
+        }
+        let went = send(host, action)
         guard verb != .seen else { return went }
-        sent = went ? "Sent to \(host): \(verb == .answer ? "your answer" : verb.rawValue)."
+        pressed.append(action)
+        refusal = nil
+        notice = nil
+        sent = went ? "Sent to \(host): \(Self.word(verb, to: to))."
                     : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
         return went
+    }
+
+    /// What was sent, in words.
+    static func word(_ verb: RegistroAction.Verb, to: String?) -> String {
+        switch verb {
+        case .answer: return "your answer"
+        case .give: return "given to \(to.map(GiveTarget.name) ?? "an agent")"
+        case .did: return "you did it"
+        case .snooze: return "put off"
+        case .undo: return "undo"
+        case .run: return "run it now"
+        case .split: return "split"
+        case .clear: return "cleared"
+        case .acceptUnverified: return "accepted unverified"
+        case .done: return "done"
+        case .seen: return "seen"
+        }
     }
 
     var row: RegistroInboxJSON.RowPayload? {
         guard let chosen else { return nil }
         return inbox?.rows.first { $0.id == chosen }
     }
+
+    // MARK: - The list, in its order
+
+    /// The sections' rows as the list draws them: by account, the person's own
+    /// first; FYI by project; the History when it is the page.
+    var listed: [RegistroInboxJSON.RowPayload] {
+        guard let inbox else { return [] }
+        if historyShown { return inbox.rows.filter { $0.section == "history" } }
+        let open = ["broken", "needsYou"].flatMap { section in
+            HubInboxText.byAccount(inbox.rows.filter { $0.section == section }).flatMap(\.rows)
+        }
+        return open + HubInboxText.groups(inbox.rows).filter { groups.contains($0.project) }.flatMap(\.rows)
+    }
+
+    /// The item shown: the first one when the chosen one left the list.
+    func settle() {
+        let rows = listed
+        guard !rows.contains(where: { $0.id == chosen }) else { return }
+        chosen = rows.first?.id
+    }
+
+    func move(_ step: Int) {
+        let rows = listed
+        guard !rows.isEmpty else { return }
+        let at = rows.firstIndex { $0.id == chosen } ?? (step > 0 ? -1 : rows.count)
+        chosen = rows[min(max(at + step, 0), rows.count - 1)].id
+    }
+
+    // MARK: - The buttons
+
+    var page: ItemPage? { row.map { ItemPage($0, now: Date()) } }
+
+    /// One button of the chosen item's page.
+    func press(_ action: ItemPage.Action) {
+        guard let row else { return }
+        let id = row.id
+        switch action.kind {
+        case .option(let option):
+            guard action.onlyYou else { return answer(row, option) }
+            // A step only the person can take: the Mac asks who it is first (I1).
+            hands.confirm("\(action.title) — \(row.title)") { [weak self] yes in
+                guard let self else { return }
+                if yes { self.answer(row, option) } else { self.sent = "Not sent: it is yours to confirm, and it was not confirmed." }
+            }
+        case .reply: opened = opened == .reply ? nil : .reply
+        case .give: opened = opened == .give ? nil : .give
+        case .snooze: opened = opened == .snooze ? nil : .snooze
+        case .did: act(id, .did)
+        case .done: act(id, .done)
+        case .undo: act(id, .undo)
+        case .split: act(id, .split)
+        case .run: act(id, .run)
+        case .clear: act(id, .clear)
+        case .acceptUnverified: act(id, .acceptUnverified)
+        case .link(let url):
+            went.append("link " + url.absoluteString)
+            hands.open(url)
+        case .open(let session):
+            went.append("open " + session)
+            if !hands.show(session) { sent = "This Mac does not see that conversation now: it runs on \(Self.split(id)?.host ?? "another machine")." }
+        case .resume(let session, let folder):
+            went.append("resume \(session) in \(folder)")
+            hands.resume(session, folder, Self.split(id)?.host)
+            sent = "Taking the conversation up again…"
+        }
+    }
+
+    private func answer(_ row: RegistroInboxJSON.RowPayload, _ option: String) {
+        // A proposed role is added where the team is, as its column does.
+        if row.kind == ItemKind.roleProposal.rawValue, let (host, item) = Self.split(row.id), hands.proposal(host, item, option == RoleProposal.add) {
+            pressed.append(RegistroAction(item: item, verb: .answer, option: option))
+            sent = option == RoleProposal.add ? "Adding the role…" : "Not now."
+            return
+        }
+        act(row.id, .answer, option: option)
+    }
+
+    func give(_ target: GiveTarget) {
+        guard let chosen else { return }
+        opened = nil
+        act(chosen, .give, to: target.id)
+    }
+
+    func snooze(until: Date) {
+        guard let chosen else { return }
+        opened = nil
+        act(chosen, .snooze, until: until)
+    }
+
+    func sendReply() {
+        let words = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let chosen, !words.isEmpty else { return }
+        // Kept when it did not go: the person's words are not lost to a link down.
+        guard act(chosen, .answer, text: words) else { return }
+        reply = ""
+        opened = nil
+    }
+
+    func copy(_ command: String) {
+        hands.copy(command)
+        copied = true
+    }
+
+    /// The mock's keys: j k move, 1–9 answer, e done, h snooze, r reply.
+    func key(_ key: String) -> Bool {
+        let actions = page?.actions ?? []
+        func named(_ id: String) -> ItemPage.Action? { actions.first { $0.id == id } }
+        switch key {
+        case "j": move(1)
+        case "k": move(-1)
+        case "e":
+            guard let action = named("did") ?? named("done") ?? named("clear") else { return false }
+            press(action)
+        case "h":
+            guard let action = named("snooze") else { return false }
+            press(action)
+        case "r":
+            guard named("reply") != nil else { return false }
+            opened = .reply
+        default:
+            guard let action = actions.first(where: { $0.key == key }) else { return false }
+            press(action)
+        }
+        return true
+    }
+
+    /// What the Inbox shows, for the tests (fake home only).
+    var report: [String: Any] {
+        var out: [String: Any] = ["chosen": chosen ?? NSNull(), "list": listed.map(\.id), "opened": opened?.rawValue ?? NSNull(),
+                                  "sent": sent ?? NSNull(), "notice": notice ?? NSNull(), "copied": copied, "went": went, "history": historyShown,
+                                  "pressed": pressed.map { "\($0.verb.rawValue) \($0.item)" + [$0.option, $0.text, $0.to].compactMap { $0 }.map { " " + $0 }.joined() }]
+        if let page {
+            out["kind"] = page.kind
+            out["title"] = page.title
+            out["actions"] = page.actions.map { $0.title + ($0.small.map { " (\($0))" } ?? "") }
+            out["give"] = page.give.map(\.name)
+            out["status"] = page.status ?? NSNull()
+            out["nothingToDo"] = page.nothingToDo
+            out["timeline"] = page.timeline.map(\.text)
+            out["provenance"] = page.provenance
+            out["closed"] = page.closed ?? NSNull()
+        }
+        return out
+    }
+
+    /// A test's press, as a click on the same button: `{"press": id}`, `{"give": name}`,
+    /// `{"snooze": n}`, `{"reply": words}`, `{"copy": true}`, `{"key": k}`, `{"choose": id}`, `{"group": project}`.
+    func applyTest(_ wish: [String: Any]) -> Bool {
+        if let id = wish["choose"] as? String { chosen = id }
+        if let group = wish["group"] as? String { groups.formSymmetricDifference([group]) }
+        // A machine's refusal, as its link would bring it.
+        if let refusal = wish["refuse"] as? [String: String], let item = refusal["item"], let why = refusal["why"] {
+            refused(host: "test", ItemRefusal(item: item, why: why))
+        }
+        if let history = wish["history"] as? Bool { historyShown = history; settle() }
+        if let id = wish["press"] as? String {
+            guard let action = page?.actions.first(where: { $0.id == id }) ?? page?.session.flatMap({ $0.id == id ? $0 : nil }) else { return false }
+            press(action)
+        }
+        if let name = wish["give"] as? String {
+            guard opened == .give, let target = page?.give.first(where: { $0.name == name }) else { return false }
+            give(target)
+        }
+        if let n = wish["snooze"] as? Int { snooze(until: ItemPage.snoozes(now: Date())[n].until) }
+        if let words = wish["reply"] as? String { reply = words; sendReply() }
+        if wish["copy"] as? Bool == true, let step = row?.facts?.step { copy(step) }
+        if let key = wish["key"] as? String { return self.key(key) }
+        return true
+    }
+}
+
+/// What a button does outside the Registro: a browser, a conversation, the
+/// pasteboard, who the person is.
+@MainActor
+struct HubInboxHands {
+    var open: (URL) -> Void = { _ in }
+    /// The conversation shown at the centre; false when this Mac has no row for it.
+    var show: (String) -> Bool = { _ in false }
+    var resume: (_ session: String, _ folder: String, _ host: String?) -> Void = { _, _, _ in }
+    var copy: (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+    /// Touch ID, or the account's password.
+    var confirm: (_ reason: String, _ answer: @escaping @MainActor (Bool) -> Void) -> Void = { reason, answer in
+        let context = LAContext()
+        var problem: NSError?
+        // A Mac with nothing to ask with still has its person in front of it.
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) else { return answer(true) }
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { yes, _ in
+            Task { @MainActor in answer(yes) }
+        }
+    }
+    /// A role proposal answered where its team is; false when no team here has it.
+    var proposal: (_ host: String, _ item: String, _ add: Bool) -> Bool = { _, _, _ in false }
 }
 
 /// What the Inbox draws, worked out without SwiftUI so the tests read it.
@@ -83,22 +354,15 @@ enum HubInboxText {
     static func columnLine(_ inbox: RegistroInboxJSON.Payload?, now: Date = Date()) -> (text: String, bad: Bool) {
         guard let inbox else { return ("No machine sends an Inbox yet", false) }
         if inbox.cantCheck { return (beat(inbox), true) }
-        if let broken = inbox.rows.first(where: { $0.section == "broken" && $0.phase != "back" }) { return ("Broken: " + broken.title, true) }
+        let broken = inbox.rows.filter { $0.section == "broken" && $0.phase != "back" }
+        // The mock's line; with more than one, how many, as the headline said (W11).
+        if let first = broken.first { return ((broken.count > 1 ? "\(broken.count) broken: " : "Broken: ") + first.title, true) }
         if let next = inbox.rows.filter({ $0.section == "needsYou" && $0.deadline != nil }).min(by: { $0.deadline! < $1.deadline! }),
            let deadline = next.deadline {
             return ("Next: \(next.title) by \(deadline.formatted(date: .omitted, time: .shortened))", false)
         }
         let n = inbox.needsYou
         return (n > 0 ? "\(n) need\(n == 1 ? "s" : "") you" : "Nothing needs you", false)
-    }
-
-    static func sectionTitle(_ section: String) -> String {
-        switch section {
-        case "broken": return "Broken"
-        case "needsYou": return "Needs you"
-        case "fyi": return "FYI"
-        default: return "History"
-        }
     }
 
     /// The one time on the right of a row.
@@ -120,51 +384,32 @@ enum HubInboxText {
         return inbox.cantCheck ? "Can't check since \(clock)" : "Checked \(clock)"
     }
 
-    static func color(_ mark: String) -> Color {
-        switch mark {
-        case "red": return HubPalette.red
-        case "amber": return HubPalette.amber
-        case "green": return HubPalette.green
-        default: return HubPalette.muted
+    /// A section's rows by account, the person's own first (I6).
+    static func byAccount(_ rows: [RegistroInboxJSON.RowPayload]) -> [(account: String, rows: [RegistroInboxJSON.RowPayload])] {
+        let own = ["default", "personal"]
+        let accounts = rows.map(\.account).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let ordered = accounts.filter(own.contains) + accounts.filter { !own.contains($0) }
+        return ordered.map { account in (account, rows.filter { $0.account == account }) }
+    }
+
+    /// Whether an account's rows carry its name: when there is another, or it
+    /// is not the person's own.
+    static func labelled(_ groups: [(account: String, rows: [RegistroInboxJSON.RowPayload])], _ account: String) -> Bool {
+        groups.count > 1 || !["default", "personal"].contains(account)
+    }
+
+    /// FYI by project, the newest project first, the person's own account before.
+    static func groups(_ rows: [RegistroInboxJSON.RowPayload]) -> [(project: String, account: String, rows: [RegistroInboxJSON.RowPayload])] {
+        let fyi = rows.filter { $0.section == "fyi" }
+        let projects = fyi.map(\.project).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let groups = projects.map { project -> (project: String, account: String, rows: [RegistroInboxJSON.RowPayload]) in
+            let mine = fyi.filter { $0.project == project }
+            return (project, mine[0].account, mine)
         }
-    }
-
-    static func detailLines(_ row: RegistroInboxJSON.RowPayload) -> [String] {
-        var lines: [String] = []
-        lines.append("\(row.project) · \(row.account)")
-        if row.count > 1 { lines.append("\(row.count) times") }
-        if let phase = row.phase { lines.append("State: \(phaseText(phase))") }
-        if let deadline = row.deadline {
-            lines.append("If you do nothing: the deadline falls at \(deadline.formatted(date: .abbreviated, time: .shortened)); "
-                         + "a proposal runs on its own only where the project switched it on, and only if the rule calls it reversible.")
-        } else if row.section == "needsYou" {
-            lines.append("If you do nothing: nothing happens, it waits for you.")
-        }
-        if row.maybeAnswered { lines.append("You wrote in the conversation since: maybe answered, the agent confirms.") }
-        if let note = row.directorNote { lines.append("The director: \(note)") }
-        if row.directorUnseen { lines.append("The director has not seen this: it is not answering.") }
-        if let gone = row.ownerGoneTo { lines.append("Its owner is gone: passed to \(gone).") }
-        if let reason = row.closeReason { lines.append("Closed: \(reason.replacingOccurrences(of: "_", with: " ")).") }
-        return lines
-    }
-
-    /// The options as the buttons show them: an only-you option never first.
-    static func ordered(_ options: [ItemOption]) -> [ItemOption] {
-        options.filter { !$0.onlyYou } + options.filter { $0.onlyYou }
-    }
-
-    static func tomorrowMorning(now: Date = Date(), calendar: Calendar = .current) -> Date {
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
-        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
-    }
-
-    static func phaseText(_ phase: String) -> String {
-        switch phase {
-        case "broken": return "broken"
-        case "back": return "back, watching"
-        case "cant_tell": return "can't tell: the check itself is not running"
-        case "history": return "closed"
-        default: return phase
+        func own(_ account: String) -> Int { ["default", "personal"].contains(account) ? 0 : 1 }
+        return groups.sorted { a, b in
+            own(a.account) != own(b.account) ? own(a.account) < own(b.account)
+                : (a.rows.map(\.time).max() ?? .distantPast) > (b.rows.map(\.time).max() ?? .distantPast)
         }
     }
 }
@@ -193,185 +438,8 @@ struct HubInboxRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("hub.inbox")
-        .accessibilityLabel("Inbox, \(inbox?.needsYou ?? 0) need you")
-    }
-}
-
-/// The page at the centre.
-struct HubInboxView: View {
-    @ObservedObject var feed: HubInboxFeed
-
-    var body: some View {
-        HStack(spacing: 0) {
-            list.frame(minWidth: 280, idealWidth: 360, maxWidth: 420)
-            Rectangle().fill(HubPalette.line).frame(width: 1)
-            ScrollView(.vertical) {
-                detail.frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .background(HubPalette.panel)
-        .accessibilityIdentifier("hub.inbox.page")
-    }
-
-    private var list: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let inbox = feed.inbox {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(inbox.headline).font(.system(size: 15, weight: .semibold)).foregroundStyle(HubPalette.ink)
-                    Text(HubInboxText.beat(inbox)).font(.system(size: 11))
-                        .foregroundStyle(inbox.cantCheck ? HubPalette.red : HubPalette.muted)
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                Rectangle().fill(HubPalette.line).frame(height: 1)
-                ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(["broken", "needsYou", "fyi"], id: \.self) { section in
-                            let rows = inbox.rows.filter { $0.section == section }
-                            if !rows.isEmpty { sectionView(section, rows) }
-                        }
-                        let history = inbox.rows.filter { $0.section == "history" }
-                        if !history.isEmpty {
-                            Button(feed.historyShown ? "Hide History" : "History (\(history.count))") { feed.historyShown.toggle() }
-                                .buttonStyle(.plain).font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(HubPalette.accent).padding(.horizontal, 14).padding(.vertical, 8)
-                            if feed.historyShown { sectionView("history", history) }
-                        }
-                    }
-                }
-            } else {
-                Text("No machine sends an Inbox yet. It comes from lampd, the service on a Linux machine.")
-                    .font(.system(size: 12)).foregroundStyle(HubPalette.muted).padding(14)
-                Spacer()
-            }
-        }
-    }
-
-    private func sectionView(_ section: String, _ rows: [RegistroInboxJSON.RowPayload]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(HubInboxText.sectionTitle(section).uppercased())
-                .font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(HubPalette.muted)
-                .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
-            ForEach(rows, id: \.id) { row in rowView(row) }
-        }
-    }
-
-    private func rowView(_ row: RegistroInboxJSON.RowPayload) -> some View {
-        let chosen = feed.chosen == row.id
-        return Button { feed.chosen = row.id } label: {
-            HStack(alignment: .top, spacing: 8) {
-                Group {
-                    if row.mark == "hollow" {
-                        Circle().stroke(HubPalette.red, lineWidth: 1.5)
-                    } else {
-                        Circle().fill(HubInboxText.color(row.mark))
-                    }
-                }
-                .frame(width: 8, height: 8).padding(.top, 4)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(HubPalette.ink)
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                    Text(row.project + (row.count > 1 ? " · ×\(row.count)" : "") + (row.maybeAnswered ? " · maybe answered" : ""))
-                        .font(.system(size: 11)).foregroundStyle(HubPalette.muted).lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                Text(HubInboxText.time(row, now: Date())).font(.system(size: 11)).monospacedDigit()
-                    .foregroundStyle(HubPalette.muted)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(chosen ? HubPalette.accentSoft : .clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("hub.inbox.row.\(row.id)")
-    }
-
-    /// The buttons: only the true default is drawn as one, an option only the
-    /// person can take is never first (I1).
-    @ViewBuilder private func actions(_ row: RegistroInboxJSON.RowPayload) -> some View {
-        if row.section != "history" {
-            let options = HubInboxText.ordered(row.options ?? [])
-            // One under the other: a label is never squeezed letter by letter.
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(options, id: \.id) { option in
-                    Button(option.label + (option.onlyYou ? " · only you" : "")) {
-                        feed.act(row.id, .answer, option: option.id)
-                    }
-                    .buttonStyle(HubButtonStyle(kind: option.recommended ? .primary : .plain))
-                }
-                if row.section == "needsYou" || row.section == "broken" {
-                    Button("Tomorrow 9:00") { feed.act(row.id, .snooze, until: HubInboxText.tomorrowMorning()) }
-                        .buttonStyle(HubButtonStyle(kind: .plain))
-                }
-                if row.section == "needsYou" && options.isEmpty {
-                    Button("Done") { feed.act(row.id, .done) }.buttonStyle(HubButtonStyle(kind: .plain))
-                }
-                if row.section == "needsYou" {
-                    // An answer in words, as the person would type it (§7): it
-                    // closes the item, and the agent reads it with `item show`.
-                    HStack(spacing: 6) {
-                        TextField("Reply…", text: $feed.reply)
-                            .textFieldStyle(.roundedBorder).frame(maxWidth: 360)
-                            .onSubmit { sendReply(row) }
-                        Button("Send") { sendReply(row) }
-                            .buttonStyle(HubButtonStyle(kind: .plain))
-                            .disabled(feed.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-                if row.section == "fyi" {
-                    if row.kind == "delivered", row.verified != true {
-                        Button("Accept unverified") { feed.act(row.id, .acceptUnverified) }
-                            .buttonStyle(HubButtonStyle(kind: .plain))
-                    } else {
-                        Button("Clear") { feed.act(row.id, .clear) }.buttonStyle(HubButtonStyle(kind: .plain))
-                    }
-                }
-            }
-        }
-    }
-
-    private func sendReply(_ row: RegistroInboxJSON.RowPayload) {
-        let words = feed.reply.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty else { return }
-        // Kept when it did not go: the person's words are not lost to a link down.
-        if feed.act(row.id, .answer, text: words) { feed.reply = "" }
-    }
-
-    @ViewBuilder private var detail: some View {
-        if let row = feed.row {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(HubInboxText.sectionTitle(row.section).uppercased())
-                    .font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(HubPalette.muted)
-                Text(row.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(HubPalette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let detail = row.detail {
-                    Text(detail).font(.system(size: 12.5)).foregroundStyle(HubPalette.ink.opacity(0.9))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                ForEach(HubInboxText.detailLines(row), id: \.self) { line in
-                    Text(line).font(.system(size: 12.5)).foregroundStyle(HubPalette.ink.opacity(0.9))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let parts = row.actParts, !parts.isEmpty {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("WHAT THE PROPOSAL DOES").font(.system(size: 10, weight: .semibold)).tracking(0.6)
-                            .foregroundStyle(HubPalette.muted).fixedSize(horizontal: false, vertical: true)
-                        ForEach(parts, id: \.self) { part in
-                            Text("· " + part).font(.system(size: 12)).foregroundStyle(HubPalette.ink.opacity(0.85))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                actions(row)
-                if let sent = feed.sent {
-                    Text(sent).font(.system(size: 11)).foregroundStyle(HubPalette.muted)
-                }
-            }
-            .padding(18)
-        } else {
-            Text("Choose an item to see what it is, what happens if you do nothing, and where it comes from.")
-                .font(.system(size: 12)).foregroundStyle(HubPalette.muted).padding(18)
-        }
+        // The whole headline, which the one line has no room for (W11).
+        .help(inbox.map { $0.cantCheck ? "\(HubInboxText.beat($0)) · \($0.headline)" : $0.headline } ?? "No machine sends an Inbox yet")
+        .accessibilityLabel("Inbox, \(inbox?.headline ?? "\(inbox?.needsYou ?? 0) need you")\(inbox?.cantCheck == true ? ", can't check" : "")")
     }
 }

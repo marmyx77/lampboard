@@ -886,6 +886,40 @@ s = open(p).read()
 open(p, "w").write(s.replace(",\n              act.actClass == .reversible\n", "\n", 1))
 PY
 
+# The person, 28 November 2026: «no call to action to resolve, only one to
+# postpone». A broken item that asks a gesture must offer it.
+protect Sources/LampBoardCore/Registro/ItemFacts.swift
+attack_swift "a broken item that asks a hand and offers only to put it off" "offers only to put it off" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemFacts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("{ out += [.did, .snooze] }", "{ out += [.snooze] }", 1))
+PY
+
+# The real Inbox, the same day: three questions asked, the last one caught.
+protect Sources/LampBoardCore/Registro/TurnCapture.swift
+attack_swift "only the last of several numbered questions caught" "every numbered question at the end of a turn" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/TurnCapture.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if list.count > 1, list.contains", "if list.count > 99, list.contains", 1))
+PY
+
+# And a project named after the worktree its session happened to be in.
+protect Sources/LampBoardCore/Registro/PlainText.swift
+attack_swift "a worktree taken for a project" "a worktree's session belongs to its repository" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/PlainText.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('folder.range(of: "/.claude/worktrees/")', 'folder.range(of: "/.claude/nowhere/")', 1))
+PY
+
+# A Mac going to sleep says what waits among the sessions: taken for the
+# Registro's, its push opened an empty Inbox (P1, 29 November 2026).
+protect Sources/LampBoardCore/V1/PushEnvelope.swift
+attack_swift "every push with no session taken for the Inbox's" "what a push with no session is about" 1 <<'PY'
+p = "Sources/LampBoardCore/V1/PushEnvelope.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("? .inbox : .sessions\n    }", "? .inbox : .inbox\n    }", 1))
+PY
+
 # ADR-69, B3: «situazione?» typed in the conversation closing the question.
 protect Sources/LampBoardCore/Registro/RegistroFold.swift
 attack_swift "a free message that closes a question" "B3: «situazione?»" 1 <<'PY'
@@ -1389,7 +1423,34 @@ protect Sources/LampBoardCore/Registro/RegistroFold.swift
 attack_platform Scripts/test-lampd.sh "an answer carried again at every round" "not sent again after a restart" <<'PY'
 p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("                    entry.delivery.delivered = true\n", "", 1))
+open(p, "w").write(s.replace("                delivered = true\n", "", 1))
+PY
+
+# A problem given to an agent stays until its check passes, and the gift goes
+# once (28 November 2026): without the delivered mark every round gives it again.
+protect Sources/LampDKit/AnswerCourier.swift
+attack_platform Scripts/test-lampd.sh "a problem given again at every round" "given to its agent once" <<'PY'
+p = "Sources/LampDKit/AnswerCourier.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("&& !entry.gift.delivered && !entry.gift.unknown", "&& !entry.gift.unknown", 1))
+PY
+
+# An item given to an agent leaves the list when its conversation has it: one
+# that leaves at the press is lost whenever the message does not arrive.
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-lampd.sh "an item that leaves the list before its agent has it" "still there to look at" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if outcome == .delivered, entry.isOpen, entry.item.kind != .problem {", "if entry.isOpen, entry.item.kind != .problem {", 1))
+PY
+
+# The check an agent writes is run on the person's press: one that destroys, or
+# that only the person may run, is not a check.
+protect Sources/LampBoardCore/Registro/RegistroModel.swift
+attack_platform Scripts/test-lampd.sh "a check that may do anything" "a command that destroys is never run as a check" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroModel.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let impact = PermissionImpact.of(tool: \"Bash\", line: text), PermissionImpact.warns(impact) {", "if let impact = PermissionImpact.of(tool: \"Bash\", line: text), PermissionImpact.warns(impact), false {", 1))
 PY
 
 # The service stopped does not turn the lights off (E10 as amended): the

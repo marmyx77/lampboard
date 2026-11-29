@@ -20,7 +20,27 @@ enum HubE2ESuite {
         app.beforeLaunch = { _ in
             try? FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
             // An Inbox as a machine's lampd would send it (D191), read under the fake home.
-            let inbox = #"{"headline":"1 needs you · 1 broken","needsYou":1,"broken":1,"cantCheck":false,"heartbeat":"2030-01-01T00:00:00Z","rows":[{"id":"q1","section":"needsYou","mark":"amber","title":"Raise the preview cap to 150 $?","project":"site","account":"personal","count":1,"time":"2030-01-01T00:00:00Z","maybeAnswered":false,"directorUnseen":false,"options":[{"id":"keep","label":"Keep 60 $","recommended":true,"onlyYou":false}]},{"id":"p1","section":"broken","mark":"red","title":"No data from the live feed","project":"site","account":"personal","count":2,"phase":"broken","time":"2030-01-01T00:00:00Z","maybeAnswered":false,"directorUnseen":false}]}"#
+            let give = #"[{"id":"site/director","name":"director","live":true},{"id":"site/builder","name":"builder","live":false}]"#
+            func item(_ id: String, _ section: String, _ kind: String, _ title: String, _ more: String, facts: String, verbs: String) -> String {
+                #"{"id":"\#(id)","section":"\#(section)","mark":"red","title":"\#(title)","project":"site","account":"personal","count":1,"time":"2030-01-01T00:00:00Z","maybeAnswered":false,"directorUnseen":false,"kind":"\#(kind)","via":"lampd item"\#(more),"facts":{"openedAt":"2030-01-01T00:00:00Z","owner":"site/director","ownerName":"director","hand":false,"give":\#(give),"session":{"id":"\#(working)","live":true},"verbs":[\#(verbs)]\#(facts)}}"#
+            }
+            let check = #","check":{"last":"2030-01-01T00:00:00Z","ok":false,"every":300,"good":0,"needed":2,"notYet":false},"timeline":[{"at":"2030-01-01T00:00:00Z","text":"Reported"},{"at":"2030-01-01T00:15:00Z","text":"Still failing after the wait: Broken","tone":"bad"}]"#
+            let rows = [
+                item("p1", "broken", "problem", "No data from the live feed", #","phase":"broken""#, facts: check, verbs: #""give""#),
+                item("p2", "broken", "problem", "The billing sync is signed out", #","phase":"broken""#,
+                     facts: check.replacingOccurrences(of: "Reported", with: "Seen") + #","why":"The login is yours.","step":"studio auth login","link":{"url":"https://example.com/billing","title":"the billing page"}"#,
+                     verbs: #""did","snooze","give""#).replacingOccurrences(of: #""hand":false"#, with: #""hand":true"#),
+                item("q1", "needsYou", "question", "Raise the preview cap to 150 $?",
+                     #","options":[{"id":"keep","label":"Keep 60 $","recommended":true,"onlyYou":false},{"id":"raise","label":"Raise to 150 $","recommended":false,"onlyYou":true}]"#,
+                     facts: "", verbs: #""answer","done","snooze","give""#),
+                item("m1", "needsYou", "question", "Tidy the worktrees?", #","deadline":"2030-01-02T00:00:00Z""#,
+                     facts: #","outcome":"to_check","act":{"kind":"destructive","hash":"sha:12345","parts":[{"kind":"reversible","text":"keep the cap"},{"kind":"destructive","text":"remove one"}],"preconditions":[],"splits":true,"runs":false}"#,
+                     verbs: #""answer","done","snooze","split","run","give""#),
+                item("f1", "fyi", "decided", "Decided: pause the old newsletter", "", facts: "", verbs: #""undo","clear""#),
+                item("h1", "history", "question", "Send the weekly numbers?", #","closeReason":"answered""#,
+                     facts: #","closedBy":"mac","answer":"Send them""#, verbs: ""),
+            ]
+            let inbox = #"{"headline":"2 need you · 2 broken","needsYou":2,"broken":2,"cantCheck":false,"heartbeat":"2030-01-01T00:00:00Z","checking":1,"pending":0,"rows":[\#(rows.joined(separator: ","))]}"#
             try? FileManager.default.createDirectory(at: app.home.appendingPathComponent(".lampboard"), withIntermediateDirectories: true)
             try? inbox.write(to: app.home.appendingPathComponent(".lampboard/test-inbox.json"), atomically: true, encoding: .utf8)
             // The day's readings as a node's job leaves them (D4), in the Mac's own folder under the fake home.
@@ -338,8 +358,8 @@ enum HubE2ESuite {
                 let shown = wait(8) { (report()["centre"] as? String) == "inbox" }
                 let body = report()
                 a.expect(shown, "the centre is the Inbox: \(body)")
-                a.expectEqual(body["inboxRows"] as? Int, 2, "the test machine's two items")
-                a.expectEqual(body["inboxHeadline"] as? String, "1 needs you · 1 broken")
+                a.expectEqual(body["inboxRows"] as? Int, 6, "the test machine's items")
+                a.expectEqual(body["inboxHeadline"] as? String, "2 need you · 2 broken")
                 a.expectEqual(body["filesShown"] as? Bool, false, "the files step aside for the Inbox")
                 // Back to a session: the columns as the person left them.
                 a.expectEqual(open(working), 204)
@@ -348,6 +368,121 @@ enum HubE2ESuite {
                 a.expectEqual(after["filesShown"] as? Bool, before["filesShown"] as? Bool, "the files column as before")
                 a.expectEqual(after["lastShown"] as? Bool, before["lastShown"] as? Bool, "the last column as before")
             },
+            TestCase("an item's page offers what moves it forward, and each button does it (28 November)") { a in
+                guard ready() else { return a.fail("the instance did not come up with its two sessions") }
+                a.expectEqual(open("inbox"), 204)
+                a.expect(wait(8) { (report()["centre"] as? String) == "inbox" }, "the Inbox is at the centre")
+                func page() -> [String: Any] { report()["inboxPage"] as? [String: Any] ?? [:] }
+                func press(_ wish: String) -> Int { files(#"{"inbox":\#(wish)}"#) }
+                func choose(_ id: String) -> [String: Any] { _ = press(#"{"choose":"test/\#(id)"}"#); return page() }
+                func last() -> String { (page()["pressed"] as? [String])?.last ?? "" }
+                func sent() -> String { page()["sent"] as? String ?? "" }
+                // The broken item that asks nothing: its session, its agents, and the words.
+                var body = choose("p1")
+                a.expectEqual(body["actions"] as? [String], ["Open session", "Give to…"], "never only a way to put it off")
+                a.expectEqual(body["nothingToDo"] as? Bool, true)
+                a.expectEqual(body["timeline"] as? [String], ["Reported", "Still failing after the wait: Broken"])
+                // Give to…: the choice opens, an agent is pressed.
+                a.expectEqual(press(#"{"press":"give"}"#), 204)
+                a.expectEqual(page()["opened"] as? String, "give")
+                a.expectEqual(page()["give"] as? [String], ["director", "builder"])
+                a.expectEqual(press(#"{"give":"builder"}"#), 204)
+                a.expectEqual(last(), "give p1 site/builder")
+                a.expectEqual(sent(), "Sent to test: given to builder.")
+                a.expectEqual(page()["opened"] as? String, nil, "the choice closes")
+                // The broken item that asks a hand: why, the step, the link, I did it.
+                body = choose("p2")
+                a.expectEqual(body["actions"] as? [String], ["I did it", "Open the billing page", "Open session", "Give to…", "Snooze…"])
+                a.expectEqual(body["nothingToDo"] as? Bool, false)
+                a.expectEqual(press(#"{"copy":true}"#), 204)
+                a.expectEqual(page()["copied"] as? Bool, true)
+                a.expectEqual(press(#"{"press":"link"}"#), 204)
+                a.expectEqual((page()["went"] as? [String])?.last, "link https://example.com/billing")
+                a.expectEqual(press(#"{"press":"did"}"#), 204)
+                a.expectEqual(last(), "did p2")
+                a.expectEqual(press(#"{"press":"snooze"}"#), 204)
+                a.expectEqual(press(#"{"snooze":1}"#), 204)
+                a.expectEqual(last(), "snooze p2")
+                // A question: its default in words, an option, a reply.
+                body = choose("q1")
+                a.expectEqual(body["actions"] as? [String], ["Keep 60 $ (default)", "Raise to 150 $ (Touch ID)", "Reply…", "Give to…", "Snooze…"])
+                a.expectEqual(press(#"{"press":"option.keep"}"#), 204)
+                a.expectEqual(last(), "answer q1 keep")
+                a.expectEqual(press(#"{"press":"option.raise"}"#), 204)
+                a.expectEqual(last(), "answer q1 raise", "confirmed, under a fake home")
+                a.expectEqual(press(#"{"press":"reply"}"#), 204)
+                a.expectEqual(press(#"{"reply":"After Friday"}"#), 204)
+                a.expectEqual(last(), "answer q1 After Friday")
+                // An answer with nothing in it is refused in words, not silently.
+                _ = press(#"{"press":"reply"}"#)
+                _ = press(#"{"reply":"\#(String(repeating: "x", count: 4001))"}"#)
+                a.expectEqual(sent(), "Not sent: an answer is at most 4000 characters.")
+                // A refusal of the machine's says why: under the item, or by its name once the person moved on.
+                a.expectEqual(press(#"{"refuse":{"item":"q1","why":"it is closed already"}}"#), 204)
+                a.expectEqual(sent(), "Not done: it is closed already.")
+                _ = choose("p1")
+                a.expectEqual(press(#"{"refuse":{"item":"q1","why":"it is closed already"}}"#), 204)
+                a.expectEqual(page()["notice"] as? String, "Not done on «Raise the preview cap to 150 $?»: it is closed already.")
+                // FYI: Undo; History: how it left.
+                a.expectEqual(press(#"{"group":"site"}"#), 204)
+                body = choose("f1")
+                a.expectEqual(body["actions"] as? [String], ["Undo", "Clear"])
+                a.expectEqual(press(#"{"press":"undo"}"#), 204)
+                a.expectEqual(last(), "undo f1")
+                a.expectEqual(press(#"{"press":"clear"}"#), 204)
+                a.expectEqual(last(), "clear f1")
+                a.expectEqual(press(#"{"history":true}"#), 204)
+                a.expectEqual((page()["list"] as? [String]) ?? [], ["test/h1"])
+                a.expect((page()["closed"] as? String)?.hasPrefix("answered \"Send them\"") == true, "\(page())")
+                a.expectEqual(press(#"{"history":false}"#), 204)
+                // A split and a run, offered where they are possible.
+                body = choose("m1")
+                a.expectEqual(body["actions"] as? [String], ["Reply…", "Done", "Split: reversible parts keep the deadline", "Run it now", "Give to…"])
+                _ = press(#"{"press":"split"}"#)
+                a.expectEqual(last(), "split m1")
+                _ = press(#"{"press":"run"}"#)
+                a.expectEqual(last(), "run m1")
+            },
+
+            TestCase("the Inbox's keys move, answer and open a reply; the list holds its sections in order (28 November)") { a in
+                guard ready() else { return a.fail("the instance did not come up with its two sessions") }
+                a.expectEqual(open("inbox"), 204)
+                a.expect(wait(8) { (report()["centre"] as? String) == "inbox" }, "the Inbox is at the centre")
+                func page() -> [String: Any] { report()["inboxPage"] as? [String: Any] ?? [:] }
+                func key(_ key: String) -> Int { files(#"{"inbox":{"key":"\#(key)"}}"#) }
+                a.expectEqual(files(#"{"inbox":{"choose":"test/p1"}}"#), 204)
+                let list = (page()["list"] as? [String]) ?? []
+                a.expectEqual(Array(list.prefix(4)), ["test/p1", "test/p2", "test/m1", "test/q1"], "the deadline first")
+                a.expectEqual(key("j"), 204)
+                a.expectEqual(page()["chosen"] as? String, "test/p2")
+                a.expectEqual(key("e"), 204)
+                a.expectEqual((page()["pressed"] as? [String])?.last, "did p2")
+                a.expectEqual(key("j"), 204)
+                a.expectEqual(key("j"), 204)
+                a.expectEqual(key("1"), 204)
+                a.expectEqual((page()["pressed"] as? [String])?.last, "answer q1 keep")
+                a.expectEqual(key("r"), 204)
+                a.expectEqual(page()["opened"] as? String, "reply")
+                a.expectEqual(key("k"), 204)
+                a.expectEqual(page()["opened"] as? String, nil, "another item's page opens with nothing open")
+                a.expect(key("h") != 204, "a deadline is not put off")
+                a.expectEqual(files(#"{"inbox":{"choose":"test/q1"}}"#), 204)
+                a.expectEqual(key("h"), 204)
+                a.expectEqual(page()["opened"] as? String, "snooze")
+                a.expectEqual(files(#"{"inbox":{"choose":"test/p1"}}"#), 204)
+                a.expect(key("h") != 204, "nothing to put off on a broken item that asks nothing")
+            },
+
+            TestCase("Open session on an item's page brings its conversation to the centre (28 November)") { a in
+                guard ready() else { return a.fail("the instance did not come up with its two sessions") }
+                a.expectEqual(open("inbox"), 204)
+                a.expect(wait(8) { (report()["centre"] as? String) == "inbox" }, "the Inbox is at the centre")
+                a.expectEqual(files(#"{"inbox":{"choose":"test/p1"}}"#), 204)
+                a.expectEqual(files(#"{"inbox":{"press":"open"}}"#), 204)
+                a.expect(wait(8) { (report()["selected"] as? String) == working }, "\(report()["selected"] ?? "-")")
+                a.expect(wait(8) { (report()["centre"] as? String) != "inbox" }, "its conversation, not the Inbox")
+            },
+
             TestCase("Today sits under the Inbox and opens as a page: the readings, the Inbox pointed at, never asked (D4)") { a in
                 guard ready() else { return a.fail("no instance") }
                 a.expectEqual(open("today"), 204)
@@ -357,7 +492,7 @@ enum HubE2ESuite {
                 a.expectEqual(body["todayToRead"] as? Int, 3, "the digest's three paragraphs; the broken entry skipped")
                 a.expectEqual(body["todayColumn"] as? String, "Digest · weather", "the row's line")
                 let headline = body["todayHeadline"] as? String ?? ""
-                a.expect(headline.hasSuffix("Three things to read; the Inbox has 1 needs you · 1 broken."), "what waits, pointed at: \(headline)")
+                a.expect(headline.hasSuffix("Three things to read; the Inbox has 2 need you · 2 broken."), "what waits, pointed at: \(headline)")
                 a.expectEqual(body["filesShown"] as? Bool, false, "the files step aside, as for the Inbox")
                 a.expectEqual(open(working), 204)
                 a.expect(wait(8) { (report()["centre"] as? String) != "today" }, "left Today")

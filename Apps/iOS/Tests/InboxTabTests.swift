@@ -45,7 +45,17 @@ final class InboxTabTests: XCTestCase {
         XCTAssertNil(DeepLink.tab(of: URL(string: "lampboard://session/abc")!), "a session is not a tab")
         XCTAssertNil(DeepLink.tab(of: URL(string: "https://inbox")!))
         // `lampd` sends each new Inbox item as a summary that names no session.
-        XCTAssertEqual(PushLink.url(sourceId: "m", session: nil, event: "summary"), PushLink.inbox)
+        XCTAssertEqual(PushLink.url(sourceId: "m", session: nil, event: "summary", about: "inbox"), PushLink.inbox)
+        // The Mac going to sleep, what waited meanwhile: what waits is in Sessions (P1).
+        XCTAssertEqual(PushLink.url(sourceId: "m", session: nil, event: "summary", about: "sessions"), PushLink.sessions)
+        XCTAssertEqual(DeepLink.tab(of: PushLink.sessions), .sessions)
+        func about(_ title: String, _ said: PushAbout? = nil) -> PushAbout? {
+            PushContent(source: "m", journal: "j", seq: 1, at: Date(), title: title, body: "", session: nil, event: .summary, about: said).subject
+        }
+        XCTAssertEqual(about("studio"), .sessions, "a Mac that does not say")
+        XCTAssertEqual(about("Needs you · shop"), .inbox, "a lampd that does not say")
+        XCTAssertEqual(about("Broken · shop · ×2"), .inbox)
+        XCTAssertEqual(about("studio", .inbox), .inbox, "what it says wins")
         XCTAssertNil(PushLink.url(sourceId: "m", session: nil, event: "waiting"), "a waiting push names its session")
         let router = SceneRouter()
         router.handle(PushLink.inbox, store: LightsStore(defaults: UserDefaults(suiteName: "tabs.\(UUID())")!,
@@ -74,7 +84,7 @@ final class InboxTabTests: XCTestCase {
     func testTheDefaultIsFirstAndAnOnlyYouOptionNeverIs() throws {
         let options = #"[{"id":"pay","label":"Pay","recommended":true,"onlyYou":true},{"id":"no","label":"No","recommended":false,"onlyYou":false},{"id":"yes","label":"Yes","recommended":true,"onlyYou":false}]"#
         let buttons = InboxButton.buttons(for: try inbox([row("q", "needsYou", options: options)]).rows[0])
-        XCTAssertEqual(buttons.map(\.title), ["Yes", "No", "Pay · only you", "Tomorrow 9:00"])
+        XCTAssertEqual(buttons.map(\.title), ["Yes (default)", "No", "Pay · only you", "Tomorrow 9:00"])
         XCTAssertEqual(buttons.filter(\.prominent).map(\.label), ["Yes"], "only the true default is the prominent one")
         XCTAssertEqual(buttons[0].verb, .answer)
         XCTAssertEqual(buttons[0].option, "yes")
@@ -91,7 +101,7 @@ final class InboxTabTests: XCTestCase {
                               row("d", "fyi", kind: "delivered", verified: false), row("c", "fyi", kind: "decided"),
                               row("h", "history")])
         XCTAssertEqual(InboxButton.buttons(for: page.rows[0]).map(\.label), ["Tomorrow 9:00", "Done"])
-        XCTAssertEqual(InboxButton.buttons(for: page.rows[1]).map(\.label), ["Tomorrow 9:00"])
+        XCTAssertEqual(InboxButton.buttons(for: page.rows[1]).map(\.label), [], "never only a way to put it off")
         XCTAssertEqual(InboxButton.buttons(for: page.rows[2]).map(\.label), ["Accept unverified"])
         XCTAssertEqual(InboxButton.buttons(for: page.rows[3]).map(\.label), ["Clear"])
         XCTAssertEqual(InboxButton.buttons(for: page.rows[4]), [], "History takes no answer")
