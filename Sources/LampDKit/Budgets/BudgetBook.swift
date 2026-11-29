@@ -111,6 +111,7 @@ public struct BudgetBook {
             policy.enforcement += 1
             try write(policy, by: by)
             try log("closed", policy, by: by, [:])
+            try tellRole(policy.scope)
         }
     }
 
@@ -166,6 +167,16 @@ public struct BudgetBook {
                 try askStops(policy, incident: incident)
             }
         }
+        for scope in Set(policies.map(\.scope)) { try tellRole(scope) }
+    }
+
+    /// The role's own keeper is told (T-L02), in this transaction: it pauses and
+    /// stands again by it. Only of a cap over the role itself, and only of this
+    /// hold: the person's are not looked at.
+    private func tellRole(_ scope: BudgetScope) throws {
+        guard scope.kind == .role else { return }
+        let spent = try policies().contains { try $0.scope == scope && $0.reached(observe($0)) }
+        try RoleGate.budget(spent, project: scope.project, role: scope.role, in: tx)
     }
 
     private func open(_ threshold: BudgetIncident.Threshold, _ policy: BudgetPolicy, _ observed: BudgetObserved) throws {

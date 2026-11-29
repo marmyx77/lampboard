@@ -116,8 +116,8 @@ public enum TeamCommand {
         case .refused(let why): return Output(text: why, code: 2)
         }
         let state = RegistroStore(paths: paths).state()
-        // The global STOP, or this project's own: nothing new starts.
-        let stopped = RegistroSwitches(paths: paths).stopped(project: project)
+        // STOP, the project's stop, or a hold of the role's own: nothing new starts (D230).
+        let stopped = !RoleGate(paths: paths).ask(project, who).goes
         do {
             let (verdict, d) = try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> (WakeBrake.Verdict, RegistroDigest.Digest) in
                 let d = digest(state, project: project, ledger: ledger, now: now, role: who)
@@ -231,10 +231,23 @@ extension TeamCommand {
                 }
             }
             if !events.isEmpty { try RegistroStore(paths: paths).append(events) }
+            lines += Self.ended(leaving, project: project, paths: paths, now: now)
             lines += applied.notes.map { "· \($0)" }
             return Output(text: lines.joined(separator: "\n"), code: 0)
         } catch {
             return Output(text: "✗ teams.json not written: \(error)", code: 1)
+        }
+    }
+
+    /// The roles that left are ended: their runs stopped, and said while one is not.
+    static func ended(_ roles: [String], project: String, paths: LampDPaths, now: Date) -> [String] {
+        guard !roles.isEmpty, let runs = SystemdRoleRuns(paths: paths, environment: ProcessInfo.processInfo.environment) else { return [] }
+        let keeper = RoleKeeper(paths: paths, runs: runs, now: { now })
+        return roles.compactMap { role in
+            do {
+                guard let left = try keeper.end(project: project, role: role) else { return nil }
+                return left.state == .terminated ? "\(role) ended" : "\(role) is ending: \(left.operation?.pendingReason ?? left.state.rawValue)"
+            } catch { return "\(role) could not be ended: \(error)" }
         }
     }
 
@@ -313,11 +326,20 @@ extension TeamCommand {
         case .refused(let why): return Output(text: why, code: 2)
         }
         if RegistroSwitches(paths: paths).stopped(project: project) { return Output(text: "\(project) is stopped: nothing is woken", code: 3) }
+        // A role kept still keeps its wake for when it goes on; one that is over takes none.
+        var waits: String?
+        switch RoleGate(paths: paths).ask(project, who) {
+        case .go: break
+        case .held(let holds): waits = RoleHold.sentence(holds)
+        case .no(let why):
+            guard RoleGate(paths: paths).mayWait(project, who) else { return Output(text: why, code: 3) }
+            waits = why
+        }
         do {
             try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> Void in
                 ledger.pending.append(WakeBrake.Wake(.message, at: now))
             }
-            return Output(text: "a wake of \(who) waits for the next round", code: 0)
+            return Output(text: waits.map { "a wake of \(who) waits until it goes on (\($0))" } ?? "a wake of \(who) waits for the next round", code: 0)
         } catch {
             return Output(text: "\(error)", code: 1)
         }

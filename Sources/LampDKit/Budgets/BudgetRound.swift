@@ -12,6 +12,7 @@ public struct SystemctlStopper: UnitStopper {
     public init(tool: String) { self.tool = tool }
 
     public static func locate(environment: [String: String]) -> String? {
+        if let named = environment["LAMPD_SYSTEMCTL"], !named.isEmpty { return named }
         let dirs = (environment["PATH"] ?? "").split(separator: ":").map(String.init) + ["/usr/bin", "/bin"]
         return dirs.map { $0 + "/systemctl" }.first { FileManager.default.isExecutableFile(atPath: $0) }
     }

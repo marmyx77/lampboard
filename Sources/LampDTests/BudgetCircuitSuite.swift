@@ -69,7 +69,9 @@ enum BudgetCircuitSuite {
 
                 let raised = c.lampd(["budget", "raise", "--incident", hard.id, "--amount", "1000"])
                 t.expectEqual(raised.out, "1000 tokens over all its life, for shop/ceo; 2 tasks it stopped go on at the next round\n", raised.err)
-                for _ in 0..<3 { t.expectEqual(c.lampd(["round"]).code, 0) }
+                // Its role stands again first, in the keeper's passes; then it goes on.
+                for _ in 0..<4 { t.expectEqual(c.lampd(["round"]).code, 0) }
+                t.expectEqual(try Store.open(c.paths).read { try $0.get(Engine.Role.self, "shop/ceo") }.map { "\($0.state.rawValue) \($0.holds)" }, "ready []")
                 t.expect(c.ended("t1", 2), "t1 went on")
                 t.expect(c.ended("t2", 1), "t2, that had not started, did")
                 t.expect(c.until { c.task("t1")?.status == .done }, "and ended well")
@@ -127,7 +129,7 @@ enum BudgetCircuitSuite {
                 t.expect(!FileManager.default.fileExists(atPath: c.home + "/ran"), "claude never ran")
                 guard let hard = incident(c) else { return t.fail("no incident") }
                 _ = c.lampd(["budget", "raise", "--incident", hard.id, "--amount", "1000"])
-                _ = c.lampd(["round"])
+                for _ in 0..<4 { _ = c.lampd(["round"]) }
                 t.expect(c.ended("t1", 2), "raised, it runs")
                 t.expect(FileManager.default.fileExists(atPath: c.home + "/ran"), "now")
             }

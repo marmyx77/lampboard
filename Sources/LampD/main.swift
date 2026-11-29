@@ -63,6 +63,16 @@ import Darwin
 //   lampd team apply --folder f [--files -]                 a team from the Hub written, checked, put in teams.json
 //   lampd team live                                         every team as it runs, as JSON (what the Mac draws)
 //   lampd team files --folder f                             a team's files, as JSON (where «Change team…» starts)
+//   lampd role test --project p [--role r] [--no-hello] [--json]   a role's environment tested: its folder, its agent's program
+//                                     and version, how it signs in, then the agent asked to say hello (that spends; --no-hello
+//                                     does not). Exit 0 pass, 3 to look at, 1 failed. No credential file is opened
+//   lampd role list --project p [--json] | pause|resume|terminate|retry --project p --role r   a role's life (D230): the person's
+//                                     to ask, never an agent's. Pause stops its run; resume lifts your pause alone; exit 3 while a
+//                                     process of it is still there
+//   lampd role chart --project p [--role r] [--json]   the team as a tree, or who one role answers to
+//   lampd role files|read|write|remove --project p --role r [--path f]   a role's files: read by anybody, changed by the person
+//   lampd goal show|set --project p [--text t] [--measure m --target n --current n] [--by day] [--status s] [--owner r]
+//                                     a project's one goal, the person's to set; an agent may say --current
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //                                     (a turn already running is not interrupted)
@@ -95,7 +105,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | role | goal | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -195,7 +205,7 @@ case "item", "voce":
     }
     // A cap's card is the person's alone: its answer raises the cap.
     if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
-       let why = PersonOnly.refusal(PersonOnly.facts(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
+       let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst()), inSession: mine != nil) {
         // What the person does from a phone or a terminal, carried out here and now.
@@ -391,27 +401,9 @@ case "task":
         fail("task run --spec f | start --spec f [--auto] | resume --id t | list")
     }
 
-case "costs":
-    // What was spent: the engine's own ledger, and what is missing of it.
-    if arguments.dropFirst().first == "accounts" {
-        // How each account is billed, and its fee beside what went through it.
-        let values = ["set", "billing", "plan", "price", "currency", "closed", "revision"].reduce(into: [String: String]()) { $0[$1] = option($1) }
-        let said = CostAccounts.run(values, flags: Set(["json", "yearly"].filter { arguments.contains("--\($0)") }), paths: paths, zone: .current,
-                                    notPerson: { PersonOnly.refusal(PersonOnly.facts(environment: environment), to: $0) })
-        if said.code == 0 { print(said.text) } else { fail(said.text, code: said.code) }
-        exit(0)
-    }
-    let values = ["by", "project", "role", "account", "run", "item", "from", "to", "period"].reduce(into: [String: String]()) { $0[$1] = option($1) }
-    let flags = Set(["json", "gaps", "system", "count-again"].filter { arguments.contains("--\($0)") })
-    let said = CostsCommand.run(values, flags: flags, paths: paths, zone: .current, now: Date())
-    if said.code == 0 { print(said.text) } else { fail(said.text, code: said.code) }
-
-case "budget":
-    // The caps: anyone sees them, only the person changes one.
-    let values = ["scope", "metric", "window", "zone", "amount", "warn", "hard", "notify", "unpriced", "reserve", "active", "incident", "note"]
-        .reduce(into: [String: String]()) { $0[$1] = option($1) }
-    let said = BudgetCommand.run(Array(arguments.dropFirst()), values, flags: arguments.contains("--json") ? ["json"] : [], paths: paths, zone: .current,
-                                 notPerson: { PersonOnly.refusal(PersonOnly.facts(environment: environment), to: $0) })
+case "costs", "budget":
+    // What was spent, and the caps: anyone sees them, only the person changes one.
+    let said = CostsVerb.run(arguments, paths: paths, environment: environment)
     if said.code == 0 { print(said.text) } else { fail(said.text, code: said.code) }
 
 case "round":
@@ -459,6 +451,73 @@ case "team":
     default:
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
              + " | apply --folder f [--files -] | live | files --folder f")
+    }
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
+
+case "role":
+    let output: TeamCommand.Output
+    switch arguments.dropFirst().first {
+    case "test":
+        guard let project = option("project") else { fail("role test --project p [--role r] [--no-hello] [--json]") }
+        let surroundings = RunSurroundings.live(paths: paths, environment: environment)
+        let probe = RoleProbe(process: LiveTaskProcess(), trusted: surroundings.environment,
+                              log: { FileHandle.standardError.write(Data("lampd: \($0.line)\n".utf8)) })
+        output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"),
+                                  json: arguments.contains("--json"), probe: probe, unsure: surroundings.unsure)
+    case "list", "pause", "resume", "terminate", "retry":
+        let verb = arguments[1]
+        guard let project = option("project") else { fail("role \(verb) needs --project") }
+        guard let runs = SystemdRoleRuns(paths: paths, environment: environment) else { fail("no systemctl on this machine", code: 1) }
+        let log: (String) -> Void = { FileHandle.standardError.write(Data("lampd: \($0)\n".utf8)) }
+        let probe = RoleProbe(process: LiveTaskProcess(), trusted: RunSurroundings.live(paths: paths, environment: environment).environment,
+                              log: { log($0.line) })
+        let keeper = RoleKeeper(paths: paths, runs: runs, probe: probe, log: log)
+        if verb == "list" {
+            output = RoleCommand.list(project: project, json: arguments.contains("--json"), keeper: keeper)
+        } else {
+            guard let role = option("role"), let command = RoleLifecycle.Command(rawValue: verb) else { fail("role \(verb) needs --role") }
+            output = RoleCommand.ask(command, project: project, role: role, caller: .current(environment: environment), keeper: keeper)
+        }
+    case "chart":
+        guard let project = option("project") else { fail("role chart needs --project") }
+        output = RoleCommand.chart(paths: paths, project: project, role: option("role"), json: arguments.contains("--json"))
+    case "files", "read", "write", "remove":
+        let verb = arguments[1]
+        guard let project = option("project"), let role = option("role"), verb == "files" || option("path") != nil else {
+            fail("role \(verb) needs --project and --role\(verb == "files" ? "" : " and --path")")
+        }
+        let path = option("path") ?? ""
+        let ask: RoleCommand.FileAsk = verb == "files" ? .list(json: arguments.contains("--json")) : verb == "read" ? .read(path) : verb == "remove" ? .remove(path)
+            : .write(path, FileHandle.standardInput.readData(ofLength: RoleBundle.maxBytes + 1))
+        let (said, data) = RoleCommand.files(paths: paths, project: project, role: role, ask: ask, caller: .current(environment: environment))
+        if let data {
+            FileHandle.standardOutput.write(data)
+            exit(0)
+        }
+        output = said
+    default:
+        fail("role test|list|pause|resume|terminate|retry|chart|files|read|write|remove --project p [--role r]")
+    }
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
+
+case "goal":
+    let output: TeamCommand.Output
+    guard let project = option("project") else { fail("goal show|set needs --project") }
+    switch arguments.dropFirst().first {
+    case "show": output = GoalCommand.show(paths: paths, project: project, json: arguments.contains("--json"))
+    case "set":
+        let status = option("status").map { ProjectGoal.Status(rawValue: $0) }
+        if let status, status == nil { fail("--status is one of \(ProjectGoal.Status.allCases.map(\.rawValue).joined(separator: ", "))") }
+        let expect = option("expect").map { Int($0) }
+        if let expect, expect == nil { fail("--expect is a revision's number") }
+        let edit = ProjectGoal.Edit(text: option("text"), measure: option("measure"), target: option("target"), current: option("current"),
+                                    by: option("by"), status: status ?? nil, owner: option("owner"), expecting: expect ?? nil)
+        output = GoalCommand.set(paths: paths, project: project, edit: edit, caller: .current(environment: environment), now: Date())
+    default: fail("goal show|set --project p")
     }
     if output.code == 2 { fail(output.text) }
     print(output.text)

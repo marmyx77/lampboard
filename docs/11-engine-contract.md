@@ -541,7 +541,8 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
   hold is made with it), `recheck` before the process, `hold` (why a scope is held now),
   `TaskExecutor.budgetBlocks` for a wake's receipt.
 - **The hold of a role** (T-L02) is `BudgetBook.hold`: read from its caps, stored by nobody of
-  lane 4. A raise lifts it and touches no other hold (D258).
+  lane 4. Of a cap over the role itself lane 3 is told in the same transaction
+  (`RoleGate.budget`). A raise lifts it and touches no other hold (D258).
 - **Reads** `runs.stopBy`: a run somebody other than `budget` was asked to stop is a
   person's, and no raise starts it again (D260).
 - **Not**: the pause of a role (lane 3's function), `runs.costUsd` and `runs.tokens` (the

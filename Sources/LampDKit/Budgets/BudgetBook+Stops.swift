@@ -107,13 +107,15 @@ extension BudgetBook {
     }
 
     /// The stop that ended this run, for the one that writes its end.
-    public func ended(by run: String) throws -> StopRow? { try stops("run = ? AND state IN ('delivered', 'settled')", [.text(run)]).first }
+    public func ended(by run: String) throws -> StopRow? {
+        try stops("run = ? AND state IN ('asked', 'delivered', 'settled')", [.text(run)]).first { try $0.state != .asked || keeperStopped(run) }
+    }
 
     /// The runs that ended: their stop is settled, or it came too late to be one.
     public func settleStops() throws {
         for row in try stops("state IN ('asked', 'delivered') AND run IS NOT NULL") {
             guard let run = try row.run.flatMap({ try tx.get(Engine.Run.self, $0) }), run.state.isEnded else { continue }
-            let stopped = row.state == .delivered && run.state != .succeeded
+            let stopped = try (row.state == .delivered || keeperStopped(run.id)) && run.state != .succeeded
             try mark(row.id, "state = ?, outcome = coalesce(outcome, ?)", [.text(stopped ? BudgetStop.State.settled.rawValue : BudgetStop.State.void.rawValue),
                                                                            .text(stopped ? "stopped" : "it ended by itself first")])
         }
@@ -127,7 +129,7 @@ extension BudgetBook {
     func claim(_ incident: BudgetIncident, by: String) throws -> Int {
         var n = 0
         for row in try stops("incident = ? AND claim = 'none' AND state != 'void'", [.text(incident.id)]) {
-            if let run = try row.run.flatMap({ try tx.get(Engine.Run.self, $0) }), Self.byPerson(run) { continue }
+            if let run = try row.run.flatMap({ try tx.get(Engine.Run.self, $0) }), try byPerson(run) { continue }
             try mark(row.id, "claim = 'pending', claimBy = ?, claimedAt = NULL", [.text(by)])
             n += 1
         }
@@ -136,7 +138,18 @@ extension BudgetBook {
 
     /// Lane 1 writes who asked; «budget» is ours.
     static let stopBy = "budget"
-    static func byPerson(_ run: Engine.Run) -> Bool { run.stopRequestedAt != nil && run.stopBy != stopBy }
+    func byPerson(_ run: Engine.Run) throws -> Bool {
+        if run.stopRequestedAt != nil && run.stopBy != Self.stopBy { return true }
+        // The role's keeper stopped it, for a pause that was not the cap's alone, or for its end.
+        return try keeperStops(run.id).contains { $0.phase != RoleState.pausing.rawValue || $0.holds.contains { $0 != .budget } }
+    }
+
+    private func keeperStops(_ run: String) throws -> [RoleStop] { try tx.all(RoleStop.self, where: "run = ?", [.text(run)]) }
+
+    /// The role's keeper stopped it for the cap, and for nothing else.
+    private func keeperStopped(_ run: String) throws -> Bool {
+        try keeperStops(run).contains { $0.phase == RoleState.pausing.rawValue && $0.holds == [.budget] }
+    }
 
     /// The claims to look at: not held by a dispatcher that is alive.
     public func pendingClaims(limit: Int = 100) throws -> [StopRow] {
@@ -154,7 +167,7 @@ extension BudgetBook {
         if let run { later = last > run.n } else {
             later = try !tx.query("SELECT 1 FROM runs WHERE execution = ? AND createdAt > ?", [.text(row.execution), .text(EngineRowCodec.stamp(row.createdAt))]).isEmpty
         }
-        return BudgetStop.Facts(run: run?.state, byPerson: run.map(Self.byPerson) ?? false,
+        return BudgetStop.Facts(run: run?.state, byPerson: try run.map(byPerson) ?? false,
                                 parkedHere: execution?.status == TaskRecord.Status.suspended.rawValue && execution?.reason == row.reason, laterRun: later,
                                 holds: (role?.holds ?? []) + holds(execution?.project, execution?.role), capped: try hold(work) != nil, role: role?.state)
     }

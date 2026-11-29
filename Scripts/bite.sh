@@ -686,6 +686,35 @@ s = open(p).read()
 open(p, "w").write(s.replace("facts?.session?.live == true || facts?.givenTo != nil", "facts != nil", 1))
 PY
 
+chapter "A role tested, a role held"
+
+protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
+attack_swift "a role's own PATH picking the program a test runs" "ignores the caller PATH" 1 <<'PY'
+p = "Sources/LampBoardCore/Probe/ProbeEnvironment.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("for key in base where !blank(trusted[key]) { out[key] = trusted[key] }", "for key in base where !blank(role[key] ?? trusted[key]) { out[key] = role[key] ?? trusted[key] }", 1))
+PY
+
+protect Sources/LampBoardCore/Probe/ClaudeEnvironmentTest.swift
+attack_swift "a passed hello taken from an answer that is an error" "an error is no hello" 1 <<'PY'
+p = "Sources/LampBoardCore/Probe/ClaudeEnvironmentTest.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("default: return output.exitCode == 0 && !(result?[\"is_error\"] as? Bool == true) ? .none : .other", "default: return output.exitCode == 0 ? .none : .other", 1))
+PY
+
+protect Sources/LampBoardCore/Lifecycle/RoleStanding.swift
+attack_swift "a role started while STOP is on" "STOP weakens nothing while it is a hold" 1 <<'PY'
+p = "Sources/LampBoardCore/Lifecycle/RoleStanding.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("state == .ready && holds(with: switches).isEmpty", "state == .ready && holds.isEmpty", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/RoleChain.swift
+attack_swift "a chain that does not see a manager who is over" "a healthy chain has nothing to mend" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/RoleChain.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if over.contains(slug) { broke(.terminated, slug) }\n", "", 1))
+
 chapter "What was spent, and the caps"
 
 protect Sources/LampBoardCore/Costs/RateCard.swift

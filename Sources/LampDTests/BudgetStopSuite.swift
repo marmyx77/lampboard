@@ -113,7 +113,7 @@ enum BudgetStopSuite {
 
         TestCase("budget-resume-continuation :93 three tasks parked, a raise: each goes on once, whoever looks and however often (E-B3)") { t in
             with(t) { b in
-                try b.cap(role, 100)
+                try b.cap(.project("shop"), 100)
                 for id in ["a", "b", "c"] { try b.run(id) }
                 try b.charge("x", 100)
                 for id in ["a", "b", "c"] { try b.write { try $0.told(id + "#1") }; try b.end(id, .cancelled); try b.suspend(id) }
@@ -134,7 +134,7 @@ enum BudgetStopSuite {
         },
         TestCase("not a run a person stopped, before the raise or after it; not one that went on by hand (:162 :220 :338 :348)") { t in
             with(t) { b in
-                try b.cap(role, 100)
+                try b.cap(.project("shop"), 100)
                 for id in ["before", "after", "byhand", "budget"] { try b.run(id) }
                 try b.charge("x", 100)
                 try b.write { for id in ["before", "after", "byhand", "budget"] { try $0.told(id + "#1") } }
@@ -154,9 +154,27 @@ enum BudgetStopSuite {
                 t.expectEqual(launcher.units.map(\.name), ["lampboard-task-budget"])
             }
         },
+        TestCase("what the role's keeper stopped for the cap goes on; for a person's pause, or both, or its end, it does not (:184 :194 :331 :338)") { t in
+            with(t) { b in
+                try b.cap(.project("shop"), 100)
+                let whose: [(String, String, [Engine.RoleHold])] = [("cap", "pausing", [.budget]), ("pause", "pausing", [.manual]), ("both", "pausing", [.budget, .manual]), ("end", "terminating", [])]
+                for (id, _, _) in whose { try b.run(id) }
+                try b.charge("x", 100)
+                try b.store.write { tx in
+                    for (id, phase, holds) in whose { try tx.insert(RoleStop(run: id + "#1", role: "shop/ceo", phase: phase, holds: holds, at: t0)) }
+                }
+                t.expectEqual(try b.see { book in try whose.map { try book.ended(by: $0.0 + "#1") != nil } }, [true, false, false, false], "who its end is written for")
+                for (id, _, _) in whose { try b.end(id, .cancelled); try b.suspend(id) }
+                _ = b.round()
+                guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
+                try b.write { try $0.raise(hard, to: 500, by: "person") }
+                let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
+                t.expectEqual(b.round(b.executor(launcher)).resumed, ["cap"])
+            }
+        },
         TestCase("of a role's own wakes only the last goes on: a newer one reads what the older would have; the person's tasks each do") { t in
             with(t) { b in
-                try b.cap(role, 100, .tokens, .lifetime)
+                try b.cap(.project("shop"), 100, .tokens, .lifetime)
                 try b.charge("x", 100)
                 let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
                 let ex = b.executor(launcher)
@@ -174,13 +192,37 @@ enum BudgetStopSuite {
                 t.expectEqual(b.round(ex).resumed.sorted(), ["p1", "p2", "w3"])
                 t.expectEqual(b.round(ex).resumed, [])
                 t.expectEqual(ex.budgetBlocks(project: "shop", role: "ceo", account: "a"), nil)
-                try b.cap(role, 50, .tokens, .lifetime)
-                t.expectEqual(ex.budgetBlocks(project: "shop", role: "ceo", account: "a"), "budget.blocked role:shop/ceo")
+                try b.cap(.project("shop"), 50, .tokens, .lifetime)
+                t.expectEqual(ex.budgetBlocks(project: "shop", role: "ceo", account: "a"), "budget.blocked project:shop")
+            }
+        },
+        TestCase("a cap over a role tells its keeper in the same write; a project's does not; the person's hold is not touched (T-L02, agent-budget-hold-activity :45)") { t in
+            with(t) { b in
+                func holds() throws -> [Engine.RoleHold]? {
+                    let kept = try b.store.read { try $0.get(Engine.Role.self, "shop/ceo") }
+                    return kept?.holds
+                }
+                try b.cap(.project("shop"), 50, .tokens, .lifetime)
+                try b.charge("x", 60)
+                t.expectNil(try holds(), "a project's cap is the project's")
+                try b.cap(role, 60, .tokens, .lifetime)
+                t.expectEqual(try holds(), [.budget])
+                t.expectEqual(try b.store.read { try $0.get(Engine.Role.self, "shop/ceo") }?.state, .pausing)
+                for _ in 0..<2 { try b.write { try $0.evaluateAll() } }
+                t.expectEqual(try holds(), [.budget], "once")
+                _ = try EngineRoleStore(b.store).update("shop/ceo") { $0?.changed(.pause, .init(hold: .manual, operationId: "o"), now: t0).standing }
+                t.expectEqual(Set(try holds() ?? []), [.budget, .manual])
+                try b.cap(role, 600, .tokens, .lifetime)
+                t.expectEqual(try holds(), [.manual], "the raise lifts its own and nothing else")
+                try b.cap(role, 60, .tokens, .lifetime)
+                t.expectEqual(Set(try holds() ?? []), [.budget, .manual])
+                try b.write { try $0.close(role, by: "person") }
+                t.expectEqual(try holds(), [.manual], "a cap over nothing holds nothing")
             }
         },
         TestCase("a person's pause, STOP and the project's stop are not lifted by a raise: what they hold waits, and goes on when they go (:298 :312 :331, T-B13)") { t in
             with(t) { b in
-                try b.cap(role, 100)
+                try b.cap(.project("shop"), 100)
                 try b.run("r")
                 try b.charge("x", 100)
                 try b.write { try $0.told("r#1") }; try b.end("r", .cancelled); try b.suspend("r")
@@ -213,7 +255,7 @@ enum BudgetStopSuite {
         },
         TestCase("a claim taken by a dispatcher that died goes on after a minute, and not before; a second one at once does not (:234, real moment)") { t in
             with(t) { b in
-                try b.cap(role, 100)
+                try b.cap(.project("shop"), 100)
                 try b.run("r")
                 try b.charge("x", 100)
                 try b.write { try $0.told("r#1") }; try b.end("r", .cancelled); try b.suspend("r")
@@ -233,13 +275,13 @@ enum BudgetStopSuite {
         },
         TestCase("a start that failed or never answered is not tried again by itself; one another cap holds waits") { t in
             with(t) { b in
-                try b.cap(role, 100)
+                try b.cap(.project("shop"), 100)
                 for id in ["fails", "silent"] { try b.run(id) }
                 try b.charge("x", 100)
                 for id in ["fails", "silent"] { try b.write { try $0.told(id + "#1") }; try b.end(id, .cancelled); try b.suspend(id) }
                 _ = b.round()
                 try b.cap(.machine, 100)
-                guard let hard = try b.open(.hard).first(where: { $0.policy.hasPrefix("role") }) else { return t.fail("no incident") }
+                guard let hard = try b.open(.hard).first(where: { $0.policy.hasPrefix("project") }) else { return t.fail("no incident") }
                 try b.write { try $0.raise(hard, to: 500, by: "person") }
                 let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
                 t.expectEqual(b.round(b.executor(launcher)).resumed, [])
@@ -288,11 +330,11 @@ enum BudgetStopSuite {
         TestCase("agent-budget-configuration :15 an agent changes no cap: its variable, its unit or its process each tell it; it may look (T-B15)") { t in
             with(t) { b in
                 func why(_ env: [String: String] = [:], _ cgroup: String = "0::/user.slice/user@1000.service/app.slice", _ from: [String] = ["bash", "sshd"]) -> String? {
-                    PersonOnly.refusal(.init(environment: env, cgroup: cgroup, ancestors: from), to: "change a cap")
+                    PersonOnly.refusal(Caller.of(environment: env, cgroup: cgroup, ancestors: from), to: "change a cap")
                 }
                 t.expectNil(why())
                 t.expectNil(why(["CLAUDECODE": ""]))
-                t.expectNotNil(why(["CLAUDECODE": "1"]))
+                t.expect(why(["CLAUDECODE": "1"])?.hasPrefix("only the person may change a cap") == true, why(["CLAUDECODE": "1"]) ?? "let")
                 t.expectNotNil(why([:], "0::/user.slice/user@1000.service/app.slice/lampboard-task-shop-ceo-1.service"))
                 t.expectNotNil(why([:], "0::/", ["bash", "claude", "bash"]))
                 t.expectNil(why([:], "0::/", ["claude-mem"]))

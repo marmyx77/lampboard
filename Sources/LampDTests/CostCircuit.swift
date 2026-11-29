@@ -36,15 +36,20 @@ struct CostCircuit {
         """.utf8), attributes: [.posixPermissions: 0o755])
         _ = TaskRunnerSuite.script(in: c.home + "/bin", "systemctl", """
         for last; do :; done; unit=${last%.service}
+        show=; [ "$2" = show ] && show=1
         echo "$*" >> "\(c.home)/systemctl"
-        [ -f "\(c.home)/pids/$unit" ] || exit 0
+        [ -f "\(c.home)/pids/$unit" ] || { [ "$2" = show ] && echo inactive; exit 0; }
         # The unit's whole control group, as systemd: here, its session.
         sid=$(cat "\(c.home)/pids/$unit")
+        found=inactive
         for stat in /proc/[0-9]*/stat; do
             pid=${stat#/proc/}; pid=${pid%/stat}
             set -- $(sed 's/.*) //' "$stat" 2>/dev/null)
-            [ "$4" = "$sid" ] && kill -TERM "$pid" 2>/dev/null
-        done; exit 0
+            [ "$4" = "$sid" ] && [ "$1" != Z ] || continue
+            found=active
+            [ "$show" ] || kill -TERM "$pid" 2>/dev/null
+        done
+        [ "$show" ] && echo "$found"; exit 0
         """)
         // «slow» goes on until «go» is there; each step spends what the file says.
         c.claude("echo init")
@@ -77,7 +82,7 @@ struct CostCircuit {
         let process = Process(), out = Pipe(), err = Pipe()
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = args
-        process.environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "\(home)/bin:/usr/bin:/bin", "LAMPD_SYSTEMD_RUN": home + "/bin/systemd-run", "TZ": "UTC"]
+        process.environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "\(home)/bin:/usr/bin:/bin", "LAMPD_SYSTEMD_RUN": home + "/bin/systemd-run", "LAMPD_SYSTEMCTL": home + "/bin/systemctl", "TZ": "UTC"]
             .merging(environment) { _, new in new }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = out
