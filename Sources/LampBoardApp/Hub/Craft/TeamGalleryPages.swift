@@ -271,8 +271,9 @@ struct HubTeamPlanPage: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             RecRule()
-            ForEach(TeamGallery.plan(card, out: out)) { row in
-                CraftPick(on: row.on, title: row.name, small: row.said) { if out.remove(row.id) == nil { out.insert(row.id) } }
+            ForEach(Array(TeamGallery.plan(card, out: out).enumerated()), id: \.element.id) { index, row in
+                if index > 0 { RecRule() }
+                CraftPick(on: row.on, title: row.name, small: row.said, plain: true) { if out.remove(row.id) == nil { out.insert(row.id) } }
             }
             ForEach(TeamGallery.brings(card)) { line in
                 RecRule()

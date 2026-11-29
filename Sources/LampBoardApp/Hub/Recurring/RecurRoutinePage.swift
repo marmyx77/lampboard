@@ -100,8 +100,10 @@ struct HubRoutinePage: View {
 
     private func notes(_ p: RecurringPage) -> some View {
         ForEach(Array(p.notes.enumerated()), id: \.offset) { _, n in
-            RecNote(n.note) {
-                if let button = n.button { Button(button.title) { press(button) }.buttonStyle(RecButtonStyle(kind: .primary)).why(button.why) }
+            Group {
+                if let button = n.button {
+                    RecNote(n.note) { Button(button.title) { press(button) }.buttonStyle(RecButtonStyle(kind: .primary)).why(button.why) }
+                } else { RecNote(n.note) }
             }
             .padding(.top, 12)
         }

@@ -101,7 +101,7 @@ struct RecurChanges: View {
     private func diff(_ change: RoutineChange) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(change.lines, id: \.self) { line in
-                Text(line).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(line.hasPrefix("+") ? HubPalette.greenInk : RecInk.redInk)
+                Text(line).font(.system(size: 11.5, design: .monospaced)).lineLimit(1).frame(height: 16.1).foregroundStyle(line.hasPrefix("+") ? HubPalette.greenInk : RecInk.redInk)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -169,13 +169,15 @@ struct RecurEdit: View {
     }
 
     private func refusal(_ refused: HubRecurring.Refused) -> some View {
-        RecNote(refused.note) {
+        Group {
             if refused.conflict {
-                Button("Load that one") { recurring.loadAgain(refused.ref) }.buttonStyle(RecButtonStyle())
-                Button("Keep mine") { refused.ref.map { recurring.keepMine($0, saved) } }.buttonStyle(RecButtonStyle(kind: .primary))
+                RecNote(refused.note) {
+                    Button("Load that one") { recurring.loadAgain(refused.ref) }.buttonStyle(RecButtonStyle())
+                    Button("Keep mine") { refused.ref.map { recurring.keepMine($0, saved) } }.buttonStyle(RecButtonStyle(kind: .primary))
+                }
             } else if let retry = refused.retry {
-                Button("Try that one again", action: retry).buttonStyle(RecButtonStyle(kind: .primary))
-            }
+                RecNote(refused.note) { Button("Try that one again", action: retry).buttonStyle(RecButtonStyle(kind: .primary)) }
+            } else { RecNote(refused.note) }
         }
     }
 

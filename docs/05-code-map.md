@@ -6,9 +6,9 @@ it exists, and **what you would break** by touching it.
 ```
 Sources/
   LampBoardCore/  51,387 lines · 331 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    43,823 lines · 218 files   shell: AppKit, network, windows
+  LampBoardApp/    43,854 lines · 218 files   shell: AppKit, network, windows
   LampBoardTests/  30,509 lines · 183 files   2123 cases, instantaneous
-  LampBoardE2E/    7,510 lines · 30 files   255 cases, the real binary
+  LampBoardE2E/    7,639 lines · 31 files   262 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -3686,7 +3686,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 255 cases
+## `LampBoardE2E/` — 262 cases
 
 | Suite | Covers |
 |---|---|

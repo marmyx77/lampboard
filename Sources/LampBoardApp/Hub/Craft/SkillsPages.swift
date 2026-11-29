@@ -9,6 +9,8 @@ struct CraftPick: View {
     let title: String
     var right = ""
     var small = ""
+    /// A line of a plan: ticked, and no colour of its own.
+    var plain = false
     let press: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
@@ -22,11 +24,11 @@ struct CraftPick: View {
                         Spacer(minLength: 6)
                         if !right.isEmpty { Text(right).css(12).foregroundStyle(HubPalette.muted) }
                     }
-                    if !small.isEmpty { Text(small).wraps(12).foregroundStyle(on ? Color(hub: 0xB4C9DD) : HubPalette.muted) }
+                    if !small.isEmpty { Text(small).wraps(12).foregroundStyle(on && !plain ? Color(hub: 0xB4C9DD) : HubPalette.muted) }
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 7).fill(on ? HubPalette.accentSoft : hovering && enabled ? RecInk.hover : .clear))
+            .padding(.horizontal, plain ? 12 : 10).padding(.vertical, plain ? 9 : 7)
+            .background(RoundedRectangle(cornerRadius: 7).fill(on && !plain ? HubPalette.accentSoft : hovering && enabled ? RecInk.hover : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { hovering = $0 }
@@ -89,7 +91,10 @@ struct HubSkillsPage: View {
             RecHint("What a role knows how to do. They travel with it.")
             if let m {
                 ForEach(SkillsScreen.notes(m, now: skills.now, here: .current)) { note in
-                    RecNote(note) { if note.again { Button("Try again") { skills.does(host, SkillAsk(verb: .list), "Not read") }.buttonStyle(RecButtonStyle()) } }.padding(.top, 12)
+                    Group {
+                        if note.again { RecNote(note) { Button("Try again") { skills.does(host, SkillAsk(verb: .list), "Not read") }.buttonStyle(RecButtonStyle()) } } else { RecNote(note) }
+                    }
+                    .padding(.top, 12)
                 }
                 if let refused = skills.refused { RecNote(refused).padding(.top, 12) }
                 if m.wire?.broken == nil {
@@ -293,15 +298,21 @@ struct HubSkillPage: View {
             Text(s.description).css(12.5, lines: nil).foregroundStyle(HubPalette.muted)
             Text("from \(SkillsScreen.from(s))").css(12.5).foregroundStyle(HubPalette.muted)
         }
-        .padding(.top, 4).padding(.bottom, 10)
+        .padding(.top, 4)
+        if s.source == "git", skills.known[s.id] == nil {
+            Button(skills.asking.isEmpty ? "Look for an update" : "Looking…") { skills.stand(host, id) }.buttonStyle(MockLinkStyle(size: 12, weight: .regular))
+                .why(SkillsScreen.why(m, .standing, now: skills.now)).padding(.top, 6).accessibilityIdentifier("hub.skill.standing")
+        }
         if let refused = skills.refused {
-            RecNote(refused) {
+            Group {
                 if skills.conflict {
-                    Button("Load that one") { skills.read(host, id); skills.refused = nil }.buttonStyle(RecButtonStyle())
-                    Button("Keep mine") { skills.save(host, s) }.buttonStyle(RecButtonStyle(kind: .primary))
-                }
+                    RecNote(refused) {
+                        Button("Load that one") { skills.read(host, id); skills.refused = nil }.buttonStyle(RecButtonStyle())
+                        Button("Keep mine") { skills.save(host, s) }.buttonStyle(RecButtonStyle(kind: .primary))
+                    }
+                } else { RecNote(refused) }
             }
-            .padding(.top, 2)
+            .padding(.top, 12)
         }
         ForEach(SkillsScreen.notes(s, skills.known[s.id])) { note in
             RecNote(note) {
@@ -327,14 +338,14 @@ struct HubSkillPage: View {
 
     @ViewBuilder private func text(_ m: SkillsMachine, _ s: SkillWire) -> some View {
         let fixed = SkillsScreen.fixed(s)
-        RecArea(text: $skills.text, lines: 12, id: "hub.skill.text").why(fixed).frame(maxWidth: 640)
+        RecArea(text: $skills.text, lines: 8, id: "hub.skill.text").why(fixed)
         if let fixed { RecHint(fixed + ".").padding(.top, 8) }
         HStack(spacing: 6) {
             Button("Save") { skills.save(host, s) }.buttonStyle(RecButtonStyle(kind: .primary)).why(fixed ?? SkillsScreen.why(m, .edit, now: skills.now)).accessibilityIdentifier("hub.skill.save")
             Button("Rename…") { skills.renaming = skills.renaming == nil ? s.name : nil }.buttonStyle(RecButtonStyle()).why(fixed ?? SkillsScreen.why(m, .rename, now: skills.now))
             Button("Make a copy of mine") { skills.does(host, SkillAsk(verb: .fork, skill: s.id), "Not copied") { _ in skills.say("Copied: it is in the list") } }
                 .buttonStyle(RecButtonStyle()).why(SkillsScreen.why(m, .fork, now: skills.now)).accessibilityIdentifier("hub.skill.fork")
-            Button("Delete") { skills.does(host, SkillAsk(verb: .remove, skill: s.id), s.usedBy.isEmpty ? "Not deleted" : "Still used by \(SkillsScreen.roles(s).joined(separator: ", "))") { _ in skills.say("Deleted"); gone() } }
+            Button("Delete") { skills.delete(host, s, gone) }
                 .buttonStyle(RecButtonStyle(kind: .danger)).why(SkillsScreen.why(m, .remove, now: skills.now)).accessibilityIdentifier("hub.skill.delete")
         }
         .padding(.top, 14)

@@ -144,6 +144,18 @@ final class HubSkills: ObservableObject {
         }
     }
 
+    /// One a role has is taken from it first; the machine refuses it too.
+    func delete(_ host: String, _ s: SkillWire, _ gone: @escaping @MainActor () -> Void) {
+        guard s.usedBy.isEmpty else {
+            refused = .init(tone: .warn, icon: .know, title: "Still used by \(SkillsScreen.roles(s).joined(separator: ", "))", text: "Take it from them first, then it can go.")
+            return
+        }
+        does(host, SkillAsk(verb: .remove, skill: s.id), "Not deleted") { [weak self] _ in
+            self?.say("Deleted")
+            gone()
+        }
+    }
+
     /// Saved as it is ticked; a failure is said and not tried again by itself.
     func assign(_ host: String, _ s: SkillWire, role: String, on: Bool) {
         notSaved = nil
@@ -288,6 +300,7 @@ extension HubSkills {
         if let t = (wish["tab"] as? String).flatMap(Tab.init(rawValue:)) { tab = t }
         if let t = wish["text"] as? String { text = t }
         if let id = wish["save"] as? String, let s = skill("test", id) { save("test", s) }
+        if let id = wish["delete"] as? String, let s = skill("test", id) { delete("test", s) {} }
         if let o = wish["assign"] as? [String: Any], let s = skill("test", o["skill"] as? String ?? "") { assign("test", s, role: o["role"] as? String ?? "", on: o["on"] as? Bool ?? true) }
         if let o = wish["ask"] as? [String: Any], let verb = (o["verb"] as? String).flatMap(SkillAsk.Verb.init(rawValue:)) {
             does("test", SkillAsk(verb: verb, skill: o["skill"] as? String, source: o["source"] as? String, name: o["name"] as? String, paths: o["paths"] as? [String]), "Not done")

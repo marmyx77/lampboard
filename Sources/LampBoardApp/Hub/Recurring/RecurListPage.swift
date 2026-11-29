@@ -19,8 +19,10 @@ struct HubRecurringPage: View {
                     Text("Recurring work").tracking(-0.2).css(20, .bold)
                     RecHint("Work that comes back by itself, across all projects.")
                     ForEach(list.notes) { note in
-                        RecNote(note) { if note.again { Button("Try again") { recurring.readAgain() }.buttonStyle(RecButtonStyle()) } }
-                            .padding(.top, 12)
+                        Group {
+                            if note.again { RecNote(note) { Button("Try again") { recurring.readAgain() }.buttonStyle(RecButtonStyle()) } } else { RecNote(note) }
+                        }
+                        .padding(.top, 12)
                     }
                     switch list.shape {
                     case .loading: RecSkeleton()
@@ -49,7 +51,7 @@ struct HubRecurringPage: View {
                 .accessibilityIdentifier("hub.recurring.newFirst")
         }
         .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity, minHeight: 252)
+        .frame(maxWidth: .infinity, minHeight: 260)
     }
 
     private func filters(_ list: RecurringList) -> some View {
