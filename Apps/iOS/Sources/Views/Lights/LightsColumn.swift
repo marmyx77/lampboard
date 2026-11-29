@@ -103,10 +103,10 @@ struct LightsColumn: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 0)
-        .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .alert(ActionName.rename.title, isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
                 .accessibilityIdentifier("rename.field")
-            Button("Save") {
+            Button(ActionName.rename.title) {
                 if let row = renaming { store.rename(row.id, to: newName) }
                 renaming = nil
             }
@@ -321,10 +321,11 @@ struct LightsColumn: View {
             .accessibilityIdentifier("sub.\(session.id.prefix(8))")
             .accessibilityAddTraits(.isButton)
             .contextMenu {
-                Button("Open this conversation") { open(store.destination(for: session)) }
-                Button("Read the last answer") { open(.reading(session.id)) }
-                if session.status == .ready {
-                    Button("Open without marking as read") { open(.reading(session.id)) }
+                if !editing {
+                    // The conversation's own menu (D193), kept to what a phone does.
+                    menuItems(RowMenu.ofConversation(session, acting: store.actions(forSource: session.sourceId).map { actions in
+                        RowMenu.Acting(canDismiss: false, sendsMessages: actions.sendsMessages)
+                    }), row: LightRow(id: session.id, sessions: [session]))
                 }
             }
     }
@@ -349,24 +350,26 @@ struct LightsColumn: View {
         Button {
             open(.reading(row.primary.id))
         } label: {
-            Label("Read the last answer", systemImage: "text.bubble")
+            Label(ActionName.readLastAnswer.label, systemImage: "text.bubble")
         }
         if UIApplication.shared.supportsMultipleScenes {
             Button {
                 NewWindow.open(store.destination(for: row.primary))
             } label: {
-                Label("Open in New Window", systemImage: "macwindow.badge.plus")
+                Label(NewWindow.title, systemImage: "macwindow.badge.plus")
             }
         }
         Divider()
         ForEach(Array(menu.main.enumerated()), id: \.offset) { _, item in
             button(item, row: row)
         }
-        Menu("Quiet") {
-            ForEach(Array(menu.quiet.enumerated()), id: \.offset) { _, item in button(item, row: row) }
+        if !menu.quiet.isEmpty {
+            Menu(ActionName.quiet.label) {
+                ForEach(Array(menu.quiet.enumerated()), id: \.offset) { _, item in button(item, row: row) }
+            }
         }
         if !menu.more.isEmpty {
-            Menu("More") {
+            Menu(ActionName.more.label) {
                 ForEach(Array(menu.more.enumerated()), id: \.offset) { _, item in button(item, row: row) }
             }
         }
@@ -559,6 +562,7 @@ struct RowPressStyle: ButtonStyle {
 
 /// A session in a window of its own (iPad): a new scene opened on the session's link.
 enum NewWindow {
+    static let title = "Open in a new window"
     static let activityType = "com.lampboard.ios.session"
 
     static func open(_ destination: Destination) {

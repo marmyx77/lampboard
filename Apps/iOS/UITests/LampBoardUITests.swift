@@ -315,7 +315,7 @@ final class LampBoardUITests: XCTestCase {
         // Nothing is saved before the machine has shown its host key: a name that
         // does not answer is said, and the entry stays to be corrected.
         XCTAssertTrue(waitFor("machine.failed", timeout: 30).label.contains("did not show its key"))
-        XCTAssertEqual(waitFor("machine.save").label, "Try Again")
+        XCTAssertEqual(waitFor("machine.save").label, "Try again")
     }
 
     // MARK: - Starts, turns, windows

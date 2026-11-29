@@ -131,7 +131,7 @@ final class MachineSource: LightsSource {
         return terminalAvailability(for: session, machine: machine)
     }
 
-    /// The Mac's switch was found off by a refusal; Try Again, or the app's
+    /// The Mac's switch was found off by a refusal; Try again, or the app's
     /// return, asks again.
     func macSaidOff() {
         guard machine.isMac, !macActionsOff else { return }
@@ -193,7 +193,7 @@ final class MachineSource: LightsSource {
         feed?.finish()
     }
 
-    /// Back from the background, or Try Again: look now rather than at the next
+    /// Back from the background, or Try again: look now rather than at the next
     /// tick, and start over where the person was waited for.
     func wake() {
         if macActionsOff {
@@ -214,7 +214,7 @@ final class MachineSource: LightsSource {
     /// When a machine read in the fallback tries the read key again by itself.
     enum ReadRetry: Equatable {
         case never
-        /// Each time the app comes back to the front, and with Try Again.
+        /// Each time the app comes back to the front, and with Try again.
         case onWake
         /// Those, and on a clock while the app is in front.
         case onWakeAndEvery(TimeInterval)

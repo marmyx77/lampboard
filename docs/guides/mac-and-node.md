@@ -123,8 +123,8 @@ ticked. The Mac then runs `lampd devices add` on the node over its own ssh, and
 hands the phone the node's address and host key from its own `known_hosts`: trust
 carried, not guessed. **Forget** on the Mac revokes the device on those nodes too.
 
-**By address, without the Mac.** On the phone: Settings › **Add a Machine by
-Address…**, with the host, the ssh port, the user and, for away from home, a
+**By address, without the Mac.** On the phone: Settings › **Add a machine by
+address…**, with the host, the ssh port, the user and, for away from home, a
 tailnet host. The phone shows the host key's fingerprint for you to confirm, then
 the command to run once on the node, as that user:
 

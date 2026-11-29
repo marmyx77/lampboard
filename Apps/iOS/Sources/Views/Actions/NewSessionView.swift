@@ -60,7 +60,8 @@ struct NewSessionView: View {
                 } header: {
                     Text("Folder")
                 } footer: {
-                    Text("The projects kept on \(machineName) and the folders its sessions work in. A folder Claude Code has not trusted yet asks in the terminal.")
+                    Text("The projects kept on \(machineName) and the folders its sessions work in. A folder Claude Code has not trusted yet asks in the terminal."
+                         + (chosenFolder.hasPrefix("/") ? "" : " " + DisabledReason.folder))
                 }
                 Section("Name") {
                     TextField(chosenFolder.isEmpty ? "the folder's name" : (chosenFolder as NSString).lastPathComponent, text: $name)
@@ -72,7 +73,7 @@ struct NewSessionView: View {
                     mode(.allowBypass, "Bypass on ⇧⇥", "Starts asking; Shift+Tab in the session turns Bypass on.")
                     mode(.bypass, "Bypass", bypassAllowed
                          ? "No prompt at all: the Mac's own mode for new sessions. Asks for Face ID."
-                         : "Turned on from the Mac: LampBoard › Settings, the permission mode of new sessions.",
+                         : "Turned on from the Mac: LampBoard › Settings › \(SettingsCatalog.actingOnSessions) › \(SettingsCatalog.item(.sessionPermissions).label).",
                          disabled: !bypassAllowed)
                 } header: {
                     Text("Permissions")
@@ -80,7 +81,7 @@ struct NewSessionView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.window)
-            .navigationTitle("New Session")
+            .navigationTitle(ActionName.newSession.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

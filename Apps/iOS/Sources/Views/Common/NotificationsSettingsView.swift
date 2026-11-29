@@ -27,7 +27,7 @@ struct NotificationsSettingsView: View {
                     }
                 }
             } footer: {
-                Text("A session waiting for you rings this phone, four seconds after it starts waiting, once. The relay that carries the alert cannot read it: what it says is sealed between your machine and this phone.")
+                Text("A session waiting for you, or an Inbox item that needs you, rings this phone, four seconds after it starts waiting, once. The relay that carries the alert cannot read it: what it says is sealed between your machine and this phone.")
             }
 
             if push.settings.enabled {
@@ -62,7 +62,7 @@ struct NotificationsSettingsView: View {
                             .accessibilityElement(children: .combine)
                             .accessibilityIdentifier("notifications.machine.\(machine.name)")
                     }
-                    Button("Register Again") { push.registerEverywhere(force: true) }
+                    Button("Register again") { push.registerEverywhere(force: true) }
                         .accessibilityIdentifier("notifications.registerAgain")
                 }
             }
@@ -84,11 +84,11 @@ struct NotificationsSettingsView: View {
     private var silenceRow: some View {
         let until = push.settings.mutedUntil.flatMap { $0 > Date() ? $0 : nil }
         return Menu {
-            Button("For 1 Hour") { push.silence(for: 3600) }
-            Button("For 8 Hours") { push.silence(for: 8 * 3600) }
-            if until != nil { Button("Ring Again Now") { push.silence(for: nil) } }
+            Button("For an hour") { push.silence(for: 3600) }
+            Button("For 8 hours") { push.silence(for: 8 * 3600) }
+            if until != nil { Button("Resume alerts") { push.silence(for: nil) } }
         } label: {
-            LabeledContent("Silence", value: until.map { "until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Off")
+            LabeledContent("Mute alerts", value: until.map { "until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Off")
         }
         .accessibilityIdentifier("notifications.silence")
     }

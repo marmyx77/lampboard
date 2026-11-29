@@ -44,7 +44,7 @@ extension LightsStore {
         }
     }
 
-    /// «Remove from the list» (L.B13): the machine takes the row off until its
+    /// «Remove this row» (L.B13): the machine takes the row off until its
     /// session speaks again; the row goes when the machine says so, and a
     /// machine that did not take it is said.
     func dismiss(_ key: String) {
@@ -53,7 +53,7 @@ extension LightsStore {
             do {
                 try await source.send(.dismiss(projectKey: key))
             } catch {
-                self?.actionNote = ActionNote(title: "Remove from the list", message: error.localizedDescription)
+                self?.actionNote = ActionNote(title: ActionName.removeRow.label, message: error.localizedDescription)
             }
             await self?.refreshSource(source.id)
         }

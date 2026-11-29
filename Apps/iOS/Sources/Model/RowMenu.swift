@@ -25,23 +25,24 @@ enum RowMenuItem: Equatable, Sendable {
 
     var title: String {
         switch self {
+        // The app is the Hub: «Open in the Hub» is «Open» here, and only here.
         case .open: return "Open"
-        case .openWithoutMarkingRead: return "Open without marking as read"
-        case .rename(let folder): return folder.map { "Rename… (“\($0)” underneath)" } ?? "Rename…"
-        case .hide: return "Hide"
-        case .dontAlert: return "Don't alert me"
-        case .dontBlink: return "Don't blink"
-        case .focus: return "Focus on this session"
-        case .markUnread: return "Mark as unread"
-        case .moveUp: return "Move up"
-        case .moveDown: return "Move down"
-        case .moveHere: return "Move to LampBoard…"
-        case .startHere: return "Start a new session in this folder"
-        case .endSession: return "End session…"
-        case .dismiss: return "Remove from the list"
-        case .message: return "Send a message…"
-        case .mention: return "Mention in…"
-        case .files: return "Files"
+        case .openWithoutMarkingRead: return ActionName.peek.label
+        case .rename(let folder): return folder.map { "\(ActionName.rename.label) (“\($0)” underneath)" } ?? ActionName.rename.label
+        case .hide: return ActionName.hide.label
+        case .dontAlert: return ActionName.dontAlert.label
+        case .dontBlink: return ActionName.dontBlink.label
+        case .focus: return ActionName.focus.label
+        case .markUnread: return ActionName.markUnread.label
+        case .moveUp: return ActionName.moveUp.label
+        case .moveDown: return ActionName.moveDown.label
+        case .moveHere: return ActionName.moveHere.label
+        case .startHere: return ActionName.newSessionHere.label
+        case .endSession: return ActionName.endSession.label
+        case .dismiss: return ActionName.removeRow.label
+        case .message: return ActionName.sendMessage.label
+        case .mention: return ActionName.mention.label
+        case .files: return ActionName.files.label
         }
     }
 
@@ -78,8 +79,7 @@ struct RowMenu: Equatable, Sendable {
         let primary = row.primary
         // The Mac's own conditions (D135, D168): a conversation in VS Code can move;
         // a session with a process can end.
-        let movable = acting != nil && row.count == 1 && primary.entrypoint == MoveHere.editorEntrypoint
-            && primary.surface != "background"
+        let movable = acting != nil && row.count == 1 && movable(primary)
         let state = RowMenuState(
             isRemote: true, compact: false, alias: row.alias, folder: row.primary.folderName, status: row.status,
             isHidden: false, isCalm: calm, isMuted: muted, isFocused: focused, notificationsEnabled: true,
@@ -101,7 +101,7 @@ struct RowMenu: Equatable, Sendable {
                 main.append(.rename(folder: row.alias == nil ? nil : row.primary.folderName))
             case .item(.hide, _, _, _, _):
                 main.append(.hide)
-            case .submenu("Quiet", let entries):
+            case .submenu(ActionName.quiet.label, let entries):
                 for inner in entries {
                     switch inner {
                     case .item(.dontAlert, _, let checked, _, _): quiet.append(.dontAlert(on: checked))
@@ -110,11 +110,7 @@ struct RowMenu: Equatable, Sendable {
                     default: break
                     }
                 }
-                // The Mac offers it on amber only; here also while it is on, so it can be turned off.
-                if calm, !quiet.contains(.dontBlink(on: true)) {
-                    quiet.insert(.dontBlink(on: true), at: min(1, quiet.count))
-                }
-            case .submenu("More", let entries):
+            case .submenu(ActionName.more.label, let entries):
                 for inner in entries {
                     switch inner {
                     case .item(.peek, _, _, _, _): more.append(.openWithoutMarkingRead)
@@ -137,5 +133,44 @@ struct RowMenu: Equatable, Sendable {
             }
         }
         return RowMenu(open: open, main: main, quiet: quiet, more: more)
+    }
+
+    /// One conversation's menu, on its line under a project (D193): the Mac's
+    /// `Menus.conversation`, kept to what a phone does. Its name, its place and its
+    /// quiet are kept by project here, so they are the project's menu's.
+    static func ofConversation(_ session: LightSession, acting: Acting?) -> RowMenu {
+        let state = RowMenuState(
+            isRemote: true, compact: false, alias: nil, folder: session.folderName, status: session.status,
+            isHidden: false, isCalm: false, isMuted: false, isFocused: false, notificationsEnabled: true,
+            hostsNewConversation: false, repository: nil, pinned: [], attachCommand: nil, modelOffer: nil,
+            canMoveHere: acting != nil && movable(session), canEnd: acting != nil
+        )
+        var open: [RowMenuItem] = [], more: [RowMenuItem] = []
+        for entry in Menus.conversation(state) {
+            switch entry {
+            case .item(.sessionView, _, _, _, _): open.append(.open)
+            case .item(.moveHere, _, _, _, _): open.append(.moveHere)
+            case .item(.endSession, _, _, _, _): open.append(.endSession)
+            case .submenu(ActionName.more.label, let entries):
+                for inner in entries {
+                    switch inner {
+                    case .item(.peek, _, _, _, _): more.append(.openWithoutMarkingRead)
+                    case .item(.markUnread, _, _, _, _): more.append(.markUnread)
+                    default: break
+                    }
+                }
+            default: break
+            }
+        }
+        if let acting {
+            more.append(.files)
+            if acting.sendsMessages { more += [.message, .mention] }
+        }
+        return RowMenu(open: open, main: [], quiet: [], more: more)
+    }
+
+    /// A conversation in VS Code can go on in LampBoard (D135).
+    private static func movable(_ session: LightSession) -> Bool {
+        session.entrypoint == MoveHere.editorEntrypoint && session.surface != "background"
     }
 }

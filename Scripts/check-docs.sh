@@ -923,6 +923,74 @@ verdict "$STATUS" \
     "something in the tree is written about nowhere" \
     "the tree could not be walked"
 
+head_ "No surface uses a retired name"
+
+# One name per action (D193). A label written by hand in a view is read by no
+# suite, and a name retired on the Mac stayed on the phone for months that way.
+# Every name retired is listed here with what it is called now, and no string a
+# person reads, no test and no guide may hold it again.
+STATUS=0
+python3 - <<'NAMEPY' || STATUS=$?
+import glob, re, sys
+
+# Anywhere in a string; the decisions and the plans are history and not read.
+RETIRED = {
+    "Acting from the panel": "Acting on sessions", "Other Macs": "Other machines", "Launch at login": "Open at login",
+    "Mute all alerts": "Mute alerts", "Floating window": "Its own window", "Start Custom from this look": "Start Custom from…",
+    "What the colours mean": "What the lights mean", "What the lamps and marks mean": "What the lights mean",
+    "Remove row": "Remove this row", "Remove the sample rows": "Remove the samples",
+    "The live view could not open": "Not opened, Not started or Not moved", "The decision was not changed": "The project rule was not changed",
+    "Start a new session in this folder": "New session here…", "Remove from the list": "Remove this row",
+    "Open in New Window": "Open in a new window", "Next Session That Needs You": "Next session that needs you",
+    "Keep a Folder in Projects": "Attach a project…", "New Session Here": "New session here…", "Resume a Conversation": "Resume a past conversation…",
+    "Resume a conversation": "Resume a past conversation…", "Use This Folder": "Use this folder", "Cite in the Session": "Cite in the session",
+    "Shell in This Folder": "Shell", "Yes, Allow It": "Allow", "Attach a Photo": "Attach a photo…", "Attach a File": "Attach a file…",
+    "Add a Machine by Address": "Add a machine by address…", "Remove Machine": "Forget this machine…", "Edit Addresses": "Edit addresses…",
+    "Try Again": "Try again", "Copy Command": "Copy command", "Scan the Mac's QR Code": "Scan the Mac's QR code",
+    "Pair With This Link": "Pair with this link", "Ring Again Now": "Resume alerts", "Register Again": "Register again",
+}
+# The whole string and nothing else: words that are part of other names.
+RETIRED_WHOLE = {
+    "Ask now": "Ask LampMaster now", "Legend": "What the lights mean", "Show hidden": "Show N hidden projects",
+    "Only what's waiting": "Show only what's waiting", "End Session": "End session", "New Session": "New session",
+    "New Session…": "New session…", "Silence": "Mute alerts", "Lights": "Sessions", "Remove from Projects": "Remove from Projects…",
+}
+# Phase B of the menus wires these files; then they leave this list.
+NOT_YET = {"Sources/LampBoardApp/Hub/HubViews.swift", "Sources/LampBoardApp/Hub/HubProjects.swift"}
+EXPECTED_LITERALS = 5000
+
+sources = sorted(p for d in ("Sources/LampBoardApp", "Sources/LampBoardCore", "Sources/LampDKit", "Sources/LampBoardTests",
+                             "Sources/LampBoardE2E", "Apps/iOS/Sources", "Apps/iOS/Tests", "Apps/iOS/UITests")
+                 for p in glob.glob(d + "/**/*.swift", recursive=True))
+problems, literals = [], 0
+for path in sources:
+    if path in NOT_YET: continue
+    text = "\n".join("" if line.lstrip().startswith("//") else line for line in open(path, encoding="utf-8").read().split("\n"))
+    blocks = re.findall(r'"""(.*?)"""', text, re.S)
+    strings = blocks + re.findall(r'"((?:[^"\\\n]|\\.)*)"', re.sub(r'""".*?"""', "", text, flags=re.S))
+    literals += len(strings)
+    for s in strings:
+        for old, new in RETIRED.items():
+            if old in s: problems.append(f'{path}: "{old}" is now "{new}"')
+        if s in RETIRED_WHOLE: problems.append(f'{path}: "{s}" is now "{RETIRED_WHOLE[s]}"')
+for path in ["README.md"] + sorted(glob.glob("docs/guides/*.md")):
+    text = re.sub(r"\s+", " ", open(path, encoding="utf-8").read())
+    for old, new in RETIRED.items():
+        if old in text: problems.append(f'{path}: "{old}" is now "{new}"')
+
+print(f"    {literals} strings in {len(sources)} Swift files read against {len(RETIRED) + len(RETIRED_WHOLE)} retired names", file=sys.stderr)
+if literals < EXPECTED_LITERALS:
+    print(f"    expected at least {EXPECTED_LITERALS} strings: the files or the reading of them moved", file=sys.stderr)
+    sys.exit(2)
+for problem in problems:
+    print(f"    {problem}", file=sys.stderr)
+sys.exit(1 if problems else 0)
+NAMEPY
+verdict "$STATUS" \
+    "no surface, test or guide uses a retired name" \
+    "a retired name is back on a surface" \
+    "the strings could not be read"
+
 head_ "The mutation count in the documents is the one bite.sh runs"
 
 # The register of the gates became readable when its case counts were checked

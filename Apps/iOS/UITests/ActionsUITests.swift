@@ -203,6 +203,8 @@ final class ActionsUITests: LampDNodeCase {
         XCTAssertTrue(keep.waitForExistence(timeout: 20) || drop.exists, "keep or remove, as the machine says")
         let wasKept = drop.exists
         (wasKept ? drop : keep).tap()
+        // Remove from Projects… asks first (P9).
+        if wasKept { hit("project.detach.confirm", timeout: 20) }
         XCTAssertTrue(element(wasKept ? "project.attach" : "project.detach").waitForExistence(timeout: 20),
                       "the machine's service kept the change")
         hit("project.resume")
@@ -211,12 +213,12 @@ final class ActionsUITests: LampDNodeCase {
         shot("action-resume")
     }
 
-    /// «Remove from the list» (L.B13): through the read key, kept by lampd; the
+    /// «Remove this row» (L.B13): through the read key, kept by lampd; the
     /// row goes until its session speaks again.
     func testARowTakenOffTheListGoes() throws {
         ready()
         let target = row(containing: "spare-\(device)")
-        menu(target, "Remove from the list", under: "More")
+        menu(target, "Remove this row", under: "More")
         XCTAssertTrue(target.waitForNonExistence(timeout: 30), "taken off by the machine")
     }
 }

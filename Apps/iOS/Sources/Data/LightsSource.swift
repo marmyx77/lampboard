@@ -79,7 +79,7 @@ enum LightsEvent: Sendable, Equatable {
 
 /// The commands a phone may send: the v1 `cmd` list, nothing else.
 enum LightsCommand: Sendable, Equatable {
-    /// «Remove from the list» (L.B13): the row goes until its session speaks again.
+    /// «Remove this row» (L.B13): the row goes until its session speaks again.
     case dismiss(projectKey: String)
     case markSeen([String])
     case markUnread(String)

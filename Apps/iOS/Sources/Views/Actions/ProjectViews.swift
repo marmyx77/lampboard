@@ -38,7 +38,7 @@ struct ProjectsView: View {
                         NavigationLink {
                             BrowseView(sourceId: machine.id, start: nil) { folder in attach(folder, on: machine.id) }
                         } label: {
-                            Label("Keep a Folder in Projects…", systemImage: "plus")
+                            Label(ActionName.attachProject.label, systemImage: "plus")
                         }
                         .accessibilityIdentifier("projects.add")
                     } header: {
@@ -121,6 +121,7 @@ struct ProjectScreen: View {
     @State private var kept: [AttachedProject]?
     @State private var newSession = false
     @State private var resuming = false
+    @State private var removing = false
 
     var body: some View {
         List {
@@ -142,9 +143,9 @@ struct ProjectScreen: View {
                 }
             }
             Section {
-                Button { newSession = true } label: { Label("New Session Here…", systemImage: "plus.circle") }
+                Button { newSession = true } label: { Label(ActionName.newSessionHere.label, systemImage: "plus.circle") }
                     .accessibilityIdentifier("project.new")
-                Button { resuming = true } label: { Label("Resume a Conversation…", systemImage: "clock.arrow.circlepath") }
+                Button { resuming = true } label: { Label(ActionName.resumePast.label, systemImage: "clock.arrow.circlepath") }
                     .accessibilityIdentifier("project.resume")
                 NavigationLink {
                     FilesView(sourceId: place.sourceId, root: place.path, relative: nil, cite: nil)
@@ -163,7 +164,16 @@ struct ProjectScreen: View {
             if let kept {
                 Section {
                     let isKept = kept.contains { $0.path == place.path }
-                    Button(isKept ? "Remove from Projects" : "Keep in Projects") { keep(!isKept) }
+                    Button(isKept ? ActionName.removeFromProjects.label : ActionName.keepInProjects.label) {
+                        if isKept { removing = true } else { keep(true) }
+                    }
+                    .confirmationDialog(RemoveProjectQuestion.title(place.name), isPresented: $removing, titleVisibility: .visible) {
+                        Button(RemoveProjectQuestion.confirm, role: .destructive) { keep(false) }
+                            .accessibilityIdentifier("project.detach.confirm")
+                        Button(RemoveProjectQuestion.cancel, role: .cancel) {}
+                    } message: {
+                        Text(RemoveProjectQuestion.message(hasTeam: false))
+                    }
                         .accessibilityIdentifier(isKept ? "project.detach" : "project.attach")
                 } footer: {
                     Text("Kept by \(store.machineName(for: place.sourceId))'s LampBoard service, for every device.")

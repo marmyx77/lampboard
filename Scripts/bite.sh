@@ -260,6 +260,23 @@ s = open(p).read().replace(" lines · ", " lines, ")
 open(p, "w").write(s)
 PY
 
+gate "No surface uses a retired name"
+
+# The phone's legend under its old name, written by hand where no suite reads.
+protect Apps/iOS/Sources/Views/Lights/Strips.swift
+attack "a name retired on the Mac back on the phone" '"Legend" is now "What the lights mean"' <<'PY'
+p = "Apps/iOS/Sources/Views/Lights/Strips.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(".navigationTitle(ActionName.legend.title)", '.navigationTitle("Legend")', 1))
+PY
+
+protect docs/guides/mac-and-node.md
+attack "a guide that sends a person to a section by its old name" '"Other Macs" is now "Other machines"' <<'PY'
+p = "docs/guides/mac-and-node.md"
+s = open(p).read()
+open(p, "w").write(s.replace("Settings › Other machines", "Settings › Other Macs", 1))
+PY
+
 gate "Code ported from Paperclip is credited"
 
 protect Ported/PAPERCLIP.md

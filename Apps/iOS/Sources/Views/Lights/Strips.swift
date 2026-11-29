@@ -336,7 +336,7 @@ struct ColumnFooter: View {
             }
             .accessibilityHidden(true)
             Button(action: showLegend) {
-                Label("What the lamps and marks mean", systemImage: "questionmark.circle")
+                Label(ActionName.legend.title, systemImage: "questionmark.circle")
                     .font(.system(.footnote, design: .rounded).weight(.semibold))
                     .foregroundStyle(Theme.accent)
                     .frame(minHeight: RowMetrics.minimumTarget)
@@ -430,7 +430,7 @@ struct LegendSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.window)
-            .navigationTitle("Legend")
+            .navigationTitle(ActionName.legend.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }

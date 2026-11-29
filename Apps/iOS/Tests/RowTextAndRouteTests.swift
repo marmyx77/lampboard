@@ -167,6 +167,9 @@ final class RowMenuTests: XCTestCase {
         let resting = RowMenu.of(row([session("a", .idle)]), muted: false, calm: false, focused: false,
                                  canMoveUp: false, canMoveDown: true)
         XCTAssertFalse(resting.quiet.contains { $0.title == "Don't blink" })
+        let calmed = RowMenu.of(row([session("a", .idle)]), muted: false, calm: true, focused: false,
+                                canMoveUp: false, canMoveDown: false)
+        XCTAssertTrue(calmed.quiet.contains(.dontBlink(on: true)), "while it is on it can be turned off, as on the Mac")
         XCTAssertEqual(resting.more.map(\.title), ["Open without marking as read", "Mark as unread", "Move down"])
     }
 }

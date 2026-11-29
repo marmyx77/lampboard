@@ -1,3 +1,4 @@
+import LampBoardCore
 import SwiftUI
 
 /// The lights: what waits as the headline, the column in the person's order, and at the
@@ -47,7 +48,7 @@ struct LightsScreen: View {
             .background(Theme.soft.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) { jump }
             .animation(.easeOut(duration: 0.22), value: jumpTarget?.session.id)
-            .navigationTitle("Lights")
+            .navigationTitle("Sessions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.panel, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
@@ -160,20 +161,20 @@ struct LightsScreen: View {
         Menu {
             // The machines' own actions (W3): a session started there, their projects.
             if !store.actionSources.isEmpty {
-                Button { sheet = .newSession } label: { Label("New Session…", systemImage: "plus.circle") }
+                Button { sheet = .newSession } label: { Label(ActionName.newSession.label, systemImage: "plus.circle") }
                     .accessibilityIdentifier("bar.newSession")
                 Button { sheet = .projects } label: { Label("Projects", systemImage: "folder") }
                     .accessibilityIdentifier("bar.projects")
                 Divider()
             }
-            Button { sheet = .legend } label: { Label("Legend", systemImage: "questionmark.circle") }
+            Button { sheet = .legend } label: { Label(ActionName.legend.title, systemImage: "questionmark.circle") }
             Button {
                 store.setOnlyWaiting(!store.prefs.onlyWaiting)
             } label: {
-                Label("Only what's waiting", systemImage: store.prefs.onlyWaiting ? "checkmark" : "line.3.horizontal.decrease")
+                Label(ActionName.onlyWaiting.label, systemImage: store.prefs.onlyWaiting ? "checkmark" : "line.3.horizontal.decrease")
             }
             if !store.prefs.hidden.isEmpty {
-                Button { store.showAllHidden() } label: { Label("Show hidden", systemImage: "eye") }
+                Button { store.showAllHidden() } label: { Label(ActionName.showHidden(store.prefs.hidden.count), systemImage: "eye") }
             }
             Divider()
             Button { sheet = .settings } label: { Label("Settings", systemImage: "gearshape") }
@@ -226,7 +227,7 @@ struct EmptyColumn: View {
             VStack(spacing: 10) {
                 if !paired {
                     Button { pair(.scan) } label: {
-                        Label("Pair a Mac", systemImage: "qrcode.viewfinder").frame(maxWidth: 320)
+                        Label("Pair a Mac…", systemImage: "qrcode.viewfinder").frame(maxWidth: 320)
                     }
                     .buttonStyle(AskButtonStyle(prominent: true))
                     .accessibilityIdentifier("empty.pairMac")

@@ -115,7 +115,7 @@ struct FileView: View {
                         cite(ProjectFiles.citation(path: root + "/" + relative, root: root))
                         dismiss()
                     } label: {
-                        Label("Cite in the Session", systemImage: "at")
+                        Label("Cite in the session", systemImage: "at")
                     }
                     .accessibilityIdentifier("file.cite")
                 }

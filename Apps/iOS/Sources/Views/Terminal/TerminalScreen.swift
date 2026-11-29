@@ -131,9 +131,9 @@ struct TerminalScreen: View {
             if store.session(sessionId) != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: openReading) {
-                        Label("Read", systemImage: "text.bubble")
+                        Label(ActionName.readLastAnswer.label, systemImage: "text.bubble")
                     }
-                    .accessibilityLabel("Read the last answer")
+                    .accessibilityLabel(ActionName.readLastAnswer.label)
                     .accessibilityHint("Opens the session's last answer to read; back returns to the terminal")
                     .accessibilityIdentifier("terminal.read")
                 }
@@ -180,7 +180,7 @@ struct TerminalScreen: View {
         .confirmationDialog(confirming.map { "This command \($0.impact)" } ?? "",
                             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
                             titleVisibility: .visible, presenting: confirming) { pending in
-            Button("Yes, Allow It", role: .destructive) {
+            Button("Allow", role: .destructive) {
                 confirming = nil
                 if let session = store.session(pending.sessionId) {
                     terminal?.answer(.yes, askedAt: session.statusSince)
@@ -241,8 +241,8 @@ struct TerminalScreen: View {
         Menu {
             Button { showingFiles = true } label: { Label("Files", systemImage: "doc.text") }
                 .accessibilityIdentifier("terminal.files")
-            Button { pickingPhoto = true } label: { Label("Attach a Photo…", systemImage: "photo") }
-            Button { importing = true } label: { Label("Attach a File…", systemImage: "paperclip") }
+            Button { pickingPhoto = true } label: { Label("Attach a photo…", systemImage: "photo") }
+            Button { importing = true } label: { Label("Attach a file…", systemImage: "paperclip") }
                 .accessibilityIdentifier("terminal.attachFile")
             if store.launch.uiTesting {
                 // The tests cannot drive the system's pickers: a small file of their own.
@@ -253,7 +253,7 @@ struct TerminalScreen: View {
                 openElsewhere(.live(LiveTerminal(sourceId: session.sourceId, kind: .shell(root: session.project),
                                                  title: "Shell · \(session.folderName)")))
             } label: {
-                Label("Shell in This Folder", systemImage: "terminal")
+                Label("Shell", systemImage: "terminal")
             }
             .accessibilityIdentifier("terminal.shell")
         } label: {
