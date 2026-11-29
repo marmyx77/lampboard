@@ -295,8 +295,7 @@ struct HubProjectPage: View {
     }
 
     private func conversation(_ c: HubProjectPageData.Conversation) -> some View {
-        Button { model.openConversation(c.id) } label: {
-            HubTreeNode(level: 1, border: c.status == .awaiting ? Color(hub: 0x6B4A1E) : HubPalette.line, fill: HubPalette.window,
+        HubTreeNode(level: 1, border: c.status == .awaiting ? Color(hub: 0x6B4A1E) : HubPalette.line, fill: HubPalette.window,
                         working: c.status == .working) {
                 MockLamp(status: c.status).padding(.top, 2)
             } content: {
@@ -305,18 +304,12 @@ struct HubProjectPage: View {
                     .css(12.5, .semibold).truncationMode(.tail)
                 Text(c.line).css(11.5).foregroundStyle(Self.stateColor(c.status))
             }
-        }
-        .buttonStyle(.plain)
-        .modifier(HubNodeGestures(model: model, id: c.id))
+        .modifier(HubNodeGestures(model: model, id: c.id) { model.openConversation(c.id) })
         .accessibilityIdentifier("hub.project.conversation.\(c.id.prefix(8))")
     }
 
     private func role(_ node: HubProjectPageData.Node) -> some View {
-        Button {
-            // A live conversation opens; a role at rest shows its last run, read only (the mock's `runView`).
-            if let id = node.session { model.openConversation(id) } else { teams.page = .roleRun(ref, node.slug) }
-        } label: {
-            HubTreeNode(level: node.level, border: node.needsYou ? Color(hub: 0x6B4A1E) : HubPalette.line,
+        HubTreeNode(level: node.level, border: node.needsYou ? Color(hub: 0x6B4A1E) : HubPalette.line,
                         fill: HubPalette.window, working: node.working) {
                 MockLamp(status: node.lamp).padding(.top, 2)
             } content: {
@@ -329,9 +322,10 @@ struct HubProjectPage: View {
                     Text(cost).css(10.5, .medium).foregroundStyle(node.isDirector ? HubPalette.amberInk : HubPalette.greenInk)
                 }
             }
-        }
-        .buttonStyle(.plain)
-        .modifier(HubNodeGestures(model: model, id: node.session))
+        .modifier(HubNodeGestures(model: model, id: node.session) {
+            // A live conversation opens; a role at rest shows its last run, read only (the mock's `runView`).
+            if let id = node.session { model.openConversation(id) } else { teams.page = .roleRun(ref, node.slug) }
+        })
         .accessibilityIdentifier("hub.project.role.\(node.slug)")
     }
 
@@ -451,9 +445,16 @@ struct HubProjectPage: View {
 struct HubNodeGestures: ViewModifier {
     @ObservedObject var model: HubModel
     let id: String?
+    let open: () -> Void
     @State private var hovering = false
 
     func body(content: Content) -> some View {
+        // A tap and not a Button: a Button that can be dragged may keep the click.
+        gestures(content.contentShape(Rectangle()).onTapGesture(perform: open))
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction { open() }
+    }
+
+    @ViewBuilder private func gestures<V: View>(_ content: V) -> some View {
         if let id, let session = model.deps.store.state.sessions[id], let row = model.row(of: id),
            let member = row.members.first(where: { $0.id == id }), let actions = model.rowActions?() {
             let card = ColumnRow(id: id, workspace: session.workspace, sessions: [session], alias: member.name)

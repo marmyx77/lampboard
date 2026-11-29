@@ -199,6 +199,8 @@ enum HubE2ESuite {
 
             TestCase("with no cards and no failed round, LampMaster's conversation opens from the Hub's own field, and from no row") { a in
                 guard ready() else { return a.fail("no instance") }
+                // On its own too, when a gate runs this case alone.
+                a.expectEqual(open("inbox"), 204)
                 a.expectEqual(report()["lampMasterBand"] as? Bool, false, "nothing of LampMaster's on screen")
                 a.expectEqual(report()["askEntries"] as? [String], [], "the field at rest lists nothing")
                 a.expectEqual(files(#"{"ask":{"text":""}}"#), 204)
