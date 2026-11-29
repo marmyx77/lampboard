@@ -62,6 +62,10 @@ enum ProductCircuitSuite {
             t.expectEqual(primaries(), [a])
             t.expectEqual(list(lampd, "d1").first?["id"] as? String, a, "the primary is first")
             t.expectEqual(lampd.run(["item", "product", "update", "--product", a, "--primary"]).code, 0, "one that is already")
+            let page = lampd.run(["item", "product", "add", "--item", "d1", "--type", "preview_url", "--title", "Preview", "--url", "https://example.com", "--primary"])
+            t.expectEqual(page.code, 0, page.err)
+            t.expectEqual(Set(primaries()), [a, page.out.trimmed], "one a type")
+            t.expectEqual(lampd.run(["item", "product", "update", "--product", page.out.trimmed, "--not-primary"]).code, 0)
             t.expectEqual(primaries(), [a])
         },
 

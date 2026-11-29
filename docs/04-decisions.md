@@ -8154,8 +8154,8 @@ its text names, with the run they came from.
 - An agent asks for a review and says how it ended; it does not approve its own work, and a
   state is moved by the table, never patched.
 - A file is a path inside a folder on its machine: absolute, home and `..` are refused.
-- **One primary an item**, as the store's index holds it; Paperclip's is one a type. Asked of
-  whoever integrates (`productsPrimary ON products(item, type)`).
+- **One primary a type on an item**, as Paperclip's: step 60 of the store's schema moves the
+  index there from the contract's one an item.
 
 **Why.** «Ready to try» was the agent's word, and what a task made was in its text.
 
@@ -8172,8 +8172,13 @@ a gift, STOP, *away* — are refused whole.
 
 - The person at a terminal, the Mac and the phone carry no scope and keep what they have.
 - A conversation somebody opened carries none either: what it may do is as before.
-- It is a process's environment, not a sandbox: a run whose permissions are skipped can take it
-  away. It holds what a run is allowed to call; the guard holds the rest, where it is installed.
+- Whose a run is, is read as D232 reads who runs a command: the unit in the cgroup, whose task
+  the ledger knows, else what the executor told the run's program, in this process or in any
+  above it, the outermost first. A command that cleans or changes its own variables is still under a program that was told. A
+  unit whose task is not known owns nothing.
+- It is a fence, as D232's: a program of the same account can write the same files, or ask
+  systemd to start it elsewhere. What it stops is a run acting on another's items in passing.
+- The person's verbs on a request are refused to an agent by the same reading (`Caller`).
 - A conversation taken up again keeps its version of the manual only while the words on disk are
   that version's, all of them.
 

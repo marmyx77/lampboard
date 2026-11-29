@@ -110,7 +110,9 @@ if case .refused(let why, let code) = LampDArguments.check(arguments) {
 }
 
 // Inside a run the executor started: its own project's items, and nothing of the person's.
-if let scope = RunScope(environment: environment),
+// `task exec` is the unit's own command, not the run's.
+if arguments.prefix(2) != ["task", "exec"],
+   let scope = RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }),
    let why = scope.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }) {
     fail(why, code: 1)
 }
@@ -215,7 +217,7 @@ case "item", "voce":
         exit(0)
     }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
-    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: RequestDesk(paths: paths), inSession: mine != nil, now: Date(),
+    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: RequestDesk(paths: paths), caller: Caller.current(environment: environment), now: Date(),
                                           input: { FileHandle.standardInput.readDataToEndOfFile() }) {
         switch answer {
         case .failure(let error): fail("\(error)", code: 1)
@@ -422,10 +424,9 @@ case "task":
     case "exec":
         // What the unit runs; not for the person.
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
-        let team = executor().ledger.snapshot().tasks[id]?.team
         guard let result = executor().exec(id: id, run: run,
                                            process: SkilledProcess(LiveTaskProcess(stopsOnSignals: true), paths: paths, selfPath: selfPath,
-                                                                   scope: team.map { RunScope(project: $0.project, role: $0.role) }),
+                                                                   scope: RunScope.of(task: id, paths: paths)),
                                            claude: TaskRunner.locateClaude(environment: environment),
                                            home: environment["HOME"] ?? paths.home) else {
             fail("run \(run) of \(id) is not waiting to start", code: 1)

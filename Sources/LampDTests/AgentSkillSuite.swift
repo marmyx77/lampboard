@@ -227,6 +227,42 @@ enum AgentSkillSuite {
             }
         },
 
+        TestCase("whose a run is: told, by its unit, or by any program above it; a unit nobody knows owns nothing; the person has none") { t in
+            func of(_ env: [String: String] = [:], _ cgroup: String = "", _ above: [[String: String]] = []) -> RunScope? {
+                RunScope.of(environment: env, cgroup: cgroup, above: { above }, task: { $0 == "shop-qa-1" ? RunScope(project: "shop", role: "qa") : nil })
+            }
+            let unit = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/lampboard-task-shop-qa-1.service\n"
+            t.expectEqual(of([:], unit), RunScope(project: "shop", role: "qa"))
+            t.expectEqual(of([:], unit.replacingOccurrences(of: "shop-qa-1", with: "other")), RunScope(project: ""))
+            t.expectEqual(of([:], "0::/user.slice/lampd.service\n"), nil)
+            t.expectEqual(of([:], "0::/x/not-lampboard-task-shop-qa-1.service\n"), nil)
+            let told = ["LAMPBOARD_RUN_PROJECT": "blog"]
+            t.expectEqual(of(told, unit), RunScope(project: "shop", role: "qa"), "its unit, whatever a command says of itself")
+            t.expectEqual(of(["LAMPBOARD_RUN_PROJECT": "other"], "", [["LAMPBOARD_RUN_PROJECT": "other"], told]), RunScope(project: "blog"), "the outermost told")
+            t.expectEqual(of(told), RunScope(project: "blog"), "with nothing above to read, what it says")
+            t.expectEqual(of([:], "", [[:], ["PATH": "/bin"], told]), RunScope(project: "blog"), "cleaned here, told above")
+            t.expectEqual(of([:], "", [[:]]), nil)
+            for args in [["item", "list", "--project", "shop"], ["item", "new", "--kind", "question", "--project", "shop", "--title", "x"]] {
+                t.expect(RunScope(project: "").refusal(args, state: { RegistroState() }, product: { _ in nil })?.contains("not known here") == true, "\(args)")
+            }
+        },
+
+        TestCase("cleaning the variables does not take a run out of its scope: env -u, env -i, a child of a child") { t in
+            guard let lampd = RealLampD(t), FileManager.default.fileExists(atPath: "/proc/self/stat") else { return }
+            t.expectEqual(lampd.run(["item", "new", "--project", "blog", "--kind", "question", "--title", "x", "--id", "theirs"]).code, 0)
+            let call = "\(lampd.binary) item withdraw --item theirs"
+            let tries = ["LAMPBOARD_RUN_PROJECT=blog \(call)", "env LAMPBOARD_RUN_PROJECT=blog bash -c \"\(call)\"", "env -u LAMPBOARD_RUN_PROJECT \(call)", "env -i HOME=$HOME LAMPBOARD_HOME=$HOME \(call)", "bash -c 'unset LAMPBOARD_RUN_PROJECT; bash -c \"\(call)\"'"]
+            for line in tries {
+                // The shell that is told, as the run's own program is, and a child that cleans.
+                let script = "export LAMPBOARD_RUN_PROJECT=shop; exec bash -c '" + line.replacingOccurrences(of: "'", with: "'\\''") + "; exit $?'"
+                let out = RealLampD.run("/bin/bash", ["-c", script], home: lampd.home)
+                t.expectEqual(out.code, 1, line + out.out)
+                t.expect(out.err.contains("another project"), "\(line): \(out.err)")
+            }
+            t.expect(RegistroStore(paths: paths(lampd.home)).state()["theirs"]?.isOpen == true, "as it was")
+            t.expectEqual(lampd.run(["item", "withdraw", "--item", "theirs"]).code, 0, "the person's, from a terminal")
+        },
+
         TestCase("what is given to its role is a run's, and to another role's is not; whose it is comes from its team, else from its folder") { t in
             let asked = RegistroEvent(at: Date(), .created(RegistroItem(id: "q", kind: .question, title: "q", owner: ItemOwner(project: "blog"), account: "a", author: "x",
                                                                        source: ItemSource(text: "q", via: "lampd item"), createdAt: Date())))

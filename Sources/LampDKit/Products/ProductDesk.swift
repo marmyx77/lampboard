@@ -35,7 +35,7 @@ public struct ProductDesk {
                                      health: draft.health == "unknown" ? nil : draft.health, isPrimary: draft.isPrimary ? true : nil)
             return try change(known, patch, tx, now: now).map(Wrote.again) ?? .refused("\(known.id) was changed a moment ago from elsewhere")
         }
-        if draft.isPrimary { try demote(item: item, except: nil, tx) }
+        if draft.isPrimary { try demote(item: item, type: draft.type, except: nil, tx) }
         var row = Engine.Product(id: id ?? "p-" + UUID().uuidString.lowercased(), item: item, project: project, type: draft.type,
                                  provider: draft.provider, externalId: draft.externalId, title: draft.title, url: draft.url, state: draft.state,
                                  run: run, at: now)
@@ -57,7 +57,7 @@ public struct ProductDesk {
     }
 
     private static func change(_ row: Engine.Product, _ patch: ProductPatch, _ tx: StoreTransaction, now: Date) throws -> Engine.Product? {
-        if patch.isPrimary == true { try demote(item: row.item, except: row.id, tx) }
+        if patch.isPrimary == true { try demote(item: row.item, type: row.type, except: row.id, tx) }
         var set: [String: SQLValue] = [:]
         if let title = patch.title { set["title"] = .text(title) }
         if patch.url != .keep { set["url"] = patch.url.over(nil).map(SQLValue.text) ?? .null }
@@ -68,9 +68,9 @@ public struct ProductDesk {
         return try tx.get(Engine.Product.self, row.id)
     }
 
-    /// One primary an item, as the store holds it: theirs is one a type.
-    private static func demote(item: String, except id: String?, _ tx: StoreTransaction) throws {
-        for row in try tx.all(Engine.Product.self, where: "item = ? AND isPrimary = 1", [.text(item)]) where row.id != id {
+    /// One primary a type on an item: the last in the same write.
+    private static func demote(item: String, type: Engine.ProductType, except id: String?, _ tx: StoreTransaction) throws {
+        for row in try tx.all(Engine.Product.self, where: "item = ? AND type = ? AND isPrimary = 1", [.text(item), .text(type.rawValue)]) where row.id != id {
             _ = try tx.claim(Engine.Product.self, row.id, column: "version", seen: .int(Int64(row.version)), set: ["isPrimary": .int(0)], by: "item product")
         }
     }

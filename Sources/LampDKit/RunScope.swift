@@ -5,7 +5,8 @@ import LampBoardCore
 /// project's items, and what is addressed to its role. The person at a terminal, the Mac
 /// and the phone carry no scope, and keep all of it.
 ///
-/// The executor says it to the run's process; a command that is none of an agent's is
+/// The executor says it to the run's process, and the unit says it of every process in it;
+/// a command that is none of an agent's is
 /// refused whole, whatever the permission mode the run was given.
 public struct RunScope: Sendable, Equatable {
     public static let projectVariable = "LAMPBOARD_RUN_PROJECT"
@@ -24,6 +25,50 @@ public struct RunScope: Sendable, Equatable {
         self.init(project: project, role: environment[Self.roleVariable]?.nilIfEmpty)
     }
 
+    /// This process's, read as `Caller` reads who runs it: the unit of a run in the cgroup,
+    /// whose task says whose it is; else what the executor told the run, in this process or
+    /// in any above it, which a command that cleans or changes its own variables does not shed.
+    /// - Parameters:
+    ///   - above: the variables of the processes above, nearest first; asked only when needed.
+    ///   - task: whose a task is; nil when it is not known here.
+    public static func of(environment: [String: String], cgroup: String, above: () -> [[String: String]], task: (String) -> RunScope?) -> RunScope? {
+        // A unit whose task is not known here is a run all the same: nothing is its own.
+        if let id = unit(in: cgroup) { return task(id) ?? RunScope(project: "") }
+        // The outermost that was told is the run's own program: what is below it may say anything.
+        return above().reversed().lazy.compactMap { RunScope(environment: $0) }.first ?? RunScope(environment: environment)
+    }
+
+    public static func current(environment: [String: String], task: (String) -> RunScope?) -> RunScope? {
+        let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""
+        return of(environment: environment, cgroup: cgroup, above: { Self.above(ProcessInfo.processInfo.processIdentifier) }, task: task)
+    }
+
+    /// The task whose unit a process is in.
+    static func unit(in cgroup: String) -> String? {
+        for part in cgroup.split(whereSeparator: { $0 == "/" || $0 == "\n" }) where part.hasPrefix(TaskExecutor.unitPrefix) && part.hasSuffix(".service") {
+            return String(part.dropFirst(TaskExecutor.unitPrefix.count).dropLast(".service".count))
+        }
+        return nil
+    }
+
+    /// The variables of the programs above a process, from `/proc`; none where there is none.
+    static func above(_ pid: Int32, read: (String) -> Data? = { FileManager.default.contents(atPath: $0) }) -> [[String: String]] {
+        var out: [[String: String]] = [], current = pid
+        for _ in 0..<64 {
+            guard let stat = read("/proc/\(current)/stat").map({ String(decoding: $0, as: UTF8.self) }), let close = stat.lastIndex(of: ")"),
+                  let parent = stat[stat.index(after: close)...].split(separator: " ").dropFirst().first.flatMap({ Int32($0) }), parent > 1 else { return out }
+            var variables: [String: String] = [:]
+            for pair in (read("/proc/\(parent)/environ") ?? Data()).split(separator: 0) {
+                let text = String(decoding: pair, as: UTF8.self)
+                guard let equals = text.firstIndex(of: "=") else { continue }
+                variables[String(text[..<equals])] = String(text[text.index(after: equals)...])
+            }
+            out.append(variables)
+            current = parent
+        }
+        return out
+    }
+
     public var variables: [String: String?] { [Self.projectVariable: project, Self.roleVariable: role] }
 
     /// What an agent's commands must name: an item, a project, a product.
@@ -37,6 +82,7 @@ public struct RunScope: Sendable, Equatable {
     public func refusal(_ arguments: [String], state: () -> RegistroState, product: (String) -> String?) -> String? {
         guard let (verb, rest) = LampDArguments.find(arguments) else { return nil }
         let name = verb.path.joined(separator: " ")
+        if project.isEmpty { return "this run is not known here: nothing of the Registro is its own" }
         if AgentCommands.notTheirs.contains(name) { return "\(name) is not a run's: it is the person's, or the machine's" }
         guard verb.path.first == "item" else { return nil }
         let o = Options(rest), what = verb.path.dropFirst().first ?? ""
@@ -70,5 +116,13 @@ public struct RunScope: Sendable, Equatable {
     private func addressed(_ entry: RegistroState.Entry) -> Bool {
         guard let role else { return false }
         return entry.givenTo == "\(project)/\(role)" || entry.ownerGoneTo == "\(project)/\(role)"
+    }
+}
+
+extension RunScope {
+    /// Whose a task is: its team's role, else its folder's project.
+    public static func of(task id: String, paths: LampDPaths) -> RunScope? {
+        guard let record = TaskLedger(paths: paths).snapshot().tasks[id] else { return nil }
+        return record.team.map { RunScope(project: $0.project, role: $0.role) } ?? RunScope(project: ProjectName.of(record.spec.folder))
     }
 }

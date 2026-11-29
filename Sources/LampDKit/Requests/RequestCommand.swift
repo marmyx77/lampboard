@@ -54,9 +54,9 @@ public enum RequestCommand {
     }
 
     /// The person's verbs on a request; nil when it is another verb.
-    public static func answer(_ args: [String], desk: RequestDesk, inSession: Bool, now: Date, input: () -> Data) -> Result<String, LampDError>? {
+    public static func answer(_ args: [String], desk: RequestDesk, caller: Caller, now: Date, input: () -> Data) -> Result<String, LampDError>? {
         guard let verb = args.first, ["respond", "skip", "dismiss"].contains(verb) else { return nil }
-        if inSession { return .failure(.invalid("item \(verb) is the person's: an agent does not answer for them")) }
+        if case .agent(let why) = caller { return .failure(.invalid("item \(verb) is the person's: an agent does not answer for them (\(why))")) }
         let o = Options(Array(args.dropFirst()))
         guard let item = o.value("item") else { return .failure(.invalid("item \(verb) needs --item")) }
         let device = o.value("device") ?? "lampd item"

@@ -1952,7 +1952,7 @@ protect Sources/LampDKit/Requests/RequestCommand.swift
 attack_platform Scripts/test-lampd.sh "an agent answering for the person" "nobody answers for the person" <<'PY'
 p = "Sources/LampDKit/Requests/RequestCommand.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if inSession { return", "if inSession, args.isEmpty { return", 1))
+open(p, "w").write(s.replace("if case .agent(let why) = caller { return", "if case .agent(let why) = caller, args.isEmpty { return", 1))
 PY
 
 # A newer request taking the place of another agent's: their question gone unasked.
@@ -1968,7 +1968,7 @@ protect Sources/LampD/main.swift
 attack_platform Scripts/test-lampd.sh "a run with no scope" "its own project's items and what its role was given" <<'PY'
 p = "Sources/LampD/main.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if let scope = RunScope(environment: environment),", "if environment[\"NEVER\"] != nil, let scope = RunScope(environment: environment),", 1))
+open(p, "w").write(s.replace("   let scope = RunScope.current(", "   environment[\"NEVER\"] != nil, let scope = RunScope.current(", 1))
 PY
 
 # What a run made, left in its text: an engine nobody calls.

@@ -146,7 +146,7 @@ enum RequestCircuitSuite {
             for args in [["respond", "--response", #"{"decision":"accept"}"#], ["skip"], ["dismiss"]] {
                 let out = lampd.run(["item", args[0], "--item", "c"] + args.dropFirst(), session: agent)
                 t.expectEqual(out.code, 1)
-                t.expect(out.err.contains("is the person's"), out.err)
+                t.expect(out.err.contains("is the person's") && out.err.contains("CLAUDE_CODE_SESSION_ID"), out.err)
                 let line = "lampd item \(args[0]) --item c"
                 if case .deny = OnlyYouGuard.check(tool: "Bash", command: line, .init(stopped: false, away: false)) {} else { t.fail("the guard lets \(line)") }
             }
