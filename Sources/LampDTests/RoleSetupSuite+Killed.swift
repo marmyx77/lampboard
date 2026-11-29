@@ -55,7 +55,8 @@ extension RoleSetupSuite {
             t.expectEqual(stage(b, item), .ready)
             t.expectEqual(H.entry(b, item)?.result, "Growth is in the team, tested and ready")
             t.expectEqual(H.hire(b, item)?.state, .ready)
-            // A role of old under a proposal's name: that yes did not make it.
+            // A role of old under a proposal's name: that yes did not make it, ready as it is.
+            try b.store.update("core-exec-team/qa") { _ in RoleStanding(id: "core-exec-team/qa", state: .ready, operation: RoleOperation(id: "o"), updatedAt: b.now) }
             let qa = H.propose(b, payload.replacingOccurrences(of: "growth", with: "ops").replacingOccurrences(of: "Growth", with: "Ops"))
             try H.store(b).append(RegistroEvent(at: b.now, .answered(item: qa, option: "add", text: nil, seq: nil, device: "mac")))
             try Store.open(b.paths).write { try $0.insert(RoleHireDesk.Hire(item: qa, role: "qa", project: b.project, answeredAt: b.now, proposal: H.entry(b, qa)!.item.proposal!, tries: 1, state: .failed, reason: "why", updatedAt: b.now)) }
@@ -146,6 +147,39 @@ extension RoleSetupSuite {
             t.expectEqual(b.probe.calls, ["hello"])
             t.expectEqual(said.filter { $0.text.contains("tested and ready") }.count >= 1, true, said.map(\.text).joined(separator: " | "))
             t.expectEqual(said.filter { $0.text.contains("could not be carried out") }.count, 0, said.map(\.text).joined(separator: " | "))
+        },
+        bench("told once: a hire whose program was told is not told again, whoever asks") { t, b in
+            try program(b, "exit 0")
+            let item = H.propose(b)
+            H.press(b, item)
+            t.expectEqual(b.probe.read("hired"), "hired\n")
+            try H.desk(b).tell(H.hire(b, item)!, Store.open(b.paths))
+            t.expectEqual(b.probe.read("hired"), "hired\n")
+        },
+        bench("two drafts in the same words finish as one proposal") { t, b in
+            for id in ["d", "e"] {
+                _ = draft(b, ["new", "--name", "Growth", "--id", id])
+                _ = draft(b, ["set", "--id", id], input: #"{"role":"growth","tokens":1,"reportsTo":"cto"}"#)
+            }
+            let first = try RoleDrafts(paths: b.paths, now: { b.now }).finish("d")
+            t.expectEqual(try RoleDrafts(paths: b.paths, now: { b.now }).finish("e"), first)
+            t.expectEqual(H.store(b).state().all.filter { $0.item.proposal?.role == "growth" }.count, 1)
+        },
+        TestCase("verify3 by the real binary: three role draft finish at once make one proposal, one yes, one role") { t in
+            let b = Bench()
+            defer { b.remove() }
+            b.probe.fake(stdout: [RoleProbeSuite.initLine, RoleProbeSuite.hello])
+            _ = draft(b, ["new", "--name", "Growth", "--id", "d"])
+            _ = draft(b, ["set", "--id", "d"], input: #"{"tokens":1,"reportsTo":"cto"}"#)
+            guard let binary = ProcessInfo.processInfo.environment["LAMPD_BIN"] else { return t.fail("no LAMPD_BIN") }
+            let all = (0..<3).map { _ in RoleKillSuite.lampd(binary, ["role", "draft", "finish", "--id", "d"], b) }
+            for p in all { p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try? p.run() }
+            for p in all { p.waitUntilExit() }
+            for _ in 0..<2 { H.desk(b).round() }
+            let made = H.store(b).state().all.filter { $0.item.proposal?.role == "growth" }
+            t.expectEqual(made.count, 1)
+            t.expectEqual(made.first.flatMap { stage(b, $0.item.id) }, .ready)
+            t.expectEqual(b.probe.calls, ["hello"])
         },
         bench("a program that does not end is said as that, and the role stays ready") { t, b in
             try program(b, "sleep 30")

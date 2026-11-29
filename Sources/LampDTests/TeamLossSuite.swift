@@ -24,6 +24,11 @@ enum TeamLossSuite {
     static let suite = TestSuite("lampd: nothing of a team is lost", lost + unread + limits + registered + edges)
 
     static let edges: [TestCase] = [
+        bench("a script written over by a save keeps its mode") { t, b, d in
+            D.put(b, "agents/qa/run.sh", "#!/bin/sh\n"); chmod(b, "agents/qa/run.sh", 0o750); try d.adopted()
+            try d.commit(Edit(write: ["agents/qa/run.sh": "#!/bin/sh\necho\n"]), by: "person", source: "apply")
+            t.expectEqual(mode(b, "agents/qa/run.sh"), 0o750)
+        },
         bench("verify3: a path and its bytes are told apart however they run together; a role that leaves keeps what is written into it; a page of the history is at most a hundred") { t, b, d in
             let sha = String(repeating: "a", count: 64)
             func one(_ path: String, _ sha: String) -> [String: TeamDesk.File] { [path: TeamDesk.File(sha: sha, text: nil, bytes: 0)] }
@@ -277,7 +282,8 @@ enum TeamLossSuite {
         bench("trial.sh: deny, then skip, then deny again: put back as it was when it was skip, it is denied; its cap is the one of now; the rest is as it was then") { t, b, d in
             try d.commit(Edit(write: [D.note: "n1"]), by: "person", source: "apply")
             let sidecar = D.text(b, ".lampboard.yaml")!
-            let skip = sidecar.replacingOccurrences(of: "permissions: deny", with: "permissions: skip").replacingOccurrences(of: "600000", with: "90000000") + "# a word of theirs\n"
+            let skip = sidecar.replacingOccurrences(of: "permissions: deny", with: "permissions: skip").replacingOccurrences(of: "600000", with: "90000000")
+                .replacingOccurrences(of: "account: default", with: "account: default\nbudget: 99999999") + "# a word of theirs\n"
             t.expect(skip.contains("skip") && skip.contains("90000000"), sidecar)
             D.put(b, ".lampboard.yaml", skip); try d.adopted()
             let loose = D.rows(b).last!.seq
