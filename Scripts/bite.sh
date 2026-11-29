@@ -1090,10 +1090,10 @@ PY
 
 # ADR-69, B3: «situazione?» typed in the conversation closing the question.
 protect Sources/LampBoardCore/Registro/RegistroFold.swift
-attack_swift "a free message that closes a question" "B3: «situazione?»" 1 <<'PY'
+attack_swift "a free message that closes a question" "B3: a message in the conversation touches" 1 <<'PY'
 p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("                entry.maybeAnswered = true\n", "                entry.closed = (.answered, at)\n", 1))
+open(p, "w").write(s.replace("                    entry.messageAt = at\n", "                    entry.closed = (.answered, at)\n", 1))
 PY
 
 # ADR-69, P10 in the domain: the guard that lets root through.
