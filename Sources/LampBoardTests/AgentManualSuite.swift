@@ -91,7 +91,7 @@ enum AgentManualSuite {
             t.expectEqual(named.filter { ItemKind(rawValue: $0) == nil }, [])
         },
 
-        TestCase("each request in the manual is one the reader takes: the five kinds, whole") { t in
+        TestCase("each request in the manual is one the reader takes: every kind, whole") { t in
             var kinds: Set<Engine.RequestKind> = []
             for text in examples(AgentManual.section("A request: the answer in a shape") ?? "") {
                 let read = RequestSuite.read(text)

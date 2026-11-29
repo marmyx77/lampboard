@@ -88,6 +88,9 @@ JSON
  "verdicts":["approve","reject","defer"],"requireReasonOn":["reject"]}}
 {"kind":"suggest_tasks","payload":{"version":1,"tasks":[{"clientKey":"copy","title":"Write the copy"},
  {"clientKey":"check","parentClientKey":"copy","title":"Check it"}]}}
+{"kind":"decision","payload":{"version":1,"title":"Give the price page to QA?","body":"It is written.",
+ "options":[{"id":"go","label":"Give it","style":"primary","effects":[
+  {"type":"give","item":"price-page","staleness":"strict","role":"qa"}]},{"id":"no","label":"Not now","effects":[]}]}}
 ```
 
 - Refused whole when it is malformed, with every problem and its place. A field that is not
@@ -97,10 +100,8 @@ JSON
 - A newer form, or a newer confirmation, of yours takes the older one's place; on another
   `subject` it does not, and `"parallel": true` keeps both.
 - A `decision` does what its options say, when the person chooses one, and you read what came of
-  each: `{"kind":"decision","payload":{"version":1,"title":"…","body":"…","options":[{"id":"go",
-  "label":"Go","style":"primary","effects":[…]},{"id":"no","label":"No","effects":[]}]}}`. An effect
-  has a `type`, the `item` it is on and its `staleness`: `strict`, not done when that item moved, or
-  `lenient`. `say_on_item` (`text`), `create_task` (`draft` with `title`, `role`), `set_status`
+  each. An effect has a `type`, the `item` it is on and its `staleness`: `strict`, not done when
+  that item moved, or `lenient`. `say_on_item` (`text`), `create_task` (`draft` with `title`, `role`), `set_status`
   (`status`), `give` (`role`), `stop_tree` (`reason`; strict, in an option of style `destructive`),
   `unblock` (`removes`). Up to four `inputs` are written by the person and go in as `{{input.id}}`.
   Only what you may do yourself, now: it is refused otherwise. It stands a week, or until
