@@ -2177,7 +2177,7 @@ protect Sources/LampBoardCore/Registro/AnswerOnce.swift
 attack_platform Scripts/test-lampd.sh "another picture taken for the first one's retry" "another picture is another answer" <<'PY'
 p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
 s = open(p).read()
-open(p, "w").write(s.replace(' && Set(files).isSubset(of: had)', '', 1))
+open(p, "w").write(s.replace('Set(files).isSubset(of: had)', '(Set(files).isSubset(of: had) || !had.isEmpty)', 1))
 PY
 
 # Q2k: exit 0, and nothing written.
