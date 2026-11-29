@@ -19,6 +19,15 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Engine/EngineRole.swift` | `server/src/modules/agent-lifecycle/domain/policy.ts`, `transition`, `compatibilityStatus`, `isLifecycleWorkPending`, `assertAgentPurgeAllowed` | the table written out, refusals returned and not thrown |
 | `Sources/LampBoardCore/Teams/WakeBrake.swift` | `server/src/services/issue-rewake-throttle.ts`, `computeIssueRewakeCooldownMs` and `evaluateIssueRewakeThrottle`; `skipTimerWhenNoActionableWork` of `server/src/services/heartbeat/timer-policy.ts` | a director's wakes instead of an issue's; no work is an empty digest or the same fingerprint; coalescing, gathering and a minimum interval in a ledger; every skip kept with its reason |
 | `Sources/LampBoardCore/Teams/AssignedWork.swift` | `server/src/services/recovery/assigned-work-invariant.ts`, `evaluateAssignedWork`; the review finding of `server/src/services/recovery/issue-graph-liveness.ts` | the Registro's open items owned by a role instead of tasks; LampBoard's closed list; a dependency followed through the items given on |
+| `Sources/LampBoardCore/Costs/RateCard.swift` | `server/src/services/anthropic-pricing.ts`, `codex-pricing.ts` | integers of a millionth of a dollar; the input without the cache written; a plan's list value by the same cards |
+| `Sources/LampBoardCore/Costs/CostReceipt.swift` | `packages/adapter-utils` (`AdapterUsageCheckpoint`), `resolveLedgerCostStatus`, `resolveCacheAdjustedCostUsd` | the cache written apart; a split that does not add up is not used |
+| `Sources/LampBoardCore/Costs/LiveSpend.swift` | `server/src/services/budget-live-usage.ts`, `knownRunCostCents` | tokens beside the dollars |
+| `Sources/LampBoardCore/Costs/RunAccount.swift` | `server/src/services/run-cost-accounting.ts`, `usage-receipts.ts`, `accounting-corrections.ts` | one pure reading of every receipt in place of an order of writes |
+| `Sources/LampBoardCore/Costs/CostRange.swift` | `server/src/services/cost-date-range.ts`, `parseCostDateRange` of `routes/costs.ts` | the person's month, not the UTC one |
+| `Sources/LampBoardCore/Costs/CostReport.swift` | `server/src/services/costs.ts`, `cost-data-quality.ts` | four counters; a plan's worth beside what is owed |
+| `Sources/LampBoardCore/Costs/BudgetPolicy.swift` | `server/src/services/budgets.ts`, `budget-exposure.ts`, `budget-reservations.ts` | tokens, owed, worth or percent; the hold read, not stored |
+| `Sources/LampBoardCore/Costs/BudgetClaim.swift` | `server/src/services/budget-resume-continuation.ts`, `heartbeat/budget-cancellation.ts` | one row for a stop and its going on |
+| `Sources/LampBoardCore/Costs/QuotaRow.swift` | `packages/adapters/claude-local/src/server/quota.ts`, `packages/adapters/codex-local/src/server/quota.ts` | an answer in hand read; nothing asked |
 
 Texts adapted, not code: the five example teams in `Tests/teams/` follow the teams of
 Paperclip's catalog (`packages/teams-catalog/catalog/`), with generic names, its own

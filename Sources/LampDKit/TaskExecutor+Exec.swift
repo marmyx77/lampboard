@@ -23,7 +23,7 @@ extension TaskExecutor {
         guard let (record, claimedRun) = claimed ?? nil else { return nil }
         var run = claimedRun
 
-        let result = TaskRunner.run(record.spec, process: process, claude: claude, home: home, deadline: deadline, now: now)
+        let result = TaskRunner.run(record.spec, process: watched(process, run: Engine.Run.id(id, n)), claude: claude, home: home, deadline: deadline, now: now)
         let end = now()
         keep(result, run: n)
 
@@ -46,7 +46,10 @@ extension TaskExecutor {
 
         var after = record
         after.at = end
-        if let why = ExecutorCaps.over(settings, usd: result.costUsd, tokens: result.tokens.total) {
+        if let why = stoppedByBudget(Engine.Run.id(id, n)) {
+            after.status = .suspended
+            after.reason = why
+        } else if let why = ExecutorCaps.over(settings, usd: result.costUsd, tokens: result.tokens.total) {
             after.status = .suspended
             after.reason = why
             _ = try? writePark(.init(kind: .blocked, reason: why, resumesAt: nil), record: after, now: end)
@@ -83,6 +86,7 @@ extension TaskExecutor {
         run.costUsd = result.costUsd
         run.items = created
         try? ledger.write(tasks: [after], runs: [run])
+        settleCosts(run: Engine.Run.id(id, n))
 
         if let team = record.team {
             _ = TeamCommand.done(paths: paths, project: team.project, role: team.role, failed: result.outcome != .pass,

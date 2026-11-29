@@ -52,6 +52,9 @@ import Darwin
 //                                     (exit 0 launched, 3 held by a cap, 1 refused or failed)
 //   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
 //   lampd task list                   the tasks and their last runs
+//   lampd costs [--by role|model|…]   what was spent, and what is missing of the figure
+//   lampd costs accounts [--set a …]  how each account is billed, its fee, what went through it
+//   lampd budget list | set | raise | keep | close | log   the caps: changed by the person alone
 //   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
@@ -190,6 +193,9 @@ case "item", "voce":
         FileHandle.standardOutput.write(data)
         exit(0)
     }
+    // A cap's card is the person's alone: its answer raises the cap.
+    if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
+       let why = PersonOnly.refusal(PersonOnly.facts(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst()), inSession: mine != nil) {
         // What the person does from a phone or a terminal, carried out here and now.
@@ -384,6 +390,29 @@ case "task":
     default:
         fail("task run --spec f | start --spec f [--auto] | resume --id t | list")
     }
+
+case "costs":
+    // What was spent: the engine's own ledger, and what is missing of it.
+    if arguments.dropFirst().first == "accounts" {
+        // How each account is billed, and its fee beside what went through it.
+        let values = ["set", "billing", "plan", "price", "currency", "closed", "revision"].reduce(into: [String: String]()) { $0[$1] = option($1) }
+        let said = CostAccounts.run(values, flags: Set(["json", "yearly"].filter { arguments.contains("--\($0)") }), paths: paths, zone: .current,
+                                    notPerson: { PersonOnly.refusal(PersonOnly.facts(environment: environment), to: $0) })
+        if said.code == 0 { print(said.text) } else { fail(said.text, code: said.code) }
+        exit(0)
+    }
+    let values = ["by", "project", "role", "account", "run", "item", "from", "to", "period"].reduce(into: [String: String]()) { $0[$1] = option($1) }
+    let flags = Set(["json", "gaps", "system", "count-again"].filter { arguments.contains("--\($0)") })
+    let said = CostsCommand.run(values, flags: flags, paths: paths, zone: .current, now: Date())
+    if said.code == 0 { print(said.text) } else { fail(said.text, code: said.code) }
+
+case "budget":
+    // The caps: anyone sees them, only the person changes one.
+    let values = ["scope", "metric", "window", "zone", "amount", "warn", "hard", "notify", "unpriced", "reserve", "active", "incident", "note"]
+        .reduce(into: [String: String]()) { $0[$1] = option($1) }
+    let said = BudgetCommand.run(Array(arguments.dropFirst()), values, flags: arguments.contains("--json") ? ["json"] : [], paths: paths, zone: .current,
+                                 notPerson: { PersonOnly.refusal(PersonOnly.facts(environment: environment), to: $0) })
+    if said.code == 0 { print(said.text) } else { fail(said.text, code: said.code) }
 
 case "round":
     // One round of the Registro now: what the service does every two minutes.

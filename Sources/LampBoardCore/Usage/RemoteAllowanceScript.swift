@@ -23,6 +23,11 @@ public enum RemoteAllowanceScript {
     /// once so the two can never drift apart.
     public static let endpoint = "https://api.anthropic.com/api/oauth/usage"
 
+    /// When it is set the script reads the sign-in of that folder (`CLAUDE_CONFIG_DIR`)
+    /// and nothing else: no keychain, no hosted account. A value of the environment,
+    /// never pasted into the program.
+    public static let folderVariable = "LAMPBOARD_ALLOWANCE_FOLDER"
+
     /// Answers with `{"account": {...}, "limits": {...}, "hosted": [...]}`, or
     /// `{"error": "…", "hosted": [...]}` when the machine's own sign-in is absent,
     /// plus `"throttled": true` whenever any ask was answered 429.
@@ -181,14 +186,15 @@ public enum RemoteAllowanceScript {
             return reports
 
         # The credential. A file on Linux; on a Mac node, the login keychain.
+        only = os.environ.get("\(folderVariable)")
         token = None
         try:
-            with open(os.path.join(home, ".claude", ".credentials.json")) as handle:
+            with open(os.path.join(only or os.path.join(home, ".claude"), ".credentials.json")) as handle:
                 blob = json.load(handle)
             token = (blob.get("claudeAiOauth") or blob).get("accessToken")
         except Exception:
             pass
-        if not token and sys.platform == "darwin":
+        if not token and not only and sys.platform == "darwin":
             try:
                 raw = subprocess.run(
                     ["security", "find-generic-password", "-s", "Claude Code-credentials",
@@ -217,8 +223,8 @@ public enum RemoteAllowanceScript {
                 result["error"] = error
             else:
                 result["limits"] = limits
-        result["hosted"] = hosted()
-        if current != known:
+        result["hosted"] = [] if only else hosted()
+        if current != known and not only:
             save_cache(current)
         if throttled:
             result["throttled"] = True

@@ -29,10 +29,10 @@ extension TaskExecutor {
     func launch(_ proposed: TaskRecord, now: Date, refusal: (TaskLedger.Snapshot) -> String?) -> Outcome {
         let windows = self.windows(proposed.spec)
         let key = Self.accountKey(proposed.spec)
-        enum Decision { case refuse(String), park(ExecutorCaps.Park, TaskRecord), go(TaskRecord, TaskRunRecord) }
+        enum Decision { case refuse(String), park(ExecutorCaps.Park, TaskRecord), capped(BudgetBook.Block, TaskRecord), go(TaskRecord, TaskRunRecord) }
         let decision: Decision
         do {
-            decision = try ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: Decision) in
+            decision = try ledger.transact { tx, snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: Decision) in
                 if let last = snapshot.lastRun(proposed.id), last.phase.isLive {
                     return ([], [], .refuse("\(proposed.id) is running (run \(last.run), \(last.phase.rawValue))"))
                 }
@@ -46,6 +46,10 @@ extension TaskExecutor {
                     return ([record], [], .park(park, record))
                 case .go:
                     let n = (snapshot.lastRun(proposed.id)?.run ?? 0) + 1
+                    if let block = try budget(record, run: n, tx: tx) {
+                        guard block.incident != nil else { return ([], [], .refuse(block.reason)) }
+                        return (try park(&record, block, snapshot: snapshot, tx: tx), [], .capped(block, record))
+                    }
                     let run = TaskRunRecord(task: record.id, run: n, unit: Self.unitName(record.id), phase: .launching,
                                             at: now, account: key)
                     return ([record], [run], .go(record, run))
@@ -57,6 +61,9 @@ extension TaskExecutor {
         switch decision {
         case .refuse(let why):
             return .refused(why)
+        case .capped(let block, _):
+            _ = try? Store.open(paths).flush()
+            return .parked(item: budgetItem(block), reason: block.reason)
         case .park(let park, let record):
             let item = (try? writePark(park, record: record, now: now)) ?? "?"
             return .parked(item: item, reason: park.reason)

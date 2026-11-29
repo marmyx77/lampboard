@@ -7907,3 +7907,107 @@ not allowed by a missing `if`.
 
 **Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
 to ask for: the line is missing from its table.
+
+## D255 · Every receipt of a run is kept, and what is charged is read from all of them
+
+**Decided.** What says what a run took — its kept result, the last checkpoint, what its
+process was seen to spend, its session's transcript — is a receipt, kept in `costReceipts`
+and never changed. What is charged is one pure reading of all of them (`RunAccount`): the
+first whole one fixes who is billed and how, a later one of the same source that counts at
+least as much takes its place, a partial one is a lower bound until a whole one comes, and
+one that says something else is a **debt**: kept, shown, charged by nobody. The events are
+then made what it says; the one before is superseded, and is in no total. The sums are made
+from the events each time: there is no stored counter to be left behind by a kill.
+
+**Why.** Paperclip reaches the same figures by the order of its writes, and needs locks,
+fences and a spool for it. Read from everything at once, the order a receipt came in, and
+how often, change nothing.
+
+**Discarded.** Adding the difference as an event of its own: two ways to say the same total.
+
+**Signal to revisit.** A debt that a person cannot settle by looking at it.
+
+## D256 · What a plan includes is worth what it is worth, and is owed by nobody
+
+**Decided.** A run on a plan keeps the dollars Claude Code says, and a conversation's tokens
+the list price of their model, under `subscription_included`: shown as what it is worth,
+never added to what is owed. Owed is everything else that has a price, unknown billing
+included. What has no price is counted as such beside the sum, never as zero. Which of the
+two an account is comes from the run itself, then from what the person registered; never
+from its use. A model with no card has no price.
+
+**Why.** Paperclip shows $0.00 for a subscription and LampBoard showed the dollars as spent;
+both are wrong, and a cap over either counts nothing or the wrong thing.
+
+**Signal to revisit.** A provider that bills a plan by the dollar.
+
+## D257 · A message is its id, and a run's messages are its receipt's
+
+**Decided.** A team's conversations are read from their transcripts, only what is new, a
+message counted once by Claude Code's own id wherever it is read. A headless message is not
+counted by itself: it is kept aside, and belongs to the run of its session, whose receipt
+has it already; a run that left no receipt is charged from them. One no run explains is
+counted after two hours, when none can claim it. Which is headless is what the record says
+of itself (`entrypoint`), not the clock.
+
+**Why.** Counting both a run's receipt and its transcript is the double count; telling them
+apart by time breaks when the clock goes back.
+
+**Signal to revisit.** A transcript whose records do not say how they were made.
+
+## D258 · A cap's hold is what the cap sees, and nobody stores it
+
+**Decided.** A scope is held while its cap is reached: read from the ledger and the runs that
+go on, each time. The incident is what was said about it, and the stop what was asked: rows.
+So a raise, a cap put off, a correction or a new week lift the hold by themselves and can
+lift nothing else; a person's pause, STOP and a project's stop are somebody else's words and
+are not touched. `keep` leaves it stopped and closes the card; the same cap in the same
+window does not ask again.
+
+**Why.** T-B13: the budget's release must never be the person's resume. A hold nobody stores
+cannot be lifted wrongly, or left behind by a kill.
+
+**Discarded.** Paperclip's `pauseReason = budget` on every scope.
+
+**Signal to revisit.** A hold that must outlive the reason for it.
+
+## D259 · A cap is in tokens, dollars owed, worth, or percent of an account's window
+
+**Decided.** Four units. Tokens are the four counters together. Owed leaves out what a plan
+includes; worth does not. Percent is the account's own window as it was read from the
+account, and is unknown when it was not or its reset has passed: unknown opens nothing and
+closes nothing. Windows are the person's week and month in the zone they had when they set
+the cap, all its life, or rolling. Warning at 80% unless said: one card a window, that
+stops nothing. Usage with no price stops a cap in dollars unless the person lets it, and
+never one in tokens.
+
+**Why.** Paperclip's caps are in billed cents and count nothing on a subscription.
+
+**Signal to revisit.** A provider whose window is not a percent.
+
+## D260 · What a cap stopped goes on once, by the person's raise and by nothing else
+
+**Decided.** A stop and its going on are one row (`budgetStops`), written before anything is
+stopped. The person's raise — the card, the verb, or a cap set past what was spent — marks
+what that cap stopped; the next round starts each once, through the executor's own resume,
+which refuses a second. Not what a person stopped, before the raise or after; not what a
+person's pause or STOP holds, which waits for it; not what went on by hand. A window that
+ends lifts the hold and starts nothing. Of a role's own wakes only the last goes on. A start
+that failed or did not answer is not tried again.
+
+**Why.** Nothing starts by itself before its brakes; the raise is the person's word that it
+should.
+
+**Signal to revisit.** The automatic resume at a quota's reset (E-L4): it uses this row.
+
+## D261 · Each account's windows are read with its own sign-in, and kept apart
+
+**Decided.** The executor reads the windows of the account a run would use: its folder's own
+sign-in and nothing else, kept in a file of its own for ten minutes. The default account is
+the machine's own sign-in too: the figures of another account hosted on the machine are not
+taken for its.
+
+**Why.** A team on a second account was `unknown`, and a machine signed out took the first
+hosted account's percentages for its own.
+
+**Signal to revisit.** A provider with no such endpoint.

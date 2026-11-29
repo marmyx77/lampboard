@@ -223,6 +223,9 @@ let suites: [TestSuite] = [
     NodeActionsSuite.suite,
     MacNodeLinkSuite.suite,
     MacNodeSyncSuite.suite,
+    CostSuite.suite,
+    BudgetSuite.suite,
+    QuotaRowSuite.suite,
 ]
 
 let filter = CommandLine.arguments.dropFirst().first
