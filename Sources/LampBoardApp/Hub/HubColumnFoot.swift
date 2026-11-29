@@ -41,9 +41,10 @@ struct HubColumnFoot: View {
 
     /// The panel's ⋯, without the way to where the person is.
     static func entries(_ state: PanelMenuState?) -> [MenuEntry] {
-        guard let state else { return [] }
+        guard var state else { return [] }
+        state.inHub = true
+        state.reachesProjects = true
         return Menus.panel(state, time: { $0.formatted(date: .omitted, time: .shortened) })
-            .filter { if case .item(.openConversations, _, _, _, _) = $0 { return false } else { return true } }
     }
 
     static func quiet(_ state: PanelMenuState?) -> String? {

@@ -5,10 +5,10 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  41,884 lines · 274 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    39,379 lines · 199 files   shell: AppKit, network, windows
-  LampBoardTests/  26,923 lines · 169 files   1848 cases, instantaneous
-  LampBoardE2E/    7,174 lines · 29 files   239 cases, the real binary
+  LampBoardCore/  41,806 lines · 274 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    39,559 lines · 202 files   shell: AppKit, network, windows
+  LampBoardTests/  26,962 lines · 169 files   1851 cases, instantaneous
+  LampBoardE2E/    7,210 lines · 29 files   240 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -67,10 +67,10 @@ The menu bar as data (D194): its menus, entries, words and keys, what each says 
 why it cannot be chosen; `AppShortcuts`, every key LampBoard answers and where, with the
 collisions a test looks for; Help's links.
 
-### `SelectionMenus.swift` · 190
-The menu bar's Session and Project (D194): the chosen conversation's own menu and the
-chosen project's, one function each, with what they cannot do now there too, disabled,
-saying why.
+### `SelectionMenus.swift` · 100
+The menu bar's Session and Project (D194): the chosen conversation's own menu
+(`Menus.conversation`) and the chosen project's (`Menus.project`), the column's own entries,
+with what they cannot do now there too, disabled, saying why.
 
 ## `Menus/`
 
@@ -2622,7 +2622,8 @@ LampBoard as a regular app (D194).
 |---|---|---|
 | `Presence.swift` | 66 | the activation policy and every activation, and nowhere else (a gate reads the sources for it); settled before the app runs |
 | `AppDelegateApp.swift` | 200 | what opens at a launch and at a second one, the Dock's menu, quitting, the menu bar's entries carried out; `AppQuit`, how a run ends |
-| `AppMenuSelection.swift` | 200 | Session and Project filled from what is chosen when they open, and looked at again when an entry is chosen; `SessionMenuContext`, the chosen conversation as its own menu knows it |
+| `AppMenuSelection.swift` | 101 | Session and Project filled from what is chosen when they open, and looked at again when an entry is chosen |
+| `ConversationMenu.swift` | 95 | one conversation's menu wherever it is drawn (D193): `SessionMenuContext`, what it can do now and doing it, for the menu bar, the column's line, the project page's node, the centre's header and the panel's line |
 | `LightsBeside.swift` | 132 | the floating lights beside the Hub: listens to macOS, lets a change settle, fetches them over the Hub when asked |
 | `AppPreferences.swift` | 85 | whether LampBoard is in the Dock, where the Hub was and what it was on |
 | `AppTestHooks.swift` | 90 | the app around the Hub as a test sees and drives it, under a fake home |
@@ -2758,7 +2759,7 @@ read when LampBoard has no terminal into it, LampMaster (D151), or the Inbox (D1
 follows a session that becomes reachable, its tmux pane learnt or a move ended. Text proposed to a session (a handoff, a
 LampMaster card, `@name …`) waits in its terminal here, never sent (D165).
 
-### `HubViews.swift` · 472
+### `HubViews.swift` · 413
 The first two columns: the Inbox's row (D191), LampMaster's row (D151) — its lamp working while a round
 runs and green while cards wait, its count, the time of its last round — above the
 panel's own rows (D150); then the centre: a header with the session's lamp, name,
@@ -2846,6 +2847,11 @@ asks waiting on the person under their line, ringed under the keys; «Resting ·
 conversations» and the hidden projects' line, which lights up. The panel's cards,
 modifiers, blink and conditional marks, each while it holds; the panel's grip on
 hover, live; the rules in `HubRows`.
+
+### `HubProjectMenu.swift`
+A project's menu wherever it is drawn (D193): `ProjectMenuContext`, what it can do now and
+doing it, for its row in the column with or without conversations, the hidden ones, and the
+menu bar's Project. *Remove from Projects…* asks here.
 
 ### `HubAsk.swift`
 The mock's «Search or ask…» with ⌘K and «+»: the panel's own command bar — the same
@@ -3169,7 +3175,8 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `DragHandle.swift` | 60 | the handle's grab area, an `NSView` so the drag moves the row and not the panel |
 | `TrafficLightColumn.swift` | 787 | the column, the drag in progress, the hidden summary, the filter note; a held ask under its row and the ring around the row `J` and `K` are on; the «Resting» line and, opened, its rows on one line each (D124); the card taken away when rows reorder (D123); the ⚠'s sentence for a row, from the conflicts the panel found (D99) |
 | `SessionSubRow.swift` | 221 | one conversation inside an opened block, and the grip that names its agent |
-| `PanelNaming.swift` | 127 | opening a project, and the three levels of name |
+| `PanelProjects.swift` | 54 | what a person decides of a project by its folder: its name, hidden or not, its quiet, its place; the row's menu and the project's change the same choices, with or without a conversation |
+| `PanelNaming.swift` | 114 | opening a project, and the three levels of name |
 | `PanelRootView.swift` | 580 | the bar with the count of what waits and LampMaster's star (D124); in the narrow panel LampMaster's line; the column; the panel's ⋯ built from `Menus.panel` (D125), and the strip under the rows: width on the left, legend and menu on the right, and the Hub button in the foot (D165) |
 | `TrafficLightDot.swift` | 100 | the dot, the silenceable blink, and the ring for an open ear; solid, dashed when stuck, hollow without the mod, inside its own eleven points (D115); a grey ring at rest (D124) |
 | `ContextRing.swift` | 81 | the second ring: the arc is the context spent, the letter is the model (D30) |
@@ -3213,7 +3220,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1848 cases
+## `LampBoardTests/` — 1851 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3486,7 +3493,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 239 cases
+## `LampBoardE2E/` — 240 cases
 
 | Suite | Covers |
 |---|---|
@@ -3679,5 +3686,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and eighty-five violations and demands one hundred and eighty-five catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and eighty-six violations and demands one hundred and eighty-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

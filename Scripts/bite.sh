@@ -667,6 +667,14 @@ s = open(p).read()
 open(p, "w").write(s.replace('case removeRow = "Remove this row"', 'case removeRow = "Remove from the list"', 1))
 PY
 
+# The menu bar's Project with entries of its own, as it had before the column's.
+protect Sources/LampBoardCore/App/SelectionMenus.swift
+attack_swift "the menu bar's Project not the column's menu" "the column's own" 1 <<'PY'
+p = "Sources/LampBoardCore/App/SelectionMenus.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let entries = Menus.project(state)", "let entries = Array(Menus.project(state).dropFirst())", 1))
+PY
+
 chapter "A broken thing nobody is on"
 
 # The sentence that tells a person to look away, said of a problem no

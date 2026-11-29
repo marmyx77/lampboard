@@ -70,6 +70,10 @@ struct HubInboxList: View {
                 .css(12, inbox.cantCheck ? .semibold : .regular, lines: nil)
                 .foregroundStyle(inbox.cantCheck ? HubInboxText.redInk : HubPalette.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            if let project = feed.project {
+                Button("\(project) only · show all") { feed.showOnly(nil) }.buttonStyle(MockButtonStyle(kind: .ghost)).padding(.top, 4)
+                    .accessibilityIdentifier("hub.inbox.filter")
+            }
             if let notice = feed.notice {
                 Text(notice).css(12, lines: nil).foregroundStyle(HubInboxText.redInk).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("hub.inbox.notice")
@@ -80,22 +84,22 @@ struct HubInboxList: View {
     }
 
     @ViewBuilder private func open(_ inbox: RegistroInboxJSON.Payload) -> some View {
-        let broken = inbox.rows.filter { $0.section == "broken" }, needs = inbox.rows.filter { $0.section == "needsYou" }
-        let groups = HubInboxText.groups(inbox.rows)
+        let broken = feed.rows.filter { $0.section == "broken" }, needs = feed.rows.filter { $0.section == "needsYou" }
+        let groups = HubInboxText.groups(feed.rows)
         if !broken.isEmpty {
             heading("Broken", HubInboxText.redInk)
             accounts(broken)
         }
         heading("Needs you", HubPalette.amberInk)
         if needs.isEmpty {
-            Text("Nothing needs you. Agents are working within your rules.").css(12.5, lines: nil).foregroundStyle(HubPalette.muted)
+            Text(feed.project.map { "Nothing of \($0) needs you." } ?? "Nothing needs you. Agents are working within your rules.").css(12.5, lines: nil).foregroundStyle(HubPalette.muted)
                 .padding(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
         } else {
             accounts(needs)
         }
         if !groups.isEmpty {
             heading("FYI", HubPalette.muted) {
-                Button("Clear all") { clearAll(inbox) }.buttonStyle(MockLinkStyle(size: 11)).help("Shipped, unverified stays")
+                Button("Clear all") { clearAll() }.buttonStyle(MockLinkStyle(size: 11)).help("Shipped, unverified stays")
                     .accessibilityIdentifier("hub.inbox.clearAll")
             }
             ForEach(groups, id: \.project) { group in
@@ -106,7 +110,7 @@ struct HubInboxList: View {
     }
 
     @ViewBuilder private func history(_ inbox: RegistroInboxJSON.Payload) -> some View {
-        let rows = inbox.rows.filter { $0.section == "history" }
+        let rows = feed.rows.filter { $0.section == "history" }
         heading("History · every closed item, with the reason", HubPalette.muted) {
             Button("Back to Inbox") { feed.historyShown = false }.buttonStyle(MockLinkStyle(size: 11))
         }
@@ -148,8 +152,8 @@ struct HubInboxList: View {
     }
 
     /// «Shipped, unverified» stays: it leaves only by its check or accepted (I14).
-    private func clearAll(_ inbox: RegistroInboxJSON.Payload) {
-        for row in inbox.rows where row.section == "fyi" && !(row.kind == ItemKind.delivered.rawValue && row.verified != true) {
+    private func clearAll() {
+        for row in feed.rows where row.section == "fyi" && !(row.kind == ItemKind.delivered.rawValue && row.verified != true) {
             feed.act(row.id, .clear)
         }
     }

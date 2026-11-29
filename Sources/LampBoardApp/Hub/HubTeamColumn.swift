@@ -57,6 +57,7 @@ struct HubTeamColumn: View {
     @ObservedObject var teams: HubTeams
     @ObservedObject var files: HubFilesModel
     let needsYou: (String) -> Int
+    let addRole: (HubProjectRef) -> Void
     let open: (HubTeamPage) -> Void
 
     private var ref: HubProjectRef? { files.source.map { HubProjectRef(root: $0.root, host: $0.host) } }
@@ -128,8 +129,8 @@ struct HubTeamColumn: View {
         ForEach(team.roles, id: \.slug) { role in node(role, in: team) }
         legend
         HStack(spacing: 8) {
-            Button("+ Add role") { open(.changeTeam(ref)) }.buttonStyle(HubButtonStyle()).accessibilityIdentifier("hub.team.addRole")
-            Button("Change team…") { open(.changeTeam(ref)) }.buttonStyle(HubButtonStyle()).accessibilityIdentifier("hub.team.change")
+            Button("+ Add role") { addRole(ref) }.buttonStyle(HubButtonStyle()).accessibilityIdentifier("hub.team.addRole")
+            Button(ActionName.changeTeam.label) { open(.changeTeam(ref)) }.buttonStyle(HubButtonStyle()).accessibilityIdentifier("hub.team.change")
         }
         .padding(.top, 2)
         if !team.proposals.isEmpty {

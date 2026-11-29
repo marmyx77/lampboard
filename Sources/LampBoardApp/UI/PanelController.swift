@@ -485,13 +485,7 @@ final class PanelController {
             open: { [weak self] row in self?.activate(row, markSeen: true) },
             peek: { [weak self] row in self?.activate(row, markSeen: false) },
             markUnread: { [weak self] row in self?.markUnread(row) },
-            move: { [weak self] row, offset in
-                guard let self else { return }
-                preferences.rowOrder = RowOrder.moving(
-                    row.workspace.key, by: offset, among: visibleKeys(), in: preferences.rowOrder
-                )
-                rebuildContent()
-            },
+            move: { [weak self] row, offset in self?.move(project: row.workspace.key, by: offset) },
             place: { [weak self] row, index in
                 guard let self else { return }
                 preferences.rowOrder = RowOrder.placing(
@@ -499,27 +493,9 @@ final class PanelController {
                 )
                 rebuildContent()
             },
-            toggleHidden: { [weak self] row in
-                guard let self else { return }
-                preferences.hiddenWorkspaces = Preferences.toggling(
-                    row.workspace.key, in: preferences.hiddenWorkspaces
-                )
-                rebuildContent()
-            },
-            toggleMuted: { [weak self] row in
-                guard let self else { return }
-                preferences.mutedWorkspaces = Preferences.toggling(
-                    row.workspace.key, in: preferences.mutedWorkspaces
-                )
-                rebuildContent()
-            },
-            toggleCalmBlink: { [weak self] row in
-                guard let self else { return }
-                preferences.calmBlinkWorkspaces = Preferences.toggling(
-                    row.workspace.key, in: preferences.calmBlinkWorkspaces
-                )
-                rebuildContent()
-            },
+            toggleHidden: { [weak self] row in self?.toggleHidden(row.workspace.key) },
+            toggleMuted: { [weak self] row in self?.toggleMuted(row.workspace.key) },
+            toggleCalmBlink: { [weak self] row in self?.toggleCalmBlink(row.workspace.key) },
             newConversation: { [weak self] row in self?.newConversation(in: row) },
             rename: { [weak self] row in self?.rename(row) },
             toggleExpansion: { [weak self] row in self?.toggleExpansion(row) },
@@ -575,18 +551,11 @@ final class PanelController {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(command, forType: .string)
             },
+            conversation: { [weak self] member, row, director, actions in
+                self.map { SessionMenuContext(session: member.session, row: row, director: director, panel: $0, actions: actions) }
+            },
             removeSamples: { [weak self] in self?.samples.stop() }
         )
-    }
-
-    /// The projects drawn right now, top to bottom: what a drag or a "move" is
-    /// relative to. The full order also holds hidden, filtered and sessionless
-    /// projects, which the user cannot see and therefore cannot mean.
-    ///
-    /// Keys rather than paths, because the same path on two machines is two
-    /// projects and moving one must not move the other. See `Workspace.key`.
-    private func visibleKeys() -> [String] {
-        ColumnLayout.render(store.state, options: columnOptions).rows.map(\.workspace.key)
     }
 
     /// Brings the window to the front and, if asked, clears the unread state.
@@ -685,7 +654,7 @@ final class PanelController {
     /// The same deep link as the click, without the session parameter: with no
     /// `session` the extension opens a new conversation instead of reattaching to
     /// an existing one.
-    private func newConversation(in row: ColumnRow) {
+    func newConversation(in row: ColumnRow) {
         // There is no tab to open one in: the deep link would land in whatever
         // editor window has the focus, which is a conversation in the wrong
         // project — the mess this gate exists to prevent.

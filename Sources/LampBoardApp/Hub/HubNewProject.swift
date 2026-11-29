@@ -178,9 +178,10 @@ struct HubAttachPage: View {
                         } else {
                             Button("Browse…") { browsing = true }.buttonStyle(HubButtonStyle())
                         }
-                        Button("Look") { Task { await look() } }.buttonStyle(HubButtonStyle())
+                        Button("Look in this folder") { Task { await look() } }.buttonStyle(HubButtonStyle())
                             .disabled(!path.hasPrefix("/")).accessibilityIdentifier("hub.attach.look")
                     }
+                    if !path.hasPrefix("/") { Text(DisabledReason.folder).font(.system(size: 11)).foregroundStyle(HubPalette.faint) }
                 }
                 if !host.isEmpty, browsing { RemoteFolderBrowser(host: host, path: $path, id: "hub.attach") }
                 let folders = recent(host.isEmpty ? nil : host)

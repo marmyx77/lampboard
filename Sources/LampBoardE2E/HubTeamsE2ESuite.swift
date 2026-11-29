@@ -278,7 +278,7 @@ enum HubTeamsE2ESuite {
                 let project = tips().first { $0.hasPrefix("seven | ") } ?? ""
                 a.expect(project.contains("Conversation 1 · "), "the project's card names its conversations: \(project)")
                 a.expect(project.contains("click its page · two its conversation") && project.contains("⇧ folder"), "and its keys: \(project)")
-                a.expect(tips().contains { $0.hasPrefix("New project, or attach one") }, "«+ Add»: \(tips())")
+                a.expect(tips().contains { $0.hasPrefix("New session, new project or attach a project") }, "«+ Add»: \(tips())")
                 a.expect(tips().contains("Click to fold the projects"), "the list's label")
                 a.expect(tips().contains { $0.hasPrefix("This Mac") }, "the machine's letter")
             },

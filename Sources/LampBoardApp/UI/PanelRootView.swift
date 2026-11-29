@@ -59,6 +59,10 @@ struct PanelActions {
         case .resumeAlerts: clearMute()
         case .away: toggleAway()
         case .showHidden: showHiddenAgain()
+        // The Hub's, opened first (P4): the menu bar's own commands.
+        case .newProject: AppMenu.shared.perform(.newProject)
+        case .attachProject: AppMenu.shared.perform(.attachProject)
+        case .history: (NSApp.delegate as? AppDelegate)?.openHistory()
         case .settings: openSettings()
         case .quit: quit()
         default: break
@@ -435,12 +439,11 @@ struct PanelRootView: View {
     /// The panel's ⋯ (U3), built in Core (`Menus.panel`).
     /// Everything that used to follow them lives in Settings.
     private var menu: some View {
-        MenuEntriesView(
-            entries: Menus.panel(
-                PanelMenuState(onlyWaiting: flags.onlyWaiting, mutedUntil: flags.mutedUntil,
-                               isAway: flags.isAway, hiddenCount: flags.hiddenCount),
-                time: Self.time
-            ),
+        var state = PanelMenuState(onlyWaiting: flags.onlyWaiting, mutedUntil: flags.mutedUntil,
+                                   isAway: flags.isAway, hiddenCount: flags.hiddenCount)
+        state.reachesProjects = true
+        return MenuEntriesView(
+            entries: Menus.panel(state, time: Self.time),
             perform: { actions.perform($0) }
         )
     }

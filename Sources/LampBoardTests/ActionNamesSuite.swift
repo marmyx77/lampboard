@@ -130,6 +130,16 @@ enum ActionNamesSuite {
             t.expectEqual(SettingsCatalog.item(.capabilities).label, ActionName.capabilities.title)
         },
 
+        TestCase("The menu bar calls an action by its name") { t in
+            let names: [AppCommand: ActionName] = [
+                .newSession: .newSession, .newProject: .newProject, .attachProject: .attachProject, .resumePast: .resumePast, .settings: .settings,
+                .quit: .quit, .hub: .openHub, .capabilities: .capabilities, .legend: .legend, .onlyWaiting: .onlyWaiting,
+            ]
+            for item in AppMenus.items(presence: .regular) {
+                if let name = names[item.command] { t.expectEqual(item.title, name.label, "\(item.menu)") }
+            }
+        },
+
         TestCase("«…» is dropped where nothing more is asked any longer") { t in
             t.expectEqual(ActionName.endSession.title, "End session")
             t.expectEqual(ActionName.rename.title, "Rename")

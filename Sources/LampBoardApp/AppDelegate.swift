@@ -314,6 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             refusals: fleet.refusals.eraseToAnyPublisher(),
                             teams: fleet.$teams.eraseToAnyPublisher(),
                             todays: HubTodayFeed.withLocal(fleet.$todays.eraseToAnyPublisher()),
+                            isConnected: { [weak self] host in self?.fleet.lampdHealthy.contains(host) == true },
                             sendToNode: { [weak self] message, host in
                                 guard let fleet = self?.fleet, fleet.lampdHealthy.contains(host) else { return false }
                                 fleet.send(message, to: host)

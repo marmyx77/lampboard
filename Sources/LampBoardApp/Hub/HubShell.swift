@@ -86,11 +86,13 @@ struct HubLastColumnView: View {
     var teams: HubTeams? = nil
     /// How many items need the person in a project, by its name.
     var needsYou: (String) -> Int = { _ in 0 }
+    /// «+ Add role»: the project page with its form open (P30).
+    var addRole: (HubProjectRef) -> Void = { _ in }
 
     var body: some View {
         Group {
             if files.lastColumn == .team, let teams {
-                HubTeamColumn(teams: teams, files: files, needsYou: needsYou) { teams.page = $0 }
+                HubTeamColumn(teams: teams, files: files, needsYou: needsYou, addRole: addRole) { teams.page = $0 }
             } else if files.lastColumn == .terminal, let source = files.source {
                 VStack(spacing: 0) {
                     HStack {

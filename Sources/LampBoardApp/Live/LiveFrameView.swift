@@ -115,8 +115,7 @@ final class LiveFrameView: NSView {
         needsDisplay = true
     }
 
-    func show(_ header: LiveHeading, closing: String, ended: Bool) {
-        hint.stringValue = closing
+    func show(_ header: LiveHeading, ended: Bool) {
         title.stringValue = header.title
         hint.stringValue = words.closing
         detail.stringValue = ended ? words.left : header.detail

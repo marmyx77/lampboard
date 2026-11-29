@@ -118,7 +118,7 @@ public enum ProjectPage {
         let lead = why + "Measured on \(team.project), \(days(since, team.at))"
         let counted = team.roles.filter { $0.measure != nil }
         guard !counted.isEmpty else {
-            return Measured(lead: lead, figures: ": nothing yet. lampd counts a role from the runs it makes and from the director's conversation on its machine.",
+            return Measured(lead: lead, figures: ": nothing yet. lampd counts a role from the runs it makes and from the manager's conversation on its machine.",
                             close: "", rest: "")
         }
         var parts = counted.map { role in "\(role.name) \(figures(role.measure ?? .init()))" }

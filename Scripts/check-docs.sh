@@ -982,15 +982,22 @@ RETIRED = {
     "Add a Machine by Address": "Add a machine by address…", "Remove Machine": "Forget this machine…", "Edit Addresses": "Edit addresses…",
     "Try Again": "Try again", "Copy Command": "Copy command", "Scan the Mac's QR Code": "Scan the Mac's QR code",
     "Pair With This Link": "Pair with this link", "Ring Again Now": "Resume alerts", "Register Again": "Register again",
+    "Open this conversation": "Open in the Hub", "Rename this conversation": "Rename…", "End this session": "End session…",
+    "Show its window": "Show in its terminal", "When given a task": "When you ask", "Kept in tmux": "Keeps running in tmux",
+    "Bring the panel back to its own window": "Put the panel in its own window", "The director: ": "The manager: ",
+    "The director has not seen": "The manager has not seen", "The director is the filter": "The manager is the filter",
+    "Choose a session on the left": "Choose a project or a conversation on the left", "Closing ends the session": "Closing puts it back in the Hub",
 }
 # The whole string and nothing else: words that are part of other names.
 RETIRED_WHOLE = {
     "Ask now": "Ask LampMaster now", "Legend": "What the lights mean", "Show hidden": "Show N hidden projects",
     "Only what's waiting": "Show only what's waiting", "End Session": "End session", "New Session": "New session",
-    "New Session…": "New session…", "Silence": "Mute alerts", "Lights": "Sessions", "Remove from Projects": "Remove from Projects…",
+    "New Session…": "New session…", "Silence": "Mute alerts", "Lights": "Sessions", "Remove from Projects": "Remove from Projects…", "Resume team": "Resume this team",
+    "Deny instead of asking": "Settings' mode, deny instead of asking", "Interview me": "Interview me (not here yet)",
+    "New project, or attach one": "New session, new project or attach a project",
 }
-# Phase B of the menus wires these files; then they leave this list.
-NOT_YET = {"Sources/LampBoardApp/Hub/HubViews.swift", "Sources/LampBoardApp/Hub/HubProjects.swift"}
+# The suites that say a name is gone name it.
+SAYS_GONE = {"Sources/LampBoardTests/MenusSuite.swift"}
 EXPECTED_LITERALS = 5000
 
 sources = sorted(p for d in ("Sources/LampBoardApp", "Sources/LampBoardCore", "Sources/LampDKit", "Sources/LampBoardTests",
@@ -998,7 +1005,7 @@ sources = sorted(p for d in ("Sources/LampBoardApp", "Sources/LampBoardCore", "S
                  for p in glob.glob(d + "/**/*.swift", recursive=True))
 problems, literals = [], 0
 for path in sources:
-    if path in NOT_YET: continue
+    if path in SAYS_GONE: continue
     text = "\n".join("" if line.lstrip().startswith("//") else line for line in open(path, encoding="utf-8").read().split("\n"))
     blocks = re.findall(r'"""(.*?)"""', text, re.S)
     strings = blocks + re.findall(r'"((?:[^"\\\n]|\\.)*)"', re.sub(r'""".*?"""', "", text, flags=re.S))

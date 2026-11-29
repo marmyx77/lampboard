@@ -117,7 +117,7 @@ enum HubTeamStart: Hashable {
         case .none: return "No team: just my conversations"
         case .blank: return "Blank: one lead role"
         case .template(let slug): return TeamCatalog.template(slug).map { "\($0.name) (template)" } ?? slug
-        case .interview: return "Interview me"
+        case .interview: return "Interview me (not here yet)"
         case .current: return "Current team"
         }
     }
@@ -216,19 +216,17 @@ struct HubTeamEditor: View {
                     option("When") {
                         Picker("", selection: Binding(get: { Self.when(role.wrappedValue.settings) },
                                                       set: { Self.setWhen($0, &role.wrappedValue.settings) })) {
-                            ForEach(Self.whens, id: \.0) { Text($0.1).tag($0.0) }
+                            ForEach(TeamPickers.whens, id: \.value) { Text($0.label).tag($0.value) }
                         }
                     }
                     option("Runs") {
                         Picker("", selection: role.settings.runs) {
-                            ForEach(RoleSettings.Runs.allCases, id: \.self) { Text(TeamChange.runs($0).capitalizedFirst).tag($0) }
+                            ForEach(TeamPickers.runs, id: \.value) { Text($0.label).tag($0.value) }
                         }
                     }
                     option("Permissions") {
                         Picker("", selection: role.settings.permissions) {
-                            Text("Skip permissions").tag(RoleSettings.Permissions.skip)
-                            Text("Deny instead of asking").tag(RoleSettings.Permissions.deny)
-                            if r.settings.runs == .terminal { Text("Ask every time").tag(RoleSettings.Permissions.ask) }
+                            ForEach(TeamPickers.permissions(attended: r.settings.runs == .terminal), id: \.value) { Text($0.label).tag($0.value) }
                         }
                     }
                     option("Cap, tokens a week") {
@@ -253,8 +251,6 @@ struct HubTeamEditor: View {
     }
 
     /// When a role wakes: by task, or every so many minutes.
-    static let whens: [(Int, String)] = [(0, "When given a task"), (10, "Every 10 min"), (60, "Every hour"), (120, "Every 2 hours"), (1440, "Every night")]
-
     static func when(_ s: RoleSettings) -> Int { s.wake == .timer ? (s.every ?? 60) : 0 }
 
     static func setWhen(_ minutes: Int, _ s: inout RoleSettings) {
@@ -359,9 +355,9 @@ struct HubTeamChangePage: View {
                     }
                 }
                 if !diff.gone.isEmpty {
-                    Text("On apply: " + diff.gone.map { "lampd item gone --owner \($0)" }.joined(separator: "; ")
-                         + (ref.host == nil ? " (this Mac keeps no Registro: nothing to pass on here)" : ""))
-                        .font(.system(size: 11, design: .monospaced)).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true)
+                    Text("On apply, \(diff.gone.count == 1 ? "its" : "their") open items go to \(diff.heir == "you" ? "you" : diff.heir)."
+                         + (ref.host == nil ? " This Mac keeps no Registro: nothing to pass on here." : ""))
+                        .font(.system(size: 11)).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .accessibilityIdentifier("hub.team.diff")

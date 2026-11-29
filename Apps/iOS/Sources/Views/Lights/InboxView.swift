@@ -100,7 +100,7 @@ struct InboxView: View {
                 // Every open question and problem can be put off, whatever its buttons.
                 if idle, takes, row.section != "fyi" {
                     let snooze = InboxButton(kind: .snooze, label: "Tomorrow 9:00", prominent: false, onlyYou: false)
-                    Button("Tomorrow") { Task { await store.press(snooze, on: row) } }
+                    Button(snooze.label) { Task { await store.press(snooze, on: row) } }
                         .tint(Theme.accent)
                 }
             }
@@ -151,10 +151,10 @@ private struct InboxRowView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("inbox.show.\(row.id)")
                 if let note = row.directorNote {
-                    Text("The director: \(note)").font(.footnote).foregroundStyle(Theme.muted)
+                    Text("The manager: \(note)").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 if row.directorUnseen {
-                    Text("The director has not seen this").font(.footnote).foregroundStyle(Theme.warning)
+                    Text("The manager has not seen this").font(.footnote).foregroundStyle(Theme.warning)
                 }
                 below
             }

@@ -14,6 +14,7 @@ enum HubSetup {
         refusals: AnyPublisher<(host: String, refused: ItemRefusal), Never> = Empty().eraseToAnyPublisher(),
         teams: AnyPublisher<[String: TeamsWire], Never>? = nil,
         todays: AnyPublisher<[String: TodayJSON.Payload], Never>? = nil,
+        isConnected: @escaping (String) -> Bool = { _ in false },
         sendToNode: @escaping (MacToNode, String) -> Bool = { _, _ in false }
     ) -> HubWindowController {
         var deps = HubDependencies(
@@ -73,6 +74,7 @@ enum HubSetup {
             }
         }
         deps.bar = panel.hubBar
+        deps.panel = { [weak panel] in panel }
         deps.footActions = { [weak panel] in panel?.makeActions() }
         // Not the panel's flags, which read the agents' settings from the disk.
         deps.footState = { [weak panel] in
@@ -99,6 +101,7 @@ enum HubSetup {
                               sendTeam: { host, action in sendToNode(MacToNode(team: action, at: Date()), host) }) { host, action in
             sendToNode(MacToNode(item: action, at: Date()), host)
         }
+        deps.teams?.isConnected = isConnected
         deps.today = todays.map { publisher in
             HubTodayFeed(todays: publisher,
                          inbox: deps.inbox?.$inbox.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher(),

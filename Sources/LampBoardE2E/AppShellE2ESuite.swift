@@ -254,6 +254,42 @@ enum AppShellE2ESuite {
                 a.expectEqual(run.app()["panelHome"] as? String, "menuBar")
             },
 
+            TestCase("a project's menu and a conversation's read the same in the column, in the header and in the menu bar (D193)") { a in
+                let run = Run(binaryURL, port); defer { run.end() }
+                guard run.start(), run.openTmux() else { return a.fail("no instance") }
+                a.expectEqual(run.wish(["menus": true]), 204)
+                // The menu bar's entries as the column's report writes them.
+                func flat(_ items: [[String: Any]], enabledOnly: Bool) -> [String] {
+                    items.flatMap { item -> [String] in
+                        let title = item["title"] as? String ?? ""
+                        if title == "—" { return ["—"] }
+                        if let inner = item["items"] as? [[String: Any]] { return flat(inner, enabledOnly: enabledOnly).map { title + " ▸ " + $0 } }
+                        let enabled = item["enabled"] as? Bool == true
+                        if enabledOnly, !enabled { return [] }
+                        return [(item["checked"] as? Bool == true ? "✓ " : "") + title + (enabled ? "" : " ✕")]
+                    }
+                }
+                let hub = run.hub()
+                let chosen = hub["selected"] as? String ?? ""
+                a.expect(!chosen.isEmpty, "a conversation is chosen")
+                let rows = hub["projectRows"] as? [[String: Any]] ?? []
+                let bar = run.menus()
+                let project = flat(bar.first { $0.title == "Project" }?.items ?? [], enabledOnly: false)
+                a.expect(project.count > 12 && rows.contains { $0["menu"] as? [String] == project }, "the project's: \(project) in \(rows.map { $0["menu"] ?? "" })")
+                let header = (hub["menus"] as? [String: Any])?["header"] as? [String] ?? []
+                // The menu bar also shows what it cannot do now; the rest is the menu, entry by entry.
+                let session = flat(bar.first { $0.title == "Session" }?.items ?? [], enabledOnly: true)
+                a.expectEqual(session.filter { $0 != "—" }, header.filter { $0 != "—" && !$0.hasSuffix("✕") }, "the header's")
+                a.expect(rows.contains { $0["conversationMenu"] as? [String] == header }, "the line's")
+                a.expectEqual((hub["menus"] as? [String: Any])?["plus"] as? [String],
+                              ["New session…", "New project…", "Attach a project…", "—", "Talk to LampMaster", "New conversation with LampMaster…"])
+                let foot = (hub["menus"] as? [String: Any])?["foot"] as? [String] ?? []
+                a.expectEqual(Array(foot.prefix(7)), ["New session…", "New project…", "Attach a project…", "—", "History", "What the lights mean…", "What LampBoard can do…"])
+                // Carried out from the menu bar, as the column's would be.
+                a.expectEqual(run.wish(["choose": ["Project", "Hide"]]), 204)
+                a.expect(run.wait { (run.hub()["projectRows"] as? [[String: Any]] ?? []).allSatisfy { $0["menu"] as? [String] != project } }, "hidden")
+            },
+
             TestCase("a notification's click lands in the Hub on its conversation, read") { a in
                 let run = Run(binaryURL, port); defer { run.end() }
                 guard run.start() else { return a.fail("no instance") }

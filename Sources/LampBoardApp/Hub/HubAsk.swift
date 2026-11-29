@@ -123,12 +123,7 @@ struct HubAskRow: View {
                 .background(RoundedRectangle(cornerRadius: 8).fill(HubPalette.window))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(HubPalette.line, lineWidth: 1))
                 Menu {
-                    Button(CommandBar.talkTitle) { model.startLampMaster() }
-                    Button("New conversation with LampMaster…") { model.restartLampMaster() }
-                    Divider()
-                    Button("New session…") { model.newSessionHere() }
-                    Button("New project…") { model.deps.teams?.page = .newProject }
-                    Button("Attach a project…") { model.deps.teams?.page = .attach }
+                    HubPlusMenu(model: model)
                 } label: {
                     Text("+").font(.system(size: 13)).foregroundStyle(HubPalette.ink)
                         .frame(width: 32).frame(maxHeight: .infinity)
@@ -136,7 +131,7 @@ struct HubAskRow: View {
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(HubPalette.line2, lineWidth: 1))
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-                .tooltip("New session, new project, attach a project")
+                .tooltip(Menus.plusTooltip)
                 .accessibilityIdentifier("hub.plus")
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -233,6 +228,26 @@ struct HubLampMasterBand: View {
                 Rectangle().fill(HubPalette.line).frame(height: 1)
             }
             .accessibilityIdentifier("hub.lampmaster.band")
+        }
+    }
+}
+
+/// «+» and «+ Add»: one menu (the mock's `plusmenu`, P11).
+struct HubPlusMenu: View {
+    let model: HubModel
+
+    static let entries = Menus.plus(lampMaster: true)
+
+    var body: some View {
+        MenuEntriesView(entries: Self.entries) { command in
+            switch command {
+            case .newSession: model.newSessionHere()
+            case .newProject: model.deps.teams?.page = .newProject
+            case .attachProject: model.deps.teams?.page = .attach
+            case .talkToLampMaster: model.startLampMaster()
+            case .newWithLampMaster: model.restartLampMaster()
+            default: break
+            }
         }
     }
 }

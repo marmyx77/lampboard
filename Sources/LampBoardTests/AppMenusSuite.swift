@@ -14,9 +14,11 @@ enum AppMenusSuite {
     }
 
     private static func project(team: Bool = false, stopped: Bool = false, teamHost: String? = nil, connected: Bool = false,
-                                attached: Bool = false, conversations: [(id: String, name: String)] = []) -> SelectionMenus.Project {
-        SelectionMenus.Project(host: nil, accounts: [], conversations: conversations, hasTeam: team, teamIsStopped: stopped, teamHost: teamHost,
-                               teamHostIsConnected: connected, isAttached: attached)
+                                attached: Bool = false, conversations: [(id: String, name: String)] = []) -> ProjectMenuState {
+        let reach = DisabledReason.TeamReach.of(host: teamHost, connected: connected)
+        return ProjectMenuState(conversations: conversations.map { .init(id: $0.id, name: $0.name) },
+                                team: !team ? .none : stopped ? .stopped(reach) : .running(reach), isAttached: attached, folder: "shop",
+                                canMoveDown: true)
     }
 
     private static func enabled(_ line: SelectionMenus.Line) -> Bool {
@@ -108,19 +110,36 @@ enum AppMenusSuite {
             t.expect(enabled(vscode.first { $0.title == "Skipping permissions" }!.inner[0]), "a fork inside, offered as outside")
         },
 
+        TestCase("The first and the last of their project cannot go further, and a manager stays first (P2)") { t in
+            var state = row()
+            state.canMoveUp = false
+            func more(_ lines: [SelectionMenus.Line], _ title: String) -> SelectionMenus.Line? {
+                lines.first { $0.title == "More" }?.inner.first { $0.title == title }
+            }
+            t.expectEqual(more(SelectionMenus.session(state), "Move up")?.why, "It is the first")
+            t.expectEqual(more(SelectionMenus.session(state), "Move down").map(enabled), true)
+            let manager = more(SelectionMenus.session(state, isDirector: true), "Move down")
+            t.expectEqual(manager?.why, "A team's manager stays first")
+            t.expectEqual(manager.map(enabled), false)
+        },
+
         TestCase("Project is the project's own menu: what starts there, its conversations, its page and team, in order") { t in
             t.expectEqual(SelectionMenus.project(nil).map(\.title), [SelectionMenus.noProject])
             let plain = SelectionMenus.project(project(conversations: [("a", "Fix the till"), ("b", "Prices")]))
             t.expectEqual(plain.map(\.title), ["Start a session that keeps running", "Start a session that ends when closed", "Skipping permissions",
                                                "New session here…", "Open “Fix the till”", "Open “Prices”", "Resume a past conversation…", "",
-                                               "Project page", "Team", "Add a team…", "", "Keep in Projects"])
+                                               "Project page", "Team", "Add a team…", "Rename…", "Hide", "Quiet", "More", "", "Keep in Projects"])
+            t.expectEqual(plain.map(\.entry), Menus.project(project(conversations: [("a", "Fix the till"), ("b", "Prices")])), "the column's own")
+            let more = plain.first { $0.title == "More" }?.inner ?? []
+            t.expectEqual(more.first { $0.title == "Move up" }?.why, "It is the first")
             let team = SelectionMenus.project(project(team: true, teamHost: "node", connected: true, attached: true))
-            t.expectEqual(team.map(\.title).suffix(6), ["Team", "Change team…", "How the team works", "Stop this team…", "", "Remove from Projects…"])
+            t.expectEqual(team.map(\.title).suffix(10), ["Team", "Change team…", "How the team works", "Stop this team…", "Rename…", "Hide", "Quiet", "More",
+                                                         "", "Remove from Projects…"])
             t.expect(team.allSatisfy { $0.why == nil }, "it can stop")
-            t.expectEqual(SelectionMenus.project(project(team: true, teamHost: "node")).first { $0.title == "Stop this team…" }?.why,
-                          "node is not connected")
-            t.expect(SelectionMenus.project(project(team: true)).first { $0.title == "Stop this team…" }?.why?.contains("this Mac") == true,
-                     "a team of this Mac has nobody to send a stop to")
+            let away = SelectionMenus.project(project(team: true, teamHost: "node")).first { $0.title == "Stop this team… (node is not connected)" }
+            t.expectEqual(away.map(enabled), false, "said in its own words, here as in the column")
+            t.expectEqual(SelectionMenus.project(project(team: true)).first { $0.title.contains("this Mac") }.map(enabled), false,
+                          "a team of this Mac has nobody to send a stop to")
             t.expectEqual(SelectionMenus.project(project(team: true, stopped: true, teamHost: "node", connected: true)).map(\.title)
                 .contains("Resume this team"), true)
         },

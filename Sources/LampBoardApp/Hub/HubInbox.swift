@@ -26,10 +26,26 @@ final class HubInboxFeed: ObservableObject {
             opened = nil
             sent = nil
             copied = false
+            // An item of another project, opened from elsewhere, is not hidden by a filter.
+            if let project, let row, row.project != project { self.project = nil }
             if let chosen { act(chosen, .seen) }
         }
     }
     @Published var historyShown = false
+    /// Only this project's items are listed (the mock's filter), until «show all».
+    @Published private(set) var project: String?
+
+    func showOnly(_ name: String?) {
+        project = name
+        historyShown = false
+        settle()
+    }
+
+    /// The rows the list is made of: every one, or the filtered project's.
+    var rows: [RegistroInboxJSON.RowPayload] {
+        (inbox?.rows ?? []).filter { project == nil || $0.project == project }
+    }
+
     /// The projects of FYI folded open.
     @Published var groups: Set<String> = []
     /// The words being written as an answer, for the chosen item.
@@ -149,12 +165,12 @@ final class HubInboxFeed: ObservableObject {
     /// The sections' rows as the list draws them: by account, the person's own
     /// first; FYI by project; the History when it is the page.
     var listed: [RegistroInboxJSON.RowPayload] {
-        guard let inbox else { return [] }
-        if historyShown { return inbox.rows.filter { $0.section == "history" } }
+        guard inbox != nil else { return [] }
+        if historyShown { return rows.filter { $0.section == "history" } }
         let open = ["broken", "needsYou"].flatMap { section in
-            HubInboxText.byAccount(inbox.rows.filter { $0.section == section }).flatMap(\.rows)
+            HubInboxText.byAccount(rows.filter { $0.section == section }).flatMap(\.rows)
         }
-        return open + HubInboxText.groups(inbox.rows).filter { groups.contains($0.project) }.flatMap(\.rows)
+        return open + HubInboxText.groups(rows).filter { groups.contains($0.project) }.flatMap(\.rows)
     }
 
     /// The item shown: the first one when the chosen one left the list.

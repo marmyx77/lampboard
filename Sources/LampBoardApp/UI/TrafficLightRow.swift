@@ -80,6 +80,8 @@ struct RowActions {
     var moveHere: (ColumnRow) -> Void = { _ in }
     /// Copies the command that opens it in a terminal of one's own (AV2).
     var copyCommand: (String) -> Void = { _ in }
+    /// One conversation's own menu (D193), with the actions of the place that draws it.
+    var conversation: @MainActor (RowSession, ColumnRow, String?, RowActions) -> SessionMenuContext? = { _, _, _, _ in nil }
     /// Takes the sample rows away (U4).
     var removeSamples: () -> Void = {}
 }
@@ -116,6 +118,9 @@ struct RowFlags {
     /// One line even in the wide panel: a row listed under «Resting» (U2), whose
     /// second line had nothing to say but the name of its agent.
     var singleLine = false
+    /// Whether there is a place above it and under it in the column (P14).
+    var canMoveUp = true
+    var canMoveDown = true
 }
 
 /// One row of the column: a light and, in expanded mode, the project name with
@@ -609,7 +614,7 @@ struct PanelRowMenu: View {
     private var entries: some View {
         let repository = row.workspace.isRemote ? nil : row.primary.git?.repo
         let target = actions.liveTarget(row.primary)
-        let state = RowMenuState(
+        var state = RowMenuState(
             isRemote: row.workspace.isRemote, compact: compact, alias: row.alias, folder: row.workspace.name,
             status: row.status, isHidden: flags.isHidden, isCalm: flags.isCalm, isMuted: flags.isMuted,
             isFocused: flags.isFocused, notificationsEnabled: flags.notificationsEnabled,
@@ -622,6 +627,8 @@ struct PanelRowMenu: View {
             conversation: row.count > 1 ? row.members.first { $0.id == row.primary.id }?.name : nil,
             accounts: actions.accounts()
         )
+        state.canMoveUp = flags.canMoveUp
+        state.canMoveDown = flags.canMoveDown
         return MenuEntriesView(entries: Menus.row(state.lowered(actions.governorOffer(row)?.isOn == true))) { command in
             switch command {
             case .open: actions.showElsewhere(row)

@@ -119,6 +119,16 @@ final class HubTeams: ObservableObject {
         return (nil, live)
     }
 
+    /// Whether a machine's `lampd` can be asked something now.
+    var isConnected: (String) -> Bool = { _ in false }
+
+    /// Whether the machine that runs a project's team can be asked anything (P10).
+    func reach(_ ref: HubProjectRef) -> DisabledReason.TeamReach {
+        let host = team(ref)?.host
+        // Under a fake home the machine «test» is always there.
+        return .of(host: host, connected: host.map { (AppConfig.isUsingHomeOverride && $0 == "test") || isConnected($0) } ?? false)
+    }
+
     /// Reads a folder of this Mac again, off the main thread.
     func reload(_ ref: HubProjectRef) {
         guard ref.host == nil else { return }
@@ -290,7 +300,7 @@ final class HubTeams: ObservableObject {
         settings.runs = RoleSettings.Runs(rawValue: runs) ?? .task
         settings.permissions = RoleSettings.Permissions(rawValue: permissions) ?? .deny
         settings.tokens = tokens
-        draft.roles.append(TeamDraft.Role(slug: slug, name: clean, instructions: "You are the \(clean) of this project. Report to the director.",
+        draft.roles.append(TeamDraft.Role(slug: slug, name: clean, instructions: "You are the \(clean) of this project. Report to the manager.",
                                           reportsTo: read.team.director ?? read.team.manager, settings: settings))
         let problems = draft.problems
         guard problems.isEmpty else { result = problems.joined(separator: "\n"); return false }
@@ -322,7 +332,7 @@ final class HubTeams: ObservableObject {
         guard let host = team(ref)?.host else { result = "This Mac runs no team: nothing to \(action.verb.rawValue)."; return }
         lastAction = action
         let went = sendTeam(host, action)
-        let what = action.verb == .wake ? "wake \(action.role ?? "the director")" : action.verb.rawValue + " the team"
+        let what = action.verb == .wake ? "wake \(action.role ?? "the manager")" : action.verb.rawValue + " the team"
         result = went ? "Sent to \(host): \(what)." : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
         Diagnostics.log("teams: \(action.verb.rawValue) \(action.project)\(action.role.map { "/" + $0 } ?? "") → \(host): \(went ? "sent" : "not sent")")
     }

@@ -21,17 +21,8 @@ struct SessionSubRow: View {
     @Environment(\.hubSelection) private var hubSelection
     let now: Date
     let open: (RowSession) -> Void
-    let rename: (RowSession) -> Void
-    let dismiss: (RowSession) -> Void
-    let terminate: (RowSession) -> Void
-    /// «End session…» only where it can be ended from here, as in the row's menu (D168).
-    var canEnd = true
-    let move: (RowSession, Int) -> Void
-    /// Forks this conversation and takes it up from there (D186), skipping
-    /// permissions when `true`; `nil` where it cannot be forked.
-    var fork: ((RowSession, StartPlan) -> Void)? = nil
-    /// The other accounts a fork can sign in with (D187).
-    var accounts: () -> [NewSession.Account] = { [] }
+    /// The conversation's own menu (D193).
+    let menu: @MainActor () -> SessionMenuContext?
     /// What the block tells this line about the drag in progress. `nil` in the
     /// narrow panel, where there is no handle and nothing to drag.
     var drag: RowDragState? = nil
@@ -124,22 +115,7 @@ struct SessionSubRow: View {
         .modifier(MentionDrag(provide: mention.map { mention in { mention(card) } }))
         .tooltip(RowSummary.of(card, now: now, revealable: false))
         .contextMenu {
-            Button("Open this conversation") { open(member) }
-            Divider()
-            Button("Move up") { move(member, -1) }
-            Button("Move down") { move(member, 1) }
-            Divider()
-            Button("Rename this conversation\u{2026}") { rename(member) }
-            if let fork {
-                Divider()
-                // The row's own shape of starts (D188), for this one conversation.
-                MenuEntriesView(entries: Menus.starts([.fork], accounts: accounts(), form: false)) { command in
-                    if case .start(let plan) = command { fork(member, plan) }
-                }
-            }
-            Divider()
-            Button("Remove this row") { dismiss(member) }
-            if canEnd { Button("End session\u{2026}") { terminate(member) } }
+            ConversationMenu(context: menu())
         }
     }
 

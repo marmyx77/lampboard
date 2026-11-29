@@ -466,8 +466,6 @@ enum NewSessionSuite {
             let command = direct.flatMap { LiveLaunch.command(for: $0, claude: LiveLaunchSuite.claude, environment: LiveLaunchSuite.base, home: "/home/dev") }
             t.expectEqual(command?.arguments.last, "claude --session-id \(id) --dangerously-skip-permissions")
             // The same conversation whatever its mode: its key does not change.
-            t.expectEqual(direct?.closingHint, "Closing ends the session", "its terminal is the session (P45)")
-            t.expectEqual(LiveTarget.job("4b1").closingHint, "Closing detaches: the session keeps running")
             t.expectEqual(direct?.key, LiveTarget.temporary(host: nil, folder: "/home/dev/web", start: .new(sessionId: id))?.key)
             // In the background: the flag, never in place of a name.
             t.expectEqual(LiveLaunch.start(directory: "/home/dev/web", name: "web", permissions: .bypass, claude: LiveLaunchSuite.claude,

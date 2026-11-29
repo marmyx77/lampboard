@@ -19,6 +19,8 @@ public enum CommandBar {
 
     public enum Action: String, Sendable, CaseIterable {
         case settings, gettingStarted, samples, capabilities, checkForUpdates, legend, week
+        /// The Hub's own places and forms.
+        case inbox, today, newSession, newProject
 
         public var title: String {
             switch self {
@@ -29,6 +31,10 @@ public enum CommandBar {
             case .checkForUpdates: return "Check for updates"
             case .legend: return ActionName.legend.title
             case .week: return "This week"
+            case .inbox: return "Inbox"
+            case .today: return "Today"
+            case .newSession: return ActionName.newSession.label
+            case .newProject: return ActionName.newProject.label
             }
         }
 
@@ -42,6 +48,10 @@ public enum CommandBar {
             case .checkForUpdates: return ["update", "upgrade", "version"]
             case .legend: return ["legend", "colours", "colors", "help"]
             case .week: return ["week", "weekly", "summary", "recap"]
+            case .inbox: return ["inbox", "needs", "broken"]
+            case .today: return ["today", "digest", "news"]
+            case .newSession: return ["session", "start"]
+            case .newProject: return ["project"]
             }
         }
     }

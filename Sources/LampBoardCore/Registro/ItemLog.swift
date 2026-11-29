@@ -70,7 +70,7 @@ public enum ItemLog {
         case .ownerGone(_, let to):
             return was?.ownerGoneTo != now.ownerGoneTo ? ("Its owner is gone: passed to \(to)", nil) : nil
         case .directorNote(_, let text):
-            return ("The director: \(text)", nil)
+            return ("The manager: \(text)", nil)
         case .rescheduled:
             return was?.item.deadline != now.item.deadline ? ("A new deadline after the stop", nil) : nil
         case .delivery(_, _, let outcome, let detail):

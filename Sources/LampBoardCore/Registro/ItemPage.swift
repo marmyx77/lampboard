@@ -387,8 +387,8 @@ public struct ItemWords: Sendable {
                        + "the agent confirms with resolve or asks again." + (row.deadline != nil ? " The deadline still holds." : ""))
         }
         if let gone = row.ownerGoneTo { out.append("Owner gone: its agent is no longer running. This item goes to \(gone).") }
-        if let note = row.directorNote { out.append("The director: \(note)") }
-        if row.directorUnseen { out.append("The director has not seen this: it is not answering.") }
+        if let note = row.directorNote { out.append("The manager: \(note)") }
+        if row.directorUnseen { out.append("The manager has not seen this: it is not answering.") }
         return out
     }
 

@@ -13,7 +13,8 @@ struct HubMockContext {
     /// The conversations that direct a team: first among their project's.
     var directors: Set<String>
     var openProject: (ColumnRow) -> Void
-    var projectMenu: (ColumnRow) -> AnyView
+    /// Its menu, and whether it has a place above and under it.
+    var projectMenu: (ColumnRow, (up: Bool, down: Bool)) -> AnyView
     /// The projects with no conversation, after those with one.
     var empty: () -> AnyView = { AnyView(EmptyView()) }
     /// Kept in Projects by the person, not only seen in a session.
@@ -270,10 +271,11 @@ struct HubMockBlock: View {
     }
 
     @ViewBuilder private var menu: some View {
-        PanelRowMenu(row: row, flags: flags, compact: false, actions: actions)
-        if !isSample {
-            Divider()
-            context.projectMenu(row)
+        if isSample {
+            PanelRowMenu(row: row, flags: flags, compact: false, actions: actions)
+        } else {
+            let at = siblings.firstIndex { $0.id == row.id }
+            context.projectMenu(row, (at.map { $0 > 0 } ?? false, at.map { $0 < siblings.count - 1 } ?? false))
         }
     }
 
@@ -377,35 +379,14 @@ struct HubConversationLine: View {
     }
 }
 
-/// A conversation's menu, in the column and on the project page: the panel's
-/// conversation line's, word for word.
+/// A conversation's menu, in the column and on the project page: the one it has everywhere (D193).
 struct HubConversationMenu: View {
     let member: RowSession
     let row: ColumnRow
     var director: String?
     let actions: RowActions
 
-    private var stored: [String] { row.members.map(\.id) }
-
-    private func move(_ step: Int) -> Int? { HubRows.offset(of: member.id, step: step, stored: stored, director: director) }
-
-    var body: some View {
-        Button("Open this conversation") { actions.openSession(member) }
-        Divider()
-        Button("Move up") { if let by = move(-1) { actions.moveSession(row, member, by) } }.disabled(move(-1) == nil)
-        Button("Move down") { if let by = move(1) { actions.moveSession(row, member, by) } }.disabled(move(1) == nil)
-        Divider()
-        Button("Rename this conversation\u{2026}") { actions.renameSession(member) }
-        if actions.canFork(member.session) {
-            Divider()
-            MenuEntriesView(entries: Menus.starts([.fork], accounts: actions.accounts(), form: false)) { command in
-                if case .start(let plan) = command { actions.fork(member.session, plan) }
-            }
-        }
-        Divider()
-        Button("Remove this row") { actions.dismissSession(member) }
-        if actions.canEnd(member.session) { Button("End session\u{2026}") { actions.terminateSession(member) } }
-    }
+    var body: some View { ConversationMenu(context: actions.conversation(member, row, director, actions)) }
 }
 
 /// The panel's grip in the mock's line: where a row is grabbed to be moved, live.

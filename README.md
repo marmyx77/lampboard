@@ -542,7 +542,8 @@ rather than spent on focus. A double-click counts as one — the second click is
 dropped.
 
 Click **⋯** under the rows — or right-click **on the panel's margins** — for the
-panel's menu: *New session…* (⌘N), *Open the Hub*, *What the lights mean…*, *What
+panel's menu: *New session…* (⌘N), *New project…* (⇧⌘N), *Attach a project…*, *Open the
+Hub*, *History*, *What the lights mean…*, *What
 LampBoard can do…*, *Show only what's waiting*, *Mute alerts for an hour*, *I'm away*, **Settings…** (⌘,) and Quit
 — and, while some projects are hidden, the way to show them again. Every other
 switch is in Settings, a window of eleven sections — General, Panel, Clicks & keys, Alerts,
@@ -927,7 +928,8 @@ theme, and the fixed-width sibling of its chat font when there is one
 - **In the Window menu** while it is open, and ⌘C, ⌘V and ⌘A work
   as anywhere else ([D138](docs/04-decisions.md#d138--keys-and-a-way-back-to-the-live-window)).
   Out of the Dock, LampBoard is in it while a live window is open.
-  Quitting LampBoard detaches every window the same way.
+  Quitting LampBoard detaches every window the same way; a session that ends when
+  closed ends with LampBoard, which asks first.
 - **One window per session.** Two attaches of different sizes draw over each
   other, so a second window brings the first one forward. The Hub's centre shows the same
   terminal, moved rather than attached again (D162).
@@ -1779,8 +1781,8 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 1848 domain tests, instantaneous
-swift run LampBoardE2E                # 239 end-to-end tests, ~1 minute
+swift run LampBoardTests              # 1851 domain tests, instantaneous
+swift run LampBoardE2E                # 240 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true
 ./Scripts/check-contract.sh            # the assumptions about Claude Code still hold

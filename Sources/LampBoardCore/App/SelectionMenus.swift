@@ -32,110 +32,19 @@ public enum SelectionMenus {
     public static let noSession = "No conversation is chosen in the Hub"
     public static let noProject = "No project is chosen in the Hub"
 
-    /// The chosen conversation's menu.
-    public static func session(_ state: RowMenuState?) -> [Line] {
+    /// The chosen conversation's menu: `Menus.conversation`, whole.
+    public static func session(_ state: RowMenuState?, isDirector: Bool = false) -> [Line] {
         guard let state else { return [Line(.heading(noSession))] }
-        return offered(conversation(state), among: conversation(everything(state)), why: { reason($0, state) })
+        return offered(Menus.conversation(state, isDirector: isDirector), among: Menus.conversation(everything(state)),
+                       why: { reason($0, state, isDirector: isDirector) })
     }
 
-    /// One conversation's own menu: what its row's holds that is the
-    /// conversation's and not its project's.
-    static func conversation(_ state: RowMenuState) -> [MenuEntry] { Menus.conversation(state) }
-
-    /// What the menu bar knows of a project.
-    public struct Project: Sendable, Equatable {
-        public let host: String?
-        public let accounts: [NewSession.Account]
-        public let conversations: [(id: String, name: String)]
-        public let hasTeam: Bool
-        public let teamIsStopped: Bool
-        /// The machine a stop is sent to: none for a team of this Mac, whose
-        /// sessions are the person's to end.
-        public let teamHost: String?
-        public let teamHostIsConnected: Bool
-        public let isAttached: Bool
-
-        public init(host: String?, accounts: [NewSession.Account], conversations: [(id: String, name: String)], hasTeam: Bool,
-                    teamIsStopped: Bool, teamHost: String?, teamHostIsConnected: Bool, isAttached: Bool) {
-            self.host = host
-            self.accounts = accounts
-            self.conversations = conversations
-            self.hasTeam = hasTeam
-            self.teamIsStopped = teamIsStopped
-            self.teamHost = teamHost
-            self.teamHostIsConnected = teamHostIsConnected
-            self.isAttached = isAttached
-        }
-
-        public static func == (a: Project, b: Project) -> Bool {
-            a.host == b.host && a.accounts == b.accounts && a.conversations.map(\.id) == b.conversations.map(\.id)
-                && a.conversations.map(\.name) == b.conversations.map(\.name) && a.hasTeam == b.hasTeam
-                && a.teamIsStopped == b.teamIsStopped && a.teamHost == b.teamHost
-                && a.teamHostIsConnected == b.teamHostIsConnected && a.isAttached == b.isAttached
-        }
-    }
-
-    /// What a project's entry does, beside the starts.
-    public enum ProjectAct: Equatable, Sendable {
-        case start(StartPlan), newSessionHere
-        case open(String)
-        case resumePast, page, team, addTeam, changeTeam, howTeamWorks, stopTeam, resumeTeam, remove, keep
-    }
-
-    public struct ProjectLine: Sendable, Equatable {
-        public enum Shape: Sendable, Equatable { case item(ProjectAct, String), divider, submenu(String, [ProjectLine]), heading(String) }
-        public let shape: Shape
-        public let why: String?
-        public init(_ shape: Shape, why: String? = nil) {
-            self.shape = shape
-            self.why = why
-        }
-        public var title: String {
-            switch shape {
-            case .item(_, let title), .submenu(let title, _), .heading(let title): return title
-            case .divider: return ""
-            }
-        }
-    }
-
-    /// The chosen project's menu, in the order of its own.
-    public static func project(_ project: Project?) -> [ProjectLine] {
-        guard let project else { return [ProjectLine(.heading(noProject))] }
-        var lines = starts(Menus.starts([.keepsRunning, .endsWhenClosed], accounts: project.accounts, on: project.host))
-        lines += project.conversations.map { ProjectLine(.item(.open($0.id), "Open “\($0.name)”")) }
-        lines.append(ProjectLine(.item(.resumePast, "Resume a past conversation…")))
-        lines.append(ProjectLine(.divider))
-        lines.append(ProjectLine(.item(.page, "Project page")))
-        lines.append(ProjectLine(.item(.team, "Team")))
-        if project.hasTeam {
-            lines.append(ProjectLine(.item(.changeTeam, "Change team…")))
-            lines.append(ProjectLine(.item(.howTeamWorks, "How the team works")))
-            let why = stopRefusal(project)
-            lines.append(project.teamIsStopped ? ProjectLine(.item(.resumeTeam, "Resume this team"), why: why)
-                                               : ProjectLine(.item(.stopTeam, "Stop this team…"), why: why))
-        } else {
-            lines.append(ProjectLine(.item(.addTeam, "Add a team…")))
-        }
-        lines.append(ProjectLine(.divider))
-        lines.append(project.isAttached ? ProjectLine(.item(.remove, "Remove from Projects…")) : ProjectLine(.item(.keep, "Keep in Projects")))
-        return lines
-    }
-
-    private static func stopRefusal(_ project: Project) -> String? {
-        guard let host = project.teamHost else { return "Its team runs on this Mac: end its sessions" }
-        return project.teamHostIsConnected ? nil : "\(host) is not connected"
-    }
-
-    private static func starts(_ entries: [MenuEntry]) -> [ProjectLine] {
-        entries.map { entry in
-            switch entry {
-            case .item(.start(let plan), let title, _, _, _): return ProjectLine(.item(.start(plan), title))
-            case .item(_, let title, _, _, _): return ProjectLine(.item(.newSessionHere, title))
-            case .submenu(let title, let inner): return ProjectLine(.submenu(title, starts(inner)))
-            case .heading(let title): return ProjectLine(.heading(title))
-            case .divider: return ProjectLine(.divider)
-            }
-        }
+    /// The chosen project's menu: `Menus.project`, as its row in the column has it.
+    /// What cannot be chosen says so in its own words; a place at an end says which.
+    public static func project(_ state: ProjectMenuState?) -> [Line] {
+        guard let state else { return [Line(.heading(noProject))] }
+        let entries = Menus.project(state)
+        return offered(entries, among: entries, why: place)
     }
 
     // MARK: - A menu with what it cannot do
@@ -149,8 +58,18 @@ public enum SelectionMenus {
                      accounts: s.accounts)
     }
 
-    private static func reason(_ command: MenuCommand, _ state: RowMenuState) -> String? {
+    /// Why a place cannot be left upwards or downwards.
+    private static func place(_ command: MenuCommand) -> String? {
         switch command {
+        case .moveUp: return "It is the first"
+        case .moveDown: return "It is the last"
+        default: return nil
+        }
+    }
+
+    private static func reason(_ command: MenuCommand, _ state: RowMenuState, isDirector: Bool) -> String? {
+        switch command {
+        case .moveUp, .moveDown: return isDirector ? "A team's manager stays first" : place(command)
         case .moveHere: return state.elsewhere == nil ? "It runs in LampBoard already" : "Only a conversation in VS Code, between two turns, can move"
         case .endSession: return "LampBoard cannot end a session there"
         case .newConversation: return "Its folder is not open in VS Code"
@@ -165,6 +84,7 @@ public enum SelectionMenus {
             switch entry {
             case .item(let command, let title, let checked, let enabled, let shortcut):
                 if let found = now.first(where: { if case .item(command, _, _, _, _) = $0 { return true } else { return false } }) {
+                    if case .item(_, _, _, false, _) = found { return Line(found, why: why(command)) }
                     return Line(found)
                 }
                 return Line(.item(command, title, checked: checked, enabled: false, shortcut: shortcut), why: enabled ? why(command) : nil)

@@ -108,7 +108,7 @@ struct HubConversationView: View {
         case .today:
             if let feed = model.deps.today { HubTodayView(feed: feed) { id in model.openConversation(id) } }
         case .none:
-            empty("Choose a project on the left, or double click it: its session opens here, in its own terminal.")
+            empty("Choose a project or a conversation on the left: it opens here.")
         }
     }
 
@@ -131,7 +131,7 @@ struct HubConversationView: View {
                     .accessibilityIdentifier("hub.lampmaster.view")
                     Button { model.restartLampMaster() } label: { Image(systemName: "arrow.counterclockwise") }
                         .buttonStyle(.borderless).foregroundStyle(HubPalette.muted)
-                        .help("New conversation: the one running ends, and LampMaster starts again from nothing")
+                        .help("\(ActionName.newWithLampMaster.label): the one running ends, and LampMaster starts again from nothing")
                         .accessibilityIdentifier("hub.lampmaster.restart")
                 } else {
                     Button("Talk to LampMaster") { model.startLampMaster() }
@@ -175,6 +175,7 @@ struct HubConversationView: View {
                 Button(Self.openTitle(session)) { model.deps.openRealWindow(session.id) }
                     .buttonStyle(HubButtonStyle()).fixedSize()
                     .keyboardShortcut(.return, modifiers: .command)
+                    .help("⌘↩")
                     .accessibilityIdentifier("hub.openReal")
             }
             Text(Self.readingLine(session))
@@ -199,6 +200,14 @@ struct HubConversationView: View {
                 Button("Open again") { model.reattach(target) }.buttonStyle(HubButtonStyle(kind: .primary)).fixedSize()
                     .accessibilityIdentifier("hub.reattach")
             }
+            Button {
+                model.popOut()
+            } label: {
+                Image(systemName: "macwindow.on.rectangle")
+            }
+            .buttonStyle(HubButtonStyle()).fixedSize()
+            .help("Open in a window of its own: the same terminal, the session goes on")
+            .accessibilityIdentifier("hub.popOut")
             if let id = model.selected, model.session != nil {
                 Button {
                     model.deps.end(id)
@@ -206,17 +215,9 @@ struct HubConversationView: View {
                     Image(systemName: "power")
                 }
                 .buttonStyle(HubButtonStyle()).fixedSize()
-                .help("End this session: Claude Code stops, and a tmux session closes with it. The conversation is kept.")
+                .help("End session…: Claude Code stops, a tmux session closes with it. The conversation is kept.")
                 .accessibilityIdentifier("hub.endSession")
             }
-            Button {
-                model.popOut()
-            } label: {
-                Image(systemName: "macwindow.on.rectangle")
-            }
-            .buttonStyle(HubButtonStyle()).fixedSize()
-            .help("In a window of its own; the same terminal, the session goes on")
-            .accessibilityIdentifier("hub.popOut")
         }
     }
 
@@ -238,10 +239,30 @@ struct HubConversationView: View {
                 Text(heading?.name ?? "").font(.system(size: 15, weight: .bold)).lineLimit(1).layoutPriority(2)
                 Text(heading?.meta ?? "").font(.system(size: 12)).foregroundStyle(HubPalette.muted).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 8)
+                headerMenu
                 trailing()
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             line
+        }
+    }
+
+    /// The mock's `.chead`: the conversation's own menu under «…», its team when there is one, the Inbox.
+    @ViewBuilder private var headerMenu: some View {
+        if let session = model.session {
+            Menu { ConversationMenu(context: model.conversationMenu(session)) } label: { MockDots() }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .foregroundStyle(HubPalette.muted).padding(.horizontal, 4)
+                .accessibilityLabel("Session menu").accessibilityIdentifier("hub.header.menu")
+            let ref = HubProjectRef(root: session.workspace.path, host: session.workspace.host)
+            if model.deps.teams?.team(ref) != nil {
+                Button("Team") { model.revealTeam?(ref) }.buttonStyle(MockButtonStyle(kind: .ghost)).fixedSize()
+                    .accessibilityIdentifier("hub.header.team")
+            }
+            if model.deps.inbox != nil {
+                Button { model.choose(HubModel.inboxId) } label: { HStack(spacing: 6) { MockTray(); Text("Inbox") } }
+                    .buttonStyle(MockButtonStyle(kind: .ghost)).fixedSize().accessibilityIdentifier("hub.header.inbox")
+            }
         }
     }
 
@@ -255,9 +276,9 @@ struct HubConversationView: View {
 
     static func openTitle(_ session: SessionState) -> String {
         switch session.entrypoint {
-        case "claude-vscode": return "Show in VS Code ⌘↩"
-        case "claude-desktop": return "Show in the Claude app ⌘↩"
-        default: return "Show its window ⌘↩"
+        case "claude-vscode": return ActionName.showIn("VS Code")
+        case "claude-desktop": return ActionName.showIn("the Claude app")
+        default: return ActionName.showIn("its terminal")
         }
     }
 
@@ -382,49 +403,11 @@ struct HubPanelRows: View {
             .environment(\.hubMock, HubMockContext(
                 selectedProject: open, directors: teams.directors,
                 openProject: { row in model.openProject(HubProjectRef(root: row.workspace.path, host: row.workspace.host)) },
-                projectMenu: { row in AnyView(HubProjectMenu(model: model, teams: teams, ref: HubProjectRef(root: row.workspace.path, host: row.workspace.host))) },
+                projectMenu: { row, moves in
+                    AnyView(HubProjectMenu(model: model, teams: teams, ref: HubProjectRef(root: row.workspace.path, host: row.workspace.host), row: row, moves: moves))
+                },
                 empty: { AnyView(HubEmptyProjects(model: model, teams: teams, projects: model.deps.projects, store: model.deps.store)) },
                 isAttached: { row in teams.projects.attached.contains { $0.path == row.workspace.path && $0.host == row.workspace.host } }))
             .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-}
-
-/// What the Hub adds to a project's menu (the mock's `projMenu`): its page, its
-/// team, a past conversation, Stop this team, and Projects.
-struct HubProjectMenu: View {
-    @ObservedObject var model: HubModel
-    @ObservedObject var teams: HubTeams
-    let ref: HubProjectRef
-
-    private var here: [SessionState] {
-        model.deps.store.state.sessions.values.filter { $0.workspace.path == ref.root && $0.workspace.host == ref.host }
-            .sorted { $0.updatedAt > $1.updatedAt }
-    }
-
-    var body: some View {
-        Button("Project page") { model.openProject(ref) }
-        // What runs here now, a click away in the Hub.
-        ForEach(here, id: \.id) { session in Button("Open “\(session.displayName)”") { model.openConversation(session.id) } }
-        Button("Resume a past conversation…") { model.resumeAsked = ProjectList.key(path: ref.root, host: ref.host) }
-        Button("Team") { model.revealTeam?(ref) }
-        if teams.team(ref) != nil {
-            Button("Change team…") { teams.open(.changeTeam(ref), from: teams.page) }
-            Button("How the team works") { model.openTeamHow(ref) }
-            // One team stopped on its machine (`lampd stop --project`); the others go on.
-            if teams.team(ref)?.live.projectStopped == true {
-                Button("Resume this team") { teams.act(TeamAction(verb: .resume, project: ref.name), ref: ref) }
-            } else {
-                Button("Stop this team…") { model.openProject(ref); teams.stopAsk = ref }
-                    .disabled(teams.team(ref)?.host == nil)
-            }
-        } else {
-            Button("Add a team…") { teams.open(.addTeam(ref), from: teams.page) }
-        }
-        let attached = teams.projects.attached.contains { $0.path == ref.root && $0.host == ref.host }
-        if attached {
-            Button("Remove from Projects") { teams.projects.remove(ProjectList.key(path: ref.root, host: ref.host)) }
-        } else {
-            Button("Keep in Projects") { _ = teams.projects.add(path: ref.root, host: ref.host) }
-        }
     }
 }

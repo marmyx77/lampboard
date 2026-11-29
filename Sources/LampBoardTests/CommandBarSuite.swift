@@ -25,6 +25,18 @@ enum CommandBarSuite {
 
     static let suite = TestSuite("The command bar", [
 
+        TestCase("The Hub's places and forms are found by their words (P15)") { t in
+            func found(_ text: String) -> [CommandBar.Action] {
+                CommandBar.results(for: CommandBar.parse(text), rows: [], now: Date(timeIntervalSince1970: 0), lampMasterEnabled: false).compactMap(\.action)
+            }
+            t.expect(found("inbox").contains(.inbox) && found("needs").contains(.inbox) && found("broken").contains(.inbox), "Inbox")
+            t.expect(found("today").contains(.today) && found("digest").contains(.today), "Today")
+            t.expect(found("new session").contains(.newSession) && found("start").contains(.newSession), "New session…")
+            t.expect(found("new project").contains(.newProject) && found("project").contains(.newProject), "New project…")
+            t.expectEqual(CommandBar.Action.newSession.title, ActionName.newSession.label)
+            t.expectEqual(CommandBar.Action.newProject.title, ActionName.newProject.label)
+        },
+
         TestCase("What was typed is read as text, a mention, a question or a command") { t in
             t.expectEqual(CommandBar.parse(""), .empty)
             t.expectEqual(CommandBar.parse("  "), .empty)

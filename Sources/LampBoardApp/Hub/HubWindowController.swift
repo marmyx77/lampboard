@@ -220,6 +220,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "shellRunning": model.files.source.map { model.shells.isRunning(root: $0.root, host: $0.host) } ?? false,
             "teams": teamReport(),
             "projectRows": HubProjectsSection.report(model: model),
+            "menus": ["plus": MenuEntriesView.report(HubPlusMenu.entries), "foot": MenuEntriesView.report(HubColumnFoot.entries(model.deps.footState())),
+                      "header": model.session.flatMap { model.conversationMenu($0) }.map { MenuEntriesView.report($0.entries) } ?? []],
             "answer": model.deps.bar?.answer ?? NSNull(),
             "askEntries": model.ask.entries.map { model.ask.words($0).title },
             "tooltips": sidebarHost.map { Tooltip.words(under: $0.view) } ?? [],
@@ -323,7 +325,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         let inbox = model.deps.inbox
         let lastItem = NSSplitViewItem(viewController: Self.column(HubLastColumnView(
             files: model.files, shells: model.shells, teams: model.deps.teams,
-            needsYou: { project in inbox?.inbox?.rows.filter { $0.section == "needsYou" && $0.project == project }.count ?? 0 })))
+            needsYou: { project in inbox?.inbox?.rows.filter { $0.section == "needsYou" && $0.project == project }.count ?? 0 },
+            addRole: { [weak self] ref in self?.model.addRole(ref) })))
         lastItem.minimumThickness = 260
         lastItem.canCollapse = true
         lastItem.isCollapsed = !restoredLastColumn()
@@ -394,7 +397,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             let button = NSButton(image: NSImage(systemSymbolName: "plus.bubble", accessibilityDescription: "New session") ?? NSImage(),
                                   target: self, action: #selector(newSession))
             button.bezelStyle = .texturedRounded
-            button.toolTip = "New session… (⌘N): a machine, a folder, the account, skipping permissions"
+            button.toolTip = "New session… (⌘N): a machine, a folder, the agent, the account, skipping permissions"
             button.keyEquivalent = "n"
             button.keyEquivalentModifierMask = .command
             button.setAccessibilityIdentifier(id.rawValue)
@@ -418,11 +421,11 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         let spec: (String, String, String, Selector)
         switch id {
-        case Self.sidebarItem: spec = ("Sessions", "Show or hide the sessions", "sidebar.left", #selector(toggleSessions))
+        case Self.sidebarItem: spec = ("Column", "Show or hide the column", "sidebar.left", #selector(toggleSessions))
         case Self.filesItem: spec = ("Files", "Show or hide the project's files", "folder", #selector(toggleFiles))
         case Self.previewItem: spec = ("Preview", "Show or hide the open file", "doc.text", #selector(togglePreview))
-        case Self.terminalItem: spec = ("Terminal", "A shell in the project's folder", "apple.terminal", #selector(toggleTerminal))
-        case Self.teamItem: spec = ("Team", "The project's team, as it runs", "person.3", #selector(toggleTeam))
+        case Self.terminalItem: spec = ("Shell", "Show or hide a shell in the project's folder", "apple.terminal", #selector(toggleTerminal))
+        case Self.teamItem: spec = ("Team", "Show or hide the project's team", "person.3", #selector(toggleTeam))
         default: return nil
         }
         // A button that stays lit while its column is shown (the proposal's `.ico`).

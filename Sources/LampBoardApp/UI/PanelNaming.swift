@@ -20,22 +20,9 @@ extension PanelController {
     /// A blank answer puts the original back — the field is prefilled with the
     /// current name, so clearing it is the gesture for "undo".
     func rename(_ row: ColumnRow) {
-        guard let answer = Alerts.ask(
-            title: "Rename “\(row.displayName)”",
-            message: "Only what the panel shows changes. The session, its window and its "
-                + "folder (\(row.workspace.path)) keep their names. Leave it empty to go back to the original.",
-            initialValue: row.alias ?? "",
-            placeholder: row.workspace.name,
-            confirmTitle: "Rename"
-        ) else { return }
-        // The row is the project, so this names the project. A conversation is
-        // named from the extended window, where the lines are conversations, and
-        // an agent's lane from the entry beside this one.
-        preferences.rowNames = RowNames.renaming(
-            row.workspace.key, to: answer, in: preferences.rowNames
-        )
-        store.republish()
-        rebuildContent()
+        // The row is the project, so this names the project; a conversation is
+        // named from its own menu.
+        rename(row.workspace, shownAs: row.displayName)
     }
 
     /// Opens or closes a project's conversations, and remembers it.

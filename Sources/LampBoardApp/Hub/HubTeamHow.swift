@@ -11,11 +11,11 @@ struct HubTeamHowPage: View {
     let ref: HubProjectRef
     @State private var director: RoleSettings?
 
-    static let lead = "The director is the filter. A blocked role writes a \"blocked\" item addressed to the director, never to your Inbox; "
-        + "a role that tries to write \"only you\" is refused and its item becomes \"blocked\" for the director. The director first tries "
-        + "to solve it alone, and only it may write an \"only you\" for you. If the director does not respond for more than 30 minutes "
+    static let lead = "The manager is the filter. A blocked role writes a \"blocked\" item addressed to the manager, never to your Inbox; "
+        + "a role that tries to write \"only you\" is refused and its item becomes \"blocked\" for the manager. The manager first tries "
+        + "to solve it alone, and only it may write an \"only you\" for you. If the manager does not respond for more than 30 minutes "
         + "you get one Broken item, «Director not responding since …», with the count of blocked items waiting: never the roles' "
-        + "questions in its place. In Flat mode there is no director, so a role's \"only you\" comes straight to you."
+        + "questions in its place. In Flat mode there is no manager, so a role's \"only you\" comes straight to you."
 
     /// The team digest, as the manager's timer: every 30 or 60 minutes, twice a day, or off.
     static let digests: [(label: String, every: Int?)] = [
@@ -126,7 +126,7 @@ struct HubTeamHowPage: View {
             Text("How the manager works without waste, in Org chart mode").css(12.5, .semibold)
             check("Wakes when you write to it", on: true, note: nil)
             check("Wakes when a role is blocked and goes up to it", on: true, note: nil)
-            field("Team digest", hint: "A class change is a block, a failure, a delivery or a deadline. Progress rows never wake it."
+            field("Team digest", hint: (org ? "" : DisabledReason.flatTeam + " ") + "A class change is a block, a failure, a delivery or a deadline. Progress rows never wake it."
                   + (live?.roles.first { $0.slug == live?.director }.map { " Now: \($0.how)." } ?? "")) {
                 let locked = !org || director == nil || teams.busy
                 Menu {
@@ -142,7 +142,7 @@ struct HubTeamHowPage: View {
             Button {
                 let on = director?.runs != .task
                 Task { await teams.setDirector(ref, digestEvery: nil, freshEachWake: on); await load() }
-            } label: { box("Each wake starts from the project brief plus what changed since the last one", on: director?.runs == .task, locked: locked, note: nil) }
+            } label: { box("Each wake starts from the project brief plus what changed since the last one", on: director?.runs == .task, locked: locked, note: org ? nil : DisabledReason.flatTeam) }
                 .buttonStyle(.plain).disabled(locked).accessibilityIdentifier("hub.team.how.fresh")
             field("New session with a handoff past", hint: "Not a setting in LampBoard yet: a manager that keeps running compacts as Claude Code does.") {
                 select("never").opacity(0.7)
@@ -241,21 +241,21 @@ struct HubRoleRunPage: View {
                 Text("\(ref.name) · \(director ? "manager · " : "")last run, read only").css(12).foregroundStyle(HubPalette.muted)
                 Spacer(minLength: 8)
                 // Through lampd's brake (`team wake`): STOP holds it, the caps bound it.
-                let stopped = live?.projectStopped == true
+                let now = DisabledReason.runNow(stopped: live?.projectStopped == true, reach: teams.reach(ref), running: role?.state == .working, isManager: director)
                 Button(role?.state == .working ? "Running…" : "Run now") {
                     // The role's cap is written in its file and shown; nothing enforces it yet. What holds a
                     // run is STOP and lampd's own limits on tasks.
                     let cap = role?.tokens.map { "Its cap, \(TeamChange.tokens($0)) tokens a week, is not enforced yet" } ?? "It has no cap"
                     guard AppConfig.isUsingHomeOverride || Alerts.confirm(
-                        title: "Wake \(role?.name ?? slug) now?",
+                        title: "Run \(role?.name ?? slug) now?",
                         message: "It runs one task on \(teams.team(ref)?.host ?? "its machine"). \(cap); lampd's own limits on tasks and STOP hold it.",
                         confirmTitle: "Run now") else { return }
                     teams.act(TeamAction(verb: .wake, project: ref.name, role: director ? nil : slug), ref: ref)
                 }
                 .buttonStyle(MockButtonStyle(kind: .primary))
                 // lampd's round runs a woken director; another role runs from its own trigger only.
-                .disabled(teams.team(ref)?.host == nil || stopped || role?.state == .working || !director)
-                .tooltip(director ? "Wakes the director through lampd's brake: the next round runs it" : "lampd wakes this role on its own trigger only")
+                .disabled(!now.enabled)
+                .tooltip(now.words)
                 .accessibilityIdentifier("hub.role.runNow")
                 Button("Project") { model.openProject(ref) }.buttonStyle(MockButtonStyle(kind: .ghost))
             }

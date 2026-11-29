@@ -169,7 +169,7 @@ struct TrafficLightColumn: View {
         }
         hub.empty()
         if let hidden = rendering.hidden {
-            HubMockHiddenRow(summary: hidden, rows: out.hidden, menu: hub.projectMenu, show: actions.toggleHidden, reveal: onRevealHidden)
+            HubMockHiddenRow(summary: hidden, rows: out.hidden, menu: { hub.projectMenu($0, (false, false)) }, show: actions.toggleHidden, reveal: onRevealHidden)
         }
         if let resting = rendering.resting {
             HubMockRestingRow(summary: resting, toggle: toggleResting)
@@ -204,7 +204,7 @@ struct TrafficLightColumn: View {
         if let hubMock, !compact {
             let mockOpen = expandedRows.contains(row.id)
             HubMockBlock(row: row, open: mockOpen, shown: mockOpen ? row.members : [],
-                         flags: flags(for: row, expanded: mockOpen, singleLine: resting), actions: actions,
+                         flags: flags(for: row, expanded: mockOpen, singleLine: resting, place: (index, rows.count)), actions: actions,
                          siblings: resting ? [] : rows.filter { !Samples.isSample($0.primary.id) }, moving: $hubMoving,
                          drag: Samples.isSample(row.primary.id) ? nil : drag,
                          memberDrag: { member, index, shown in hubMemberDrag(member, at: index, in: shown, of: row, directors: hubMock.directors) },
@@ -219,7 +219,7 @@ struct TrafficLightColumn: View {
                         row: row,
                         compact: false,
                         now: now,
-                        flags: flags(for: row, expanded: open, singleLine: resting),
+                        flags: flags(for: row, expanded: open, singleLine: resting, place: resting ? nil : (index, rows.count)),
                         actions: actions,
                         drag: drag
                     )
@@ -279,7 +279,7 @@ struct TrafficLightColumn: View {
                 row: row,
                 compact: true,
                 now: now,
-                flags: flags(for: row, expanded: open),
+                flags: flags(for: row, expanded: open, place: (index, rows.count)),
                 actions: actions,
                 drag: nil
             )
@@ -339,13 +339,7 @@ struct TrafficLightColumn: View {
                     member: member,
                     now: now,
                     open: actions.openSession,
-                    rename: actions.renameSession,
-                    dismiss: actions.dismissSession,
-                    terminate: actions.terminateSession,
-                    canEnd: actions.canEnd(member.session),
-                    move: { member, offset in actions.moveSession(row, member, offset) },
-                    fork: actions.canFork(member.session) ? { member, plan in actions.fork(member.session, plan) } : nil,
-                    accounts: actions.accounts,
+                    menu: { actions.conversation(member, row, nil, actions) },
                     drag: compact ? nil : memberDragState(
                         for: member, at: index, in: shown, of: row
                     ),
@@ -550,7 +544,8 @@ struct TrafficLightColumn: View {
         )
     }
 
-    private func flags(for row: ColumnRow, expanded: Bool, singleLine: Bool = false) -> RowFlags {
+    /// `place` is where it is among the projects that can be moved; a resting one cannot.
+    private func flags(for row: ColumnRow, expanded: Bool, singleLine: Bool = false, place: (index: Int, of: Int)? = nil) -> RowFlags {
         RowFlags(
             isHidden: options.hidden.contains(row.workspace.key),
             isMuted: mutedWorkspaces.contains(row.workspace.key),
@@ -560,7 +555,9 @@ struct TrafficLightColumn: View {
             conflict: conflictLine(for: row),
             isFocused: focusedSession.map { id in row.sessions.contains { $0.id == id } } ?? false,
             modInUse: store.state.sessions.values.contains { $0.context?.confidence == .reported },
-            singleLine: singleLine
+            singleLine: singleLine,
+            canMoveUp: place.map { $0.index > 0 } ?? false,
+            canMoveDown: place.map { $0.index < $0.of - 1 } ?? false
         )
     }
 

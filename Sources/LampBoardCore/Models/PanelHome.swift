@@ -40,6 +40,6 @@ public enum PanelHome: String, Sendable, Equatable, CaseIterable, Codable {
     public var moveAwayVerb: String {
         self == .floating
             ? "Put the panel in the menu bar: it opens and closes from the lamp up there"
-            : "Bring the panel back to its own window: it stays in front until you put it away"
+            : "Put the panel in its own window: it stays in front until you put it away"
     }
 }

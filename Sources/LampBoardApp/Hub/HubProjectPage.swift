@@ -151,6 +151,12 @@ struct HubProjectPage: View {
                 .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 40)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // «+ Add role» of the team column opens the form here (P30).
+            .onChange(of: model.addingRole, initial: true) { _, asked in
+                guard asked == ref else { return }
+                adding = true
+                model.addingRole = nil
+            }
             .onChange(of: model.projectScroll) { _, to in
                 guard let to else { return }
                 reader.scrollTo(to, anchor: .top)
@@ -207,7 +213,7 @@ struct HubProjectPage: View {
                 .frame(width: 14, height: 14)
             Text("This team is stopped. Nothing new starts in \(ref.name); its deadlines wait.").css(12.5)
             Spacer(minLength: 8)
-            Button("Resume team") { teams.act(TeamAction(verb: .resume, project: ref.name), ref: ref) }
+            Button(ActionName.resumeTeam.label) { teams.act(TeamAction(verb: .resume, project: ref.name), ref: ref) }
                 .buttonStyle(MockButtonStyle()).accessibilityIdentifier("hub.project.resumeTeam")
         }
         .foregroundStyle(Color(hub: 0xF7C2BB))
@@ -372,7 +378,7 @@ struct HubProjectPage: View {
     private func needsSection(_ page: HubProjectPageData) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             MockSectionHeading(title: page.needsHeading) {
-                Button("See in Inbox") { model.choose(HubModel.inboxId) }.buttonStyle(MockLinkStyle())
+                Button("See in Inbox") { inbox.showOnly(ref.name); model.choose(HubModel.inboxId) }.buttonStyle(MockLinkStyle())
                     .accessibilityIdentifier("hub.project.seeInInbox")
             }
             if !page.open.isEmpty { list(page.open) }
@@ -606,8 +612,6 @@ struct HubAddRoleForm: View {
     @State private var cap = "2 M"
     @State private var failed: String?
 
-    static let whens: [(String, Int)] = [("When you ask", 0), ("Every 10 min", 10), ("Every hour", 60), ("Every night", 1440)]
-    static let runsList: [(String, String)] = [("Per task, then ends", "task"), ("Keeps running in tmux", "tmux"), ("Ends when its terminal closes", "terminal")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -618,13 +622,11 @@ struct HubAddRoleForm: View {
                     Text(AgentChoice($0).label).tag($0.rawValue)
                 }
             }
-            Picker("When", selection: $every) { ForEach(Self.whens, id: \.1) { Text($0.0).tag($0.1) } }
-            Picker("Runs", selection: $runs) { ForEach(Self.runsList, id: \.1) { Text($0.0).tag($0.1) } }
+            Picker("When", selection: $every) { ForEach(TeamPickers.whens, id: \.value) { Text($0.label).tag($0.value) } }
+            Picker("Runs", selection: $runs) { ForEach(TeamPickers.runs, id: \.value) { Text($0.label).tag($0.value.rawValue) } }
             // A role nobody watches can only skip, or deny instead of asking (I11).
             Picker("Permissions", selection: $permissions) {
-                Text("Skip permissions").tag("skip")
-                Text(every == 0 && runs != "task" ? "Settings' mode" : "Settings' mode, deny instead of asking").tag("deny")
-                if every == 0 && runs != "task" { Text("Ask every time").tag("ask") }
+                ForEach(TeamPickers.permissions(attended: every == 0 && runs != "task"), id: \.value) { Text($0.label).tag($0.value.rawValue) }
             }
             Text("Account: \(account), from the project").css(11.5).foregroundStyle(HubPalette.faint)
             TextField("Cap", text: $cap).textFieldStyle(.roundedBorder).accessibilityLabel("Cap in tokens")

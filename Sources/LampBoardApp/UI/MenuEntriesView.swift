@@ -34,6 +34,21 @@ struct MenuEntriesView: View {
     }
 }
 
+extension MenuEntriesView {
+    /// The entries as a person opening the menu reads them, for the tests' report:
+    /// a submenu's as «Quiet ▸ …», one that cannot be chosen with its mark.
+    static func report(_ entries: [MenuEntry]) -> [String] {
+        entries.flatMap { entry -> [String] in
+            switch entry {
+            case .item(_, let title, let checked, let enabled, _): return [(checked ? "✓ " : "") + title + (enabled ? "" : " ✕")]
+            case .divider: return ["—"]
+            case .submenu(let title, let inner): return report(inner).map { title + " ▸ " + $0 }
+            case .heading(let title): return [title]
+            }
+        }
+    }
+}
+
 extension NSMenu {
     /// The same entries as an AppKit menu, for the lamp in the menu bar, whose
     /// menu is an `NSMenu` popped up under its button. `targets` keeps the

@@ -29,7 +29,7 @@ struct HubDependencies {
     let move: (String) -> (() -> Void)?
     /// The projects attached to the Hub (hub-terminale R3).
     let projects: ProjectStore
-    /// The machines in Settings › Other Macs.
+    /// The machines in Settings › Other machines.
     let hosts: () -> [String]
     /// The sessions another machine's probe says are running there.
     let liveOn: (String) -> Set<String>
@@ -54,6 +54,8 @@ struct HubDependencies {
     /// The column's foot: the panel's actions, and what its ⋯ needs to know.
     var footActions: () -> PanelActions? = { nil }
     var footState: () -> PanelMenuState? = { nil }
+    /// The panel, whose choices by folder the projects' menus change.
+    var panel: () -> PanelController? = { nil }
     /// Opens a project onto its conversations, by `Workspace.key`, as its chevron does.
     var expandProject: (String) -> Void = { _ in }
     let endConfirmed: (String) -> Void
@@ -177,6 +179,14 @@ final class HubModel: ObservableObject {
     func openConversation(_ id: String) {
         if deps.store.state.sessions[id] != nil { deps.store.markSeen(sessionId: id) }
         choose(id)
+    }
+
+    /// The menu of a conversation, for the centre's header (P12).
+    func conversationMenu(_ session: SessionState) -> SessionMenuContext? {
+        guard let panel = deps.panel(), let actions = rowActions?() else { return nil }
+        let row = row(of: session.id)
+        return SessionMenuContext(session: session, row: row, director: row?.sessions.first { deps.teams?.directors.contains($0.id) == true }?.id,
+                                  panel: panel, actions: actions)
     }
 
     /// The panel's rows in the Hub, whole: hidden, filtered and at rest with the others.
@@ -341,6 +351,13 @@ final class HubModel: ObservableObject {
     var revealFile: ((String) -> Void)?
     /// A section of the project page to scroll to (the tests' and screenshots' wish).
     @Published var projectScroll: String?
+    /// The project whose page opens with its add-role form open.
+    @Published var addingRole: HubProjectRef?
+
+    func addRole(_ ref: HubProjectRef) {
+        openProject(ref)
+        addingRole = ref
+    }
 
     /// «How it works» for a project's team, at the centre.
     func openTeamHow(_ ref: HubProjectRef) {
