@@ -1,13 +1,13 @@
 # Code map
 
-~147,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~153,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  45,488 lines · 297 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  48,265 lines · 314 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,166 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  28,287 lines · 173 files   1912 cases, instantaneous
+  LampBoardTests/  29,630 lines · 178 files   2023 cases, instantaneous
   LampBoardE2E/    7,370 lines · 29 files   246 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         10,953 lines · 99 files   lampd: the Linux machine's service
-  LampD/              710 lines · 1 files   lampd's command line
-  LampDTests/         5,645 lines · 23 files   lampd's suite, on Linux
+  LampDKit/         12,118 lines · 110 files   lampd: the Linux machine's service
+  LampD/              789 lines · 1 files   lampd's command line
+  LampDTests/         6,720 lines · 30 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3376,7 +3376,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1912 cases
+## `LampBoardTests/` — 2023 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3738,6 +3738,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `RegistroCommand+Stats.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `item stats`; `--name value` read |
 | `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestCommand.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a form's patterns in a child of `lampd` that is killed at its second (D237) |
 | `ProductDesk.swift` · `ProductCommand.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary an item, the same external id the same product; what a run made put on its item at its end |
+| `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
 | `TeamSpend.swift` | what each role of a team spent in seven days: the transcripts of the sessions lampd ran it in and of the director's conversation, read a piece at a time; for a run with no transcript here, what its result said; kept ten minutes; a role with none has no measure |
@@ -3874,5 +3875,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and thirty-one violations and demands two hundred and thirty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and forty-three violations and demands two hundred and forty-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

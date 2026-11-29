@@ -97,6 +97,11 @@ public struct ProductDesk {
         return try Store.open(paths).read { try $0.all(Engine.Product.self, where: "item = ?", [.text(item)], order: "isPrimary DESC, updatedAt DESC, id") }
     }
 
+    public func item(of product: String) throws -> String? {
+        guard Store.exists(paths) else { return nil }
+        return try Store.open(paths).read { try $0.get(Engine.Product.self, product)?.item }
+    }
+
     // MARK: the end of a run
 
     /// What a run made, on the item it carried out, else on the items it wrote. A run with

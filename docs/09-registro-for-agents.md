@@ -115,6 +115,8 @@ Verify writes — never infer them.
   again are refused again. Only a write that could not reach the disk is tried again, twice
   at most, with the same `--idempotency`, so that two are one.
 - Read it back when the next step depends on it: `lampd item show --item <id>`.
+- In a run `lampd` started, only your project's items are yours, and what was given to your
+  role: say `--project`, and take a refusal as one.
 - A key is never in an item, a file, a commit or a message: ask for the step that saves it,
   `--do '{"text":"Save it","command":"gh secret set NAME"}'`.
 

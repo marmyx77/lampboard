@@ -54,7 +54,6 @@ import Darwin
 //   lampd task list                   the tasks and their last runs
 //   lampd round                       one Registro round now, with it, where `executor` is on, the wakes of the teams named in `teams`
 //   lampd skill [--reference tasks|teams|commands|examples] | path | list | hook   the agents' manual (D236)
-//   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
 //   lampd team done --project p [--role r] [--failed] [--progress|--no-progress]   the run it let go ended
@@ -108,6 +107,12 @@ if ["help", "--help", "-h", nil].contains(arguments.first) { usage() }
 if case .refused(let why, let code) = LampDArguments.check(arguments) {
     FileHandle.standardError.write(Data("lampd: \(why)\n".utf8))
     exit(code)
+}
+
+// Inside a run the executor started: its own project's items, and nothing of the person's.
+if let scope = RunScope(environment: environment),
+   let why = scope.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }) {
+    fail(why, code: 1)
 }
 
 switch arguments.first {
@@ -421,7 +426,10 @@ case "task":
     case "exec":
         // What the unit runs; not for the person.
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
-        guard let result = executor().exec(id: id, run: run, process: SkilledProcess(LiveTaskProcess(), paths: paths, selfPath: selfPath),
+        let team = executor().ledger.snapshot().tasks[id]?.team
+        guard let result = executor().exec(id: id, run: run,
+                                           process: SkilledProcess(LiveTaskProcess(), paths: paths, selfPath: selfPath,
+                                                                   scope: team.map { RunScope(project: $0.project, role: $0.role) }),
                                            claude: TaskRunner.locateClaude(environment: environment),
                                            home: environment["HOME"] ?? paths.home) else {
             fail("run \(run) of \(id) is not waiting to start", code: 1)

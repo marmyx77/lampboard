@@ -8058,3 +8058,23 @@ its text names, with the run they came from.
 
 **Signal to revisit.** A run whose files nobody opens, by the dozen: an artifact an item is
 then noise.
+
+## D239 · A run reads and writes its own project's items, and nothing of the person's
+
+**Decided.** The executor tells a run's process whose it is (`LAMPBOARD_RUN_PROJECT`, and the
+role of its team). Inside one, `lampd` takes a command on an item of that project, or given to
+that role; every other is refused with the reason, and so is `item list`, `stats` or `prior`
+with no `--project`. The verbs that are the person's or the machine's — an answer, a closing,
+a gift, STOP, *away* — are refused whole.
+
+- The person at a terminal, the Mac and the phone carry no scope and keep what they have.
+- A conversation somebody opened carries none either: what it may do is as before.
+- It is a process's environment, not a sandbox: a run whose permissions are skipped can take it
+  away. It holds what a run is allowed to call; the guard holds the rest, where it is installed.
+- A conversation taken up again keeps its version of the manual only while the words on disk are
+  that version's, all of them.
+
+**Why.** The first run with the manual could list and settle every project's items (29 November
+2026, a verifier's real run).
+
+**Signal to revisit.** A director that has to act on another project's item by its work.

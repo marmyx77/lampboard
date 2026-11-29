@@ -10,17 +10,20 @@ public struct SkilledProcess: TaskProcess {
     let skill: AgentSkill
     /// Where `lampd` is, so that a run finds the one it was started by.
     let selfPath: String?
+    /// Whose the run is, when it is not its folder's project (`RunScope`).
+    let scope: RunScope?
     let report: (String) -> Void
 
-    public init(_ inner: TaskProcess, paths: LampDPaths, selfPath: String? = nil,
+    public init(_ inner: TaskProcess, paths: LampDPaths, selfPath: String? = nil, scope: RunScope? = nil,
                 report: @escaping (String) -> Void = { FileHandle.standardError.write(Data("lampd: \($0)\n".utf8)) }) {
-        self.init(inner, skill: AgentSkill(paths: paths), selfPath: selfPath, report: report)
+        self.init(inner, skill: AgentSkill(paths: paths), selfPath: selfPath, scope: scope, report: report)
     }
 
-    init(_ inner: TaskProcess, skill: AgentSkill, selfPath: String?, report: @escaping (String) -> Void) {
+    init(_ inner: TaskProcess, skill: AgentSkill, selfPath: String?, scope: RunScope? = nil, report: @escaping (String) -> Void) {
         self.inner = inner
         self.skill = skill
         self.selfPath = selfPath
+        self.scope = scope
         self.report = report
     }
 
@@ -29,7 +32,7 @@ public struct SkilledProcess: TaskProcess {
         let folder: String
         do { folder = try skill.folder(resuming: resuming) } catch {
             report("the agents' manual is not in this run: \(error)")
-            return try inner.run(invocation, deadline: deadline, line: line)
+            return try inner.run(scoped(invocation), deadline: deadline, line: line)
         }
         let version = (folder as NSString).lastPathComponent
         var seen = false
@@ -46,7 +49,7 @@ public struct SkilledProcess: TaskProcess {
 
     /// The invocation with the manual: pure, so that what changes in a run is one look.
     func equipped(_ invocation: TaskInvocation, folder: String) -> TaskInvocation {
-        var out = invocation
+        var out = scoped(invocation)
         out.environment["LAMPBOARD_SKILL"] = AgentSkill.inside(folder)
         if let path = searchPath(invocation.environment["PATH"] ?? nil) { out.environment["PATH"] = path }
         guard Self.isClaude(invocation) else { return out }
@@ -58,6 +61,13 @@ public struct SkilledProcess: TaskProcess {
         if Self.session(invocation.arguments) == nil {
             out.input += Data(("\n\n---\n" + AgentManual.contract.trimmed + "\n\nYour skill `\(AgentManual.name)` has the rest.\n").utf8)
         }
+        return out
+    }
+
+    /// Told whose it is, with the manual or without.
+    func scoped(_ invocation: TaskInvocation) -> TaskInvocation {
+        var out = invocation
+        for (name, value) in (scope ?? RunScope(project: ProjectName.of(invocation.directory))).variables { out.environment[name] = value }
         return out
     }
 

@@ -27,7 +27,7 @@ public enum TeamStanding {
             case .agent: return "lampd runs the manager alone, with Claude Code or the command in its teams.json."
             case .when: return "no timer starts a role."
             case .runs: return "lampd runs the manager as a task that ends."
-            case .permissions: return "lampd runs the manager with edits accepted and five tools: Read, Write, Edit, Glob and Grep."
+            case .permissions: return "lampd runs the manager with edits accepted and the tools Read, Write, Edit, Glob, Grep and Skill; of commands, lampd skill and its own project's lampd item."
             case .cap: return "nothing compares it with what was spent."
             case .host: return "nothing starts a role on the Mac."
             case .digest: return "there is no timer. lampd looks at the digest at each of its rounds and wakes the manager when its class changed."

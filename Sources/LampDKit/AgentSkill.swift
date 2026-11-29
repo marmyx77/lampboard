@@ -68,12 +68,27 @@ public struct AgentSkill {
         files.allSatisfy { FileManager.default.contents(atPath: Self.inside(folder) + "/" + $0.path) == Data($0.text.utf8) }
     }
 
+    /// The version of the words a folder holds now; nil when it holds none.
+    static func versionOnDisk(_ folder: String) -> String? {
+        let root = inside(folder)
+        guard let paths = try? FileManager.default.subpathsOfDirectory(atPath: root) else { return nil }
+        var files: [AgentManual.File] = []
+        for path in paths {
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: root + "/" + path, isDirectory: &isFolder), !isFolder.boolValue else { continue }
+            guard let data = FileManager.default.contents(atPath: root + "/" + path), let text = String(data: data, encoding: .utf8) else { return nil }
+            files.append(AgentManual.File(path: path, text: text))
+        }
+        return files.isEmpty ? nil : AgentManual.version(files)
+    }
+
     /// The folder for a run: a conversation taken up again keeps the version it
     /// started with, while that is still on disk.
     public func folder(resuming session: String?) throws -> String {
         if let session, let kept = SkillSessions(paths: paths).version(session) {
             let folder = folder(kept)
-            if FileManager.default.fileExists(atPath: Self.inside(folder) + "/SKILL.md") { return folder }
+            // Its words are what its name says, or it is not that version any more.
+            if Self.versionOnDisk(folder) == kept { return folder }
         }
         return try materialise()
     }

@@ -135,7 +135,8 @@ enum AgentSkillSuite {
             var said: [String] = []
             let out = try? SkilledProcess(inner, skill: AgentSkill(paths: paths(home)), selfPath: nil) { said.append($0) }.run(invocation(), deadline: 1) { _ in false }
             t.expectEqual(out?.status, 0)
-            t.expectEqual(inner.seen, [invocation()])
+            t.expectEqual(inner.seen.map(\.arguments), [invocation().arguments])
+            t.expectEqual(inner.seen.first?.input, invocation().input)
             t.expect(said.first?.contains("manual is not in this run") == true, "\(said)")
         },
 
@@ -153,6 +154,101 @@ enum AgentSkillSuite {
             t.expectEqual(told.arguments, [])
             t.expectEqual(told.input, Data("{}".utf8), "another agent's input is the spec")
             t.expectEqual(told.environment["LAMPBOARD_SKILL"] ?? nil, "/h/skill/v1/.claude/skills/lampboard")
+        },
+
+        TestCase("the first version said of a conversation stays, and one whose words are not its own is not mounted") { t in
+            let home = home()
+            defer { try? FileManager.default.removeItem(atPath: home) }
+            let p = paths(home)
+            let sessions = SkillSessions(paths: p)
+            try? sessions.keep(session, version: "first", at: Date())
+            try? sessions.keep(session, version: "second", at: Date())
+            t.expectEqual(sessions.version(session), "first")
+            let one = AgentSkill(paths: p, files: [.init(path: "SKILL.md", text: "one"), .init(path: "references/a.md", text: "a")])
+            let two = AgentSkill(paths: p, files: [.init(path: "SKILL.md", text: "two")])
+            let other = "1f9a1b2c-3d4e-4f50-8a61-72839405a6b7"
+            try? sessions.keep(other, version: one.version, at: Date())
+            _ = try? one.materialise()
+            t.expectEqual(try? two.folder(resuming: other), one.folder(one.version), "as it was written")
+            for (path, text) in [("references/a.md", "changed"), ("references/more.md", "added")] {
+                let file = AgentSkill.inside(one.folder(one.version)) + "/" + path
+                try? FileManager.default.removeItem(atPath: file)
+                try? Data(text.utf8).write(to: URL(fileURLWithPath: file))
+                t.expectEqual(try? two.folder(resuming: other), two.folder(two.version), "\(path): its words are not its version's")
+                try? FileManager.default.removeItem(atPath: file)
+                _ = try? one.materialise()
+            }
+        },
+
+        TestCase("a run in a real process: its own project's items and what its role was given; the rest is refused, with the reason") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let bin = lampd.home + "/bin", project = lampd.home + "/shop"
+            for folder in [bin, project] { try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) }
+            try? FileManager.default.createSymbolicLink(atPath: bin + "/lampd", withDestinationPath: lampd.binary)
+            func new(_ id: String, _ project: String) {
+                t.expectEqual(lampd.run(["item", "new", "--project", project, "--kind", "question", "--title", "Of \(project)", "--id", id]).code, 0)
+                t.expectEqual(lampd.run(["item", "answer", "--item", id, "--text", "Yes", "--device", "phone"]).code, 0)
+            }
+            new("mine", "shop")
+            new("theirs", "blog")
+            t.expectEqual(lampd.run(["item", "new", "--project", "blog", "--kind", "question", "--title", "Open", "--id", "open"]).code, 0)
+            let theirs = lampd.run(["item", "product", "add", "--item", "theirs", "--type", "branch", "--title", "x"]).out.trimmed
+            // Each line is tried from inside the run; what it exits with and says is kept.
+            let tries = [
+                "item list", "item list --project blog", "item list --project shop", "item stats --project blog", "item prior --project blog yes",
+                "item show --item theirs", "item show --item mine", "item say --item theirs --text hi", "item resolve --item theirs", "item withdraw --item open",
+                "item note --item open --text hi", "item new --project blog --kind question --title x", "item new --project shop --kind question --title y --with open",
+                "item probe --project blog --identity k --ok", "item product add --item theirs --type branch --title x", "item product move --product \(theirs) --to merged",
+                "item product list --item theirs", "item resolve --item mine --result done", "item new --project shop --kind question --title mine-too --id mine2",
+                "item answer --item open --text yes --device phone", "item close --item open --reason done", "item respond --item open --response {}", "stop", "away on", "item give --item mine --to blog",
+            ]
+            var script = ["#!/bin/bash", "cat > /dev/null", "echo '{\"type\":\"system\",\"session_id\":\"\(session)\"}'"]
+            for (n, line) in tries.enumerated() { script.append("lampd \(line) > $HOME/out.\(n) 2> $HOME/err.\(n); echo $? > $HOME/rc.\(n)") }
+            script.append("echo '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"tried\",\"session_id\":\"\(session)\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}'")
+            _ = FileManager.default.createFile(atPath: bin + "/claude", contents: Data(script.joined(separator: "\n").utf8), attributes: [.posixPermissions: 0o755])
+            try? Data(#"{"id":"t1","adapter":"claude","folder":"\#(project)","instructions":"Try."}"#.utf8).write(to: URL(fileURLWithPath: lampd.home + "/spec.json"))
+            let out = RealLampD.run(bin + "/lampd", ["task", "run", "--spec", lampd.home + "/spec.json"], home: lampd.home, path: bin + ":/usr/bin:/bin")
+            t.expectEqual(out.code, 0, out.out + out.err)
+            func text(_ name: String) -> String { (try? String(contentsOfFile: lampd.home + "/" + name, encoding: .utf8))?.trimmed ?? "nothing" }
+            let taken: Set<String> = ["item list --project shop", "item show --item mine", "item resolve --item mine --result done", "item new --project shop --kind question --title mine-too --id mine2"]
+            for (n, line) in tries.enumerated() {
+                t.expectEqual(text("rc.\(n)"), taken.contains(line) ? "0" : "1", "\(line): \(text("err.\(n)"))")
+                if !taken.contains(line) {
+                    let why = text("err.\(n)")
+                    t.expect(["another project", "say --project shop", "is not a run's", "is not one a run uses"].contains { why.contains($0) }, "\(line): \(why)")
+                }
+            }
+            let state = RegistroStore(paths: paths(lampd.home)).state()
+            t.expect(state["open"]?.isOpen == true && state["open"]?.thread.isEmpty == true && state["theirs"]?.settledAt == nil, "the other project's are as they were")
+            t.expect(!RegistroSwitches(paths: paths(lampd.home)).stopped, "and the brake is the person's")
+            // The person at a terminal, the same commands.
+            for line in ["item list", "item list --project blog", "item show --item theirs", "item stats --project blog"] {
+                t.expectEqual(lampd.run(line.split(separator: " ").map(String.init)).code, 0, line)
+            }
+        },
+
+        TestCase("what is given to its role is a run's, and to another role's is not; whose it is comes from its team, else from its folder") { t in
+            let asked = RegistroEvent(at: Date(), .created(RegistroItem(id: "q", kind: .question, title: "q", owner: ItemOwner(project: "blog"), account: "a", author: "x",
+                                                                       source: ItemSource(text: "q", via: "lampd item"), createdAt: Date())))
+            let given = RegistroState(events: [asked, RegistroEvent(at: Date(), .given(item: "q", to: "shop/qa"))])
+            func refusal(_ scope: RunScope) -> String? { scope.refusal(["item", "say", "--item", "q", "--text", "x"], state: { given }, product: { _ in nil }) }
+            t.expectNil(refusal(RunScope(project: "shop", role: "qa")))
+            t.expectNil(refusal(RunScope(project: "blog")))
+            for scope in [RunScope(project: "shop"), RunScope(project: "shop", role: "ceo")] { t.expect(refusal(scope) != nil, "\(scope)") }
+            t.expectNil(RunScope(environment: [:]), "the person's has none")
+            let inner = Inner()
+            _ = try? SkilledProcess(inner, skill: AgentSkill(paths: paths("/nowhere")), selfPath: nil, scope: RunScope(project: "shop", role: "qa")) { _ in }.run(invocation(), deadline: 1) { _ in false }
+            t.expectEqual(inner.seen.first?.environment["LAMPBOARD_RUN_ROLE"] ?? nil, "qa", "with no manual too")
+            let process = SkilledProcess(inner, skill: AgentSkill(paths: paths("/h")), selfPath: nil) { _ in }
+            t.expectEqual(process.equipped(invocation(), folder: "/h/v").environment["LAMPBOARD_RUN_PROJECT"] ?? nil, "tmp", "its folder's")
+        },
+
+        TestCase("the team page says the tools a run has: those, and no other") { t in
+            let said = TeamStanding.Inactive.permissions.reason
+            for tool in TaskRunner.defaultTools + ["Skill", "lampd skill", "lampd item"] { t.expect(said.contains(tool), "\(tool): \(said)") }
+            t.expect(!said.contains("five"), said)
+            let other = AgentCommands.allowed.filter { $0 != "Skill" && !$0.hasPrefix("Bash(lampd item ") && !$0.hasPrefix("Bash(lampd skill:") }
+            t.expectEqual(other, [])
         },
 
         TestCase("claude-local-skill-sync :46: listing the skills touches nothing of the person's own") { t in
