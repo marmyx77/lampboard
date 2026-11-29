@@ -345,8 +345,7 @@ enum HubInboxText {
 
     /// The Dock's badge: the Needs you count, or nothing at zero.
     static func badge(_ inbox: RegistroInboxJSON.Payload?) -> String? {
-        guard let count = inbox?.needsYou, count > 0 else { return nil }
-        return String(count)
+        DockTile.badge(needsYou: inbox?.needsYou)
     }
 
     /// The Inbox row's second line, as the mock says it: can't check, the first

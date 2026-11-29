@@ -144,7 +144,7 @@ enum LiveViewE2ESuite {
             },
 
             TestCase("⌘V pastes into the session, and the window gives LampBoard a Dock icon while it is open (D138)") { t in
-                let app = app(binaryURL: binaryURL, port: port, ["--live", job, "--live-key-paste", "pasted-by-keys"])
+                let app = app(binaryURL: binaryURL, port: port, ["--live", job, "--live-key-paste", "pasted-by-keys", "--presence", "accessory"])
                 defer { endAttaches(app); app.stop() }
                 do { try app.start() } catch { t.fail("did not start: \(error)"); return }
                 let typed = { file(app, "typed.txt").filter { !$0.isWhitespace } }

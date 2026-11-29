@@ -54,7 +54,11 @@ func quitGracefullyOnSignal(_ number: Int32) {
     source.setEventHandler {
         // Through NSApp rather than exit(): the whole point is the cleanup that
         // hangs off applicationWillTerminate.
-        MainActor.assumeIsolated { NSApp.terminate(nil) }
+        MainActor.assumeIsolated {
+            // Nobody to ask: what ends with LampBoard ends (D194).
+            AppQuit.next = .signal
+            NSApp.terminate(nil)
+        }
     }
     source.resume()
     retainedSignals.append(source)
@@ -69,6 +73,7 @@ quitGracefullyOnSignal(SIGINT)
 // on it by definition: this is the main thread, before anything else starts.
 MainActor.assumeIsolated {
     let application = NSApplication.shared
+    Presence.settle(port: port, headless: headless)
     let delegate = AppDelegate(
         port: port, skipSetupPrompt: skipSetupPrompt, headless: headless
     )

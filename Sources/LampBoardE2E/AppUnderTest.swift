@@ -49,7 +49,8 @@ final class AppUnderTest {
         process.waitUntilExit()
     }
 
-    private let process = Process()
+    /// A new one for each start: a process runs once.
+    private var process = Process()
     private let binaryURL: URL
     private var token: String?
 
@@ -112,6 +113,7 @@ final class AppUnderTest {
         process.arguments = (headless ? ["--headless"] : []) + ["--port", String(port), "--skip-setup-prompt"] + extraArguments
 
         var environment = ProcessInfo.processInfo.environment
+        for (key, value) in extraEnvironment { environment[key] = value }
         environment[AppConfig.homeOverrideVariable] = home.path
         process.environment = environment
         process.standardOutput = FileHandle.nullDevice
@@ -120,6 +122,15 @@ final class AppUnderTest {
         try process.run()
         try waitUntilHealthy()
         token = readToken()
+    }
+
+    /// The process under test.
+    var processIdentifier: Int { Int(process.processIdentifier) }
+
+    /// Started again on the same home, after it ended by itself or was ended.
+    func startAgain() -> Bool {
+        process = Process()
+        return (try? startReusingHome()) != nil
     }
 
     /// Stops the process without touching the home.

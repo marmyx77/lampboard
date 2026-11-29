@@ -27,7 +27,7 @@ final class NewSessionWindowController: NSObject, NSWindowDelegate {
     func show(host: String? = nil, folder: String? = nil) {
         // Asked again while open: what was typed stays, unless a place is given.
         if let window, window.isVisible, host == nil, folder == nil {
-            NSApp.activate(ignoringOtherApps: true)
+            Presence.activate()
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -51,7 +51,7 @@ final class NewSessionWindowController: NSObject, NSWindowDelegate {
         window.delegate = self
         if self.window == nil { window.center() }
         self.window = window
-        NSApp.activate(ignoringOtherApps: true)
+        Presence.activate()
         window.makeKeyAndOrderFront(nil)
     }
 }

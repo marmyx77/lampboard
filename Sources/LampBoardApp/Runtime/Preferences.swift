@@ -143,16 +143,16 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: Key.compact) }
     }
 
-    /// `true` when a lamp sits in the menu bar beside the clock. **Off by
-    /// default**, like everything here that puts something on screen the user
-    /// did not ask for.
+    /// `true` when a lamp sits in the menu bar beside the clock. On unless it
+    /// was switched off (D194): the lights step aside for the Hub, and the lamp
+    /// is what always stays. A test's instance puts nothing there by itself.
     ///
     /// Independent of `home` on purpose. The icon is a second surface and
     /// not a second mode: somebody who keeps the panel floating all day may
     /// still want the lamp up there for the moments the panel is behind a full
     /// screen window, and the two switches let them have both.
     var showsMenuBarIcon: Bool {
-        get { defaults.bool(forKey: Key.menuBarIcon) }
+        get { defaults.object(forKey: Key.menuBarIcon) as? Bool ?? !AppConfig.isUsingHomeOverride }
         nonmutating set { defaults.set(newValue, forKey: Key.menuBarIcon) }
     }
 

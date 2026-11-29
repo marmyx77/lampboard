@@ -45,6 +45,8 @@ final class PanelController {
     /// Holds the click a missing permission interrupted, until it can be finished.
     private let permissions = PermissionWatcher()
 
+    /// The floating lights beside the Hub (D194).
+    var lights: LightsBeside?
     /// The live view's windows (D130), owned by the app: they open headless too.
     var live: LiveWindowController?
     /// «New session…» (D133).
@@ -129,7 +131,7 @@ final class PanelController {
 
         let size = NSSize(
             width: Layout.width(compact: compact),
-            height: Layout.height(ofBlocks: [], extras: 0, showsIssue: false)
+            height: Layout.height(ofBlocks: [], extras: 0, showsIssue: false, compact: preferences.isCompact)
         )
         self.panel = FloatingPanel(
             contentRect: Preferences.placed(
@@ -364,7 +366,7 @@ final class PanelController {
         PanelFlags(
             compact: compact,
             home: home,
-            showsMenuBarIcon: preferences.showsMenuBarIcon || home.requiresMenuBarIcon,
+            showsMenuBarIcon: lampIsShown,
             opensSessionTab: preferences.opensSessionTab,
             onlyWaiting: preferences.showsOnlyWaiting,
             notificationsEnabled: preferences.notificationsEnabled,
@@ -423,7 +425,8 @@ final class PanelController {
                 bar: compact ? 0 : Layout.barHeight(results: bar.shownResults.count, answer: bar.shownAnswer != nil),
                 empty: !compact && rendering.rows.isEmpty && rendering.hidden == nil && rendering.resting == nil
                     && rendering.filteredOut == 0
-                    ? Layout.emptyGuidance : 0
+                    ? Layout.emptyGuidance : 0,
+                compact: compact
             ))
         )
 

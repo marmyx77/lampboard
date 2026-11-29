@@ -297,10 +297,11 @@ on a session that lives on another machine.
 
 ## Under the rows
 
-A hairline, then four controls. On the left, in the lights' own column, the one
+A hairline, then five controls. On the left, in the lights' own column, the one
 that narrows the panel to a strip of lights and widens it again, and beside it
-the one that sends the panel to the menu bar or brings it back. On the right, in
-the drag handles' column, the legend — what the six colours and the two rings
+the one that sends the panel to the menu bar or brings it back. In the middle,
+**Open the Hub**: the main window, one click away (as wide as the strip, in the
+narrow panel). On the right, in the drag handles' column, the legend — what the six colours and the two rings
 mean, with a live count of each — and the menu.
 
 ## Usage left: how much of your plan remains
@@ -377,6 +378,41 @@ September 2026: that cache said the five-hour window was at 0% and the week at 6
 while the account was really at 9% and 15% — fifteen hours out of date. A number
 nobody can tell is stale is worse than no number.
 
+## The app and its window
+
+LampBoard is a Mac app like the others: it is in the Dock and in ⌘Tab, with a menu
+bar, and it opens on [the Hub](#the-hub), its main window
+([D194](docs/04-decisions.md#d194--lampboard-is-an-app-the-hub-is-its-window-the-lights-are-what-it-minimises-into)).
+
+- **Opening it** — the Dock, Finder, Spotlight, `open -a`, while it runs too — opens the
+  Hub as you left it: the conversation or the project, its size, its columns, full
+  screen. At login (*Open at login*, Settings › General) and after an update, LampBoard
+  comes back as it was, the Hub or only the lights, and never takes the keyboard.
+- **Show lights only** (View, ⌃⌘L, or the Dock's menu) puts the Hub away into the
+  lights. **Open the Hub** under the rows, the lamp's menu, the Dock or ⌘1 brings it
+  back, with its terminals as they were.
+- **The lights have two forms.** The lamp in the menu bar is always there, and its panel
+  opens as a menu does. The floating panel stays above everything and steps aside while
+  the Hub is on screen; it comes back when the Hub is closed, minimised, hidden or on
+  another Space. *Keep the floating lights while the Hub is open* (Settings › Panel)
+  keeps it there. A click on the lamp, or the shortcut from any application, brings it
+  over the Hub until you look elsewhere.
+- **Closing the Hub** (the red button, ⌘W) closes a window: LampBoard, the lights and
+  every session go on. The first time, it says so.
+- **Quitting** (⌘Q) asks only when something ends with it — a session that ends when
+  closed, a shell with a program running — and names it. Nothing in tmux, in the
+  background or on another machine is touched.
+- **The menu bar** has everything the Hub and the panel do: *Session* and *Project* are
+  the chosen conversation's and project's own menus, and what cannot be done now says
+  why. Help › *Keyboard shortcuts* lists every key.
+- **The Dock** shows how many things need you, the Inbox's number, and nothing at zero.
+  Its menu has the conversations that wait, the Inbox, *New session…* and *Show lights
+  only*.
+
+Switch off *Show LampBoard in the Dock* (Settings › General) and LampBoard is what it
+was before: a lamp in the menu bar and the panel, opening on the lights, in the Dock
+only while the Hub or a session's window is open, and without ⌘Q.
+
 ## In the menu bar
 
 The panel can live in one of two places, and a lamp can sit in the menu bar in
@@ -390,15 +426,14 @@ a menu does. The button under the rows moves it either way, and so does *Panel
 lives in* in Settings › Panel. Coming back, the panel returns to the corner
 you last left it in rather than to wherever the drop-down was hanging.
 
-**The lamp is a separate switch** (*Show a lamp in the menu bar*, in Settings), because the
+**The lamp is a separate switch** (*Show a lamp in the menu bar*, in Settings, on), because the
 panel floats below the system menus and a full-screen editor covers it: somebody
 who keeps the panel out all day may still want the lamp for those moments. Only
 one direction is forced — a panel that lives in the menu bar keeps its lamp,
-since nothing else could bring it back.
+and so does LampBoard out of the Dock, since nothing else could bring it back.
 
-**Start LampBoard again and the panel appears**, wherever it lives. It is an
-accessory application with no Dock icon, so that gesture used to do nothing at
-all; it is now the door that needs no lamp and nothing learned in advance.
+**Start LampBoard again and the Hub opens**, or, out of the Dock, the panel appears,
+wherever it lives: the door that needs no lamp and nothing learned in advance.
 
 **A full menu bar cannot swallow the panel.** `NSStatusItem` says yes to a lamp
 it will not draw — measured: twenty-six items accepted, twenty-six reported
@@ -505,8 +540,8 @@ Click **⋯** under the rows — or right-click **on the panel's margins** — f
 panel's menu, eight entries: the conversations, what the lights mean, *What
 LampBoard can do*, *Show only what's waiting*, *Mute alerts for an hour*, *I'm away*, **Settings…** (⌘,) and Quit
 — and, while some projects are hidden, the way to show them again. Every other
-switch is in Settings, a window of nine sections — Panel, Clicks & keys, Alerts,
-Claude Code & Codex, Acting from the panel, LampMaster, Other Macs, Privacy & data,
+switch is in Settings, a window of eleven sections — General, Panel, Clicks & keys, Alerts,
+Claude Code & Codex, Acting from the panel, LampMaster, Other Macs, iPhone & iPad, Privacy & data,
 About & help — each switch with one name and a line under it saying what it does
 ([D125](docs/04-decisions.md#d125--one-place-for-every-switch)).
 
@@ -882,10 +917,11 @@ theme, and the fixed-width sibling of its chat font when there is one
 ([D144](docs/04-decisions.md#d144--like-my-vs-code)).
 
 - **Closing the window detaches.** The session goes on under Claude Code's own
-  supervisor, its lamp keeps working, and opening it again picks it up where it is.
-- **A Dock icon while it is open.** With a live window open LampBoard is in the
-  Dock and in ⌘Tab, with a Window menu listing the windows, and ⌘C, ⌘V and ⌘A work
+  supervisor, its lamp keeps working, and opening it again picks it up where it is. A
+  session that ends when closed goes back to the Hub instead.
+- **In the Window menu** while it is open, and ⌘C, ⌘V and ⌘A work
   as anywhere else ([D138](docs/04-decisions.md#d138--keys-and-a-way-back-to-the-live-window)).
+  Out of the Dock, LampBoard is in it while a live window is open.
   Quitting LampBoard detaches every window the same way.
 - **One window per session.** Two attaches of different sizes draw over each
   other, so a second window brings the first one forward. The Hub's centre shows the same
@@ -1142,8 +1178,8 @@ script if you would rather not wait for that.
 > do, the panel does not appear and every `lampboard` command hangs against a
 > server that has not bound its port, with nothing on screen to say why.
 
-The app opens on install — it has no Dock icon and no
-menu bar item, the panel *is* the interface — and `install-hooks` registers
+The app opens on install, on its welcome and then the Hub, with a lamp in the menu
+bar and the lights in a corner of the screen, and `install-hooks` registers
 Claude Code's hooks, and Codex's too if you have it.
 
 > One step nobody can do for you, and only for Codex: open Codex, run `/hooks`,
@@ -1741,8 +1777,8 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 1812 domain tests, instantaneous
-swift run LampBoardE2E                # 221 end-to-end tests, ~1 minute
+swift run LampBoardTests              # 1830 domain tests, instantaneous
+swift run LampBoardE2E                # 239 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true
 ./Scripts/check-contract.sh            # the assumptions about Claude Code still hold

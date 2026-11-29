@@ -73,6 +73,12 @@ enum HubSetup {
             }
         }
         deps.bar = panel.hubBar
+        deps.footActions = { [weak panel] in panel?.makeActions() }
+        // Not the panel's flags, which read the agents' settings from the disk.
+        deps.footState = { [weak panel] in
+            panel.map { PanelMenuState(onlyWaiting: $0.preferences.showsOnlyWaiting, mutedUntil: $0.preferences.mutedUntil,
+                                       isAway: $0.away?.isAway ?? false, hiddenCount: $0.preferences.hiddenWorkspaces.count) }
+        }
         deps.column = { [weak panel] in
             guard let panel else { return (.empty, []) }
             return (ColumnLayout.render(store.state, options: panel.columnOptions, now: Date()), panel.preferences.expandedRows)
@@ -170,9 +176,11 @@ enum HubSetup {
         panel.closeHub = { [weak hub] in hub?.close() }
         panel.onRebuilt = { [weak hub] in hub?.refreshSidebar() }
         live.keepsDock = { [weak hub] in hub?.isOpen ?? false }
-        hub.onVisibilityChange = { [weak live, weak model, weak hub] in
+        hub.onVisibilityChange = { [weak live, weak model, weak hub, weak panel] in
             live?.refreshDockPresence()
-            if hub?.isOpen == false { model?.close() }
+            panel?.lights?.changed()
+            // Hidden into the lights, what the Hub holds stays, as minimised.
+            if hub?.isPutAwayForGood == true { model?.close() }
         }
         return hub
     }

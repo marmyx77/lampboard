@@ -18,7 +18,9 @@ final class LiveFrameView: NSView {
     private let lamp = LampDot()
     private let title = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
-    private let hint = NSTextField(labelWithString: "Closing detaches · the session keeps running")
+    private let hint = NSTextField(labelWithString: "")
+    /// What closing its window does, and what it says once left: by target, set once.
+    var words = LiveWords(closing: "", left: "")
     private let card = CardView()
     let reattach = NSButton(title: "Open again", target: nil, action: nil)
     private var cardBelowHeader: NSLayoutConstraint!
@@ -115,7 +117,8 @@ final class LiveFrameView: NSView {
 
     func show(_ header: LiveHeading, ended: Bool) {
         title.stringValue = header.title
-        detail.stringValue = ended ? "left · the session goes on in the background" : header.detail
+        hint.stringValue = words.closing
+        detail.stringValue = ended ? words.left : header.detail
         lamp.color = header.status.map(StatusPalette.nsColor(for:)) ?? NSColor(white: 0.5, alpha: 1)
         lamp.hollow = header.status == .idle || header.status == nil
         reattach.isHidden = !ended || inHub

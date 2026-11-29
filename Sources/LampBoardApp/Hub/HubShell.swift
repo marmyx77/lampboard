@@ -29,6 +29,18 @@ final class HubShells {
         surfaces[(host ?? "") + "\u{0}" + root]?.isRunning ?? false
     }
 
+    /// The shells a quit would cut something in: one with a program running in
+    /// it here, and any on another machine, where LampBoard cannot look.
+    func endings() -> [QuitQuestion.Ending] {
+        surfaces.filter { $0.value.isRunning }.compactMap { key, surface in
+            let parts = key.split(separator: "\u{0}", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 2 else { return nil }
+            let host = parts[0].nilIfEmpty
+            guard host != nil || ProcessTree.hasChildren(surface.pid) else { return nil }
+            return QuitQuestion.Ending(kind: .shell, name: (parts[1] as NSString).lastPathComponent, host: host)
+        }
+    }
+
     func endAll() {
         surfaces.values.forEach { $0.end(waiting: false) }
         surfaces = [:]

@@ -51,6 +51,9 @@ struct HubDependencies {
     var column: () -> (rendering: ColumnRendering, expanded: Set<String>) = { (.empty, []) }
     /// Every project's row, the hidden and the filtered ones too.
     var everything: () -> [ColumnRow] = { [] }
+    /// The column's foot: the panel's actions, and what its ⋯ needs to know.
+    var footActions: () -> PanelActions? = { nil }
+    var footState: () -> PanelMenuState? = { nil }
     /// Opens a project onto its conversations, by `Workspace.key`, as its chevron does.
     var expandProject: (String) -> Void = { _ in }
     let endConfirmed: (String) -> Void

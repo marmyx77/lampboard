@@ -26,6 +26,8 @@ enum UpdateFlow {
         case .available(let version, let url):
             let current = UpdateChecker.runningVersion.map(String.init(describing:))
                 ?? "this build"
+            // Quitting to come back ends what lives in LampBoard's own terminals.
+            let ending = QuitQuestion.update(AppQuit.endings()).map { "\n\n" + $0 } ?? ""
             guard Alerts.confirm(
                 title: "Version \(version) is available",
                 message: """
@@ -34,7 +36,7 @@ enum UpdateFlow {
                     lampboard will download the release from GitHub, check that it \
                     is signed by the same certificate as this copy and notarized by \
                     Apple, then replace itself and start again. Nothing is installed \
-                    if any of those checks fails.
+                    if any of those checks fails.\(ending)
                     """,
                 confirmTitle: "Download and install"
             ) else { return }

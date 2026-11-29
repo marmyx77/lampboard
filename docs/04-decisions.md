@@ -1770,6 +1770,9 @@ was right first time.
 
 ## D40 · The panel has two homes, and the lamp in the menu bar is a surface of its own
 
+*Amended by D194: the lamp is on unless switched off, and the floating panel steps
+aside while the Hub is on screen.*
+
 **Decided.** The panel can live in one of two places: a window of its own, above
 everything, staying where it was put — which is what it has always been and what
 it still is by default — or under a lamp in the menu bar, opening and closing
@@ -5423,6 +5426,9 @@ the old rule.
 
 ## D138 · Keys and a way back to the live window
 
+*Amended by D194: LampBoard is a regular app, with ⌘Q, unless it is taken out of the
+Dock; then this holds as written.*
+
 **Decided.** LampBoard has a main menu: LampBoard (Hide, Quit by click), Edit
 (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Close, Bring All
 to Front, and the open windows). While a live window is open, LampBoard has a Dock
@@ -7377,3 +7383,103 @@ this Mac; End session for another agent's row.
 
 **Signal to revisit:** a row of another agent that lies about its state, or an
 agent installed that the form does not offer.
+
+## D194 · LampBoard is an app, the Hub is its window, the lights are what it minimises into
+
+**Decided.** LampBoard is a regular Mac app. It is in the Dock and in ⌘Tab from its
+launch to its quit, with a menu bar. Opening it, from the Dock, Finder, Spotlight or
+`open -a`, opens the Hub, as it was left: the conversation or the project, the size,
+the columns, full screen. *Show lights only* (⌃⌘L) puts the Hub away into the lights,
+where one click on **Open the Hub** brings it back. Closing the Hub ends nothing. The
+lights stay, in their two forms, and the floating ones step aside while the Hub is on
+screen. *Show LampBoard in the Dock* (Settings › General, on) gives the accessory
+back when it is off.
+
+This supersedes the parts of **D138** that made LampBoard regular only while a window
+was open and left it without ⌘Q, and the part of **D40** that kept the menu bar's lamp
+off until it was asked for. Out of the Dock, both hold as they were written.
+
+**Why.** Since D162 a session is read and driven in the Hub, and D165 left it as the
+only place. The app still opened on the column of lights, and the Hub's door was one
+glyph at its foot. The person: "the Hub is the main view, which can be minimised into
+the lights"; and "the app must become an app like the others".
+
+**Who opened it** (`LaunchKind`), because only a person's launch may change what is in
+front:
+- the login item, by macOS's own mark in the launch event;
+- an update, by a mark the updater leaves as it quits, good for five minutes;
+- a launch behind the person's work: LaunchServices started it and it is not active.
+  Measured on macOS 27: `open -a` finds the app active before
+  `applicationWillFinishLaunching`, and `open -g` and a login item never active;
+- else the person, a terminal included, where nothing puts it in front.
+
+The person's launch opens the Hub. Every other one restores what was there — the Hub,
+minimised, or only the lights —, asks nothing, and does not take full screen, which
+would move them to another Space; the Hub takes it when they come to it. LampBoard
+never activates itself at a launch: macOS already did, or the person did not ask.
+Where the Hub was is written as it changes, so a crash comes back as a quit does.
+
+**The floating lights** (`LightsRule`). Aside while the Hub is on screen on this Space;
+there when it is closed, minimised, hidden (the panel cannot be hidden with the app) or
+on another Space. Asked for (a click on the lamp, the shortcut from any application,
+*Put the panel in its own window*) they come over the Hub and go when the person looks
+elsewhere, as the menu bar's panel does. A quarter of a second settles a change, so a
+change of Space is one change. At a launch with the Hub they are not shown first.
+
+**The menu bar** is data (`AppMenus`): its entries, words and keys, what each says now
+and why it cannot. Session and Project are built when opened, from the chosen
+conversation's and project's own entries in their order; what cannot be done is there,
+disabled, with the reason under it. Chosen, an entry looks again: if the conversation
+is no longer the chosen one, it does nothing. Every key LampBoard answers is in one
+table (`AppShortcuts`), which Help › Keyboard shortcuts shows and a test reads for
+collisions. Every key of the menu bar holds ⌘, so nothing typed into a terminal, Claude
+Code or the panel's queue is taken.
+
+**⌘Q** quits, and asks only when something ends with it: a session that ends when
+closed (D168), a shell of the last column with a program running, a shell on another
+machine, where LampBoard cannot look. A signal, a Mac shutting down and an update ask
+nothing; the update's own question says what it ends. While the panel holds the
+keyboard and another application is in front, ⌘Q does nothing: it was meant for that
+application, which is D138's reason, kept. In front is `NSWorkspace`'s word, since
+`NSApp.isActive` says yes then (measured with a real key).
+
+**CHOSEN.**
+- The lamp in the menu bar is on unless switched off. Its switch stays, since hiding it
+  was something a person could do; without a Dock icon it cannot be switched off.
+- macOS does not relaunch LampBoard at login on its own (`disableRelaunchOnLogin`).
+  Open at login does, and carries the mark that says so; a second, unmarked way would
+  be read as the person.
+- A click on the Dock with the Hub on screen brings LampBoard's windows forward in the
+  order they had, as macOS does, rather than raising the Hub over Settings.
+- The Hub's *Show lights only* keeps the terminals attached, as minimising does. With
+  no other window of LampBoard's on screen the app then hides itself, and the keyboard
+  goes back to the application before it; measured, an app whose only window is
+  ordered out stays in front with nothing to type into.
+- A notification's click lands in the Hub, on its conversation, read. Before, a
+  session of VS Code raised VS Code; the Hub offers that with ⌘↩.
+- "Keep them in tmux" is not offered at quitting: a session already running in
+  LampBoard's terminal cannot be put in tmux without ending it.
+- *Check for updates…*, *Show only what's waiting* and the rest keep the names they
+  have elsewhere (one name per action). Close is in File, as on every Mac app.
+- Closing a window that holds a session that ends when closed puts its terminal back in
+  the Hub. It ended the session, without a word, which D168 never said a window does.
+- The regular app's alerts raised by nobody's gesture (the menu bar full at a launch,
+  the port taken) wait until the person comes to LampBoard: in front they would take
+  the keyboard, and behind them macOS bounces the Dock icon.
+
+**A test's instance** — a fake home, another port, no panel — is *quiet*: never in the
+Dock, never in front, nothing restored. `--presence regular` or `accessory` asks for
+the other two. Only `Presence` activates the app or sets its policy, and a gate reads
+the sources for that.
+
+**Measured.** `AppLaunchSuite` and `AppMenusSuite` for each rule; `AppShellE2ESuite`
+on the real binary, as a regular app on a Mac with a screen; a bundle opened by
+LaunchServices on the test Mac for what a spawned binary cannot show: `open -a`,
+`open -g`, a login item's event, the frontmost application before and after.
+
+**Not yet.** A URL scheme. Moving a running session into tmux. A real log in, with the
+login item registered: the test Mac's account was not logged out for it.
+
+**Signal to revisit.** The keyboard found in LampBoard without a gesture; lights that
+flicker, or that are nowhere; a menu entry that did something to a conversation other
+than the one on screen.

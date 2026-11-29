@@ -10,6 +10,8 @@ enum HubColumnE2ESuite {
 
     static func suite(binaryURL: URL, port: UInt16) -> TestSuite {
         let app = AppUnderTest(binaryURL: binaryURL, port: port)
+        // It clicks with events of the app's own, so it comes in front: never a quiet instance.
+        app.extraArguments = ["--presence", "accessory"]
         app.headless = false
         // Outside the fake home's temporary folder, where conversations are not listed, as the Hub's own suite does.
         let base = "/tmp/lbcolumn-e2e-\(app.home.lastPathComponent)"

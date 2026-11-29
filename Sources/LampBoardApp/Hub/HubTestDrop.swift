@@ -22,7 +22,8 @@ enum HubTestDrop {
     /// hand's click is to the window, modifiers and click count with it.
     static func click(_ view: NSView, in window: NSWindow, keys: [String], clicks: Int) {
         // A first click on a window without the keys only gives it the keys.
-        NSApp.activate(ignoringOtherApps: true)
+        // A quiet test instance never comes in front: the suite that clicks asks for an accessory.
+        Presence.activate()
         window.makeKeyAndOrderFront(nil)
         let names: [String: NSEvent.ModifierFlags] = ["command": .command, "option": .option, "shift": .shift]
         let flags = keys.reduce(into: NSEvent.ModifierFlags()) { $0.formUnion(names[$1] ?? []) }

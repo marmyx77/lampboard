@@ -2,15 +2,15 @@ import LampBoardCore
 import Foundation
 import TestKit
 
-/// The Settings window's ten sections (U3, and iPhone & iPad in W5), and the rule that every switch has
+/// The Settings window's eleven sections (U3, iPhone & iPad in W5, General in D194), and the rule that every switch has
 /// one name: the one it has in Settings is the one it has in every menu.
 enum SettingsCatalogSuite {
 
     static let suite = TestSuite("Settings catalogue", [
 
-        TestCase("Ten sections, in the order a person looks for things") { t in
+        TestCase("Eleven sections, in the order a person looks for things") { t in
             t.expectEqual(SettingsCatalog.sections.map(\.title), [
-                "Panel", "Clicks & keys", "Alerts", "Claude Code & Codex", "Acting from the panel",
+                "General", "Panel", "Clicks & keys", "Alerts", "Claude Code & Codex", "Acting from the panel",
                 "LampMaster", "Other Macs", "iPhone & iPad", "Privacy & data", "About & help",
             ])
         },

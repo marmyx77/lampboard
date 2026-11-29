@@ -16,12 +16,17 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private let sidebarContent: (_ select: @escaping (String) -> Void) -> AnyView
     var onVisibilityChange: () -> Void = {}
 
-    private var window: NSWindow?
-    private var split: NSSplitViewController?
+    // Not private: `HubWindowShell.swift`, the window as the app's own, works on both.
+    var window: NSWindow?
+    var split: NSSplitViewController?
+    /// The tests' way to the app around the Hub (fake home only).
+    var appTest: (([String: Any]) -> Bool)?
+    var appReport: (() -> [String: Any])?
+    let shell = HubWindowShell()
     private var sidebarHost: NSHostingController<HubSidebarView>?
     private var toolButtons: [NSToolbarItem.Identifier: NSButton] = [:]
     private var toolSymbols: [NSToolbarItem.Identifier: String] = [:]
-    private var cancellables = Set<AnyCancellable>()
+    var cancellables = Set<AnyCancellable>()
 
     private static let sidebarItem = NSToolbarItem.Identifier("hub.sidebar")
     private static let filesItem = NSToolbarItem.Identifier("hub.files")
@@ -65,6 +70,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         model.$centre.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] centre in self?.followCentre(centre) }
             .store(in: &cancellables)
+        rememberSelection()
     }
 
     private var returnKey: Any?
@@ -102,16 +108,20 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     /// Opens the Hub, on `session` when one is named.
-    func show(session: String? = nil) {
+    ///
+    /// `quietly`: at a launch, or when macOS itself brings LampBoard in front —
+    /// the Hub is there, and whether it has the keyboard is macOS's to say (D194).
+    func show(session: String? = nil, quietly: Bool = false) {
         let window = self.window ?? makeWindow()
-        // Opened with nothing named and nothing chosen yet: the first row.
-        if let session { model.choose(session) } else if model.selected == nil, model.deps.teams?.page == nil { model.selected = model.deps.store.sessions.first?.id }
+        // Opened with nothing named and nothing chosen yet: what it was left on, else the first row.
+        if let session { model.choose(session) } else { restoreSelection() }
         model.resume()
         HubChatTheme.apply()
         refreshToolbar()
         // Visible first: told before, the Hub would read as closed and empty itself.
-        bringForward(window)
+        bringForward(window, quietly: quietly)
         onVisibilityChange()
+        shown(quietly: quietly)
     }
 
     /// In front of every other application's windows. A click in the panel, which
@@ -119,10 +129,16 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// activation to bring the app forward: the window is ordered front whatever
     /// the answer, and taken out of the Dock when it was minimised (13 October
     /// 2026: «the Hub gets lost among the Mac's windows»).
-    private func bringForward(_ window: NSWindow) {
+    private func bringForward(_ window: NSWindow, quietly: Bool) {
         let opening = !window.isVisible
         if window.isMiniaturized { window.deminiaturize(nil) }
-        NSApp.activate()
+        // Hidden into the lights, the app is hidden with it.
+        if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+        guard !quietly else {
+            if Presence.isFront { window.makeKeyAndOrderFront(nil) } else { window.orderFront(nil) }
+            return
+        }
+        Presence.activate()
         window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
         // A window gives its first field the keys as it opens: «Search or ask…» would
@@ -138,7 +154,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         model.show(started)
     }
 
-    func close() { window?.performClose(nil) }
+    /// Closed by what is not the person's hand on the window: nothing is said.
+    func close() { window?.close() }
 
     /// The panel changed (an order, a name, a mute): the sidebar redraws as it does.
     func refreshSidebar() {
@@ -159,7 +176,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case .inbox: centre = "inbox"
         case .today: centre = "today"
         }
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "open": isOpen,
             "selected": model.selected ?? NSNull(),
             "sessionsShown": !(split?.splitViewItems.first?.isCollapsed ?? true),
@@ -212,6 +229,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "lampMasterBand": model.deps.lampMaster.map { $0.snapshot.enabled && ($0.snapshot.lastRound?.failure != nil || !$0.snapshot.open.isEmpty) } ?? false,
             "sidebarWidth": split?.splitViewItems.first.map { $0.viewController.view.frame.width } ?? 0,
         ]
+        if let app = appReport?() { body["app"] = app }
         return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
     }
 
@@ -308,7 +326,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             needsYou: { project in inbox?.inbox?.rows.filter { $0.section == "needsYou" && $0.project == project }.count ?? 0 })))
         lastItem.minimumThickness = 260
         lastItem.canCollapse = true
-        lastItem.isCollapsed = true
+        lastItem.isCollapsed = !restoredLastColumn()
         split.addSplitViewItem(sidebarItem)
         split.addSplitViewItem(chatItem)
         split.addSplitViewItem(filesItem)
@@ -346,8 +364,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         window.minSize = NSSize(width: 640, height: 420)
         window.setFrameAutosaveName(AppConfig.isUsingHomeOverride ? "LampBoardHub2.test." + Self.testHome : "LampBoardHub2")
         window.isReleasedWhenClosed = false
-        window.identifier = NSUserInterfaceItemIdentifier("hub.window")
+        window.identifier = NSUserInterfaceItemIdentifier(Self.windowId)
         window.delegate = self
+        dress(window)
         let toolbar = NSToolbar(identifier: "LampBoardHub")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
@@ -360,15 +379,16 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     // MARK: - Toolbar
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.sidebarItem, Self.newSessionItem, Self.newProjectItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem, Self.teamItem]
+        [Self.sidebarItem, Self.newSessionItem, Self.newProjectItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem, Self.teamItem, HubWindowShell.lightsItem]
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.sidebarItem, Self.newSessionItem, Self.newProjectItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem, Self.teamItem]
+        [Self.sidebarItem, Self.newSessionItem, Self.newProjectItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem, Self.teamItem, HubWindowShell.lightsItem]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        if id == HubWindowShell.lightsItem { return lightsToolbarItem() }
         if id == Self.newSessionItem {
             // A click, not a switch: it opens the form and stays unlit.
             let button = NSButton(image: NSImage(systemSymbolName: "plus.bubble", accessibilityDescription: "New session") ?? NSImage(),
@@ -450,6 +470,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     func setLast(_ what: HubFilesModel.LastColumn, shown: Bool) {
         guard let items = split?.splitViewItems, items.count > 3 else { return }
         model.files.lastColumn = what
+        rememberLastColumn(what, shown: shown)
         if items[3].isCollapsed == shown { items[3].animator().isCollapsed = !shown }
         refreshToolbar()
     }
@@ -459,6 +480,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// "addProject": {path, host}, "start": {folder, host}, "resume": {id, folder, host}}`.
     func applyTest(_ body: Data) -> Bool {
         guard let wish = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return false }
+        if let app = wish["app"] as? [String: Any] { return appTest?(app) ?? false }
         setColumns(files: wish["files"] as? Bool, last: (wish["last"] as? String).flatMap(HubFilesModel.LastColumn.init(rawValue:)))
         if let folder = wish["expand"] as? String { model.files.toggle(folder) }
         if let path = wish["open"] as? String { model.files.openFile(path) }
@@ -660,11 +682,15 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
     }
 
-    func windowDidBecomeKey(_ notification: Notification) { HubChatTheme.apply() }
+    func windowDidBecomeKey(_ notification: Notification) {
+        HubChatTheme.apply()
+        becameKey()
+    }
 
     // MARK: - Window
 
     func windowWillClose(_ notification: Notification) {
+        willClose()
         DispatchQueue.main.async { [weak self] in self?.onVisibilityChange() }
     }
 }

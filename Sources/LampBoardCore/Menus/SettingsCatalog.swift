@@ -4,13 +4,14 @@ import Foundation
 ///
 /// In 1.0 the switches were in four places — the panel's ⋯, the Settings window,
 /// Getting started and a row's menu — and one switch had three names in three of
-/// them. They are now in one window of ten sections, each with a line under it
+/// them. They are now in one window of eleven sections, each with a line under it
 /// saying what it does, and a menu that offers a switch uses the name it has here.
 /// The window draws from this list; the words live nowhere else.
 public enum SettingsCatalog {
 
     public enum ID: String, Sendable, CaseIterable {
-        case home, lampInMenuBar, menuBarCounter
+        case showInDock
+        case home, keepFloatingLights, lampInMenuBar, menuBarCounter
         case width, onlyWaiting, terminalSessions, hiddenProjects
         case launchAtLogin
         case accessibility, sessionTab, barShortcut
@@ -58,10 +59,19 @@ public enum SettingsCatalog {
     private static func i(_ id: ID, _ label: String, _ help: String) -> Item { Item(id: id, label: label, help: help) }
 
     public static let sections: [Section] = [
+        Section(title: "General", warns: false, groups: [
+            Group(title: "The app", items: [
+                i(.showInDock, "Show LampBoard in the Dock", "With its icon in the Dock, in ⌘Tab and a menu bar, LampBoard opens on the Hub. Off, it lives by its lamp in the menu bar, opens on the lights, and is in the Dock only while the Hub or a session's window is open."),
+            ]),
+            Group(title: "Startup", items: [
+                i(.launchAtLogin, "Open at login", "LampBoard starts when you log in, as it was: the Hub if it was open, else only the lights. It never takes the keyboard."),
+            ]),
+        ]),
         Section(title: "Panel", warns: false, groups: [
             Group(title: "Where it lives", items: [
                 i(.home, "Panel lives in", "In its own window above the others, or under the lamp in the menu bar, opened by a click."),
-                i(.lampInMenuBar, "Show a lamp in the menu bar", "Always there while the panel lives in the menu bar: nothing else could bring it back."),
+                i(.keepFloatingLights, "Keep the floating lights while the Hub is open", "Off, the panel in its own window steps aside while the Hub is on screen, and comes back when it is closed, minimised, hidden or on another Space."),
+                i(.lampInMenuBar, "Show a lamp in the menu bar", "Always there while the panel lives in the menu bar, or while LampBoard is not in the Dock: nothing else could bring it back."),
                 i(.menuBarCounter, "Count beside the lamp", "How many sessions want you · how many are at work."),
             ]),
             Group(title: "What it shows", items: [
@@ -69,9 +79,6 @@ public enum SettingsCatalog {
                 i(.onlyWaiting, "Show only what's waiting", "Rows that want nothing from you step aside, and a line says how many."),
                 i(.terminalSessions, "Show sessions started in a terminal", "A claude started in a terminal gets a row of its own. Clicking one asks once per terminal app for Automation."),
                 i(.hiddenProjects, "Hidden projects", "Projects you hid from the column. The «hidden» line still lights up when one of them needs you."),
-            ]),
-            Group(title: "Startup", items: [
-                i(.launchAtLogin, "Open at login", "LampBoard starts when you log in."),
             ]),
         ]),
         Section(title: "Clicks & keys", warns: false, groups: [

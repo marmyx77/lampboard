@@ -308,6 +308,8 @@ enum Layout {
     /// as a row, so the footer belongs to the same rhythm as everything above it
     /// instead of interrupting it.
     static let footerHeight: CGFloat = footerRule + rowHeight
+    /// In the narrow panel the Hub's button has a band of its own over the glyphs (D194).
+    static func footerHeight(compact: Bool) -> CGFloat { compact ? footerRule + rowHeight * 2 : footerHeight }
     /// The band the glyphs live in: one row, so their centres sit on the same
     /// pitch the lights do.
     static let footerBand: CGFloat = rowHeight
@@ -438,9 +440,9 @@ enum Layout {
     static func height(
         ofBlocks blocks: [CGFloat], extras: Int, showsIssue: Bool, allowanceLines: Int = 0,
         showsLampMaster: Bool = false, bandLines: Int = 0, resting: (shown: Bool, open: Int) = (false, 0),
-        bar: CGFloat = 0, empty: CGFloat = 0
+        bar: CGFloat = 0, empty: CGFloat = 0, compact: Bool = false
     ) -> CGFloat {
-        PanelMetrics.height(
+        footerHeight(compact: compact) - footerHeight + PanelMetrics.height(
             ofBlocks: blocks, extras: extras, showsIssue: showsIssue,
             allowanceLines: allowanceLines, showsLampMaster: showsLampMaster, bandLines: bandLines,
             resting: resting, bar: bar, empty: empty, sizes: sizes

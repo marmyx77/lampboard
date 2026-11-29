@@ -233,7 +233,13 @@ enum UpdateInstaller {
         try process.run()
 
         Diagnostics.log("update: handed off to the swap, quitting")
-        DispatchQueue.main.async { NSApp.terminate(nil) }
+        // The new one restores what was there, behind what the person is doing;
+        // what this quit ends was said when the update was confirmed (D194).
+        Preferences().updateAt = Date()
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { AppQuit.next = .update }
+            NSApp.terminate(nil)
+        }
     }
 
     // MARK: - Running a tool

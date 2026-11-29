@@ -14,6 +14,8 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
 
     private var window: NSWindow?
     private let model = WelcomeModel()
+    /// What follows the first welcome, once: the Hub (D194).
+    var onClose: (() -> Void)?
 
     /// Set once at launch by whoever owns the server and the panel.
     func configure(port: UInt16, panel: @escaping () -> PanelController?) {
@@ -27,7 +29,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         if let step { model.step = step } else if window == nil { model.step = .welcome }
         model.start()
         if let window {
-            NSApp.activate(ignoringOtherApps: true)
+            Presence.activate()
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -41,13 +43,17 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         window.delegate = self
         window.center()
         self.window = window
-        NSApp.activate(ignoringOtherApps: true)
+        Presence.activate()
         window.makeKeyAndOrderFront(nil)
     }
 
     func windowWillClose(_ notification: Notification) {
         window = nil
         model.stop()
+        let next = onClose
+        onClose = nil
+        // After this window is gone, so that what opens is in front.
+        if let next { DispatchQueue.main.async { next() } }
     }
 }
 

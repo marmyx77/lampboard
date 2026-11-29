@@ -109,9 +109,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
 
-    <!-- No Dock icon: it's a widget, not an application you keep open. -->
-    <key>LSUIElement</key>
-    <true/>
+    <!-- No LSUIElement: LampBoard is a regular app (D194). Taken out of the
+         Dock in Settings, it says so itself, before its first window. -->
 
     <!-- Required to drive System Events and bring the VS Code window to the
          front. Without this key macOS blocks the AppleScript. -->
