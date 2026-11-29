@@ -40,6 +40,7 @@ enum TeamSuite {
             t.expectEqual(exec.text.split(separator: "\n").first.map(String.init),
                           "✓ Core Exec Team (core-exec-team): 3 roles, org chart, director ceo, account default")
             t.expect(exec.text.contains("  qa → cto: claude, wakes by task, runs as task, permissions deny, 600000 tokens a week"), exec.text)
+            t.expect(exec.text.contains("Checked and kept, not active yet: agent, wake, every, runs, permissions, tokens, host, account and budget."), exec.text)
         },
 
         TestCase("team check: a link, a missing sidecar and a bad role are each said, and the exit is 1") { t in

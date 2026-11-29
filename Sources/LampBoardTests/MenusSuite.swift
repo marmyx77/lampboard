@@ -232,7 +232,7 @@ enum MenusSuite {
 
         TestCase("A team that cannot be stopped from here says why, in the entry (P10)") { t in
             t.expect(Menus.project(project(team: .running(.thisMac))).contains(
-                .item(.stopTeam, "Stop this team… (its team runs on this Mac: end its sessions)", enabled: false)), "no lampd holds it")
+                .item(.stopTeam, "Stop this team… (no lampd runs this team)", enabled: false)), "no lampd holds it")
             t.expect(Menus.project(project(team: .stopped(.notConnected("devmachine")))).contains(
                 .item(.resumeTeam, "Resume this team (devmachine is not connected)", enabled: false)), "its machine is away")
             t.expect(Menus.project(project(team: .stopped(.reached))).contains(.item(.resumeTeam, "Resume this team")), "and back")
@@ -248,9 +248,9 @@ enum MenusSuite {
             t.expectEqual(words(stopped: true, reach: .notConnected("devmachine"), running: true), "This team is stopped: resume it first")
             t.expectEqual(words(reach: .notConnected("devmachine")), "devmachine is not connected")
             t.expectEqual(words(running: true), "Running now")
-            t.expectEqual(words(manager: false), "lampd wakes this role on its own trigger only")
+            t.expectEqual(words(manager: false), "Nothing starts this role yet: lampd wakes the manager only")
             t.expectEqual(words(reach: .thisMac), "No lampd runs this team: nothing can wake it from here")
-            t.expectEqual(words(), "Wakes the manager at the next round")
+            t.expectEqual(words(), "Leaves a wake for the manager at lampd's next round, where lampd's config.json has `executor` on and names this project in `teams`")
             t.expect(DisabledReason.runNow(stopped: false, reach: .reached, running: false, isManager: true).enabled, "only then")
             t.expect(!DisabledReason.runNow(stopped: false, reach: .reached, running: false, isManager: false).enabled, "not a role's")
         },
@@ -302,7 +302,7 @@ enum MenusSuite {
             t.expectEqual(RemoveProjectQuestion.title("shop"), "Remove “shop” from Projects?")
             t.expectEqual(RemoveProjectQuestion.message(hasTeam: false),
                           "Its conversations go on and its folder stays. Its items stay in the Inbox.")
-            t.expect(RemoveProjectQuestion.message(hasTeam: true).hasSuffix("Its team goes on running: stop it first with Stop this team…."),
+            t.expect(RemoveProjectQuestion.message(hasTeam: true).hasSuffix("Its team stays as it is: to hold it, Stop this team… first."),
                      "a team goes on")
             t.expectEqual(ForgetQuestion.disconnect("devmachine").title, "Disconnect devmachine?")
             t.expectEqual(ForgetQuestion.forget(machine: "devmachine").title, "Forget devmachine?")

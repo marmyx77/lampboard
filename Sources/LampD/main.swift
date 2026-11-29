@@ -52,7 +52,7 @@ import Darwin
 //                                     (exit 0 launched, 3 held by a cap, 1 refused or failed)
 //   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
 //   lampd task list                   the tasks and their last runs
-//   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
+//   lampd round                       one Registro round now, with it, where `executor` is on, the wakes of the teams named in `teams`
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
 //   lampd team done --project p [--role r] [--failed] [--progress|--no-progress]   the run it let go ended

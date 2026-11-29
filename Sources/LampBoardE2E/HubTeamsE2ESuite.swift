@@ -17,6 +17,7 @@ enum HubTeamsE2ESuite {
         let shop = "/tmp/lbteams-e2e-\(app.home.lastPathComponent)/shop"
         let domain = "com.lampboard.app.test.\(app.home.lastPathComponent)"
 
+        let growing = (shop as NSString).deletingLastPathComponent + "/grow"
         let sevenFolder = (shop as NSString).deletingLastPathComponent + "/seven"
         let sevenIds = (1...7).map { "7777777\($0)-4444-4444-8444-444444444444" }
         var sleepers: [Process] = []
@@ -36,9 +37,10 @@ enum HubTeamsE2ESuite {
             try? FileManager.default.createDirectory(atPath: home + "/.lampboard", withIntermediateDirectories: true)
             try? FileManager.default.createDirectory(atPath: development, withIntermediateDirectories: true)
             try? FileManager.default.createDirectory(atPath: shop, withIntermediateDirectories: true)
+            try? TeamFolder.write(TeamDraft.blank(name: "grow").files(slug: "grow"), to: growing)
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
-            if let data = try? encoder.encode(TeamsWire([liveShop(folder: shop), seven(folder: (shop as NSString).deletingLastPathComponent + "/seven")])) {
+            if let data = try? encoder.encode(TeamsWire([liveShop(folder: shop), seven(folder: (shop as NSString).deletingLastPathComponent + "/seven"), grow(folder: growing)])) {
                 try? data.write(to: URL(fileURLWithPath: home + "/.lampboard/test-teams.json"))
             }
         }
@@ -85,9 +87,9 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(c["from"] as? String, "test")
                 a.expectEqual(c["header"] as? String, "Team · org chart · live")
                 a.expectEqual(c["roles"] as? [String], [
-                    "CEO [manager · Claude Code] working · Weekly priorities · wakes by task · per task, then ends · cap 400k tokens a week",
-                    "  CTO [opencode] needs you · Which staging host? · wakes by task · kept in tmux · reports to CEO · 1.2 M tokens this week of 1.5 M",
-                    "    QA [Claude Code] resting · every 2 hours · per task, then ends · reports to CTO · cap 600k tokens a week",
+                    "CEO [manager · Claude Code] working · Weekly priorities · lampd wakes it on a class change, if set to · cap 400k tokens a week, not enforced yet",
+                    "  CTO [opencode] needs you · Which staging host? · nothing starts it yet · reports to CEO · 1.2 M tokens this week · cap 1.5 M tokens a week, not enforced yet",
+                    "    QA [Claude Code] resting · nothing starts it yet · reports to CTO · cap 600k tokens a week, not enforced yet",
                 ])
                 a.expectEqual(c["proposals"] as? [String], ["growth"])
                 a.expectEqual(c["absences"] as? [String], ["Release notes (qa): blocked, and nothing says why"])
@@ -99,7 +101,7 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(wish(["teamPage": "newProject"]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "newProject" }, "the page is at the centre: \(teams())")
                 a.expectEqual(wish(["createProject": ["name": "Atlas Shop", "parent": development, "purpose": "The shop's site",
-                                                      "template": "product-engineering", "budget": 2_000_000, "git": true]]), 204)
+                                                      "template": "product-engineering", "budget": 2_000_000, "git": true, "goal": "Ten shops"]]), 204)
                 let folder = development + "/atlas-shop"
                 a.expect(wait(10) { (teams()["result"] as? String)?.hasPrefix("Created") == true }, "\(teams())")
                 a.expect(teams()["page"] is NSNull, "the page closes")
@@ -110,11 +112,20 @@ enum HubTeamsE2ESuite {
                 a.expect(FileManager.default.fileExists(atPath: folder + "/.git"), "a git repository")
                 let md = (try? String(contentsOfFile: folder + "/CLAUDE.md", encoding: .utf8)) ?? ""
                 a.expect(md.hasPrefix("# Atlas Shop\n\n- What it is: The shop's site\n"), md)
+                a.expect(md.contains("\n- Goal: Ten shops\n"), md)
+                // What a template asks for and nothing reads yet stays in its file, word for word (D220).
+                a.expectEqual(check.team?.role("qa")?.settings.every, 120)
+                a.expectEqual(check.team?.role("senior-coder")?.settings.permissions, .skip)
+                a.expectEqual(wish(["projectPage": ["root": folder]]), 204)
+                a.expect(wait(6) { (teams()["project"] as? [String: Any])?["goal"] as? String == "Ten shops" }, "the page shows the goal: \(teams()["project"] ?? "")")
+                a.expectEqual((teams()["project"] as? [String: Any])?["teamHeading"] as? String, "Team · org chart · from its files, no lampd runs it")
+                a.expectEqual(wish(["teamColumn": ["root": folder]]), 204)
                 a.expectEqual(entry("atlas-shop")["folder"] as? String, folder)
                 a.expectEqual(entry("atlas-shop")["roles"] as? [String], ["cto", "qa", "senior-coder"])
                 a.expect((report()["projects"] as? [String] ?? []).contains("+atlas-shop"), "in Projects: \(report()["projects"] ?? "")")
                 a.expect(wait(6) { (column()["roles"] as? [String])?.count == 3 }, "its column shows its team: \(column())")
                 a.expectEqual(column()["from"] as? String, "this Mac")
+                a.expectEqual(wish(["teamPage": "none"]), 204)
             },
 
             TestCase("New project refuses what cannot be made, and writes nothing") { a in
@@ -135,7 +146,7 @@ enum HubTeamsE2ESuite {
                                                   "add": ["Writer"], "directorSession": "conversation-1"]]), 204)
                 a.expect(wait(8) { entry("blog")["mode"] as? String == "org" }, "teams.json: \(entry("blog"))")
                 a.expectEqual(entry("blog")["director"] as? String, "lead")
-                a.expectEqual(entry("blog")["directorSession"] as? String, "conversation-1", "no second manager is born")
+                a.expectEqual(entry("blog")["directorSession"] as? String, "conversation-1", "the conversation the manager's items go to")
                 let team = TeamFolder.check(folder: blog).team
                 a.expectEqual(team?.role("writer")?.reportsTo, "lead")
             },
@@ -149,7 +160,7 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(wish(["applyTeam": ["root": folder, "off": ["qa"], "add": ["Growth"]]]), 204)
                 a.expect(wait(8) { (entry("atlas-shop")["roles"] as? [String]) == ["cto", "growth", "senior-coder"] }, "\(entry("atlas-shop"))")
                 let t = teams()
-                a.expectEqual(t["diff"] as? [String], ["+ Growth joins · Claude Code · wakes by task", "− QA leaves: its open items go to CTO"])
+                a.expectEqual(t["diff"] as? [String], ["+ Growth joins", "− QA leaves: its open items go to CTO"])
                 a.expectEqual(t["heir"] as? String, "cto")
                 a.expectEqual(t["gone"] as? [String], ["atlas-shop/qa"])
                 a.expect(!FileManager.default.fileExists(atPath: folder + "/agents/qa"), "qa left the folder")
@@ -241,14 +252,31 @@ enum HubTeamsE2ESuite {
                 a.expect((teams()["result"] as? String)?.contains("test") == true, "said where it went: \(teams())")
                 let atlas = development + "/atlas-shop"
                 if TeamFolder.hasTeam(atlas) {
-                    a.expectEqual(wish(["addRole": ["root": atlas, "name": "Clip editor", "agent": "claude", "every": 60, "tokens": 2_000_000]]), 204)
+                    a.expectEqual(wish(["addRole": ["root": atlas, "name": "Clip editor"]]), 204)
                     a.expect(wait(8) { TeamFolder.check(folder: atlas).team?.role("clip-editor") != nil }, "\(teams())")
                     let added = TeamFolder.check(folder: atlas).team?.role("clip-editor")
                     let team = TeamFolder.check(folder: atlas).team
                     a.expectEqual(added?.reportsTo, team?.director ?? team?.manager, "under the director")
-                    a.expectEqual(added?.settings.every, 60)
+                    a.expectEqual(added?.settings, RoleSettings(), "with a team file's defaults")
+                    a.expectEqual(team?.role("senior-coder")?.settings.permissions, .skip, "the others' settings as they were")
                 }
                 a.expectEqual(wish(["teamPage": "none"]), 204)
+            },
+
+            TestCase("a proposed role: written first and answered after; one that cannot be written leaves its proposal open (D221)") { a in
+                guard ready() else { return a.fail("no instance") }
+                // The shop's folder has no team: its proposal cannot be added, and nothing is answered.
+                a.expectEqual(wish(["answerProposal": ["root": shop, "item": "p1", "add": true]]), 204)
+                a.expect(wait(6) { (teams()["result"] as? String)?.contains("its proposal stays open") == true }, "\(teams())")
+                a.expect(teams()["lastAnswer"] is NSNull, "no yes was said: \(teams()["lastAnswer"] ?? "")")
+                // A team that is there: the role in the folder, then the yes.
+                a.expectEqual(wish(["answerProposal": ["root": growing, "item": "p2", "add": true]]), 204)
+                a.expect(wait(6) { teams()["lastAnswer"] as? String == "p2 add" }, "\(teams())")
+                let team = TeamFolder.check(folder: growing).team
+                a.expectEqual(team?.role("growth")?.settings.tokens, 300_000, "\(TeamFolder.check(folder: growing).problems)")
+                // Its yes did not go (the machine is not connected): said again, the role is not written twice.
+                a.expectEqual(wish(["answerProposal": ["root": growing, "item": "p2", "add": true]]), 204)
+                a.expect(wait(6) { (teams()["result"] as? String)?.hasPrefix("Growth is already in the team.") == true }, "\(teams())")
             },
 
             TestCase("a project of seven conversations, six at rest: every one is under it, the director first, none behind a cap") { a in
@@ -291,6 +319,15 @@ enum HubTeamsE2ESuite {
                 a.expect(!app.isRunning, "stopped")
             },
         ])
+    }
+
+    /// A flat team with a role proposed.
+    static func grow(folder: String) -> TeamLive {
+        TeamLive(project: "grow", folder: folder, name: "grow", mode: .flat, account: "default",
+                 roles: [.init(slug: "lead", name: "Lead", agent: "claude", how: "wakes by task · per task, then ends")],
+                 proposals: [.init(item: "p2", role: "growth", name: "Growth", why: "Nobody follows up.", tokens: 300_000,
+                                   instructions: "You follow up.", agent: "claude")],
+                 at: Date(timeIntervalSince1970: 1_900_000_000))
     }
 
     /// A team whose director's conversation is the last of seven.

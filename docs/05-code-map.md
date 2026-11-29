@@ -5,19 +5,19 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  44,123 lines · 283 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  28,039 lines · 172 files   1898 cases, instantaneous
-  LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
+  LampBoardCore/  44,257 lines · 284 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    40,166 lines · 207 files   shell: AppKit, network, windows
+  LampBoardTests/  28,095 lines · 172 files   1902 cases, instantaneous
+  LampBoardE2E/    7,370 lines · 29 files   246 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         9,196 lines · 49 files   lampd: the Linux machine's service
+  LampDKit/         9,198 lines · 49 files   lampd: the Linux machine's service
   LampD/              710 lines · 1 files   lampd's command line
-  LampDTests/         4,555 lines · 18 files   lampd's suite, on Linux
+  LampDTests/         4,556 lines · 18 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2486,14 +2486,23 @@ writes them whole, and moves a leaving role's folder aside, never deleting it.
 
 ### `TeamDraft.swift`
 The team a sheet edits (New project, «Add a team…», «Change team…»): roles on or off,
-Flat or Org chart, the director, the account, the budget; what a role that is off
-owned passes to the manager. `TeamChange`: the diff in the sheet's words, the heir of
+Flat or Org chart, the director; the account, the budget and each role's settings
+carried as they were; what a role that is off owned passes to the manager. `TeamChange`: the diff in the sheet's words, the heir of
 a leaving role's items, and the `project/role` owners `lampd item gone` is given.
 
 ### `TeamPickers.swift`
-What a role's pickers offer — when it wakes, how it runs, its permissions — in one
-vocabulary for the team's sheets and *Add role* (D193). `TeamChange.runs` and
+The words of a role's kept settings — when it wakes, how it runs, its permissions —
+in one vocabulary for the team's sheets and *Add role* (D193). `TeamChange.runs` and
 `TeamLive.how` keep their own words: they are sentences.
+
+### `TeamStanding.swift`
+What of a team's settings acts today and what is only kept (D220): each inactive one
+with its plain reason, a role's kept values in the pickers' words, what of a template
+has no effect, the manager's badge.
+
+> **Touching here** takes a setting back to life or puts it to rest: its control, its
+> line in `Contracts/team-keys.json` and its reader move together, and
+> `Scripts/check-team-keys.py` says when they did not.
 
 ### `TeamCatalog.swift`
 The five example teams of `Tests/teams`, carried in the app as templates;
@@ -2501,7 +2510,7 @@ The five example teams of `Tests/teams`, carried in the app as templates;
 
 ### `TeamLive.swift`
 A team as it runs: its chart in order, each role's agent, state (working, needs you,
-waiting, resting), how it wakes and runs, its cap; the open role proposals; the
+waiting, resting), what its file says of how it wakes and runs, its cap; the open role proposals; the
 brake's log; the absences; the director's conversation from `teams.json`; what each
 role spent in seven days, where its machine counts it (`Measure`; `TeamSpend`), never
 its cap. `lampd`
@@ -2531,13 +2540,13 @@ New project writes, the team's own measure under «How it works».
 Registro's routing reads; moved here from `lampd` so the Mac writes the same file.
 
 ### `NewProject.swift`
-«New project…» in four parts: what it is, who pays, the rules with a budget in
-tokens, the team. `CLAUDE.md`'s three lines and rules, the `.gitignore`, the POSIX
+«New project…» in four parts: what it is, who pays, the rules, the team.
+`CLAUDE.md`'s three lines, its goal and its rules, the `.gitignore`, the POSIX
 script that makes the folder on a machine, and `lampd team apply`'s command line.
 
 ### `AgentChoice.swift`
-The agents a role can run: Claude Code, Antigravity, opencode, the person's own
-command, Codex only where it is installed.
+The agents a role's file can name: Claude Code, Antigravity, opencode, the person's
+own command, Codex only where it is installed. Nothing runs a role by it yet (D220).
 
 ---
 
@@ -2917,11 +2926,10 @@ the band.
 
 ### `HubTeamHow.swift`
 «How it works» (the mock's `teamView`): who reports to whom, the director as the
-filter, and how the manager wakes — the digest and «each wake starts fresh» written
-into the team, LampBoard's fixed rules shown and not switchable —; and a role at rest
-on a click (the mock's `runView`): what the machine said of it, read only, and
-«Run now», confirmed with what it may spend, which asks its machine for a wake
-through the brake (STOP holds it, the caps bound it).
+filter, and how the manager wakes — what is so ticked, what is not unticked with its
+reason, the kept digest timer drawn not active (D220) —; and a role at rest on a
+click (the mock's `runView`): what the machine said of it, read only, and «Run now»,
+which leaves the manager a wake on its machine; another role's says nothing starts it.
 
 ### `HubMockStyle.swift`
 The approved mock's measures for the views drawn to match it: its line height of 1.4
@@ -2933,26 +2941,27 @@ The teams in the Hub (§4.3, §4.7): what each machine's `lampd` sends of its te
 they run (`NodeToMac.teams`; under a fake home also `.lampboard/test-teams.json`), the
 teams of this Mac's folders read from the disk off the main thread, and the writes —
 `TeamFolder.apply` and `~/.lampboard/teams.json` here, `lampd team apply` over ssh
-there; New project's folder, files and git; a role proposal's «Add», which answers
-the item and writes the role, and «Not now».
+there; New project's folder, files and git; a role proposal's «Add», which writes
+the role and then answers the item (D221), and «Not now».
 
 ### `HubTeamColumn.swift`
 The open project's team as the last column (the mock's `.ttree`): you, the manager,
-the roles under it, each with its lamp, what it does, how it runs and its cap; the
+the roles under it, each with its lamp, what it does, what starts it and its kept cap; the
 role proposals with Add and Not now; the absences; the brake's skipped wakes; and
 Add role, Change team…, or Add a team…. `HubTeamText` says it all without SwiftUI.
 
 ### `HubTeamPages.swift`
 The centre's pages for the teams, drawn as the mock's `.np`: the frame, the sections
 and fields; the team editor shared by New project, Add a team and Change team —
-where it starts, Flat or Org chart, the manager, each role's agent, wake, runs,
-permissions and cap —; Add a team with «Make this conversation the manager?» (I21);
+where it starts and what of a template has no effect, Flat or Org chart, the manager,
+each role's kept settings, not active (`HubInactive`, D220) —; Add a team with the
+conversation the manager's items go to (I21);
 Change team with its diff, the heir and the owners passed on, before anything is
 applied.
 
 ### `HubNewProject.swift`
-New project… in four parts — what it is, who pays and who signs, the rules with a
-budget in tokens, the team — and what Create will do; Attach a project…: a machine,
+New project… in four parts — what it is, who pays and who signs (not active yet), the
+rules as lines of CLAUDE.md, the team — and what Create will do; Attach a project…: a machine,
 a folder, what LampBoard found there (`AttachFindings`), Attach, and a session there
 now with the choices every start has.
 
@@ -3275,7 +3284,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1898 cases
+## `LampBoardTests/` — 1902 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3550,7 +3559,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 245 cases
+## `LampBoardE2E/` — 246 cases
 
 | Suite | Covers |
 |---|---|
@@ -3726,6 +3735,7 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/test.sh` | both suites, the Mac as a source, the Core and NodeLink built for iOS, what the Mac app links, the pins, then the documentation check |
 | `Scripts/test-ios.sh` | builds the Core, then NodeLink, for the iOS simulator with warnings as errors (D173, D175); the packages' clones are kept between runs. Exits 3 where there is no iOS SDK. Part of `test.sh`, attacked by `bite.sh` with an `import AppKit` |
 | `Scripts/check-app-links.sh` | reads the manifest as a Mac does and fails if the Mac app reaches a product of another package but the ssh server's four (swift-nio-ssh, swift-nio, swift-crypto) through `LampBoardMacSource` (D175, D180): Citadel stays NodeLink's. Exits 3 off a Mac. Part of `test.sh`, attacked by `bite.sh --links` with the app naming NodeLink |
+| `Scripts/check-team-keys.py` | the keys the team pages write, found in their source, against `Contracts/team-keys.json` and the code it names as their reader (D222); part of `check-docs.sh`, attacked by `bite.sh` |
 | `Scripts/check-pins.sh` | every package the dependency graph reaches has a pin in the committed `Package.resolved`, at the version the graph uses, and the build did not move one. SwiftPM itself says nothing when a pin is missing (measured). Exits 3 where there is no swift. Part of `test.sh`, attacked by `bite.sh --pins` with BigInt's pin removed |
 | `Scripts/test-mac-source.sh` | the Mac as a source for the phone (W5): `MacSourceTests` on a Mac, or in the pinned `swift` image elsewhere (no AppKit needed); exits 3 with neither. Part of `test.sh`, attacked by `bite.sh --macsource` |
 | `Scripts/test-nodelink.sh` | NodeLink over a real OpenSSH (D175): builds NodeLink and `V1ReferenceNode` in the pinned `swift` image, starts a node in a second container with the read key forced to the reference node's `stdio`, and runs `NodeLinkCheck` — the conformance battery and the key bites — on a network of its own. Needs docker, so not on the test Mac: exits 3 there. Attacked by `bite.sh --nodelink`: the forced command dropped, any host key let in, a row's field renamed |
@@ -3746,5 +3756,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and twenty-four violations and demands two hundred and twenty-four catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and twenty-seven violations and demands two hundred and twenty-seven catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

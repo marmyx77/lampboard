@@ -277,6 +277,33 @@ s = open(p).read()
 open(p, "w").write(s.replace("Settings › Other machines", "Settings › Other Macs", 1))
 PY
 
+gate "Every control of the team pages has a reader"
+
+protect Sources/LampBoardApp/Hub/HubTeamPages.swift
+attack "a control back on a key nothing reads" "writes RoleSettings.runs, which nothing reads" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubTeamPages.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("HubKeptSettings(settings: r.settings)", 'Picker("", selection: role.settings.runs) {}', 1))
+PY
+
+protect Sources/LampBoardApp/Hub/HubNewProject.swift Sources/LampBoardCore/Teams/NewProject.swift
+attack "a new field of New project that nobody reads" "writes NewProject.colour, which the list does not have" <<'PY'
+p = "Sources/LampBoardCore/Teams/NewProject.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("    public var audience: String\n", "    public var audience: String\n    public var colour = \"\"\n", 1))
+p = "Sources/LampBoardApp/Hub/HubNewProject.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("text: $p.audience)", 'text: $p.audience); TextField("", text: $p.colour)', 1))
+PY
+
+# The control stays, and the engine stops reading what it writes.
+protect Sources/LampDKit/ItemReach.swift
+attack "the reader of a key gone from the engine" "Team.directorSession: its reader" <<'PY'
+p = "Sources/LampDKit/ItemReach.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let team = teams.projects[project], team.director == role, let session = team.directorSession { return current(session) }", "// if let team = teams.projects[project], team.director == role, let session = team.directorSession { return current(session) }"))
+PY
+
 gate "Code ported from Paperclip is credited"
 
 protect Ported/PAPERCLIP.md

@@ -366,12 +366,13 @@ lampd team check ~/teams/shop
   ceo: claude, wakes by task, runs as tmux, permissions deny, 400000 tokens a week
   cto → ceo: claude, wakes by task, runs as tmux, permissions skip, 1500000 tokens a week
   qa → cto: claude, wakes by timer, runs as task, permissions deny, 600000 tokens a week
+  Checked and kept, not active yet: agent, wake, every, runs, permissions, tokens, host, account and budget. lampd wakes an org chart's director only, where `executor` is on and `teams` names the project.
 ```
 
-- **Not yet:** anything that starts or wakes the roles from this file. `wake`,
-  `every`, `runs`, `permissions` and `tokens` are checked, and nothing acts on
-  them: `lampd` launches nothing. The roles below are started by hand, and the
-  director's wake is a script of your own.
+- **Not yet:** anything that starts the roles from this file. `agent`, `wake`,
+  `every`, `runs`, `permissions`, `tokens` and `account` are checked and kept, and
+  nothing acts on them. The roles below are started by hand, and the director's wake
+  is a script of your own, or lampd's with the `teams.json` further down.
 - **Other agents** run a task through the `command` adapter: any executable that
   reads the task's spec as JSON on standard input and writes the result as JSON on
   standard output (`"adapter": "command", "command": "/abs/path/to/your-adapter"`).
@@ -426,7 +427,8 @@ lampd item new --kind question --project shop --role cto --account work \
 - A director silent for half an hour with blocked items waiting is one problem,
   «Director not responding», which closes by itself when it speaks again.
 - A role that wants a new colleague writes a `role_proposal`; it has no default and
-  no deadline, and becomes «Not now» after seven days unanswered.
+  no deadline, and becomes «Not now» after seven days unanswered. Add it on the Mac:
+  a yes from the phone closes the item and writes no role.
 
 ### Waking the director
 

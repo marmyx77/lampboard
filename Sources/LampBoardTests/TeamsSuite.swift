@@ -132,7 +132,7 @@ enum TeamsSuite {
             let c = check(files("front-desk"), folder: "front-desk")
             t.expect(c.isValid, "\(said(c))")
             t.expectEqual(c.notes.map(\.description),
-                          [".lampboard.yaml: roles.front-desk wakes on a timer on the Mac, which sleeps: its wakes wait while the Mac does"])
+                          [".lampboard.yaml: roles.front-desk asks for a timer on the Mac, which sleeps: kept, and nothing starts it yet"])
         },
 
         // MARK: precise errors

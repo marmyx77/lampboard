@@ -60,7 +60,12 @@ public struct RoleProposal: Codable, Sendable, Hashable {
     }
 
     /// The options of its item: the only yes, and «Not now».
-    public var options: [ItemOption] { [ItemOption(id: Self.add, label: "Add \(name)"), ItemOption(id: Self.notNow, label: "Not now")] }
+    public var options: [ItemOption] {
+        [ItemOption(id: Self.add, label: "Add \(name)", detail: Self.addDetail), ItemOption(id: Self.notNow, label: "Not now")]
+    }
+
+    /// What a yes does today: only the Mac app writes a role (D221).
+    public static let addDetail = "On the Mac the role is written into the team. Answered on another device, it closes this item and no role is written."
 
     /// The option that adds the role. The only yes: an answer with any other
     /// option, or with words, adds nothing.
@@ -91,8 +96,9 @@ public struct RoleProposal: Codable, Sendable, Hashable {
     ///   conversation of the person's that belongs to no role.
     public func item(id: String, project: String, by proposer: String?, account: String, session: String? = nil,
                      now: Date) -> RegistroItem {
-        var detail = "Why: \(why)\nBudget: \(tokens) tokens a week"
+        var detail = "Why: \(why)\nCap: \(tokens) tokens a week"
         if let estimate = estimatedTokens { detail += ", expected \(estimate)" }
+        detail += " (not enforced yet)"
         if let boss = reportsTo { detail += "\nReports to: \(boss)" }
         if !tools.isEmpty { detail += "\nNeeds: \(tools.joined(separator: ", "))" }
         return RegistroItem(

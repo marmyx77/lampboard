@@ -7821,3 +7821,60 @@ What it asked before stays in its conversation, with the time it was asked.
 question: the person would have answered one question and the agent read another.
 
 **Signal to revisit.** An adapter whose title has a counter, asking anew at every run.
+
+## D220 · A control that does nothing is drawn not active, with its reason, or is taken out
+
+**Decided.** No control, sentence, menu, `--help` line or document promises an effect that
+does not exist. Of the team pages' twenty-four that did:
+
+- **Not active, in its place** (`HubInactive`, `TeamStanding.Inactive`): a role's agent, when
+  it wakes, how it runs, its permissions, its cap and its machine; the project's account,
+  fallback and weekly budget; the manager's digest timer and fresh start. The kept value is
+  drawn dimmed, takes no click, and the plain reason is beside it. Nothing is rewritten: what
+  a team's file says stays in it, word for word, for the code that will read it.
+- **Taken out**: *Interview me*; the tick boxes of *How it works* that were not so (a wake on
+  your words, one mailbox, progress only in the Registro are unticked or said as they are);
+  the promises New project wrote into `CLAUDE.md` (parking at 80%, what a limit does).
+- **Made true**: *Goal* is a field of New project, written as `CLAUDE.md`'s `- Goal:` line,
+  which the project's page reads; a timer in a role's file silences no absence; the viewer's
+  links say *Open CLAUDE.md*, because it does not edit.
+- **Said as it is**: *Run now* leaves the manager a wake, taken where lampd's `executor` is on
+  and `teams` names the project; a chosen manager's conversation gets its items, and lampd's
+  first wake still opens another; what agents decide alone is an instruction in `CLAUDE.md`;
+  a template's unowned skills and its tasks are named as having no effect.
+
+**Why.** On 29 November 2026 the person asked for parity with a product whose controls work,
+and an inventory of ours found twenty-four that wrote keys nothing read. A control that
+answers a click with nothing teaches that the others may do the same.
+
+**Signal to revisit.** A setting here that gains a reader: its control comes back in the same
+change, with a case from the gesture to the effect.
+
+## D221 · A proposed role is written before its yes is said
+
+**Decided.** *Add*, in the team column or in the Mac's Inbox, writes the role into the team's
+folder first and answers the proposal after. A role that could not be written leaves its
+proposal open, with the reason; one written whose yes did not go is not written twice. The
+option itself says what it does (`RoleProposal.addDetail`): from another device the yes closes
+the item and no role is written, because only the Mac writes one today.
+
+**Why.** The yes was said first, so a write that failed closed the proposal with no role, and
+nobody was told.
+
+**Signal to revisit.** The node writing the role on the yes: then every device's yes is the
+same, and the Mac must stop writing it.
+
+## D222 · The team's keys and their readers are a list, checked at every run
+
+**Decided.** `Contracts/team-keys.json` names each key of a team with what reads it: code that
+acts (`engine`, `act`), the file it makes (`file`), or nothing, with the reason. The gate
+*Every control of the team pages has a reader* finds what the pages write in their source and
+fails on a key the list does not have, one nothing reads, a reader no longer in the code, or a
+key of the types the list forgot.
+
+**Why.** Every suite was green over the twenty-four: a suite asks whether the key is written.
+Run over the tree before D220 the check names nine keys written by controls and read by
+nothing.
+
+**Signal to revisit.** A control that writes by a road the check does not see: a helper in a
+file that is not in its `pages`.

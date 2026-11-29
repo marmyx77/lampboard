@@ -3,8 +3,8 @@ import LampBoardCore
 import SwiftUI
 
 /// «New project…» ⇧⌘N (§4.7, the mock's `npView`): one page in four parts —
-/// what it is, who pays and who signs, the rules with a budget in tokens, the
-/// team — and what Create will do, said before it does it.
+/// what it is, who pays and who signs, the rules, the team — and what Create will
+/// do, said before it does it. What nothing reads yet is drawn not active (D220).
 struct HubNewProjectPage: View {
     @ObservedObject var teams: HubTeams
     let hosts: [String]
@@ -13,22 +13,16 @@ struct HubNewProjectPage: View {
     @State private var p = NewProject(parent: HubNewProjectPage.defaultParent, team: TeamDraft.blank(name: "project"))
     @State private var start: HubTeamStart = .blank
     @State private var machine = ""
-    @State private var budget = ""
-    @State private var fallback = ""
 
     static var defaultParent: String {
         let development = AppConfig.homeDirectory.appendingPathComponent("Development").path
         return FileManager.default.fileExists(atPath: development) ? development : AppConfig.homeDirectory.path
     }
 
-    private var accounts: [String] { ["default"] + NewSession.Account.found(in: AppConfig.homeDirectory.path).map(\.name) }
-
     /// The sheet's project with what the fields hold now.
     private var project: NewProject {
         var out = p
         out.host = machine.isEmpty ? nil : machine
-        out.budget = HubTeamEditor.tokens(budget)
-        out.fallback = fallback.isEmpty ? nil : fallback
         if var team = out.team {
             team.name = p.name.isEmpty ? team.name : p.name
             out.team = team
@@ -37,7 +31,7 @@ struct HubNewProjectPage: View {
     }
 
     var body: some View {
-        HubPage(title: "New project", meta: "One page. Everything here can be changed later on the project.", cancel: { teams.page = nil }) {
+        HubPage(title: "New project", meta: "One page: its folder, its CLAUDE.md and its team.", cancel: { teams.page = nil }) {
             HubPageSection(title: "1 · What it is", sub: "folder, repository and CLAUDE.md") {
                 HubPageField(label: "Name") {
                     TextField("shop", text: $p.name).textFieldStyle(.roundedBorder).accessibilityIdentifier("hub.np.name")
@@ -58,6 +52,9 @@ struct HubNewProjectPage: View {
                     }
                 }
                 HubPageField(label: "What it is for") { TextField("", text: $p.purpose).textFieldStyle(.roundedBorder) }
+                HubPageField(label: "Goal", hint: "A line of CLAUDE.md, which Claude Code reads, shown on the project's page.") {
+                    TextField("", text: $p.goal).textFieldStyle(.roundedBorder).accessibilityIdentifier("hub.np.goal")
+                }
                 HubPageField(label: "Where it comes from") { TextField("", text: $p.origin).textFieldStyle(.roundedBorder) }
                 HubPageField(label: "Who it is for") { TextField("", text: $p.audience).textFieldStyle(.roundedBorder) }
                 HubPageField(label: "Repository", hint: "LampBoard adds the remote; it does not create the repository on GitHub.") {
@@ -68,33 +65,26 @@ struct HubNewProjectPage: View {
                 }
                 HubPageField(label: "Will be created") { HubPageValue(text: project.folderName.isEmpty ? "—" : project.folder) }
             }
-            HubPageSection(title: "2 · Who pays and who signs", sub: "one account per project; every role inherits it") {
-                HubPageField(label: "Claude account") {
-                    Picker("", selection: $p.account) { ForEach(accounts, id: \.self) { Text($0).tag($0) } }
-                        .labelsHidden().fixedSize().accessibilityIdentifier("hub.np.account")
+            HubPageSection(title: "2 · Who pays and who signs", sub: "not active yet") {
+                HubPageField(label: "Claude account", hint: TeamStanding.Inactive.account.sentence) {
+                    HubInactive(.account, label: "Claude account", value: p.account)
                 }
-                HubPageField(label: "When it runs out", hint: fallback.isEmpty ? "With none, a limit stops the project and says so in your Inbox." : nil) {
-                    Picker("", selection: $fallback) {
-                        Text("none").tag("")
-                        ForEach(accounts.filter { $0 != p.account }, id: \.self) { Text($0).tag($0) }
-                    }
-                    .labelsHidden().fixedSize()
+                HubPageField(label: "When it runs out", hint: TeamStanding.Inactive.fallback.sentence) {
+                    HubInactive(.fallback, label: "When it runs out", value: "none")
                 }
             }
-            HubPageSection(title: "3 · Rules", sub: "what agents decide alone, what stays yours") {
+            HubPageSection(title: "3 · Rules", sub: "lines of CLAUDE.md, instructions to the agents: nothing enforces them") {
                 Toggle("Merge to main after green checks and the reviewer's pass", isOn: $p.alone.merge).toggleStyle(.checkbox)
                 Toggle("Deploy previews", isOn: $p.alone.previews).toggleStyle(.checkbox)
                 Toggle("Deploy to production (it can be rolled back)", isOn: $p.alone.production).toggleStyle(.checkbox)
-                (Text("Always yours: ").bold() + Text(NewProject.alwaysYours) + Text(" · with a step and a reason").foregroundColor(HubPalette.faint))
+                (Text("Always yours: ").bold() + Text(NewProject.alwaysYours) + Text(" · with a step and a reason; " + NewProject.alwaysYoursHow).foregroundColor(HubPalette.faint))
                     .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
-                HubPageField(label: "Weekly budget", hint: "In tokens, not dollars: 3M, 500k. A task parks at 80% of the window and never stops halfway.") {
-                    TextField("none", text: $budget).textFieldStyle(.roundedBorder).frame(maxWidth: 200).accessibilityIdentifier("hub.np.budget")
+                HubPageField(label: "Weekly budget", hint: TeamStanding.Inactive.budget.sentence) {
+                    HubInactive(.budget, label: "Weekly budget", value: "none")
                 }
             }
             HubPageSection(title: "4 · Team", sub: "start from a template, from blank, or from none") {
-                HubTeamEditor(draft: $p.team, start: $start,
-                              starts: [.none, .blank] + TeamCatalog.templates.map { .template($0.slug) } + [.interview],
-                              account: p.account, host: machine.isEmpty ? nil : machine)
+                HubTeamEditor(draft: $p.team, start: $start, starts: [.none, .blank] + TeamCatalog.templates.map { .template($0.slug) })
             }
             HubPageSection(title: "What happens when you press Create") {
                 VStack(alignment: .leading, spacing: 3) {
@@ -119,7 +109,7 @@ struct HubNewProjectPage: View {
         }
         .onChange(of: start) { _, next in
             switch next {
-            case .none, .interview, .current: p.team = nil
+            case .none, .current: p.team = nil
             case .blank: p.team = TeamDraft.blank(name: p.name.isEmpty ? "project" : p.name)
             case .template(let slug): p.team = TeamCatalog.template(slug)?.draft()
             }
