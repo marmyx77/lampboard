@@ -24,7 +24,8 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var reportsTo: String?
         /// `RoleSettings.Agent`'s raw value.
         public var agent: String
-        /// How it wakes and how it lives, in words: «every 2 hours · per task, then ends».
+        /// What its file says of how it wakes and lives: «every 2 hours · per task, then
+        /// ends». Kept, and not active yet (`TeamStanding`).
         public var how: String
         public var host: String
         /// The cap, tokens a week.
@@ -180,7 +181,7 @@ public struct TeamLive: Codable, Sendable, Equatable {
             let ledger = ledgers["\(project)/\(role.slug)"]
             if let run = ledger?.running { running[role.slug] = "since \(clock(run.startedAt))" }
             if ledger?.pending.isEmpty == false { intents[role.slug] = .queuedWake }
-            if role.settings.wake == .timer { intents[role.slug] = intents[role.slug] ?? .scheduled }
+            // A timer in its file is no intent: no timer starts a role yet (D220).
             let held = open.filter { AssignedWork.assignee($0) == role.slug && $0.item.kind != .roleProposal }
             let state: State
             let doing: String?

@@ -254,11 +254,11 @@ A team is a folder: `TEAM.md` names it and its manager, each role is
 
 ```yaml
 schema: lampboard/v1
-mode: org            # or flat: no director, roles wake by task
+mode: org            # or flat: no director
 director: ceo        # the top of the chart: TEAM.md's manager
-account: default     # every role runs on it; a role never chooses its own
-budget: 3000000      # the team's tokens a week (optional)
-roles:
+account: default     # a name on the team's items; a role never chooses its own
+budget: 3000000      # kept: tokens a week (optional)
+roles:               # kept, each of them
   qa:
     agent: claude    # antigravity, opencode, command (your own), codex, consult
     wake: timer      # or task
@@ -267,6 +267,13 @@ roles:
     permissions: deny  # skip; ask only for a role in a session open in front of the person
     tokens: 500000   # a week
 ```
+
+**Not active yet** (D220): `agent`, `wake`, `every`, `runs`, `permissions`, `tokens`,
+`host`, `account` and `budget` are checked and kept, and nothing acts on them. No
+timer starts a role, no cap is compared with what was spent, and no run changes
+account. What acts is `mode` and `director`: a role's questions go to the director,
+and lampd wakes the director alone, where `executor` is on and `teams` names the
+project, with the adapter, `configDir` and `tokens` of `teams.json`.
 
 `lampd team check <folder>` says what is wrong, one sentence per problem, and exits 1.
 It reads only the team's files: `TEAM.md`, the sidecar, and what sits under
@@ -290,7 +297,9 @@ lampd item new --kind role_proposal --project <folder> --role <you> --title "Add
 ```
 
 It has no default and no deadline: nothing happens unless the person adds it, and
-after seven days unanswered it becomes «Not now». In an org chart a role's proposal
+after seven days unanswered it becomes «Not now». The role is written by the Mac
+app, which then says the yes; a yes from another device closes the item and writes
+no role (D221). In an org chart a role's proposal
 goes to the director first, like its questions.
 
 Whatever wakes a director asks the brake first:

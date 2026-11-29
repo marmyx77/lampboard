@@ -7,7 +7,7 @@ public enum DisabledReason {
     /// Whether the machine that runs a team can be asked anything now.
     public enum TeamReach: Equatable, Sendable {
         case reached
-        /// The team runs on this Mac: no `lampd` holds it.
+        /// The team's files are on this Mac: no `lampd` holds it, and nothing runs it.
         case thisMac
         case notConnected(String)
 
@@ -21,7 +21,7 @@ public enum DisabledReason {
         public var why: String? {
             switch self {
             case .reached: return nil
-            case .thisMac: return "its team runs on this Mac: end its sessions"
+            case .thisMac: return "no lampd runs this team"
             case .notConnected(let host): return "\(host) is not connected"
             }
         }
@@ -33,11 +33,11 @@ public enum DisabledReason {
         if case .notConnected(let host) = reach { return (false, "\(host) is not connected") }
         if running { return (false, "Running now") }
         if reach == .thisMac { return (false, "No lampd runs this team: nothing can wake it from here") }
-        if !isManager { return (false, "lampd wakes this role on its own trigger only") }
-        return (true, "Wakes the manager at the next round")
+        if !isManager { return (false, "Nothing starts this role yet: lampd wakes the manager only") }
+        return (true, "Leaves a wake for the manager at lampd's next round, \(TeamStanding.wakesWhere)")
     }
 
-    /// Under *Team digest* and *Each wake starts…* while the team is Flat.
+    /// Over the manager's rules while the team is Flat.
     public static let flatTeam = "Only in Org chart: a flat team has no manager."
 
     /// Under *Start* and *Look* while the folder is not one.
@@ -52,7 +52,7 @@ public enum RemoveProjectQuestion {
 
     public static func message(hasTeam: Bool) -> String {
         "Its conversations go on and its folder stays. Its items stay in the Inbox."
-            + (hasTeam ? " Its team goes on running: stop it first with \(ActionName.stopTeam.label)." : "")
+            + (hasTeam ? " Its team stays as it is: to hold it, \(ActionName.stopTeam.label) first." : "")
     }
 
     public static let confirm = "Remove"

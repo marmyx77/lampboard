@@ -67,15 +67,16 @@ Measured on an M-series Mac, 29 August 2026.
 
 | Gate | Claims | Tier | Proven by | Runs in | Time |
 |---|---|---|---|---|---|
-| Domain suite (1898 cases) | the pure logic behaves | filesystem | `bite.sh --swift` breaks a comparison and demands exit 1 | CI, `test.sh` | 1.9 s |
+| Domain suite (1902 cases) | the pure logic behaves | filesystem | `bite.sh --swift` breaks a comparison and demands exit 1 | CI, `test.sh` | 1.9 s |
 | The instrument (19 proofs) | the assertions can fail | filesystem | `bite.sh --swift`, three mutations of TestKit | every suite run, first | in the above |
-| End-to-end suite (245 cases) | the real binary, over HTTP, against a fake home | filesystem | the suite launches the shipped binary; a broken build cannot pass it | CI, `test.sh` | 42 s |
+| End-to-end suite (246 cases) | the real binary, over HTTP, against a fake home | filesystem | the suite launches the shipped binary; a broken build cannot pass it | CI, `test.sh` | 42 s |
 | Figures in the code map | every stated line count, file count and case count | filesystem | `bite.sh` drifts a figure, then rewords the table away | CI, `test.sh` | 0.5 s (all nine) |
 | Links between documents | every relative link and anchor resolves | filesystem | `bite.sh` breaks a link, then deletes a guarded document | CI, `test.sh` | ” |
 | Figures outside the code map | README and docs state the same numbers | filesystem | `bite.sh` drifts one, then rewords the sentence away | CI, `test.sh` | ” |
 | The status table | WORKLOG's "how the project stands now" is now | filesystem | `bite.sh` drifts a figure, then renames the table | CI, `test.sh` | ” |
 | No personal paths | no real home, VPN address or `user@host` in tracked files | filesystem | `bite.sh` plants a leak, plants an address, **and blinds the guard** | CI, `test.sh` | ” |
 | No surface uses a retired name | no string of the Mac app, the Core, the phone, their tests, the README or a guide holds a name an action used to have, listed with what it is called now (D193) | filesystem | `bite.sh --docs` brings back one name on the phone and one in a guide | CI, `check-docs.sh` | every run |
+| Every control of the team pages has a reader | a key a team page writes is in `Contracts/team-keys.json` with code that acts on it, still there; a setting nothing reads is written by no control and has its reason in `TeamStanding` (D222) | filesystem | `bite.sh --docs` brings a control back, adds a field nobody reads, and takes a reader out of the engine | CI, `check-docs.sh` | every run |
 | Code ported from Paperclip is credited | every file that says it was ported is in `Ported/PAPERCLIP.md`, the licence and the NOTICE entry exist, no `PAPERCLIP_` or `paperclipai` in the sources outside an attribution line (D191) | filesystem | `bite.sh` drops a ported file from the registry, deletes the licence, and plants a Paperclip name | CI, `test.sh` | ” |
 | Nothing is written in Italian | every tracked file is English: documents, comments, test names, script output | filesystem | `bite.sh` plants a sentence, **and empties the word list** | CI, `test.sh` | ” |
 | No private names | no tracked file or path carries one of the author's private names (machines, people, projects), checked against salted fingerprints in `Scripts/private-names.sha256` and reported masked; only a copyright line of LICENSE, NOTICE and README.md may name the author | filesystem | `bite.sh` plants a name — the private list's first word when `LAMPBOARD_PRIVATE_NAMES` points to it, else a word fingerprinted for that run — **and empties the fingerprints** | CI, `test.sh` | ” |
@@ -108,7 +109,7 @@ Measured on an M-series Mac, 29 August 2026.
 | Where a session gets compacted | no reading ever exceeded its model's window | **external** | set the table to `0.92 × window` and it answers `108.6%`, twice, and exits 1 | with the contract | 24 s |
 | A click lands where the row promises | the panel recognises where each session lives, and `--live` proves the window that came forward | **external** | the run names the build and its signature, and lists every surface it could not exercise | a person's machine, before a release | 4 s dry, ~2 s a row live |
 
-`bite.sh` commits two hundred and twenty-four violations and demands two hundred and twenty-four catches. It takes 26
+`bite.sh` commits two hundred and twenty-seven violations and demands two hundred and twenty-seven catches. It takes 26
 seconds.
 
 ## The two platform gates

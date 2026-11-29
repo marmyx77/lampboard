@@ -993,7 +993,7 @@ RETIRED_WHOLE = {
     "Ask now": "Ask LampMaster now", "Legend": "What the lights mean", "Show hidden": "Show N hidden projects",
     "Only what's waiting": "Show only what's waiting", "End Session": "End session", "New Session": "New session",
     "New Session…": "New session…", "Silence": "Mute alerts", "Lights": "Sessions", "Remove from Projects": "Remove from Projects…", "Resume team": "Resume this team",
-    "Deny instead of asking": "Settings' mode, deny instead of asking", "Interview me": "Interview me (not here yet)",
+    "Deny instead of asking": "Settings' mode, deny instead of asking", "Interview me": "a template or Blank", "Interview me (not here yet)": "a template or Blank",
     "New project, or attach one": "New session, new project or attach a project",
 }
 # The suites that say a name is gone name it.
@@ -1031,6 +1031,18 @@ verdict "$STATUS" \
     "no surface, test or guide uses a retired name" \
     "a retired name is back on a surface" \
     "the strings could not be read"
+
+head_ "Every control of the team pages has a reader"
+
+# Twenty-four controls of the team pages wrote keys no code read, and every suite
+# was green: a suite asks whether the key is written (D220). The list of the keys
+# and their readers is Contracts/team-keys.json; the script holds it against both.
+STATUS=0
+python3 Scripts/check-team-keys.py || STATUS=$?
+verdict "$STATUS" \
+    "every key a team page writes is read by code that acts on it" \
+    "a control of the team pages writes a key nothing reads" \
+    "the team pages could not be read"
 
 head_ "The mutation count in the documents is the one bite.sh runs"
 
