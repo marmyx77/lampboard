@@ -199,6 +199,19 @@ final class InboxTabUITests: InboxCase {
         XCTAssertFalse(element("inbox.back").exists)
     }
 
+    /// The conversation left by a link, its keyboard up, and found again: the kept
+    /// terminal's view goes to a new controller (a hang, with its stack, 29 November).
+    func testAConversationLeftByALinkIsFoundAgain() {
+        launch("quiet")
+        open("chk")
+        waitFor("inbox.item.conversation").tap()
+        waitFor("inbox.back")
+        app.open(URL(string: "lampboard://today")!)
+        waitGone("inbox.back")
+        tab("Sessions").tap()
+        waitFor("screen.terminal", timeout: 20)
+    }
+
     // search 2, reopen
     func testDoneIsSearchedAndReopened() {
         launch("quiet")

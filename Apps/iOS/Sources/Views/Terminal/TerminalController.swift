@@ -250,6 +250,15 @@ final class TerminalSession {
         }
     }
 
+    /// Off screen: the keyboard goes while nothing is being drawn. A kept view that is
+    /// still the one typed in is made to give it up when its next controller takes it,
+    /// inside SwiftUI's own update: the keyboard's layout then updates the same graph
+    /// again and the main thread never comes back (seen with its stack, iOS 27).
+    func giveKeyboardBack() {
+        guard let view, view.isFirstResponder else { return }
+        _ = view.resignFirstResponder()
+    }
+
     /// Down to read the screen with one hand, up again to answer.
     func toggleKeyboard() {
         guard let view else { return }

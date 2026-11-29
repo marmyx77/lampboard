@@ -204,6 +204,7 @@ struct TerminalScreen: View {
         // ssh channel and a tmux client, not only a view.
         .onDisappear {
             guard let terminal else { return }
+            terminal.giveKeyboardBack()
             let id = sessionId, terminals = store.terminals
             guard !hidden({
                 terminal.onDroppedFiles = nil
