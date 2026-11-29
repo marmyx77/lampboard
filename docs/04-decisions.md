@@ -8086,7 +8086,10 @@ its own folder says so is nobody's decision.
 
 ## D271 · The person may speak to a run while it goes, when its task says so
 
-**Decided.** The engine is the CLI with `stream-json`. A task that says `steer` has its instructions
+**Decided, in part.** Which engine (E33: the CLI, or Paperclip's ACP lane) is the owner's to say, and he
+has not said it: staying on the CLI is proposed, not ratified. What is built here is on the CLI because it
+is the engine there is, and steering stays off. Paperclip's ACP cases wait for that word, none refused.
+A task that says `steer` has its instructions
 as the first message of `--input-format stream-json`, and its input stays open. `lampd task say`
 puts a message by; the run's `exec` writes it, and it is delivered when Claude Code says it again
 with its id (`--replay-user-messages`), by nothing else. `--now` interrupts the turn it is in, and
