@@ -1,0 +1,68 @@
+import Foundation
+import LampBoardCore
+
+/// `lampd role chart|files|read|write|remove`.
+extension RoleCommand {
+
+    /// The team as a tree, or the managers above one role.
+    public static func chart(paths: LampDPaths, project: String, role: String?, json: Bool) -> TeamCommand.Output {
+        guard let folder = TeamsConfig.load(paths.teamsFile).projects[project]?.folder, let roles = TeamFolder.check(folder: folder).team?.roles else {
+            return .init(text: "\(project) has no team that can be read", code: 2)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        if let role {
+            guard roles.contains(where: { $0.slug == role }) else { return .init(text: "\(role) is not a role of \(project)", code: 2) }
+            let above = RoleChain.above(role, in: roles).map(\.slug)
+            if json { return .init(text: (try? encoder.encode(above)).map { String(decoding: $0, as: UTF8.self) } ?? "[]", code: 0) }
+            return .init(text: above.isEmpty ? "\(role) answers to you" : ([role] + above + ["you"]).joined(separator: " → "), code: 0)
+        }
+        let tree = RoleChain.tree(roles)
+        if json { return .init(text: (try? encoder.encode(tree)).map { String(decoding: $0, as: UTF8.self) } ?? "[]", code: 0) }
+        func lines(_ nodes: [RoleChain.Node], _ depth: Int) -> [String] {
+            nodes.flatMap { [String(repeating: "  ", count: depth) + $0.role + " (\($0.name))"] + lines($0.reports, depth + 1) }
+        }
+        return .init(text: lines(tree, 0).joined(separator: "\n"), code: 0)
+    }
+
+    public enum FileAsk: Equatable { case list(json: Bool), read(String), write(String, Data), remove(String) }
+
+    /// A role's files. Read by anybody; changed by the person (D232).
+    public static func files(paths: LampDPaths, project: String, role: String, ask: FileAsk, caller: Caller) -> (output: TeamCommand.Output, data: Data?) {
+        func said(_ text: String, _ code: Int32) -> (output: TeamCommand.Output, data: Data?) { (.init(text: text, code: code), nil) }
+        guard let folder = TeamsConfig.load(paths.teamsFile).projects[project]?.folder else { return said("\(project) has no team in teams.json", 2) }
+        guard let files = RoleFiles(folder: folder, role: role), FileManager.default.fileExists(atPath: files.root) else {
+            return said("\(role) is not a role of \(project)", 2)
+        }
+        if case .agent(let why) = caller {
+            switch ask {
+            case .write, .remove: return said("a role's files are the person's to change (\(why))", 2)
+            case .list, .read: break
+            }
+        }
+        do {
+            switch ask {
+            case .list(let json):
+                let list = try files.list()
+                if json {
+                    let encoder = JSONEncoder()
+                    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+                    encoder.dateEncodingStrategy = .iso8601
+                    return said(String(decoding: try encoder.encode(list), as: UTF8.self), 0)
+                }
+                let iso = ISO8601DateFormatter()
+                return said(list.map { f in
+                    "\(f.path)  \(f.size) bytes\(f.binary ? ", binary" : "")  \(RoleBundle.dateLabel(f) { iso.string(from: $0) })"
+                }.joined(separator: "\n"), 0)
+            case .read(let path): return (.init(text: "", code: 0), try files.read(path))
+            case .write(let path, let data):
+                guard let text = String(data: data, encoding: .utf8), !data.contains(0) else { return said("a role's file is text", 2) }
+                try files.write(path, text)
+                return said("\(path) written", 0)
+            case .remove(let path):
+                try files.delete(path)
+                return said("\(path) removed", 0)
+            }
+        } catch let refusal as RoleFiles.Refusal { return said(refusal.description, 2) } catch { return said("\(error)", 1) }
+    }
+}

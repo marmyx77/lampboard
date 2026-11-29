@@ -8011,6 +8011,92 @@ is one by its shape. A link signed for one operation stays usable.
 
 **Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.
 
+## D230 · A role has a life and several holds; STOP is a hold that is read, never kept
+
+**Decided.** A role is asked for, prepared, tried, ready, paused and back, ended
+(`RoleLifecycle`, Paperclip's table). It can be held for several reasons at once: each is
+lifted by whoever put it, and the role goes on only when none is left.
+
+- `manual` and `budget` are stored with the role. **STOP and a project's stop are not**: they
+  are holds read from the switches themselves at every question, so there is no moment in
+  which the switch is on and the hold is not. Paperclip projects a company's pause into each
+  agent's row and blocks on the company meanwhile; here the switch alone is the fact.
+- While a switch is on, no phase begins but a stopping and an end. A turn already running is
+  not interrupted by STOP, as it never was; a pause of the role is what stops its runs.
+- The person's *Resume* on a role lifts `manual` alone.
+- A role that was working before roles had a life is ready, never tried, and nothing is
+  started for it.
+- A phase that spends (the test) is taken only by a pass a person asked for: the round's own
+  pass takes the others. No retry that spends starts by itself until its brakes ship with it.
+
+**Why.** A stored copy of STOP can be late, and a late STOP is the defect STOP exists to
+prevent.
+
+**Signal to revisit.** A role that starts under STOP, or stays still after it with no hold
+shown.
+
+## D231 · A role's environment is tested by what its run would be, and copies nothing
+
+**Decided.** `lampd role test` looks at the role's folder, its agent's program, its version
+and the names of the sign-in variables, then asks the agent to say hello.
+
+- The hello is the run's own: its environment (systemd's for the user, and over it what the
+  executor sets, taken from the running service and not from the shell that asks), its
+  folder, its account, and for Claude Code its command line, made by the run's code. What is
+  said of the sign-in is what that agent was given. What could not be had as a run has it is
+  said, and the test is then no pass. Its first form told of a key and of Bedrock the agent
+  never received (29 November 2026).
+- The program is found as the run finds it; the role's settings choose neither it nor its
+  loader, shell start-up or proxy. A relative folder of the PATH is skipped.
+- A check and a log hold fixed words, an exit code and an error's type: never what the agent
+  printed, which can be a key. Paperclip copies the first line of Codex's and opencode's
+  output into their checks; here it does not.
+- **No credential file is opened**: Codex's `auth.json` is looked for by its size, and no key
+  is written to a file for a test. An agent whose configuration holds its keys beside its
+  model is not read for it.
+- Antigravity's hello is skipped and said so: how it answers without a terminal is not known.
+- A person's own command is looked for and not started: started with no task, it would do its
+  work.
+- The hello spends, so STOP holds it and `--no-hello` leaves it out.
+
+**Why.** A role found broken at its first wake costs a wake and an item; a test that leaks a
+key costs the account.
+
+**Signal to revisit.** A test that passes for a role whose first run cannot sign in.
+
+## D232 · Who asks of a role is the person, and that is read, not declared
+
+**Decided.** Pause, resume, end, retry, approve and reject of a role, and its project's goal,
+are the person's. `lampd` reads who runs it (`Caller`): the variables an agent's program
+gives its children, the unit of a run in the cgroup, the programs above it. Any one is an
+agent. An agent may say where a goal's measure stands, and no more.
+
+- Nothing is granted: Paperclip lets an agent with a grant resume another; here none.
+- It is a fence, not a wall: a program of the same account can write the same files, or ask
+  systemd to start it elsewhere. What it stops is an agent lifting its own hold in passing.
+
+**Why.** An option that says «I am the person» is one an agent can write.
+
+**Signal to revisit.** A hold lifted, or a role approved, that the person did not ask.
+
+## D233 · A run is over when systemd says its unit has no process
+
+**Decided.** Pausing and ending a role asks systemd to stop each run's unit, writes down
+first why (`roleStops`: the run, the holds the pause began with), and goes on only when the
+unit is said inactive. What systemd does not say is not an end: the role stays pausing, with
+the reason, and the round asks again, 2 s doubling to 60.
+
+- A pause stops its role's runs alone, never those below it. An end also stops those of the
+  roles it leaves with nobody to answer to; they are not ended.
+- A start whose launch timed out, and a run given up for lost, are asked too.
+- A role that leaves by «Change team» is ended after the change is written. Its folder is
+  moved, as before, never deleted.
+
+**Why.** A role removed while its process went on working was the defect: the process had
+nobody above it and nobody saw it.
+
+**Signal to revisit.** A role that stays pausing with no process of its own.
+
 ## D250 · A run's log is a file that says by itself how it stands
 
 **Decided.** Each attempt of a run has a file, `task-logs/<execution>-<n>.ndjson`, a second
