@@ -18,9 +18,12 @@ public struct TaskSpec: Codable, Sendable, Equatable {
     /// For the `command` adapter, and only for it: the absolute path of the
     /// executable that runs the task.
     public var command: String?
+    /// Seconds it may take, 0 for no end; nil is the executor's hour.
+    public var timeoutSeconds: Int?
 
     public init(id: String, adapter: TaskAdapter, folder: String, instructions: String, session: String? = nil,
-                maxTurns: Int? = nil, tokenBudget: Int? = nil, configDir: String? = nil, command: String? = nil) {
+                maxTurns: Int? = nil, tokenBudget: Int? = nil, configDir: String? = nil, command: String? = nil,
+                timeoutSeconds: Int? = nil) {
         self.id = id
         self.adapter = adapter
         self.folder = folder
@@ -30,10 +33,11 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         self.tokenBudget = tokenBudget
         self.configDir = configDir
         self.command = command
+        self.timeoutSeconds = timeoutSeconds
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command
+        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command, timeoutSeconds
     }
 
     /// Every field written, a missing value as `null`: the other adapters read
@@ -49,6 +53,7 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         try c.encodeOrNull(tokenBudget, forKey: .tokenBudget)
         try c.encodeOrNull(configDir, forKey: .configDir)
         try c.encodeOrNull(command, forKey: .command)
+        try c.encodeOrNull(timeoutSeconds, forKey: .timeoutSeconds)
     }
 
     /// Why this task cannot run, or nil.
@@ -58,6 +63,9 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         if instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "a task needs instructions" }
         if let maxTurns, maxTurns < 1 { return "maxTurns must be at least 1" }
         if let tokenBudget, tokenBudget < 1 { return "tokenBudget must be at least 1" }
+        if let timeoutSeconds, timeoutSeconds != 0, !(10...7 * 86_400).contains(timeoutSeconds) {
+            return "timeoutSeconds is 0 for none, or from 10 s to 7 days"
+        }
         if let configDir, !configDir.hasPrefix("/") { return "configDir must be an absolute path" }
         if let session, session.trimmingCharacters(in: .whitespaces).isEmpty { return "session is a session id or null" }
         switch adapter {

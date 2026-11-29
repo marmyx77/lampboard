@@ -7907,3 +7907,81 @@ not allowed by a missing `if`.
 
 **Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
 to ask for: the line is missing from its table.
+
+## D215 · Why a run failed is read from what Claude Code says in fields, then in words, and otherwise not at all
+
+**Decided.** A failed run has one class of a closed list, and the family it belongs to, kept
+apart. The structured fields decide first (the assistant record's `error`, `api_error`,
+`api_error_status` and `api_error_code`, the rejected window of `rate_limit_event`, the
+result's own), the words second, and a failure neither names is `unclassified`: a class of
+its own, one problem of its account with the evidence, taken back by the next run that passes.
+
+- **A result that says success is a success**, whatever the process exits with or is killed
+  by after it. Paperclip's rule empties the error and still wants exit 0.
+- **The words are the provider's.** Standard error and plain output are read only when the
+  run's own records say nothing: an MCP server's «401 Unauthorized» signs nobody out.
+- **A 429 alone is neither a throttle nor a limit**; the window's refusal, or the words, say.
+- A limit that names its reset is waited for. One that does not is the person's, as Paperclip
+  has it: one item an account (`executor:account:`), with a link, and nothing is tried again.
+- **No failed task is silent.** One that holds nothing leaves one problem, of its role or of the
+  task, with its class and its cause, taken back by the next run of it that passes.
+- A signed-out account's item has the address to open, on the provider's own site over https
+  and nowhere else, or the command. Paperclip takes any address the process printed.
+- The category of 2.6 stays as it was for whoever reads it; `code`, `family`, `source` and
+  `cause` (a closed token, never a message's words) are beside it. A value of a later version
+  reads as `unclassified`, never as a line lost.
+
+**Why.** Of 78 real errors of one machine both this and Paperclip named 18. All 78 have their
+class now; the fields alone decide 77, the words alone 78.
+
+**Signal to revisit.** An `unclassified` that a person can name at sight; a class that the live
+capture of Claude Code's failures (not made: it costs tokens) shows printed another way.
+
+## D216 · A run's process leads a group, and the run is over when nothing of it is left
+
+**Decided.** A run is started at the head of its own process group, with a mark in its
+environment; what it starts is found by either, so a tool's shell in a session of its own is
+found too. It is stopped whole: the reason is written first, then SIGTERM, twenty seconds,
+SIGKILL.
+
+- Five seconds after the stream's last record, or after the process's own end, what is left is
+  stopped, and the row names it. A turn that begins after a last record takes it back.
+  Paperclip waits for a pipe a child holds, with no end; here a run whose process is gone is
+  over, since nobody is left to say a result.
+- Thirty minutes with no output and no work of its own (CPU, disk, processes) is inactivity,
+  for every adapter. Paperclip has it for one.
+- A task, or a team's wake, may say how long it takes (`timeoutSeconds`); 0 is no end. The
+  hour stays when nothing is said: Paperclip's is none, and here nobody watches a run.
+- SIGTERM to `lampd task exec` stops the run and writes its end. The unit kills its whole group.
+- Output is read as it comes and not kept: four megabytes of each stream, a line of sixteen
+  dropped whole. What a run has spent is written beside it as it goes, so that a run killed
+  outright still counts.
+
+**Signal to revisit.** A process that clears its environment and leaves its group; a run whose
+work is done by a process elsewhere and looks idle.
+
+## D217 · A dead session is replaced inside the run, once, and only when nothing was done
+
+**Decided.** A run that was to go on from a session which does not exist, which the provider
+refuses for ever, or which holds an image it cannot read, starts again by itself on a fresh one:
+the same task, whole, told it remembers nothing, with the time that was left. Once; and not when
+a model had answered, because then there is work to repeat. It is one run, and its row says
+which session it replaced.
+
+- It is not a retry: the first start did nothing, and no later run, wake or lane is spent.
+  Nothing else starts again by itself.
+- The session of a run that ended at its turn limit, or on a dead or poisoned session, is not
+  resumed by the next; a fresh one starts, from its handoff where there is a transcript.
+- An id that is not Claude Code's (a UUID) never reaches `--resume`: a title would be searched for.
+
+**Signal to revisit.** A fresh start that repeated work; a session dropped that was sound.
+
+## D218 · What a run cost is said with who it is owed to
+
+**Decided.** A run's row has a receipt for each model when every one of them says its price, the
+model's name («mixed» for more than one), whether the count is the whole, and who is owed: the
+person's own key, a cloud's meter, or the plan. Under a plan the dollars are the list price of
+what the plan includes, and are said so. The key Claude Code says it signs with wins over what
+is in the environment. A counter that is no number makes the count partial, never a zero.
+
+**Signal to revisit.** A plan's dollars read by anybody as money spent.

@@ -1,0 +1,216 @@
+import Foundation
+import LampBoardCore
+import LampDKit
+import TestKit
+
+/// A dead session and the run that goes on without it (D217), and what a failed
+/// run leaves the person (D215), through the executor and a real process.
+enum RunHealSuite {
+
+    static let poison = "API Error: 400 diagnostics.previous_message_id: must be the `id` from a prior /v1/messages response (starts with `msg_`)"
+    static let unknown = FakeClaude.result("", error: true, subtype: "error_during_execution", more: #","errors":["No conversation found with session ID: 11111111-1111-4111-8111-111111111111"]"#)
+
+    /// Says `dead` when resumed, and works on a fresh session.
+    static func resumes(_ dead: String, then body: String? = nil) -> String {
+        let fresh = body ?? FakeClaude.say(FakeClaude.opening(FakeClaude.fresh)) + "\n" + FakeClaude.say(FakeClaude.result("Done afresh.", session: FakeClaude.fresh))
+        return "case \"$*\" in *--resume*) \(dead); exit 1;; esac\n" + fresh
+    }
+
+    static func home() -> LampDPaths { ExecutorSuite.home() }
+
+    static func executor(_ p: LampDPaths) -> TaskExecutor {
+        var ex = TaskExecutor(paths: p, launcher: ExecutorSuite.FakeLauncher(paths: p), selfPath: "/opt/lampd", windows: { _ in .none })
+        ex.limits = RunLimits(grace: 1, terminalGrace: 0.3)
+        return ex
+    }
+
+    /// One task run by the executor with the script for `claude`.
+    @discardableResult
+    static func exec(_ p: LampDPaths, _ ex: TaskExecutor, id: String, _ body: String, session: String? = nil, configDir: String? = nil) -> TaskResult? {
+        let spec = TaskSpec(id: id, adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "Tidy the notes.", session: session, configDir: configDir)
+        _ = ex.start(spec, origin: .person, now: Date())
+        return ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, body), home: p.home)
+    }
+
+    static func open(_ p: LampDPaths, _ key: String) -> [RegistroState.Entry] {
+        RegistroStore(paths: p).state().all.filter { $0.isOpen && $0.item.identityKey?.hasPrefix(key) == true }
+    }
+
+    static let suite = TestSuite("lampd: a run that failed", [
+
+        TestCase("E-E24: a session that does not exist is replaced by a fresh one, once, with the whole task") { t in
+            let p = home()
+            let ex = executor(p)
+            for (i, dead) in [FakeClaude.say(unknown), "echo 'No conversation found with session ID: x' >&2",
+                              FakeClaude.say(FakeClaude.result(poison, error: true)),
+                              FakeClaude.say(FakeClaude.result("API Error: 400 Could not process image", error: true))].enumerated() {
+                try? FileManager.default.removeItem(atPath: p.home + "/calls")
+                let r = exec(p, ex, id: "h\(i)", resumes(dead), session: FakeClaude.session)
+                t.expectEqual(r?.outcome, .pass, "\(i): \(r?.failure?.detail ?? "")")
+                t.expectEqual(r?.session, FakeClaude.fresh)
+                t.expectEqual(r?.run?.replacedSession, FakeClaude.session)
+                let calls = FakeClaude.calls(p.home)
+                t.expectEqual(calls.count, 2, "one run, two starts")
+                t.expect(calls.first?.contains("--resume \(FakeClaude.session)") == true && calls.last?.contains("--resume") == false, calls.joined(separator: "|"))
+                t.expect(FakeClaude.stdin(p.home).contains("Tidy the notes.") && FakeClaude.stdin(p.home).contains("could not be gone on from"), FakeClaude.stdin(p.home))
+                t.expect(ex.listLines().contains { $0.contains("session replaced (\(FakeClaude.session))") }, "the row says so")
+                t.expectEqual(ex.ledger.snapshot().lastRun("h\(i)")?.session, FakeClaude.fresh, "the next one goes on from the fresh one")
+            }
+        },
+
+        TestCase("E-E24, E-E26: a fresh one that fails the same way is not tried again, and no dead id is kept (claude-local-execute.test.ts:1942)") { t in
+            let p = home()
+            let ex = executor(p)
+            let always = FakeClaude.say(FakeClaude.result(poison, error: true, session: "fffff111-0000-4000-8000-000000000003")) + "\nexit 1"
+            let r = exec(p, ex, id: "p1", always, session: "aaaaaaaa-0000-4000-8000-000000000004")
+            t.expectEqual(FakeClaude.calls(p.home).count, 2)
+            t.expect(FakeClaude.calls(p.home).first?.contains("--resume") == true && FakeClaude.calls(p.home).last?.contains("--resume") == false, "the second is fresh")
+            t.expectNil(r?.session)
+            t.expectEqual(r?.failure?.code, .poisonedSession)
+            t.expectNil(TaskExecutor.continuity(ex.ledger.snapshot().runs["p1"] ?? [])?.resume)
+            // The task started again by hand starts afresh: no --resume of any id.
+            t.expectEqual(ex.resume(id: "p1", now: Date()), .launched(run: 2, unit: "lampboard-task-p1"))
+            t.expectNil(ex.ledger.snapshot().tasks["p1"]?.spec.session)
+        },
+
+        TestCase("E-E24: a run that had done something is not started again; nor one with no session to blame, nor one its runner stopped") { t in
+            let p = home()
+            let ex = executor(p)
+            let worked = FakeClaude.say(FakeClaude.assistant("I moved the files.")) + "; " + FakeClaude.say(FakeClaude.result("API Error: 400 Could not process image", error: true))
+            t.expectEqual(exec(p, ex, id: "w1", resumes(worked), session: FakeClaude.session)?.failure?.code, .imageProcessing)
+            t.expectEqual(FakeClaude.calls(p.home).count, 1)
+            t.expectEqual(exec(p, ex, id: "w2", FakeClaude.say(unknown) + "\nexit 1")?.failure?.code, .unknownSession)
+            t.expectEqual(FakeClaude.calls(p.home).count, 2)
+        },
+
+        TestCase("E-E26: after max turns the next start of the task is fresh") { t in
+            let p = home()
+            let ex = executor(p)
+            let turns = FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.assistant("Half."))
+                + "\n" + FakeClaude.say(FakeClaude.result("", error: true, subtype: "error_max_turns")) + "\nexit 1"
+            t.expectEqual(exec(p, ex, id: "m1", turns)?.failure?.code, .maxTurns)
+            t.expectEqual(FakeClaude.calls(p.home).count, 1, "a turn limit heals nothing by itself")
+            let next = TaskExecutor.continuity(ex.ledger.snapshot().runs["m1"] ?? [])
+            t.expectEqual(next, SessionContinuity.Next(dropped: FakeClaude.session))
+            _ = ex.resume(id: "m1", now: Date())
+            t.expectNil(ex.ledger.snapshot().tasks["m1"]?.spec.session)
+            // A lost connection goes on from where it was.
+            let lost = FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.result("API Error: Connection lost mid-response. The response above may be incomplete.", error: true)) + "\nexit 1"
+            t.expectEqual(exec(p, ex, id: "m2", lost)?.failure?.code, .connection)
+            t.expectEqual(TaskExecutor.continuity(ex.ledger.snapshot().runs["m2"] ?? [])?.resume, FakeClaude.session)
+        },
+
+        TestCase("E-S4: an id that is no Claude session never reaches --resume (adapter-session-codecs.test.ts; execute.ts:808)") { t in
+            let p = home()
+            let ex = executor(p)
+            for (i, bad) in ["ses_123", "Tidy the notes", "--dangerously-skip-permissions", "11111111-1111-4111-8111-11111111111", "x\n11111111-1111-4111-8111-111111111111"].enumerated() {
+                let r = exec(p, ex, id: "s\(i)", resumes(FakeClaude.say(unknown)), session: bad)
+                t.expectEqual(r?.outcome, .pass, bad)
+                t.expect(!FakeClaude.calls(p.home).contains { $0.contains("resume") }, bad)
+                t.expect(r?.run?.notes?.contains { $0.contains("is no Claude session id") } == true, "the row says it was not resumed")
+            }
+            // Each was started once: healed is not the same as never resumed.
+            t.expectEqual(FakeClaude.calls(p.home).count, 5)
+            t.expectEqual(SessionId.resumable(" \(FakeClaude.session) ", adapter: .claude), FakeClaude.session)
+            t.expectEqual(SessionId.resumable(FakeClaude.session.uppercased(), adapter: .claude), FakeClaude.session.uppercased())
+            t.expectEqual(SessionId.resumable("ses_123", adapter: .command), "ses_123", "another adapter's id is its own")
+            t.expectNil(SessionId.resumable("ses 123", adapter: .command))
+            t.expectNil(SessionId.resumable("-x", adapter: .command))
+            let long = String(repeating: "a", count: 300)
+            t.expectEqual(SessionId.display(long)?.count, 128)
+            t.expectEqual(SessionId.resumable(long, adapter: .command), long, "what is shown cut is not what is resumed")
+        },
+
+        TestCase("E-F8, E-E29: usage credits eleven times and a disabled organization twice are one item, with a link, and nothing starts again") { t in
+            let p = home()
+            let ex = executor(p)
+            let credits = #"{"type":"assistant","error":"rate_limit","api_error":"model_requires_usage_credits","api_error_status":429,"api_error_code":"credits_required","message":{"id":"e","content":[{"type":"text","text":"Fable 5.2 requires usage credits. /model to switch models."}]}}"#
+            let org = #"{"type":"assistant","error":"oauth_org_not_allowed","api_error_status":403,"message":{"id":"e","content":[{"type":"text","text":"Your organization has disabled Claude subscription access for Claude Code"}]}}"#
+            for i in 0..<13 {
+                let record = i < 11 ? credits : org
+                let r = exec(p, ex, id: "c\(i)", FakeClaude.say(record) + "\n" + FakeClaude.say(FakeClaude.result("no", error: true)) + "\nexit 1")
+                t.expectEqual(r?.failure?.code, i < 11 ? .quotaAction : .accountAction)
+                t.expectEqual(ExecutorSuite.task(p, "c\(i)")?.status, .suspended)
+            }
+            t.expectEqual(FakeClaude.calls(p.home).count, 13, "zero retries")
+            let items = open(p, "executor:account:")
+            t.expectEqual(items.count, 1)
+            t.expectEqual(items.first?.count, 13)
+            t.expectEqual(items.first?.item.kind, .onlyYou)
+            t.expectEqual(items.first?.item.gesture, true)
+            t.expectEqual(open(p, "executor:quota:").count, 0, "nothing waits for a reset there is not")
+        },
+
+        TestCase("E-E29, E-F1: a signed-out account leaves one item, with the address to open or the command to run") { t in
+            let p = home()
+            let ex = executor(p)
+            exec(p, ex, id: "l1", "echo 'Not logged in · Please run /login' >&2\necho 'Open https://claude.ai/oauth/authorize?code=true.' >&2\nexit 1")
+            let item = open(p, "executor:signin:").first?.item
+            t.expectEqual(item?.link?.url, "https://claude.ai/oauth/authorize?code=true")
+            t.expectEqual(item?.step, "claude /login")
+            t.expectEqual(ExecutorSuite.task(p, "l1")?.status, .suspended)
+            exec(p, ex, id: "l2", FakeClaude.say(FakeClaude.result("Not logged in · Please run /login", error: true)) + "\nexit 1", configDir: "/home/dev/it's")
+            let other = open(p, "executor:signin:").last?.item
+            t.expectEqual(open(p, "executor:signin:").count, 2, "one per account")
+            t.expectEqual(other?.step, #"CLAUDE_CONFIG_DIR='/home/dev/it'\''s' claude /login"#)
+            t.expectNil(other?.link)
+        },
+
+        TestCase("E-F2: a spent window waits for its reset, with the provider's own date") { t in
+            let p = home()
+            let ex = executor(p)
+            let resets = Int(Date().timeIntervalSince1970) + 7200
+            let event = #"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":\#(resets),"rateLimitType":"five_hour"}}"#
+            let error = #"{"type":"assistant","error":"rate_limit","api_error_status":429,"message":{"id":"e","content":[{"type":"text","text":"5-hour"}]}}"#
+            let r = exec(p, ex, id: "q1", FakeClaude.say(event) + "\n" + FakeClaude.say(error) + "\n" + FakeClaude.say(FakeClaude.result("no", error: true)) + "\nexit 1")
+            t.expectEqual(r?.failure?.code, .quota)
+            t.expectEqual(r?.failure?.resetsAt, Date(timeIntervalSince1970: TimeInterval(resets)))
+            t.expectEqual(open(p, "executor:quota:").count, 1)
+            t.expectEqual(open(p, "executor:account:").count, 0)
+            t.expectEqual(ex.ledger.snapshot().lastRun("q1")?.failure?.family, .providerQuota, "the family is on the row")
+        },
+
+        TestCase("D215: a failure nobody can name surfaces as one problem of its account, and a run that passes says it is back") { t in
+            let p = home()
+            let ex = executor(p)
+            let odd = FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.result("The moon is in the wrong house.", error: true)) + "\nexit 1"
+            for id in ["u1", "u2"] { t.expectEqual(exec(p, ex, id: id, odd)?.failure?.code, .unclassified) }
+            let items = open(p, "executor:unclassified:")
+            t.expectEqual(items.count, 1)
+            t.expectEqual(items.first?.count, 2)
+            t.expectEqual(items.first?.item.kind, .problem)
+            t.expect(items.first?.item.detail?.contains("The moon is in the wrong house.") == true, items.first?.item.detail ?? "")
+            t.expectEqual(items.first?.probe.phase(now: Date().addingTimeInterval(20 * 60), every: nil, closed: false), .broken, "it shows when its quarter of an hour is over")
+            exec(p, ex, id: "u3", FakeClaude.say(FakeClaude.result("Done.")))
+            t.expectEqual(open(p, "executor:unclassified:").count, 0, "a pass on the account takes it back")
+            // A failure with a name is no business of the account's.
+            exec(p, ex, id: "u4", FakeClaude.say(FakeClaude.result("API Error: 529 overloaded_error", error: true)) + "\nexit 1")
+            t.expectEqual(open(p, "executor:unclassified:").count, 0)
+        },
+
+        TestCase("D215: no failed task is silent: one problem of the task with its class, counted, taken back when it passes; a held one leaves only its own item") { t in
+            let p = home()
+            let ex = executor(p)
+            let busy = FakeClaude.say(FakeClaude.result("API Error: 529 overloaded_error", error: true)) + "\nexit 1"
+            t.expectEqual(exec(p, ex, id: "f1", busy)?.failure?.code, .busy)
+            var items = open(p, "executor:failed:")
+            t.expectEqual(items.map(\.item.identityKey), ["executor:failed:f1"])
+            t.expectEqual(items.first?.item.title, "Task f1 failed: the provider is busy or limiting")
+            t.expect(items.first?.item.detail?.contains("cause transient_upstream") == true && items.first?.item.detail?.contains("lampd task resume --id f1") == true,
+                     items.first?.item.detail ?? "")
+            t.expectEqual(items.first?.item.kind, .problem)
+            exec(p, ex, id: "f2", "exit 3")
+            t.expectEqual(open(p, "executor:failed:").count, 1, "a failure nobody can name is the account's")
+            exec(p, ex, id: "f3", "echo hello")
+            t.expectEqual(open(p, "executor:failed:").last?.item.title, "Task f3 failed: no result record in the output", "a can't tell is not silent either")
+            exec(p, ex, id: "f4", "echo 'Not logged in · Please run /login' >&2; exit 1")
+            t.expect(!open(p, "executor:failed:").contains { $0.item.identityKey == "executor:failed:f4" }, "the sign-in's item is enough")
+            // Started again by the person, it passes.
+            _ = ex.resume(id: "f1", now: Date())
+            ex.exec(id: "f1", run: 2, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, FakeClaude.say(FakeClaude.result("Done."))), home: p.home)
+            items = open(p, "executor:failed:")
+            t.expectEqual(items.map(\.item.identityKey), ["executor:failed:f3"], "taken back; the other's stays")
+            t.expectEqual(FakeClaude.calls(p.home).count, 5, "nothing started by itself")
+        },
+    ])
+}

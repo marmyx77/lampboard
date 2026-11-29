@@ -10,7 +10,7 @@ extension TaskExecutor {
     /// end written. Nil when the run is not this unit's to run.
     @discardableResult
     public func exec(id: String, run n: Int, process: TaskProcess, claude: String?, home: String,
-                     now: () -> Date = Date.init) -> TaskResult? {
+                     now: @escaping () -> Date = Date.init) -> TaskResult? {
         // Claimed under the lock: a second `exec` of the same run finds it started.
         let startedAt = now()
         let claimed = try? ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: (TaskRecord, TaskRunRecord)?) in
@@ -23,7 +23,9 @@ extension TaskExecutor {
         guard let (record, claimedRun) = claimed ?? nil else { return nil }
         var run = claimedRun
 
-        let result = TaskRunner.run(record.spec, process: process, claude: claude, home: home, deadline: deadline, now: now)
+        let checkpoints = RunCheckpoints(paths: paths)
+        let result = TaskRunner.run(record.spec, process: process, claude: claude, home: home, deadline: deadline, limits: limits,
+                                    checkpoint: { try checkpoints.save($0, task: id, run: n) }, now: now)
         let end = now()
         keep(result, run: n)
 
@@ -33,7 +35,7 @@ extension TaskExecutor {
         if let team = record.team, teams.projects[team.project]?.director == team.role {
             events += Self.directorNotes(result.text, project: team.project, state: store.state()).map { RegistroEvent(at: end, $0) }
         }
-        if let old = record.rotatedFrom, let new = result.session, new != old {
+        if let old = record.rotatedFrom ?? result.run?.replacedSession, let new = result.session, new != old {
             events.append(RegistroEvent(at: end, .relinked(from: old, to: new)))
         }
         try? store.append(events)
@@ -50,16 +52,9 @@ extension TaskExecutor {
             after.status = .suspended
             after.reason = why
             _ = try? writePark(.init(kind: .blocked, reason: why, resumesAt: nil), record: after, now: end)
-        } else if result.failure?.category == .loginRequired {
-            let why = result.failure?.detail ?? "the account is not signed in"
+        } else if let why = result.failure.flatMap({ hold($0, record: record, now: end) }) {
             after.status = .suspended
             after.reason = why
-            _ = try? writePark(.init(kind: .signIn, reason: why, resumesAt: nil), record: after, now: end)
-        } else if result.failure?.category == .quotaExhausted {
-            let why = "the provider said the quota is spent"
-            after.status = .suspended
-            after.reason = why
-            _ = try? writePark(.init(kind: .quotaExhausted, reason: why, resumesAt: result.failure?.resetsAt), record: after, now: end)
         } else {
             let waits = created.filter { id in
                 guard let kind = state[id]?.item.kind else { return false }
@@ -74,6 +69,8 @@ extension TaskExecutor {
                 after.reason = result.failure?.detail
             }
         }
+        // Before the row says it ended: killed between the two, it would be silent.
+        noteFailure(result, record: record, failed: after.status == .failed, now: end)
         run.phase = .finished
         run.at = end
         run.outcome = result.outcome
@@ -82,7 +79,8 @@ extension TaskExecutor {
         run.tokens = result.tokens
         run.costUsd = result.costUsd
         run.items = created
-        try? ledger.write(tasks: [after], runs: [run])
+        run.evidence = result.run
+        if (try? ledger.write(tasks: [after], runs: [run])) != nil { checkpoints.settle(id, n) }
 
         if let team = record.team {
             _ = TeamCommand.done(paths: paths, project: team.project, role: team.role, failed: result.outcome != .pass,

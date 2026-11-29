@@ -178,21 +178,20 @@ enum RegistroTeamSuite {
 
         TestCase("Run failure (ported): login, quota with its reset, transient, refusal, max turns, and a model's prose not a login") { t in
             let now = ISO8601DateFormatter().date(from: "2027-01-15T20:00:00Z")!
-            func c(_ r: [String: Any]?, out: String = "", err: String = "", ok: Bool = false) -> RunFailure? {
-                RunFailure.classify(result: r, stdout: out, stderr: err, succeeded: ok, now: now)
+            func c(_ r: [String: Any]?, err: String = "", ok: Bool = false) -> RunErrorClass? {
+                RunFailure.diagnose(RunTrace(result: r, stderr: err, exitCode: ok ? 0 : 1), now: now)?.cls
             }
             t.expectNil(c(["subtype": "success", "result": "Done."], ok: true))
             t.expectEqual(c(nil, err: "Not logged in · Please run /login"), .loginRequired)
-            t.expectEqual(c(["is_error": true, "result": "Claude usage limit reached · resets 2am (UTC)"]),
-                          .quotaExhausted(resetsAt: ISO8601DateFormatter().date(from: "2027-01-16T02:00:00Z")))
-            t.expectEqual(c(["is_error": true, "result": "API Error: 529 overloaded_error"]), .transient)
+            t.expectEqual(c(["is_error": true, "result": "Claude usage limit reached · resets 2am (UTC)"]), .quota)
+            t.expectEqual(c(["is_error": true, "result": "API Error: 529 overloaded_error"]), .busy)
             t.expectEqual(c(["subtype": "success", "stop_reason": "refusal"], ok: true), .refusal, "a refusal exits cleanly")
             t.expectEqual(c(["subtype": "error_max_turns"]), .maxTurns)
             t.expectEqual(c(["is_error": true, "errors": ["No conversation found with session ID x"]]), .unknownSession)
             t.expectNil(c(["subtype": "success", "result": "The access token is expired, so I refreshed it."], ok: true),
                         "a successful run's prose is not a login failure")
             t.expectEqual(c(["is_error": true, "result": "OAuth token has expired"]), .loginRequired)
-            t.expectEqual(c(["is_error": true, "result": "boom"]), .other("Claude run failed: boom"))
+            t.expectEqual(c(["is_error": true, "result": "boom"]), .unclassified)
         },
 
         TestCase("Review fixes: priority slots, synthetic records, stream-json counters, a problem broken after a digest") { t in
@@ -211,9 +210,11 @@ enum RegistroTeamSuite {
             t.expectEqual(tokens.lastContext, 180_001)
             t.expectEqual(SessionRotation.decide(tokens, now: ISO8601DateFormatter().date(from: "2027-01-15T08:05:00Z")!), .context)
             // A counter in the stream is not a 529.
-            let failure = RunFailure.classify(result: ["is_error": true, "result": "boom"], stdout: #"{"type":"assistant","message":{"usage":{"output_tokens":529}}}"# + "\n" + #"{"type":"user","message":{"content":[{"type":"tool_result","content":"401 Unauthorized"}]}}"#,
-                                              stderr: "", succeeded: false, now: Date())
-            t.expectEqual(failure, .other("Claude run failed: boom"))
+            var reader = ClaudeStreamReader(folder: "/w")
+            reader.feed(#"{"type":"assistant","message":{"usage":{"output_tokens":529}}}"#)
+            reader.feed(#"{"type":"user","message":{"content":[{"type":"tool_result","content":"401 Unauthorized"}]}}"#)
+            reader.feed(#"{"type":"result","is_error":true,"result":"boom"}"#)
+            t.expectEqual(RunFailure.diagnose(reader.trace(stderr: "", exitCode: 1, signal: nil), now: Date())?.cls, .unclassified)
         },
 
         // MARK: answering from a device

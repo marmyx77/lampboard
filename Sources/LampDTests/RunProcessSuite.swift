@@ -1,0 +1,216 @@
+import Foundation
+import LampBoardCore
+import LampDKit
+import TestKit
+
+/// A run's process for real: every signal, a hang, a child left behind, a group
+/// that will not die, 500 MB of output (D216). The `claude` is a script.
+enum RunProcessSuite {
+
+    static func with(_ body: (String) -> Void) {
+        let folder = FakeClaude.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        body(folder)
+    }
+
+    static let finished = FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.assistant("Done.")) + "\n"
+        + FakeClaude.say(FakeClaude.result("Done."))
+
+    static func rss() -> Int {
+        let pages = (try? String(contentsOfFile: "/proc/self/statm", encoding: .utf8))?.split(separator: " ").dropFirst().first.flatMap { Int($0) } ?? 0
+        return pages * 4096
+    }
+
+    static let suite = TestSuite("lampd: a run's process", [
+
+        TestCase("E-E14: a deadline of 0 arms no timeout (server-utils.test.ts:746)") { t in
+            with { folder in
+                let r = FakeClaude.run(folder, "sleep 0.15\n" + finished, deadline: 0)
+                t.expectEqual(r.outcome, .pass, r.failure?.detail ?? "")
+            }
+        },
+
+        TestCase("E-E14: past the deadline the whole group is stopped, children and all, and the tokens so far are kept (server-utils.test.ts:841)") { t in
+            with { folder in
+                let begin = Date()
+                let r = FakeClaude.run(folder, FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.assistant("Working."))
+                                       + "\n(trap '' TERM; echo $$ > /dev/null; sleep 60) & echo $! > '\(folder)/child'\nsleep 60", deadline: 1)
+                t.expectEqual(r.outcome, .cantTell)
+                t.expectEqual(r.failure?.code, .timeout)
+                t.expectEqual(r.failure?.detail, "no answer within 1 s: stopped, its work unknown")
+                t.expectEqual(r.tokens.total, 1130, "what it spent is kept")
+                t.expectEqual(r.run?.usageComplete, false)
+                t.expectEqual(r.session, FakeClaude.session)
+                t.expect(Date().timeIntervalSince(begin) < 4, "gone at the grace and a second: \(Date().timeIntervalSince(begin))")
+                guard let child = FakeClaude.pid(folder + "/child") else { return t.fail("no child") }
+                t.expect(FakeClaude.gone(child, within: 1), "a background child that ignores SIGTERM is gone too")
+            }
+        },
+
+        TestCase("E-E14: one that ignores SIGTERM is killed when the grace is over (server-utils.test.ts:876)") { t in
+            with { folder in
+                let out = try? LiveTaskProcess().run(
+                    TaskInvocation(tool: "/bin/sh", arguments: ["-c", "trap '' TERM; echo $$ > '\(folder)/pid'; while :; do sleep 0.1; done"], directory: folder,
+                                   environment: [:], input: Data(), limits: RunLimits(grace: 0.5)), deadline: 0.5) { _ in false }
+                t.expectEqual(out?.timedOut, true)
+                t.expectEqual(out?.signal, SIGKILL)
+                t.expectEqual(out?.cleanup?.killed, true)
+                t.expect(FakeClaude.pid(folder + "/pid").map { FakeClaude.gone($0, within: 1) } == true, "gone")
+            }
+        },
+
+        TestCase("E-E14: a child that left the group, led a session of its own and ignores SIGTERM is stopped by the run's mark (server-utils.test.ts:914, adapted)") { t in
+            // Theirs is the fallback for a child with no group; here there is
+            // always one, and what escapes it is a tool's own session.
+            with { folder in
+                let r = FakeClaude.run(folder, "setsid sh -c 'trap \"\" TERM; echo $$ > \"\(folder)/escaped\"; while :; do sleep 0.1; done' > /dev/null 2>&1 < /dev/null &\n"
+                                       + "sleep 0.3\nsleep 60", deadline: 1)
+                t.expectEqual(r.failure?.code, .timeout)
+                guard let escaped = FakeClaude.pid(folder + "/escaped") else { return t.fail("nothing escaped") }
+                t.expect(FakeClaude.gone(escaped, within: 2), "gone")
+            }
+        },
+
+        TestCase("E-E4: no variable of a Claude session or of systemd reaches a run, inherited or given (server-utils.test.ts:798)") { t in
+            let names = ["NOTIFY_SOCKET", "LISTEN_FDS", "LISTEN_PID", "LISTEN_FDNAMES", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION",
+                         "CLAUDE_CODE_PARENT_SESSION", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID"]
+            for name in names { setenv(name, "inherited", 1) }
+            defer { for name in names { unsetenv(name) } }
+            with { folder in
+                let out = try? LiveTaskProcess().run(
+                    TaskInvocation(tool: "/usr/bin/env", arguments: [], directory: folder,
+                                   environment: Dictionary(uniqueKeysWithValues: names.map { ($0, .some("given")) }).merging(["KEPT": "1", "HOME": nil]) { $1 },
+                                   input: Data()), deadline: 10) { _ in false }
+                let keys = Set((out?.stdout ?? "").split(separator: "\n").compactMap { $0.split(separator: "=").first.map(String.init) })
+                for name in names { t.expect(!keys.contains(name), "\(name) leaked") }
+                t.expect(keys.contains("KEPT") && keys.contains("PATH"), "the rest is there")
+                t.expect(!keys.contains("HOME"), "nil takes one away")
+                t.expect(keys.contains(RunEnvironment.mark), "its own mark")
+                // The same from the runner.
+                let r = FakeClaude.run(folder, "env > '\(folder)/env'\n" + finished)
+                t.expectEqual(r.outcome, .pass)
+                let env = (try? String(contentsOfFile: folder + "/env", encoding: .utf8)) ?? ""
+                t.expect(!env.contains("inherited"), env.split(separator: "\n").filter { $0.contains("inherited") }.joined(separator: " "))
+            }
+        },
+
+        TestCase("E-E15: what is left in the group after the last word and the exit is stopped, and said (server-utils.test.ts:969)") { t in
+            with { folder in
+                let begin = Date()
+                let r = FakeClaude.run(folder, "sleep 60 & echo $! > '\(folder)/child'\n" + finished)
+                t.expectEqual(r.outcome, .pass, "the run is done: \(r.failure?.detail ?? "")")
+                t.expectEqual(r.run?.cleanup?.afterResult, true)
+                t.expectEqual(r.run?.cleanup?.stopped, ["sleep"], "the row says what was stopped")
+                t.expect(Date().timeIntervalSince(begin) < 4, "not an hour: \(Date().timeIntervalSince(begin))")
+                t.expect(FakeClaude.pid(folder + "/child").map { FakeClaude.gone($0, within: 1) } == true, "gone")
+            }
+        },
+
+        TestCase("E-E15: one that stays after its last word is stopped, and its answer stands (server-utils.test.ts:1017)") { t in
+            with { folder in
+                let r = FakeClaude.run(folder, finished + "\nsleep 60")
+                t.expectEqual(r.outcome, .pass, r.failure?.detail ?? "")
+                t.expectEqual(r.run?.signal, "SIGTERM")
+                t.expectEqual(r.run?.cleanup?.afterResult, true)
+                let stubborn = FakeClaude.run(folder, "trap '' TERM\n" + finished + "\nwhile :; do sleep 0.1; done")
+                t.expectEqual(stubborn.outcome, .pass)
+                t.expectEqual(stubborn.run?.cleanup?.killed, true)
+            }
+        },
+
+        TestCase("E-E15: noise is no last word, and a turn after one takes it back (server-utils.test.ts:1058, adapted)") { t in
+            // Theirs waits for the pipes of a child whose parent has gone, with
+            // no end. Here a run with no process of its own is over: it can say
+            // nothing more. While its process lives, noise stops nothing.
+            with { folder in
+                let begin = Date()
+                let alive = FakeClaude.run(folder, "(for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo noise; sleep 0.1; done) &\nsleep 1.2\n" + finished)
+                t.expectEqual(alive.outcome, .pass)
+                t.expect(Date().timeIntervalSince(begin) >= 1.2, "waited for")
+                t.expectNil(alive.run?.cleanup, "nothing was stopped")
+                let orphan = FakeClaude.run(folder, "(while :; do echo noise; sleep 0.05; done) & echo $! > '\(folder)/noise'\nsleep 0.05")
+                t.expectEqual(orphan.failure?.code, .noResult)
+                t.expectEqual(orphan.run?.cleanup?.afterResult, false)
+                t.expect(FakeClaude.pid(folder + "/noise").map { FakeClaude.gone($0, within: 1) } == true, "gone")
+                let twice = FakeClaude.run(folder, finished + "\n" + FakeClaude.say(FakeClaude.assistant("Back.", id: "m2")) + "\nsleep 0.8\n"
+                                           + FakeClaude.say(FakeClaude.result("Done twice.")))
+                t.expectEqual(twice.text, "Done twice.", "a turn after the result is not cut")
+                t.expectNil(twice.run?.cleanup)
+            }
+        },
+
+        TestCase("E-E27, E-F9: dead by each signal, before its last word and after") { t in
+            with { folder in
+                for (name, code) in [("HUP", "SIGHUP"), ("INT", "SIGINT"), ("QUIT", "SIGQUIT"), ("ABRT", "SIGABRT"), ("KILL", "SIGKILL"),
+                                     ("SEGV", "SIGSEGV"), ("TERM", "SIGTERM"), ("PIPE", "SIGPIPE")] {
+                    let r = FakeClaude.run(folder, "ulimit -c 0\n" + FakeClaude.say(FakeClaude.opening()) + "\nkill -\(name) $$\nsleep 5")
+                    t.expectEqual(r.outcome, .fail, name)
+                    t.expectEqual(r.failure?.code, .killed, name)
+                    t.expectEqual(r.failure?.cause, "signal_\(code)", name)
+                    t.expectEqual(r.run?.signal, code, name)
+                    t.expect(r.failure?.detail.contains(code) == true, r.failure?.detail ?? "")
+                }
+                let after = FakeClaude.run(folder, finished + "\nkill -KILL $$")
+                t.expectEqual(after.outcome, .pass, "killed after its last word")
+                let exit = FakeClaude.run(folder, FakeClaude.say(FakeClaude.opening()) + "\nexit 137")
+                t.expectEqual(exit.failure?.cause, "exit_code_137", "a shell's 137 is an exit")
+                let success = FakeClaude.run(folder, finished + "\necho 'hook: 401 Unauthorized' >&2\nexit 1")
+                t.expectEqual(success.outcome, .pass, "a success with a non-zero exit")
+            }
+        },
+
+        TestCase("E-E16: 500 MB of output are read in little memory, the last bytes kept, the answer found") { t in
+            with { folder in
+                let before = rss()
+                final class Peak: @unchecked Sendable { var bytes = 0 }
+                let peak = Peak()
+                let done = DispatchSemaphore(value: 0)
+                let watch = Thread {
+                    while done.wait(timeout: .now() + 0.05) == .timedOut { peak.bytes = max(peak.bytes, rss()) }
+                }
+                watch.start()
+                let r = FakeClaude.run(folder, "head -c 500000000 /dev/zero | tr '\\0' 'a' | fold -w 1000000\necho\n" + finished, deadline: 180)
+                done.signal()
+                t.expectEqual(r.outcome, .pass, r.failure?.detail ?? "")
+                t.expect(peak.bytes - before < 100 << 20, "\((peak.bytes - before) >> 20) MB more at the peak")
+                let one = FakeClaude.run(folder, "head -c 60000000 /dev/zero | tr '\\0' 'b'\necho\n" + finished, deadline: 60)
+                t.expectEqual(one.outcome, .pass, "a line of 60 MB is dropped whole, and the stream goes on")
+            }
+        },
+
+        TestCase("E-M7: neither output nor work for the limit and it is stopped; silent work is not") { t in
+            with { folder in
+                let limits = RunLimits(grace: 1, terminalGrace: 0.3, inactivity: 1.2, sampleEvery: 0.3)
+                let begin = Date()
+                let stuck = FakeClaude.run(folder, FakeClaude.say(FakeClaude.opening()) + "\nsleep 60", limits: limits)
+                t.expectEqual(stuck.failure?.code, .inactivity)
+                t.expectEqual(stuck.outcome, .cantTell)
+                t.expect(Date().timeIntervalSince(begin) < 6, "\(Date().timeIntervalSince(begin))")
+                let busy = FakeClaude.run(folder, FakeClaude.say(FakeClaude.opening()) + "\nend=$(( $(date +%s) + 4 )); while [ $(date +%s) -lt $end ]; do :; done\n" + finished,
+                                          limits: limits)
+                t.expectEqual(busy.outcome, .pass, "it computed, silent, for longer than the limit: \(busy.failure?.detail ?? "")")
+                let off = FakeClaude.run(folder, "sleep 2\n" + finished, limits: RunLimits(grace: 1, terminalGrace: 0.3, inactivity: nil))
+                t.expectEqual(off.outcome, .pass, "nil is off")
+            }
+        },
+
+        TestCase("A budget passed stops it whole; a tool that cannot be started says why") { t in
+            with { folder in
+                let r = FakeClaude.run(folder, FakeClaude.say(FakeClaude.assistant("a")) + "\n" + FakeClaude.say(FakeClaude.assistant("b", id: "m2"))
+                                       + "\n(trap '' TERM; sleep 60) & echo $! > '\(folder)/child'\nsleep 60", budget: 1500)
+                t.expectEqual(r.failure?.code, .overBudget)
+                t.expect(FakeClaude.pid(folder + "/child").map { FakeClaude.gone($0, within: 2) } == true, "its child too")
+                let spec = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: "x")
+                let none = TaskRunner.run(spec, process: LiveTaskProcess(), claude: folder + "/not-there", home: "/home/dev")
+                t.expectEqual(none.failure?.code, .couldNotStart)
+                t.expect(none.failure?.detail.contains("No such file") == true, none.failure?.detail ?? "")
+                // Instructions nobody reads hold nobody.
+                var long = spec
+                long.instructions = String(repeating: "word ", count: 200_000)
+                let deaf = TaskRunnerSuite.script(in: folder, "deaf", finished)
+                t.expectEqual(TaskRunner.run(long, process: LiveTaskProcess(), claude: deaf, home: "/home/dev", deadline: 10,
+                                             limits: RunLimits(grace: 1, terminalGrace: 0.3)).outcome, .pass)
+            }
+        },
+    ])
+}

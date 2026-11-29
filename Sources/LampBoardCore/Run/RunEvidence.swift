@@ -1,0 +1,36 @@
+import Foundation
+
+/// What a run left beside its answer: the facts the next run, the caps and the
+/// person's «why» read. Written on the run's row and in its kept result; every
+/// field is optional, so that a row of any version reads.
+public struct RunEvidence: Codable, Sendable, Equatable {
+    /// The model Claude Code said it ran, «mixed» for more than one.
+    public var model: String?
+    /// False when the run ended with no result: its tokens are those seen so far.
+    public var usageComplete: Bool?
+    public var signal: String?
+    /// The session that was to be resumed and could not be: the run started a fresh one, once.
+    public var replacedSession: String?
+    /// The session the next run must not resume, and it is not the run's `session`.
+    public var droppedSession: String?
+    /// What of it was stopped by the runner.
+    public var cleanup: RunCleanup?
+    /// What each model took, when every one of them says it; who it is owed to.
+    public var receipts: [RunReceipt]?
+    public var billing: RunBilling?
+    /// What the runner did of its own accord, a line each.
+    public var notes: [String]?
+
+    public init(model: String? = nil, usageComplete: Bool? = nil, signal: String? = nil, replacedSession: String? = nil,
+                droppedSession: String? = nil) {
+        self.model = model
+        self.usageComplete = usageComplete
+        self.signal = signal
+        self.replacedSession = replacedSession
+        self.droppedSession = droppedSession
+    }
+
+    public mutating func note(_ line: String) { notes = (notes ?? []) + [line] }
+
+    public var isEmpty: Bool { self == RunEvidence() }
+}

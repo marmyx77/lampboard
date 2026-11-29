@@ -20,13 +20,12 @@ extension TaskExecutor {
         ledger.snapshot().all.last { $0.team == TaskRecord.TeamRef(project: project, role: role) }
     }
 
-    /// A role's last session, and the instructions' fingerprint when it began.
-    public func lastSession(project: String, role: String) -> (session: String, instructionsAtStart: String?)? {
+    /// The session a role's next wake goes on from, or the one it left behind,
+    /// and the instructions' fingerprint when it began.
+    public func lastSession(project: String, role: String) -> (session: String?, dropped: String?, instructionsAtStart: String?)? {
         let snapshot = ledger.snapshot()
         for record in snapshot.all.reversed() where record.team == TaskRecord.TeamRef(project: project, role: role) {
-            if let session = snapshot.runs[record.id]?.reversed().compactMap(\.session).first {
-                return (session, record.instructionsAtStart)
-            }
+            if let next = Self.continuity(snapshot.runs[record.id] ?? []) { return (next.resume, next.dropped, record.instructionsAtStart) }
         }
         return nil
     }
@@ -48,8 +47,15 @@ extension TaskExecutor {
             if let run = snapshot.lastRun(record.id) {
                 line += "  run \(run.run) \(run.phase.rawValue) \(iso.string(from: run.at))"
                 if let outcome = run.outcome { line += " \(outcome.rawValue)" }
+                if let code = run.failure?.code { line += " (\(code.rawValue))" }
+                if let session = run.evidence?.replacedSession { line += ", session replaced (\(session))" }
+                if let cleanup = run.evidence?.cleanup, !cleanup.stopped.isEmpty { line += ", stopped \(cleanup.stopped.joined(separator: " "))" }
                 if let tokens = run.tokens { line += ", \(tokens.total) tokens" }
-                if let cost = run.costUsd { line += String(format: ", %.4f $", cost) }
+                if run.evidence?.usageComplete == false { line += " so far" }
+                if let cost = run.costUsd {
+                    line += String(format: ", %.4f $", cost)
+                    if run.evidence?.billing?.kind == .subscription { line += " of the plan" }
+                }
                 if !run.items.isEmpty { line += ", items \(run.items.joined(separator: " "))" }
             }
             if let reason = record.reason { line += "  — \(reason)" }

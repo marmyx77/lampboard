@@ -1,0 +1,70 @@
+// Ported from Paperclip (github.com/paperclipai/paperclip),
+// packages/adapters/claude-local/src/server/execute.ts at dadbc495 (the UUID a
+// session must be to be resumed) and
+// server/src/services/heartbeat/run-state.ts (`truncateDisplayId`,
+// `isCanonicalSessionIdForAdapter`). MIT, Copyright (c) 2025 Paperclip AI.
+// Changed: two adapters, no session parameters but the id. See Ported/PAPERCLIP.md.
+import Foundation
+
+/// What a session id must be before anything is resumed on it.
+public enum SessionId {
+
+    static let uuid = try? NSRegularExpression(pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", options: [.caseInsensitive])
+    /// How much of an id is shown. Never what is resumed.
+    public static let displayLimit = 128
+
+    /// The id to resume, or nil: Claude Code's is a UUID, and a title would be
+    /// searched for; another adapter's is any one word of its own.
+    public static func resumable(_ id: String?, adapter: TaskAdapter) -> String? {
+        guard let id = id?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
+        switch adapter {
+        case .claude:
+            guard let uuid, uuid.firstMatch(in: id, range: NSRange(id.startIndex..., in: id))?.range.length == id.utf16.count else { return nil }
+            return id
+        case .command:
+            let clean = id.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) }
+            return id.count <= 512 && clean && !id.hasPrefix("-") ? id : nil
+        }
+    }
+
+    /// The id as a person reads it, cut; nil for none.
+    public static func display(_ id: String?) -> String? {
+        guard let id, !id.isEmpty else { return nil }
+        return id.count > displayLimit ? String(id.prefix(displayLimit)) : id
+    }
+}
+
+/// Which session the next run goes on from (E26).
+public enum SessionContinuity {
+    public struct Run: Sendable, Equatable {
+        public var session: String?
+        public var code: RunErrorClass?
+        public var dropped: String?
+        public init(session: String?, code: RunErrorClass? = nil, dropped: String? = nil) {
+            self.session = session
+            self.code = code
+            self.dropped = dropped
+        }
+    }
+
+    public struct Next: Sendable, Equatable {
+        /// The session to resume.
+        public var resume: String?
+        /// The session left behind, whose handoff the fresh one starts from.
+        public var dropped: String?
+        public init(resume: String? = nil, dropped: String? = nil) {
+            self.resume = resume
+            self.dropped = dropped
+        }
+    }
+
+    /// - Parameter runs: the newest first. A run that said nothing of a session
+    ///   changes nothing; one that dropped it ends the line.
+    public static func next(_ runs: [Run]) -> Next? {
+        for run in runs {
+            if let code = run.code, code.dropsSession { return Next(dropped: run.dropped ?? run.session) }
+            if let session = run.session { return Next(resume: session) }
+        }
+        return nil
+    }
+}
