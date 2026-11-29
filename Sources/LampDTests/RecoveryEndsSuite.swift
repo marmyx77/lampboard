@@ -99,6 +99,11 @@ extension RecoverySuite {
                 for s in [10.0, 200, 4000] { m.look(t0 + s) }
                 t.expectEqual(m.runs().map { "\($0.state) \($0.stopSource ?? "-")" }, ["cancelled operator"])
                 t.expectEqual(mine(m), [], "a person stopped it")
+                // However its task stands: the Stop is on the run.
+                sql(p, "UPDATE executions SET status = 'failed'")
+                sql(p, "DELETE FROM recoveryRuns")
+                m.look(t0 + 5000)
+                t.expectEqual(mine(m), [], "nor then")
                 t.expectEqual(m.launcher.units.count, 1)
             }
             // theirs: server/src/__tests__/issue-recovery-actions.test.ts › still recovers system-cancelled runs with no operator attribution
@@ -182,7 +187,8 @@ extension RecoverySuite {
             WorkF.with(t) { p in
                 let m = on(p)
                 woken(m)
-                m.control.states[m.launcher.units[0].name] = .inactive
+                // Nobody to ask of the unit: the boot alone is the proof.
+                m.control.states[m.launcher.units[0].name] = .unknown
                 let run = m.runs()[0].id
                 sql(p, "UPDATE runs SET state = 'running', startedAt = ?, bootId = 'boot-0', pid = 7, pgid = 7, workStarted = 1, lastOutputAt = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + 5)), .text(EngineRowCodec.stamp(t0 + 8)), .text(run)])
                 sql(p, "UPDATE wakes SET state = 'claimed'")
@@ -218,6 +224,7 @@ extension RecoverySuite {
                         for s in [130.0, 200] { m.look(t0 + s) }
                         t.expect(m.run(t0 + 210)?.contains("→ blue") == true, "\(m.said()) \(m.states())")
                         t.expect(m.registro()["q1"]?.delivery.delivered == true, "kept")
+                        t.expectEqual(m.states(), ["failed", "succeeded"], "by the retry itself")
                     } else {
                         t.expectEqual(m.runs().last.map { "\($0.state) \($0.errorCode ?? "-") \($0.detail ?? "-")" }, "cancelled item_closed item closed")
                         for s in [130.0, 400] { m.look(t0 + s) }
@@ -261,6 +268,15 @@ extension RecoverySuite {
                 m.look(t0 + 9 * 86_400 + 5)
                 t.expectEqual(m.states(), ["unknown"])
                 t.expectEqual(actions(m).first?.nextAction, "its process is seen on this machine")
+            }
+            WorkF.with(t) { p in
+                let m = off(p)
+                guard let card = given(p, m) else { return t.fail("not asked") }
+                // The card that was answered is not the one lampd wrote.
+                sql(p, "UPDATE recoveryActions SET note = 'another'")
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 9 * 86_400, .answered(item: card, option: OwnerQuestion.stopped, text: nil, seq: nil, device: "phone"))])
+                m.look(t0 + 9 * 86_400 + 5)
+                t.expectEqual(m.states(), ["unknown"])
             }
             // theirs: server/src/__tests__/issue-confirm-run-stopped-routes.test.ts › reports a stop that was already recorded without recording another
             WorkF.with(t) { p in

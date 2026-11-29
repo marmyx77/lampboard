@@ -27,7 +27,12 @@ extension RecoverySuite {
         let next = last.addingTimeInterval(min(15 * 60, 120 * pow(2, Double(mine.count - 1))))
         return next > tx.at ? next : nil
     }
-    static func off(_ p: LampDPaths) -> Machine { WorkF.shop(p); return Machine(p) }
+    /// The switch off, and a brake that lets everything pass: what holds is the switch.
+    static func off(_ p: LampDPaths) -> Machine {
+        WorkF.shop(p)
+        RecoveryDesk.allowance = { _, _, _ in nil }
+        return Machine(p)
+    }
 
     static func problem(_ p: LampDPaths, _ id: String, role: String = "qa", kind: ItemKind = .problem, waiting: WaitingReason? = nil, author: String? = nil, at: Date) {
         let item = RegistroItem(id: id, kind: kind, title: id, owner: ItemOwner(project: "shop", role: role), account: "default", author: author ?? role,
@@ -125,6 +130,21 @@ extension RecoverySuite {
                 for s in [10.0, 20, 30] { t.expectEqual(sweep(m, t0 + s)["b1"], .ok, "it waits on its review") }
                 close(p, "q1", at: t0 + 40)
                 guard case .repaired = sweep(m, t0 + 50)["b1"] else { return t.fail("answered, and not gone on with: \(claims(m))") }
+            }
+        },
+
+        TestCase("E-R5: a wake, or a run, that came between the look and the claim stops it too") { t in
+            WorkF.with(t) { p in
+                let m = on(p)
+                problem(p, "p1", at: t0 - 600)
+                RecoveryFault.at = { point in
+                    guard point == .recoveryRead else { return }
+                    RecoveryFault.at = nil
+                    _ = try? Store.open(p).write { tx in try tx.insert(WakeDesk.make(.init(project: "shop", role: "qa"), .assigned, source: .assignment, item: "p1", by: .person, "check", at: t0)) }
+                }
+                defer { RecoveryFault.at = nil }
+                t.expectEqual(sweep(m, t0)["p1"], .changed)
+                t.expectEqual([claims(m), mine(m)], [[], []])
             }
         },
 

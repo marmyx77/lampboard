@@ -167,6 +167,28 @@ extension RecoverySuite {
             }
         },
 
+        TestCase("E-R23: a role's trouble: fails twice, and its team says what and since when; a start that reached nobody is no trouble; one that ends well takes it away") { t in
+            with(t) { c in
+                func trouble() -> RoleTrouble? { RecoveryDesk(paths: c.paths).troubles(project: project)["ceo"] }
+                EngineCircuitSuite.agent(c, ["echo boom >&2", "exit 3"])
+                for n in 1...2 {
+                    EngineCircuitSuite.runNow(c, "Look \(n).")
+                    t.expect(c.until(60) { EngineCircuitSuite.round(c); return EngineCircuitSuite.runs(c).filter { $0.state == .failed }.count >= n }, "\(EngineCircuitSuite.runs(c).map(\.state))")
+                }
+                guard let said = trouble() else { return t.fail("no trouble: \(EngineCircuitSuite.runs(c).map { "\($0.state) \($0.detail ?? "-") \($0.workStarted.map(String.init) ?? "-")" })") }
+                t.expect(said.times >= 2 && !said.reason.isEmpty, "\(said)")
+                let live = c.lampd(["team", "live"])
+                t.expect(live.out.contains(#""trouble""#), "\(live.out.prefix(300)) \(live.err.prefix(200))")
+                sql(c, "UPDATE runs SET workStarted = 0")
+                t.expectNil(trouble(), "nobody was reached: it is as it was")
+                sql(c, "UPDATE runs SET workStarted = 1")
+                EngineCircuitSuite.agent(c, [CostCircuit.ended(1)])
+                EngineCircuitSuite.runNow(c, "Again.")
+                t.expect(c.until(90) { EngineCircuitSuite.round(c); return EngineCircuitSuite.runs(c).contains { $0.state == .succeeded } }, "\(EngineCircuitSuite.runs(c).map(\.state))")
+                t.expectNil(trouble())
+            }
+        },
+
         TestCase("E-Q12, E-R11: the lampd that started a run is gone; another ends and records it, once, and reads its log meanwhile") { t in
             with(t) { c in
                 EngineCircuitSuite.agent(c, [CostCircuit.spent("m1", 60), "while [ ! -f \(c.home)/go ]; do sleep 0.1; done", CostCircuit.ended(5)])
