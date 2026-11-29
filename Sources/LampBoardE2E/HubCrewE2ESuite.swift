@@ -113,8 +113,9 @@ enum HubCrewE2ESuite {
             TestCase("a machine that does not answer: what was last read stays, said old; nothing is sent as if it were there") { a in
                 guard ready() else { return a.fail("no instance") }
                 give()
+                page("qa")
                 page("coder")
-                a.expect(wait(6) { shown()["state"] != nil }, "\(shown())")
+                a.expect(wait(8) { (shown()["state"] as? [String: String])?["text"] == "working · Checkout retry" }, "\(shown())")
                 _ = wish(["crew": ["offline": true]])
                 _ = wish(["roleAct": ["root": shop, "role": "coder", "verb": "pause"]])
                 a.expect(wait(6) { (shown()["refused"] as? String)?.contains("does not answer") == true }, "\(shown())")
