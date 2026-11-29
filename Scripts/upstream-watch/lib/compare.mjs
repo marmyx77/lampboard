@@ -153,6 +153,13 @@ function rowsChanged(old, now) {
   return table.length ? { table } : {};
 }
 
+// A thing that moved and changed is looked for by its name, in the same part of the tree
+// only: a `settle` of a page is not the `settle` of a service.
+const near = (a, b) => {
+  const x = a.split("/"), y = b.split("/"), parts = Math.min(x.length, y.length) > 3 ? 3 : 1;
+  return x.slice(0, parts).join("/") === y.slice(0, parts).join("/") || x.slice(0, -1).join("/") === y.slice(0, -1).join("/");
+};
+
 // Where a thing that is not at home any more may have gone: the files this change touched.
 class Places {
   constructor(reader, from, to, changes) {
@@ -226,14 +233,14 @@ class Places {
     const exact = gone[0].canon === undefined || gone[0].canon.length > 60 ? this.#exact("declarations", gone[0]) : null;
     if (exact) return { exact: true, to: `${exact.path}#${exact.name}` };
     const named = (this.#index("declarations").byName.get(last) ?? []).filter((f) => f.kind === gone[0].kind
-      && (f.depth <= 2 || f.path === home) && last.length > 5);
+      && (f.depth <= 2 || f.path === home) && last.length > 5 && near(f.path, home));
     return named.length === 1 ? { exact: false, to: `${named[0].path}#${named[0].name}` } : null;
   }
 
   testCase(home, gone) {
     const exact = this.#exact("cases", gone);
     if (exact) return { exact: true, to: `${exact.path} › ${exact.name}` };
-    const named = this.#index("cases").byName.get(gone.name) ?? [];
+    const named = gone.literal && gone.name.length > 12 ? (this.#index("cases").byName.get(gone.name) ?? []).filter((f) => near(f.path, home)) : [];
     return named.length === 1 ? { exact: false, to: `${named[0].path} › ${named[0].name}` } : null;
   }
 }
