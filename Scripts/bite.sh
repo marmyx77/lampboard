@@ -709,6 +709,13 @@ s = open(p).read()
 open(p, "w").write(s.replace("state == .ready && holds(with: switches).isEmpty", "state == .ready && holds.isEmpty", 1))
 PY
 
+protect Sources/LampBoardCore/Teams/RoleChain.swift
+attack_swift "a chain that does not see a manager who is over" "a healthy chain has nothing to mend" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/RoleChain.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if over.contains(slug) { broke(.terminated, slug) }\n", "", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract

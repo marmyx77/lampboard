@@ -1,0 +1,110 @@
+import Foundation
+import LampBoardCore
+import LampDKit
+import TestKit
+
+/// T-G01, T-G03 and the bounds of T-G06: a project's one goal. Paperclip's
+/// cli/src/__tests__/project-goal.test.ts (:113), project-goal-validation.test.ts and
+/// runner-goal.test.ts; the hierarchy and the links have no counterpart: one a project.
+enum GoalSuite {
+
+    static let now = Date(timeIntervalSince1970: 1_800_000_000)
+    typealias G = ProjectGoal
+
+    static func after(_ edit: G.Edit, _ goal: G? = nil, roles: [String]? = nil) -> G? {
+        if case .goal(let g) = G.applying(edit, to: goal, roles: roles, now: now) { return g }
+        return nil
+    }
+    static func refused(_ edit: G.Edit, _ goal: G? = nil, roles: [String]? = nil) -> [String] {
+        if case .refused(let why) = G.applying(edit, to: goal, roles: roles, now: now) { return why }
+        return []
+    }
+
+    static func home(_ name: String, _ body: @escaping (Assertions, LampDPaths) throws -> Void) -> TestCase {
+        TestCase(name) { t in
+            let paths = F.home("goal")
+            defer { F.remove(paths) }
+            try? FileManager.default.createDirectory(atPath: paths.configDirectory, withIntermediateDirectories: true)
+            do { try body(t, paths) } catch { t.fail("threw: \(error)") }
+        }
+    }
+
+    static let suite = TestSuite("lampd: a project's goal", pure + kept)
+
+    static let pure: [TestCase] = [
+        TestCase("project-goal.test.ts :113 a goal made, changed field by field, achieved; each change a revision") { t in
+            guard let made = after(.init(text: " Ten customers ", measure: "customers", target: "10", current: "4", by: "2027-01-31", owner: "ceo")) else { return t.fail("refused") }
+            t.expectEqual(made, G(text: "Ten customers", measure: "customers", target: 10, current: 4, by: "2027-01-31", status: .active, owner: "ceo", updatedAt: now, revision: 1))
+            t.expectEqual(made.line, "Ten customers (customers: 4 of 10), by 2027-01-31")
+            guard let moved = after(.init(current: "5.5"), made) else { return t.fail("refused") }
+            t.expectEqual(moved.line, "Ten customers (customers: 5.5 of 10), by 2027-01-31")
+            t.expectEqual(moved.revision, 2)
+            t.expectEqual(moved.owner, "ceo", "what is not said stays")
+            for status in G.Status.allCases where status != .active { t.expectEqual(after(.init(status: status), moved)?.status, status) }
+            t.expectEqual(G.applying(.init(current: "5.5"), to: moved, now: now), .unchanged(moved))
+            let bare = after(.init(measure: "", target: "", current: "", by: "", owner: ""), moved)
+            t.expectEqual(bare?.line, "Ten customers")
+            t.expectNil(bare?.owner)
+        },
+        TestCase("project-goal-validation.test.ts :84, :98, :121, :145 refused before anything is kept; an empty one clears; an unknown owner is refused") { t in
+            t.expectEqual(refused(.init()), ["a goal says what it is"])
+            t.expectEqual(refused(.init(text: " \n")), ["a goal says what it is"])
+            t.expectEqual(refused(.init(text: "x", owner: "nobody"), roles: ["ceo"]), ["nobody is not a role of the project"])
+            t.expectNotNil(after(.init(text: "x", owner: "ceo"), roles: ["ceo"]))
+            t.expectEqual(refused(.init(text: "x", target: "3")), ["a target needs its measure"])
+            t.expectEqual(refused(.init(text: "x", current: "3")), ["where it stands needs its target"])
+            for bad in ["nan", "inf", "-inf", "1,5", "ten", "0x"] { t.expect(!refused(.init(text: "x", measure: "m", target: bad)).isEmpty, bad) }
+            t.expectEqual(after(.init(text: "x", measure: "m", target: "-1.5"))?.target, -1.5)
+            for bad in ["2027-02-30", "2027-13-01", "27-01-01", "2027-1-1", "tomorrow", "2027-01-01x", "2027-01-01\n"] { t.expect(!refused(.init(text: "x", by: bad + " ")).isEmpty || bad.hasSuffix("\n"), bad) }
+            t.expectEqual(refused(.init(text: "x", measure: String(repeating: "m", count: 201))).count, 1)
+            t.expectNotNil(after(.init(text: "x", measure: String(repeating: "m", count: 200))))
+        },
+        TestCase("runner-goal.test.ts :13, :19 bounds the objective by its length, after trimming") { t in
+            t.expectNotNil(after(.init(text: String(repeating: "a", count: G.maxWords))))
+            t.expect(!refused(.init(text: String(repeating: "a", count: G.maxWords + 1))).isEmpty)
+            t.expectNotNil(after(.init(text: "  " + String(repeating: "a", count: G.maxWords) + "  ")))
+            t.expectEqual(G.maxWords, 2000)
+        },
+        TestCase("a word on an older revision is refused; one on no goal expects none") { t in
+            let made = after(.init(text: "x", expecting: 0))
+            t.expectEqual(made?.revision, 1)
+            t.expectEqual(refused(.init(text: "y", expecting: 0), made).count, 1)
+            t.expectEqual(refused(.init(text: "y", expecting: 2), made), ["the goal was changed meanwhile (revision 1, not 2)"])
+            t.expectEqual(after(.init(text: "y", expecting: 1), made)?.revision, 2)
+        },
+    ]
+
+    static let kept: [TestCase] = [
+        home("goal set and show: kept in the node's own file, the other projects untouched") { t, paths in
+            t.expectEqual(GoalCommand.show(paths: paths, project: "a", json: false).code, 3)
+            t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: .init(text: "One"), caller: .person, now: now).code, 0)
+            t.expectEqual(GoalCommand.set(paths: paths, project: "b", edit: .init(text: "Two"), caller: .person, now: now).code, 0)
+            t.expectEqual(GoalCommand.show(paths: paths, project: "a", json: false).text, "active: One (revision 1)")
+            let wire = try JSONSerialization.jsonObject(with: Data(GoalCommand.show(paths: paths, project: "b", json: true).text.utf8)) as? [String: Any]
+            t.expectEqual(wire?["text"] as? String, "Two")
+            t.expectEqual(GoalStore(paths: paths).load()?.keys.sorted(), ["a", "b"])
+            t.expectEqual(GoalCommand.set(paths: paths, project: "../x", edit: .init(text: "One"), caller: .person, now: now).code, 2)
+        },
+        home("the goal is the person's: an agent says where its measure stands, and nothing else") { t, paths in
+            _ = GoalCommand.set(paths: paths, project: "a", edit: .init(text: "One", measure: "m", target: "10"), caller: .person, now: now)
+            let agent = Caller.agent("run from an agent's session")
+            for edit in [G.Edit(text: "Mine"), .init(measure: "x"), .init(target: "1"), .init(by: "2027-01-01"), .init(status: .achieved), .init(owner: "ceo"), .init(text: "Mine", current: "1"), .init()] {
+                t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: edit, caller: agent, now: now).code, 2)
+            }
+            t.expectEqual(GoalStore(paths: paths).goal("a")?.revision, 1)
+            t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: .init(current: "3"), caller: agent, now: now).code, 0)
+            t.expectEqual(GoalStore(paths: paths).goal("a")?.line, "One (m: 3 of 10)")
+        },
+        home("an owner is one of the project's roles; a file that cannot be read is never taken for none, nor written over") { t, paths in
+            let entry = TeamsConfig.Team(mode: .flat, director: nil, roles: ["qa"])
+            try TeamsConfig(projects: ["a": entry]).encoded().write(to: URL(fileURLWithPath: paths.teamsFile))
+            t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: .init(text: "x", owner: "cto"), caller: .person, now: now).code, 2)
+            t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: .init(text: "x", owner: "qa"), caller: .person, now: now).code, 0)
+            let file = paths.configDirectory + "/goals.json"
+            try "broken".write(toFile: file, atomically: true, encoding: .utf8)
+            t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: .init(text: "y"), caller: .person, now: now).code, 1)
+            t.expectEqual(GoalCommand.show(paths: paths, project: "a", json: false).code, 1)
+            t.expectEqual(try String(contentsOfFile: file, encoding: .utf8), "broken")
+        },
+    ]
+}

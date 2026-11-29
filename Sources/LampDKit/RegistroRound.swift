@@ -63,6 +63,8 @@ public struct RegistroRound {
         // Whether what was delivered was taken up, and what its turn ended on.
         events += ItemPickup(paths: paths).run(now: now)
         ItemFiles(paths: paths).sweep(store.state(), now: now)
+        // The roles' lives, but for the test, which spends (D230).
+        RoleKeeper.round(paths: paths, now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
         // With the executor on: the deferred tasks whose answers are in, and,

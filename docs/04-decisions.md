@@ -7954,3 +7954,36 @@ and the names of the sign-in variables, then asks the agent to say hello.
 key costs the account.
 
 **Signal to revisit.** A test that passes for a role whose first run cannot sign in.
+
+## D232 · Who asks of a role is the person, and that is read, not declared
+
+**Decided.** Pause, resume, end, retry, approve and reject of a role, and its project's goal,
+are the person's. `lampd` reads who runs it (`Caller`): the variables an agent's program
+gives its children, the unit of a run in the cgroup, the programs above it. Any one is an
+agent. An agent may say where a goal's measure stands, and no more.
+
+- Nothing is granted: Paperclip lets an agent with a grant resume another; here none.
+- It is a fence, not a wall: a program of the same account can write the same files, or ask
+  systemd to start it elsewhere. What it stops is an agent lifting its own hold in passing.
+
+**Why.** An option that says «I am the person» is one an agent can write.
+
+**Signal to revisit.** A hold lifted, or a role approved, that the person did not ask.
+
+## D233 · A run is over when systemd says its unit has no process
+
+**Decided.** Pausing and ending a role asks systemd to stop each run's unit, writes down
+first why (`roleStops`: the run, the holds the pause began with), and goes on only when the
+unit is said inactive. What systemd does not say is not an end: the role stays pausing, with
+the reason, and the round asks again, 2 s doubling to 60.
+
+- A pause stops its role's runs alone, never those below it. An end also stops those of the
+  roles it leaves with nobody to answer to; they are not ended.
+- A start whose launch timed out, and a run given up for lost, are asked too.
+- A role that leaves by «Change team» is ended after the change is written. Its folder is
+  moved, as before, never deleted.
+
+**Why.** A role removed while its process went on working was the defect: the process had
+nobody above it and nobody saw it.
+
+**Signal to revisit.** A role that stays pausing with no process of its own.

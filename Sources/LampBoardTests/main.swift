@@ -90,6 +90,7 @@ let suites: [TestSuite] = [
     TaskContractSuite.suite,
     ProbeSafetySuite.suite,
     ProbeTablesSuite.suite,
+    RoleChainSuite.suite,
     RoleLifecycleSuite.suite,
     RoleWorkSuite.suite,
     TeamsSuite.suite,
