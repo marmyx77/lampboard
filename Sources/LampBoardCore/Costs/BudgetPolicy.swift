@@ -34,9 +34,11 @@ public struct BudgetScope: Codable, Sendable, Hashable {
         case .account: self = .account(name)
         case .project: self = .project(name)
         case .role:
-            let parts = name.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-            guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
-            self = .role(parts[0], parts[1])
+            // A project's name may have a slash; a role's has none.
+            guard let slash = name.lastIndex(of: "/") else { return nil }
+            let project = String(name[..<slash]), role = String(name[name.index(after: slash)...])
+            guard !project.isEmpty, !role.isEmpty else { return nil }
+            self = .role(project, role)
         }
     }
 
@@ -164,23 +166,51 @@ public struct BudgetObserved: Codable, Sendable, Equatable {
     public var unpriced: Int
     /// Runs nothing is known of: shown, and they gate nothing.
     public var uncounted: Int
+    /// Runs that go on and whose price is not known: a cap in dollars does not see them.
+    public var liveUnpriced: Int
     /// False when the account's window could not be read: no figure is made up.
     public var known: Bool
     public var windowStart: Date
     public var windowEnd: Date
 
-    public init(ledger: Int, live: Int = 0, held: Int = 0, unpriced: Int = 0, uncounted: Int = 0, known: Bool = true, windowStart: Date, windowEnd: Date) {
-        self.ledger = ledger; self.live = live; self.held = held; self.unpriced = unpriced; self.uncounted = uncounted
+    public init(ledger: Int, live: Int = 0, held: Int = 0, unpriced: Int = 0, uncounted: Int = 0, liveUnpriced: Int = 0, known: Bool = true, windowStart: Date, windowEnd: Date) {
+        self.ledger = ledger; self.live = live; self.held = held; self.unpriced = unpriced; self.uncounted = uncounted; self.liveUnpriced = liveUnpriced
         self.known = known; self.windowStart = windowStart; self.windowEnd = windowEnd
     }
 
     public var total: Int { ledger + live }
+
+    enum CodingKeys: String, CodingKey { case ledger, live, held, unpriced, uncounted, liveUnpriced, known, windowStart, windowEnd }
+
+    /// What is not known is null, never a zero.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(known ? ledger : nil, forKey: .ledger)
+        try c.encode(known && !(live == 0 && liveUnpriced > 0) ? live : nil, forKey: .live)
+        try c.encode(held, forKey: .held)
+        try c.encode(unpriced, forKey: .unpriced)
+        try c.encode(uncounted, forKey: .uncounted)
+        try c.encode(liveUnpriced, forKey: .liveUnpriced)
+        try c.encode(known, forKey: .known)
+        try c.encode(windowStart, forKey: .windowStart)
+        try c.encode(windowEnd, forKey: .windowEnd)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func n(_ key: CodingKeys) throws -> Int { try c.decodeIfPresent(Int.self, forKey: key) ?? 0 }
+        self.init(ledger: try n(.ledger), live: try n(.live), held: try n(.held), unpriced: try n(.unpriced), uncounted: try n(.uncounted),
+                  liveUnpriced: try n(.liveUnpriced), known: try c.decode(Bool.self, forKey: .known),
+                  windowStart: try c.decode(Date.self, forKey: .windowStart), windowEnd: try c.decode(Date.self, forKey: .windowEnd))
+    }
 }
 
 extension BudgetPolicy {
+    // theirs: server/src/services/budgets.ts#unpricedUsageBlocks at dadbc495
     public func unpricedBlocks(_ o: BudgetObserved) -> Bool { (metric == .owed || metric == .worth) && unpriced == .block && o.unpriced > 0 }
 
     /// Only this opens an incident, holds a scope or stops what runs.
+    // theirs: server/src/services/budgets.ts#hardStopReached at dadbc495
     public func reached(_ o: BudgetObserved) -> Bool {
         guard counts, hardStop, o.known else { return false }
         return o.total >= amount || unpricedBlocks(o)
@@ -195,14 +225,16 @@ extension BudgetPolicy {
     /// - Parameters:
     ///   - reserve: what would be held for it.
     ///   - admitted: it goes on with what was already admitted: another's hold does not refuse it.
+    // theirs: server/src/services/budget-reservations.ts#reserveRunBudget at dadbc495
     public func refusal(_ o: BudgetObserved, reserve: Int = 0, admitted: Bool = false) -> String? {
         guard counts, hardStop, o.known else { return nil }
         if unpricedBlocks(o), o.total < amount { return "\(scope.words) has usage with no price, and its cap of \(said(amount)) stops at it" }
         if reached(o) { return "\(scope.words) reached its cap: \(said(o.total)) of \(said(amount)) over \(window.words)" }
         guard !admitted, metric != .percent else { return nil }
         let full = o.ledger + o.held + reserve
-        if full > amount || (reserve == 0 && full >= amount) { return "what is left of \(scope.words)'s cap (\(said(amount))) is held by runs that go on" }
-        return nil
+        guard full > amount || (reserve == 0 && full >= amount) else { return nil }
+        if o.ledger + reserve > amount { return "it may spend \(said(reserve)), and \(said(amount - o.ledger)) is left of \(scope.words)'s cap of \(said(amount))" }
+        return "what is left of \(scope.words)'s cap (\(said(amount))) is held by runs that go on"
     }
 
     /// The amount offered for a raise: half as much again, and past what was spent.
@@ -240,13 +272,15 @@ public struct BudgetIncident: Codable, Sendable, Equatable {
     }
 
     /// What is to be done of a policy's incidents, seeing what it sees now.
+    // theirs: server/src/services/budgets.ts#evaluateAffectedScopes at dadbc495
     public static func plan(_ policy: BudgetPolicy, _ o: BudgetObserved, incidents: [BudgetIncident], now: Date) -> [Action] {
         let reached = policy.reached(o), warns = policy.warns(o)
         var out: [Action] = []
         func mine(_ threshold: Threshold) -> [BudgetIncident] { incidents.filter { $0.policy == policy.id && $0.threshold == threshold } }
         func sameWindow(_ i: BudgetIncident) -> Bool { policy.window.rolls ? i.windowEnd > now : i.windowStart == o.windowStart }
-        // Unknown is neither above nor below: nothing is opened and nothing is closed.
-        guard o.known else { return [] }
+        // Unknown is neither above nor below: nothing is opened and nothing is closed,
+        // unless the cap is over nothing any more.
+        guard o.known || !policy.counts else { return [] }
         for (threshold, wanted) in [(Threshold.soft, warns), (.hard, reached)] {
             var standing = false
             for incident in mine(threshold) {

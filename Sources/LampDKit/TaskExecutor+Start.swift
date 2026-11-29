@@ -70,7 +70,7 @@ extension TaskExecutor {
         case .go(let record, var run):
             let unit = TransientUnit(name: run.unit, command: [selfPath, "task", "exec", "--id", record.id, "--run", String(run.run)],
                                      directory: record.spec.folder, environment: environment,
-                                     maxSeconds: Int(deadline.rounded()) + 300)
+                                     maxSeconds: Self.unitSeconds(TaskRunner.deadline(record.spec, else: deadline)))
             let outcome = launcher.launch(unit)
             var after = record
             switch outcome {

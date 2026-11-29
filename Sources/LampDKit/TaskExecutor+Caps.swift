@@ -29,14 +29,6 @@ extension TaskExecutor {
                 owner: ItemOwner(project: project, role: record.team?.role), account: account, author: "lampd",
                 source: ItemSource(text: park.reason, via: "executor"), createdAt: now,
                 identityKey: "executor:quota:\(Self.accountKey(record.spec))")
-        case .signIn:
-            // The person's alone, and the account's: straight to them, one per account.
-            item = RegistroItem(
-                id: "signin-\(Self.slug(Self.accountKey(record.spec)))-\(Int(now.timeIntervalSince1970))", kind: .onlyYou,
-                title: "Sign in to \(account) again: its tasks are held", detail: "\(park.reason). \(resume).",
-                owner: ItemOwner(project: project), account: account, author: "lampd",
-                source: ItemSource(text: park.reason, via: "executor"), createdAt: now,
-                identityKey: "executor:signin:\(Self.accountKey(record.spec))", gesture: true)
         case .blocked:
             // To the director in an Org chart team; a director's own task, or a
             // task in no team, reaches the person.
@@ -105,10 +97,10 @@ extension TaskExecutor {
         })?.map { "budget.blocked \($0.policy.scope.id)" }
     }
 
-    /// The run's process, watched for its caps.
+    /// The run's process, watched for its caps: also with none yet, so that one set
+    /// while it goes sees what it has spent and stops it.
     func watched(_ process: TaskProcess, run: String) -> TaskProcess {
-        guard let store = try? Store.open(paths), (try? store.read { try !$0.query("SELECT 1 FROM budgetPolicies LIMIT 1").isEmpty }) == true else { return process }
-        return BudgetedProcess(process, paths: paths, run: run, windows: budgetWindows)
+        BudgetedProcess(process, paths: paths, run: run, windows: budgetWindows)
     }
 
     /// The cap that stopped a run, and its words: its task waits, it did not fail.

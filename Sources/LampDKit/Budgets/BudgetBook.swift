@@ -2,8 +2,8 @@ import Foundation
 import LampBoardCore
 
 /// The caps in the store: what each is, what it sees, what was done about it.
-/// Inside one transaction. Only the person's words come to `set`, `raise` and
-/// `keep`: the verb refuses an agent before it opens the store (`PersonOnly`).
+/// Inside one transaction. `set`, `raise` and `keep` are the person's: the verb and
+/// the desk refuse an agent before they come here (`PersonOnly`, a fence: D258).
 public struct BudgetBook {
     let tx: StoreTransaction
     /// An account's window as it was read; nil when it was not.
@@ -47,10 +47,12 @@ public struct BudgetBook {
         public var unpriced: BudgetPolicy.Unpriced?
         public var reservation: Int?
         public var isActive: Bool?
+        /// Of a cap that is there, where its week and month begin from now on.
+        public var zone: String?
         public init(amount: Int? = nil, warnPercent: Int? = nil, hardStop: Bool? = nil, notify: Bool? = nil, unpriced: BudgetPolicy.Unpriced? = nil,
-                    reservation: Int? = nil, isActive: Bool? = nil) {
+                    reservation: Int? = nil, isActive: Bool? = nil, zone: String? = nil) {
             self.amount = amount; self.warnPercent = warnPercent; self.hardStop = hardStop; self.notify = notify
-            self.unpriced = unpriced; self.reservation = reservation; self.isActive = isActive
+            self.unpriced = unpriced; self.reservation = reservation; self.isActive = isActive; self.zone = zone
         }
     }
 
@@ -60,6 +62,7 @@ public struct BudgetBook {
     }
 
     @discardableResult
+    // theirs: server/src/services/budgets.ts#upsertPolicy at dadbc495
     public func set(_ scope: BudgetScope, _ metric: BudgetPolicy.Metric, _ window: CostWindow, zone: String, _ change: Change, by: String) throws -> BudgetPolicy {
         let known = try tx.query("SELECT * FROM budgetPolicies WHERE scope = ? AND metric = ? AND window = ?",
                                  [.text(scope.id), .text(metric.rawValue), .text(window.rawValue)]).first.flatMap(Self.policy)
@@ -75,6 +78,7 @@ public struct BudgetBook {
         policy.notify = change.notify ?? policy.notify
         policy.unpriced = change.unpriced ?? policy.unpriced
         policy.reservation = change.reservation ?? policy.reservation
+        policy.zone = change.zone ?? policy.zone
         policy.isActive = on
         policy.enforcement = (known?.enforcement ?? 0) + 1
         if let problem = policy.problem { throw Refusal(problem) }
@@ -82,9 +86,10 @@ public struct BudgetBook {
         try log("set", policy, by: by, ["amount": "\(amount)", "active": "\(on)"])
         // Put past what was spent, or off, by the person: what it stopped goes on, as after a raise.
         if !policy.reached(try observe(policy)) {
-            for open in try incidents(policy.id, open: true) where open.threshold == .hard {
-                try claim(open, by: by)
-                try close(open, .resolved, by: by, note: on ? "set to \(policy.said(amount))" : "the cap is off")
+            for asked in try incidents(policy.id) where asked.threshold == .hard && asked.state != .resolved
+                && (policy.amount > asked.amountLimit || !on || !policy.hardStop) {
+                try claim(asked, by: by)
+                try close(asked, .resolved, by: by, note: on ? "set to \(policy.said(amount))" : "the cap is off")
             }
         }
         try evaluate([policy])
@@ -96,7 +101,7 @@ public struct BudgetBook {
         try tx.query("""
         INSERT INTO budgetPolicies (id, scope, metric, window, zone, amount, warnPercent, hardStop, notify, unpriced, reservation, isActive, enforcement, closed, updatedBy, createdAt, updatedAt)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (id) DO UPDATE SET amount = excluded.amount, warnPercent = excluded.warnPercent, hardStop = excluded.hardStop, notify = excluded.notify,
+        ON CONFLICT (id) DO UPDATE SET amount = excluded.amount, zone = excluded.zone, warnPercent = excluded.warnPercent, hardStop = excluded.hardStop, notify = excluded.notify,
             unpriced = excluded.unpriced, reservation = excluded.reservation, isActive = excluded.isActive, enforcement = excluded.enforcement,
             closed = excluded.closed, updatedBy = excluded.updatedBy, updatedAt = excluded.updatedAt
         """, [.text(p.id), .text(p.scope.id), .text(p.metric.rawValue), .text(p.window.rawValue), .text(p.zone), .int(Int64(p.amount)), .int(Int64(p.warnPercent)),
@@ -139,16 +144,17 @@ public struct BudgetBook {
     public func incident(_ id: String) throws -> BudgetIncident? { try tx.query("SELECT * FROM budgetIncidents WHERE id = ?", [.text(id)]).first.flatMap(Self.incident) }
 
     func close(_ incident: BudgetIncident, _ state: BudgetIncident.State, by: String, note: String) throws {
-        try tx.query("UPDATE budgetIncidents SET state = ?, resolvedBy = ?, note = ?, resolvedAt = ? WHERE id = ? AND state = 'open'",
+        try tx.query("UPDATE budgetIncidents SET state = ?, resolvedBy = ?, note = ?, resolvedAt = ? WHERE id = ? AND state != 'resolved'",
                      [.text(state.rawValue), .text(by), .text(note), .text(at), .text(incident.id)])
         // Its item goes with it: a cap that holds nothing leaves no card.
-        if let item = incident.item { try tx.post(RegistroEvent(at: tx.at, .closed(item: item, reason: .recovered, by: "lampd"))) }
+        if incident.state == .open, let item = incident.item { try tx.post(RegistroEvent(at: tx.at, .closed(item: item, reason: .recovered, by: "lampd"))) }
     }
 
     // MARK: evaluating
 
     /// Looks at these caps: opens and closes their incidents, asks for the stops.
     /// Twice is as once.
+    // theirs: server/src/services/budgets.ts#evaluateAffectedScopes at dadbc495
     public func evaluate(_ policies: [BudgetPolicy]) throws {
         for policy in policies {
             let observed = try observe(policy)
@@ -185,9 +191,10 @@ public struct BudgetBook {
         // A rolling window has no end of its own: what is said of it holds for as long as it is.
         let end = policy.window.rolls && policy.metric != .percent ? tx.at.addingTimeInterval(tx.at.timeIntervalSince(observed.windowStart)) : observed.windowEnd
         try tx.query("""
-        INSERT INTO budgetIncidents (id, policy, threshold, state, amountLimit, observed, windowStart, windowEnd, item, createdAt) VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)
+        INSERT INTO budgetIncidents (id, policy, threshold, state, amountLimit, observed, windowStart, windowEnd, item, card, createdAt) VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)
         """, [.text(id), .text(policy.id), .text(threshold.rawValue), .int(Int64(policy.amount)), .int(Int64(observed.total)),
-              .text(EngineRowCodec.stamp(observed.windowStart)), .text(EngineRowCodec.stamp(end)), item.map { .text($0.id) } ?? .null, .text(at)])
+              .text(EngineRowCodec.stamp(observed.windowStart)), .text(EngineRowCodec.stamp(end)), item.map { .text($0.id) } ?? .null,
+              try item.map { .text(try BudgetItems.card($0)) } ?? .null, .text(at)])
         if let item { try tx.post(RegistroEvent(at: tx.at, .created(item))) }
         try log("\(threshold.rawValue)_threshold_crossed", policy, by: "lampd", ["incident": id, "observed": "\(observed.total)", "limit": "\(policy.amount)"])
     }
@@ -211,11 +218,18 @@ public struct BudgetBook {
 
     // MARK: the person's words
 
+    /// Whether the role a cap is over ended.
+    private func isOver(_ scope: BudgetScope) throws -> Bool {
+        guard scope.kind == .role, let role = try tx.get(Engine.Role.self, "\(scope.project)/\(scope.role)") else { return false }
+        return role.state.isTerminal || role.state == .terminating || role.state == .cleaningUp
+    }
+
     /// Raises a cap past what was spent and lets go on what it stopped, once.
     @discardableResult
+    // theirs: server/src/services/budgets.ts#resolveIncident at dadbc495
     public func raise(_ incident: BudgetIncident, to amount: Int, by: String, note: String? = nil) throws -> BudgetPolicy {
         guard var policy = try policy(incident.policy) else { throw Refusal("the cap is not there") }
-        if policy.closed { throw Refusal("\(policy.scope.words) is gone: there is nothing to go on with") }
+        if try policy.closed || isOver(policy.scope) { throw Refusal("\(policy.scope.words) is gone: there is nothing to go on with") }
         guard incident.threshold == .hard else { throw Refusal("a warning holds nothing: there is nothing to raise") }
         let observed = try observe(policy)
         if policy.unpricedBlocks(observed) { throw Refusal("price the usage that has none, or let the cap allow it, before it goes on") }
@@ -230,18 +244,21 @@ public struct BudgetBook {
             try claim(open, by: by)
             try close(open, .resolved, by: by, note: note ?? "raised to \(policy.said(amount))")
         }
-        // One kept paused before: raised now, it goes on too.
-        if incident.state == .dismissed { try claim(incident, by: by) }
+        // One kept stopped before, or whose window ended: raised now, it goes on too.
+        if incident.state != .open { try claim(incident, by: by) }
+        if incident.state == .dismissed { try close(incident, .resolved, by: by, note: note ?? "raised to \(policy.said(amount))") }
         try log("raised", policy, by: by, ["incident": incident.id, "amount": "\(amount)", "observed": "\(observed.total)"])
         try evaluate([policy])
         return policy
     }
 
     /// Leaves it stopped: the same cap in the same window does not ask again.
+    // theirs: server/src/services/budgets.ts#resolveIncident at dadbc495
     public func keep(_ incident: BudgetIncident, by: String, note: String? = nil) throws {
         guard incident.state == .open else { throw Refusal("it was decided already") }
         guard let policy = try policy(incident.policy) else { throw Refusal("the cap is not there") }
         try close(incident, .dismissed, by: by, note: note ?? "kept paused")
+        try stay(policy, incident)
         try log("kept_paused", policy, by: by, ["incident": incident.id])
     }
 }

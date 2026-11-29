@@ -17,103 +17,52 @@ public enum ClaudeTaskRun {
 
     /// Why the runner stopped the run, or could not start it.
     public enum Interruption: Equatable, Sendable {
-        case couldNotStart(String)
+        case couldNotStart(String, cause: String? = nil)
         case timedOut(seconds: Int)
         case overBudget
+        /// Not started: the Claude Code installed does not know the model.
+        case wrongVersion(String)
+        /// No output and no work for so long.
+        case inactive(seconds: Int)
+        /// The runner itself was told to stop.
+        case asked(signal: Int32)
     }
 
-    /// The tools whose `file_path` is a file the run wrote.
-    static let writingTools = ["Write", "Edit", "MultiEdit", "NotebookEdit"]
-
-    /// What the stream says, record by record.
-    struct Stream {
-        var session: String?
-        var result: [String: Any]?
-        var assistantTexts: [String] = []
-        var lastMessageId: String?
-        var products: [String] = []
-    }
-
-    static func records(_ stdout: String) -> [[String: Any]] {
-        stdout.split(whereSeparator: \.isNewline).compactMap { line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("{") else { return nil }
-            return (try? JSONSerialization.jsonObject(with: Data(trimmed.utf8))) as? [String: Any]
-        }
-    }
-
-    static func read(_ stdout: String, folder: String) -> Stream {
-        var stream = Stream()
-        var writes: [(id: String, path: String)] = []
-        var failedTools = Set<String>()
-        for record in records(stdout) {
-            let type = record["type"] as? String ?? ""
-            // The latest non-empty id wins: init, then each record, then the result.
-            if let id = record["session_id"] as? String, !id.isEmpty,
-               type == "system" || type == "assistant" || type == "result" {
-                stream.session = id
-            }
-            switch type {
-            case "assistant":
-                guard let message = record["message"] as? [String: Any] else { continue }
-                if let id = message["id"] as? String, !id.isEmpty { stream.lastMessageId = id }
-                for block in message["content"] as? [[String: Any]] ?? [] {
-                    switch block["type"] as? String {
-                    case "text":
-                        if let text = block["text"] as? String, !text.isEmpty { stream.assistantTexts.append(text) }
-                    case "tool_use":
-                        guard let name = block["name"] as? String, writingTools.contains(name),
-                              let input = block["input"] as? [String: Any],
-                              let path = (input["file_path"] as? String) ?? (input["notebook_path"] as? String),
-                              !path.isEmpty else { continue }
-                        let absolute = path.hasPrefix("/") ? path : (folder as NSString).appendingPathComponent(path)
-                        writes.append((block["id"] as? String ?? "", (absolute as NSString).standardizingPath))
-                    default: break
-                    }
-                }
-            case "user":
-                // A write the tool refused wrote nothing.
-                let content = (record["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
-                for block in content where block["type"] as? String == "tool_result" && block["is_error"] as? Bool == true {
-                    if let id = block["tool_use_id"] as? String { failedTools.insert(id) }
-                }
-            case "result":
-                stream.result = record
-            default: break
-            }
-        }
-        var seen = Set<String>()
-        for write in writes where write.id.isEmpty || !failedTools.contains(write.id) {
-            if seen.insert(write.path).inserted { stream.products.append(write.path) }
-        }
-        return stream
-    }
-
-    /// The run as the contract says it.
+    /// The run as the contract says it, from what it printed whole.
     /// - Parameters:
     ///   - exitCode: the process's status.
     ///   - interruption: set when the runner stopped the run or never started it.
     ///   - account: the account the items belong to.
-    public static func result(spec: TaskSpec, stdout: String, stderr: String, exitCode: Int32,
+    ///   - known: what the run was given and must not say.
+    public static func result(spec: TaskSpec, stdout: String, stderr: String, exitCode: Int32, signal: Int32? = nil,
                               startedAt: Date, endedAt: Date, interruption: Interruption? = nil,
-                              account: String = "default") -> TaskResult {
-        let stream = read(stdout, folder: spec.folder)
-        let ledger = TaskTokens(TranscriptTokens.read(lines: stdout.split(whereSeparator: \.isNewline).map(String.init)))
-        let tokens = modelUsageTotals(stream.result?["modelUsage"], calls: ledger.calls) ?? ledger
-        let cost = (stream.result?["total_cost_usd"] as? NSNumber).map(\.doubleValue).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
-        let text: String = {
-            if let result = stream.result, let said = result["result"] as? String { return said }
-            return stream.assistantTexts.joined(separator: "\n\n")
-        }().trimmingCharacters(in: .whitespacesAndNewlines)
+                              account: String = "default", known: [String] = []) -> TaskResult {
+        result(spec: spec, stream: ClaudeStreamReader.read(stdout, folder: spec.folder), stderr: stderr, exitCode: exitCode,
+               signal: signal, startedAt: startedAt, endedAt: endedAt, interruption: interruption, account: account, known: known)
+    }
 
+    /// The run as the contract says it, from the stream read while it ran.
+    public static func result(spec: TaskSpec, stream: ClaudeStreamReader, stderr: String, exitCode: Int32, signal: Int32? = nil,
+                              startedAt: Date, endedAt: Date, interruption: Interruption? = nil,
+                              account: String = "default", known: [String] = []) -> TaskResult {
+        let text = SecretRedaction.text(stream.text, known: known), tokens = stream.tokens
         let (outcome, failure) = judge(spec: spec, stream: stream, text: text, tokens: tokens, stderr: stderr,
-                                       stdout: stdout, exitCode: exitCode, now: endedAt, interruption: interruption)
-        let session = stream.session
+                                       exitCode: exitCode, signal: signal, now: endedAt, interruption: interruption, known: known)
+        var evidence = RunEvidence(model: stream.modelName, usageComplete: stream.lines == 0 ? nil : stream.complete && !stream.malformed,
+                                   signal: signal.map { RunFailureCause.signalName($0) })
+        evidence.receipts = stream.receipts
+        var session = stream.session
+        // A session the provider refuses for ever, or that does not exist, is
+        // never one to go on from (E26).
+        if let code = failure?.code, code.dropsSession {
+            evidence.droppedSession = session ?? spec.session
+            if code != .maxTurns { session = nil }
+        }
         let items = Self.items(spec: spec, text: text, session: session, messageId: stream.lastMessageId,
                                account: account, at: endedAt)
         return TaskResult(id: spec.id, adapter: spec.adapter, outcome: outcome, text: text, session: session,
-                          tokens: tokens, failure: failure, costUsd: cost, items: items, products: stream.products,
-                          startedAt: startedAt, endedAt: endedAt)
+                          tokens: tokens, failure: failure, costUsd: stream.costUsd, items: items, products: stream.products,
+                          startedAt: startedAt, endedAt: endedAt, run: evidence.isEmpty ? nil : evidence)
     }
 
     /// The Registro items a final text raises, as the net makes them: the same
@@ -149,58 +98,65 @@ public enum ClaudeTaskRun {
         return sawEntry ? out : nil
     }
 
-    /// Pass needs a clean exit, a text and no failure; what the run left
-    /// unseen is can't tell, never a pass.
-    static func judge(spec: TaskSpec, stream: Stream, text: String, tokens: TaskTokens, stderr: String, stdout: String,
-                      exitCode: Int32, now: Date, interruption: Interruption?) -> (TaskOutcome, TaskFailure?) {
+    /// Pass needs a result that says so, with a text: how the process exited
+    /// after it changes nothing (E27). What the run left unseen is can't tell,
+    /// never a pass.
+    static func judge(spec: TaskSpec, stream: ClaudeStreamReader, text: String, tokens: TaskTokens, stderr: String,
+                      exitCode: Int32, signal: Int32?, now: Date, interruption: Interruption?, known: [String]) -> (TaskOutcome, TaskFailure?) {
+        // A result that says success came before the runner's stop: it stands.
+        let done = RunFailure.succeeded(stream.result) && !text.isEmpty
         switch interruption {
-        case .couldNotStart(let why):
-            return (.cantTell, TaskFailure(category: .other, detail: "the run could not start: \(why)"))
-        case .timedOut(let seconds):
-            return (.cantTell, TaskFailure(category: .other, detail: "no answer within \(seconds) s: stopped, its work unknown"))
+        case .couldNotStart(let why, let cause):
+            return (.cantTell, TaskFailure(code: .couldNotStart, detail: "the run could not start: \(why)", cause: cause))
+        case .wrongVersion(let why):
+            return (.fail, TaskFailure(code: .configuration, detail: why, cause: "claude_cli_version_incompatible"))
+        case .timedOut(let seconds) where !done:
+            return (.cantTell, TaskFailure(code: .timeout, detail: "no answer within \(seconds) s: stopped, its work unknown"))
+        case .inactive(let seconds) where !done:
+            return (.cantTell, TaskFailure(code: .inactivity, detail: "no output and no work for \(seconds) s: stopped, its work unknown"))
+        case .asked(let signal) where !done:
+            return (.cantTell, TaskFailure(code: .killed, detail: "stopped from outside (\(RunFailureCause.signalName(signal))), its work unknown",
+                                           cause: "signal_\(RunFailureCause.signalName(signal))"))
         case .overBudget:
             return (.fail, overBudget(spec, tokens))
-        case nil:
+        case .timedOut, .inactive, .asked, nil:
             break
         }
-        if let failure = RunFailure.classify(result: stream.result, stdout: stdout, stderr: stderr,
-                                             succeeded: exitCode == 0, now: now) {
-            return (.fail, describe(failure, stream: stream, stderr: stderr, exitCode: exitCode))
+        if let found = RunFailure.diagnose(stream.trace(stderr: stderr, exitCode: exitCode, signal: signal), now: now) {
+            return (.fail, describe(found, stream: stream, stderr: stderr, exitCode: exitCode, signal: signal, known: known))
         }
         if let budget = spec.tokenBudget, tokens.total > budget { return (.fail, overBudget(spec, tokens)) }
         // A clean exit with no result record: the stream was cut, or was not
         // stream-json. Nothing says the task was done.
         if stream.result == nil {
-            return (.cantTell, TaskFailure(category: .other, detail: "no result record in the output"))
+            return (.cantTell, TaskFailure(code: .noResult, detail: "no result record in the output"))
         }
         // P5: an adapter that exits 0 without a text did not do the task.
-        if text.isEmpty { return (.fail, TaskFailure(category: .other, detail: "empty result")) }
+        if text.isEmpty { return (.fail, TaskFailure(code: .emptyResult, detail: "empty result")) }
         return (.pass, nil)
     }
 
     static func overBudget(_ spec: TaskSpec, _ tokens: TaskTokens) -> TaskFailure {
-        TaskFailure(category: .other, detail: "token budget of \(spec.tokenBudget ?? 0) exceeded: \(tokens.total) spent")
+        // With no budget of its own, the cap over it.
+        TaskFailure(code: .overBudget, detail: (spec.tokenBudget.map { "token budget of \($0) exceeded" } ?? "its cap stopped it") + ": \(tokens.total) spent")
     }
 
-    static func describe(_ failure: RunFailure, stream: Stream, stderr: String, exitCode: Int32) -> TaskFailure {
-        let said = ((stream.result?["result"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    static func describe(_ found: RunDiagnosis, stream: ClaudeStreamReader, stderr: String, exitCode: Int32, signal: Int32?, known: [String]) -> TaskFailure {
+        // What the person reads: the provider's words, else whatever was said, but
+        // never Claude Code's own diagnostic, which it keeps to itself.
+        let trace = stream.trace(stderr: stderr, exitCode: exitCode, signal: signal)
+        let spoken = RunFailure.providerWords(trace)
+        let own = spoken.isEmpty ? (stream.result.map(RunFailure.ownMessages) ?? []).filter { !$0.hasPrefix("[ede_diagnostic]") } : spoken
         let lastError = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            .last { !$0.isEmpty } ?? ""
-        let evidence = String((said.isEmpty ? lastError : said).prefix(300))
-        func with(_ sentence: String) -> String { evidence.isEmpty ? sentence : "\(sentence): \(evidence)" }
-        switch failure {
-        case .loginRequired: return TaskFailure(category: .loginRequired, detail: with("the account is not logged in"))
-        case .quotaExhausted(let at): return TaskFailure(category: .quotaExhausted, detail: with("the account's quota is spent"), resetsAt: at)
-        case .transient: return TaskFailure(category: .transient, detail: with("the provider is busy or limiting; try again"))
-        case .modelNotFound: return TaskFailure(category: .modelNotFound, detail: with("the model was not found"))
-        case .maxTurns: return TaskFailure(category: .maxTurns, detail: with("the run reached its turn limit"))
-        case .refusal: return TaskFailure(category: .refusal, detail: with("the model refused"))
-        case .unknownSession: return TaskFailure(category: .unknownSession, detail: with("the session to resume does not exist"))
-        case .imageProcessing: return TaskFailure(category: .imageProcessing, detail: with("an image could not be processed"))
-        case .other(let why):
-            // RunFailure names the result's words; with none, the exit and stderr.
-            let bare = why == "Claude run failed"
-            return TaskFailure(category: .other, detail: bare ? with("Claude run failed (exit \(exitCode))") : why)
-        }
+            .last { !$0.isEmpty } ?? stream.plain.last ?? ""
+        let said = own.first ?? stream.error.map(\.text).flatMap { $0.isEmpty ? nil : $0 } ?? lastError
+        // Secrets out first, then cut.
+        let evidence = String(SecretRedaction.text(said, known: known).prefix(300))
+        let sentence = RunWords.sentence(found.cls, exitCode: exitCode, signal: signal)
+        return TaskFailure(code: found.cls, detail: evidence.isEmpty ? sentence : "\(sentence): \(evidence)", resetsAt: found.resetsAt,
+                           source: found.source,
+                           cause: RunFailureCause.of(status: found.status, kind: found.kind, family: found.cls.family, signal: signal,
+                                                     exitCode: exitCode, said: !evidence.isEmpty),
+                           link: found.link)
     }
 }

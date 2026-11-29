@@ -87,14 +87,14 @@ public enum ClaudeEnvironmentTest {
                                      hint: "Retry the probe. If this persists, verify Claude can run `Respond with hello` from this directory manually."),
                     ProbeDiagnostic("Claude CLI hello probe did not finish", .timeout))
         }
-        let stream = ClaudeTaskRun.read(output.stdout, folder: "/")
-        switch failure(stream.result, output, now: now) {
+        let stream = ClaudeStreamReader.read(output.stdout, folder: "/")
+        switch failure(stream, output, now: now) {
         case .signIn:
             return (EnvironmentCheck("claude_hello_probe_auth_required", .warn, "Claude CLI is installed, but login is required.",
                                      hint: SafeLoginURL.hint(SafeLoginURL.found(in: output.stdout + "\n" + output.stderr))),
                     ProbeDiagnostic("Claude CLI hello probe reported login required", .authRequired))
         case .none:
-            let text = (stream.result?["result"] as? String) ?? stream.assistantTexts.joined(separator: "\n\n")
+            let text = stream.text
             guard Probe.saysHello(text) else {
                 return (EnvironmentCheck("claude_hello_probe_unexpected_output", .warn, "Claude probe ran but did not return `hello` as expected.",
                                          hint: "Try the probe manually (`claude -p --output-format stream-json --verbose`) and prompt `Respond with hello`."),
@@ -123,13 +123,15 @@ public enum ClaudeEnvironmentTest {
     enum Failure { case none, signIn, quota, transient, other }
 
     /// The one place that asks the runs' own classifier.
-    static func failure(_ result: [String: Any]?, _ output: ProbeOutput, now: Date) -> Failure {
-        switch RunFailure.classify(result: result, stdout: output.stdout, stderr: output.stderr, succeeded: output.exitCode == 0, now: now) {
+    static func failure(_ stream: ClaudeStreamReader, _ output: ProbeOutput, now: Date) -> Failure {
+        let trace = RunTrace(result: stream.result, error: stream.error, limit: stream.limit, plain: stream.plain, stderr: output.stderr,
+                             exitCode: Int32(output.exitCode), worked: stream.worked, modelText: stream.modelText)
+        switch RunFailure.diagnose(trace, now: now)?.cls {
         case nil: return .none
         case .loginRequired: return .signIn
-        case .quotaExhausted: return .quota
-        case .transient: return .transient
-        default: return output.exitCode == 0 && !(result?["is_error"] as? Bool == true) ? .none : .other
+        case .quota, .quotaAction, .modelQuota: return .quota
+        case .busy, .connection: return .transient
+        default: return output.exitCode == 0 && !(stream.result?["is_error"] as? Bool == true) ? .none : .other
         }
     }
 }

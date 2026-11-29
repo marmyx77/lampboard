@@ -298,7 +298,7 @@ public struct RegistroState: Sendable {
             update(item) { entry in
                 // A problem closes by its probe, never by an answer (§3.3). An
                 // answer that did not arrive in its time is replaced by a newer one.
-                guard entry.isOpen || (Self.undelivered(entry) && at.timeIntervalSince(entry.closed!.at) >= ItemDelivery.patience),
+                guard entry.isOpen || entry.takesAnotherAnswer(at: at),
                       entry.item.kind != .problem else { return }
                 // An answer to an older version of the item does not go
                 // (loopjacking, §7): it was read before the item last changed.
@@ -463,7 +463,8 @@ public struct RegistroState: Sendable {
             update(item) { entry in
                 guard !entry.thread.contains(where: { $0.message.id == message.id }) else { return }
                 entry.thread.append(Word(message))
-                if message.by == "you" {
+                // What came too late is only there to be read.
+                if message.by == "you", message.what != "late" {
                     // Their words on a done item open it again.
                     if message.what == nil, entry.canOpenAgain { Self.open(&entry) }
                     entry.settledAt = nil
@@ -541,7 +542,7 @@ public struct RegistroState: Sendable {
                 }
             }
         case .joined(let item, let into, let by):
-            guard item != into, var entry = entries[item], var other = entries[into], entry.isOpen, other.isOpen else { skipped += 1; return }
+            guard item != into, !ItemReserved.isCard(item), !ItemReserved.isCard(into), var entry = entries[item], var other = entries[into], entry.isOpen, other.isOpen else { skipped += 1; return }
             entry.closed = (.superseded, at)
             entry.closedBy = by
             entry.joinedTo = into
@@ -624,6 +625,7 @@ public struct RegistroState: Sendable {
     }
 
     private mutating func create(_ item: RegistroItem, at: Date) {
+        guard ItemReserved.admits(item, known: entries[item.id] != nil) else { skipped += 1; return }
         if let key = item.idempotencyKey, byIdempotency[key] != nil { return }
         if let key = item.identityKey, let id = byIdentity[key], var entry = entries[id] {
             if let into = joined(entry) {

@@ -395,7 +395,9 @@ enum RoleProbeSuite {
                 let test = bench.test(model: "", environment: ["CLAUDE_CONFIG_DIR": "/home/dev/.claude-work"], maxTurns: 7)
                 t.expect(test.ran, bench.text(test))
                 let tested = ["env", "args", "pwd", "stdin"].map { bench.read($0).split(separator: "\n").sorted() }
-                t.expectEqual(tested[0], run[0], "the environment, with \(extra.keys.sorted())")
+                // The mark is each process's own: two of them are never the same.
+                func same(_ lines: [Substring]) -> [Substring] { lines.map { $0.hasPrefix("LAMPBOARD_RUN_MARK=") ? "LAMPBOARD_RUN_MARK" : $0 } }
+                t.expectEqual(same(tested[0]), same(run[0]), "the environment, with \(extra.keys.sorted())")
                 t.expectEqual(tested[1], run[1], "the words")
                 t.expectEqual(tested[2], run[2], "the folder")
                 t.expectEqual(tested[3], run[3], "the input")

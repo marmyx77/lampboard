@@ -233,16 +233,6 @@ public struct NodeToMac: Codable, Equatable, Sendable {
     }
 }
 
-/// An action on an item that was not taken, and why, in words for the person.
-public struct ItemRefusal: Codable, Equatable, Sendable {
-    public var item: String
-    public var why: String
-    public init(item: String, why: String) {
-        self.item = item
-        self.why = why
-    }
-}
-
 /// `RowPreferences` as it travels: the preferences file's own bytes, so the
 /// Mac, the node and the file read one shape.
 public struct RowPreferencesWire: Codable, Equatable, Sendable {

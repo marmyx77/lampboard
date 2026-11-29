@@ -51,6 +51,7 @@ enum CostSuite {
             t.expectEqual(p.state, .estimated)
         },
         TestCase("anthropic-pricing :15 whole counters are priced conservatively, and it says it is an estimate") { t in
+            // theirs: server/src/services/anthropic-pricing.test.ts › complete Anthropic receipt pricing › prices complete counters conservatively and labels their provenance as an estimate
             let p = RateCard.priced(anthropic)
             t.expectEqual(p.microUsd, 155_968, "theirs 0.155967600 dollars")
             t.expectEqual(p.state, .estimated)
@@ -62,11 +63,13 @@ enum CostSuite {
             t.expectEqual(anthropic.state, .unpriced)
         },
         TestCase("anthropic-pricing :24 a producer's lower-bound note stays in the price's evidence") { t in
+            // theirs: server/src/services/anthropic-pricing.test.ts › complete Anthropic receipt pricing › keeps a producer's lower-bound note in the rate-card provenance
             let p = RateCard.priced(with(anthropic) { $0.price = .init(source: .producer, evidence: "observed usage is a lower bound") })
             t.expectEqual(p.price?.source, .rateCard)
             t.expect(p.price?.evidence.hasSuffix("one-hour upper rate used; not an invoice; observed usage is a lower bound") == true, p.price?.evidence ?? "")
         },
         TestCase("anthropic-pricing :29 incomplete, incompatible or priced receipts come back as they were") { t in
+            // theirs: server/src/services/anthropic-pricing.test.ts › complete Anthropic receipt pricing › preserves incomplete, incompatible or already priced receipts: %j
             for (name, change) in unpriceable {
                 let original = with(anthropic, change)
                 t.expectEqual(RateCard.priced(original), original, name)
@@ -90,6 +93,8 @@ enum CostSuite {
         // MARK: server/src/services/budget-live-usage.test.ts
 
         TestCase("budget-live-usage :17 :24 a partial receipt is projected, and stays partial and with no price") { t in
+            // theirs: server/src/services/budget-live-usage.test.ts › live run budget pricing › projects partial OpenAI token usage while preserving final-accounting uncertainty
+            // theirs: server/src/services/budget-live-usage.test.ts › live run budget pricing › projects partial Anthropic token usage using the reviewed cache-write bound
             t.expectEqual(LiveSpend.microUsd(openai), 12_100)
             t.expectEqual(openai.state, .unpriced)
             let partial = with(anthropic) { $0.complete = false }
@@ -97,11 +102,13 @@ enum CostSuite {
             t.expectEqual([partial.complete, partial.microUsd == nil], [false, true])
         },
         TestCase("budget-live-usage :29 the provider's own figure before an estimate, even when incomplete") { t in
+            // theirs: server/src/services/budget-live-usage.test.ts › live run budget pricing › uses explicit provider cost before estimates even on incomplete unpriced receipts
             t.expectEqual(LiveSpend.microUsd(with(openai) { $0.microUsd = 0 }), 0)
             t.expectEqual(LiveSpend.microUsd(with(openai) { $0.microUsd = 5_000_000; $0.billedMicroUsd = 123_457 }), 123_457)
             t.expectEqual(LiveSpend.microUsd(with(openai) { $0.model = "unsupported"; $0.microUsd = 50_000 }), 50_000)
         },
         TestCase("budget-live-usage :36 OpenAI's tiers and contexts") { t in
+            // theirs: server/src/services/budget-live-usage.test.ts › live run budget pricing › applies supported OpenAI context and processing-tier guards
             t.expectEqual(LiveSpend.microUsd(with(openai) { $0.serviceTier = "priority"; $0.contextTier = "long" }), 38_400)
             t.expectNil(LiveSpend.microUsd(with(openai) { $0.serviceTier = "unrecognized" }))
             t.expectEqual(LiveSpend.microUsd(with(openai) { $0.serviceTier = "flex" }), 6_050)
@@ -111,6 +118,8 @@ enum CostSuite {
             t.expectEqual(whole.price?.evidence, "https://developers.openai.com/api/docs/pricing; standard processing assumed; short per-request context assumed; cache writes not separately reported")
         },
         TestCase("budget-live-usage :42 :51 nothing is invented for what no card prices") { t in
+            // theirs: server/src/services/budget-live-usage.test.ts › live run budget pricing › does not invent a price for unsupported OpenAI usage: %j
+            // theirs: server/src/services/budget-live-usage.test.ts › live run budget pricing › retains Anthropic rate-card restrictions: %j
             for (name, change) in unpriceable where !["its own price", "its own discounted price", "in a plan", "not complete", "another tier", "the cache not said"].contains(name) {
                 t.expectNil(LiveSpend.microUsd(with(openai, change)), "openai: \(name)")
                 t.expectNil(LiveSpend.microUsd(with(with(anthropic) { $0.complete = false }, change)), "anthropic: \(name)")
@@ -119,11 +128,15 @@ enum CostSuite {
             t.expectNil(LiveSpend.microUsd(with(anthropic) { $0.complete = false; $0.cacheSaid = false }))
         },
         TestCase("budget-live-usage :59 :63 what a plan includes is not billed; the session's dollars are not this run's") { t in
+            // theirs: server/src/services/budget-live-usage.test.ts › live run budget pricing › keeps %s usage outside billed exposure
+            // theirs: server/src/services/budget-live-usage.test.ts › live run budget pricing › does not use cumulative explicit cost as a per-run price
             t.expectEqual(LiveSpend.microUsd(with(openai) { $0.billing = .subscriptionIncluded; $0.microUsd = 10_000_000 }), 0)
             t.expectNil(LiveSpend.microUsd(with(openai) { $0.basis = .sessionCumulative; $0.microUsd = 10_000_000 }))
             t.expectEqual(LiveSpend.microUsd(with(openai) { $0.billing = .subscriptionOverage; $0.microUsd = 10 }), 10, "past the plan is owed")
         },
         TestCase("budget-live-usage :69 :76 attempts are priced one by one and added") { t in
+            // theirs: server/src/services/budget-live-usage.test.ts › live exposure across provider attempts › adds a token-priced retry after an explicitly free rejected attempt
+            // theirs: server/src/services/budget-live-usage.test.ts › live exposure across provider attempts › prices different provider attempts separately instead of applying one model to aggregate counters
             var live = LiveSpend()
             live.observe("rejected", with(openai) { $0.complete = true; $0.microUsd = 0; $0.tokens = TaskTokens() })
             t.expectEqual(live.microUsd, 0)
@@ -136,6 +149,8 @@ enum CostSuite {
             t.expectEqual(two.tokens, 3000 + 233_130)
         },
         TestCase("budget-live-usage :82 :90 a checkpoint that says less takes nothing back; a whole one is the truth") { t in
+            // theirs: server/src/services/budget-live-usage.test.ts › live exposure across provider attempts › preserves a known attempt price when its next partial checkpoint omits it
+            // theirs: server/src/services/budget-live-usage.test.ts › live exposure across provider attempts › accepts a complete attempt correction without changing other attempts
             var live = LiveSpend()
             func say(_ name: String, _ usd: Int?, complete: Bool = false, tokens: Int = 10) {
                 live.observe(name, with(openai) { $0.model = "unsupported"; $0.microUsd = usd; $0.complete = complete; $0.tokens = TaskTokens(input: tokens) })
@@ -148,6 +163,9 @@ enum CostSuite {
             t.expectEqual([live.microUsd, live.tokens], [1_100_000, 80])
         },
         TestCase("budget-live-usage :97 :103 :108 kept across a restart; unknown stays unknown beside what is known") { t in
+            // theirs: server/src/services/budget-live-usage.test.ts › live exposure across provider attempts › restores the durable aggregate projection after same-run recorder replacement
+            // theirs: server/src/services/budget-live-usage.test.ts › live exposure across provider attempts › restores explicit unknown exposure without pricing unsafe compatibility aggregates
+            // theirs: server/src/services/budget-live-usage.test.ts › live exposure across provider attempts › keeps unpriced attempts unknown while retaining known portions
             var live = LiveSpend()
             live.observe("default", with(openai) { $0.microUsd = 1_400_000 })
             guard let again = try? JSONDecoder().decode(LiveSpend.self, from: JSONEncoder().encode(live)) else { return t.fail("not kept") }
@@ -169,6 +187,9 @@ enum CostSuite {
         // MARK: server/src/__tests__/heartbeat-cost-accounting.test.ts
 
         TestCase("heartbeat-cost-accounting :8 :20 :29 :38 a price is what was said, zero too; tokens with none are unpriced") { t in
+            // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › preserves an explicitly reported zero-dollar receipt without token usage
+            // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › marks token-bearing CLI usage without a reported cost as unpriced
+            // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › marks reported CLI cost as priced
             for bad in [Double.nan, .infinity, -1, nil] { t.expectNil(CostReceipt.micro(bad), "\(bad as Any)") }
             func state(_ micro: Int?, _ tokens: TaskTokens) -> CostState { with(openai) { $0.microUsd = micro; $0.tokens = tokens }.state }
             t.expectEqual(state(nil, TaskTokens()), .unpriced)
@@ -178,6 +199,11 @@ enum CostSuite {
             t.expectEqual(CostReceipt.micro(1.25), 1_250_000)
         },
         TestCase("heartbeat-cost-accounting :47 :54 :61 :68 :82 the discounted figure before the list one") { t in
+            // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › uses an explicit cache-adjusted provider cost when available
+            // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › attributes provider-reported billed cost as cache-adjusted by default
+            // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › does not attribute invalid or unavailable costs
+            // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › prices a run that only reports a cache-adjusted cost
+            // theirs: server/src/__tests__/heartbeat-cost-accounting.test.ts › heartbeat cost accounting › bills the discounted amount when both nominal and cache-adjusted costs are reported
             func known(_ list: Double?, _ billed: Double?) -> Int? {
                 with(openai) { $0.microUsd = CostReceipt.micro(list); $0.billedMicroUsd = CostReceipt.micro(billed) }.knownMicroUsd
             }
@@ -198,7 +224,24 @@ enum CostSuite {
             t.expectEqual(r.shares.compactMap(\.microUsd), [10, 20])
             r.split[1].tokens.input = 19
             t.expectEqual(r.shares.map(\.model), ["mixed"], "parts that do not add up are not used")
-            r.split[1].tokens.input = 20; r.split[1].model = "a"
+            r.split[1].tokens.input = 20
+            func money(_ total: Int?, _ a: Int?, _ b: Int?) -> [String: Int?] {
+                var x = r
+                x.microUsd = total
+                x.split[0].microUsd = a; x.split[1].microUsd = b
+                return Dictionary(uniqueKeysWithValues: x.shares.map { ($0.model, $0.microUsd) })
+            }
+            t.expectEqual(money(300_000, 100_000, 50_000), ["a": 100_000, "b": 50_000, "unattributed": 150_000], "what was billed over the parts is kept")
+            t.expectEqual(money(300_000, 100_000, nil), ["a": 100_000, "b": 200_000], "one part with no price is the rest")
+            t.expectEqual(money(300_000, nil, nil), ["mixed": 300_000])
+            t.expectEqual(money(300_000, 200_000, 200_000), ["mixed": 300_000], "never more than what was billed")
+            t.expectEqual(money(50_000, 100_000, nil), ["mixed": 50_000])
+            t.expectEqual(money(100_001, 50_000, 50_000), ["a": 50_001, "b": 50_000].mapValues { Optional($0) }, "each part rounded by itself")
+            t.expectEqual(money(nil, 1, nil), ["a": 1, "b": nil], "no whole said: each what it said")
+            for (total, a, b) in [(300_000, 100_000, 50_000), (7, 3, 4), (100, 99, 0), (0, 0, 0), (5, 9, 9)] {
+                t.expectEqual(money(total, a, b).values.reduce(0) { $0 + ($1 ?? 0) }, total, "\(total)")
+            }
+            r.split[1].model = "a"
             t.expectEqual(r.shares.map(\.model), ["mixed"], "one model twice")
             r.split = []
             t.expectEqual(r.shares.first?.microUsd, 30)
@@ -232,6 +275,8 @@ enum CostSuite {
         // MARK: server/src/services/run-cost-accounting.test.ts
 
         TestCase("run-cost-accounting :281 :496 a lower bound until the whole comes; the whole replaces it, once") { t in
+            // theirs: server/src/services/run-cost-accounting.test.ts › preserves observed spend as a lower bound when the stopped legacy provider lost its final receipt
+            // theirs: server/src/services/run-cost-accounting.test.ts › races receipt acceptance and finalization without dropping or duplicating authoritative spend
             let a = kept("c1", 5, nil, 10, complete: false, source: "checkpoint"), b = kept("c2", 4, nil, 30, complete: false, source: "checkpoint")
             t.expectEqual(RunAccount.read([a, b]).applied?.id, "c2", "what saw the most, whatever its clock says")
             t.expectEqual(RunAccount.read([b, a]).applied?.id, "c2")
@@ -245,6 +290,8 @@ enum CostSuite {
             t.expectNil(RunAccount.read([]).applied)
         },
         TestCase("run-cost-accounting :526 :576 growth and a corrected price: the latest whole one, whatever the order") { t in
+            // theirs: server/src/services/run-cost-accounting.test.ts › never counts money twice when late growth and a price correction combine
+            // theirs: server/src/services/run-cost-accounting.test.ts › clears an older growth receipt that a newer cumulative receipt already covers
             let one = kept("1", 1, 1, 100), two = kept("2", 2, 1.2, 120), three = kept("3", 3, 1.3, 120), four = kept("4", 4, 1.5, 140)
             t.expectEqual(RunAccount.read([one, two, three]).applied?.id, "3")
             t.expectEqual(RunAccount.read([one, two, three, four]).applied?.id, "4")
@@ -254,6 +301,9 @@ enum CostSuite {
             t.expectEqual(Set(late.covered), ["1", "2", "3"])
         },
         TestCase("run-cost-accounting :597 :678 :698 another billing, another biller, another source: a debt, never a correction") { t in
+            // theirs: server/src/services/run-cost-accounting.test.ts › keeps an older receipt with conflicting billing as debt even when its tokens are covered
+            // theirs: server/src/services/run-cost-accounting.test.ts › does not hide older ambiguous debt when a different late receipt is corrected
+            // theirs: server/src/services/run-cost-accounting.test.ts › keeps a late %s classification change as debt instead of a money-only correction
             let one = kept("1", 1, 1, 100), other = kept("x", 2, 1.2, 120, biller: "another"), three = kept("3", 3, 1.4, 140)
             let read = RunAccount.read([one, other, three])
             t.expectEqual(read.applied?.id, "3")
@@ -264,6 +314,9 @@ enum CostSuite {
             t.expectEqual(foreign.debts, ["z"])
         },
         TestCase("run-cost-accounting :614 :632 :659 the same tokens at another price: the later number, and an older one late rewinds nothing") { t in
+            // theirs: server/src/services/run-cost-accounting.test.ts › corrects authoritative same-token late money on the original charge
+            // theirs: server/src/services/run-cost-accounting.test.ts › does not revalue a corrected sequence3 from a late sequence2 via %s
+            // theirs: server/src/services/run-cost-accounting.test.ts › resolves an already queued older money-only debt without rewinding a newer correction
             let one = kept("1", 1, 0.01), two = kept("2", 2, 0.02), three = kept("3", 3, 0.03)
             t.expectEqual(RunAccount.read([one, kept("l", 2, 0.025)]).applied?.receipt.microUsd, 25_000)
             for order in [[one, three, two], [one, two, three]] {
@@ -287,6 +340,10 @@ enum CostSuite {
         // MARK: ranges
 
         TestCase("costs-service :213 :224 :239 :244 ranges: ISO dates, all only when asked, a wrong one refused") { t in
+            // theirs: server/src/__tests__/costs-service.test.ts › cost routes › accepts valid ISO date strings
+            // theirs: server/src/__tests__/costs-service.test.ts › cost routes › requires an explicit all-time request and rejects conflicting ranges
+            // theirs: server/src/__tests__/costs-service.test.ts › cost routes › returns 400 for an invalid 'from' date string
+            // theirs: server/src/__tests__/costs-service.test.ts › cost routes › returns 400 for an invalid 'to' date string
             let now = date("2026-03-15T12:00:00Z")
             func parse(_ from: String? = nil, _ to: String? = nil, _ period: String? = nil) throws -> CostRange? { try CostRange.parse(from: from, to: to, period: period, zone: utc, now: now) }
             t.expectEqual(try? parse("2026-01-01T00:00:00.000Z", "2026-01-31T23:59:59.999Z"),
@@ -341,12 +398,30 @@ enum CostSuite {
             t.expectEqual(totals.owedWords, "not known (2 with no price)")
             totals.owedMicroUsd = 1_370_000
             t.expectEqual(totals.owedWords, "at least $1.37 (2 with no price)")
+            totals.unseen = 1
+            t.expectEqual(totals.owedWords, "at least $1.37 (2 with no price, 1 run nothing is known of)")
+            t.expectEqual(totals.tokensWords, "tokens not known (1 run nothing is known of)")
+            totals.input = 5; totals.unseen = 3
+            t.expectEqual(totals.tokensWords, "at least 5 tokens (3 runs nothing is known of)")
+            totals.unseen = 0; totals.unvalued = 1
+            t.expectEqual(totals.includedWords, "not known (1 with no list price)")
+            totals.includedMicroUsd = 20_000
+            t.expectEqual(totals.includedWords, "at least $0.02 (1 with no list price)")
+            func json(_ change: (inout CostTotals) -> Void) -> [String: Any] {
+                var x = CostTotals()
+                change(&x)
+                return ((try? JSONSerialization.jsonObject(with: JSONEncoder().encode(x))) as? [String: Any]) ?? [:]
+            }
+            t.expect(json { $0.unpriced = 1 }["owedMicroUsd"] is NSNull && json { $0.unseen = 1 }["owedMicroUsd"] is NSNull && json { $0.unvalued = 1 }["includedMicroUsd"] is NSNull, "null, never zero")
+            t.expect(json { $0.unseen = 1 }["input"] is NSNull && json { $0.unseen = 1; $0.events = 1 }["input"] as? Int == 0, "counters too, until something is counted")
+            t.expect(json { _ in }["owedMicroUsd"] as? Int == 0 && json { $0.unpriced = 1; $0.owedMicroUsd = 3 }["owedMicroUsd"] as? Int == 3, "a zero that is known is a zero")
             t.expect(!totals.isPriced, "not the whole")
             totals.unpriced = 0; totals.unknownBilling = 1
             t.expect(!totals.isPriced, "not the whole")
             t.expectEqual(Engine.BillingType.allCases.filter { !$0.isOwed }, [.subscriptionIncluded, .fixed])
         },
         TestCase("cost-data-quality :36 billing, model and price gaps; plan, credits and fees are none") { t in
+            // theirs: server/src/__tests__/cost-data-quality.test.ts › actionable cost data quality › distinguishes billing, model and price gaps, excluding normal subscription/credit/fixed usage
             func reason(_ b: Engine.BillingType, _ s: CostState, _ model: String = "m") -> CostQuality.Reason? { CostQuality.reason(billing: b, state: s, model: model) }
             t.expectEqual(reason(.unknown, .reported), .unknownBilling)
             t.expectEqual(reason(.meteredApi, .unpriced, "unknown"), .missingModel)
@@ -359,6 +434,7 @@ enum CostSuite {
             t.expectEqual(reason(.credits, .unpriced), .missingPrice)
         },
         TestCase("costs-service :598 an item's tree: every one below it once, a loop ends, a sister's is not in it") { t in
+            // theirs: server/src/__tests__/costs-service.test.ts › cost routes › aggregates issue costs across recursive descendants only
             let parents = ["b": "a", "c": "b", "d": "a", "x": "y", "a": "c"]
             t.expectEqual(ItemCost.subtree("b", parents: ["b": "a", "c": "b", "d": "a"]), ["b", "c"])
             t.expectEqual(ItemCost.subtree("a", parents: parents), ["a", "b", "c", "d"])

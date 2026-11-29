@@ -21,8 +21,16 @@ final class BudgetedProcess: TaskProcess {
     private var written = 0
     private var room = Int.max
     private var stopping = false
+    /// Kept open while the run goes: a look is a transaction, not an opening.
+    private var kept: Store?
+    private func store() throws -> Store {
+        if let kept { return kept }
+        let opened = try Store.open(paths)
+        kept = opened
+        return opened
+    }
 
-    init(_ inner: TaskProcess, paths: LampDPaths, run: String, windows: @escaping BudgetBook.Windows, every: TimeInterval = 1, now: @escaping () -> Date = Date.init) {
+    init(_ inner: TaskProcess, paths: LampDPaths, run: String, windows: @escaping BudgetBook.Windows, every: TimeInterval = 0.5, now: @escaping () -> Date = Date.init) {
         self.inner = inner; self.paths = paths; self.run = run; self.windows = windows; self.every = every; self.now = now
     }
 
@@ -38,7 +46,7 @@ final class BudgetedProcess: TaskProcess {
 
     /// The last look before the process: admitted, and its cap reached meanwhile.
     private func refused() -> Bool {
-        (try? Store.open(paths).write { tx -> Bool in
+        (try? store().write { tx -> Bool in
             guard let row = try tx.get(Engine.Run.self, run) else { return false }
             let book = BudgetBook(tx, windows: windows)
             guard let block = try book.recheck(BudgetWork(project: row.project, role: row.role, account: row.account)) else { return false }
@@ -67,7 +75,7 @@ final class BudgetedProcess: TaskProcess {
     }
 
     private func look(_ receipt: CostReceipt, attempt: String, seq: Int?) throws -> (stop: Bool, room: Int) {
-        let store = try Store.open(paths)
+        let store = try store()
         let out = try store.write { tx -> (Bool, Int) in
             guard let row = try tx.get(Engine.Run.self, run) else { return (false, Int.max) }
             let book = BudgetBook(tx, windows: windows)
@@ -86,10 +94,15 @@ final class BudgetedProcess: TaskProcess {
 }
 
 extension BudgetBook {
-    /// How many tokens are left under the nearest cap in tokens.
+    /// How many tokens a run may spend before it is looked at again: its part of
+    /// what is left under the nearest cap, with the others that go on under it.
     func room(_ work: BudgetWork) throws -> Int {
-        try policies(over: work).filter { $0.isActive && $0.hardStop && $0.amount > 0 && $0.metric == .tokens }
-            .map { max(1, try $0.amount - observe($0).total) }.min() ?? Int.max
+        let starting = RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+        return try policies(over: work).filter { $0.isActive && $0.hardStop && $0.amount > 0 && $0.metric == .tokens }.map { policy in
+            let (scope, values) = Self.condition(policy.scope, "r")
+            let going = try tx.query("SELECT count(*) AS n FROM runs r WHERE r.state IN (\(starting)) AND \(scope)", values).first?["n"]?.int ?? 1
+            return max(1, try (policy.amount - observe(policy).total) / max(1, going + 1))
+        }.min() ?? Int.max
     }
 }
 

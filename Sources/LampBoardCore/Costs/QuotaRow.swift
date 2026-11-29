@@ -22,12 +22,14 @@ public struct QuotaRow: Codable, Sendable, Equatable {
     // MARK: Claude
 
     /// Claude's utilization: below one it is a fraction, from one a percent.
+    // theirs: packages/adapters/claude-local/src/server/quota.ts#toPercent at dadbc495
     public static func claudePercent(_ value: Any?) -> Double? {
         guard let n = number(value) else { return nil }
         return min(100, (n < 1 ? n * 100 : n).rounded())
     }
 
     /// The flat answer: `five_hour`, `seven_day`, `seven_day_sonnet`, `seven_day_opus`, `extra_usage`.
+    // theirs: packages/adapters/claude-local/src/server/quota.ts#fetchClaudeQuota at dadbc495
     public static func claude(_ object: [String: Any]) -> [QuotaRow] {
         var out: [QuotaRow] = []
         for (key, label) in [("five_hour", "Current session"), ("seven_day", "Current week (all models)"),
@@ -50,8 +52,10 @@ public struct QuotaRow: Codable, Sendable, Equatable {
     // MARK: Codex
 
     /// Codex says percent points, below one too.
+    // theirs: packages/adapters/codex-local/src/server/quota.ts#normalizeCodexUsedPercent at dadbc495
     public static func codexPercent(_ value: Any?) -> Double? { number(value).map { max(0, min(100, $0)) } }
 
+    // theirs: packages/adapters/codex-local/src/server/quota.ts#secondsToWindowLabel at dadbc495
     public static func windowLabel(seconds: Double?, fallback: String) -> String {
         guard let seconds else { return fallback }
         let hours = seconds / 3600
@@ -62,6 +66,7 @@ public struct QuotaRow: Codable, Sendable, Equatable {
     }
 
     /// The web answer: `rate_limit` with two windows, and the credits.
+    // theirs: packages/adapters/codex-local/src/server/quota.ts#fetchCodexQuota at dadbc495
     public static func codexWeb(_ object: [String: Any]) -> [QuotaRow] {
         var out: [QuotaRow] = []
         let limit = object["rate_limit"] as? [String: Any] ?? [:]
@@ -77,6 +82,7 @@ public struct QuotaRow: Codable, Sendable, Equatable {
     }
 
     /// The app server's answer: the account's limits, then each model's.
+    // theirs: packages/adapters/codex-local/src/server/quota.ts#mapCodexRpcQuota at dadbc495
     public static func codexRPC(_ object: [String: Any]) -> [QuotaRow] {
         var out: [QuotaRow] = []
         let root = object["rateLimits"] as? [String: Any] ?? [:]

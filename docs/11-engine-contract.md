@@ -543,6 +543,9 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
 - **The hold of a role** (T-L02) is `BudgetBook.hold`: read from its caps, stored by nobody of
   lane 4. Of a cap over the role itself lane 3 is told in the same transaction
   (`RoleGate.budget`). A raise lifts it and touches no other hold (D258).
+- **A fence, not a wall**: the verbs and the desk refuse an agent (`Caller`), a cap's card is
+  `lampd`'s alone to write (`ItemReserved`, read by the fold); a program of the same account can
+  still write the store, the Registro or the socket (D258).
 - **Reads** `runs.stopBy`: a run somebody other than `budget` was asked to stop is a
   person's, and no raise starts it again (D260).
 - **Not**: the pause of a role (lane 3's function), `runs.costUsd` and `runs.tokens` (the

@@ -64,6 +64,7 @@ public struct RateCard: Sendable, Equatable {
             && r.billing == .meteredApi && r.split.isEmpty && r.microUsd == nil && r.billedMicroUsd == nil
     }
 
+    // theirs: server/src/services/anthropic-pricing.ts#priceAnthropicReceipt at dadbc495
     static func pricedAnthropic(_ r: CostReceipt) -> CostReceipt {
         guard mayBePriced(r, "anthropic"), r.cacheSaid, let tokens = r.tokens,
               let card = anthropic.first(where: { $0.model == r.model }),
@@ -79,6 +80,7 @@ public struct RateCard: Sendable, Equatable {
 
     static let openaiTiers: [String: (Int, Int)] = ["standard": (1, 1), "default": (1, 1), "priority": (2, 1), "fast": (2, 1), "flex": (1, 2), "batch": (1, 2)]
 
+    // theirs: server/src/services/codex-pricing.ts#priceCodexReceipt at dadbc495
     static func pricedOpenAI(_ r: CostReceipt) -> CostReceipt {
         guard mayBePriced(r, "openai"), let tokens = r.tokens, let card = openai.first(where: { $0.model == r.model }),
               let tier = r.serviceTier.map({ openaiTiers[$0] }) ?? (1, 1) else { return r }

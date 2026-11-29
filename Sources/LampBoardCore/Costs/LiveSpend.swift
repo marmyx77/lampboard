@@ -18,6 +18,7 @@ public struct LiveSpend: Codable, Sendable, Equatable {
 
     /// What a receipt is known to owe now: nothing for what a plan includes, nil
     /// for what has no price of this run's own.
+    // theirs: server/src/services/budget-live-usage.ts#liveRunUsageCostCents at dadbc495
     public static func microUsd(_ r: CostReceipt) -> Int? {
         if let known = owed(r) { return known }
         guard r.basis == .perRun else { return nil }
@@ -26,6 +27,7 @@ public struct LiveSpend: Codable, Sendable, Equatable {
         return owed(RateCard.priced(whole))
     }
 
+    // theirs: server/src/services/budget-exposure.ts#knownRunCostCents at dadbc495
     static func owed(_ r: CostReceipt) -> Int? {
         if r.billing == .subscriptionIncluded { return 0 }
         if r.basis == .sessionCumulative { return nil }
@@ -33,6 +35,7 @@ public struct LiveSpend: Codable, Sendable, Equatable {
     }
 
     /// Takes a checkpoint of an attempt.
+    // theirs: server/src/services/budget-live-usage.ts#createLiveRunUsageProjection at dadbc495
     public mutating func observe(_ attempt: String, _ r: CostReceipt) {
         let before = attempts[attempt]
         let money = Self.microUsd(r)
