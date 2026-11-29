@@ -14,6 +14,12 @@ struct ClaudeRunner {
     let now: () -> Date
     /// Where what it spent so far is written while it goes.
     var checkpoint: ((UsageCheckpoint) throws -> Void)?
+    /// What is left of a conversation, for a fresh one to start from.
+    var history: ((String) -> String?)?
+    /// Where the person's messages to it come from.
+    var mailbox: RunMailbox?
+    /// Where a conversation the provider refuses for ever is moved; nil leaves it.
+    var poisoned: String?
     /// The version of the `claude` at a path.
     var installed: (String) -> String? = TaskRunner.installedVersion
     private let inherited = ProcessInfo.processInfo.environment
@@ -64,12 +70,20 @@ struct ClaudeRunner {
         // session. Nothing had been done, and it is done once.
         var fresh = spec
         fresh.session = nil
-        fresh.instructions = Self.note(code) + "\n\n" + spec.instructions
+        // Asked before its transcript is put by: a fresh one is told once what a
+        // resumed one remembers.
+        fresh.instructions = RunPrompt.text(fresh: true, note: Self.note(code), history: history?(dead), task: spec.instructions)
+        var aside: String?
+        if code == .poisonedSession, let poisoned {
+            let config = spec.configDir ?? inherited["CLAUDE_CONFIG_DIR"] ?? inherited["HOME"].map { $0 + "/.claude" }
+            aside = config.flatMap { PoisonedSession.setAside(dead, directory: spec.folder, config: $0, into: poisoned, now: now()) }
+        }
         let left = deadline > 0 ? max(1, deadline - now().timeIntervalSince(started)) : 0
         var second = attempt(fresh, deadline: left).result
         var evidence = second.run ?? RunEvidence()
         evidence.replacedSession = dead
         evidence.note("«\(dead)» could not be gone on from (\(code.rawValue)): a fresh session, once")
+        if let aside { evidence.note("its conversation was moved to \(aside)") }
         second.run = evidence
         return second
     }
@@ -88,7 +102,8 @@ struct ClaudeRunner {
         let account = TaskRunner.account(spec)
         let reading = Reading(folder: spec.folder, save: checkpoint)
         let output: TaskProcessOutput
-        let invocation = TaskRunner.invocation(spec, claude: claude, limits: limits, environment: inherited)
+        var invocation = TaskRunner.invocation(spec, claude: claude, limits: limits, environment: inherited)
+        if spec.steer == true { invocation.mailbox = mailbox }
         do {
             output = try process.run(invocation, deadline: deadline) { line in
                 reading.take(line, budget: spec.tokenBudget)
@@ -105,9 +120,16 @@ struct ClaudeRunner {
                                           startedAt: started, endedAt: now(), interruption: interruption, account: account, known: TaskRunner.secrets)
         var evidence = result.run ?? RunEvidence()
         evidence.cleanup = output.cleanup
+        output.notes.forEach { evidence.note($0) }
+        if interruption != nil {
+            let pending = stream.pending(at: now())
+            if !pending.isEmpty { evidence.pending = pending }
+        }
+        if case .asked(let signal)? = interruption { evidence.askedBy = RunFailureCause.signalName(signal) }
         if case .overBudget? = interruption { evidence.stoppedBy = RunEvidence.budget }
-        evidence.invocation = RunInvocation(tool: claude, arguments: RunInvocation.kept(invocation.arguments), directory: spec.folder,
-                                            variables: RunEnvironment.child(of: inherited, over: invocation.environment, mark: "").keys.sorted(),
+        let started = output.started ?? invocation
+        evidence.invocation = RunInvocation(tool: started.tool, arguments: RunInvocation.kept(started.arguments), directory: spec.folder,
+                                            variables: RunEnvironment.child(of: inherited, over: started.environment, mark: "").keys.sorted(),
                                             home: inherited["HOME"], configDir: spec.configDir ?? inherited["CLAUDE_CONFIG_DIR"],
                                             promptCharacters: spec.instructions.count)
         evidence.systemPrompt = SystemPrompt.fingerprint(spec.appendSystemPrompt)

@@ -34,15 +34,34 @@ extension TaskExecutor {
         var run = claimedRun
 
         let checkpoints = RunCheckpoints(paths: paths)
-        let (spec, left) = Self.heard(record.spec, in: ledger.snapshot())
-        var result = TaskRunner.run(spec, process: process, claude: claude, home: home, deadline: deadline, limits: limits,
-                                    checkpoint: { try checkpoints.save($0, task: id, run: n) }, now: now)
+        let bundle = RunBundle.prepare(instructions: record.spec.appendSystemPrompt, skills: record.spec.adapter == .claude ? skills(record) : [],
+                                       in: paths.stateDirectory + "/run-bundles")
+        let (spec, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
+        let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
+                                   plain: spec.adapter == .command)
+        recorder.start()
+        let (told, scratch) = told(process.tapped(by: recorder), record: record, run: n, home: home, bundle: bundle, now: startedAt)
+        var result = TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
+                                    checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
+                                    mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history, now: now)
+        // Nothing of it lives: its supervision saw to it, or says what it left.
+        scratch?.clean()
+        // Closed before anything says the run ended: its last words are in it.
+        recorder.finish()
+        var evidence = result.run ?? RunEvidence()
+        bundle.notes.forEach { evidence.note($0) }
+        if !bundle.skills.isEmpty { (evidence.skills, evidence.bundle) = (bundle.skills, bundle.key) }
+        evidence.granted = grant(record)?.line
         if let left {
-            var evidence = result.run ?? RunEvidence()
             evidence.replacedSession = left
-            evidence.note("«\(left)» was given another system prompt: a fresh session")
-            result.run = evidence
+            evidence.note("«\(left)» was given another system prompt, or other skills: a fresh session")
         }
+        let unheard = RunMailbox(paths: paths, task: id, run: n).settle(paths, owner: Self.mailOwner(record))
+        if !unheard.isEmpty {
+            evidence.unheard = unheard.count
+            evidence.note(unheard.count == 1 ? "one message to it was not taken: it is kept for its next run" : "\(unheard.count) messages to it were not taken: they are kept for its next run")
+        }
+        result.run = evidence.isEmpty ? nil : evidence
         let end = now()
         keep(result, run: n)
 
@@ -96,7 +115,7 @@ extension TaskExecutor {
         run.tokens = result.tokens
         run.costUsd = result.costUsd
         run.items = created
-        run.evidence = result.run
+        run.evidence = ended(result, record: record, waits: after.status == .deferred, items: created.count)
         if (try? ledger.write(tasks: [after], runs: [run])) != nil {
             checkpoints.settle(id, n)
             lock?.release(paths, id, n)

@@ -17,8 +17,11 @@ import Darwin
 struct RunProcessTable {
     let group: pid_t
     let mark: String
+    /// The group is the run's only while something in it carries the mark: whoever
+    /// did not see its leader die cannot know its number is still its own.
+    var proven = false
 
-    struct Entry { var pid: pid_t; var zombie: Bool; var ticks: Int; var name: String }
+    struct Entry { var pid: pid_t; var zombie: Bool; var ticks: Int; var name: String; var marked = false; var inGroup = true }
 
     /// The run's processes that are alive. Where there is no `/proc`, the group
     /// as one answer.
@@ -27,14 +30,18 @@ struct RunProcessTable {
             // EPERM is a group of which nothing is left but the dead (Darwin).
             return kill(-group, 0) == 0 ? [Entry(pid: group, zombie: false, ticks: 0, name: "")] : []
         }
-        return all.compactMap(entry).filter { !$0.zombie }
+        let found = all.compactMap(entry).filter { !$0.zombie }
+        guard proven, !found.contains(where: { $0.marked && $0.inGroup }) else { return found }
+        return found.filter(\.marked)
     }
 
     /// Signals the group, and each marked process outside it.
     // theirs: packages/adapter-utils/src/server-utils.ts#signalRunningProcess at dadbc495
     func signal(_ number: Int32) {
-        kill(-group, number)
+        let entries = alive()
+        if !proven || entries.contains(where: \.inGroup) { kill(-group, number) }
         guard Self.pids() != nil else { return }
+        // What it started between the look and the signal, too.
         for entry in alive() { kill(entry.pid, number) }
     }
 
@@ -50,10 +57,13 @@ struct RunProcessTable {
 
     private func entry(_ pid: pid_t) -> Entry? {
         guard pid != getpid(), let stat = Self.read("/proc/\(pid)/stat"), let parsed = Self.parse(stat: stat) else { return nil }
-        let marked = parsed.group == group || Self.read("/proc/\(pid)/environ").map {
+        let inGroup = parsed.group == group
+        // A group that is the run's own needs no other proof, which is costly.
+        let marked = inGroup && !proven ? false : Self.read("/proc/\(pid)/environ").map {
             $0.split(separator: "\0").contains { $0 == "\(RunEnvironment.mark)=\(mark)" }
         } ?? false
-        return marked ? Entry(pid: pid, zombie: parsed.state == "Z" || parsed.state == "X", ticks: parsed.ticks, name: parsed.name) : nil
+        guard inGroup || marked else { return nil }
+        return Entry(pid: pid, zombie: parsed.state == "Z" || parsed.state == "X", ticks: parsed.ticks, name: parsed.name, marked: marked, inGroup: inGroup)
     }
 
     static func read(_ path: String) -> String? {

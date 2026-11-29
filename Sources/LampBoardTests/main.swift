@@ -1,5 +1,13 @@
 import Foundation
 import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+// A script that ends before it reads its input ends nobody else.
+signal(SIGPIPE, SIG_IGN)
 
 // Suite entry point: `swift run LampBoardTests [filter]`.
 // The filter is optional and selects by suite or case name.
@@ -94,6 +102,14 @@ let suites: [TestSuite] = [
     RunErrorTablesSuite.suite,
     SecretRedactionSuite.suite,
     RunStreamSuite.suite,
+    RunLivenessSuite.suite,
+    RunStopSuite.suite,
+    RunGrantSuite.suite,
+    MonitorRulesSuite.suite,
+    RunLogSuite.suite,
+    RunLogPageSuite.suite,
+    RunSilenceSuite.suite,
+    QueuedRunSuite.suite,
     QuotaResetSuite.suite,
     TeamsSuite.suite,
     EngineSuite.suite,

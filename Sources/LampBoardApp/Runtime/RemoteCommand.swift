@@ -105,7 +105,7 @@ enum RemoteCommand {
             return .failure(.unreachable(error.localizedDescription))
         }
 
-        input.fileHandleForWriting.write(Data(script.utf8))
+        try? input.fileHandleForWriting.write(contentsOf: Data(script.utf8))
         try? input.fileHandleForWriting.close()
 
         let deadline = DispatchTime.now() + timeout * 2 + 5

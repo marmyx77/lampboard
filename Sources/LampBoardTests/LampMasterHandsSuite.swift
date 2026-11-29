@@ -79,7 +79,7 @@ enum LampMasterHandsSuite {
                 process.standardInput = input
                 process.standardOutput = output
                 try? process.run()
-                input.fileHandleForWriting.write(Data(ps.utf8))
+                try? input.fileHandleForWriting.write(contentsOf: Data(ps.utf8))
                 try? input.fileHandleForWriting.close()
                 process.waitUntilExit()
                 return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)

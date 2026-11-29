@@ -4,6 +4,11 @@ import LampBoardCore
 /// The words a woken director reads.
 extension TeamWaker {
 
+    /// The same, for a case to read.
+    public static func instructionsForTests(project: String, director: String, digest: [String]) -> String {
+        instructions(project: project, director: director, digest: digest, handoff: nil)
+    }
+
     /// The director's wake: the digest, and how to answer it.
     static func instructions(project: String, director: String, digest: [String], handoff: String?) -> String {
         var parts: [String] = []

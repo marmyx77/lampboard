@@ -18,13 +18,22 @@ import Darwin
 /// as they come and never held whole, stopped whole — with what it started —
 /// when its time, its budget or its activity is over, or when it is asked to.
 // theirs: packages/adapter-utils/src/server-utils.ts#runChildProcess at dadbc495
-public struct LiveTaskProcess: TaskProcess {
+public struct LiveTaskProcess: TappedTaskProcess {
 
     /// What was asked of this process: the run is stopped and says so, instead of
     /// being left behind. Nil hears nothing.
     public var signals: RunSignals?
+    /// Told what is read, before the next read: the run's log.
+    public var tap: RunOutputTap?
 
-    public init(signals: RunSignals? = nil) { self.signals = signals }
+    /// The program that stops the run when this process is killed outright; nil
+    /// for none, as in a test of the process alone.
+    public var guardian: String?
+
+    public init(signals: RunSignals? = nil, guardian: String? = nil) {
+        self.signals = signals
+        self.guardian = guardian
+    }
 
     /// What the threads that read and the one that supervises share.
     final class Shared: @unchecked Sendable {
@@ -79,10 +88,20 @@ public struct LiveTaskProcess: TaskProcess {
         do {
             child = try RunSpawn.start(invocation.tool, invocation.arguments, directory: invocation.directory, environment: environment)
         } catch let failure as RunSpawn.Failure {
-            throw RunStartFailure(tool: invocation.tool, code: failure.code)
+            throw RunStartFailure(tool: invocation.tool, code: failure.code, directory: invocation.directory, path: environment["PATH"])
         }
+        var held: RunGuard.Held?
+        var notes: [String] = []
+        if let guardian {
+            do { held = try RunGuard.start(guardian, group: child.pid, mark: mark, grace: limits.grace) } catch {
+                notes.append("nobody would stop it if lampd were killed: its guard could not start (\((error as? RunSpawn.Failure).map { String(cString: strerror($0.code)) } ?? "\(error)"))")
+            }
+        }
+        defer { held?.dismiss() }
         let shared = Shared(tail: limits.outputTail, signals: signals)
-        let readers = Self.read(child, invocation: invocation, shared: shared, line: line)
+        // Its identity is written before it reads a word of its instructions (E2).
+        tap?.began(invocation, pid: child.pid)
+        let readers = Self.read(child, invocation: invocation, shared: shared, tap: tap, line: line)
         var supervision = RunSupervision(child: child, table: RunProcessTable(group: child.pid, mark: mark), limits: limits,
                                          deadline: deadline, shared: shared)
         let end = supervision.wait()
@@ -102,13 +121,16 @@ public struct LiveTaskProcess: TaskProcess {
         output.inactive = supervision.stop == .inactivity
         if supervision.stop == .asked { output.asked = shared.wasAsked }
         output.cleanup = supervision.cleanup
+        output.notes = notes
+        output.started = invocation
         return output
     }
 
     /// The two streams and the input, each on a thread of its own: what the line
     /// is told is told before the next read, so a slow reader slows the process
     /// and nothing piles up.
-    private static func read(_ child: RunSpawn, invocation: TaskInvocation, shared: Shared, line: @escaping (String) -> Bool) -> DispatchGroup {
+    private static func read(_ child: RunSpawn, invocation: TaskInvocation, shared: Shared, tap: RunOutputTap?,
+                             line: @escaping (String) -> Bool) -> DispatchGroup {
         let group = DispatchGroup()
         let limits = invocation.limits
         thread(group) {
@@ -117,18 +139,31 @@ public struct LiveTaskProcess: TaskProcess {
                 if limits.endsWithResult {
                     if ClaudeStreamReader.isTerminal(text) { shared.sawResult() } else if shared.sawResultAt != nil, ClaudeStreamReader.isTurn(text) { shared.wentOn() }
                 }
+                if let mailbox = invocation.mailbox, let id = RunMail.taken(text) { mailbox.took(id) }
                 if line(text) { shared.passedBudget() }
             }
             RunPipe.read(child.output, until: { shared.isEnded }) { bytes in
                 shared.tookOut(bytes)
+                tap?.took(.out, bytes)
                 splitter.feed(bytes, take)
                 // A last word with no newline after it is a last word.
                 if limits.endsWithResult, let pending = splitter.record, ClaudeStreamReader.isTerminal(pending) { shared.sawResult() }
             }
             splitter.finish(take)
+            tap?.ended(.out)
         }
-        thread(group) { RunPipe.read(child.errors, until: { shared.isEnded }) { shared.tookErr($0) } }
-        thread(group) { RunPipe.write(child.input, invocation.input, until: { shared.isEnded }) }
+        thread(group) {
+            RunPipe.read(child.errors, until: { shared.isEnded }) { bytes in
+                shared.tookErr(bytes)
+                tap?.took(.err, bytes)
+            }
+            tap?.ended(.err)
+        }
+        thread(group) {
+            if let mailbox = invocation.mailbox { RunPipe.write(child.input, invocation.input, then: mailbox, shared) } else {
+                RunPipe.write(child.input, invocation.input, until: { shared.isEnded })
+            }
+        }
         return group
     }
 

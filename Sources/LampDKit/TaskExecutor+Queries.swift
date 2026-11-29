@@ -50,6 +50,11 @@ extension TaskExecutor {
                 line += "  run \(run.run) \(run.phase.rawValue) \(iso.string(from: run.at))"
                 if let outcome = run.outcome { line += " \(outcome.rawValue)" }
                 if let code = run.failure?.code { line += " (\(code.rawValue))" }
+                if let why = run.evidence?.stopReason?.words { line += ", \(why)" }
+                if run.outcome == .pass, let liveness = run.evidence?.liveness, liveness.state == .planOnly || liveness.state == .needsFollowup {
+                    line += ", \(liveness.state == .planOnly ? "it planned and did nothing" : "it left nothing done")"
+                    if let next = liveness.nextAction { line += " (next: \(next))" }
+                }
                 if let session = run.evidence?.replacedSession { line += ", session replaced (\(session))" }
                 if let cleanup = run.evidence?.cleanup, !cleanup.stopped.isEmpty { line += ", stopped \(cleanup.stopped.joined(separator: " "))" }
                 if let tokens = run.tokens { line += ", \(tokens.total) tokens" }

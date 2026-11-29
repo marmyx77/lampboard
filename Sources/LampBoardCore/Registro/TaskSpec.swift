@@ -29,10 +29,13 @@ public struct TaskSpec: Codable, Sendable, Equatable {
     /// Added to the end of Claude Code's system prompt (`SystemPrompt`): another
     /// text than the session's own starts a fresh one.
     public var appendSystemPrompt: String?
+    /// The person may speak to its runs while they go (`RunMail`). Off when nothing
+    /// is said: how Claude Code takes it was read in the binary, and not run.
+    public var steer: Bool?
 
     public init(id: String, adapter: TaskAdapter, folder: String, instructions: String, session: String? = nil,
                 maxTurns: Int? = nil, tokenBudget: Int? = nil, configDir: String? = nil, command: String? = nil,
-                timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil, appendSystemPrompt: String? = nil) {
+                timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil, appendSystemPrompt: String? = nil, steer: Bool? = nil) {
         self.id = id
         self.adapter = adapter
         self.folder = folder
@@ -47,10 +50,11 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         self.model = model
         self.effort = effort
         self.appendSystemPrompt = appendSystemPrompt
+        self.steer = steer
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command, timeoutSeconds, inactivitySeconds, model, effort, appendSystemPrompt
+        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command, timeoutSeconds, inactivitySeconds, model, effort, appendSystemPrompt, steer
     }
 
     /// Every field written, a missing value as `null`: the other adapters read
@@ -71,6 +75,7 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         try c.encodeOrNull(model, forKey: .model)
         try c.encodeOrNull(effort, forKey: .effort)
         try c.encodeOrNull(appendSystemPrompt, forKey: .appendSystemPrompt)
+        try c.encodeOrNull(steer, forKey: .steer)
     }
 
     /// Why this task cannot run, or nil.
@@ -82,6 +87,7 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         if let tokenBudget, tokenBudget < 1 { return "tokenBudget must be at least 1" }
         if let model, model.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,199}$"#, options: .regularExpression) == nil { return "model is a model's name" }
         if let effort, !ClaudeModelGate.efforts.contains(effort) { return "effort is one of \(ClaudeModelGate.efforts.joined(separator: ", "))" }
+        if steer == true, adapter != .claude { return "steer is Claude Code's" }
         if let appendSystemPrompt, let problem = SystemPrompt.problem(appendSystemPrompt) { return problem }
         if let timeoutSeconds, timeoutSeconds != 0, !(10...7 * 86_400).contains(timeoutSeconds) {
             return "timeoutSeconds is 0 for none, or from 10 s to 7 days"

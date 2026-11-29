@@ -193,5 +193,44 @@ enum SecretRedactionSuite {
             t.expectEqual(said, #"x \#(mark) y \#(mark) z {"k":"\#(mark)"} https://h.example/?q=\#(mark)"#)
             t.expectEqual(SecretRedaction.text("the 1 and the ab stay", known: ["1", "ab"]), "the 1 and the ab stay", "a value too short to find")
         },
+
+        TestCase("E-E20, E-E19: a token stuck to a letter of any alphabet, or after the escape of a line in JSON, is a token") { t in
+            let a = String(repeating: "a1B2", count: 8)
+            let tokens = ["ghp_" + a, "github_pat_" + a, "sk-" + a, "sk-ant-api03-" + a, "sk_live_" + a, "xoxb-" + a, "AKIA" + "ABCDEFGH23456789", "AIza" + a, "glpat-" + a, "hf_" + a, "npm_" + a, "dop_v1_" + String(repeating: "0a1b", count: 10),
+                          "SG." + a + "." + a, "eyJhbGciOiJIUzI1NiJ9." + a + "." + a]
+            for token in tokens {
+                for before in ["", " ", "è", "ñ", "字", "я", "«", "\n", "x\\n", "line\\n", "\\t", "\\r\\n", "(", "=", "\""] {
+                    let out = SecretRedaction.text(before + token + " after", known: [])
+                    t.expect(!out.contains(String(token.suffix(20))), "\(before.debugDescription)\(token.prefix(8)): \(out)")
+                    t.expect(out.hasPrefix(before) && out.hasSuffix(" after"), "and nothing else of it: \(out)")
+                }
+                let inside = "{\"type\":\"tool_result\",\"content\":\"one\\n\(token)\\ntwo\"}"
+                t.expect(!SecretRedaction.text(inside, known: []).contains(String(token.suffix(20))), "in a tool's output: \(token.prefix(8))")
+                t.expect(SecretRedaction.text(inside, known: []).contains("two"), "what follows it stays")
+                let word = "my" + token
+                if !token.hasPrefix("SG") && !token.hasPrefix("eyJ") { t.expectEqual(SecretRedaction.text(word, known: []), word, "inside a word of ours it is none") }
+            }
+            for (text, secret) in [("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfi", "wJalrXUtnFEMIK7MDENGbPxRfi"), ("postgres://app:hunter2pass@db.example.com/x", "hunter2pass"), ("x-api-key: abcdef123456", "abcdef123456"),
+                                   ("Cookie: session=abcdef123456; other=1", "abcdef123456"), ("curl -s -u app:hunter2pass https://example.com", "hunter2pass"), ("curl --user 'app:hunter2pass' x", "hunter2pass"), ("one\\nAuthorization: Basic YWxhZGRpbjpvcGVu", "YWxhZGRpbjpvcGVu"),
+                                   ("password: hunter2!", "hunter2!"), ("set-cookie: a=bcdefgh123; Path=/", "bcdefgh123")] {
+                let out = SecretRedaction.text(text, known: [])
+                t.expect(!out.contains(secret) && out.contains(SecretRedaction.redacted), "\(text) -> \(out)")
+            }
+            for plain in ["password: required", "The cookie: a biscuit", "https://example.com:8080/a@b", "git@github.com:acme/shop.git", "mailto:a@b.example", "curl -s https://example.com", "x-api-key: none", "npm_config_x", "a/b/c_v1_x", "The token: 12 were used"] {
+                t.expectEqual(SecretRedaction.text(plain, known: []), plain)
+            }
+            let value = "pàss/wörd-42é"
+            for form in [#"pàss\/wörd-42é"#, #"p\u00e0ss/w\u00f6rd-42\u00e9"#, #"p\u00E0ss/w\u00F6rd-42\u00E9"#, #"p\u00e0ss\/w\u00f6rd-42\u00e9"#] {
+                t.expectEqual(SecretRedaction.text("is \(form).", known: [value]), "is \(SecretRedaction.redacted).", form)
+            }
+        },
+
+        TestCase("E-E13: what is kept of a command line holds no secret, in any argument of it") { t in
+            let secret = "sk-ant-api03-" + String(repeating: "a1B2", count: 6)
+            let kept = RunInvocation.kept(["-p", "--allowedTools", "Bash(curl -H 'Authorization: Bearer \(secret)' x:*)", "--model", "m", "--mcp-config", "{\"env\":{\"API_KEY\":\"abcdef123456\"}}", "--append-system-prompt", "Use \(secret)."])
+            t.expect(!kept.joined().contains(secret) && !kept.joined().contains("abcdef123456"), kept.joined(separator: "|"))
+            t.expectEqual(kept.prefix(2), ["-p", "--allowedTools"])
+            t.expectEqual(kept.count, 9)
+        },
     ])
 }

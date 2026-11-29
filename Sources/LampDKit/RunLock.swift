@@ -13,7 +13,26 @@ import Darwin
 final class RunLock {
     private let fd: Int32
 
-    private init(fd: Int32) { self.fd = fd }
+    /// The descriptors this process holds, for the guard of its run to hold too.
+    private static let holding = Holding()
+    private final class Holding: @unchecked Sendable {
+        private let lock = NSLock()
+        private var fds: Set<Int32> = []
+        func change(_ body: (inout Set<Int32>) -> Void) { lock.lock(); body(&fds); lock.unlock() }
+        var all: [Int32] { lock.lock(); defer { lock.unlock() }; return fds.sorted() }
+    }
+
+    static var heldDescriptors: [Int32] { holding.all }
+
+    private init(fd: Int32) {
+        self.fd = fd
+        Self.holding.change { $0.insert(fd) }
+    }
+
+    private func shut() {
+        Self.holding.change { $0.remove(fd) }
+        close(fd)
+    }
 
     static func path(_ paths: LampDPaths, _ task: String, _ run: Int) -> String { "\(paths.stateDirectory)/task-usage/\(task)-\(run).lock" }
 
@@ -49,12 +68,12 @@ final class RunLock {
     static func forget(_ paths: LampDPaths, _ task: String, _ run: Int) { unlink(path(paths, task, run)) }
 
     /// Not this process's to run: what says that another died stays.
-    func letGo() { close(fd) }
+    func letGo() { shut() }
 
     /// The run's row has its end.
     func release(_ paths: LampDPaths, _ task: String, _ run: Int) {
         unlink(Self.path(paths, task, run))
-        close(fd)
+        shut()
     }
 
 }

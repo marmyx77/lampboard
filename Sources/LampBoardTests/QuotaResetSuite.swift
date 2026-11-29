@@ -96,6 +96,8 @@ enum QuotaResetSuite {
             t.expectEqual(local("resets 9pm UTC"), "2026-07-15T21:00:00Z")
             t.expectEqual(local("resets Jul 17, 6am"), "2026-07-17T04:00:00Z")
             t.expectNil(local("resets 9pm (Not/AZone)"), "named and unknown is no date")
+            t.expectEqual(local("resets 9pm est"), "2026-07-15T19:00:00Z", "a zone is written as one")
+            t.expectEqual(local("resets\n9pm (UTC)\nYou can wait"), "2026-07-15T21:00:00Z", "its clock on the next line")
             // A run's words are read in the zone of the machine it ran on.
             let twice = RunTrace(result: ["type": "result", "subtype": "success", "is_error": true, "result": "You've hit your limit · resets 9pm"],
                                  error: ClaudeErrorEvidence(text: "You've hit your limit · resets 9pm"), exitCode: 1)

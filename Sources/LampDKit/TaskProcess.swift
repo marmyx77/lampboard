@@ -10,6 +10,8 @@ public struct TaskInvocation: Equatable, Sendable {
     public var directory: String
     public var environment: [String: String?]
     public var input: Data
+    /// The input stays open, and what is put there is written to it while it goes.
+    public var mailbox: RunMailbox?
     public var limits: RunLimits
 
     public init(tool: String, arguments: [String], directory: String, environment: [String: String?], input: Data,
@@ -41,6 +43,10 @@ public struct TaskProcessOutput: Equatable, Sendable {
     /// The signal this process was asked to stop by.
     public var asked: Int32?
     public var cleanup: RunCleanup?
+    /// What is to be known of how it was run, a line each.
+    public var notes: [String] = []
+    /// What was started, as it was: whoever is around the process may have changed it.
+    public var started: TaskInvocation?
 
     public init(status: Int32, stdout: String, stderr: String, stopped: Bool = false, timedOut: Bool = false, signal: Int32? = nil) {
         self.status = status

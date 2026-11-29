@@ -52,6 +52,9 @@ import Darwin
 //                                     (exit 0 launched, 3 held by a cap, 1 refused or failed)
 //   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
 //   lampd task list                   the tasks and their last runs
+//   lampd task live [--id <task>] [--json]   the runs going: what each does, how long it has written nothing
+//   lampd task log --id <task> [--run n] [--follow] [--show tools|errors] [--find words] [--json | --raw]   a run's log (30 days)
+//   lampd task quiet --id <task> --wait <minutes> | --fine   the person's word on a run that writes nothing
 //   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
@@ -74,6 +77,8 @@ setvbuf(stdout, nil, _IOLBF, 0)
 
 let version = LampDVersion.current
 let arguments = Array(CommandLine.arguments.dropFirst())
+// A run's stop may come before its first line: kept from here.
+if arguments.first == "task", arguments.dropFirst().first == "exec" { RunSignals.shared.listen() }
 let environment = ProcessInfo.processInfo.environment
 let paths = LampDPaths.current(environment: environment)
 let (config, configProblem) = LampDConfig.load(paths.configFile)
@@ -92,7 +97,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list|live|log|quiet | round | team | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -327,6 +332,13 @@ case "today":
     let page = NodeToday.page(paths: paths, config: config, rows: rows, at: now)
     print(NodeToday.text(page.today, skipped: page.skipped))
 
+case "grant":
+    let output = GrantCommand(paths: paths, environment: environment).run(
+        Array(arguments.dropFirst().prefix { !$0.hasPrefix("-") }),
+        options: ["project", "role", "permissions", "tools", "folders", "mcp", "confine"].reduce(into: [:]) { $0[$1] = option($1) },
+        home: environment["HOME"] ?? paths.home, now: Date())
+    if output.code != 0 { fail(output.text, code: output.code) }
+    print(output.text)
 case "task":
     func readSpec() -> TaskSpec {
         guard let file = option("spec") else { fail("task \(arguments.dropFirst().first ?? "") --spec <file.json>") }
@@ -348,7 +360,7 @@ case "task":
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
         RunSignals.shared.listen()
-        let result = TaskRunner.run(readSpec(), process: LiveTaskProcess(signals: .shared), claude: TaskRunner.locateClaude(environment: environment),
+        let result = TaskRunner.run(readSpec(), process: LiveTaskProcess(signals: .shared, guardian: RunGuard.here), claude: TaskRunner.locateClaude(environment: environment),
                                     home: environment["HOME"] ?? paths.home)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
@@ -370,7 +382,7 @@ case "task":
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
         // Before the run is claimed: a stop that comes in between is heard.
         RunSignals.shared.listen()
-        guard let result = executor().exec(id: id, run: run, process: LiveTaskProcess(signals: .shared),
+        guard let result = executor().exec(id: id, run: run, process: LiveTaskProcess(signals: .shared, guardian: RunGuard.here),
                                            claude: TaskRunner.locateClaude(environment: environment),
                                            home: environment["HOME"] ?? paths.home) else {
             fail("run \(run) of \(id) is not waiting to start", code: 1)
@@ -378,13 +390,37 @@ case "task":
         // One line for the unit's journal; the whole result is kept in the state directory.
         print("run \(run) of \(id): \(result.outcome.rawValue)\(result.failure.map { ", " + $0.detail } ?? ""), \(result.tokens.total) tokens")
         exit(result.outcome.exitCode)
+    case "say":
+        guard let id = option("id"), let text = option("text") else { fail("task say --id <task> --text <words> [--now]") }
+        if let refusal = GrantCommand(paths: paths, environment: environment).refusal { fail(refusal.replacingOccurrences(of: "gives a role more", with: "speaks to a run"), code: 1) }
+        let said = executor().say(text, to: id, now: arguments.contains("--now"), at: Date())
+        if !said.hasPrefix("said ") { fail(said, code: 1) }
+        print(said)
+    case "guard":
+        // Beside a run, for when whoever runs it is killed outright; not for the person.
+        guard let group = option("group").flatMap(pid_t.init), group > 1, let mark = option("mark"), !mark.isEmpty else { fail("task guard --group <n> --mark <word>") }
+        RunGuard.watch(group: group, mark: mark, grace: option("grace").flatMap(Double.init) ?? RunLimits().grace)
+        exit(0)
     case "list":
         let executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "",
                                     settings: config.caps, windows: { _ in .unknown })
         executor.reap(now: Date())
         print(executor.listLines().joined(separator: "\n"))
+    case "live", "log", "quiet":
+        // A run followed, and the person's word on one that is quiet (E-E19, E-Q18, E-M2).
+        signal(SIGPIPE, SIG_IGN)
+        let command = RunCommand(paths: paths, environment: environment)
+        let rest = Array(arguments.dropFirst(2))
+        let output: RunCommand.Output
+        switch arguments[1] {
+        case "live": output = command.live(rest, now: Date())
+        case "quiet": output = command.quiet(rest, now: Date())
+        default: output = command.log(rest) { UnixSocket.sendAll(1, Array($0.utf8)) }
+        }
+        if output.code != 0 { fail(output.text, code: output.code) }
+        if !output.text.isEmpty { print(output.text) }
     default:
-        fail("task run --spec f | start --spec f [--auto] | resume --id t | list")
+        fail("task run --spec f | start --spec f [--auto] | resume --id t | list | live | log --id t | quiet --id t")
     }
 
 case "round":

@@ -19,16 +19,23 @@ extension TaskExecutor {
             var found: [(TaskRecord, TaskRunRecord)] = []
             for record in snapshot.all {
                 guard var run = snapshot.lastRun(record.id), run.phase.isLive else { continue }
-                let limit = run.phase == .launching ? SystemdRunLauncher.defaultDeadline + 60 : Self.lostLimit(TaskRunner.deadline(record.spec, else: deadline))
+                // Not claimed by its exec within a start's own time: it never will be, since
+                // a claim of a run that is lost is refused.
+                let unclaimed = run.phase != .started
+                let limit = unclaimed ? SystemdRunLauncher.defaultDeadline + 60 : Self.lostLimit(TaskRunner.deadline(record.spec, else: deadline))
                 let dead = run.phase == .started && RunLock.isFree(paths, record.id, run.run) == true
                 guard dead || now.timeIntervalSince(run.at) > limit else { continue }
                 run.phase = .lost
-                run.detail = dead ? "its process ended and said nothing" : "never said it ended"
+                run.detail = dead ? "its process ended and said nothing" : unclaimed ? "it was started and never began" : "never said it ended"
                 run.at = now
                 run = RunCheckpoints(paths: paths).lost(run)
+                var evidence = run.evidence ?? RunEvidence()
+                evidence.stopReason = .processLost
+                evidence.timeout = RunTimeoutPolicy.of(record.spec, else: deadline, fired: false)
+                run.evidence = evidence
                 var after = record
                 after.status = .unknown
-                after.reason = dead ? "its run's process ended and said nothing" : "its run never said it ended"
+                after.reason = dead ? "its run's process ended and said nothing" : unclaimed ? "its run never began: nothing was done" : "its run never said it ended"
                 after.at = now
                 found.append((after, run))
             }
@@ -38,7 +45,9 @@ extension TaskExecutor {
             noteLost(record, run, now: now)
             RunCheckpoints(paths: paths).settle(record.id, run.run)
             RunLock.forget(paths, record.id, run.run)
+            _ = RunMailbox(paths: paths, task: record.id, run: run.run).settle(paths, owner: Self.mailOwner(record))
         }
+        sweepScratch(now: now)
         return lost.map(\.0.id)
     }
 }

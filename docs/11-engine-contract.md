@@ -468,9 +468,14 @@ and `suggest_tasks` take `accept` and `reject`; `request_item_verdicts` takes `a
   phases over, not by `move`: **lane 2 replaces it**, caller by caller.
 - The service opens and reads the store whole; `doctor` and `status` speak of it; the round
   flushes the outbox.
+- `RunRecorder`, in the unit's exec: the run's log and its row of `runLogs`, `run.invocation`
+  and `run.log`; on `runs`, `pid`, `pgid`, `processStart` (the kernel's
+  ticks, the PID namespace and the boot),
+  `workStarted` and `lastOutputAt`. These are no change of state: `version`, `updatedAt` and
+  the older line stay as they were.
 - **Engine only, no caller yet**: `move`, `claim`, `insertOnce` (lanes 1 to 6), `Store.end`
   (lane 2, E-Q1), `post(RegistroEvent)` (lane 2), every table but `executions`, `runs`,
-  `runEvents`.
+  `runEvents`, `runLogs`.
 
 ## A page per lane
 
@@ -489,6 +494,8 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
   `RunFailurePatterns.swift`, `TaskSpec.swift`, `TaskResult.swift`.
 - **Writes**: `runLogs`; on `runs` the columns of exec and of Stop, with `move(.claim)`,
   `move(.stop)`, `move(.exited)`; `runEvents` of its kinds.
+- **Kind of its own**: `run.watch`, what the person said of a quiet run (`decision`, `until`);
+  `RunBoard` writes it and reads it (D252).
 - **Not**: how a run is admitted, scheduled, retried or ended in the store (lane 2 calls
   `Store.end` with what lane 1 judged); wakes; `TaskLedger`.
 - **Order**: until lane 2 has moved the starts, exec still goes through `TaskLedger`.

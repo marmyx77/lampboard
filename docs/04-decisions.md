@@ -7919,9 +7919,10 @@ its own, one problem of its account with the evidence, taken back by the next ru
 - **A result that says success is a success**, whatever the process exits with or is killed
   by after it. Paperclip's rule empties the error and still wants exit 0.
 - **The words are the provider's.** Not what a model said, where the result repeats it; nor
-  what `error_during_execution` carries but Claude Code's own sentences: 2.1.332 puts in its
-  `errors` a diagnostic and every error logged while it ran, tools' and MCP servers' included
-  (read in the binary). Standard error and plain output are read only of a run that had done
+  what `error_during_execution` carries after work, where what it ended on is on its last record;
+  before any, Claude Code's own sentences alone and whole, since a tool's may begin the same
+  («Credit balance is too low (OpenAI)»): 2.1.332 puts in its `errors` a diagnostic and every
+  error logged while it ran, tools' and MCP servers' included (read in the binary). Standard error and plain output are read only of a run that had done
   nothing, ended by itself and whose records say nothing. Paperclip reads them all. A real
   class missed this way is `unclassified` and surfaces; a tool's «401» signs nobody out.
 - A window that only warns takes back no refusal of another. A result with no text is the
@@ -7937,6 +7938,13 @@ its own, one problem of its account with the evidence, taken back by the next ru
   no exit.
 - A limit that names its reset is waited for. One that does not is the person's, as Paperclip
   has it: one item an account (`executor:account:`), with a link, and nothing is tried again.
+- **A setup that is wrong holds its task** with one item of its role and its remedy (a model the
+  account has not, an account's folder that is not there, a program missing, a version too old, a
+  tool the provider does not take): the next try would fail the same way. A run that passes takes
+  it back. An account's folder that is not there is not made by starting Claude Code in it.
+- **What a run moved is read from what it left**: items, files, tools that do something. A run
+  that only planned says so (`plan_only`); nothing is started by it. Paperclip counts every event
+  of a run as an action; here a tool that only reads, or was refused, is none.
 - **No failed task is silent.** One that holds nothing leaves one problem, of its role or of the
   task, with its class and its cause, taken back by the next run of it that passes.
 - A signed-out account's item has the address to open, on the provider's own site over https
@@ -8004,6 +8012,8 @@ which session it replaced.
   one. Claude Code 2.1.332 records it at the first request and sends the record whatever a later
   start passes, until it compacts (read in the binary, not run). Paperclip does not pass it on a
   resume: after a compaction it would be gone.
+- The conversation the provider refuses for ever is moved out of the account's projects into
+  `lampd`'s trash, and kept. Paperclip deletes it. A link is left alone.
 - An id that is not Claude Code's (a UUID) never reaches `--resume`: a title would be searched for.
 
 **Signal to revisit.** A fresh start that repeated work; a session dropped that was sound.
@@ -8029,4 +8039,147 @@ is one by its shape. A link signed for one operation stays usable.
   they are the folders and settings of the person's own machine, and what is kept stays on it.
 - Home folders are not masked: they are the person's, and a path that is masked does not open.
 
+- A token begins at a letter of ours and after the escape of a line in JSON, whose letter is not
+  its own: a run's output is kept for thirty days. A header's value, the password of an address and
+  of `curl -u`, and a password beside its name are out too; Paperclip keeps those. Not found: a
+  token cut across two lines of standard error.
+
 **Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.
+
+## D270 · What a role's runs may do is the person's word, kept by `lampd` and read from nowhere else
+
+**Decided.** A grant (`lampd grant`) says of a role its permissions, the folders it may work in
+besides its own, which of its account's MCP servers it has, and whether it can write only in its
+folders. It is a row of `lampd`'s own store. No file of a project says any of it (D226), an agent
+that asks is refused, and one that cannot be read is none.
+
+- With no grant a run is what it always was: edits accepted, five tools, nothing skipped.
+  Paperclip bypasses by default; here bypassing is given, to a role, by the person. Given, it is
+  asked of Claude Code as it is and never made a list of tools on the way.
+- A folder that is the home, above it, or holds what decides what an agent may do (`~/.claude`,
+  `~/.ssh`, `lampd`'s own) cannot be given.
+- **Its skills and its instructions make a bundle** named by its content. The skills are copied,
+  so that a folder changed later changes nothing that runs; a link out of a skill is not copied.
+  Another bundle than the conversation's starts a fresh one. A skill that is not there is said and
+  fails nothing.
+- **Its MCP servers** are written, for its one run, in a file only its account reads, strict: the
+  named ones and no other. Nothing said is all its account has, as ever.
+- **Confined**, it starts in bubblewrap with a root made for it: the system to read, its folders to
+  write, its account. Where there is no bubblewrap it is not started, and says why. The network is
+  left as it is, and `lampd`'s own state is not there: what it raises is in its last words.
+- The grace of a stop holds inside: no namespace of processes and no session of its own, unlike
+  Paperclip's, whose death is at once.
+
+**Why.** A role that may do nothing but edit does not work; one that may do all because a file in
+its own folder says so is nobody's decision.
+
+**Signal to revisit.** A program of the same account that writes the store: this is a fence.
+
+## D271 · The person may speak to a run while it goes, when its task says so
+
+**Decided.** The engine is the CLI with `stream-json`. A task that says `steer` has its instructions
+as the first message of `--input-format stream-json`, and its input stays open. `lampd task say`
+puts a message by; the run's `exec` writes it, and it is delivered when Claude Code says it again
+with its id (`--replay-user-messages`), by nothing else. `--now` interrupts the turn it is in, and
+leaves what is queued in line. When a turn is over with nothing written after it, the input is
+closed and the run ends.
+
+- A message is the run's or is told at once that the run is over: whoever says and whoever runs
+  take one lock. What nobody took is on the row and kept for the role's next run.
+- The person's alone, and off unless the task says it: how 2.1.332 takes it was read in the binary,
+  and was not run.
+- The run's row says what it was waiting for when it was stopped.
+
+**Signal to revisit.** A live run: the echo, the interrupt and the end of input, seen.
+
+## D272 · A check to come is a row, and nobody looks at it until the brakes are in
+
+**Decided.** An item may have one monitor: when to look again, how many times, until when, and what
+is done at its end. A sweep takes up what is due, one sweep alone, for five minutes, and asks its
+caller; put off, it waits from thirty seconds to an hour; held, it is parked until the hold changes.
+Set again while it was looked at, the new one stays.
+
+- **Nothing calls the sweep**, and a case says so: a check wakes an agent, and that ships with its
+  brakes.
+- A watchdog is a role that only checks. Its mandate comes first; whatever is asked beside it is
+  fenced after it and takes nothing away. A stop is looked at once: the same leaves, states, waits
+  and runs are the same stop.
+
+**Signal to revisit.** A monitor somebody needed and that did not fire.
+
+## D250 · A run's log is a file that says by itself how it stands
+
+**Decided.** Each attempt of a run has a file, `task-logs/<execution>-<n>.ndjson`, a second
+attempt another. A record is one whole line of the process, numbered from 1, and its newline is
+the proof that all of it was written: what has none is never served. The writer holds the file
+while it writes it and ends it with a record that says so; so a reader knows, from the file
+alone, whether it is live, complete, or ended without a last word. `runLogs` is an index; a log
+is read with no store.
+
+- A record is at most 8 MiB. Of a longer line its beginning is kept, the rest is counted, and
+  four KiB at the cut are left out, because they may be half a credential. Paperclip keeps 64
+  KiB of a chunk, its two ends.
+- Lines are cleaned whole, before they are written. A line the process has not ended is put in
+  the log after a moment of quiet, up to its last whole word, and again when it is whole.
+- A page is whole records; each says where to go on from, and is at most 4 MiB of the file, 256
+  KiB of text and so many entries: a search through a long log is many small answers.
+- Thirty days after its last word a log is removed. A log that is held is never removed.
+
+**Why.** The unit, `lampd` and the machine may each stop at any byte. A state kept anywhere but
+in the file would be about another moment of it.
+
+**Signal to revisit.** Logs that fill a disk before thirty days: there is no cap on their size.
+
+## D251 · A log that cannot be written delays the run for a minute, and then counts what it loses
+
+**Decided.** When the file does not take a record the process is held up, as its pipe fills; after
+a minute the run goes on and the lines are counted. As soon as a record fits, it says how many
+lines are missing there and why; the numbers have no hole. The end of a run waits three seconds
+for a write under way and then leaves it: the size and the hash are not known, and nothing is
+written after. What is written is synced within a second.
+
+**Why.** A run is the person's work and its log is about it. To wait for ever is to lose the work
+for the log; not to wait is to lose the log of every run on a disk that hiccups.
+
+**Discarded.** A sync at every record: 200 MB of small lines would take the disk for minutes, and
+what it protects from is a power cut, where a second is what is lost.
+
+**Signal to revisit.** A run whose missing minute was the one that mattered.
+
+## D252 · Quiet is counted from what the run wrote, by the machine that runs it
+
+**Decided.** A run is quiet from its last byte, a whole line or not, else from its start. Its age
+is counted by the machine's own clock when it answers, and travels as seconds; no reader
+subtracts anything from a clock of its own. Five minutes is suspicious, fifteen critical
+(Paperclip: one hour and four). What the person says is an event of that run, with who said it:
+wait until a moment, or not a problem; it dies with the run. Of several waits the last counts,
+also when an earlier one was longer. An agent does not say it, about itself or another.
+
+**Why.** Paperclip's thresholds are for a company's agents; here one person waits. The last wait
+is what they mean now.
+
+**Signal to revisit.** A quiet run nobody noticed, or one that was raised while it worked.
+
+## D253 · A silent run is folded only when its process is proved its own, and nothing folds yet
+
+**Decided.** A run that closed its work and went silent ends well, with both its moves in one
+transaction. Its process is signalled only if its number, its start, its boot and its namespace
+are the run's; another boot is proof that it is gone, another namespace is proof of nothing. It is
+not wired: who closed an item is known only with the item's checkout (E-Q15), and the unit's own
+end still writes its row over (E-Q1). The identity is recorded for whoever sweeps the runs (lane 2):
+an agent's process that is alive is a veto, and one that is dead is no proof that its run is over,
+because the unit may be writing its end.
+
+**Why.** A kill by number alone is a kill of whoever has it now.
+
+**Signal to revisit.** E-Q1 and E-Q15 in: the round calls `RunFold.scan`.
+
+## D254 · The runs travel over v1 as three more requests, and old apps see nothing
+
+**Decided.** `run.live` and `run.log` with either key, `run.quiet` with the action key; the Mac
+runs `lampd task live`, `log` and `quiet` and reads the same JSON. No message that existed
+changed. A source that predates them answers `unknownOp`; an app that predates them never asks,
+and passes over a reply it does not know. A state, a kind or a level that a newer `lampd` adds
+reads as one that says nothing.
+
+**Signal to revisit.** A reader that polls more than it should: there is no push of a log.
