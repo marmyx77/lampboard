@@ -1144,10 +1144,10 @@ PY
 
 # D215: an MCP server's 401 signs nobody out.
 protect Sources/LampBoardCore/Registro/RunFailure.swift
-attack_swift "a tool's stderr read beside the provider's words" "the order of the classes" 1 <<'PY'
+attack_swift "a tool's stderr read beside the provider's words" "what is not the provider's is not read" 1 <<'PY'
 p = "Sources/LampBoardCore/Registro/RunFailure.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('if said.isEmpty {\n            structured = false\n            said =', 'if true {\n            structured = false\n            said = said +', 1))
+open(p, "w").write(s.replace('guard !trace.worked, trace.signal == nil,', 'guard trace.signal == nil,', 1))
 PY
 
 # E22: U+2028 is a character of a JSON string, not the end of a line.
@@ -2356,7 +2356,7 @@ protect Sources/LampDKit/TaskExecutor+Reap.swift
 attack_platform Scripts/test-lampd.sh "no answer from systemd taken as a death" "ended only with proof" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Reap.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('case .unknown: return .none', 'case .unknown: return .dead("?")', 1))
+open(p, "w").write(s.replace('== true, !spawnedAlive(run) else { return .none }', '== true, !spawnedAlive(run) else { return .dead("?") }', 1))
 PY
 
 # A Stop is done when nothing is alive, not when it was asked.
@@ -2796,7 +2796,7 @@ protect Sources/LampDKit/Costs/TranscriptCosts.swift
 attack_platform Scripts/test-lampd.sh "a run's own messages counted beside its receipt" "a run's own messages are in its receipt" <<'PY'
 p = "Sources/LampDKit/Costs/TranscriptCosts.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if message.headless { try aside", "if message.headless, message.at < .distantPast { try aside", 1))
+open(p, "w").write(s.replace("if let said = message.headless { return said }", "if message.headless != nil { return false }", 1))
 PY
 
 protect Sources/LampDKit/Budgets/BudgetBook+Stops.swift

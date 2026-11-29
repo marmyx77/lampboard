@@ -282,5 +282,85 @@ enum RunHealSuite {
                 t.expect(!note.contains(secret) && note.contains("and it stood."), "the handoff holds \(secret)")
             }
         },
+
+        TestCase("E-F5, E-E24: a tool's «Session not found» loses no conversation and starts nothing again") { t in
+            let p = home()
+            let r = exec(p, executor(p), id: "x1", FakeClaude.say(FakeClaude.opening()) + "\n"
+                         + FakeClaude.say(FakeClaude.result("", error: true, subtype: "error_during_execution", more: #","errors":["[ede_diagnostic] x","Error: MCP server notes: Session s-9 not found"]"#)) + "\nexit 1",
+                         session: FakeClaude.session)
+            t.expectEqual(r?.failure?.code, .unclassified)
+            t.expectEqual(FakeClaude.calls(p.home).count, 1, "one start")
+            t.expectNil(r?.run?.replacedSession)
+            t.expectEqual(r?.session, FakeClaude.session, "the conversation stays")
+        },
+
+        TestCase("E-E26, E-E23, E-E21: the newest run says where to go on; its row says who is owed; what cannot be kept while it goes is said, and stops nothing") { t in
+            let p = home()
+            let ex = executor(p)
+            let runs = [FakeClaude.session, FakeClaude.fresh].enumerated().map {
+                TaskRunRecord(task: "n", run: $0.offset + 1, unit: "u", phase: .finished, at: Date(), account: "x", outcome: .pass, session: $0.element)
+            }
+            t.expectEqual(TaskExecutor.continuity(runs)?.resume, FakeClaude.fresh)
+            let keyed = #"{"type":"system","subtype":"init","session_id":"\#(FakeClaude.session)","model":"m","apiKeySource":"ANTHROPIC_API_KEY"}"#
+            exec(p, ex, id: "b1", FakeClaude.say(keyed) + "\n" + FakeClaude.say(FakeClaude.result("Done.")))
+            t.expectEqual(ex.ledger.snapshot().lastRun("b1")?.evidence?.billing?.kind, .api)
+            exec(p, ex, id: "b2", FakeClaude.say(keyed.replacingOccurrences(of: "ANTHROPIC_API_KEY", with: "none")) + "\n" + FakeClaude.say(FakeClaude.result("Done.")))
+            t.expectEqual(ex.ledger.snapshot().lastRun("b2")?.evidence?.billing?.kind, .subscription)
+            let q = home()
+            let other = executor(q)
+            try? FileManager.default.createDirectory(atPath: q.stateDirectory, withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(atPath: q.stateDirectory + "/task-usage")
+            _ = FileManager.default.createFile(atPath: q.stateDirectory + "/task-usage", contents: Data())
+            let r = exec(q, other, id: "k1", FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.assistant("Working.")) + "\n" + FakeClaude.say(FakeClaude.result("Done.")))
+            t.expectEqual(r?.outcome, .pass, "it ran")
+            t.expect(r?.run?.notes?.contains { $0.contains("could not be kept while it went") } == true, "\(r?.run?.notes ?? [])")
+        },
+
+        TestCase("Costs: a run its cap stopped says so on its row (`stopBy`); one that ended by itself, or that a person stopped first, does not; two models are two receipts") { t in
+            let p = home()
+            let ex = executor(p)
+            func budgeted(_ id: String, _ body: String, budget: Int?, process: TaskProcess = LiveTaskProcess()) -> TaskResult? {
+                let spec = TaskSpec(id: id, adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x", tokenBudget: budget)
+                _ = ex.start(spec, origin: .person, now: Date())
+                return ex.exec(id: id, run: 1, process: process, claude: FakeClaude.write(in: p.home, body), home: p.home)
+            }
+            func row(_ id: String) -> Engine.Run? { try? Store.open(p).read { try $0.get(Engine.Run.self, "\(id)#1") } }
+            let spends = FakeClaude.say(FakeClaude.assistant("a")) + "\n" + FakeClaude.say(FakeClaude.assistant("b", id: "m2")) + "\n"
+            let r = budgeted("s1", spends + "sleep 60", budget: 1500)
+            t.expectEqual(r?.failure?.code, .overBudget)
+            t.expectEqual([row("s1")?.stopBy, row("s1")?.stopSource, row("s1")?.stopReason], ["budget", "exec", "token budget of 1500 exceeded: 2260 spent"])
+            t.expect(row("s1")?.stopRequestedAt != nil && row("s1")?.stopRequestedAt == row("s1")?.endedAt, "in the write of its end")
+            // A cap over it, with no budget of its own: whoever watches its lines stops it.
+            struct Capped: TaskProcess {
+                func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
+                    try LiveTaskProcess().run(invocation, deadline: deadline) { line($0) || $0.contains("m2") }
+                }
+            }
+            t.expectEqual(budgeted("s2", spends + "sleep 60", budget: nil, process: Capped())?.failure?.detail, "its cap stopped it: 2260 spent")
+            t.expectEqual(row("s2")?.stopBy, "budget")
+            let result = #"{"type":"result","subtype":"success","is_error":false,"result":"Done.","total_cost_usd":0.3,"modelUsage":{"a":{"inputTokens":10,"outputTokens":2,"costUSD":0.1},"b":{"inputTokens":5000,"outputTokens":3,"costUSD":0.2}}}"#
+            t.expectEqual(budgeted("s3", FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(result), budget: 1500)?.failure?.code, .overBudget, "past it by itself")
+            t.expect(row("s3")?.stopBy == nil && row("s3")?.stopRequestedAt == nil, "stopped by nobody")
+            t.expectEqual(budgeted("s4", "kill -TERM $$", budget: 1500)?.failure?.code, .killed)
+            t.expectNil(row("s4")?.stopBy)
+            let receipts = ex.ledger.snapshot().lastRun("s3")?.evidence?.receipts
+            t.expectEqual(receipts, [RunReceipt(model: "a", tokens: TaskTokens(input: 10, output: 2), costUsd: 0.1), RunReceipt(model: "b", tokens: TaskTokens(input: 5000, output: 3), costUsd: 0.2)])
+            // A person asked first: theirs stays, and no raise starts it again.
+            let spec = TaskSpec(id: "s5", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x", tokenBudget: 1500)
+            _ = ex.start(spec, origin: .person, now: Date())
+            try? Store.open(p).write { tx in
+                guard var run = try tx.get(Engine.Run.self, "s5#1") else { return }
+                run.stopRequestedAt = Date(); run.stopBy = "person"; run.stopSource = "phone"
+                try tx.save(run)
+            }
+            ex.exec(id: "s5", run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, spends + "sleep 60"), home: p.home)
+            t.expectEqual([row("s5")?.stopBy, row("s5")?.stopSource], ["person", "phone"])
+            // A command's too.
+            let command = TaskSpec(id: "s6", adapter: .command, folder: ExecutorSuite.folder(p), instructions: "x",
+                                   command: TaskRunnerSuite.script(in: p.home, "cmd", "echo m2\nsleep 60"))
+            _ = ex.start(command, origin: .person, now: Date())
+            t.expectEqual(ex.exec(id: "s6", run: 1, process: Capped(), claude: nil, home: p.home)?.failure?.code, .overBudget)
+            t.expectEqual(row("s6")?.stopBy, "budget")
+        },
     ])
 }

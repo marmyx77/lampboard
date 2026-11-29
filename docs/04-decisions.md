@@ -7918,12 +7918,21 @@ its own, one problem of its account with the evidence, taken back by the next ru
 
 - **A result that says success is a success**, whatever the process exits with or is killed
   by after it. Paperclip's rule empties the error and still wants exit 0.
-- **The words are the provider's.** Standard error and plain output are read only when the
-  run's own records say nothing: an MCP server's «401 Unauthorized» signs nobody out.
+- **The words are the provider's.** Not what a model said, where the result repeats it; nor
+  what `error_during_execution` carries but Claude Code's own sentences: 2.1.332 puts in its
+  `errors` a diagnostic and every error logged while it ran, tools' and MCP servers' included
+  (read in the binary). Standard error and plain output are read only of a run that had done
+  nothing, ended by itself and whose records say nothing. Paperclip reads them all. A real
+  class missed this way is `unclassified` and surfaces; a tool's «401» signs nobody out.
+- A window that only warns takes back no refusal of another. A result with no text is the
+  assistant's words, as in Paperclip. A clock with no zone beside it is the machine's own.
 - **A 429 alone is neither a throttle nor a limit**; the window's refusal, or the words, say.
 - **The order** is not Paperclip's, which has login before all: the result's own stop (turns,
   dollars, shape, start-up) and the conversation's errors come first, because they are the
   result's and a login is read in words. The cause puts the provider's status before the family.
+- A run its cap stopped says who asked on its row (`stopBy` is `budget`), in the write of its
+  end; one a person asked to stop first keeps theirs, and one that ended by itself past its budget
+  was stopped by nobody. A signal with no name is nobody's either.
 - A success past its token budget is still «over budget»: the budget is the person's, and it is
   no exit.
 - A limit that names its reset is waited for. One that does not is the person's, as Paperclip
@@ -7959,12 +7968,22 @@ SIGKILL.
   `inactivitySeconds`, 0 for never.
 - A task, or a team's wake, may say how long it takes (`timeoutSeconds`); 0 is no end. The
   hour stays when nothing is said: Paperclip's is none, and here nobody watches a run.
-- SIGTERM to `lampd task exec` stops the run and writes its end. The unit kills its whole group.
+- Its own process is reaped last, when nothing of it is left: until then its number, and its
+  group's, are nobody else's to be signalled by mistake.
+- SIGTERM to `lampd task exec` stops the run and writes its end, from before the run is claimed.
+  A stop of the unit is asked of it alone, and what is left when it is gone goes at once
+  (`KillMode=mixed`). A run's own process dead of SIGTERM, with nobody here having sent it, waits
+  half a second to hear whether the same was asked of `exec`.
+- Whoever runs a run holds a lock that the kernel lets go when it dies: a run that says «started»
+  and whose lock is free is lost, at the next reap and before a resume, with one problem that
+  says so. One with no lock (an older `lampd`) waits for its time, as before.
+- A `lampd task run` left in the background by a run carries its mark, and is stopped with it.
 - Output is read as it comes and not kept: four megabytes of each stream, a line of sixteen
   dropped whole. What a run has spent is written beside it as it goes, so that a run killed
   outright still counts.
 
-**Signal to revisit.** A process that clears its environment and leaves its group; a run whose
+**Signal to revisit.** A process that clears its environment and leaves its group; `exec` killed
+outright where no unit holds it, which leaves its run alive (no parent-death signal); a run whose
 work is done by a process elsewhere and looks idle.
 
 ## D217 · A dead session is replaced inside the run, once, and only when nothing was done
@@ -8376,6 +8395,9 @@ from the events each time: there is no stored counter to be left behind by a kil
 fences and a spool for it. Read from everything at once, the order a receipt came in, and
 how often, change nothing.
 
+A split per model is used when it adds up to what was billed: what is over the parts is a part of
+its own (`unattributed`), one part with no price is the rest, anything else is one part, `mixed`.
+
 **Discarded.** Adding the difference as an event of its own: two ways to say the same total.
 
 **Signal to revisit.** A debt that a person cannot settle by looking at it.
@@ -8403,6 +8425,10 @@ has it already; a run that left no receipt is charged from them. One no run expl
 counted after two hours, when none can claim it. Which is headless is what the record says
 of itself (`entrypoint`), not the clock.
 
+A record that does not say how it was made is a run's when one of its session was going then, or
+one of the project goes now; the person's otherwise. A copy of a run's message, in whatever
+session, is the run's; counted as nobody's before that was known, it is given back.
+
 **Why.** Counting both a run's receipt and its transcript is the double count; telling them
 apart by time breaks when the clock goes back.
 
@@ -8418,6 +8444,16 @@ are not touched. A cap over a role tells that role's keeper, in the same transac
 take away its own `budget` hold (`RoleGate.budget`), so that the role pauses and stands again
 by it: what starts work reads the cap, not the hold. `keep` leaves it stopped and closes the card; the same cap in the same
 window does not ask again.
+
+**What is a fence.** A cap is changed by the person's verb, by the answer of its card, and by
+nothing else of `lampd`'s: the verb, the desk (from a terminal, the Mac's link or a phone's
+command) refuse a caller that is an agent (`Caller`, D232); a card is written by `lampd` once,
+under an identity nobody else may use on any road (`ItemReserved`), and an answer is taken only
+if the card says what `lampd` wrote and the amount is one it offered (the incident keeps both).
+It is a fence against an agent that does not set out to break it. A program of the same account
+can still write `engine.db` or `registro.jsonl`, open the service's socket, take the variables
+away and leave its parents (`setsid -f`): nothing in `lampd` prevents that, and nothing says it
+does. A cap whose card was put away, answered in words or rewritten asks again.
 
 **Why.** T-B13: the budget's release must never be the person's resume. A hold nobody stores
 cannot be lifted wrongly, or left behind by a kill.
@@ -8436,6 +8472,12 @@ the cap, all its life, or rolling. Warning at 80% unless said: one card a window
 stops nothing. Usage with no price stops a cap in dollars unless the person lets it, and
 never one in tokens.
 
+A cap is over what the machine knows: a project, a role or an account it has never seen is
+refused. A figure nobody knows is said «not known», and is null in JSON; a part of the whole is
+«at least». What was read of an account and reached its cap stands until its own reset when it
+can no longer be read. Rolling windows count what is dated after now: a clock that went back
+frees nothing. A live run billed nobody knows how counts as owed, at the list price.
+
 **Why.** Paperclip's caps are in billed cents and count nothing on a subscription.
 
 **Signal to revisit.** A provider whose window is not a percent.
@@ -8448,7 +8490,12 @@ what that cap stopped; the next round starts each once, through the executor's o
 which refuses a second. Not what a person stopped, before the raise or after; not what a
 person's pause or STOP holds, which waits for it; not what went on by hand. A window that
 ends lifts the hold and starts nothing. Of a role's own wakes only the last goes on. A start
-that failed or did not answer is not tried again.
+that did not answer is not tried again; one that failed ran nothing, and is, three times, a minute
+apart. What the account's window or another's hold refuses waits, with the raise's word. A run
+stopped anew begins anew, and «keep stopped» takes back what a raise had let go on and that did
+not go yet. What a cap in the way holds is that cap's to let go: by the person's raise of it, not
+by its window's end. What a window's end left waits for `budget raise` on its incident, or for a
+cap set higher.
 
 **Why.** Nothing starts by itself before its brakes; the raise is the person's word that it
 should.
@@ -8464,5 +8511,8 @@ taken for its.
 
 **Why.** A team on a second account was `unknown`, and a machine signed out took the first
 hosted account's percentages for its own.
+
+An account is its folder's name in the home, and its name with where it is outside of it: two
+folders of one name are two accounts and two files.
 
 **Signal to revisit.** A provider with no such endpoint.

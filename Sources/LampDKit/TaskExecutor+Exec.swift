@@ -12,12 +12,23 @@ extension TaskExecutor {
     @discardableResult
     public func exec(id: String, run n: Int, process: TaskProcess, claude: String?, home: String,
                      interrupted: () -> Bool = { false }, now: @escaping () -> Date = Date.init) -> TaskResult? {
+        // Taken before the claim: a run that says «running» and whose lock is free is dead.
+        let lock: RunLock?
+        switch RunLock.take(paths, id, n) {
+        case .held(let held): lock = held
+        case .busy: return nil
+        case .none: lock = nil
+        }
         // Claimed by compare-and-set: a second `exec` of the same run finds it running.
-        guard let (run, record) = claim(id: id, run: n, now: now()) else { return nil }
+        guard let (run, record) = claim(id: id, run: n, now: now()) else {
+            lock?.letGo()
+            return nil
+        }
         WorkFault.reach(.claimed)
         // Read again now, with the run its own: what was said between the row and here holds (E-Q17).
         if let held = lastGate(run, record) {
             endUnread(run, record, held, now: now())
+            lock?.release(paths, id, n)
             return nil
         }
         let checkpoints = RunCheckpoints(paths: paths)
@@ -42,7 +53,10 @@ extension TaskExecutor {
         let ended = finish(run, record, result, interrupted: interrupted(), now: end)
         // Read before the checkpoint goes: it is a receipt too.
         settleCosts(run: Engine.Run.id(id, n))
-        if ended { checkpoints.settle(id, n) }
+        if ended {
+            checkpoints.settle(id, n)
+            lock?.release(paths, id, n)
+        } else { lock?.letGo() }
         return result
     }
 

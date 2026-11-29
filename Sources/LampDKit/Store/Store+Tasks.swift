@@ -130,6 +130,13 @@ extension StoreTransaction {
         row.errorCode = record.phase == .launchFailed ? TaskRunRecord.launchFailedCode : record.failure?.code?.rawValue
         row.errorFamily = record.failure?.family.rawValue
         row.cause = record.failure?.cause
+        // Its cap stopped it: said where a Stop says who asked. One asked before stands.
+        if let by = record.evidence?.stoppedBy, row.stopRequestedAt == nil {
+            row.stopRequestedAt = record.at
+            row.stopBy = by
+            row.stopSource = "exec"
+            row.stopReason = record.failure?.detail
+        }
         switch record.phase {
         case .launching: break
         case .launched: row.launchedAt = record.at

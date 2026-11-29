@@ -3,6 +3,7 @@
 // dadbc495. MIT, Copyright (c) 2025 Paperclip AI. Changed: the run's mark beside
 // its group, one sample a caller asks for. See Ported/PAPERCLIP.md.
 import Foundation
+import LampBoardCore
 #if canImport(Glibc)
 import Glibc
 #elseif canImport(Musl)
@@ -23,7 +24,8 @@ struct RunProcessTable {
     /// as one answer.
     func alive() -> [Entry] {
         guard let all = Self.pids() else {
-            return kill(-group, 0) == 0 || errno == EPERM ? [Entry(pid: group, zombie: false, ticks: 0, name: "")] : []
+            // EPERM is a group of which nothing is left but the dead (Darwin).
+            return kill(-group, 0) == 0 ? [Entry(pid: group, zombie: false, ticks: 0, name: "")] : []
         }
         return all.compactMap(entry).filter { !$0.zombie }
     }
@@ -83,23 +85,5 @@ struct RunProcessTable {
         guard !entries.isEmpty else { return nil }
         let bytes = entries.reduce(0) { $0 + (Self.read("/proc/\($1.pid)/io").map(Self.parse(io:)) ?? 0) }
         return RunActivity.Sample(ticks: entries.reduce(0) { $0 + $1.ticks }, bytes: bytes, pids: entries.map(\.pid).sorted())
-    }
-}
-
-/// Whether a silent run works: two samples compared.
-struct RunActivity {
-    struct Sample: Equatable { var ticks: Int; var bytes: Int; var pids: [pid_t] }
-
-    private var previous: Sample?
-    private let minimumTicks: Int
-
-    init(every: TimeInterval) { minimumTicks = max(1, Int(every)) }
-
-    /// - Returns: it worked since the last sample. The first is the baseline,
-    ///   and one that could not be taken starts again from the next.
-    mutating func worked(_ current: Sample?) -> Bool {
-        defer { previous = current }
-        guard let current, let previous else { return false }
-        return current.ticks - previous.ticks >= minimumTicks || current.bytes > previous.bytes || current.pids != previous.pids
     }
 }

@@ -67,5 +67,31 @@ enum QuotaResetSuite {
             t.expectEqual(reset("resets 9:10pm (utc)", "2026-11-18T15:35:15Z"), "2026-11-18T21:10:00Z")
             t.expectEqual(reset("resets 12pm (UTC)", "2026-11-18T10:00:00Z"), "2026-11-18T12:00:00Z")
         },
+
+        TestCase("E-F7: no zone beside it is the caller's, whatever word follows; said twice it is the same; and the edges") { t in
+            let rome = TimeZone(identifier: "Europe/Rome")!, now = "2026-07-15T10:00:00Z"
+            func local(_ words: String) -> String? { QuotaReset.parse(words, now: at(now), local: rome).map(iso.string) }
+            for words in ["resets 9pm", "You've hit your limit · resets 9pm\nYou've hit your limit · resets 9pm", "resets 9pm or sooner", "resets 9pm You can wait", "resets 9pm OK"] {
+                t.expectEqual(local(words), "2026-07-15T19:00:00Z", words)
+                t.expectEqual(reset(words, now), "2026-07-15T21:00:00Z", "UTC when nobody says: \(words)")
+            }
+            t.expectEqual(local("resets 9pm\nUTC is the first word of another line"), "2026-07-15T19:00:00Z")
+            t.expectEqual(local("resets 9pm (UTC)"), "2026-07-15T21:00:00Z")
+            t.expectEqual(local("resets 9pm UTC"), "2026-07-15T21:00:00Z")
+            t.expectEqual(local("resets Jul 17, 6am"), "2026-07-17T04:00:00Z")
+            t.expectNil(local("resets 9pm (Not/AZone)"), "named and unknown is no date")
+            // A run's words are read in the zone of the machine it ran on.
+            let twice = RunTrace(result: ["type": "result", "subtype": "success", "is_error": true, "result": "You've hit your limit · resets 9pm"],
+                                 error: ClaudeErrorEvidence(text: "You've hit your limit · resets 9pm"), exitCode: 1)
+            let read = RunFailure.diagnose(twice, now: at(now), local: rome)
+            t.expectEqual(read?.cls, .quota)
+            t.expectEqual(read?.resetsAt.map(iso.string), "2026-07-15T19:00:00Z")
+            t.expectEqual(reset("resets 10am", now), "2026-07-16T10:00:00Z", "now itself is the next day's")
+            t.expectEqual(reset("resets 0:00", now), "2026-07-16T00:00:00Z")
+            for words in ["resets 24:00", "resets Jul 0, 6pm", "resets Jul 32, 6pm"] { t.expectNil(reset(words, now), words) }
+            t.expectEqual(reset("resets Aug 29, 10am", now), "2026-08-29T10:00:00Z", "45 days")
+            t.expectNil(reset("resets Aug 29, 11am", now), "and an hour more")
+            t.expectNil(reset("resets Aug 30, 10am", now), "46")
+        },
     ])
 }

@@ -107,7 +107,7 @@ public struct TaskExecutor {
     /// Whose spending a task's runs are: the adapter and its account.
     public static func accountKey(_ spec: TaskSpec) -> String {
         switch spec.adapter {
-        case .claude: return "claude:" + TaskRunner.account(spec)
+        case .claude: return CostAccounts.claude(spec.configDir)
         case .command:
             // The folder and the name: adapters are often each a `run` in a folder of their own.
             let parts = (spec.command ?? "").split(separator: "/").suffix(2)

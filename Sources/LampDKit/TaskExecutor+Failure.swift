@@ -53,6 +53,19 @@ extension TaskExecutor {
             source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now, identityKey: unnamed ? account : own))))]
     }
 
+    /// A run whose process is gone and wrote nothing: not silent either.
+    func lostEvent(_ record: TaskRecord, _ run: Engine.Run, why: String, now: Date) -> RegistroEvent {
+        let who = record.team.map { "\($0.role)'s run" } ?? "Task \(record.id)"
+        let tokens = run.tokens ?? RunCheckpoints(paths: paths).load(run.execution, run.n)?.tokens
+        let spent = tokens.map { " It had spent \($0.total) tokens." } ?? ""
+        return RegistroEvent(at: now, .created(Self.edited(RegistroItem(
+            id: "failed-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: "\(who) ended and said nothing",
+            detail: "\(why).\(spent) It may have done its work, or part of it. Nothing starts it again by itself: lampd task resume --id \(record.id).",
+            owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
+            source: ItemSource(text: why, via: ItemSource.executor), createdAt: now,
+            identityKey: "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)))))
+    }
+
     /// Its latest words are the ones shown: the class may be another one by now.
     private static func edited(_ item: RegistroItem) -> RegistroItem {
         var item = item

@@ -6,6 +6,22 @@ import LampBoardCore
 /// fee that was is kept beside the one that is.
 public enum CostAccounts {
 
+    /// An account's name: its folder's, and, for a folder that is not in the home,
+    /// where it is: two folders of one name are two accounts.
+    static func claude(_ configDir: String?, home: String = NSHomeDirectory()) -> String {
+        guard let configDir, !configDir.isEmpty else { return "claude:default" }
+        let path = (configDir as NSString).standardizingPath
+        let name = (path as NSString).lastPathComponent
+        let here = [home, ProcessInfo.processInfo.environment[AppConfig.homeOverrideVariable] ?? home].map { ($0 as NSString).standardizingPath }
+        return "claude:" + (here.contains((path as NSString).deletingLastPathComponent) ? name : "\(name)@\(mark(path))")
+    }
+
+    static func mark(_ text: String) -> String {
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in text.utf8 { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        return String(h, radix: 16)
+    }
+
     static func billing(_ tx: StoreTransaction, account: String) throws -> Engine.BillingType? {
         try tx.query("SELECT billing FROM costAccounts WHERE account = ?", [.text(account)]).first?["billing"]?.text.flatMap(Engine.BillingType.init)
     }

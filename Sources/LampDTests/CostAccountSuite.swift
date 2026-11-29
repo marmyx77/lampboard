@@ -25,6 +25,9 @@ enum CostAccountSuite {
     static let suite = TestSuite("lampd: accounts, their fees and their windows", [
 
         TestCase("subscriptions :192 :227 :372 a fee is kept through use and no use, its history never rewritten; only the current one is shown") { t in
+            // theirs: server/src/__tests__/subscriptions.test.ts › durable subscription reporting › keeps fixed fees through zero-use periods and disconnection; preserves price history and currency
+            // theirs: server/src/__tests__/subscriptions.test.ts › durable subscription reporting › records detected plan changes without rewriting earlier prices or treating an unknown tier as zero
+            // theirs: server/src/__tests__/subscriptions.test.ts › durable subscription reporting › reports only current prices while preserving accumulated revisions for auditing
             with(t) { b in
                 try b.store.write { tx in
                     t.expectEqual(refused { try CostAccounts.set(tx, account: "claude:default", billing: nil, plan: nil, monthlyMicro: nil, currency: nil, closed: nil, by: "person") }, "a new account needs how it is billed")
@@ -48,6 +51,7 @@ enum CostAccountSuite {
             }
         },
         TestCase("subscriptions :420 what went through an account beside its fee: plan, overage, api and the rest apart, the four counters apart") { t in
+            // theirs: server/src/__tests__/subscriptions.test.ts › durable subscription reporting › separates API, subscriptions, overages and other billing with exclusive cache counters
             with(t) { b in
                 try b.store.write { _ = try CostAccounts.set($0, account: "a", billing: .subscriptionIncluded, plan: nil, monthlyMicro: 5, currency: nil, closed: nil, by: "person") }
                 for (i, (billing, micro)) in [(Engine.BillingType.subscriptionIncluded, 100), (.subscriptionOverage, 20), (.meteredApi, 3), (.credits, 1), (.fixed, 5000), (.unknown, 40)].enumerated() {
@@ -59,6 +63,7 @@ enum CostAccountSuite {
             }
         },
         TestCase("subscriptions :78 a yearly price is its exact month; the verb is the person's") { t in
+            // theirs: server/src/__tests__/subscriptions.test.ts › subscription identity and price rules › keeps ambiguous tiers unknown and uses exact monthly equivalents
             t.expectEqual([CostAccounts.monthly("1200", yearly: true), CostAccounts.monthly("100", yearly: false), CostAccounts.monthly("100", yearly: true), CostAccounts.monthly("0", yearly: false)], [100_000_000, 100_000_000, 8_333_333, 0])
             t.expectNil(CostAccounts.monthly("a lot", yearly: false))
             with(t) { b in
@@ -73,6 +78,8 @@ enum CostAccountSuite {
             }
         },
         TestCase("a second account's windows are read with its own sign-in, kept apart; nobody else's are taken for its (E-L6, company-quota-windows :73 :100)") { t in
+            // theirs: server/src/__tests__/company-quota-windows.test.ts › connected account quotas › uses the selected account without invoking a local CLI or fallback login
+            // theirs: server/src/__tests__/company-quota-windows.test.ts › connected account quotas › keeps two accounts for the same provider separate
             with(t) { b in
                 let p = b.p
                 let bin = curl(p, ["TOKEN-DEFAULT": 11, "TOKEN-WORK": 88])

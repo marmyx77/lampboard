@@ -97,7 +97,7 @@ public enum ClaudeEnvironmentTest {
                                      hint: SafeLoginURL.hint(SafeLoginURL.found(in: output.stdout + "\n" + output.stderr))),
                     ProbeDiagnostic("Claude CLI hello probe reported login required", .authRequired))
         case .none:
-            let text = (stream.result?["result"] as? String) ?? stream.text
+            let text = stream.text
             guard Probe.saysHello(text) else {
                 return (EnvironmentCheck("claude_hello_probe_unexpected_output", .warn, "Claude probe ran but did not return `hello` as expected.",
                                          hint: "Try the probe manually (`claude -p --output-format stream-json --verbose`) and prompt `Respond with hello`."),
@@ -127,11 +127,13 @@ public enum ClaudeEnvironmentTest {
 
     /// The one place that asks the runs' own classifier.
     static func failure(_ stream: ClaudeStreamReader, _ output: ProbeOutput, now: Date) -> Failure {
-        guard let found = RunFailure.diagnose(stream.trace(stderr: output.stderr, exitCode: output.exitCode, signal: nil), now: now) else { return .none }
-        switch found.cls.category {
+        let trace = RunTrace(result: stream.result, error: stream.error, limit: stream.limit, plain: stream.plain, stderr: output.stderr,
+                             exitCode: Int32(output.exitCode), worked: stream.worked, modelText: stream.modelText)
+        switch RunFailure.diagnose(trace, now: now)?.cls {
+        case nil: return .none
         case .loginRequired: return .signIn
-        case .quotaExhausted: return .quota
-        case .transient: return .transient
+        case .quota, .quotaAction, .modelQuota: return .quota
+        case .busy, .connection: return .transient
         default: return output.exitCode == 0 && !(stream.result?["is_error"] as? Bool == true) ? .none : .other
         }
     }

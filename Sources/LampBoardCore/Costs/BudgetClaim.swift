@@ -42,6 +42,9 @@ public struct BudgetStop: Codable, Sendable, Equatable {
         public var capped: Bool
         /// Where its role stands; nil for one that keeps no life.
         public var role: RoleState?
+        /// Nothing holds it but a cap.
+        public var isCappedAlone: Bool { !byPerson && !laterRun && parkedHere && holds.allSatisfy { $0 == .budget } && (role == nil || role == .ready) && run.map { $0.isEnded } ?? true && run != .succeeded }
+
         public init(run: RunState?, byPerson: Bool = false, parkedHere: Bool = true, laterRun: Bool = false, holds: [Engine.RoleHold] = [], capped: Bool = false, role: RoleState? = nil) {
             self.run = run; self.byPerson = byPerson; self.parkedHere = parkedHere
             self.laterRun = laterRun; self.holds = holds; self.capped = capped; self.role = role
@@ -58,6 +61,7 @@ public struct BudgetStop: Codable, Sendable, Equatable {
     /// A dispatcher that claimed it and said nothing more is taken for dead.
     public static let claimStale: TimeInterval = 60
 
+    // theirs: server/src/services/budget-resume-continuation.ts#deliverBudgetResumeContinuations at dadbc495
     public static func next(_ f: Facts) -> Next {
         if f.byPerson { return .abandon("stopped_by_person") }
         if f.laterRun { return .abandon("work_continued_or_task_changed") }

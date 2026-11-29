@@ -67,7 +67,11 @@ extension TaskExecutor {
         case .active(let now):
             if let mine = run.invocation, let now, mine != now { return .dead("its unit is another run's") }
             return .alive
-        case .unknown: return .none
+        // Nobody to ask of the unit: the lock of who ran it, let go by the kernel, is proof
+        // that nobody will write its end; what it spawned is asked too.
+        case .unknown:
+            guard [.running, .stopping, .settling].contains(run.state), RunLock.isFree(paths, run.execution, run.n) == true, !spawnedAlive(run) else { return .none }
+            return .dead("its process ended and said nothing")
         }
     }
 
@@ -77,7 +81,7 @@ extension TaskExecutor {
         guard let record = (try? Store.open(paths).read { try $0.record(run.execution) }) ?? nil else { return false }
         if run.state == .running || run.state == .stopping || run.state == .settling, let result = kept(run) {
             let done = finish(run, record, result, now: now, by: "sweep")
-            if done { RunCheckpoints(paths: paths).settle(run.execution, run.n) }
+            if done { forget(run) }
             return done
         }
         let claimed = run.startedAt != nil
@@ -92,14 +96,23 @@ extension TaskExecutor {
             after.reason = claimed ? "its run was cut short: \(why)" : "it never started: \(why)"
         }
         keepLastSeen(run, now: now)
-        let outcome = end(run, seen: run.state, event: .provenDead, by: "sweep", record: after, result: nil, now: now) {
+        let outcome = end(run, seen: run.state, event: .provenDead, by: "sweep", record: after, result: nil,
+                          registro: claimed && run.state != .stopping ? [lostEvent(record, run, why: why, now: now)] : [], now: now) {
             $0.errorCode = claimed ? "process_lost" : "never_started"
             $0.detail = why
             lastSeen(run, &$0)
+            if claimed { $0.outcome = .cantTell }
             // Nothing is spawned before the claim.
             if !claimed { $0.workStarted = false }
         }
+        if outcome?.won != nil { forget(run) }
         return outcome?.won != nil
+    }
+
+    private func forget(_ run: Engine.Run) {
+        settleCosts(run: run.id)
+        RunCheckpoints(paths: paths).settle(run.execution, run.n)
+        RunLock.forget(paths, run.execution, run.n)
     }
 
     /// No proof either way: said, and left to the person.
@@ -117,6 +130,8 @@ extension TaskExecutor {
             after.reason = "its run never said it ended"
             after.at = tx.at
             try tx.put(after)
+            // Not silent: the person is told, with what it had spent.
+            try tx.post(lostEvent(after, won, why: "It never said it ended", now: now))
             return true
         }) ?? false)
     }

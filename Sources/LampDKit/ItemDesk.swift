@@ -14,6 +14,8 @@ public struct ItemDesk {
     var act: (FrozenAct) -> ActRunner.Outcome
     /// A yes to a role proposal carried out.
     public var hire: (String) -> Void
+    /// Who asks. A phone's and the Mac's words come through processes no agent is above.
+    var caller: () -> Caller = { .current() }
 
     public static let checkDeadline: TimeInterval = 30
 
@@ -42,6 +44,8 @@ public struct ItemDesk {
     public func refuse(_ action: RegistroAction, device: String, now: Date) -> ItemRefusal? {
         func no(_ code: ItemRefusal.Code, _ why: String) -> ItemRefusal { ItemRefusal(item: action.item, why: why, code: code) }
         if let problem = action.problem { return no(.invalid, problem) }
+        if ItemReserved.isCard(action.item) || action.to.map(ItemReserved.isCard) == true,
+           let why = PersonOnly.refusal(caller(), to: "answer for a cap") { return no(.invalid, why) }
         let state = RegistroStore(paths: paths).state()
         guard let entry = state[action.item] else { return no(.notFound, "no such item: \(action.item)") }
         switch action.verb {

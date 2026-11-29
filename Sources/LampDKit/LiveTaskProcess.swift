@@ -19,13 +19,13 @@ import Darwin
 /// when its time, its budget or its activity is over, or when it is asked to.
 public struct LiveTaskProcess: TappedTaskProcess {
 
-    /// Whether SIGTERM, SIGINT and SIGHUP to this process stop the run and let it
-    /// say so, instead of leaving it behind.
-    public var stopsOnSignals: Bool
+    /// What was asked of this process: the run is stopped and says so, instead of
+    /// being left behind. Nil hears nothing.
+    public var signals: RunSignals?
     /// Told what is read, before the next read: the run's log.
     public var tap: RunOutputTap?
 
-    public init(stopsOnSignals: Bool = false) { self.stopsOnSignals = stopsOnSignals }
+    public init(signals: RunSignals? = nil) { self.signals = signals }
 
     /// What the threads that read and the one that supervises share.
     final class Shared: @unchecked Sendable {
@@ -34,11 +34,12 @@ public struct LiveTaskProcess: TappedTaskProcess {
         private var resultAt: Date?
         private var over = false
         private var ended = false
-        private var asked: Int32?
+        private let signals: RunSignals?
         private(set) var out: OutputTail
         private(set) var err: OutputTail
 
-        init(tail: Int) {
+        init(tail: Int, signals: RunSignals?) {
+            self.signals = signals
             out = OutputTail(cap: tail)
             err = OutputTail(cap: tail)
         }
@@ -56,10 +57,10 @@ public struct LiveTaskProcess: TappedTaskProcess {
         func wentOn() { with { $0.resultAt = nil } }
         func passedBudget() { with { $0.over = true } }
         func end() { with { $0.ended = true } }
-        func ask(_ signal: Int32) { with { if $0.asked == nil { $0.asked = signal } } }
         var isOver: Bool { with { $0.over } }
         var isEnded: Bool { with { $0.ended } }
-        var wasAsked: Int32? { with { $0.asked } }
+        var wasAsked: Int32? { signals?.asked }
+        var hears: Bool { signals != nil }
         var sawResultAt: Date? { with { $0.resultAt } }
         var lastOutputAt: Date { with { $0.lastOutput } }
         var texts: (out: String, err: String) { with { ($0.out.text, $0.err.text) } }
@@ -67,6 +68,12 @@ public struct LiveTaskProcess: TappedTaskProcess {
 
     public func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
         let limits = invocation.limits
+        // Asked to stop before there was anything to stop: nothing is started.
+        if let asked = signals?.asked {
+            var output = TaskProcessOutput(status: -1, stdout: "", stderr: "")
+            output.asked = asked
+            return output
+        }
         let mark = UUID().uuidString
         let environment = RunEnvironment.child(of: ProcessInfo.processInfo.environment, over: invocation.environment, mark: mark)
         let child: RunSpawn
@@ -75,12 +82,9 @@ public struct LiveTaskProcess: TappedTaskProcess {
         } catch let failure as RunSpawn.Failure {
             throw RunStartFailure(tool: invocation.tool, code: failure.code, directory: invocation.directory, path: environment["PATH"])
         }
-        let shared = Shared(tail: limits.outputTail)
+        let shared = Shared(tail: limits.outputTail, signals: signals)
         tap?.began(invocation, pid: child.pid)
         let readers = Self.read(child, invocation: invocation, shared: shared, tap: tap, line: line)
-        let signals = stopsOnSignals ? Self.listen(shared) : []
-        defer { Self.unlisten(signals) }
-
         var supervision = RunSupervision(child: child, table: RunProcessTable(group: child.pid, mark: mark), limits: limits,
                                          deadline: deadline, shared: shared)
         let end = supervision.wait()
@@ -122,6 +126,8 @@ public struct LiveTaskProcess: TappedTaskProcess {
                 shared.tookOut(bytes)
                 tap?.took(.out, bytes)
                 splitter.feed(bytes, take)
+                // A last word with no newline after it is a last word.
+                if limits.endsWithResult, let pending = splitter.record, ClaudeStreamReader.isTerminal(pending) { shared.sawResult() }
             }
             splitter.finish(take)
             tap?.ended(.out)
@@ -145,26 +151,5 @@ public struct LiveTaskProcess: TappedTaskProcess {
         }
         thread.stackSize = 1 << 20
         thread.start()
-    }
-
-    private static func listen(_ shared: Shared) -> [DispatchSourceSignal] {
-        [SIGTERM, SIGINT, SIGHUP].map { number in
-            signal(number, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-            source.setEventHandler {
-                // The unit's own: noted for the end it writes.
-                if number == SIGTERM { UnitSignal.note() }
-                shared.ask(number)
-            }
-            source.resume()
-            return source
-        }
-    }
-
-    private static func unlisten(_ sources: [DispatchSourceSignal]) {
-        guard !sources.isEmpty else { return }
-        sources.forEach { $0.cancel() }
-        for number in [SIGTERM, SIGINT, SIGHUP] { signal(number, SIG_DFL) }
-        UnitSignal.again()
     }
 }

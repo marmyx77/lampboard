@@ -108,10 +108,10 @@ extension TaskExecutor {
         })?.map { "budget.blocked \($0.policy.scope.id)" }
     }
 
-    /// The run's process, watched for its caps.
+    /// The run's process, watched for its caps: also with none yet, so that one set
+    /// while it goes sees what it has spent and stops it.
     func watched(_ process: TaskProcess, run: String) -> TaskProcess {
-        guard let store = try? Store.open(paths), hasCaps(store) else { return process }
-        return BudgetedProcess(process, paths: paths, run: run, windows: budgetWindows)
+        BudgetedProcess(process, paths: paths, run: run, windows: budgetWindows)
     }
 
     /// The cap that stopped a run, and its words: its task waits, it did not fail.

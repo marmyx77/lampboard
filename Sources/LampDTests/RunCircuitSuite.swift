@@ -2,6 +2,13 @@ import Foundation
 import LampBoardCore
 import LampDKit
 import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(Darwin)
+import Darwin
+#endif
 
 /// The whole circuit, with the binary itself: `lampd task start` by a person, a
 /// `systemd-run` that is a script and runs the unit's command, `lampd task exec`,
@@ -56,6 +63,20 @@ enum RunCircuitSuite {
         }
     }
 
+    /// Whoever held a run's lock is gone, threads and all: the leader of a process
+    /// killed outright is dead before the rest of it has let its files go.
+    static func free(_ m: Machine, _ id: String, within: TimeInterval = 5) -> Bool {
+        let fd = open("\(m.paths.stateDirectory)/task-usage/\(id)-1.lock", O_RDWR)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        let until = Date().addingTimeInterval(within)
+        repeat {
+            if flock(fd, LOCK_EX | LOCK_NB) == 0 { return true }
+            usleep(20_000)
+        } while Date() < until
+        return false
+    }
+
     static func machine(_ t: Assertions) -> Machine? {
         let here = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("LampD").path
         let binary = ProcessInfo.processInfo.environment["LAMPD_BIN"] ?? here
@@ -100,7 +121,7 @@ enum RunCircuitSuite {
             let list = m.call(["task", "list"]).out
             t.expect(list.contains("ok  done  run 1 finished") && list.contains("pass") && list.contains("stopped sleep"), list)
             let unit = (try? String(contentsOfFile: m.home + "/units", encoding: .utf8)) ?? ""
-            t.expect(unit.contains("--property=KillMode=control-group") && unit.contains("--property=RuntimeMaxSec=3900") && unit.contains("--property=TimeoutStopSec=45") && unit.contains("--property=Restart=no"), unit)
+            t.expect(unit.contains("--property=KillMode=mixed") && unit.contains("--property=RuntimeMaxSec=3900") && unit.contains("--property=TimeoutStopSec=45") && unit.contains("--property=Restart=no"), unit)
         },
 
         TestCase("A signed-out account, a spent window and a failure with no name: each its item, in the Inbox the person reads") { t in
@@ -138,6 +159,23 @@ enum RunCircuitSuite {
             t.expect(FakeClaude.gone(claude, within: 2), "claude is gone")
         },
 
+        TestCase("E-E14: stopped at any moment from its claim on, its row has an end") { t in
+            guard let m = machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            for i in 1...10 {
+                let id = "early\(i)"
+                try? FileManager.default.removeItem(atPath: m.home + "/unit.pid")
+                _ = m.start(id, FakeClaude.say(FakeClaude.opening()) + "\nsleep 300")
+                guard let unit = FakeClaude.pid(m.home + "/unit.pid") else { return t.fail("not running") }
+                let until = Date().addingTimeInterval(10)
+                while m.run(id)?.phase != .started, Date() < until { usleep(1_000) }
+                kill(unit, SIGTERM)
+                let run = m.finished(id, within: 15)
+                t.expectEqual(run?.phase, .finished, id)
+                t.expectEqual(run?.outcome, .cantTell, id)
+            }
+        },
+
         TestCase("E-E21: everything killed outright at half: the row has the tokens so far, said incomplete, and the caps count them") { t in
             guard let m = machine(t) else { return }
             defer { try? FileManager.default.removeItem(atPath: m.home) }
@@ -145,20 +183,31 @@ enum RunCircuitSuite {
                         + "\necho $$ > '\(m.home)/claude.pid'\nsleep 300")
             guard let claude = FakeClaude.pid(m.home + "/claude.pid"), let unit = FakeClaude.pid(m.home + "/unit.pid") else { return t.fail("not running") }
             usleep(500_000)
+            let ex = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none })
+            t.expectEqual(ex.reap(now: Date()), [], "it goes: nobody gives it up")
             kill(unit, SIGKILL)
             kill(-claude, SIGKILL)
-            t.expect(FakeClaude.gone(unit, within: 2), "exec is gone")
+            t.expect(free(m, "half"), "exec is gone")
             t.expectEqual(m.run("half")?.phase, .started, "nobody wrote its end")
-            let ex = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none })
-            t.expectEqual(ex.reap(now: Date() + 3600 + TaskExecutor.lostAfter + 60), ["half"])
+            t.expectNil(ex.exec(id: "half", run: 1, process: LiveTaskProcess(), claude: "/bin/false", home: m.home), "it is nobody else's to run")
+            t.expectEqual(ex.reap(now: Date()), ["half"], "and at once, its process is proven gone")
             let run = m.run("half")
-            t.expectEqual(run?.phase, .lost)
+            t.expectEqual(run?.phase, .finished)
+            t.expectEqual(run?.outcome, .cantTell)
             t.expectEqual(run?.tokens?.total, 1130)
             t.expectEqual(run?.evidence?.usageComplete, false)
             t.expectEqual(run?.evidence?.model, "claude-opus-4-5")
             t.expectEqual(run?.session, FakeClaude.session, "and its session, to go on from")
             t.expectEqual(run?.spend?.tokens, 1130, "a cap counts them")
             t.expect(m.call(["task", "list"]).out.contains("1130 tokens so far"), m.call(["task", "list"]).out)
+            let item = m.state.all.filter(\.isOpen).first?.item
+            t.expectEqual(item?.kind, .problem)
+            t.expectEqual(item?.title, "Task half ended and said nothing")
+            let detail = item?.detail ?? "no item"
+            t.expect(detail.contains("1130 tokens") && detail.contains("lampd task resume --id half"), detail)
+            t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: m.paths.stateDirectory + "/task-usage")) ?? [], [], "nothing of it is left behind")
+            t.expectEqual(ex.reap(now: Date()), [], "said once")
+            t.expect(!m.call(["task", "resume", "--id", "half"]).out.contains("running"), "and it can be gone on from")
         },
 
         TestCase("E-E21: a run killed after its last word and before its row was written keeps its cost, and a whole count") { t in
@@ -172,10 +221,22 @@ enum RunCircuitSuite {
             kill(unit, SIGKILL)
             kill(-claude, SIGKILL)
             let ex = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none })
-            t.expectEqual(ex.reap(now: Date() + 3600 + TaskExecutor.lostAfter + 60), ["cost"])
+            t.expect(free(m, "cost"), "exec is gone")
+            t.expectEqual(ex.reap(now: Date()), ["cost"])
             t.expectEqual(m.run("cost")?.costUsd, 0.25)
             t.expectEqual(m.run("cost")?.evidence?.usageComplete, true, "its result had come")
             t.expectEqual(m.run("cost")?.spend?.usd, 0.25)
+            // A person resumes one whose process is gone: it is not «running».
+            try? FileManager.default.removeItem(atPath: m.home + "/unit.pid")
+            try? FileManager.default.removeItem(atPath: m.home + "/claude.pid")
+            _ = m.start("again", "if [ -f '\(m.home)/second' ]; then\n" + RunProcessSuite.finished + "\nexit 0; fi\ntouch '\(m.home)/second'\necho $$ > '\(m.home)/claude.pid'\nsleep 300")
+            guard let next = FakeClaude.pid(m.home + "/claude.pid"), let its = FakeClaude.pid(m.home + "/unit.pid") else { return t.fail("not running") }
+            kill(its, SIGKILL)
+            kill(-next, SIGKILL)
+            t.expect(free(m, "again"), "exec is gone")
+            let resumed = m.call(["task", "resume", "--id", "again"]).out
+            t.expect(resumed.contains("launched run 2"), resumed)
+            t.expectEqual(m.finished("again")?.outcome, .pass)
         },
 
         TestCase("A task's own timeout holds, whatever the executor's hour") { t in

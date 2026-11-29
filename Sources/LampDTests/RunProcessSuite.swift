@@ -16,6 +16,14 @@ enum RunProcessSuite {
     static let finished = FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.assistant("Done.")) + "\n"
         + FakeClaude.say(FakeClaude.result("Done."))
 
+    /// One answer, from another thread.
+    final class Shared: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: Bool?
+        func set(_ new: Bool) { lock.lock(); value = new; lock.unlock() }
+        var get: Bool? { lock.lock(); defer { lock.unlock() }; return value }
+    }
+
     static func rss() -> Int {
         let pages = (try? String(contentsOfFile: "/proc/self/statm", encoding: .utf8))?.split(separator: " ").dropFirst().first.flatMap { Int($0) } ?? 0
         return pages * 4096
@@ -241,6 +249,86 @@ enum RunProcessSuite {
                 let deaf = TaskRunnerSuite.script(in: folder, "deaf", finished)
                 t.expectEqual(TaskRunner.run(long, process: LiveTaskProcess(), claude: deaf, home: "/home/dev", deadline: 10,
                                              limits: RunLimits(grace: 1, terminalGrace: 0.3)).outcome, .pass)
+            }
+        },
+
+        TestCase("E-E14: its leader is reaped last: until nothing of it is left, its number is nobody else's") { t in
+            with { folder in
+                let seen = Shared()
+                let watcher = Thread {
+                    guard let leader = FakeClaude.pid(folder + "/leader") else { return }
+                    let until = Date().addingTimeInterval(8)
+                    while Date() < until, FakeClaude.alive(leader) { usleep(10_000) }
+                    usleep(300_000)
+                    seen.set(((try? String(contentsOfFile: "/proc/\(leader)/stat", encoding: .utf8)) ?? "gone").contains(") Z "))
+                }
+                watcher.start()
+                let r = FakeClaude.run(folder, "echo $$ > '\(folder)/leader'\nsetsid sh -c 'trap \"\" TERM; echo $$ > \"\(folder)/left\"; while :; do sleep 0.1; done' > /dev/null 2>&1 < /dev/null &\n"
+                                       + "sleep 0.3\n" + finished, limits: RunLimits(grace: 1.5, terminalGrace: 1))
+                t.expectEqual(r.outcome, .pass)
+                t.expectEqual(seen.get, true, "ended and not reaped, while its child is stopped")
+                guard let leader = FakeClaude.pid(folder + "/leader"), let left = FakeClaude.pid(folder + "/left") else { return t.fail("not running") }
+                t.expect(FakeClaude.gone(left, within: 1), "the child is gone")
+                t.expect(!FileManager.default.fileExists(atPath: "/proc/\(leader)"), "and then it was reaped")
+            }
+        },
+
+        TestCase("E-E14: a stop asked before there is a process starts none; one that reaches the process first is still a stop") { t in
+            with { folder in
+                let asked = RunSignals()
+                asked.ask(SIGTERM)
+                let claude = FakeClaude.write(in: folder, finished)
+                let spec = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: "x")
+                let r = TaskRunner.run(spec, process: LiveTaskProcess(signals: asked), claude: claude, home: "/home/dev")
+                t.expectEqual(r.outcome, .cantTell)
+                t.expectEqual(r.failure?.cause, "signal_SIGTERM")
+                t.expectEqual(FakeClaude.calls(folder), [], "nothing was started")
+                // Both are signalled, and the run's own dies before this process hears.
+                for (late, outcome) in [(0.2, TaskOutcome.cantTell), (3.0, .fail)] {
+                    let signals = RunSignals()
+                    let script = FakeClaude.write(in: folder, FakeClaude.say(FakeClaude.opening()) + "\nkill -TERM $$\nsleep 5")
+                    Thread { usleep(300_000); Thread.sleep(forTimeInterval: late); signals.ask(SIGTERM) }.start()
+                    t.expectEqual(TaskRunner.run(spec, process: LiveTaskProcess(signals: signals), claude: script, home: "/home/dev").outcome, outcome, "\(late) s after")
+                }
+            }
+        },
+
+        TestCase("E-E15: a last word with no newline after it is a last word; half of one is not") { t in
+            with { folder in
+                let begin = Date()
+                let last = FakeClaude.say(FakeClaude.opening()) + "\nprintf '%s' '" + FakeClaude.result("Done.") + "'\nsleep 60"
+                let r = FakeClaude.run(folder, last)
+                t.expectEqual(r.outcome, .pass, r.failure?.detail ?? "")
+                t.expectEqual(r.run?.cleanup?.afterResult, true)
+                t.expect(Date().timeIntervalSince(begin) < 5, "\(Date().timeIntervalSince(begin))")
+                let half = FakeClaude.run(folder, FakeClaude.say(FakeClaude.opening()) + "\nprintf '%s' '" + FakeClaude.result("Done.").dropLast(30) + "'\nsleep 60", deadline: 1.5)
+                t.expectEqual(half.failure?.code, .timeout)
+            }
+        },
+
+        TestCase("E-M7: printing is life, though no process of it changes; so are writing to disk and starting others") { t in
+            with { folder in
+                // A sample that counts no processor time: sixty ticks are asked.
+                let limits = RunLimits(grace: 1, terminalGrace: 0.3, inactivity: 1.2, sampleEvery: 60)
+                func still(_ body: String) -> String {
+                    "mkfifo '\(folder)/wait' 2> /dev/null\nexec bash -c 'exec 3<> \"\(folder)/wait\"; for i in 1 2 3 4 5 6 7 8; do read -t 0.4 -u 3; \(body); done; echo \"$0\"' '\(FakeClaude.result("Done."))'"
+                }
+                t.expectEqual(FakeClaude.run(folder, still(":"), limits: limits).failure?.code, .inactivity, "the same, saying and writing nothing")
+                t.expectEqual(FakeClaude.run(folder, still("echo noise"), limits: limits).outcome, .pass, "it printed")
+                let others = FakeClaude.run(folder, "for i in 1 2 3 4 5 6; do sleep 0.5; done\n" + finished, limits: limits)
+                t.expectEqual(others.outcome, .pass, others.failure?.detail ?? "")
+                let disk = FakeClaude.run(folder, still("printf \"%65536s\" x >> \"\(folder)/work/big\""), limits: limits)
+                t.expectEqual(disk.outcome, .pass, "it wrote: \(disk.failure?.detail ?? "")")
+            }
+        },
+
+        TestCase("E-E16: what is kept of the output when nothing is said is its last 4 MB") { t in
+            with { folder in
+                let out = try? LiveTaskProcess().run(
+                    TaskInvocation(tool: "/bin/sh", arguments: ["-c", "head -c 6000000 /dev/zero | tr '\\0' 'a'; printf end"], directory: folder,
+                                   environment: [:], input: Data(), limits: RunLimits()), deadline: 30) { _ in false }
+                t.expectEqual(out?.stdout.utf8.count, 4 << 20)
+                t.expect(out?.stdout.hasSuffix("aend") == true, "its end")
             }
         },
     ])

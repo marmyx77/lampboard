@@ -130,6 +130,8 @@ enum RunStreamSuite {
         },
 
         TestCase("E-E23: who the dollars are owed to (api-billing-type.test.ts:5-17; execute.ts, resolveClaudeBillingType)") { t in
+            for said in ["1", "true"] { t.expectEqual(RunBilling.claude(["CLAUDE_CODE_USE_BEDROCK": said] as [String: String]).biller, "aws_bedrock", said) }
+            t.expectEqual(RunBilling.claude(["CLAUDE_CODE_USE_BEDROCK": "0"]).biller, "anthropic")
             // :5 for anthropic; the other providers of theirs (openai, openrouter, deepseek, Codex's alias :11,
             // and billing.test.ts's nine) are adapters this repository does not have.
             t.expectEqual(RunBilling.claude(["ANTHROPIC_API_KEY": "fixture-key"]).kind, .api, ":5")
@@ -183,6 +185,25 @@ enum RunStreamSuite {
             let content = String(repeating: "\"\\\n\u{1234}", count: 100_000)
             large.feed(RunErrorCorpus.json(["type": "assistant", "message": ["id": "m", "content": [["type": "text", "text": content]], "usage": ["input_tokens": 2, "output_tokens": 3]] as [String: Any]]))
             t.expectEqual(large.running.total, 5, ":68, :80")
+        },
+
+        TestCase("E-M7: work is output's other side: time of the processor, bytes of the disk, other processes") { t in
+            func worked(_ a: RunActivity.Sample?, _ b: RunActivity.Sample?, every: TimeInterval = 15) -> Bool {
+                var activity = RunActivity(every: every)
+                let baseline = activity.worked(a)
+                t.expect(!baseline, "the first is the baseline")
+                return activity.worked(b)
+            }
+            let idle = RunActivity.Sample(ticks: 100, bytes: 500, pids: [7, 8])
+            t.expect(!worked(idle, idle), "nothing")
+            t.expect(!worked(idle, .init(ticks: 114, bytes: 500, pids: [7, 8])), "less than a tick a second")
+            t.expect(worked(idle, .init(ticks: 115, bytes: 500, pids: [7, 8])), "the processor")
+            t.expect(worked(idle, .init(ticks: 101, bytes: 500, pids: [7, 8]), every: 0.2), "one tick of a quick sample")
+            t.expect(worked(idle, .init(ticks: 100, bytes: 501, pids: [7, 8])), "the disk")
+            t.expect(worked(idle, .init(ticks: 100, bytes: 500, pids: [7, 9])), "another process")
+            t.expect(worked(idle, .init(ticks: 100, bytes: 500, pids: [7])), "one that ended")
+            t.expect(!worked(idle, .init(ticks: 90, bytes: 400, pids: [7, 8])), "less than before is none")
+            t.expect(!worked(idle, nil) && !worked(nil, idle), "what cannot be taken says nothing")
         },
     ])
 }

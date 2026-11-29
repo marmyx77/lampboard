@@ -99,6 +99,21 @@ enum EngineCircuitSuite {
             }
         },
 
+        TestCase("past the tokens its team gives a wake: it says who stopped it, the person is asked once, and it does not wake itself again") { t in
+            with(t) { c in
+                try TeamsConfig(projects: [project: .init(mode: .org, director: "ceo", folder: c.home + "/work/" + project, roles: ["ceo"], tokens: 100)]).encoded()
+                    .write(to: URL(fileURLWithPath: c.paths.teamsFile))
+                agent(c, [CostCircuit.spent("m1", 60), CostCircuit.spent("m2", 60), "sleep 60", CostCircuit.ended(500)])
+                runNow(c, "Ship it.")
+                round(c)
+                t.expect(over(c), "stopped")
+                round(c, 4)
+                t.expectEqual(runs(c).map { "\($0.state.rawValue) \($0.stopBy ?? "-")" }, ["failed budget"])
+                t.expectEqual(wakes(c), ["person_message held(retry_off)"])
+                t.expectEqual(BudgetCircuitSuite.units(c), 1)
+            }
+        },
+
         TestCase("killed -9 whole in the middle of a run under a cap: proven dead, charged with what was seen, once; its wake is not lost and goes with the person's next word") { t in
             with(t) { c in
                 t.expectEqual(c.lampd(["budget", "set", "--scope", "project:\(project)", "--amount", "10000"]).code, 0)

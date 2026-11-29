@@ -45,12 +45,23 @@ extension TaskExecutor {
             row.items = effects.created
             row.workStarted = row.workStarted ?? (result.session != nil || result.tokens.total > 0 ? true : nil)
             if let capped {
+                row.stopRequestedAt = now
                 row.stopBy = BudgetBook.stopBy
+                row.stopSource = "exec"
                 row.stopReason = capped
                 row.cause = "asked"
+            } else if let by = result.run?.stoppedBy, row.stopRequestedAt == nil {
+                // Past its own budget of tokens: said where a Stop says who asked.
+                row.stopRequestedAt = now
+                row.stopBy = by
+                row.stopSource = "exec"
+                row.stopReason = result.failure?.detail
             } else if let cancellation {
-                row.stopSource = cancellation.source.rawValue
-                row.stopReason = cancellation.reason
+                // What was asked stays as it was asked.
+                if row.stopRequestedAt == nil {
+                    row.stopSource = cancellation.source.rawValue
+                    row.stopReason = cancellation.reason
+                }
                 row.cause = cancellation.expected ? "asked" : "unexpected"
             }
         }
@@ -167,7 +178,8 @@ extension TaskExecutor {
             }
             out.delivered = well ? before.claimed : []
             out.returned = well ? [] : before.claimed
-            if let result, let receipt = RunReceiptReading.result(Data(TaskContract.json(result).utf8), account: try store.read({ try CostAccounts.billing($0, account: run.account) })) {
+            if let result, let receipt = RunReceiptReading.result(Data(TaskContract.json(result).utf8), account: try store.read({ try CostAccounts.billing($0, account: run.account) })),
+               receipt.complete || (receipt.tokens?.total ?? 0) > 0 || receipt.knownMicroUsd != nil {
                 out.costs = RunCosts.forEnd(run: run, execution: before.execution, receipt: receipt, endedAt: now, now: now)
             }
             out.answers = try store.read { try DeliveryDesk.carried($0, wakes: before.claimed, well: well) }

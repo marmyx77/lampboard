@@ -24,6 +24,7 @@ public struct CostRange: Codable, Sendable, Equatable {
 
     /// - Parameter period: `all`, or one of `CostWindow`'s words.
     /// - Returns: nil when nothing was asked.
+    // theirs: server/src/routes/costs.ts#parseCostDateRange at dadbc495
     public static func parse(from: String? = nil, to: String? = nil, period: String? = nil, zone: TimeZone, now: Date) throws -> CostRange? {
         if let period {
             guard from == nil, to == nil else { throw Refusal(description: "a period and a date are two ranges: give one") }
@@ -39,6 +40,7 @@ public struct CostRange: Codable, Sendable, Equatable {
     }
 
     /// What is counted when nothing was asked: the person's month so far.
+    // theirs: server/src/services/cost-date-range.ts#resolveCostDateRange at dadbc495
     public static func resolved(_ range: CostRange?, zone: TimeZone, now: Date) -> CostRange {
         if let range, range.allTime || range.from != nil || range.to != nil { return range }
         return CostRange(from: CostWindow.month.span(at: now, zone: zone).start, to: now)
@@ -75,7 +77,8 @@ public struct CostRange: Codable, Sendable, Equatable {
 
 /// A span a cap or a report is over.
 public enum CostWindow: String, Codable, Sendable, CaseIterable {
-    /// The last five hours, the last day, the last seven: rolling, always behind now.
+    /// The last five hours, the last day, the last seven: rolling. What is dated after
+    /// now is in them: a clock that went back frees nothing that was spent.
     case fiveHours = "5h", day = "24h", sevenDays = "7d"
     /// The person's week, from Monday at midnight in their zone; their month.
     case week, month
@@ -94,9 +97,9 @@ public enum CostWindow: String, Codable, Sendable, CaseIterable {
 
     public func span(at now: Date, zone: TimeZone) -> Span {
         switch self {
-        case .fiveHours: return Span(start: now.addingTimeInterval(-5 * 3600), end: .distantLimit(after: now))
-        case .day: return Span(start: now.addingTimeInterval(-24 * 3600), end: .distantLimit(after: now))
-        case .sevenDays: return Span(start: now.addingTimeInterval(-7 * 24 * 3600), end: .distantLimit(after: now))
+        case .fiveHours: return Span(start: now.addingTimeInterval(-5 * 3600), end: Self.never)
+        case .day: return Span(start: now.addingTimeInterval(-24 * 3600), end: Self.never)
+        case .sevenDays: return Span(start: now.addingTimeInterval(-7 * 24 * 3600), end: Self.never)
         case .week, .month:
             var calendar = Calendar(identifier: .iso8601)
             calendar.timeZone = zone
@@ -116,10 +119,4 @@ public enum CostWindow: String, Codable, Sendable, CaseIterable {
         case .lifetime: return "all its life"
         }
     }
-}
-
-extension Date {
-    /// A rolling span has no end of its own: a millisecond past now, so that what
-    /// is written at this very moment is in it.
-    static func distantLimit(after now: Date) -> Date { now.addingTimeInterval(0.001) }
 }

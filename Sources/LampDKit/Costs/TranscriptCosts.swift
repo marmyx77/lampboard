@@ -35,7 +35,8 @@ public struct TranscriptCosts {
         var at: Date
         var model: String
         var tokens: TaskTokens
-        var headless: Bool
+        /// What the record says of how it was made; nil when it says nothing.
+        var headless: Bool?
     }
 
     /// Bytes read at once, and written in one transaction.
@@ -80,7 +81,7 @@ public struct TranscriptCosts {
         var seen: Set<String> = []
         for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) {
             let root = (team.configDir ?? claude) + "/projects"
-            let account = "claude:" + (team.configDir.map { ($0 as NSString).lastPathComponent } ?? "default")
+            let account = CostAccounts.claude(team.configDir)
             let name = team.folder.map(Self.folderName)
             for folder in ((try? fm.contentsOfDirectory(atPath: root)) ?? []).sorted() {
                 let own = name.map { folder == $0 || folder.hasPrefix($0 + "-") } ?? false
@@ -199,7 +200,7 @@ public struct TranscriptCosts {
         return Message(id: id, session: session, at: at, model: model.isEmpty ? CostReceipt.unknown : model,
                        tokens: TaskTokens(input: n("input_tokens"), cacheWrite: n("cache_creation_input_tokens"), cacheRead: n("cache_read_input_tokens"),
                                           output: n("output_tokens"), calls: 1),
-                       headless: entry.map { AppConfig.nonInteractiveEntrypoints.contains($0) } ?? false)
+                       headless: entry.map { AppConfig.nonInteractiveEntrypoints.contains($0) })
     }
 
     static func larger(_ a: Message, _ b: Message) -> Message {
@@ -225,12 +226,25 @@ public struct TranscriptCosts {
     private func write(_ messages: [Message], source: Source, tx: StoreTransaction) throws -> Int {
         var wrote = 0
         for message in messages {
-            if message.headless { try aside(message, source: source, tx: tx); continue }
+            if try isARuns(message, source: source, tx: tx) { try aside(message, source: source, tx: tx); continue }
             let scope = CostLedger.Scope(project: source.project, role: source.role, account: source.account, kind: .conversation,
                                          session: source.session, source: "transcript")
             if try Self.count(message, scope: scope, tx: tx) { wrote += 1 }
         }
         return wrote
+    }
+
+    /// Whether it may be a run's, whose receipt has it already. A record that does
+    /// not say how it was made is a run's when one of its session was going then,
+    /// or when one of the project goes now and may yet say the session is its own.
+    private func isARuns(_ message: Message, source: Source, tx: StoreTransaction) throws -> Bool {
+        if let said = message.headless { return said }
+        let at = EngineRowCodec.stamp(message.at), live = RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+        return try !tx.query("""
+        SELECT 1 FROM runs WHERE (session = ? AND coalesce(startedAt, launchedAt, createdAt) <= ? AND (endedAt IS NULL OR endedAt >= ?))
+            OR (project IS ? AND session IS NULL AND state IN (\(live)) AND coalesce(startedAt, launchedAt, createdAt) <= ?) LIMIT 1
+        """, [.text(message.session), .text(EngineRowCodec.stamp(message.at.addingTimeInterval(2))), .text(EngineRowCodec.stamp(message.at.addingTimeInterval(-2))),
+              .text(source.project), .text(at)]).isEmpty
     }
 
     /// Writes a message's event, or the one that takes its place when it grew.
@@ -254,12 +268,17 @@ public struct TranscriptCosts {
         var whose = scope
         if let tip { whose.project = tip.event.project; whose.role = tip.event.role; whose.account = tip.event.account }
         guard let share = receipt.shares.first else { return false }
-        let event = CostLedger.event(share, of: receipt, scope: whose, key: chain, supersedes: tip, occurredAt: tip?.event.occurredAt ?? message.at, at: tx.at)
-        return try ledger.insert(event, receipt: receipt, scope: whose) == .inserted
+        let event = CostLedger.event(share, of: receipt, scope: whose, key: try tip == nil ? chain : ledger.revised(chain), supersedes: tip, occurredAt: tip?.event.occurredAt ?? message.at, at: tx.at)
+        return try ledger.insert(event, chain: chain, receipt: receipt, scope: whose) == .inserted
     }
 
     private func aside(_ message: Message, source: Source, tx: StoreTransaction) throws {
         let t = message.tokens
+        // The same message in two sessions: the run's is whose it is, the other a copy.
+        let known = try tx.query("SELECT session, counted FROM costMessages WHERE id = ?", [.text(message.id)]).first
+        let runs = try source.runs || !tx.query("SELECT 1 FROM runs WHERE session = ? LIMIT 1", [.text(message.session)]).isEmpty
+        let moves = runs && known != nil && known?["session"]?.text != message.session
+            ? try tx.query("SELECT 1 FROM runs WHERE session = ? LIMIT 1", [.text(known?["session"]?.text ?? "")]).isEmpty : false
         try tx.query("""
         INSERT INTO costMessages (id, session, account, project, at, model, input, cacheWrite, cacheRead, output, counted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
         ON CONFLICT (id) DO UPDATE SET
@@ -268,6 +287,29 @@ public struct TranscriptCosts {
             cacheRead = max(cacheRead, excluded.cacheRead), output = max(output, excluded.output)
         """, [.text(message.id), .text(message.session), .text(source.account), .text(source.project), .text(EngineRowCodec.stamp(message.at)), .text(message.model),
               .int(Int64(t.input)), .int(Int64(t.cacheWrite)), .int(Int64(t.cacheRead)), .int(Int64(t.output))])
+        guard moves else { return }
+        try tx.query("UPDATE costMessages SET session = ? WHERE id = ?", [.text(message.session), .text(message.id)])
+        if known?["counted"]?.int == 1 { try Self.uncount(message.id, tx: tx) }
+    }
+
+    /// A message counted as nobody's that turned out to be a run's: in no total any more.
+    private static func uncount(_ id: String, tx: StoreTransaction) throws {
+        let ledger = CostLedger(tx: tx), chain = "message:\(id)"
+        guard let tip = try ledger.tip(chain), tip.event.input + tip.event.cacheWrite + tip.event.cacheRead + tip.event.output > 0 else { return }
+        let e = tip.event
+        let none = CostReceipt(complete: true, provider: e.provider, biller: e.biller, billing: e.billing, model: e.model, tokens: TaskTokens(), microUsd: 0)
+        let scope = CostLedger.Scope(project: e.project, role: e.role, account: e.account, kind: .headless, source: e.source)
+        try ledger.insert(CostLedger.event(none.shares[0], of: none, scope: scope, key: ledger.revised(chain), supersedes: tip, occurredAt: e.occurredAt, at: tx.at),
+                          chain: chain, receipt: none, scope: scope)
+    }
+
+    /// The sessions that became a run's since their messages were counted as nobody's.
+    private static func giveBack(_ tx: StoreTransaction) throws {
+        for row in try tx.query("SELECT id FROM costMessages WHERE counted = 1 AND EXISTS (SELECT 1 FROM runs WHERE runs.session = costMessages.session)") {
+            guard let id = row["id"]?.text else { continue }
+            try uncount(id, tx: tx)
+            try tx.query("UPDATE costMessages SET counted = 0 WHERE id = ?", [.text(id)])
+        }
     }
 
     private static func kept(_ tx: StoreTransaction, where condition: String, _ values: [SQLValue]) throws -> [(Message, account: String, project: String?)] {
@@ -295,6 +337,7 @@ public struct TranscriptCosts {
     private func countUnclaimed(store: Store, teams: TeamsConfig, now: Date) throws -> Int {
         let limit = EngineRowCodec.stamp(now.addingTimeInterval(-Self.unclaimedAfter))
         return try store.write { tx in
+            try Self.giveBack(tx)
             let live = RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")
             let due = try Self.kept(tx, where: """
             counted = 0 AND at <= ? AND NOT EXISTS (SELECT 1 FROM runs WHERE runs.session = costMessages.session)

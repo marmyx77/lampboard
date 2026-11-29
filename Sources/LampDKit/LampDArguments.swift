@@ -140,9 +140,9 @@ public enum LampDArguments {
         Verb(path: ["budget", "close"], values: ["scope"], usage: "budget close --scope s   (a role or a project that is gone)"),
         Verb(path: ["budget", "log"], usage: "budget log"),
         Verb(path: ["round"], usage: "round"),
-        Verb(path: ["costs"], values: ["by", "project", "role", "account", "run", "item", "from", "to", "period"], flags: ["json", "gaps", "system", "count-again"],
+        Verb(path: ["costs"], values: ["by", "project", "role", "account", "run", "item", "from", "to", "period"], flags: ["json", "gaps", "count-again"],
              usage: "costs [--by role|role-model|project|model|account|provider|biller|kind|item] [--project p] [--role r] [--account a] [--run id] "
-                 + "[--item id] [--from date] [--to date] [--period 5h|24h|7d|week|month|all] [--gaps] [--system] [--count-again] [--json]"),
+                 + "[--item id] [--from date] [--to date] [--period 5h|24h|7d|week|month|all] [--gaps] [--count-again] [--json]"),
         Verb(path: ["team", "check"], words: 1...1, usage: "team check <folder>"),
         Verb(path: ["team", "wake"], values: ["project", "trigger", "role"], usage: "team wake --project p [--trigger t] [--role r]"),
         Verb(path: ["team", "done"], values: ["project", "role"], flags: ["failed", "progress", "no-progress"],

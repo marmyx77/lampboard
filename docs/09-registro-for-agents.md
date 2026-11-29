@@ -285,7 +285,7 @@ schema: lampboard/v1
 mode: org            # or flat: no director, roles wake by task
 director: ceo        # the top of the chart: TEAM.md's manager
 account: default     # every role runs on it; a role never chooses its own
-budget: 3000000      # the team's tokens a week (optional)
+budget: 3000000      # a proposal, in tokens a week: no cap until the person sets one (`lampd budget set`)
 roles:
   qa:
     agent: claude    # antigravity, opencode, command (your own), codex, consult
@@ -293,7 +293,7 @@ roles:
     every: 120       # minutes, for a timer
     runs: task       # tmux, terminal
     permissions: deny  # skip; ask only for a role in a session open in front of the person
-    tokens: 500000   # a week
+    tokens: 500000   # a proposal, a week: the same
 ```
 
 `lampd team check <folder>` says what is wrong, one sentence per problem, and exits 1.

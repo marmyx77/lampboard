@@ -57,7 +57,6 @@ import Darwin
 //   lampd task log --id <task> [--run n] [--follow] [--show tools|errors] [--find words] [--json | --raw]   a run's log (30 days)
 //   lampd task quiet --id <task> --wait <minutes> | --fine   the person's word on a run that writes nothing
 //   lampd costs [--by role|model|…]   what was spent, and what is missing of the figure
-//   lampd costs accounts [--set a …]  how each account is billed, its fee, what went through it
 //   lampd budget list | set | raise | keep | close | log   the caps: changed by the person alone
 //   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
@@ -375,7 +374,8 @@ case "task":
         // A task run headless (§13 step 7), here and now: the spec in, the
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
-        let result = TaskRunner.run(readSpec(), process: LiveTaskProcess(stopsOnSignals: true), claude: TaskRunner.locateClaude(environment: environment),
+        RunSignals.shared.listen()
+        let result = TaskRunner.run(readSpec(), process: LiveTaskProcess(signals: .shared), claude: TaskRunner.locateClaude(environment: environment),
                                     home: environment["HOME"] ?? paths.home)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
@@ -401,11 +401,10 @@ case "task":
     case "exec":
         // What the unit runs; not for the person.
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
-        // Told to stop, by systemd: the run is ended by this process, not with it.
-        UnitSignal.listen()
-        guard let result = executor().exec(id: id, run: run, process: LiveTaskProcess(stopsOnSignals: true),
+        RunSignals.shared.listen()
+        guard let result = executor().exec(id: id, run: run, process: LiveTaskProcess(signals: .shared),
                                            claude: TaskRunner.locateClaude(environment: environment),
-                                           home: environment["HOME"] ?? paths.home, interrupted: { UnitSignal.heard }) else {
+                                           home: environment["HOME"] ?? paths.home, interrupted: { RunSignals.shared.asked != nil }) else {
             fail("run \(run) of \(id) is not waiting to start", code: 1)
         }
         // One line for the unit's journal; the whole result is kept in the state directory.
@@ -426,7 +425,6 @@ case "task":
     }
 
 case "costs", "budget":
-    // What was spent, and the caps: anyone sees them, only the person changes one.
     let said = CostsVerb.run(arguments, paths: paths, environment: environment)
     if said.code == 0 { print(said.text) } else { fail(said.text, code: said.code) }
 
@@ -594,6 +592,8 @@ case "release":
 case "v1-stdio":
     guard let device = option("device"), V1Validation.isSessionId(device) else { fail("v1-stdio needs --device <id>") }
     let role = option("role").flatMap(V1Role.init(rawValue:)) ?? .read
+    // An action key's command is sshd's to run, for the person's phone: not an agent's.
+    if role == .action, let why = PersonOnly.refusal(.current(environment: environment), to: "act as a device") { fail(why, code: 1) }
     exit(LampDStdio.run(paths: paths, config: config, version: version, device: device, role: role,
                         asked: environment["SSH_ORIGINAL_COMMAND"] ?? ""))
 

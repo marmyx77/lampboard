@@ -51,7 +51,7 @@ extension StoreMigrations {
     CREATE TRIGGER costAccountRevisionsStay BEFORE DELETE ON costAccountRevisions BEGIN SELECT RAISE(ABORT, 'a price that was is never deleted'); END;
     """
 
-    /// The caps and what they did: lampd's own state, where only the person's verb writes.
+    /// The caps and what they did, in lampd's own state.
     private static let budgetTables = """
     CREATE TABLE budgetPolicies (
         id TEXT PRIMARY KEY NOT NULL, scope TEXT NOT NULL, metric TEXT NOT NULL, window TEXT NOT NULL, zone TEXT NOT NULL,
@@ -62,7 +62,7 @@ extension StoreMigrations {
 
     CREATE TABLE budgetIncidents (
         id TEXT PRIMARY KEY NOT NULL, policy TEXT NOT NULL REFERENCES budgetPolicies(id), threshold TEXT NOT NULL, state TEXT NOT NULL,
-        amountLimit INTEGER NOT NULL, observed INTEGER NOT NULL, windowStart TEXT NOT NULL, windowEnd TEXT NOT NULL, item TEXT,
+        amountLimit INTEGER NOT NULL, observed INTEGER NOT NULL, windowStart TEXT NOT NULL, windowEnd TEXT NOT NULL, item TEXT, card TEXT,
         resolvedBy TEXT, note TEXT, createdAt TEXT NOT NULL, resolvedAt TEXT
     ) STRICT;
     CREATE UNIQUE INDEX budgetIncidentsOnce ON budgetIncidents(policy, threshold) WHERE state = 'open';

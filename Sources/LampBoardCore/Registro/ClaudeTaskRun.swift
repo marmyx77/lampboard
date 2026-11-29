@@ -137,11 +137,16 @@ public enum ClaudeTaskRun {
     }
 
     static func overBudget(_ spec: TaskSpec, _ tokens: TaskTokens) -> TaskFailure {
-        TaskFailure(code: .overBudget, detail: "token budget of \(spec.tokenBudget ?? 0) exceeded: \(tokens.total) spent")
+        // With no budget of its own, the cap over it.
+        TaskFailure(code: .overBudget, detail: (spec.tokenBudget.map { "token budget of \($0) exceeded" } ?? "its cap stopped it") + ": \(tokens.total) spent")
     }
 
     static func describe(_ found: RunDiagnosis, stream: ClaudeStreamReader, stderr: String, exitCode: Int32, signal: Int32?, known: [String]) -> TaskFailure {
-        let own = stream.result.map(RunFailure.ownMessages) ?? []
+        // What the person reads: the provider's words, else whatever was said, but
+        // never Claude Code's own diagnostic, which it keeps to itself.
+        let trace = stream.trace(stderr: stderr, exitCode: exitCode, signal: signal)
+        let spoken = RunFailure.providerWords(trace)
+        let own = spoken.isEmpty ? (stream.result.map(RunFailure.ownMessages) ?? []).filter { !$0.hasPrefix("[ede_diagnostic]") } : spoken
         let lastError = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .last { !$0.isEmpty } ?? stream.plain.last ?? ""
         let said = own.first ?? stream.error.map(\.text).flatMap { $0.isEmpty ? nil : $0 } ?? lastError

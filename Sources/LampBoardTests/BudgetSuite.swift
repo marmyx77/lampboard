@@ -32,6 +32,7 @@ enum BudgetSuite {
         TestCase("a scope says its name and reads it back; what is no scope is none") { t in
             for scope in [BudgetScope.machine, .account("claude:work"), .project("shop"), .role("shop", "ceo")] { t.expectEqual(BudgetScope(scope.id), scope, scope.id) }
             t.expectEqual(BudgetScope("account:claude:work")?.account, "claude:work")
+            t.expectEqual(BudgetScope("role:acme/shop/ceo"), .role("acme/shop", "ceo"))
             for odd in ["", "machine:x", "role:shop", "role:shop/", "role:/ceo", "project:", "team:shop", "role:"] { t.expectNil(BudgetScope(odd), odd) }
             let work = BudgetWork(project: "shop", role: "ceo", account: "claude:default")
             func covers(_ s: BudgetScope, _ w: BudgetWork = work) -> Bool { s.covers(w) }
@@ -87,6 +88,7 @@ enum BudgetSuite {
             t.expect(!policy(hard: false).reached(seen(0, unpriced: 1)), "no stop, no block")
         },
         TestCase("new work: refused at the cap and when what is left is held; a hold refuses nobody already admitted (budget-enforcement-scoping :103)") { t in
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › counts the maximum of a reservation and live spend once at final dispatch
             let p = policy()
             t.expectNil(p.refusal(seen(99)))
             t.expectNotNil(p.refusal(seen(100)))
@@ -98,6 +100,8 @@ enum BudgetSuite {
             t.expectNotNil(p.refusal(seen(100), admitted: true), "not past the cap")
             t.expectNil(policy(hard: false).refusal(seen(500, held: 500), reserve: 5))
             t.expectNil(policy(90, scope: .account("a"), metric: .percent, window: .fiveHours).refusal(seen(50, held: 500), reserve: 70), "a percent holds nothing")
+            t.expectEqual(p.refusal(seen(0), reserve: 200), "it may spend 200 tokens, and 100 tokens is left of shop/ceo's cap of 100 tokens", "nothing holds it: its own budget is too much")
+            t.expectEqual(p.refusal(seen(0, held: 60), reserve: 41), "what is left of shop/ceo's cap (100 tokens) is held by runs that go on")
             t.expectEqual(p.refusal(seen(100)), "shop/ceo reached its cap: 100 tokens of 100 tokens over this week")
         },
         TestCase("a raise offers half as much again, past what was spent, in round figures") { t in
@@ -109,6 +113,7 @@ enum BudgetSuite {
             for spent in [1, 7, 99, 101, 12_345, 99_999_999] { t.expect(policy(50).suggested(seen(spent)) > spent, "\(spent)") }
         },
         TestCase("budgets-service :260 one warning a window, then one stop; the warning closes when the cap is reached") { t in
+            // theirs: server/src/__tests__/budgets-service.test.ts › raises one soft incident per window before hard-stopping and preserving safe local audit details
             let p = policy()
             t.expectEqual(plan(p, seen(79)), [])
             t.expectEqual(plan(p, seen(80)), [.open(.soft)])
@@ -122,6 +127,7 @@ enum BudgetSuite {
             t.expectEqual(plan(p, seen(85), [incident(.soft, .dismissed)]), [], "the person put it away")
         },
         TestCase("budgets-service :236 an obsolete incident closes: the window ended, the cap was raised, put off, corrected down") { t in
+            // theirs: server/src/__tests__/budgets-service.test.ts › resolves an obsolete %s incident even when the scope no longer has a budget hold
             for threshold in [BudgetIncident.Threshold.hard, .soft] {
                 let spent = threshold == .hard ? 100 : 85
                 t.expectEqual(plan(policy(), seen(10), [incident(threshold, .open)]), [.resolve("i")], "\(threshold) corrected")
@@ -133,6 +139,11 @@ enum BudgetSuite {
             t.expectEqual(plan(policy(notify: false), seen(85), [incident(.soft, .open)]), [.resolve("i")])
             t.expectEqual(plan(policy(), seen(500, known: false), [incident(.hard, .open)]), [], "unknown closes nothing")
             t.expectEqual(plan(policy(), seen(0, known: false), []), [])
+            t.expectEqual(plan(policy(0), seen(0, known: false), [incident(.hard, .open)]), [.resolve("i")], "off, it holds nothing, read or not")
+            func json(_ o: BudgetObserved) -> [String: Any] { ((try? JSONSerialization.jsonObject(with: JSONEncoder().encode(o))) as? [String: Any]) ?? [:] }
+            t.expect(json(seen(0, known: false))["ledger"] is NSNull && json(seen(0))["ledger"] as? Int == 0, "null, never zero")
+            let back = try? JSONDecoder().decode(BudgetObserved.self, from: JSONEncoder().encode(seen(5, live: 6, held: 7, unpriced: 8, uncounted: 9)))
+            t.expectEqual(back, seen(5, live: 6, held: 7, unpriced: 8, uncounted: 9))
         },
         TestCase("kept stopped: the same cap in the same window does not ask again; another cap or another window does (T-B10)") { t in
             let kept = incident(.hard, .dismissed)
@@ -151,6 +162,13 @@ enum BudgetSuite {
             t.expectEqual(plan(p, seen(85), [incident(.soft, .resolved, to: t0)]), [.open(.soft)])
         },
         TestCase("going on: once, not what a person stopped, not what a person paused, not what ended otherwise (budget-resume-continuation)") { t in
+            // theirs: server/src/services/budget-resume-continuation.test.ts › continues a queued run that admission cancelled for this budget
+            // theirs: server/src/services/budget-resume-continuation.test.ts › does not continue a run a person stopped after the resume claimed it
+            // theirs: server/src/services/budget-resume-continuation.test.ts › never claims a run a person stopped
+            // theirs: server/src/services/budget-resume-continuation.test.ts › waits for a paused agent to resume before filing its Retry
+            // theirs: server/src/services/budget-resume-continuation.test.ts › does not continue %s
+            // theirs: server/src/services/budget-resume-continuation.test.ts › abandons a claim whose run finished before its stop landed
+            // theirs: server/src/services/budget-resume-continuation.test.ts › continues a run whose stop was still being delivered when the board resumed
             func next(_ run: RunState? = .failed, byPerson: Bool = false, parked: Bool = true, later: Bool = false, holds: [Engine.RoleHold] = [], capped: Bool = false, role: RoleState? = nil) -> BudgetStop.Next {
                 BudgetStop.next(.init(run: run, byPerson: byPerson, parkedHere: parked, laterRun: later, holds: holds, capped: capped, role: role))
             }

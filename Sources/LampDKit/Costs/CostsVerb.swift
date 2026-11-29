@@ -23,6 +23,6 @@ public enum CostsVerb {
         if words.first == "accounts" {
             return CostAccounts.run(values(accounts), flags: flags(["json", "yearly"]), paths: paths, zone: .current, notPerson: notPerson)
         }
-        return CostsCommand.run(values(costs), flags: flags(["json", "gaps", "system", "count-again"]), paths: paths, zone: .current, now: now)
+        return CostsCommand.run(values(costs), flags: flags(["json", "gaps", "count-again"]), paths: paths, zone: .current, now: now)
     }
 }
