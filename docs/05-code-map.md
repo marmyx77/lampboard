@@ -16,7 +16,7 @@ Sources/
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
   LampDKit/         8,644 lines · 46 files   lampd: the Linux machine's service
-  LampD/              652 lines · 1 files   lampd's command line
+  LampD/              653 lines · 1 files   lampd's command line
   LampDTests/         4,399 lines · 18 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```

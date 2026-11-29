@@ -1818,7 +1818,7 @@ PY
 
 # Q3: the check and the write of an answer are one step, or the second of two devices is not told.
 protect Sources/LampDKit/ItemDesk.swift
-attack_platform Scripts/test-lampd.sh "two devices' answers both written" "that answer stands" <<'PY'
+attack_platform Scripts/test-lampd.sh "two devices' answers both written" "the Mac's link and the phone's v1 say the same" <<'PY'
 p = "Sources/LampDKit/ItemDesk.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('if action.verb == .answer { return try FileLock', 'if action.verb == .answer, device.isEmpty { return try FileLock', 1))

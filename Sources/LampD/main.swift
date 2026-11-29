@@ -206,12 +206,13 @@ case "collect":
     let store = RegistroStore(paths: paths)
     let collector = RegistroCollect(paths: paths)
     var open: [String: [(key: String, title: String)]] = [:]
-    for entry in store.state().all where entry.isOpen && entry.item.kind == .problem {
+    let state = store.state()
+    for entry in state.all where entry.isOpen && entry.item.kind == .problem {
         if let key = entry.item.identityKey { open[entry.item.owner.project, default: []].append((key, entry.item.title)) }
     }
     let since = option("since").flatMap { RegistroCommand.parseDate("+" + $0, now: Date(timeIntervalSince1970: 0)) }
         .map { $0.timeIntervalSince1970 } ?? 6 * 3600
-    let (events, memory) = collector.scan(now: Date(), maxAge: since, open: open, memory: collector.loadMemory())
+    let (events, memory) = collector.scan(now: Date(), maxAge: since, open: open, asked: { state.asked(by: $0, at: $1) }, memory: collector.loadMemory())
     do {
         try store.append(events)
         try collector.save(memory)
