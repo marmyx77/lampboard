@@ -629,7 +629,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let o = wish["applyTeam"] as? [String: Any], let r = ref(o) {
             Task { [weak self] in
                 let current = await teams.package(r)
-                guard var draft = o["template"] != nil ? Self.draft(o, name: r.name) : current.map({ TeamDraft($0.team, extra: $0.extra) }) else {
+                guard var draft = o["template"] != nil ? Self.draft(o, name: r.name) : current.map({ TeamDraft($0.team, files: $0.files) }) else {
                     return
                 }
                 if o["template"] == nil { Self.adjust(&draft, o) }

@@ -1205,6 +1205,21 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard mode == .org, let director,", "guard mode == .flat, let director,", 1))
 PY
 
+# D223: Change team writing a skill's script over with the nothing it read of it.
+protect Sources/LampBoardCore/Teams/TeamWriter.swift
+attack_swift "a team's script written empty" "· Team merge › A Mac of before this sends a script" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamWriter.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if bytes.isEmpty, !isText(path), there != nil { continue }", "", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamDraft.swift
+attack_swift "a team's files written from nothing, the person's own keys lost" "· Team merge › Nothing edited: every file is as it was" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("before = files.isEmpty ? nil : team", "before = nil", 1))
+PY
+
 chapter "LampBoard as an app (D194)"
 
 protect Sources/LampBoardCore/App/AppLaunch.swift

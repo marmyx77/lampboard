@@ -154,9 +154,9 @@ final class HubTeams: ObservableObject {
     }
 
     /// The team as it is now, read whole (instructions and all).
-    func package(_ ref: HubProjectRef) async -> (team: TeamPackage, extra: [String: String])? {
+    func package(_ ref: HubProjectRef) async -> (team: TeamPackage, files: [String: String])? {
         guard let files = await files(ref), let team = TeamFormat.check(files: files, folder: ref.name).team else { return nil }
-        return (team, files.filter { $0.key.hasPrefix("skills/") || $0.key.hasPrefix("projects/") })
+        return (team, files)
     }
 
     // MARK: - Writing
@@ -272,7 +272,7 @@ final class HubTeams: ObservableObject {
             return
         }
         guard let read = await package(ref) else { result = "The team could not be read: \(proposal.name) is not added."; return }
-        var draft = TeamDraft(read.team, extra: read.extra)
+        var draft = TeamDraft(read.team, files: read.files)
         var settings = RoleSettings()
         settings.agent = RoleSettings.Agent(rawValue: proposal.agent) ?? .claude
         settings.tokens = proposal.tokens
@@ -292,7 +292,7 @@ final class HubTeams: ObservableObject {
         let slug = TeamFormat.slugify(clean)
         guard !slug.isEmpty else { result = "The role needs a name with letters or digits."; return false }
         guard let read = await package(ref) else { result = "The team could not be read: \(clean) is not added."; return false }
-        var draft = TeamDraft(read.team, extra: read.extra)
+        var draft = TeamDraft(read.team, files: read.files)
         guard !draft.roles.contains(where: { $0.slug == slug }) else { result = "\(clean) is already in the team."; return false }
         var settings = RoleSettings()
         settings.agent = RoleSettings.Agent(rawValue: agent) ?? .claude
@@ -314,7 +314,7 @@ final class HubTeams: ObservableObject {
     @discardableResult
     func setDirector(_ ref: HubProjectRef, digestEvery: Int??, freshEachWake: Bool?) async -> Bool {
         guard let read = await package(ref), let director = read.team.director ?? Optional(read.team.manager) else { return false }
-        var draft = TeamDraft(read.team, extra: read.extra)
+        var draft = TeamDraft(read.team, files: read.files)
         guard let index = draft.roles.firstIndex(where: { $0.slug == director }) else { return false }
         if let digestEvery {
             if let every = digestEvery { draft.roles[index].settings.wake = .timer; draft.roles[index].settings.every = every }

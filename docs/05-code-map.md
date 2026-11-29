@@ -1,14 +1,14 @@
 # Code map
 
-~140,600 lines of Swift across fourteen targets. For each file: what it contains, why
+~141,100 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  42,651 lines · 278 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  42,856 lines · 279 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,509 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  27,589 lines · 172 files   1882 cases, instantaneous
-  LampBoardE2E/    7,381 lines · 29 files   246 cases, the real binary
+  LampBoardTests/  27,824 lines · 173 files   1893 cases, instantaneous
+  LampBoardE2E/    7,400 lines · 29 files   246 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -2464,6 +2464,14 @@ project's team files and nothing else — `TEAM.md`, the sidecar, `agents/`, `sk
 `projects/` — so a project's README, `CLAUDE.md` or `AGENTS.md` is never judged; it
 writes them whole, and moves a leaving role's folder aside, never deleting it.
 
+### `TeamMerge.swift`
+A team written over the files it came from (D223): a key edited is the only line that
+changes; the keys LampBoard has no name for (`tags`, `requiredSkills`, `owner`, `model`),
+comments, order, quotes and line ends stay as they were. A team's scripts and pictures
+are never written.
+
+> **Touching here** can lose what a person wrote by hand: `TeamMergeSuite` compares bytes.
+
 ### `TeamDraft.swift`
 The team a sheet edits (New project, «Add a team…», «Change team…»): roles on or off,
 Flat or Org chart, the director, the account, the budget; what a role that is off
@@ -3255,7 +3263,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1882 cases
+## `LampBoardTests/` — 1893 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3724,5 +3732,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and thirty-two violations and demands two hundred and thirty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and thirty-four violations and demands two hundred and thirty-four catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

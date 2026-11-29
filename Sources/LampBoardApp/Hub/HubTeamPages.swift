@@ -376,7 +376,7 @@ struct HubTeamChangePage: View {
         if change {
             guard let read = await teams.package(ref) else { return }
             original = read.team
-            draft = TeamDraft(read.team, extra: read.extra)
+            draft = TeamDraft(read.team, files: read.files)
             start = .current
             if let preset = teams.preset {
                 teams.preset = nil

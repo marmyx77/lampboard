@@ -254,7 +254,9 @@ It reads only the team's files: `TEAM.md`, the sidecar, and what sits under
 
 The Hub writes a team with `lampd team apply --folder <abs> --files -` (the files as
 `{"files": {path: text}, "remove": [role]}` on standard input): checked before
-anything is written, then registered in `teams.json` with its folder and roles. A
+anything is written, then registered in `teams.json` with its folder and roles. Only a
+file whose bytes change is written, with the mode it had; a file that is not text is
+never written over with nothing (D223). A
 role that leaves passes its open items on, as `lampd item gone` does, and its folder
 is kept under the state directory's `removed-roles/`, never deleted.
 `lampd team live` prints every team as it runs, which the Mac draws in the Hub.
