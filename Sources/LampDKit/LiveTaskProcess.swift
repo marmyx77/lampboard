@@ -71,7 +71,7 @@ public struct LiveTaskProcess: TaskProcess {
         do {
             child = try RunSpawn.start(invocation.tool, invocation.arguments, directory: invocation.directory, environment: environment)
         } catch let failure as RunSpawn.Failure {
-            throw Command.Failure.couldNotStart(tool: invocation.tool, reason: String(cString: strerror(failure.code)))
+            throw RunStartFailure(tool: invocation.tool, code: failure.code)
         }
         let shared = Shared(tail: limits.outputTail)
         let readers = Self.read(child, invocation: invocation, shared: shared, line: line)

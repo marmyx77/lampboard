@@ -36,6 +36,7 @@ let suites: [TestSuite] = [
     RunProcessSuite.suite,
     RunHealSuite.suite,
     RunCircuitSuite.suite,
+    ItemRefusalSuite.suite,
     NodeTodaySuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),

@@ -96,7 +96,7 @@ enum RunCircuitSuite {
             let list = m.call(["task", "list"]).out
             t.expect(list.contains("ok  done  run 1 finished") && list.contains("pass") && list.contains("stopped sleep"), list)
             let unit = (try? String(contentsOfFile: m.home + "/units", encoding: .utf8)) ?? ""
-            t.expect(unit.contains("--property=KillMode=control-group") && unit.contains("--property=RuntimeMaxSec=3900"), unit)
+            t.expect(unit.contains("--property=KillMode=control-group") && unit.contains("--property=RuntimeMaxSec=3900") && unit.contains("--property=TimeoutStopSec=45") && unit.contains("--property=Restart=no"), unit)
         },
 
         TestCase("A signed-out account, a spent window and a failure with no name: each its item, in the Inbox the person reads") { t in

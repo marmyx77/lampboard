@@ -62,6 +62,9 @@ extension TaskExecutor {
     }
 
     private func write(_ item: RegistroItem, now: Date) {
+        // Its latest words are the ones shown: the class may be another one by now.
+        var item = item
+        item.edition = 1
         try? RegistroStore(paths: paths).append([RegistroEvent(at: now, .created(item))])
     }
 

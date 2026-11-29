@@ -73,7 +73,9 @@ enum RunProcessSuite {
 
         TestCase("E-E4: no variable of a Claude session or of systemd reaches a run, inherited or given (server-utils.test.ts:798)") { t in
             let names = ["NOTIFY_SOCKET", "LISTEN_FDS", "LISTEN_PID", "LISTEN_FDNAMES", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION",
-                         "CLAUDE_CODE_PARENT_SESSION", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID"]
+                         "CLAUDE_CODE_PARENT_SESSION", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID",
+                         "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_CHILD_NOTES_DIR",
+                         "CLAUDE_CODE_EXECPATH", "CLAUDE_PID"]
             for name in names { setenv(name, "inherited", 1) }
             defer { for name in names { unsetenv(name) } }
             with { folder in
@@ -204,6 +206,12 @@ enum RunProcessSuite {
                 let none = TaskRunner.run(spec, process: LiveTaskProcess(), claude: folder + "/not-there", home: "/home/dev")
                 t.expectEqual(none.failure?.code, .couldNotStart)
                 t.expect(none.failure?.detail.contains("No such file") == true, none.failure?.detail ?? "")
+                t.expectEqual(none.failure?.cause, "ENOENT", "the code of the error, not its words")
+                _ = FileManager.default.createFile(atPath: folder + "/plain", contents: Data("x".utf8), attributes: [.posixPermissions: 0o644])
+                t.expectEqual(TaskRunner.run(spec, process: LiveTaskProcess(), claude: folder + "/plain", home: "/home/dev").failure?.cause, "EACCES")
+                let command = TaskSpec(id: "t1", adapter: .command, folder: folder + "/work", instructions: "x", command: TaskRunnerSuite.script(in: folder, "bad", "exit 0"))
+                _ = FileManager.default.createFile(atPath: folder + "/bad", contents: Data([0x7F, 0x45, 0x4C, 0x46, 0]), attributes: [.posixPermissions: 0o755])
+                t.expectEqual(TaskRunner.run(command, process: LiveTaskProcess(), claude: nil, home: "/home/dev").failure?.cause, "ENOEXEC", "a command's too")
                 // Instructions nobody reads hold nobody.
                 var long = spec
                 long.instructions = String(repeating: "word ", count: 200_000)

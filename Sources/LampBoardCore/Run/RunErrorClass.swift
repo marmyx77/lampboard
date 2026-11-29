@@ -95,15 +95,6 @@ public enum RunErrorClass: String, Codable, Sendable, CaseIterable {
         }
     }
 
-    /// Only a person clears it: never waited for, never tried again by itself.
-    public var needsPerson: Bool {
-        switch self {
-        case .loginRequired, .accountAction, .quotaAction, .modelQuota, .networkAction, .modelNotFound, .configuration, .couldNotStart:
-            return true
-        default: return false
-        }
-    }
-
     /// The next run must not go on from this run's session (E26).
     public var dropsSession: Bool {
         switch self {

@@ -86,7 +86,7 @@ struct ClaudeRunner {
             }
         } catch {
             return (ClaudeTaskRun.result(spec: spec, stdout: "", stderr: "", exitCode: -1, startedAt: started, endedAt: now(),
-                                         interruption: .couldNotStart("\(error)"), account: account), false, true)
+                                         interruption: .couldNotStart("\(error)", cause: RunFailureCause.of(error)), account: account), false, true)
         }
         var stream = reading.stream
         // A process that tells no line as it comes is read from what it left.

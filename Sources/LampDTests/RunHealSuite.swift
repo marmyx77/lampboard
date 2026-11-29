@@ -138,6 +138,7 @@ enum RunHealSuite {
             t.expectEqual(items.first?.count, 13)
             t.expectEqual(items.first?.item.kind, .onlyYou)
             t.expectEqual(items.first?.item.gesture, true)
+            t.expect(items.first?.item.title.contains("needs you") == true, "what it says now is the latest: \(items.first?.item.title ?? "")")
             t.expectEqual(open(p, "executor:quota:").count, 0, "nothing waits for a reset there is not")
         },
 

@@ -50,6 +50,12 @@ public struct RunBilling: Codable, Sendable, Equatable {
         case subscription
         /// Another cloud's meter.
         case meteredApi = "metered_api"
+        /// A word of a later version.
+        case unknown
+
+        public init(from decoder: Decoder) throws {
+            self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
     }
 
     public var provider: String

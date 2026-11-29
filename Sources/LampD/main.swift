@@ -195,11 +195,7 @@ case "item", "voce":
         // What the person does from a phone or a terminal, carried out here and now.
         let desk = ItemDesk(paths: paths)
         let now = Date()
-        if let why = desk.refusal(action, now: now) {
-            desk.keep(action, device: device, now: now)
-            fail(why, code: 1)
-        }
-        do { _ = try desk.write(action, device: device, now: now) } catch { fail("\(error)", code: 1) }
+        do { if let refused = try desk.take(action, device: device, now: now) { fail(refused.why, code: 1) } } catch { fail("\(error)", code: 1) }
         desk.follow(action, device: device, now: now)
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
         exit(0)
