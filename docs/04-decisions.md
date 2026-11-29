@@ -7831,10 +7831,14 @@ does not exist. Of the team pages' twenty-four that did:
   it wakes, how it runs, its permissions, its cap and its machine; the project's account,
   fallback and weekly budget; the manager's digest timer and fresh start. The kept value is
   drawn dimmed, takes no click, and the plain reason is beside it. Nothing is rewritten: what
-  a team's file says stays in it, word for word, for the code that will read it.
+  a team's files say and nobody edited stays in them, byte for byte (`TeamMerge`): keys
+  LampBoard has no name for, comments, order. A team's scripts and pictures are never
+  written; a *Change team…* had written them empty.
 - **Taken out**: *Interview me*; the tick boxes of *How it works* that were not so (a wake on
   your words, one mailbox, progress only in the Registro are unticked or said as they are);
   the promises New project wrote into `CLAUDE.md` (parking at 80%, what a limit does).
+- **This Mac** has no lampd and keeps no Registro: its sheets, its *How it works* and its Rules
+  say that nothing follows what is written, and no rule there is ticked.
 - **Made true**: *Goal* is a field of New project, written as `CLAUDE.md`'s `- Goal:` line,
   which the project's page reads; a timer in a role's file silences no absence; the viewer's
   links say *Open CLAUDE.md*, because it does not edit.
@@ -7864,102 +7868,35 @@ nobody was told.
 **Signal to revisit.** The node writing the role on the yes: then every device's yes is the
 same, and the Mac must stop writing it.
 
-## D222 · The team's keys and their readers are a list, checked at every run
+## D222 · A key nothing reads cannot be set by an app, and every other has a reader and a case
 
-**Decided.** `Contracts/team-keys.json` names each key of a team with what reads it: code that
-acts (`engine`, `act`), the file it makes (`file`), or nothing, with the reason. The gate
-*Every control of the team pages has a reader* finds what the pages write in their source and
-fails on a key the list does not have, one nothing reads, a reader no longer in the code, or a
-key of the types the list forgot.
+**Decided.** A lock, a list, a drive and a scan.
 
-**Why.** Every suite was green over the twenty-four: a suite asks whether the key is written.
-Run over the tree before D220 the check names nine keys written by controls and read by
-nothing.
+- **The compiler.** A key of a team nothing reads is `internal(set)` in the Core, and no
+  public initialiser takes one: a page, a helper, an alias, a key path or a file added
+  tomorrow, on the Mac or the phone, does not compile. The Core carries what a file or a
+  proposal says, from a short list of lines.
+- **The list**, `Contracts/team-keys.json`: each key with what reads it, the case that goes
+  red when it stops, and, where lampd alone reads it, the sentence said on a Mac that has
+  none (`TeamStanding.ThisMac`).
+- **The drive** (`TeamKeysSuite`, in lampd's suite): each key of the model is changed, written
+  as the app writes it, applied by lampd and read by its engine with a fake launcher; a key
+  that acts must be seen to (`seen`: where a question goes, whom a wake is for, what it runs,
+  whom a gift reaches, where a leaving role's items go, who is told of silence), and a key
+  that nothing reads must change nothing but its file. A key with no drive is red.
+- **The scan**, the second line: *Every control of the team pages has a reader*, holds both, and reads every
+  Swift file of the apps for a control that does nothing: an empty body, a constant binding,
+  a state no line reads, a preference only its own pane reads. It runs nothing: it cannot
+  see a closure that calls a function that does nothing, a state read only to draw itself,
+  or a reader that is there and does nothing (the drive sees that one, for a team's keys).
+  An effect neither the drive nor the cases look at is seen by nobody.
 
-**Signal to revisit.** A control that writes by a road the check does not see: a helper in a
-file that is not in its `pages`.
-## D210 · The engine's rows are in SQLite, in `lampd` alone
+Every sentence of the team pages is said for who holds the team (`TeamStanding.Place`): a
+machine's lampd, or nobody, as a folder of this Mac.
 
-**Decided.** Runs, wakes, roles, deliveries, requests, products, costs and routines are rows
-of `engine.db`, a SQLite file in `lampd`'s state folder. SQLite 3.54.1 is vendored as its
-amalgamation (`Vendor/SQLite`, public domain) and built as a C target. It is in `lampd`, not
-in the Mac app, the phone or the Core. The Registro stays `registro.jsonl`, and its shape and
-the `v1` payloads do not change.
+**Why.** The first gate read five files by name and knew five kinds of control; a verifier
+planted seventeen and twelve lived. And what lampd does was promised, on the same pages, to a
+team of a Mac that has none.
 
-WAL, every commit synced, foreign keys on, one writer at a time that takes its place before
-it reads. A state moves by compare-and-set, and the writer that lost is written down.
-
-**Why.** A run's end writes ten things that must be so together. Over files, each with its
-lock, a killed process leaves some of them: an answer marked delivered by a wake whose run
-was never read was one (29 November 2026).
-
-**Discarded.** Files of lines with a lock and a transaction log of our own: it is a database
-written again, and unproved. The system's library: the Static Linux SDK has no
-`libsqlite3.a`, and a dynamic one is what `lampd` must not have. The Registro in the same
-file: agents, adapters and an older `lampd` read and append its lines.
-
-**Signal to revisit.** A `lampd` that must read its rows from two machines.
-
-## D211 · A store that cannot be opened stops the engine, not the lights
-
-**Decided.** A store that is damaged, not `lampd`'s, with a step this `lampd` does not know,
-or with a step edited after it was applied, is not opened, not repaired and not written. No
-task starts and no wake is let go; `status` and `doctor` say why. The service goes on: rows,
-hooks, notifications and the Registro do not come from it.
-
-The store is read whole when the service starts and before a migration. A migration is made
-after a copy of the file, each step in one transaction.
-
-**Why.** Refusing to start the service for the engine's sake would put out the lights of
-every session on the machine, for a file they do not read.
-
-**Signal to revisit.** A light whose colour comes from the store.
-
-## D212 · The steps of the schema have a number per lane, not a line
-
-**Decided.** Each lane of the parity work has ten numbers and a file of its own. A step is
-applied when it is known and not applied, in the order of the numbers, whatever was applied
-after it. It depends on the contract's tables and on its own lane's, and on no other lane's.
-
-**Why.** Five writers adding to one line of versions either wait for each other or renumber
-what one of them has already run.
-
-**Signal to revisit.** A step that must change another lane's table: it is the contract's,
-and has a number under ten.
-
-## D213 · The files of before are written after every commit, until going back is given up
-
-**Decided.** `tasks.jsonl` and `task-runs.jsonl` are read in once, and from then on written
-after each commit in their own shape, through the outbox. An older `lampd` put back finds
-them current; what it appends is read in when the newer is back. docs/11 says what survives
-and what does not.
-
-**Why.** An update of `lampd` is a file replaced on a running machine, and its undoing must
-be the same.
-
-**Discarded.** Reading them in and leaving them as they were: the older one would start
-again a task already done.
-
-**Signal to revisit.** A release after which nobody would put back one from before: the two
-files are then left, by a decision of its own.
-
-## D214 · A state is a table, and what is not in it is refused
-
-**Decided.** Run, wake, piece of work, role, delivery, request, product, cost, routine and a
-routine's run each have their states, their events and one table in the Core, and every pair
-has one answer: it moves, it changes nothing, or it is refused. docs/11 carries the tables,
-and a check reads them against the code, and the columns against the file.
-
-Three differences from Paperclip, for one person on their own machines:
-
-- a Stop of a run that was launched and not yet claimed is a Stop (`stopping`), since the
-  unit may be alive; theirs cancels it from `queued` only;
-- a piece of work has named events and not any status after any other, so that «who may say
-  done» has a place to be refused;
-- a cost event is replaced by another that names it, never changed.
-
-**Why.** Five lanes write the same states. A pair nobody thought of must be refused and said,
-not allowed by a missing `if`.
-
-**Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
-to ask for: the line is missing from its table.
+**Signal to revisit.** A key that gains a reader: its setter opens in the change that brings
+the reader. A control that does nothing in a way none of the three sees.

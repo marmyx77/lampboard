@@ -1,4 +1,4 @@
-import LampBoardCore
+@testable import LampBoardCore
 import Foundation
 import TestKit
 
@@ -38,7 +38,7 @@ enum ProjectPageSuite {
             t.expectEqual(nodes.map(\.how), ["lampd wakes it on a class change, if set to", "nothing starts it by itself yet · reports to Director",
                                              "nothing starts it by itself yet · reports to Builder"], "what starts it, never what its file asks for (D220)")
             t.expectEqual(ProjectPage.nodes(team(mode: .flat)).map(\.how).first, "nothing starts it by itself yet", "a flat team's first role too")
-            t.expectEqual(ProjectPage.nodes(team(), lampd: false).first?.how, "no lampd holds this team: nothing wakes it", "read from a Mac's disk")
+            t.expectEqual(ProjectPage.nodes(team(), place: .thisMac).first?.how, "no lampd holds this team: nothing wakes it", "read from a Mac's disk")
             t.expectEqual(nodes.map(\.cost), ["1.5 M tokens this week", nil, "600k tokens this week"])
             t.expectEqual(nodes.map(\.isDirector), [true, false, false])
             t.expectEqual(ProjectPage.nodes(team(mode: .flat)).map(\.level), [1, 1, 1], "a flat team has no levels")
@@ -47,7 +47,7 @@ enum ProjectPageSuite {
 
         TestCase("The headings: the team's, You, the items that wait") { t in
             t.expectEqual(ProjectPage.teamHeading(team()), "Team · org chart · live")
-            t.expectEqual(ProjectPage.teamHeading(team(mode: .flat), lampd: false), "Team · flat · from its files")
+            t.expectEqual(ProjectPage.teamHeading(team(mode: .flat), place: .thisMac), "Team · flat · from its files")
             t.expectEqual(ProjectPage.teamHeading(nil), "Team · only your conversations · live")
             t.expectEqual(ProjectPage.you(needs: 2, team: false, conversations: 1), "1 conversation", "no team: how many conversations")
             t.expectEqual(ProjectPage.you(needs: 0, team: false, conversations: 3), "3 conversations")
@@ -97,16 +97,21 @@ enum ProjectPageSuite {
             t.expectEqual(charter.decideAlone, "merge to main after green checks and the reviewer's pass · deploy previews · deploy to production (it can be rolled back)")
             t.expectEqual(charter.account, "studio")
             t.expectEqual(charter.budget, "2 M tokens a week")
-            let rules = ProjectPage.rules(team: team(), charter: charter)
+            let rules = ProjectPage.rules(team: team(), charter: charter, place: .lampd)
             t.expectEqual(rules.map(\.label), ["Account", "Agents decide alone", "Always yours", "Weekly budget", "Its news comes"])
-            t.expectEqual(rules[0].value, "studio · a name, not active yet: " + TeamStanding.Inactive.account.reason)
+            t.expectEqual(rules[0].value, "studio · a name, not active yet: " + TeamStanding.Inactive.account.reason(.lampd))
             t.expect(rules[1].value.hasSuffix(" · a line of CLAUDE.md, an instruction: nothing enforces it"), rules[1].value)
             t.expect(rules[2].value.hasPrefix(NewProject.alwaysYours + " · an instruction"), rules[2].value)
-            t.expectEqual(rules[3].value, "3 M tokens · not active yet: " + TeamStanding.Inactive.budget.reason, "the team's budget, when it has one")
-            t.expect(ProjectPage.rules(team: nil, charter: charter)[3].value.hasPrefix("2 M tokens a week · not active yet: "), "and CLAUDE.md's")
-            let empty = ProjectPage.rules(team: nil, charter: ProjectPage.charter(claudeMD: "# x\n"))
-            t.expectEqual(empty.map(\.value)[0...1], ["default · a name, not active yet: " + TeamStanding.Inactive.account.reason,
+            t.expectEqual(rules[3].value, "3 M tokens · not active yet: " + TeamStanding.Inactive.budget.reason(.lampd), "the team's budget, when it has one")
+            t.expect(ProjectPage.rules(team: nil, charter: charter, place: .lampd)[3].value.hasPrefix("2 M tokens a week · not active yet: "), "and CLAUDE.md's")
+            let empty = ProjectPage.rules(team: nil, charter: ProjectPage.charter(claudeMD: "# x\n"), place: .thisMac)
+            t.expectEqual(empty.map(\.value)[0...1], ["default · a name, not active yet: nothing runs a team of this Mac. The name is kept in the team's file.",
                                                         "nothing written yet"])
+            t.expectEqual(empty[4].value, "on Today, from its conversations · nothing of it comes to the Inbox: this Mac keeps no Registro")
+            t.expect(empty[2].value.hasSuffix(" · an instruction: nothing on this Mac enforces it"), empty[2].value)
+            t.expectEqual(rules[4].value, "in the Inbox and on Today, where its machine runs lampd")
+            let mine = ProjectPage.rules(team: team(), charter: charter, place: .thisMac)
+            t.expect(!mine.map(\.value).joined().contains("lampd"), "a project of this Mac is promised nothing a lampd does: \(mine)")
             t.expectEqual(empty[3].value, "not set")
             t.expectEqual(ProjectPage.charter(claudeMD: "# x\n").goal, nil, "no goal: the page says the line to write")
         },

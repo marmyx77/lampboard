@@ -248,6 +248,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case .changeTeam(let ref)?: out["page"] = "changeTeam:" + ref.root
         case .teamHow(let ref)?:
             out["page"] = "teamHow:" + ref.root
+            out["how"] = TeamStanding.how(teams.place(ref))
             if let live = teams.team(ref)?.live {
                 let m = ProjectPage.measured(live)
                 out["measured"] = m.lead + m.figures + (m.close.isEmpty ? "" : " " + m.close) + m.rest
@@ -269,12 +270,12 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             if let found = teams.team(ref) {
                 let host = found.host, live = found.live
                 out["column"] = [
-                    "from": host ?? "this Mac", "project": live.project, "header": HubTeamText.header(live, lampd: host != nil),
-                    "roles": HubTeamText.lines(live, lampd: host != nil), "proposals": live.proposals.map(\.role),
+                    "from": host ?? "this Mac", "project": live.project, "header": HubTeamText.header(live, place: teams.place(ref)),
+                    "roles": HubTeamText.lines(live, place: teams.place(ref)), "proposals": live.proposals.map(\.role),
                     "brake": live.brake, "absences": live.absences, "problems": live.problems,
                 ] as [String: Any]
             } else {
-                out["column"] = ["project": ref.name, "header": HubTeamText.header(nil), "roles": [String]()] as [String: Any]
+                out["column"] = ["project": ref.name, "header": HubTeamText.header(nil, place: teams.place(ref)), "roles": [String]()] as [String: Any]
             }
         }
         return out
@@ -611,7 +612,6 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let o = wish["createProject"] as? [String: Any] {
             var p = NewProject(name: o["name"] as? String ?? "", parent: o["parent"] as? String ?? "", host: o["host"] as? String,
                                purpose: o["purpose"] as? String ?? "", goal: o["goal"] as? String ?? "", git: o["git"] as? Bool ?? false,
-                               account: o["account"] as? String ?? "default", budget: o["budget"] as? Int,
                                team: Self.draft(o, name: o["name"] as? String ?? ""))
             p.remote = o["remote"] as? String ?? ""
             Task { [weak self] in
@@ -621,14 +621,14 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let o = wish["applyTeam"] as? [String: Any], let r = ref(o) {
             Task { [weak self] in
                 let current = await teams.package(r)
-                guard var draft = o["template"] != nil ? Self.draft(o, name: r.name) : current.map({ TeamDraft($0.team, extra: $0.extra) }) else {
+                guard var draft = o["template"] != nil ? Self.draft(o, name: r.name) : current.map({ TeamDraft($0.team, files: $0.files) }) else {
                     return
                 }
                 if o["template"] == nil { Self.adjust(&draft, o) }
                 let slug = TeamDraft.slug(folder: r.name)
                 var leaving: [String] = []
                 if let old = current?.team {
-                    let change = TeamChange(project: r.name, from: old, to: draft.package(slug: slug))
+                    let change = TeamChange(project: r.name, from: old, to: draft.package(slug: slug), items: teams.place(r) == .lampd)
                     teams.lastChange = change
                     leaving = change.diff.leaving
                 }

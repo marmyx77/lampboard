@@ -31,21 +31,29 @@ public struct NewProject: Sendable, Equatable {
     public var remote: String
 
     // 2 · Who pays and who signs
-    public var account: String
+    /// Kept: no control sets it (`TeamStanding`).
+    public internal(set) var account: String
     /// Where it would go when the account runs out: written down, not active yet.
-    public var fallback: String?
+    public internal(set) var fallback: String?
 
     // 3 · The rules
     public var alone: Alone
     /// Tokens a week: written down, not active yet.
-    public var budget: Int?
+    public internal(set) var budget: Int?
 
     // 4 · The team: nil, just the person's conversations.
     public var team: TeamDraft?
 
     public init(name: String = "", parent: String = "", host: String? = nil, purpose: String = "", origin: String = "",
-                audience: String = "", goal: String = "", git: Bool = true, remote: String = "", account: String = "default",
-                fallback: String? = nil, alone: Alone = Alone(), budget: Int? = nil, team: TeamDraft? = nil) {
+                audience: String = "", goal: String = "", git: Bool = true, remote: String = "", alone: Alone = Alone(),
+                team: TeamDraft? = nil) {
+        self.init(name: name, parent: parent, host: host, purpose: purpose, origin: origin, audience: audience, goal: goal, git: git,
+                  remote: remote, account: "default", fallback: nil, alone: alone, budget: nil, team: team)
+    }
+
+    init(name: String, parent: String, host: String? = nil, purpose: String = "", origin: String = "",
+         audience: String = "", goal: String = "", git: Bool = true, remote: String = "", account: String,
+         fallback: String? = nil, alone: Alone = Alone(), budget: Int?, team: TeamDraft? = nil) {
         self.name = name
         self.parent = parent
         self.host = host
@@ -69,7 +77,10 @@ public struct NewProject: Sendable, Equatable {
     /// What the two lists of rules are: lines agents read.
     public static let instruction = "a line of CLAUDE.md, an instruction: nothing enforces it"
     /// Which of «always yours» something enforces, and where.
-    public static let alwaysYoursHow = "an instruction; where its hook is installed, lampd's guard also stops root, store review, mail out, payments and key changes it recognises"
+    public static func alwaysYoursHow(_ place: TeamStanding.Place) -> String {
+        "an instruction" + (place == .lampd ? "; where its hook is installed, lampd's guard also stops root, store review, mail out, payments and key changes it recognises"
+            : ": nothing on this Mac enforces it")
+    }
 
     /// The folder's name: the project's name as a slug.
     public var folderName: String { TeamFormat.slugify(name) }

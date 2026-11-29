@@ -4,24 +4,24 @@ import Foundation
 /// `teams.json`, `{"<project>": {"mode": "org", "director": "director"}}`.
 public struct TeamsConfig: Codable, Equatable, Sendable {
     public struct Team: Codable, Equatable, Sendable {
-        public var mode: RegistroRouting.Mode
-        public var director: String?
+        public internal(set) var mode: RegistroRouting.Mode
+        public internal(set) var director: String?
         /// The director's conversation, to tell whether it answers (Q8).
         public var directorSession: String?
-        public var account: String?
+        public internal(set) var account: String?
         /// The team's folder, absolute (`lampd team apply` writes it); the
         /// folder the director works in, for the executor (§13 step 8).
-        public var folder: String?
+        public internal(set) var folder: String?
         /// The roles it had when last applied: who leaves at the next change.
-        public var roles: [String]?
+        public internal(set) var roles: [String]?
         /// The adapter that runs the director, and its settings (the executor).
-        public var adapter: TaskAdapter?
+        public internal(set) var adapter: TaskAdapter?
         /// The `command` adapter's executable.
-        public var command: String?
-        public var configDir: String?
-        public var maxTurns: Int?
+        public internal(set) var command: String?
+        public internal(set) var configDir: String?
+        public internal(set) var maxTurns: Int?
         /// A wake's token budget, below the executor's caps.
-        public var tokens: Int?
+        public internal(set) var tokens: Int?
         public init(mode: RegistroRouting.Mode, director: String?, directorSession: String? = nil, account: String? = nil,
                     folder: String? = nil, roles: [String]? = nil, adapter: TaskAdapter? = nil, command: String? = nil,
                     configDir: String? = nil, maxTurns: Int? = nil, tokens: Int? = nil) {

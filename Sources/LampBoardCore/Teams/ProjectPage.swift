@@ -19,11 +19,10 @@ public enum ProjectPage {
     }
 
     /// The team section's heading, before the mock's uppercase.
-    /// - Parameter lampd: whether a machine's `lampd` says it; a team of this Mac's disk
-    ///   is read from its files, and nothing runs it.
-    public static func teamHeading(_ team: TeamLive?, lampd: Bool = true) -> String {
+    /// A team of this Mac's disk is read from its files, and nothing runs it.
+    public static func teamHeading(_ team: TeamLive?, place: TeamStanding.Place = .lampd) -> String {
         guard let team else { return "Team · only your conversations · live" }
-        return "Team · " + (team.mode == .org ? "org chart" : "flat") + (lampd ? " · live" : " · from its files")
+        return "Team · " + (team.mode == .org ? "org chart" : "flat") + (place == .lampd ? " · live" : " · from its files")
     }
 
     /// The «You» node's line: what waits here, or, with no team, how many conversations.
@@ -76,12 +75,12 @@ public enum ProjectPage {
         public var isDirector: Bool
     }
 
-    public static func nodes(_ team: TeamLive, lampd: Bool = true) -> [Node] {
+    public static func nodes(_ team: TeamLive, place: TeamStanding.Place = .lampd) -> [Node] {
         team.roles.map { role in
             let director = team.mode == .org && role.slug == team.director
             return Node(slug: role.slug, level: team.mode == .org ? team.level(role) + 1 : 1, name: role.name,
                         badge: TeamStanding.badge(role, in: team), state: role.state, stateText: state(role),
-                        how: how(role, in: team, lampd: lampd), cost: role.weekTokens.map { "\(TeamChange.tokens($0)) tokens this week" },
+                        how: how(role, in: team, place: place), cost: role.weekTokens.map { "\(TeamChange.tokens($0)) tokens this week" },
                         isDirector: director)
         }
     }
@@ -98,9 +97,9 @@ public enum ProjectPage {
 
     /// What starts it today, then whom it reports to; what its file says of when and
     /// how it runs is not repeated as if it were so (D220).
-    public static func how(_ role: TeamLive.Role, in team: TeamLive, lampd: Bool = true) -> String {
+    public static func how(_ role: TeamLive.Role, in team: TeamLive, place: TeamStanding.Place = .lampd) -> String {
         let boss = role.reportsTo.flatMap { slug in team.roles.first { $0.slug == slug }?.name }
-        let start = team.mode == .org && role.slug == team.director ? TeamStanding.manager(lampd: lampd) : TeamStanding.notStarted
+        let start = team.mode == .org && role.slug == team.director ? TeamStanding.manager(place) : TeamStanding.notStarted
         return start + (boss.map { " · reports to \($0)" } ?? "")
     }
 
@@ -201,17 +200,17 @@ public enum ProjectPage {
         return out
     }
 
-    /// The Rules card, label then value, in the mock's order.
-    public static func rules(team: TeamLive?, charter: Charter) -> [(label: String, value: String)] {
+    /// The Rules card, label then value, in the mock's order; `place` is the project's.
+    public static func rules(team: TeamLive?, charter: Charter, place: TeamStanding.Place) -> [(label: String, value: String)] {
         let account = team?.account ?? charter.account ?? "default"
         return [
-            ("Account", "\(account) · a name, not active yet: \(TeamStanding.Inactive.account.reason)"),
+            ("Account", "\(account) · a name, not active yet: \(TeamStanding.Inactive.account.reason(place))"),
             ("Agents decide alone", charter.decideAlone.map { "\($0) · \(NewProject.instruction)" } ?? "nothing written yet"),
-            ("Always yours", NewProject.alwaysYours + " · " + NewProject.alwaysYoursHow),
+            ("Always yours", NewProject.alwaysYours + " · " + NewProject.alwaysYoursHow(place)),
             ("Weekly budget", (team?.budget.map { "\(TeamChange.tokens($0)) tokens" } ?? charter.budget).map {
-                "\($0) · not active yet: \(TeamStanding.Inactive.budget.reason)"
+                "\($0) · not active yet: \(TeamStanding.Inactive.budget.reason(place))"
             } ?? "not set"),
-            ("Its news comes", "in the Inbox and on Today"),
+            ("Its news comes", place == .lampd ? "in the Inbox and on Today, where its machine runs lampd" : TeamStanding.ThisMac.news.sentence),
         ]
     }
 }

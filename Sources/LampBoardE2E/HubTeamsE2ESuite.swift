@@ -101,14 +101,14 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(wish(["teamPage": "newProject"]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "newProject" }, "the page is at the centre: \(teams())")
                 a.expectEqual(wish(["createProject": ["name": "Atlas Shop", "parent": development, "purpose": "The shop's site",
-                                                      "template": "product-engineering", "budget": 2_000_000, "git": true, "goal": "Ten shops"]]), 204)
+                                                      "template": "product-engineering", "git": true, "goal": "Ten shops"]]), 204)
                 let folder = development + "/atlas-shop"
                 a.expect(wait(10) { (teams()["result"] as? String)?.hasPrefix("Created") == true }, "\(teams())")
                 a.expect(teams()["page"] is NSNull, "the page closes")
                 let check = TeamFolder.check(folder: folder)
                 a.expect(check.isValid, "the folder checks: \(check.problems)")
                 a.expectEqual(check.team?.roles.map(\.slug), ["cto", "qa", "senior-coder"])
-                a.expectEqual(check.team?.budget, 2_000_000)
+                a.expectEqual(check.team?.budget, nil, "no control sets one")
                 a.expect(FileManager.default.fileExists(atPath: folder + "/.git"), "a git repository")
                 let md = (try? String(contentsOfFile: folder + "/CLAUDE.md", encoding: .utf8)) ?? ""
                 a.expect(md.hasPrefix("# Atlas Shop\n\n- What it is: The shop's site\n"), md)
@@ -124,6 +124,16 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(entry("atlas-shop")["roles"] as? [String], ["cto", "qa", "senior-coder"])
                 a.expect((report()["projects"] as? [String] ?? []).contains("+atlas-shop"), "in Projects: \(report()["projects"] ?? "")")
                 a.expect(wait(6) { (column()["roles"] as? [String])?.count == 3 }, "its column shows its team: \(column())")
+                // A team of this Mac, which no lampd holds: nothing a lampd does is promised.
+                a.expectEqual(wish(["teamHow": ["root": folder]]), 204)
+                a.expect(wait(4) { (teams()["how"] as? [String])?.isEmpty == false }, "\(teams())")
+                let how = teams()["how"] as? [String] ?? []
+                a.expectEqual(how.filter { $0.hasPrefix("[x]") }, [], "no rule is ticked")
+                a.expect(how.first?.hasPrefix("No lampd holds this team") == true, "\(how)")
+                a.expectEqual(wish(["projectPage": ["root": folder]]), 204)
+                a.expect(wait(4) { (teams()["project"] as? [String: Any])?["rules"] != nil }, "\(teams())")
+                let news = ((teams()["project"] as? [String: Any])?["rules"] as? [[String]])?.last ?? []
+                a.expect(news.last?.contains("nothing of it comes to the Inbox") == true, "\(news)")
                 a.expectEqual(column()["from"] as? String, "this Mac")
                 a.expectEqual(wish(["teamPage": "none"]), 204)
             },
@@ -155,14 +165,22 @@ enum HubTeamsE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 let folder = development + "/atlas-shop"
                 guard TeamFolder.hasTeam(folder) else { return a.fail("needs the project New project made") }
+                // Kept values a person wrote by hand: the sheet's write carries them.
+                let sidecar = folder + "/.lampboard.yaml"
+                let before = (try? String(contentsOfFile: sidecar, encoding: .utf8)) ?? ""
+                try? before.replacingOccurrences(of: "account: default\n", with: "account: studio\nbudget: 3000000\n")
+                    .write(toFile: sidecar, atomically: true, encoding: .utf8)
                 a.expectEqual(wish(["teamPage": ["change": folder]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "changeTeam:" + folder }, "\(teams())")
                 a.expectEqual(wish(["applyTeam": ["root": folder, "off": ["qa"], "add": ["Growth"]]]), 204)
                 a.expect(wait(8) { (entry("atlas-shop")["roles"] as? [String]) == ["cto", "growth", "senior-coder"] }, "\(entry("atlas-shop"))")
                 let t = teams()
-                a.expectEqual(t["diff"] as? [String], ["+ Growth joins", "− QA leaves: its open items go to CTO"])
+                a.expectEqual(t["diff"] as? [String], ["+ Growth joins", "− QA leaves"], "this Mac keeps no items to pass on")
                 a.expectEqual(t["heir"] as? String, "cto")
-                a.expectEqual(t["gone"] as? [String], ["atlas-shop/qa"])
+                a.expectEqual(t["gone"] as? [String], [])
+                a.expectEqual(TeamFolder.check(folder: folder).team?.budget, 3_000_000, "kept")
+                a.expectEqual(TeamFolder.check(folder: folder).team?.account, "studio", "kept")
+                a.expectEqual(TeamFolder.check(folder: folder).team?.role("senior-coder")?.settings.tokens, 2_000_000, "kept")
                 a.expect(!FileManager.default.fileExists(atPath: folder + "/agents/qa"), "qa left the folder")
                 let kept = (try? FileManager.default.contentsOfDirectory(atPath: home + "/.lampboard/removed-roles")) ?? []
                 a.expect(kept.contains { $0.hasPrefix("atlas-shop-qa-") }, "kept aside, not deleted: \(kept)")
@@ -241,6 +259,7 @@ enum HubTeamsE2ESuite {
                 // «How it works», a role at rest's last run, and the inline «+ Add role».
                 a.expectEqual(wish(["teamHow": ["root": shop]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "teamHow:" + shop }, "\(teams())")
+                a.expectEqual((teams()["how"] as? [String])?.filter { $0.hasPrefix("[x]") }.count, 3, "three rules are so with a lampd: \(teams()["how"] ?? "")")
                 a.expect((teams()["measured"] as? String)?.contains("Measured on shop: nothing yet.") == true, "the measure, the team's own: \(teams()["measured"] ?? "")")
                 a.expectEqual(wish(["roleRun": ["root": shop, "role": "qa"]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "roleRun:" + shop + "#qa" }, "\(teams())")

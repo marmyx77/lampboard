@@ -94,7 +94,7 @@ restore() {
     PROTECTED=()
 }
 
-trap 'restore; rm -rf "$WORK"' EXIT INT TERM
+trap 'restore; rm -f Apps/iOS/Sources/Views/Actions/BrandNewPage.swift; rm -rf "$WORK"' EXIT INT TERM
 
 # What the protected files look like right now, so that a mutation which no
 # longer applies is caught instead of silently proving nothing.
@@ -280,28 +280,45 @@ PY
 gate "Every control of the team pages has a reader"
 
 protect Sources/LampBoardApp/Hub/HubTeamPages.swift
-attack "a control back on a key nothing reads" "writes RoleSettings.runs, which nothing reads" <<'PY'
+attack "a control back on a key nothing reads" "binds a team's runs, which nothing reads" <<'PY'
 p = "Sources/LampBoardApp/Hub/HubTeamPages.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("HubKeptSettings(settings: r.settings)", 'Picker("", selection: role.settings.runs) {}', 1))
+open(p, "w").write(s.replace("HubKeptSettings(settings: r.settings, place: place)", 'Picker("", selection: role.settings.runs) {}', 1))
 PY
 
-protect Sources/LampBoardApp/Hub/HubNewProject.swift Sources/LampBoardCore/Teams/NewProject.swift
-attack "a new field of New project that nobody reads" "writes NewProject.colour, which the list does not have" <<'PY'
-p = "Sources/LampBoardCore/Teams/NewProject.swift"
+# A page the check has never heard of, on the phone, with a control that writes a state
+# nobody reads: found by what it is, not by its name.
+protect Apps/iOS/Sources/Views/Actions/ProjectViews.swift
+attack "a dead control in a file nobody listed" "BrandNewPage.swift:4 a control writes wakes, which nothing reads" <<'PY'
+p = "Apps/iOS/Sources/Views/Actions/BrandNewPage.swift"
+open(p, "w").write('import SwiftUI\n\nstruct BrandNewPage: View {\n    @State private var wakes = true\n'
+                   '    var body: some View { Toggle("Wake my team at night", isOn: $wakes) }\n}\n')
+p = "Apps/iOS/Sources/Views/Actions/ProjectViews.swift"
+open(p, "a").write("\n")
+PY
+rm -f Apps/iOS/Sources/Views/Actions/BrandNewPage.swift
+
+protect Sources/LampBoardCore/Teams/TeamFormat.swift
+attack "the lock taken off a key nothing reads" "RoleSettings.runs is read by nothing an app may set, and its setter is open" <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamFormat.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("    public var audience: String\n", "    public var audience: String\n    public var colour = \"\"\n", 1))
-p = "Sources/LampBoardApp/Hub/HubNewProject.swift"
-s = open(p).read()
-open(p, "w").write(s.replace("text: $p.audience)", 'text: $p.audience); TextField("", text: $p.colour)', 1))
+open(p, "w").write(s.replace("public internal(set) var runs", "public var runs", 1))
 PY
 
-# The control stays, and the engine stops reading what it writes.
+# The control stays, and the engine stops reading what it writes: the line is there, and never compiles.
 protect Sources/LampDKit/ItemReach.swift
 attack "the reader of a key gone from the engine" "Team.directorSession: its reader" <<'PY'
 p = "Sources/LampDKit/ItemReach.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if let team = teams.projects[project], team.director == role, let session = team.directorSession { return current(session) }", "// if let team = teams.projects[project], team.director == role, let session = team.directorSession { return current(session) }"))
+line = "        if let team = teams.projects[project], team.director == role, let session = team.directorSession { return current(session) }\n"
+open(p, "w").write(s.replace(line, "#if false\n" + line + "#endif\n"))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamStanding.swift
+attack "what a control does on a Mac with no lampd, said nowhere" "what is said on a Mac (ThisMac.conversation) is drawn nowhere" <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamStanding.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard place == .lampd else { return ThisMac.conversation.sentence }", "", 1))
 PY
 
 gate "Code ported from Paperclip is credited"
