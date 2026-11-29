@@ -2227,6 +2227,16 @@ old = 'head += "\\(MacNodeLink.eventHeader): \\(id)\\r\\nContent-Length:'
 open(p, "w").write(s.replace(old, 'head += "X-Unnamed: \\(id)\\r\\nContent-Length:', 1))
 PY
 
+# D208: in Auto the classifier decides. An ask put to the Mac all the same turns
+# the row amber at every command, on every device, for as long as the round trip.
+protect Sources/LampDKit/HookTee.swift
+attack_platform Scripts/test-lampd.sh "an ask of a session in Auto put to the Mac" "In Auto an ask is the classifier's" <<'PY'
+p = "Sources/LampDKit/HookTee.swift"
+s = open(p).read()
+old = "if route.path == AppConfig.checkPath, let decoded, !hooks.asksPerson(decoded.sessionId) {"
+open(p, "w").write(s.replace(old, "if false, let decoded, !hooks.asksPerson(decoded.sessionId) {", 1))
+PY
+
 # M9: a question the Mac holds that does not make the row amber is a phone
 # that hears nothing for 55 seconds.
 protect Sources/LampDKit/NodeHooks.swift
