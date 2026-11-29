@@ -11,8 +11,8 @@ struct HubArchivePlaces: View {
             filter("All", "all", place == .kept && by == "all") { feed.searchBy("all") }
             filter("You answered", "you", place == .kept && by == "you") { feed.searchBy("you") }
             filter("Without you", "others", place == .kept && by == "others") { feed.searchBy("others") }
-            filter("Expired", "expired", place == .expired) { feed.show(.expired) }
-            filter("Archived", "archived", place == .archived) { feed.show(.archived) }
+            filter("Expired", "expired", place == .expired) { feed.show(InboxList.Place.expired) }
+            filter("Archived", "archived", place == .archived) { feed.show(InboxList.Place.archived) }
         }
         .padding(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
         if let line = line { Text(line).words(12.5).foregroundStyle(HubPalette.muted).padding(EdgeInsets(top: 10, leading: 16, bottom: 2, trailing: 16)) }
