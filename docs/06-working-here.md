@@ -121,6 +121,8 @@ Every behaviour of theirs that was taken, refused or left for later is a line of
 The hashes need a mirror: `PAPERCLIP_MIRROR=<bare clone> Scripts/check-docs.sh`, with `npm ci --ignore-scripts` in `Scripts/upstream-watch`.
 The watch's own suite and its bite are a job of their own in CI: `npm test` and `npm run bite` there.
 Following upstream: `node Scripts/upstream-watch/watch.mjs follow --mirror … --to …`, then `triage`, then `report --triage`, then `advance` with what was closed and decided, when nothing is open (D282).
+An agent's word on what is its own to read: one JSON line each, `{"path", "name", "proposal": "no-effect" | "later" | "take" | "not-for-us" | "capability", "why"}`, given to `triage --proposals`.
+The judge: `judge/record.sh` (their calls, in an image of their code), `judge/ours.sh` (a tree of a branch with `swift/` in it), `judge/compare.mjs`, `judge/facts.mjs`, then `triage --facts`. It takes Docker and minutes; no gate runs it.
 
 ## Checking the contract with Claude Code
 
