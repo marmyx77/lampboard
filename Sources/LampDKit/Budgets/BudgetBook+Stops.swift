@@ -225,6 +225,14 @@ extension BudgetBook {
         try mark(row.id, "policy = ?, incident = ?, claim = 'none', claimBy = NULL, claimedAt = NULL, outcome = 'another cap holds it'", [.text(held.policy.id), .text(incident)])
     }
 
+    /// A role or a project that ended: nothing a cap stopped of it goes on, by whichever cap.
+    func gone(_ scope: BudgetScope) throws {
+        for row in try stops("claim IN ('none', 'pending')") {
+            guard let x = try tx.get(Engine.Execution.self, row.execution), scope.covers(Self.work(x)) else { continue }
+            try abandoned(row.id, "\(scope.words) is gone")
+        }
+    }
+
     /// «Keep stopped»: everything under this cap that a raise had let go on and
     /// that did not go yet stays with it.
     func stay(_ policy: BudgetPolicy, _ incident: BudgetIncident) throws {

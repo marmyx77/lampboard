@@ -434,6 +434,29 @@ enum BudgetEdgeSuite {
                 t.expectEqual(try b.store.read { tx in try ["ended", "started"].map { try tx.get(Engine.Execution.self, $0)?.status ?? "-" } }, ["done", "unknown"], "not put back")
             }
         },
+        TestCase("a role that ended: its incident and its card go with its cap, and what was stopped of it, raised or not, never goes on under the name") { t in
+            with(t) { b in
+                try b.cap(role, 100)
+                try b.cap(.project("shop"), 1000)
+                for id in ["raised", "kept"] { try b.run(id) }
+                try b.run("other", role: "cto")
+                try b.charge("x", 100)
+                for id in ["raised", "kept"] { try b.write { try $0.told(id + "#1") }; try b.end(id, .cancelled, by: "budget"); try b.suspend(id) }
+                guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
+                try b.write { try $0.raise(hard, to: 500, by: "person") }
+                try b.charge("y", 900)
+                try b.write { try $0.close(role, by: "lampd") }
+                t.expectEqual(try b.see { try $0.incidents() }.filter { $0.policy.hasPrefix("role:") && $0.state != .resolved }.count, 0)
+                t.expectEqual(try b.items().filter { $0.isOpen && $0.item.kind == .onlyYou }.count, 1, "the project's only")
+                t.expectEqual(try ["raised", "kept"].map { id -> String? in try b.stops(id)?.outcome }, ["shop/ceo is gone", "shop/ceo is gone"])
+                t.expectEqual(try b.stops("other")?.claim, BudgetStop.Claim.none, "another role's waits for the project's raise")
+                // Its name hired again: the cap over the project raised takes nothing of the one before.
+                guard let project = try b.open(.hard).first else { return t.fail("no incident") }
+                try b.write { try $0.raise(project, to: 5000, by: "person") }
+                let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
+                t.expectEqual(b.round(b.executor(launcher)).resumed, [])
+            }
+        },
         TestCase("a live run billed nobody knows how, and by whom, is owed at its card's price: never nothing") { t in
             with(t) { b in
                 let policy = try b.cap(.project("shop"), 1_000_000, .owed)
