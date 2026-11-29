@@ -157,6 +157,10 @@ enum HubColumnE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 click("Talk 3 | ")
                 a.expect(wait(5) { page() == "project:" + folder("bravo") }, "\(page() ?? "-") after \(report()["columnClick"] ?? "-"): \(log())")
+                // The click gave the window the keys: «Search or ask…» must not have taken them.
+                let shell = report()["app"] as? [String: Any] ?? [:]
+                a.expectEqual(shell["hubKey"] as? Bool, true, "the Hub has the keys")
+                a.expectEqual(shell["fieldHasKeys"] as? Bool, false, "and no field took them by itself")
                 _ = wish(["show": true])
                 a.expect(!wait(1.5) { page() != "project:" + folder("bravo") }, "opened again, the Hub is where it was: \(page() ?? "-")")
                 click("Talk 7 | ", keys: ["option"])

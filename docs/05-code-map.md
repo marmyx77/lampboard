@@ -6,9 +6,9 @@ it exists, and **what you would break** by touching it.
 ```
 Sources/
   LampBoardCore/  41,806 lines · 274 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    39,570 lines · 202 files   shell: AppKit, network, windows
+  LampBoardApp/    39,580 lines · 202 files   shell: AppKit, network, windows
   LampBoardTests/  26,962 lines · 169 files   1851 cases, instantaneous
-  LampBoardE2E/    7,233 lines · 29 files   240 cases, the real binary
+  LampBoardE2E/    7,237 lines · 29 files   240 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -2735,7 +2735,7 @@ the Dock when it was minimised (a panel's click does not activate LampBoard, and
 macOS 14 may not), redraws the sidebar when the panel changes — an order, a name,
 a mute —, and on a fake home says what it shows, for the tests.
 
-### `HubWindowShell.swift` · 240
+### `HubWindowShell.swift` · 276
 The Hub as the app's main window (D194): dressed for full screen, what it was on and
 where it was kept as they change and restored when it opens, hidden into the lights and
 back, the first close explained once, and what the menu bar and the lights ask of it.

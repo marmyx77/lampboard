@@ -13,6 +13,10 @@ final class HubWindowShell {
     /// Full screen, to take again when the person next comes to the Hub: at a
     /// launch behind their work it would move them to another Space.
     var fullScreenIsDue = false
+    /// Just opened, and not yet with the keys: a window gives its first field the
+    /// keys as it takes them, and «Search or ask…» would open its list over the
+    /// column, and take Return, before anyone asked.
+    var fieldsWait = false
     /// Leaving full screen, or the Dock, on the way to the lights: where the Hub
     /// was is not where it ends up.
     var isLeaving = false
@@ -110,6 +114,13 @@ extension HubWindowController {
     }
 
     func becameKey() {
+        if shell.fieldsWait {
+            shell.fieldsWait = false
+            // A hand on the window chose what it clicked.
+            if let window, !(NSApp.currentEvent.map { $0.type == .leftMouseDown && $0.window === window } ?? false) {
+                DispatchQueue.main.async { if window.firstResponder is NSText { window.makeFirstResponder(nil) } }
+            }
+        }
         guard shell.fullScreenIsDue, let window, !window.styleMask.contains(.fullScreen) else { return }
         shell.fullScreenIsDue = false
         DispatchQueue.main.async { window.toggleFullScreen(nil) }
@@ -232,6 +243,7 @@ extension HubWindowController {
 
     /// «Search or ask…»: the Hub's own ⌘K, pressed for the person, whoever draws the field.
     func searchOrAsk() {
+        shell.fieldsWait = false
         show()
         revealColumn()
         DispatchQueue.main.async { [weak window] in

@@ -28,6 +28,7 @@ extension AppDelegate {
             "hubPlace": preferences.hubPlace.rawValue,
             "hubVisible": window?.isVisible ?? false,
             "hubKey": window?.isKeyWindow ?? false,
+            "fieldHasKeys": window?.firstResponder is NSText,
             "hubMinimized": window?.isMiniaturized ?? false,
             "hubOnThisSpace": window?.isOnActiveSpace ?? false,
             "hubFullScreen": window?.styleMask.contains(.fullScreen) ?? false,

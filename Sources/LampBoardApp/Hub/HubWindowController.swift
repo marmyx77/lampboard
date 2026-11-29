@@ -130,7 +130,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// the answer, and taken out of the Dock when it was minimised (13 October
     /// 2026: «the Hub gets lost among the Mac's windows»).
     private func bringForward(_ window: NSWindow, quietly: Bool) {
-        let opening = !window.isVisible
+        // Whichever way it opens, and whenever it takes the keys (`becameKey`).
+        if !window.isVisible { shell.fieldsWait = true }
         if window.isMiniaturized { window.deminiaturize(nil) }
         // Hidden into the lights, the app is hidden with it.
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
@@ -141,10 +142,6 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         Presence.activate()
         window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
-        // A window gives its first field the keys as it opens: «Search or ask…» would
-        // open its list over the column, and take Return, before anyone asked.
-        guard opening else { return }
-        DispatchQueue.main.async { if window.firstResponder is NSText { window.makeFirstResponder(nil) } }
     }
 
     /// Opens the Hub on a session LampBoard just started.
