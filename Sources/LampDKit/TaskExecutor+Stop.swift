@@ -100,6 +100,7 @@ extension TaskExecutor {
         try tx.note(run: won.id, kind: .stopAsked, by: "stop", payload: .object([
             "by": .string(won.stopBy ?? "?"), "source": .string(request.source.rawValue), "reason": .string(request.reason)]))
         if waiting {
+            try CheckoutDesk.stoppedWaiting(tx, won)
             for wake in try WakeDesk.wakes(tx, of: won.id, [.queued]) { try WakeDesk.hold(tx, wake, WakeDesk.after(won)) }
             if var record = try tx.record(id) {
                 record.status = .suspended

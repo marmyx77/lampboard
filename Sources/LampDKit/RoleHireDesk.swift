@@ -45,6 +45,8 @@ public struct RoleHireDesk {
     public let paths: LampDPaths
     public var keeper: RoleKeeper
     public var now: () -> Date
+    /// Between the reading of the team's files and their writing.
+    var planned: () -> Void = {}
 
     public init(paths: LampDPaths, keeper: RoleKeeper, now: @escaping () -> Date = Date.init) {
         self.paths = paths
@@ -65,20 +67,38 @@ public struct RoleHireDesk {
 
     /// Why `lampd item` may not do this, or nil: an agent does not answer a proposal, its
     /// own least of all (D232); a role the person said may not propose does not (T-H12).
-    public static func refusal(_ arguments: [String], paths: LampDPaths, caller: Caller) -> String? {
+    public static func refusal(_ arguments: [String], paths: LampDPaths, caller: Caller, actor: RoleAssignment.Actor = .person, session: String? = nil) -> String? {
         func option(_ name: String) -> String? {
             arguments.firstIndex(of: "--" + name).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
         }
         let verb = arguments.dropFirst().first.map { $0.hasPrefix("--") ? "new" : $0 } ?? ""
         if verb == "new" {
-            guard option("kind") == ItemKind.roleProposal.rawValue, let project = option("project"), let role = option("role") else { return nil }
-            return RoleMay.refusal(paths: paths, project: project, role: role)
+            guard option("kind") == ItemKind.roleProposal.rawValue, let project = option("project") else { return nil }
+            // The role it says it is, and the one it is known to be.
+            let said = option("role"), known = actor.role.flatMap { $0.hasPrefix(project + "/") ? String($0.dropFirst(project.count + 1)) : nil }
+            return [said, known].compactMap { $0 }.lazy.compactMap { RoleMay.refusal(paths: paths, project: project, role: $0) }.first
         }
         // Every verb that closes an item or opens it again is an answer of a kind.
         let answers = ["answer", "close", "settle", "did", "done", "accept_unverified", "clear", "undo", "change", "reopen", "resolve"]
-        guard case .agent(let why) = caller, answers.contains(verb), let item = option("item"),
-              let entry = RegistroStore(paths: paths).state()[item], entry.item.kind == .roleProposal else { return nil }
-        return "a role proposal is the person's to answer (\(why))"
+        guard case .agent(let why) = caller, let item = option("item"), let entry = RegistroStore(paths: paths).state()[item] else { return nil }
+        // What a run changed of its team is not a run's to keep.
+        if entry.item.source.via == TeamEdits.via {
+            return (answers + ["withdraw"]).contains(verb) ? "a change of the team's files is the person's to answer for (\(why))" : nil
+        }
+        guard entry.item.proposal != nil || entry.item.kind == .roleProposal else { return nil }
+        // Another's is another's to take back; put off or marked read, it is the person who has not seen it.
+        if verb == "withdraw", actor.isAgent, !Self.wrote(entry, actor: actor, session: session) { return "\(item) was proposed by another: its proposer takes it back (\(why))" }
+        if entry.item.kind == .roleProposal, ["seen", "snooze", "give"].contains(verb) { return "a role proposal waits for the person, who reads it, puts it off and gives it (\(why))" }
+        // A role's proposal on its way to the director is the director's to settle, and nobody's to say yes to.
+        let mine = entry.item.kind == .roleProposal ? answers : RoleProposal.isRouted(entry.item) ? ["answer", "change", "undo", "reopen"] : []
+        return mine.contains(verb) ? "a role proposal is the person's to answer (\(why))" : nil
+    }
+
+    /// Whether this one wrote the item: as the role it is, or from the conversation it is filed from.
+    static func wrote(_ entry: RegistroState.Entry, actor: RoleAssignment.Actor, session: String?) -> Bool {
+        if let role = actor.role { return entry.item.owner.role.map { "\(entry.item.owner.project)/\($0)" == role } ?? false }
+        if let session, entry.item.owner.chain.contains(session) { return true }
+        return entry.item.owner.role == nil && entry.item.owner.chain.isEmpty
     }
 
     // MARK: from the role
@@ -86,17 +106,19 @@ public struct RoleHireDesk {
     // theirs: server/src/modules/agent-lifecycle/index.ts#decideHire at dadbc495
     /// The person's yes or no said to the role instead of to its item: the same answer,
     /// to the one proposal open for it.
-    public func answer(project: String, role: String, yes: Bool, caller: Caller) -> TeamCommand.Output {
+    /// - Parameter note: what to change of it: neither, yet (T-H08).
+    public func answer(project: String, role: String, yes: Bool, note: String? = nil, caller: Caller) -> TeamCommand.Output {
         if case .agent(let why) = caller { return .init(text: "a role proposal is the person's to answer (\(why))", code: 2) }
         guard let found = keeper.proposed(project).first(where: { $0.role == role }) else {
             return .init(text: "no proposal of \(role) waits for your yes in \(project)", code: 2)
         }
-        let action = RegistroAction(item: found.item, verb: .answer, option: yes ? RoleProposal.add : RoleProposal.notNow)
+        let action = RegistroAction(item: found.item, verb: .answer, option: note == nil ? (yes ? RoleProposal.add : RoleProposal.notNow) : nil, text: note)
         var desk = ItemDesk(paths: paths)
         desk.hire = { _ in }
         if let why = desk.refusal(action, now: now()) { return .init(text: why, code: 1) }
         do { _ = try desk.write(action, device: "lampd role", now: now()) } catch { return .init(text: "\(error)", code: 1) }
         desk.follow(action, device: "lampd role", now: now())
+        if note != nil { return .init(text: "changes asked for: its proposer is told, and proposes \(role) again", code: 0) }
         guard yes else { return .init(text: "not now: \(role) is not added", code: 0) }
         guard let hire = run(found.item) else { return .init(text: "\(role): the yes is kept; it could not be carried out now", code: 3) }
         switch hire.state {
@@ -225,13 +247,32 @@ public struct RoleHireDesk {
             return try fail(hire, "\(hire.role) is already a role of \(hire.project)", engine)
         case .there: break
         case .files(let new):
-            do { try TeamFolder.write(new, to: folder) } catch { return try fail(hire, "the role's files could not be written", engine) }
+            planned()
+            do {
+                // The files of the plan's own reading: changed since, they are read again.
+                try TeamDesk(paths: paths, folder: folder, now: now).commit(.init(write: new, base: files), by: "person", source: "hire")
+            } catch let refusal as TeamDesk.Refusal {
+                guard !refusal.stale else { return hire }
+                return try fail(hire, "the role's files could not be written: \((refusal.problems.isEmpty ? [refusal.description] : refusal.problems).joined(separator: "; "))", engine)
+            }
         }
         // Before the name is in teams.json: a role that nobody has tried never stands as one of old.
-        try keeper.hire(project: hire.project, role: hire.role)
+        // Its cap with its life, credited to who said yes.
+        do {
+            try keeper.hire(project: hire.project, role: hire.role, cap: hire.proposal.tokens, by: "person")
+        } catch let refusal as BudgetBook.Refusal { return try fail(hire, "its cap could not be set: \(refusal)", engine) }
         let applied = TeamCommand.apply(paths: paths, folder: folder, change: nil, now: now())
         guard applied.code == 0 else { return try fail(hire, applied.text, engine) }
-        return try set(hire, .written, engine)
+        let written = try set(hire, .written, engine)
+        tick(written, .written)
+        return written
+    }
+
+    /// A step of the yes done, on its item; once.
+    func tick(_ hire: Hire, _ step: RoleProposal.Step) {
+        let store = RegistroStore(paths: paths)
+        guard let entry = store.state()[hire.item], entry.item.steps?.indices.contains(step.rawValue) == true, entry.ticks[step.rawValue] == nil else { return }
+        try? store.append(RegistroEvent(at: max(now(), hire.updatedAt), .ticked(item: hire.item, step: step.rawValue, on: true, by: RoleProposal.maker)))
     }
 
     /// Prepared and tested: the yes was also to the one hello. Ready, or why not.
@@ -260,7 +301,15 @@ public struct RoleHireDesk {
         switch hire.state {
         case .ready:
             guard entry.settledAt == nil else { return }
-            try store.append([RegistroEvent(at: at, .resolved(item: hire.item, by: "lampd", result: "\(hire.proposal.name) is in the team, tested and ready"))])
+            tick(hire, .written); tick(hire, .tested); tick(hire, .ready)
+            var events = [RegistroEvent(at: at, .resolved(item: hire.item, by: RoleProposal.maker, result: "\(hire.proposal.name) is in the team, tested and ready"))]
+            // The same words asked in another item — a role's own, on its way to the director —
+            // ask for what is there.
+            events += store.state().all.filter { other in
+                other.isOpen && other.item.id != hire.item && other.item.owner.project == hire.project && other.item.proposal == hire.proposal
+            }.map { RegistroEvent(at: at, .withdrawn(item: $0.item.id, by: RoleProposal.maker)) }
+            try store.append(events)
+            RoleHiredHook(paths: paths, now: now).call(hire, log: keeper.log)
         case .failed:
             guard !entry.thread.contains(where: { $0.message.id == hire.messageId }) else { return }
             let words = "\(hire.proposal.name) is not ready: \(hire.reason ?? "it could not be made")"

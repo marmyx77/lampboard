@@ -84,7 +84,7 @@ public enum RegistroCommand {
         case "say":
             // An agent's reply: the person's own goes through `ItemDesk`.
             if need("device") != nil { return .failed("a device is the person's: from inside a conversation, item say takes none") }
-            guard let item = need("item"), let text = need("text")?.trimmed.nilIfEmpty else { return .failed("item say needs --item and --text") }
+            guard let item = need("item"), let text = need("text").map(LineBreaks.read)?.trimmed.nilIfEmpty else { return .failed("item say needs --item and --text") }
             guard text.count <= ItemMessage.maxText else { return .failed("--text is at most \(ItemMessage.maxText) characters") }
             return .wrote([RegistroEvent(at: now, .said(item: item, message: spoken(item, text, by: need("by") ?? state[item]?.item.owner.role, now: now),
                                                         back: o.flag("back") ? true : nil))], echo: item)

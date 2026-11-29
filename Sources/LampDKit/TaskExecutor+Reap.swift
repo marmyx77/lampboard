@@ -65,14 +65,20 @@ extension TaskExecutor {
     func proof(_ run: Engine.Run) -> Proof {
         if let boot = run.bootId, let bootId, boot != bootId { return .dead("the machine was restarted") }
         switch control.state(run.unit) {
-        case .inactive: return spawnedAlive(run) ? .alive : .dead("its process ended and said nothing")
+        case .inactive:
+            switch spawned(run) {
+            case .alive: return .alive
+            // Its process may live where this one cannot look (another PID namespace).
+            case .unsure: return .none
+            case .dead, nil: return .dead("its process ended and said nothing")
+            }
         case .active(let now):
             if let mine = run.invocation, let now, mine != now { return .dead("its unit is another run's") }
             return .alive
         // Nobody to ask of the unit: the lock of who ran it, let go by the kernel, is proof
         // that nobody will write its end; what it spawned is asked too.
         case .unknown:
-            guard [.running, .stopping, .settling].contains(run.state), RunLock.isFree(paths, run.execution, run.n) == true, !spawnedAlive(run) else { return .none }
+            guard [.running, .stopping, .settling].contains(run.state), RunLock.isFree(paths, run.execution, run.n) == true, [.dead, nil].contains(spawned(run)) else { return .none }
             return .dead("its process ended and said nothing")
         }
     }

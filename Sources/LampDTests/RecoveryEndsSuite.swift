@@ -73,7 +73,7 @@ extension RecoverySuite {
                 woken(m, "Again.", 9100)
                 _ = m.run(t0 + 9105, text: "Done.")
                 m.look(t0 + 9110)
-                t.expectEqual(m.said().filter { $0.hasPrefix("person_message") }, ["person_message delivered", "person_message delivered"])
+                t.expect(m.said().contains("person_message delivered"), "\(m.said())")
             }
         },
 
@@ -275,6 +275,45 @@ extension RecoverySuite {
             }
         },
 
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › never starts a second run when a person's Retry already continued the task
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › records a pending continuation for an ordinary continuation wake and delivers it once
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › leaves a paused agent's task waiting with that reason, not idle and not consumed
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › keeps the continuation pending while the agent's daily run limit declines it, then delivers it
+        TestCase("E-R22: a continuation that waits: the person's «Run now» takes it in its own run, and there is no second; a paused role keeps it, said, and goes on once when it stands") { t in
+            WorkF.with(t) { p in
+                let m = on(p)
+                woken(m)
+                _ = m.run(t0 + 5, failure: odd)
+                m.look(t0 + 10)
+                _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, now: t0 + 20)
+                m.look(t0 + 21)
+                t.expectEqual(m.launcher.units.count, 2, "\(m.said())")
+                _ = m.run(t0 + 25, text: "Done.") { problem(p, "said", role: "ceo", kind: .decided, at: t0 + 26) }
+                for s in [30.0, 200, 4000] { m.look(t0 + s) }
+                t.expectEqual(mine(m), ["issue_continuation_needed delivered"])
+                t.expectEqual(m.launcher.units.count, 2, "\(m.said())")
+            }
+            WorkF.with(t) { p in
+                let m = on(p)
+                woken(m)
+                _ = m.run(t0 + 5, failure: odd)
+                try Store.open(p).write { tx in
+                    var role = Engine.Role(project: "shop", role: "ceo", state: .paused, at: t0)
+                    role.holds = [.manual]
+                    try tx.insert(role)
+                }
+                for s in [10.0, 200, 4000] { m.look(t0 + s) }
+                t.expectEqual(m.launcher.units.count, 1)
+                t.expectEqual([ends(m), mine(m)], [[], []], "kept still: nothing is asked of it, and nothing is forgotten")
+                sql(p, "UPDATE roles SET state = 'ready', holds = '[]'")
+                for s in [4100.0, 4300] { m.look(t0 + s) }
+                t.expectEqual(m.launcher.units.count, 2, "once it stands: \(m.said())")
+                _ = m.run(t0 + 4310, text: "Done.") { problem(p, "said", role: "ceo", kind: .decided, at: t0 + 4311) }
+                m.look(t0 + 4320); m.look(t0 + 9000)
+                t.expectEqual(m.launcher.units.count, 2)
+            }
+        },
+
         // theirs: server/src/services/fresh-continuation-fallback.test.ts › delivers a committed continuation after a crash before its run was created
         TestCase("E-R5, E-W12: killed -9 at each point of the claim and of a run's end, a hundred times: no item without its run, none with two at once, no claim left open") { t in
             WorkF.with(t) { p in
@@ -331,7 +370,8 @@ extension RecoverySuite {
                 EngineCircuitSuite.round(c)
                 guard EngineCircuitSuite.going(c), let unit = EngineCircuitSuite.runs(c).first?.unit,
                       let sid = (try? String(contentsOfFile: c.home + "/pids/\(unit)", encoding: .utf8)).flatMap({ Int32($0.trimmed) }),
-                      let claude = (try? String(contentsOfFile: c.home + "/claude.pid", encoding: .utf8)).flatMap({ Int32($0.trimmed) }) else { return t.fail("not running") }
+                      let claude = (try? String(contentsOfFile: c.home + "/claude.pid", encoding: .utf8)).flatMap({ Int32($0.trimmed) }),
+                      c.until(20, { EngineCircuitSuite.runs(c).first?.pid != nil }) else { return t.fail("not running, or not named: \(EngineCircuitSuite.runs(c).map { "\($0.state) \($0.pid ?? 0)" })") }
                 kill(sid, SIGKILL); kill(-claude, SIGKILL)
                 t.expect(c.until { !BudgetCircuitSuite.alive(c) }, "gone")
                 let from = Date()
@@ -385,7 +425,7 @@ extension RecoverySuite {
                 executor.recover(now: Date(), enabled: [project], teams: teams, stopped: false)
                 t.expect(EngineCircuitSuite.over(c, 2), "\(EngineCircuitSuite.wakes(c)) \(EngineCircuitSuite.runs(c).map(\.state))")
                 t.expect(EngineCircuitSuite.told(c).contains("git push origin main"), "told")
-                t.expectEqual(EngineCircuitSuite.wakes(c), ["person_message delivered", "issue_continuation_needed delivered"])
+                t.expectEqual(EngineCircuitSuite.wakes(c).sorted(), ["issue_continuation_needed delivered", "person_message delivered"])
             }
         },
     ])

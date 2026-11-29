@@ -53,7 +53,7 @@ extension RecoveryDesk {
             try tx.post(RegistroEvent(at: tx.at, .created(item)))
             let told = "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)
             if let before = state.all.first(where: { $0.isOpen && $0.item.identityKey == told && $0.openedAt >= row.updatedAt.addingTimeInterval(-1) }) {
-                try tx.post(RegistroEvent(at: tx.at, .closed(item: before.item.id, reason: .superseded, by: "lampd")))
+                try tx.post(RegistroEvent(at: tx.at, .closed(item: before.item.id, reason: .recovered, by: "lampd")))
             }
         }
     }
@@ -156,5 +156,54 @@ extension RecoveryDesk {
         record.reason = why
         record.at = tx.at
         try tx.put(record)
+    }
+}
+
+/// What waits and nobody takes, and when recovery next has something to look at.
+extension RecoveryDesk {
+
+    static func moments(_ tx: StoreTransaction, after: Date) throws -> [Date] {
+        let grace = EngineRowCodec.stamp(after.addingTimeInterval(-AssignedWork.settling))
+        var out = try tx.query("SELECT min(endedAt) AS at FROM runs WHERE endedAt > ?", [.text(grace)]).compactMap { $0["at"]?.text.flatMap(EngineRowCodec.date)?.addingTimeInterval(AssignedWork.settling) }
+        for row in try tx.query("SELECT project, item, stateKey, max(at) AS at FROM recoveryClaims WHERE outcome = 'not_started' AND refusedAt > ? GROUP BY project, item",
+                                [.text(EngineRowCodec.stamp(after.addingTimeInterval(-RecoveryPace.most)))]) {
+            guard let project = row["project"]?.text, let item = row["item"]?.text, let key = row["stateKey"]?.text else { continue }
+            if let until = RecoveryPace.waitUntil(try tries(tx, project: project, item: item), key: key).until { out.append(until) }
+        }
+        return out.filter { $0 > after }
+    }
+
+    static func stalledKey(_ execution: String) -> String { "executor:queued:\(execution)" }
+
+    /// A run that waits for longer than any line takes, with nothing it could be waiting for:
+    /// nothing looks at it (no `systemd-run` here), or nothing can start it (E-Q14). Said once;
+    /// taken back when it has gone.
+    func stalled(now: Date) -> [RegistroEvent] {
+        let state = RegistroStore(paths: paths).state()
+        let said = state.all.filter { $0.isOpen && $0.item.identityKey?.hasPrefix(Self.stalledKey("")) == true }
+        guard Store.exists(paths), let store = try? Store.open(paths) else { return [] }
+        let switches = RegistroSwitches(paths: paths)
+        let queued: [(run: Engine.Run, record: TaskRecord)] = (try? store.read { tx in
+            try tx.all(Engine.Run.self, where: "state = 'queued' AND queuedAt <= ?", [.text(EngineRowCodec.stamp(now.addingTimeInterval(-Redrive.stalledAfter)))], order: "queuedAt, id").compactMap { run in
+                guard let record = try tx.record(run.execution), !switches.stopped(project: TaskExecutor.project(record)) else { return nil }
+                let scope = WakeDesk.Scope.of(record)
+                // Behind a run of its own, or a role that is kept still: that is what it waits for.
+                let others = try tx.openRuns(of: run.execution) + (record.team.map { try tx.openRuns(project: $0.project, role: $0.role) } ?? [])
+                if try others.contains(where: { $0.state.isLive }) || tx.pause(of: scope) != nil || BudgetBook(tx).hold(BudgetWork(project: run.project, role: run.role, account: run.account)) != nil { return nil }
+                return (run, record)
+            }
+        }) ?? []
+        var out: [RegistroEvent] = []
+        for (run, record) in queued where !said.contains(where: { $0.item.identityKey == Self.stalledKey(run.execution) }) {
+            let seed = RecoveryNotice.seed(.queueStalled, title: record.team.map { "\($0.role)'s run" } ?? "Task \(record.id)", role: record.team?.role)
+            out.append(RegistroEvent(at: now, .created(RegistroItem(id: "queued-\(run.execution)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: seed.title,
+                                                                    detail: "It has waited over an hour to start, and nothing it waits for is in the way: lampd doctor says what is missing. lampd task list shows the line.",
+                                                                    owner: ItemOwner(project: TaskExecutor.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
+                                                                    source: ItemSource(text: run.id, via: ItemSource.executor), createdAt: now, identityKey: Self.stalledKey(run.execution)))))
+        }
+        for entry in said where !queued.contains(where: { Self.stalledKey($0.run.execution) == entry.item.identityKey }) {
+            out.append(RegistroEvent(at: now, .closed(item: entry.item.id, reason: .recovered, by: "lampd")))
+        }
+        return out
     }
 }

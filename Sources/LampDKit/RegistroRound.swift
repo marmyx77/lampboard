@@ -58,6 +58,7 @@ public struct RegistroRound {
         events += RegistroUnreadable.events(skipped: read.skipped, newer: read.skipped > 0 ? store.newer() : 0, state: state, now: now)
         events += RegistroSweep.due(state, now: now)
         events += directors(state, teams: teams, now: now)
+        events += TaskExecutor.stalled(paths, now: now)
         try store.append(events)
         try collector.save(memory)
         // The answers whose agent had no running session, or whose box refused:
@@ -70,6 +71,7 @@ public struct RegistroRound {
         // The roles' lives, but for the test, which spends (D230).
         RoleHireDesk.round(paths: paths, now: now)
         RoleKeeper.round(paths: paths, now: now)
+        TeamEdits.round(paths: paths, now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
         // With the executor on: the deferred tasks whose answers are in, and,

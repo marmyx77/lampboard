@@ -104,7 +104,7 @@ extension RecoveryDesk {
         let taken: Taken? = try? TaskLedger(paths: paths).transact(now: now) { tx in
             // What was asked or answered since the first look is in the file.
             let fresh = RegistroStore(paths: paths).state()
-            let facts = try read(tx, project: project, state: fresh, limits: limits, stopped: stopped || RegistroSwitches(paths: paths).stopped(project: project), owner: owner, now: now)
+            let facts = try read(tx, project: project, state: fresh, limits: limits, director: Self.director(team), stopped: stopped || RegistroSwitches(paths: paths).stopped(project: project), owner: owner, now: now)
             guard let again = AssignedWork.check(fresh, project: project, facts: facts).first(where: { $0.item == finding.item }),
                   case .violation(let why, let run, false) = again.verdict, why == finding.verdict.why, again.role == finding.role else { return .changed }
             if let until = try Self.allowance(tx, project, finding.item) { return .capped(until) }

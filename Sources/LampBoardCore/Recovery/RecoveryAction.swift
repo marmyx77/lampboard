@@ -124,8 +124,15 @@ public enum ContinuationClass: Equatable, Sendable {
     static let transientCodes: Set<String> = ["process_lost", "never_started", "launch_failed"]
 
     // theirs: server/src/services/recovery/service.ts#classifyContinuationFailure at dadbc495
-    public static func of(_ code: String?) -> ContinuationClass {
-        guard let code else { return .plain }
+    /// - Parameter category: what another adapter said, where there is no class.
+    public static func of(_ code: String?, category: TaskFailure.Category? = nil) -> ContinuationClass {
+        guard let code else {
+            switch category {
+            case .transient, .quotaExhausted: return .transient
+            case .loginRequired, .modelNotFound, .refusal, .imageProcessing: return .never
+            default: return .plain
+            }
+        }
         if code == waitingOnReview { return .deliberateWait }
         if neverCodes.contains(code) { return .never }
         if transientCodes.contains(code) { return .transient }

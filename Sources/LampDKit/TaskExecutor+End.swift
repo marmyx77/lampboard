@@ -165,6 +165,8 @@ extension TaskExecutor {
     @discardableResult
     func end(_ run: Engine.Run, seen: RunState, event: RunState.Event, by: String, record: TaskRecord?, result: TaskResult?,
              registro: [RegistroEvent] = [], now: Date, change: (inout Engine.Run) -> Void = { _ in }) -> MoveOutcome<Engine.Run>? {
+        // What it leaves in its folder is read while it is still its own.
+        folderLeft(run, now: now)
         guard let store = try? Store.open(paths, now: { now }) else { return nil }
         do {
             let well = event == .succeed
@@ -183,7 +185,7 @@ extension TaskExecutor {
                 out.costs = RunCosts.forEnd(run: run, execution: before.execution, receipt: receipt, endedAt: now, now: now)
             }
             out.answers = try store.read { try DeliveryDesk.carried($0, wakes: before.claimed, well: well) }
-            let verdict = well ? nil : planned(after: event, result, chain: before.chain, now: now)
+            let verdict = well ? nil : planned(after: event, result, run: run, record: record, chain: before.chain, now: now)
             if case .retry(let lane, let attempt, _, let at)? = verdict, RetrySwitch.isOn(word: before.retries, built: brakes) {
                 let next = Engine.Run(execution: run.execution, n: before.last + 1, project: run.project, role: run.role, state: .scheduled, lane: lane,
                                       attempt: attempt, notBefore: at, predecessor: run.id, unit: run.unit, account: run.account, at: now)
@@ -191,16 +193,18 @@ extension TaskExecutor {
                 out.execution?.status = TaskRecord.Status.ready.rawValue
                 out.execution?.reason = "tried again at \(EngineRowCodec.stamp(at)): \(result?.failure?.detail ?? run.detail ?? event.rawValue)"
             }
-            out.registro = registro + (try store.read { tx in
+            out.registro = retryTold(registro + (try store.read { tx in
                 try WakeDesk(paths: paths).endings(tx, run: run, session: result?.session, well: well, why: result?.failure?.detail, now: now)
-            })
+            }), run: run, record: record, result: result, verdict: verdict, scheduled: out.successor != nil, now: now)
             let decision = out.session.map { Self.decision($0, before: before.session) }
             WorkFault.reach(.ended)
             let outcome = try store.end(out, change: { row in
                 change(&row)
                 if let decision { row.sessionDecision = decision }
-            }, also: { try CheckoutDesk(paths: paths).ended($0, $1, well: well) })
-            if outcome.won != nil, let verdict { noteRetry(verdict, of: run, scheduled: out.successor != nil, by: by, store: store) }
+            }, also: { tx, row in
+                try CheckoutDesk(paths: paths).ended(tx, row, well: well)
+                if let verdict { try retryEnded(tx, row, verdict: verdict, successor: out.successor, record: record, by: by) }
+            })
             return outcome
         } catch {
             FileHandle.standardError.write(Data("lampd: the end of \(run.id) was not written: \(error)\n".utf8))

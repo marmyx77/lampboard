@@ -215,7 +215,7 @@ extension ItemFacts {
             facts.step = item.step
             facts.link = item.link
             facts.ifNothing = item.ifNothing
-            facts.give = verbs.contains(.give) ? context.targets(item.owner.project) : nil
+            facts.give = verbs.contains(.give) ? GiveSuggestion.first(context.targets(item.owner.project), for: entry) : nil
             facts.check = check(entry)
             facts.act = item.act.map { act($0, entry, context) }
             facts.outcome = entry.deadlineOutcome?.rawValue
@@ -332,7 +332,8 @@ extension ItemFacts {
         var out: [RegistroAction.Verb] = [.say]
         let withAgent = entry.isPending
         if entry.isOpen {
-            if entry.item.steps?.isEmpty == false { out.append(.tick) }
+            // A proposal's steps are the machine's, done on the yes.
+            if entry.item.steps?.isEmpty == false, entry.item.proposal == nil { out.append(.tick) }
             if entry.snoozedUntil != nil { out.append(.wake) }
             if entry.item.kind != .problem || !entry.hasCheck { out.append(.close) }
             out.append(.join)

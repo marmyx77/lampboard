@@ -14,6 +14,9 @@ extension TaskExecutor {
         /// Others' runs hold the rest of a cap of the person's.
         case heldBack(String)
         case ended(String)
+        case stale(CheckoutDesk.Stale)
+        case folder(String)
+        case draining
         case rejected(String)
         case gone(RunState?)
     }
@@ -46,8 +49,10 @@ extension TaskExecutor {
         }
         // Between the row and the unit: a check may stop the process here.
         WorkFault.reach(.launching)
+        let at: String
+        do { at = try place(row, record, now: now) } catch { return notPlaced(row, record, error, now: now) }
         let unit = TransientUnit(name: row.unit, command: [selfPath, "task", "exec", "--id", record.id, "--run", String(row.n)],
-                                 directory: place(record), environment: environment, maxSeconds: Self.unitSeconds(TaskRunner.deadline(record.spec, else: deadline)))
+                                 directory: at, environment: environment, maxSeconds: Self.unitSeconds(TaskRunner.deadline(record.spec, else: deadline)))
         let outcome = launcher.launch(unit)
         WorkFault.reach(.launched)
         return settle(launch: row, record: record, outcome, now: now)
@@ -94,12 +99,10 @@ extension TaskExecutor {
         let places = try queued.map { run -> QueueLine.Run in
             let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued])
             if wakes.isEmpty { explicit.insert(run.id) }
-            let origin = try tx.get(Engine.Execution.self, run.execution)?.origin
-            let reasons = wakes.map(WakeDesk.reason)
-            return QueueLine.Run(id: run.id, createdAt: run.queuedAt ?? run.createdAt, reason: reasons.first { $0.isPerson } ?? reasons.first,
-                                 byPerson: origin == TaskRecord.Origin.person.rawValue || wakes.contains { $0.actorKind == RewakeThrottle.Actor.person.rawValue })
+            return try CheckoutDesk.place(tx, run, wakes: wakes, origin: tx.get(Engine.Execution.self, run.execution)?.origin, now: now)
         }
-        return QueueLine.order(places, now: now).compactMap { place in queued.first { $0.id == place.id }.map { ($0, place, explicit.contains(place.id)) } }
+        let since = try CheckoutDesk.starts(tx, now: now)
+        return QueueLine.order(places, now: now, sinceRecovery: since.recovery, sinceOldest: since.oldest).compactMap { place in queued.first { $0.id == place.id }.map { ($0, place, explicit.contains(place.id)) } }
     }
 
     /// `lampd task list`'s lines for what waits: next, or after whom, or why.
@@ -134,6 +137,7 @@ extension TaskExecutor {
 
     /// `queued` → `launching`, with every gate asked in the same transaction.
     private func claimForLaunch(_ tx: StoreTransaction, _ id: String, windows: ExecutorCaps.Windows, gate: String?) throws -> Launchable {
+        if draining() { throw Held.draining }
         guard let run = try tx.get(Engine.Run.self, id), run.state == .queued else { throw Held.gone(try tx.get(Engine.Run.self, id)?.state) }
         guard var record = try tx.record(run.execution) else { throw Held.rejected("its task's line cannot be read") }
         if let project = run.project, let role = run.role, let why = try tx.notInvokable(.init(project: project, role: role)) { throw Held.ended(why) }
@@ -146,7 +150,11 @@ extension TaskExecutor {
            let one = try tx.openRuns(project: project, role: role).first(where: { $0.id != id && $0.state.isLive }) { throw Held.predecessor(one.id) }
         // E-Q7: what can never start is said now, not at every pass.
         if let problem = rejection(record) { throw Held.rejected(problem) }
-        if let why = try folderHeld(tx, run, record) { throw Held.heldBack(why) }
+        if let why = try folderHeld(tx, run, record) { throw Held.folder(why) }
+        let checkout = CheckoutDesk(paths: paths)
+        if let why = try checkout.held(tx, run, record) { throw Held.heldBack(why) }
+        if let gone = try checkout.gone(tx, run, record) { throw Held.stale(gone) }
+        if let why = try startHeld(tx, run, record) { throw Held.heldBack(why) }
         if case .park(let park) = try admit(record, windows: windows, tx: tx, now: tx.at) { throw Held.cap(park) }
         // The caps of the person: held for it at its admission, or here.
         if let block = try tx.isHeldFor(id) ? BudgetBook(tx, windows: budgetWindows).recheck(Self.work(record)) : budget(record, run: run.n, tx: tx) {
@@ -200,6 +208,14 @@ extension TaskExecutor {
         case .ended(let why):
             _ = try? cancelQueued(run, status: .done, reason: why, code: "role_ended", now: now)
             return .refused(why)
+        case .draining: return .refused("\(run) waits: lampd is stopping")
+        case .folder(let why):
+            // Written after the rollback: who waits first goes first.
+            folderWaits(run, now: now)
+            return .refused("\(run) waits: \(why)")
+        case .stale(let stale):
+            _ = try? cancelQueued(run, status: stale.status, reason: stale.words, code: stale.code, now: now, also: { try CheckoutDesk(paths: paths).letGo($0, $1, stale) })
+            return .refused(stale.words)
         case .cap(let park):
             guard let record = try? cancelQueued(run, status: .suspended, reason: park.reason, code: "cap", now: now) else { return .refused("\(run) was moved by somebody else") }
             let item = (try? writePark(park, record: record, now: now)) ?? "?"
@@ -212,7 +228,8 @@ extension TaskExecutor {
     }
 
     /// A queued run that will not start: cancelled with its code, its execution as it is left.
-    private func cancelQueued(_ run: String, status: TaskRecord.Status, reason: String, code: String, now: Date) throws -> TaskRecord? {
+    private func cancelQueued(_ run: String, status: TaskRecord.Status, reason: String, code: String, now: Date,
+                              also: (StoreTransaction, Engine.Run) throws -> Void = { _, _ in }) throws -> TaskRecord? {
         try ledger.transact(now: now) { tx in
             let moved = try tx.move(Engine.Run.self, run, seen: .queued, event: .cancel, by: "dispatcher") {
                 $0.errorCode = code
@@ -221,6 +238,7 @@ extension TaskExecutor {
                 $0.endedAt = tx.at
             }
             guard let won = moved.won, var record = try tx.record(won.execution) else { return nil }
+            try also(tx, won)
             record.status = status
             record.reason = reason
             record.at = tx.at
@@ -238,7 +256,7 @@ extension TaskExecutor {
 
     /// What `systemd-run` answered, over the row this start wrote and no other:
     /// the unit's own exec may have moved it on already.
-    private func settle(launch run: Engine.Run, record: TaskRecord, _ outcome: LaunchOutcome, now: Date) -> Outcome {
+    func settle(launch run: Engine.Run, record: TaskRecord, _ outcome: LaunchOutcome, now: Date) -> Outcome {
         switch outcome {
         case .launched:
             try? ledger.transact(now: now) { tx in

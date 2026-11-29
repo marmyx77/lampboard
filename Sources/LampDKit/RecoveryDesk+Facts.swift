@@ -29,10 +29,12 @@ extension RecoveryDesk {
     }
 
     func facts(project: String, team: TeamsConfig.Team?, state: RegistroState, stopped: Bool, owner: ((Engine.Run) -> AssignedWork.Owner)? = nil, now: Date) -> AssignedWork.Facts {
-        guard Store.exists(paths), let store = try? Store.open(paths) else { return .init(now: now, stopped: stopped) }
+        guard Store.exists(paths), let store = try? Store.open(paths) else { return .init(now: now, stopped: stopped, director: Self.director(team)) }
         let limits = limits(project: project, team: team, state: state, now: now)
-        return (try? store.read { tx in try read(tx, project: project, state: state, limits: limits, stopped: stopped, owner: owner, now: now) }) ?? .init(now: now, stopped: stopped)
+        return (try? store.read { tx in try read(tx, project: project, state: state, limits: limits, director: Self.director(team), stopped: stopped, owner: owner, now: now) }) ?? .init(now: now, stopped: stopped, director: Self.director(team))
     }
+
+    static func director(_ team: TeamsConfig.Team?) -> String? { team?.mode == .org ? team?.director : nil }
 
     /// What holds each role's account: asked outside the store.
     func limits(project: String, team: TeamsConfig.Team?, state: RegistroState, now: Date) -> [String: (until: Date?, budget: Bool)] {
@@ -41,13 +43,13 @@ extension RecoveryDesk {
         if let director = team.director { roles.insert(director) }
         for entry in state.all where entry.isOpen && entry.item.owner.project == project { if let role = AssignedWork.next(entry) { roles.insert(role) } }
         let spec = TeamWaker.spec("-", team: team)
-        let until = LimitDesk(paths: paths).until(spec, now: now), account = TaskExecutor.accountKey(spec)
-        return Dictionary(uniqueKeysWithValues: roles.map { ($0, (until, TaskExecutor.budgetBlocks(paths, project: project, role: $0, account: account) != nil)) })
+        let desk = LimitDesk(paths: paths), account = TaskExecutor.accountKey(spec)
+        return Dictionary(uniqueKeysWithValues: roles.map { ($0, (desk.until(spec, scope: .init(project: project, role: $0), asked: [], now: now), TaskExecutor.budgetBlocks(paths, project: project, role: $0, account: account) != nil)) })
     }
 
-    func read(_ tx: StoreTransaction, project: String, state: RegistroState, limits: [String: (until: Date?, budget: Bool)], stopped: Bool,
+    func read(_ tx: StoreTransaction, project: String, state: RegistroState, limits: [String: (until: Date?, budget: Bool)], director: String?, stopped: Bool,
               owner: ((Engine.Run) -> AssignedWork.Owner)?, now: Date) throws -> AssignedWork.Facts {
-        var out = AssignedWork.Facts(now: now, stopped: stopped)
+        var out = AssignedWork.Facts(now: now, stopped: stopped, director: director)
         // Whose each open item is: another role's run, or wake, about it is no path of its own.
         let whose = Dictionary(state.all.filter { $0.isOpen && $0.item.owner.project == project }.map { ($0.item.id, AssignedWork.next($0)) }, uniquingKeysWith: { first, _ in first })
         let wanted = Set(whose.keys)

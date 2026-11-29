@@ -123,6 +123,18 @@ enum TeamWorkSuite {
             t.expectEqual(say, "b (coder): blocked, it says on dependency, and nothing here is that")
         },
 
+        TestCase("E-R2: a role's question is with its director until the director has said something of it; a dependency with none is an absence all the same") { t in
+            func verdict(_ why: WaitingReason, _ more: [RegistroEvent] = [], director: String? = "ceo") -> AssignedWork.Verdict? {
+                let events = created(item("b", .blocked, role: "coder", waiting: why)) + more
+                return AssignedWork.check(RegistroState(events: events), project: "shop", facts: .init(now: at(10), director: director)).first?.verdict
+            }
+            t.expectEqual(verdict(.question), .waiting(.question))
+            t.expectEqual(verdict(.approval), .waiting(.approval))
+            t.expectEqual(verdict(.question, director: "coder"), .violation(.unknownBlock), "its own director")
+            t.expectEqual(verdict(.dependency), .violation(.unknownBlock))
+            t.expectEqual(verdict(.question, [RegistroEvent(at: at(2), .directorNote(item: "b", text: "Use staging."))]), .violation(.unknownBlock), "answered: the role's move")
+        },
+
         // theirs: server/src/__tests__/issue-recovery-actions.test.ts › does not create nested recovery artifacts when issue-backed fallback work itself fails
         TestCase("E-R24: what lampd wrote is a notice, not work: an absence of a whole day breeds no other; given to a role, it is that role's") { t in
             guard let one = AssignedWork.violations(RegistroState(events: created(item("x", .problem, role: "qa"))), project: "shop", facts: .init(now: at(10))).first else { return t.fail("no absence") }

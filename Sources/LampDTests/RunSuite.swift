@@ -83,6 +83,32 @@ enum RunSuite {
             }
         },
 
+        TestCase("a session that a run ended at its turn limit, or poisoned, is not the next run's, whoever kept it") { t in
+            for code in ["max_turns", "poisoned_session", "unknown_session", "image_processing", "busy"] {
+                WorkF.with(t) { p in
+                    let m = launched(p)
+                    _ = m.run(t0 + 5)
+                    _ = m.executor.resume(id: "t1", now: t0 + 10)
+                    _ = m.run(t0 + 15, failure: #"{"category":"other","code":"\#(code)","detail":"x","resetsAt":null}"#)
+                    guard let record = ExecutorSuite.task(p, "t1") else { return t.fail("no task") }
+                    t.expectEqual(m.executor.nextSession(of: record, prompt: nil).session, code == "busy" ? "ses_1" : nil, code)
+                }
+            }
+        },
+
+        TestCase("E-Q12: while lampd closes nothing of the queue starts, and it stays queued") { t in
+            WorkF.with(t) { p in
+                let m = Machine(p)
+                m.executor.draining = { true }
+                t.expectEqual(m.executor.start(spec(p), origin: .person, now: t0), .queued(run: 1, reason: "t1#1 waits: lampd is stopping"))
+                _ = m.look(t0 + 10)
+                t.expectEqual(m.launcher.units.count, 0)
+                m.executor.draining = { false }
+                _ = m.executor.dispatchDue(now: t0 + 60, enabled: [])
+                t.expectEqual(m.launcher.units.count, 1)
+            }
+        },
+
         TestCase("E-Q11: nothing starts behind a run whose unit is still there, whatever its row says; it goes when the unit does") { t in
             WorkF.with(t) { p in
                 let m = launched(p)
@@ -209,10 +235,34 @@ enum RunSuite {
             WorkF.with(t) { p in
                 guard let (m, run, _) = running(p, t) else { return }
                 m.control.other = .inactive
-                m.executor.spawnedAlive = { $0.id == run.id }
+                m.executor.spawned = { $0.id == run.id ? .alive : nil }
                 t.expectEqual(m.executor.reap(now: t0 + 60), [])
-                m.executor.spawnedAlive = { _ in false }
+                m.executor.spawned = { _ in .dead }
                 t.expectEqual(m.executor.reap(now: t0 + 61), ["t1"])
+            }
+            // One nobody can tell is not gone: a real process, recorded in another PID namespace. Its run is
+            // not ended, and no other starts; past any end it is the person's.
+            WorkF.with(t) { p in
+                guard let (m, run, _) = running(p, t) else { return }
+                let process = Foundation.Process()
+                process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                process.arguments = ["60"]
+                try process.run()
+                defer { process.terminate() }
+                let identity = RunIdentity.of(process.processIdentifier)
+                try Store.open(p).write { tx in
+                    let words = (identity.column ?? "").split(separator: " ")
+                    guard words.count == 3 else { return t.fail("no identity here") }
+                    try tx.query("UPDATE runs SET pid = ?, processStart = ? WHERE id = ?", [.int(Int64(process.processIdentifier)), .text("\(words[0]) pid:[1] \(words[2])"), .text(run.id)])
+                }
+                m.control.other = .inactive
+                m.executor.spawned = { RunIdentity($0)?.verdict() }
+                t.expectEqual(get(p, run.id).flatMap { RunIdentity($0)?.verdict() }, .unsure)
+                t.expectEqual(m.executor.reap(now: t0 + 600), [], "not ended")
+                t.expectEqual(get(p, run.id)?.state, .running)
+                guard case .refused = m.executor.resume(id: "t1", now: t0 + 601) else { return t.fail("a second run beside it") }
+                t.expectEqual(m.executor.reap(now: t0 + 90_000), ["t1"])
+                t.expectEqual(get(p, run.id)?.state, .unknown, "the person's")
             }
             // Nobody to ask of the unit: the lock of who ran it, free, is proof; held, or with its agent alive, it is none.
             WorkF.with(t) { p in
@@ -221,9 +271,9 @@ enum RunSuite {
                 guard case .held(let lock) = RunLock.take(p, "t1", 1) else { return t.fail("no lock") }
                 t.expectEqual(m.executor.reap(now: t0 + 60), [], "held")
                 lock.letGo()
-                m.executor.spawnedAlive = { $0.id == run.id }
+                m.executor.spawned = { $0.id == run.id ? .alive : nil }
                 t.expectEqual(m.executor.reap(now: t0 + 61), [], "its agent is alive")
-                m.executor.spawnedAlive = { _ in false }
+                m.executor.spawned = { _ in .dead }
                 t.expectEqual(m.executor.reap(now: t0 + 62), ["t1"])
                 t.expect(RegistroStore(paths: p).state().all.contains { $0.isOpen && $0.item.title == "Task t1 ended and said nothing" }, "said, once")
             }

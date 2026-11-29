@@ -14,6 +14,12 @@ public protocol UnitControl {
     func state(_ unit: String) -> UnitState
     /// Asks for the unit to be stopped and waits for systemd's answer. False when there was none.
     func stop(_ unit: String) -> Bool
+    /// Asks for it and does not wait.
+    func ask(_ unit: String) -> Bool
+}
+
+extension UnitControl {
+    public func ask(_ unit: String) -> Bool { stop(unit) }
 }
 
 /// No systemd at hand: nothing can be proven.
@@ -65,6 +71,10 @@ public struct SystemctlControl: UnitControl {
     public func stop(_ unit: String) -> Bool {
         ((try? Command.run(tool, ["--user", "stop", unit], deadline: deadline))?.succeeded) ?? false
     }
+}
+
+extension SystemctlControl {
+    public func ask(_ unit: String) -> Bool { ((try? Command.run(tool, ["--user", "stop", "--no-block", unit], deadline: 10))?.succeeded) ?? false }
 }
 
 /// This boot of the machine, in the kernel's words: a pid or a unit of another

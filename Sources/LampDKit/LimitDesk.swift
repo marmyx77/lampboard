@@ -6,5 +6,6 @@ struct LimitDesk {
     let paths: LampDPaths
 
     /// Until when the account a role would run on is known to be at its limit; nil when it is not.
-    func until(_ spec: TaskSpec, now: Date) -> Date? { nil }
+    /// - Parameter asked: what is asked for now: the person's own is not held.
+    func until(_ spec: TaskSpec, scope: WakeDesk.Scope, asked: [Engine.Wake], now: Date) -> Date? { nil }
 }

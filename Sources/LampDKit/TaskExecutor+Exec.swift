@@ -32,11 +32,12 @@ extension TaskExecutor {
             return nil
         }
         let checkpoints = RunCheckpoints(paths: paths)
-        let (spec, left) = Self.heard(record.spec, in: ledger.snapshot())
+        let (heard, left) = Self.heard(record.spec, in: ledger.snapshot())
+        let spec = placed(heard, run)
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: spec.adapter == .command)
         recorder.start()
-        var result = TaskRunner.run(spec, process: watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), claude: claude, home: home, deadline: deadline, limits: limits,
+        var result = TaskRunner.run(spec, process: placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), claude: claude, home: home, deadline: deadline, limits: limits,
                                     checkpoint: { try checkpoints.save($0, task: id, run: n) }, now: now)
         // Closed before anything says the run ended: its last words are in it.
         recorder.finish()
@@ -57,6 +58,8 @@ extension TaskExecutor {
             lock?.release(paths, id, n)
         } else { lock?.letGo() }
         settleCosts(run: Engine.Run.id(id, n))
+        // Its lock is let go: the first that waits for its folder goes.
+        nextInFolder(run, now: now())
         return result
     }
 

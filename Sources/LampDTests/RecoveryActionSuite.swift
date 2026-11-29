@@ -127,6 +127,45 @@ extension RecoverySuite {
             }
         },
 
+        TestCase("E-Q14: with no systemd-run here: for an hour nothing is said; then one card, at the round; when it is back the run starts, once, and the card goes; STOP and a pause are no stall") { t in
+            WorkF.with(t) { p in
+                let m = off(p)
+                try RegistroSwitches(paths: p).setStopped(true)
+                guard case .queued = m.executor.start(ExecutorSuite.spec(p, id: "t1"), origin: .person, now: t0) else { return t.fail("not queued") }
+                func cards() -> [RegistroState.Entry] { m.registro().all.filter { $0.isOpen && $0.item.identityKey == RecoveryDesk.stalledKey("t1") } }
+                // No waker: nothing here can start anything.
+                func bare(_ s: Double) { _ = try? RegistroRound(paths: p, waker: nil).run(now: t0 + s) }
+                for s: Double in [60, 4000, 8000] { bare(s) }
+                t.expectEqual(cards().count, 0, "STOP is what it waits for")
+                try RegistroSwitches(paths: p).setStopped(false)
+                sql(p, "UPDATE runs SET queuedAt = ?", [.text(EngineRowCodec.stamp(t0 + 8000))])
+                for s: Double in [8060, 9000, 11_500] { bare(s) }
+                t.expectEqual(cards().count, 0, "not before the hour")
+                for s: Double in [11_601, 11_700, 20_000] { bare(s) }
+                t.expectEqual(cards().map { "\($0.item.title) \($0.count)" }, ["Task t1 keeps being passed over 1"], "once")
+                round(m, t0 + 20_100)
+                t.expectEqual(m.launcher.units.count, 1, "it is back")
+                round(m, t0 + 20_200); round(m, t0 + 20_300)
+                t.expectEqual([cards().count, m.launcher.units.count], [0, 1])
+            }
+        },
+
+        TestCase("E-R3, E-R7: the engine's clock looks again at the end of a run's grace, and when a refused state may be asked") { t in
+            WorkF.with(t) { p in
+                let m = off(p)
+                _ = m.executor.start(ExecutorSuite.spec(p, id: "t1"), origin: .person, now: t0)
+                let store = try Store.open(p)
+                try store.write { tx in
+                    try tx.query("UPDATE runs SET state = 'succeeded', startedAt = ?, endedAt = ?", [.text(EngineRowCodec.stamp(t0)), .text(EngineRowCodec.stamp(t0 + 10))])
+                    try tx.query("INSERT INTO recoveryClaims (id, project, role, item, violation, stateKey, attempt, outcome, message, refusedAt, at, updatedAt) VALUES ('c', 'shop', 'qa', 'i', 'no_pending_path', 'k', 1, 'not_started', 'm', ?, ?, ?)",
+                                 Array(repeating: .text(EngineRowCodec.stamp(t0)), count: 3))
+                }
+                t.expectEqual(try store.read { try EngineClock.next($0, after: t0 + 20) ?? t0 }, t0 + 100)
+                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 101) }, [t0 + 120])
+                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 500) }, [])
+            }
+        },
+
         TestCase("E-Q12, E-R11: the lampd that started a run is gone; another ends and records it, once, and reads its log meanwhile") { t in
             with(t) { c in
                 EngineCircuitSuite.agent(c, [CostCircuit.spent("m1", 60), "while [ ! -f \(c.home)/go ]; do sleep 0.1; done", CostCircuit.ended(5)])

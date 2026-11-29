@@ -111,19 +111,19 @@ extension RecoverySuite {
         TestCase("E-R5: the facts are read again under the lock: what came between the look and the claim stops it") { t in
             WorkF.with(t) { p in
                 let m = on(p)
-                problem(p, "b1", kind: .blocked, waiting: .question, at: t0 - 600)
+                problem(p, "b1", kind: .blocked, waiting: .review, at: t0 - 600)
                 RecoveryFault.at = { point in
                     guard point == .recoveryRead else { return }
                     RecoveryFault.at = nil
-                    problem(p, "q1", kind: .onlyYou, at: t0 - 1)
+                    problem(p, "q1", kind: .readyToTry, at: t0 - 1)
                 }
                 defer { RecoveryFault.at = nil }
                 t.expectEqual(sweep(m, t0)["b1"], .changed)
                 t.expectEqual(claims(m), [])
                 t.expectEqual(mine(m), [])
                 // theirs: server/src/__tests__/assigned-work-invariant.test.ts › assigned-work invariant sweep › continues a refused Retry only after its pending question is actually resolved
-                for s in [10.0, 20, 30] { t.expectEqual(sweep(m, t0 + s)["b1"], .ok, "it waits on its question") }
-                WorkF.answer(p, "q1", at: t0 + 40)
+                for s in [10.0, 20, 30] { t.expectEqual(sweep(m, t0 + s)["b1"], .ok, "it waits on its review") }
+                close(p, "q1", at: t0 + 40)
                 guard case .repaired = sweep(m, t0 + 50)["b1"] else { return t.fail("answered, and not gone on with: \(claims(m))") }
             }
         },
@@ -216,7 +216,7 @@ extension RecoverySuite {
                 let run = m.runs()[0]
                 sql(p, "UPDATE runs SET state = 'cancelled', startedAt = ?, endedAt = ?, stopRequestedAt = ?, stopSource = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + 70)), .text(EngineRowCodec.stamp(t0 + 80)), .text(EngineRowCodec.stamp(t0 + 75)), .text(RunCancellation.Source.operator.rawValue), .text(run.id)])
                 for s in [300.0, 600, 4000] { t.expectEqual(sweep(m, t0 + s)["p1"], .ok, "\(s)"); m.look(t0 + s + 1) }
-                t.expectEqual(m.runs().count, 1, "\(m.said()) \(m.runs().map { "\($0.id) \($0.state) \($0.lane?.rawValue ?? "-") \($0.createdAt.timeIntervalSince(t0))" })")
+                t.expectEqual(m.runs().filter { $0.role == "qa" }.count, 1, "\(m.said()) \(m.runs().map { "\($0.id) \($0.state) \($0.lane?.rawValue ?? "-") \($0.createdAt.timeIntervalSince(t0))" })")
                 // Lost, and its process recorded in another space of numbers: nobody is sure.
                 sql(p, "UPDATE runs SET state = 'failed', errorCode = 'process_lost', stopRequestedAt = NULL, stopSource = NULL, bootId = 'boot-1', pid = 4, processStart = '1 pid:[1] 00000000-0000-4000-8000-000000000000' WHERE id = ?", [.text(run.id)])
                 let boot = RunIdentity.spaceNow().flatMap(RunIdentity.parts)?.boot ?? ""

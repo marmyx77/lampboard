@@ -65,7 +65,7 @@ extension WakeDesk {
         record.instructionsAtStart = footing.instructionsAtStart ?? record.instructionsAtStart
         record.spec.instructions = TeamWaker.instructions(project: team.project, director: team.role, wakes: claimed,
                                                           digest: RegistroDigest.lines(entries), handoff: footing.note,
-                                                          preamble: record.spec.adapter == .claude ? nil : footing.preamble, goal: footing.goal)
+                                                          preamble: record.spec.adapter == .claude ? nil : footing.preamble, goal: footing.goal, isDirector: isDirector)
         // A role's deferred tasks, ended: this run carries what they waited for.
         for other in try tx.all(Engine.Execution.self, where: "project = ? AND role = ? AND status = 'deferred' AND id <> ?",
                                 [.text(team.project), .text(team.role), .text(record.id)]) {

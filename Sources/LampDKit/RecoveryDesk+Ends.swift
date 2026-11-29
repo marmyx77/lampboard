@@ -25,7 +25,7 @@ extension RecoveryDesk {
                        [.text(EngineRowCodec.stamp(now.addingTimeInterval(-Self.endsWindow))), .text(TaskExecutor.externalUnit)], order: "endedAt, id").compactMap { run in
                 guard let record = try tx.record(run.execution) else { return nil }
                 let successor = try !tx.query("SELECT 1 FROM runs WHERE predecessor = ? LIMIT 1", [.text(run.id)]).isEmpty
-                return Ended(run: run, record: record, wakes: try tx.all(Engine.Wake.self, where: "run = ?", [.text(run.id)], order: "requestedAt, rowid"), successor: successor)
+                return Ended(run: run, record: record, wakes: try Self.read(by: run, tx), successor: successor)
             }
         }) ?? []
     }
@@ -46,7 +46,7 @@ extension RecoveryDesk {
         }
     }
 
-    private enum Judged { case nothing(String), wake(Engine.Wake, String), card(RecoveryAction.Cause, why: String?, attempts: Int, verdict: String) }
+    private enum Judged { case later, nothing(String), wake(Engine.Wake, String), card(RecoveryAction.Cause, why: String?, attempts: Int, verdict: String) }
 
     /// - Returns: whether a wake was asked for.
     private func judge(_ one: Ended, executor: TaskExecutor, team: TeamsConfig.Team?, state: RegistroState, on: Bool, now: Date) -> Bool {
@@ -64,6 +64,8 @@ extension RecoveryDesk {
             let judged = try decide(tx, one, state: state, budget: budget, stopped: stopped, note: note, gone: gone)
             var verdict = "", wakeId: String?, asked = false
             switch judged {
+            // Kept still: looked at again when it stands.
+            case .later: return false
             case .nothing(let why): verdict = why
             case .wake(let wake, let why):
                 verdict = on ? why : "off: \(why)"
@@ -122,7 +124,7 @@ extension RecoveryDesk {
         f.immediateApplies = one.record.status == .failed || (run.state == .interrupted && one.record.status == .unknown) || (one.record.team != nil && one.record.status == .ready)
         f.alreadyFailed = reasons.contains { PointlessContinuation.isContinuation($0) }
         f.retryableBeforeWork = run.workStarted == false
-        let kind = ContinuationClass.of(run.errorCode)
+        let kind = ContinuationClass.of(run.errorCode, category: run.failure?.category)
         f.needsExplicit = kind == .never
         f.configurationFailed = run.errorCode == RunErrorClass.configuration.rawValue
         f.hasPath = try !tx.openRuns(of: scope).isEmpty || WakeDesk.wakes(tx, scope, [.requested, .held, .queued]).contains { Self.goes($0, run: nil, roleOpen: true, now: tx.at) }
@@ -130,6 +132,7 @@ extension RecoveryDesk {
         f.roleInvokable = try tx.notInvokable(scope) == nil
         // A day's items that the person is asked about are theirs to settle.
         f.explicitBlocker = one.record.status == .deferred
+        if f.held, f.immediateApplies, !f.suppressed, !f.hasPath, !f.explicitBlocker { return .later }
         switch ReleasePolicy.recovery(f) {
         case .released, .queueReview: return .nothing("released")
         case .blockedInPlace: return .nothing("blocked in place")
@@ -146,12 +149,22 @@ extension RecoveryDesk {
         }
     }
 
+    /// The wakes a run read, also those it gave back since: held for another cause, they no
+    /// longer name it, and of a role one run goes at a time.
+    static func read(by run: Engine.Run, _ tx: StoreTransaction) throws -> [Engine.Wake] {
+        let named = try tx.all(Engine.Wake.self, where: "run = ?", [.text(run.id)], order: "requestedAt, rowid")
+        guard run.state != .succeeded, let started = run.startedAt, let ended = run.endedAt else { return named }
+        let scope = try tx.record(run.execution).map(WakeDesk.Scope.of) ?? WakeDesk.Scope(project: run.project ?? "", role: run.role ?? "")
+        let back = try WakeDesk.wakes(tx, scope, [.held]).filter { WakeDesk.hold($0)?.waitsForAnother == true && $0.requestedAt <= started && $0.updatedAt >= ended }
+        return named + back
+    }
+
     /// The runs of the chain of continuations that ended the same way.
     private func attempts(_ tx: StoreTransaction, _ one: Ended) throws -> Int {
         var n = 1, seen: Set<String> = [one.run.id], wakes = one.wakes
         while n < 10, let before = wakes.compactMap({ Self.text($0, "previousRun") }).last, seen.insert(before).inserted {
             n += 1
-            wakes = try tx.all(Engine.Wake.self, where: "run = ?", [.text(before)])
+            wakes = try tx.get(Engine.Run.self, before).map { try Self.read(by: $0, tx) } ?? []
         }
         return n
     }
@@ -215,7 +228,7 @@ extension RecoveryDesk {
         }
         let from = run.startedAt ?? run.createdAt, until = run.endedAt ?? .distantFuture
         let mine = state.all.filter { $0.item.owner.project == run.project && $0.item.author == run.role && $0.openedAt >= from && $0.openedAt <= until }
-        let read = ((try? store.read { try $0.all(Engine.Wake.self, where: "run = ? AND actorKind = 'person'", [.text(id)]) }) ?? []).compactMap(WakeDesk.words)
+        let read = ((try? store.read { try Self.read(by: run, $0) }) ?? []).filter { $0.actorKind == RewakeThrottle.Actor.person.rawValue }.compactMap(WakeDesk.words)
         return FreshContinuation.note(run: id, unverified: FreshContinuation.unverified(lines), left: .init(read: read.map { "«\($0.prefix(120))»" }, items: mine.map(\.item.id)))
     }
 

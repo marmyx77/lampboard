@@ -34,12 +34,15 @@ public enum AssignedWork {
         public var roles: [String: ItemFacts]
         /// STOP is on: everything waits on the person.
         public var stopped: Bool
+        /// The Org chart's director, who a role's questions go to.
+        public var director: String?
 
-        public init(now: Date, items: [String: ItemFacts] = [:], roles: [String: ItemFacts] = [:], stopped: Bool = false) {
+        public init(now: Date, items: [String: ItemFacts] = [:], roles: [String: ItemFacts] = [:], stopped: Bool = false, director: String? = nil) {
             self.now = now
             self.items = items
             self.roles = roles
             self.stopped = stopped
+            self.director = director
         }
     }
 
@@ -129,6 +132,12 @@ public enum AssignedWork {
             open.contains { $0.item.id != entry.item.id && kinds.contains($0.item.kind) && ($0.item.owner.role == role || $0.item.author == role) && $0.givenTo != role }
         }
         if entry.givenTo == "you" { f.declaredForAnother = true }
+        // A role's question is put to its director (`RegistroRouting`): the block is the question,
+        // until the director has said something of it.
+        if let director = facts.director, director != role, entry.directorNote == nil, entry.givenTo == nil {
+            if entry.item.waiting == .question { f.questions += 1 }
+            if entry.item.waiting == .approval { f.approvals += 1 }
+        }
         switch entry.item.waiting {
         case nil: break
         case .question?: f.questions += mine([.question, .onlyYou]) ? 1 : 0

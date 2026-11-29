@@ -41,6 +41,13 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var state: State
         /// What it holds now: the title of its open item.
         public var doing: String?
+        /// Its life, where the machine keeps one (`RoleLifecycle.State`), and how it is shown.
+        public var life: String?
+        public var badge: RoleBadge?
+        /// What may be done with it, and why one of those cannot be chosen now.
+        public var actions: [RoleRoster.Offered]?
+        /// Its escalations go to a manager that does not work.
+        public var warning: String?
 
         public init(slug: String, name: String, title: String? = nil, reportsTo: String? = nil, agent: String, how: String,
                     host: String = "node", tokens: Int? = nil, weekTokens: Int? = nil, state: State = .resting, doing: String? = nil) {
@@ -97,6 +104,10 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var agent: String
         /// Who proposed it: a role, or nil for a conversation of the person's.
         public var by: String?
+        /// All of it, as it would be made.
+        public var whole: RoleProposal?
+        /// What was asked to be changed of the one before it.
+        public var asked: String?
 
         public init(item: String, role: String, name: String, why: String, tokens: Int, estimatedTokens: Int? = nil,
                     reportsTo: String? = nil, instructions: String, agent: String = "claude", by: String? = nil) {
@@ -201,9 +212,13 @@ public struct TeamLive: Codable, Sendable, Equatable {
         }
         let proposals = open.compactMap { entry -> Proposal? in
             guard entry.item.kind == .roleProposal, let p = entry.item.proposal else { return nil }
-            return Proposal(item: entry.item.id, role: p.role, name: p.name, why: p.why, tokens: p.tokens,
-                            estimatedTokens: p.estimatedTokens, reportsTo: p.reportsTo, instructions: p.instructions,
-                            agent: p.agent.rawValue, by: entry.item.owner.role)
+            var proposal = Proposal(item: entry.item.id, role: p.role, name: p.name, why: p.why, tokens: p.tokens,
+                                    estimatedTokens: p.estimatedTokens, reportsTo: p.reportsTo, instructions: p.instructions,
+                                    agent: p.agent.rawValue, by: entry.item.owner.role)
+            proposal.whole = p
+            // Of the same role's, and not of any decision that is like it.
+            if let before = entry.item.prior.flatMap({ state[$0.item] }), before.item.proposal?.role == p.role, before.closed?.reason == .answered { proposal.asked = entry.item.prior?.text }
+            return proposal
         }
         var brake: [(Date, String)] = []
         for (key, ledger) in ledgers where key.hasPrefix(project + "/") {

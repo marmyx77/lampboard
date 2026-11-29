@@ -16,10 +16,11 @@ extension TeamCommand {
         return .role(director)
     }
 
-    /// Whether lampd's own executor runs this role: the directors of its `teams`.
+    /// Whether lampd's own executor runs this role: the directors of its `teams`, and the
+    /// other roles when lane C's word for it is on.
     static func executorRuns(_ paths: LampDPaths, _ scope: WakeDesk.Scope) -> Bool {
         let config = LampDConfig.load(paths.configFile).config
-        return config.executor && config.teams.contains(scope.project) && WakeDesk.isDirector(paths, scope)
+        return config.executor && config.teams.contains(scope.project) && (WakeDesk.isDirector(paths, scope) || TeamWaker.runsRoles(paths))
     }
 
     /// `lampd team wake`: a wake written, and whether it goes now. For a role that
@@ -41,7 +42,7 @@ extension TeamCommand {
         let team = teams.projects[project] ?? .init(mode: .flat, director: nil)
         let ours = executorRuns(paths, scope)
         var known = TeamWaker.role(paths, scope, team: team, now: now)
-        if !ours, LampDConfig.load(paths.configFile).config.teams.contains(project), !WakeDesk.isDirector(paths, scope) {
+        if !ours, !TeamWaker.runsRoles(paths), LampDConfig.load(paths.configFile).config.teams.contains(project), !WakeDesk.isDirector(paths, scope) {
             known.facts.notInvokable = "lampd runs a team's director alone"
         }
         // Whose it is says who asks, never what it is called (D232).

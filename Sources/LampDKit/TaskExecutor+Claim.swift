@@ -93,7 +93,7 @@ extension TaskExecutor {
     }
 
     /// Why a claimed run does not start after all.
-    enum LastGate: Equatable { case stopped, role(String), stopAsked, nothingToDo, capped(String) }
+    enum LastGate: Equatable { case stopped, role(String), stopAsked, nothingToDo, capped(String), stale(CheckoutDesk.Stale), folder(String) }
 
     /// STOP pressed, the run stopped, or what woke it gone, since the row was written.
     func lastGate(_ run: Engine.Run, _ record: TaskRecord) -> LastGate? {
@@ -110,10 +110,11 @@ extension TaskExecutor {
             _ = try? store.flush()
             return .capped(BudgetBook.words(block.policy))
         }
+        if let why = folderGate(run, record) { return .folder(why) }
         return try? store.read { tx -> LastGate? in
             if let why = try held(tx, record) { return .role(why) }
             if try tx.get(Engine.Run.self, run.id)?.state == .stopping { return .stopAsked }
-            if let why = try CheckoutDesk(paths: paths).stale(tx, run, record) { return .role(why) }
+            if let why = try CheckoutDesk(paths: paths).stale(tx, run, record) { return .stale(why) }
             return try WakeDesk.hasNothing(tx, run) ? .nothingToDo : nil
         }
     }
@@ -125,9 +126,12 @@ extension TaskExecutor {
         case .stopped, .stopAsked:
             after.status = .suspended
             after.reason = held == .stopped ? "STOP was pressed before it started" : "stopped before it started"
-        case .role(let why), .capped(let why):
+        case .role(let why), .capped(let why), .folder(let why):
             after.status = .suspended
             after.reason = why
+        case .stale(let why):
+            after.status = why.status
+            after.reason = why.words
         case .nothingToDo:
             // A task whose answers went to its own conversation goes on there.
             after.status = record.team == nil ? .deferred : .done
@@ -135,10 +139,12 @@ extension TaskExecutor {
             after.reason = "what woke it was settled meanwhile"
         }
         guard let settling = exited(run, now: now) else { return }
-        end(settling, seen: .settling, event: .cancel, by: "exec", record: after, result: nil, now: now) {
+        end(settling, seen: .settling, event: .cancel, by: "exec", record: after, result: nil, registro: folderItems(record, held, now: now), now: now) {
             $0.workStarted = false
             $0.detail = after.reason
             $0.errorCode = held == .nothingToDo ? "nothing_to_do" : "stopped_before_start"
+            if case .folder = held { $0.errorCode = FolderRefusal.code }
+            if case .stale(let why) = held { $0.errorCode = why.code }
             if case .capped = held { $0.stopBy = BudgetBook.stopBy; $0.errorCode = "budget" }
         }
         settleCosts(run: run.id)

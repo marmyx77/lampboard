@@ -58,6 +58,8 @@ public struct TeamWaker {
     @discardableResult
     public func start(now: Date, enabled: Set<String>, teams: TeamsConfig, stopped: Bool,
                       projectStopped: (String) -> Bool = { _ in false }) -> [String: Wake] {
+        guard !executor.draining() else { return [:] }
+        executor.endBroken(now: now)
         executor.reap(now: now)
         _ = try? WakeDesk(paths: paths).takeOver(now: now)
         // The deferred tasks whose answers are all in, before any new wake.
@@ -68,6 +70,7 @@ public struct TeamWaker {
         for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where enabled.contains(project) {
             if team.mode == .org, let director = team.director { wakes[project] = wake(project: project, team: team, director: director, now: now) }
         }
+        wakes.merge(roles(now: now, enabled: enabled, teams: teams, stopped: stopped, projectStopped: projectStopped)) { director, _ in director }
         executor.recover(now: now, enabled: enabled, teams: teams, stopped: stopped)
         return wakes
     }

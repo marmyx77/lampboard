@@ -91,22 +91,3 @@ struct RecoveryDesk {
                       .text(EngineRowCodec.stamp(tx.at)), .text(id)])
     }
 }
-
-extension TaskExecutor {
-
-    /// Work that has no one to take it on (lane B): looked at at the end of every look.
-    /// Nothing it queues starts while `RetrySwitch` is off.
-    func recover(now: Date, enabled: Set<String>, teams: TeamsConfig, stopped: Bool) {
-        guard Store.exists(paths), let store = try? Store.open(paths) else { return }
-        let desk = RecoveryDesk(paths: paths)
-        let on = retriesOn(store)
-        desk.dropPointless(now: now)
-        desk.questions(executor: self, now: now)
-        desk.ends(executor: self, enabled: enabled, teams: teams, on: on, now: now)
-        for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where enabled.contains(project) {
-            desk.sweep(project: project, team: team, executor: self, stopped: stopped || RegistroSwitches(paths: paths).projectStopped(project), on: on, now: now)
-            if on { desk.drive(project: project, team: team, executor: self, now: now) }
-        }
-        desk.settleClaims(now: now)
-    }
-}
