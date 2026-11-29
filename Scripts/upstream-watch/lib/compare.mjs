@@ -234,14 +234,15 @@ class Places {
     if (exact) return { exact: true, to: `${exact.path}#${exact.name}` };
     const named = (this.#index("declarations").byName.get(last) ?? []).filter((f) => f.kind === gone[0].kind
       && (f.depth <= 2 || f.path === home) && last.length > 5 && near(f.path, home));
-    return named.length === 1 ? { exact: false, to: `${named[0].path}#${named[0].name}` } : null;
+    // Written over other lines in its new place, it may still be the very same thing.
+    return named.length === 1 ? { exact: this.#hash("declarations", named[0]) === gone[0].hash, to: `${named[0].path}#${named[0].name}` } : null;
   }
 
   testCase(home, gone) {
     const exact = this.#exact("cases", gone);
     if (exact) return { exact: true, to: `${exact.path} › ${exact.name}` };
     const named = gone.literal && gone.name.length > 12 ? (this.#index("cases").byName.get(gone.name) ?? []).filter((f) => near(f.path, home)) : [];
-    return named.length === 1 ? { exact: false, to: `${named[0].path} › ${named[0].name}` } : null;
+    return named.length === 1 ? { exact: this.#hash("cases", named[0]) === gone.hash, to: `${named[0].path} › ${named[0].name}` } : null;
   }
 }
 

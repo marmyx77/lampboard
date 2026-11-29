@@ -50,6 +50,8 @@ found("a function moved and changed, by its name", { "src/later.ts": "export con
   ["later changed: src/later.ts#notYet", "new near: src/later.ts#other"], (f) => assert.equal(f[0].to, "src/moved.ts#notYet"));
 found("a short name moved and changed is gone, not guessed", { "src/throttle.ts": moved.replace(body, ""), "src/wait.ts": `const BASE_MS = 1000;\nconst helper = (n: number) => n * 2;\n${body.replace("60000", "90000")}` },
   ["gone: src/throttle.ts#wait", "new near: src/wait.ts#wait"]);
+found("a thing moved and written over more lines is the same thing", { "src/later.ts": "export const other = 1;\n", "src/moved.ts": "export function notYet(\n  a: number,\n) {\n  // less\n  // one\n  return (\n    a - 1\n  );\n}\n" },
+  ["moved only: src/later.ts#notYet", "new near: src/later.ts#other"]);
 found("a thing of the same name elsewhere in the tree is another thing", { "src/later.ts": "export const other = 1;\n", "web/app/page/parts/moved.ts": "export function notYet(a: number) { return a - 2; }\n" },
   ["gone: src/later.ts#notYet", "new near: src/later.ts#other"]);
 found("a factory's method split into a file of its own", {

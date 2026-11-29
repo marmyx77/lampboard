@@ -136,14 +136,18 @@ def plain(title):
     return re.sub(r"\[that adapter\]|…|•••|\bPAPERCLIP_", "~", re.sub(r"\s+", " ", title)).strip()
 
 
-def find_title(index, file, title):
-    """What the index holds for a title of theirs; or for the one title of that file that
-    ends with it, when a describe was left out."""
-    wanted = plain(title)
-    if (file, wanted) in index:
-        return index[(file, wanted)]
-    ends = [key for key in index if key[0] == file and key[1].endswith(SEP + wanted)]
-    return index[ends[0]] if len(ends) == 1 else None
+def find_title(index, file, titles):
+    """What the index holds for a title of theirs, longest reading first; or for the one
+    title of that file whose last words it has, when a describe was left out or is another."""
+    for title in reversed(titles):
+        if (file, plain(title)) in index:
+            return index[(file, plain(title))]
+    for title in reversed(titles):
+        last = plain(title).split(SEP)[-1]
+        ends = [key for key in index if key[0] == file and key[1].split(SEP)[-1] == last]
+        if len(ends) == 1:
+            return index[ends[0]]
+    return None
 
 
 # ── the gate ────────────────────────────────────────────────────────────────────
@@ -236,7 +240,14 @@ def theirs_lines(path, text):
         match = THEIRS.search(row)
         if not match:
             continue
-        found = (match["path"], match["title"], bool(match["adapted"]))
+        # A long title goes on in the comment's next lines.
+        titles = [match["title"]]
+        for row_after in rows[number + 1:number + 4]:
+            more = re.match(r"\s*//\s?(?!/)(.*\S)\s*$", row_after)
+            if not more or "theirs:" in row_after:
+                break
+            titles.append(f"{titles[-1]} {more[1].strip()}")
+        found = (match["path"], titles, bool(match["adapted"]))
         following = next((r for r in rows[number + 1:] if r.strip() and not r.lstrip().startswith("//")), "")
         if CASE_START.match(following) or current is None:
             pending.append(found)
@@ -256,8 +267,8 @@ def problems_of_tree(head, lines):
             for title in [case["title"], *case.get("rows", [])]:
                 by_title[(file, plain(title))].update(case.get("ours", []))
             case_files.update(ref.partition(SEP)[0] for ref in case.get("ours", []))
-    for path, ours, file, title, _ in named_cases():
-        refs = find_title(by_title, file, title)
+    for path, ours, file, titles, _ in named_cases():
+        refs, title = find_title(by_title, file, titles), titles[0]
         if refs is None:
             out.append(f"{path}: «{ours[:50]}» names {file}{SEP}{title[:60]}, which is in no line of the register")
         elif f"{path}{SEP}{ours}" not in refs:
@@ -349,8 +360,8 @@ def scan(args):
             for title in [case["title"], *case.get("rows", [])]:
                 index[(file, plain(title))].append((line, case))
     written, lost = 0, []
-    for path, ours, file, title, adapted in named_cases():
-        hits = find_title(index, file, title)
+    for path, ours, file, titles, adapted in named_cases():
+        hits, title = find_title(index, file, titles), titles[-1]
         if not hits:
             lost.append(f"{path}: {file}{SEP}{title}")
             continue
