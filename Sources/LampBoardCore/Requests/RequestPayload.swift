@@ -72,6 +72,8 @@ public struct Confirmation: Sendable, Equatable {
     public var hrefLabel: String?
     /// What it is a yes of, at its version (A-I09).
     public var target: ItemTarget?
+    /// The deliverable of a task it is a review of (A-I41).
+    public var review: ReviewBinding?
 }
 
 /// Any of a known list, then a yes or a no (A-I06).
@@ -100,6 +102,7 @@ public struct ItemVerdicts: Sendable, Equatable {
         public var preview: String?
         public var href: String?
         public var target: ItemTarget?
+        public var review: ReviewBinding?
     }
 
     public var prompt: String

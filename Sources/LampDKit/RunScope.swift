@@ -92,7 +92,7 @@ public struct RunScope: Sendable, Equatable {
     /// What a run may call: the rest of `lampd` is the person's or the machine's, and a command
     /// added to it is refused here until it is put here.
     static let machine: Set<String> = ["guard", "skill", "version", "--version"]
-    static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver", "resubmit"]
+    static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver", "resubmit", "require"]
     static let byProject: Set<String> = ["new", "probe", "list", "prior", "stats"]
     /// By an item or by a product of one.
     static let byProduct: Set<String> = ["product"]
@@ -110,8 +110,6 @@ public struct RunScope: Sendable, Equatable {
         // Its own hooks run inside it, whoever it is.
         if let first = verb.path.first, Self.machine.contains(first) { return nil }
         if project.isEmpty { return "this run is not known here: nothing of the Registro is its own" }
-        // Their answer, by their own word: the one answer an agent writes (A-I22).
-        if name == "item respond", Options(rest).value("from-word") != nil { return Options(rest).value("item").flatMap { refusal(item: $0, state()) } }
         guard verb.path.first == "item", !AgentCommands.notTheirs.contains(name) else {
             return "\(name) is not a run's: it is the person's, or the machine's"
         }

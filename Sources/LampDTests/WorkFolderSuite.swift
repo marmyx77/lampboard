@@ -52,6 +52,7 @@ enum WorkFolderSuite {
             for (cwd, file) in [(folder, "hard"), (folder, "soft"), (folder, "dir/id"), (folder + "/dir", "id"), (lampd.home + "/x/shop", "id")] {
                 t.expectEqual(inside(lampd, "item deliver --item d1 --file \(file)", cwd: cwd).code, 1, cwd + "/" + file)
             }
+            for path in ["soft", "dir/id"] { t.expectNil(TargetReader.inside(folder, path), path) }
             t.expect(!isKept(lampd), "not a byte")
         },
 
@@ -64,7 +65,7 @@ enum WorkFolderSuite {
             T.run(lampd, "t9", .running, folder: folder)
             func ask(_ id: String, _ at: String, _ path: String = "PLAN.md", run: String? = nil) -> RealLampD.Out {
                 let request = T.confirm(T.file(at, path), prompt: "Approve \(id)?", more: #","parallel":true"#)
-                return inside(lampd, "item new --project shop --kind question --title x --id \(id) --request '\(request)'", cwd: folder, run: run)
+                return inside(lampd, "item new --project shop --kind question --id \(id) --request '\(request)'", cwd: folder, run: run)
             }
             t.expectEqual(ask("k1", lampd.home + "/.ssh", "id").code, 1)
             t.expectEqual(ask("k2", lampd.home, ".ssh/id").code, 1)
@@ -100,6 +101,8 @@ enum WorkFolderSuite {
             let desk = RequestDesk(paths: Q.desk(lampd).paths)
             let place = WorkFolder(paths: desk.paths, asker: RequestAsker(isPerson: true), project: "shop")
             t.expectNil(place.refusal(lampd.home + "/.ssh"))
+            let above = (TargetReader.real(lampd.home) ?? "") as NSString, parent = above.deletingLastPathComponent
+            t.expect(WorkFolder(paths: desk.paths, asker: RequestAsker(session: "s"), project: (parent as NSString).lastPathComponent).refusal(parent)?.contains("holds it") == true, "what holds the home folder")
             let agent = WorkFolder(paths: desk.paths, asker: RequestAsker(session: "s"), project: ".ssh")
             t.expect(agent.refusal(lampd.home + "/.ssh") != nil, "a hidden folder is no project's")
             t.expect(WorkFolder(paths: desk.paths, asker: RequestAsker(session: "s"), project: "shop").refusal(lampd.home + "/nowhere/shop") != nil, "one that is not there")

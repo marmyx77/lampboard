@@ -351,7 +351,8 @@ enum RequestCircuitSuite {
             try? FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
             try? FileManager.default.createSymbolicLink(atPath: bin + "/lampd", withDestinationPath: lampd.binary)
             for (id, request) in all {
-                t.expectEqual(file(lampd, id, request, more: id == "c" ? ["--detail", "In my words"] : []).code, 0, id)
+                if id == "c" { t.expectEqual(file(lampd, id, request, more: ["--detail", "In my words"]).code, 1, "words beside it are not its own") }
+                t.expectEqual(file(lampd, id, request).code, 0, id)
                 let detail = state(lampd)[id]?.item.detail ?? ""
                 t.expect(detail.contains("No app draws this yet: answer it in a terminal") && detail.contains("lampd item respond --item"), "\(id): \(detail)")
                 // The first command of the page, as it is written there, with what it leaves to fill in filled in.
@@ -363,7 +364,6 @@ enum RequestCircuitSuite {
                 t.expectEqual(out.code, 0, "\(id): \(filled): \(out.err)")
                 t.expect(row(lampd, id)?.state != .pending, "\(id): answered")
             }
-            t.expect(state(lampd)["c"]?.item.detail?.hasPrefix("In my words") == true, "its own words stay")
             t.expect(DecisionCircuitSuite.said(lampd, "target").contains("it's done"), "and the decision was carried out")
             for (id, request) in [("one", question("q", "Which?")), ("plain", #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"Go?"}}"#), ("say", DecisionCircuitSuite.ask(DecisionCircuitSuite.say()))] {
                 t.expectEqual(file(lampd, id, request).code, 0, id)

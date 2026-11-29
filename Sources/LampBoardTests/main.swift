@@ -92,6 +92,7 @@ let suites: [TestSuite] = [
     ResolverPolicySuite.suite,
     ProductSuite.suite,
     ProductArtSuite.suite,
+    RequiredReviewSuite.suite,
     WakeWordsSuite.suite,
     ItemPageSuite.suite,
     TodaySuite.suite,
