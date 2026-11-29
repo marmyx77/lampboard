@@ -59,7 +59,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampBoardCore/Wakes/WakePrompt.swift` | packages/adapter-utils/src/server-utils.ts, `selectPaperclipPromptSections`, `selectPaperclipTaskMarkdown`, `selectInitialCommunicationGuidance` and the parts of `renderPaperclipWakePrompt` they own | LampBoard's words; a task, its words and its items instead of an issue and its thread | A-M04 |
 | `Sources/LampDKit/Decisions/BundleCommand.swift` | see the file |  | A-D11 |
 | `Sources/LampDKit/Decisions/DecisionDesk+Expiry.swift` | see the file | a look of the round over the open ones, in pages, where theirs is a queue of hints | A-D08, A-D13 |
-| `Sources/LampDKit/Decisions/DecisionDesk+Run.swift` | see the file | an effect is one transaction of the store, its rows, its Registro lines and what came of it together | A-D07 |
+| `Sources/LampDKit/Decisions/DecisionDesk+Run.swift` | see the file | an effect is one transaction of the store, its rows, its Registro lines and what came of it together | A-D06, A-D09 |
 | `Sources/LampDKit/Decisions/DecisionDesk.swift` | see the file | a decision is a request of an item; no companies and no members | A-D04, A-D05, A-D06, A-D09 |
 | `Sources/LampDKit/Decisions/DecisionEffects.swift` | see the file |  | A-D02, A-D07 |
 | `Sources/LampDKit/Decisions/DecisionSigning.swift` | server/src/services/decision-signing.ts | the key is in lampd's own state folder | A-D04 |
@@ -73,7 +73,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/RunEnvironment.swift` | packages/adapter-utils/src/server-utils.ts, the strip lists of `runChildProcess` | the variables Claude Code 2.1.332 gives its own children added, the run's mark | E-E4 |
 | `Sources/LampDKit/RunProcessTable.swift` | packages/adapters/codex-local/src/server/process-activity-monitor.ts | the run's mark beside its group, one sample a caller asks for | E-C6 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 86, later 244, not-taken 18, ours 1, ported 175, rewritten 37; delivered or engine only 299. Of their cases: adapted 970, later 3744, not-ported 2979, same 1119, unknown 60.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 93, later 236, not-taken 18, ours 1, ported 176, rewritten 37; delivered or engine only 307. Of their cases: adapted 1018, later 3564, not-ported 2979, same 1218, unknown 93.
 
 <!-- end of what is generated -->
 
