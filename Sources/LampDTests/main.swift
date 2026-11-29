@@ -32,5 +32,4 @@ let suites: [TestSuite] = [
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),
 ]
 
-let filter = CommandLine.arguments.dropFirst().first
-exit(TestRunner.runAndReport(suites, filter: filter))
+exit(TestRunner.runAndReport(suites, filters: TestRunner.filters(in: Array(CommandLine.arguments.dropFirst()))))

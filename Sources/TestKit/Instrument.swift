@@ -108,13 +108,28 @@ public enum Instrument {
         // ── A run of nothing is not a passing run ────────────────────────────
         var said = ""
         demand(
-            TestRunner.runAndReport([green], filter: "no such suite", printing: { said += $0 }) == TestRunner.nothingRan
+            TestRunner.runAndReport([green], filters: ["no such suite"], printing: { said += $0 }) == TestRunner.nothingRan
                 && said.contains("no such suite"),
             "a filter that selects nothing exits zero, or does not say so"
         )
         demand(
-            TestRunner.runAndReport([green], filter: "INSTRUMENT", printing: { _ in }) == 0,
+            TestRunner.runAndReport([green], filters: ["INSTRUMENT"], printing: { _ in }) == 0,
             "a filter that selects a suite does not run it"
+        )
+        let other = TestSuite("another", [TestCase("must fail", { $0.fail("deliberate") })])
+        demand(
+            TestRunner.runAndReport([green, other], filters: ["instrument", "another"], printing: { _ in }) == 1,
+            "the second of two filters is not run"
+        )
+        said = ""
+        demand(
+            TestRunner.runAndReport([green], filters: ["instrument", "no such suite"], printing: { said += $0 }) == TestRunner.nothingRan
+                && said.contains("no such suite"),
+            "a second filter that selects nothing exits zero, or does not say so"
+        )
+        demand(
+            TestRunner.filters(in: ["A", "--port", "9", "--quiet", "B"], valued: ["--port"]) == ["A", "B"],
+            "a filter on the command line is not read, or an option is taken for one"
         )
         demand(TestRunner.runAndReport([], printing: { _ in }) != 0, "a run with no suite exits zero")
 

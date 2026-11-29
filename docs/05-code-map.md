@@ -7,18 +7,18 @@ it exists, and **what you would break** by touching it.
 Sources/
   LampBoardCore/  42,473 lines · 277 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,509 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  27,432 lines · 171 files   1874 cases, instantaneous
-  LampBoardE2E/    7,385 lines · 29 files   246 cases, the real binary
+  LampBoardTests/  27,431 lines · 171 files   1874 cases, instantaneous
+  LampBoardE2E/    7,381 lines · 29 files   246 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
-  MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
+  MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
-  NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
+  NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
   LampDKit/         8,583 lines · 46 files   lampd: the Linux machine's service
   LampD/              652 lines · 1 files   lampd's command line
-  LampDTests/         4,121 lines · 17 files   lampd's suite, on Linux
-  TestKit/            433 lines · 5 files   minimal assertions
+  LampDTests/         4,120 lines · 17 files   lampd's suite, on Linux
+  TestKit/            466 lines · 5 files   minimal assertions
 ```
 
 No file exceeds 799 lines. The limit the project sets itself is 800.
@@ -3373,7 +3373,7 @@ by name, prints the ✓/✗ lines and the final count), `Assertions` (`expect`,
 `fail`) and `Instrument`. It exists because the Command Line Tools without Xcode
 ship neither XCTest nor a complete swift-testing (D11).
 
-### `Instrument.swift` · 133
+### `Instrument.swift` · 161
 Calibrates the assertions before anything is measured with them, and it is the
 reason the number in the heading above means something. Adding one early
 `return` to `expect` made every case in this target report success while verifying nothing —
@@ -3717,5 +3717,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and fourteen violations and demands two hundred and fourteen catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and seventeen violations and demands two hundred and seventeen catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

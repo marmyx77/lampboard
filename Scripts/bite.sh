@@ -652,6 +652,21 @@ s = open(p).read().replace("            return nothingRan\n", "            retur
 open(p, "w").write(s)
 PY
 
+# Two suites named, and only the first was read: green for both.
+protect Sources/TestKit/TestRunner.swift
+attack_swift "the second of two filters never read" "a filter on the command line is not read" 70 <<'PY'
+p = "Sources/TestKit/TestRunner.swift"
+s = open(p).read().replace("        return found\n", "        return Array(found.prefix(1))\n", 1)
+open(p, "w").write(s)
+PY
+
+protect Sources/TestKit/TestRunner.swift
+attack_swift "a second filter that selects nothing let by" "a second filter that selects nothing exits zero" 70 <<'PY'
+p = "Sources/TestKit/TestRunner.swift"
+s = open(p).read().replace("let nothing = filters.filter { filter in", "let nothing = filters.prefix(1).filter { filter in", 1)
+open(p, "w").write(s)
+PY
+
 chapter "A real defect reaches the exit code"
 
 # The whole chain, once, end to end: break a rule the domain tests cover and the
@@ -2211,6 +2226,14 @@ open(p, "w").write(s.replace("            model?.openProject(ref)\n            h
 p = "Sources/LampBoardApp/Hub/HubModel.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if self?.selected == id { self?.open(id) }", "self?.open(id)", 1))
+PY
+
+# SwiftUI writes a menu again only when what it is made from changed.
+protect Sources/LampBoardApp/App/ConversationMenu.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a menu SwiftUI keeps from when it was first made" "its menu still says what holds now" <<'PY'
+p = "Sources/LampBoardApp/App/ConversationMenu.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("MenuEntriesView(entries: entries)", "MenuEntriesView(entries: context.entries)", 1))
 PY
 
 chapter "The Mac's parity holds through the sweeps"

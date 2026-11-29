@@ -301,10 +301,10 @@ enum HubColumnE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 let panes = bin.appendingPathComponent("panes.txt")
                 let before = (try? String(contentsOf: panes, encoding: .utf8)) ?? ""
-                func menu(_ at: String) -> [String] {
+                func menu(_ at: String, _ name: String = "Talk 6") -> [String] {
                     // Opened again until it is read: a window just brought in front may miss the first click.
                     _ = wait(12) {
-                        _ = wish(["menuOn": ["on": "Talk 6 | ", "where": at]])
+                        _ = wish(["menuOn": ["on": name + " | ", "where": at]])
                         return wait(2) { !(report()["menuOn"] as? [String] ?? []).isEmpty }
                     }
                     return report()["menuOn"] as? [String] ?? []
@@ -313,13 +313,16 @@ enum HubColumnE2ESuite {
                     let said = menu(at)
                     a.expect(said.contains("Show in its terminal"), "\(at): \(said) \(drawn().filter { $0.hasPrefix("Talk") }) / \(((report()["panel"] as? [String: Any])?["drawn"] as? [String] ?? []).filter { $0.hasPrefix("Talk") }) \(log())")
                 }
+                // A silent one, whose line says nothing that moves by itself.
+                let still = menu("hub", "Talk 8")
+                a.expect(still.contains("Show in its terminal"), "the silent one: \(still) \(drawn().filter { $0.hasPrefix("Talk") })")
                 // What changes it draws it again.
                 for n in 1...2 { app.sendHook(HookPayloads.subagentStart(sessionId: id(6), cwd: folder("echo"), agentId: "line-\(n)"), entrypoint: "cli") }
                 a.expect(wait(5) { drawn().contains("3 sub-agents at work") }, "the Hub's line: \(drawn())")
                 // It is found in tmux: nothing of its line says so.
-                try? (before + "\(sleepers[5].processIdentifier)\techos\t0\t0\n").write(to: panes, atomically: true, encoding: .utf8)
+                try? (before + "\(sleepers[5].processIdentifier)\techos\t0\t0\n\(sleepers[7].processIdentifier)\trests\t0\t0\n").write(to: panes, atomically: true, encoding: .utf8)
                 defer { try? before.write(to: panes, atomically: true, encoding: .utf8) }
-                a.expect(wait(14) { (report()["targets"] as? [String: String])?[id(6)] == "tmux::echos:0.0" }, "\(report()["targets"] ?? "")")
+                a.expect(wait(14) { (report()["targets"] as? [String: String])?[id(6)] == "tmux::echos:0.0" && (report()["targets"] as? [String: String])?[id(8)] == "tmux::rests:0.0" }, "\(report()["targets"] ?? "")")
                 // Any hook draws the column.
                 app.sendHook(HookPayloads.subagentStart(sessionId: id(2), cwd: folder("alpha"), agentId: "other"), entrypoint: "cli")
                 a.expect(wait(5) { drawn().filter { $0 == "1 sub-agents at work" }.count == 1 }, "the column was drawn: \(drawn())")
@@ -327,6 +330,8 @@ enum HubColumnE2ESuite {
                     let said = menu(at)
                     a.expect(!said.isEmpty && !said.contains("Show in its terminal"), "\(at): \(said) \(report()["targets"] ?? "")")
                 }
+                let moved = menu("hub", "Talk 8")
+                a.expect(!moved.isEmpty && !moved.contains("Show in its terminal"), "the silent one, its menu after: \(moved)")
             },
 
             TestCase("End session… on a conversation's line is the one everywhere: its tmux session closes, the same words; nothing reachable says so") { a in

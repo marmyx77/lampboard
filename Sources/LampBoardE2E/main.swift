@@ -2,7 +2,7 @@ import LampBoardCore
 import Foundation
 import TestKit
 
-// End-to-end test run: `swift run LampBoardE2E [filter]`.
+// End-to-end test run: `swift run LampBoardE2E [filter]…`.
 //
 // It launches the real binary against a fake home and talks to it over HTTP. It
 // does not touch ~/.claude, does not touch the user's preferences, and asks for
@@ -28,24 +28,15 @@ let testPort: UInt16 = {
     return value
 }()
 
-/// The optional suite/case filter: the first argument that is neither an option
-/// nor **the value of an option**.
+/// The optional suite/case filters: what is neither an option nor **the value of an
+/// option**.
 ///
 /// That second condition is not pedantry. Without it, `--port 9899` made `9899`
 /// the filter, no suite matched, and the runner printed "0 tests passed" and
 /// exited 0 — which is how `./Scripts/test.sh` ran zero end-to-end tests while
 /// reporting success. A green result from having run nothing is the worst kind
 /// of fake success, because nobody goes looking for it.
-let filter: String? = {
-    var skipNext = false
-    for argument in arguments {
-        if skipNext { skipNext = false; continue }
-        if argument == "--port" { skipNext = true; continue }
-        if argument.hasPrefix("--") { continue }
-        return argument
-    }
-    return nil
-}()
+let filters = TestRunner.filters(in: arguments, valued: ["--port"])
 
 let binaryURL = URL(fileURLWithPath: CommandLine.arguments[0])
     .deletingLastPathComponent()
@@ -107,7 +98,7 @@ let suites: [TestSuite] = [
     TokenLifecycleSuite.suite(binaryURL: binaryURL, home: app.home, port: testPort &+ 1),
 ]
 
-let code = TestRunner.runAndReport(suites, filter: filter)
+let code = TestRunner.runAndReport(suites, filters: filters)
 app.stop()
 AppUnderTest.stopAll()
 exit(code)

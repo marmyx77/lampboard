@@ -29,8 +29,25 @@ public enum TestRunner {
         return TestReport(outcomes: outcomes)
     }
 
+    /// What to run, off the command line: every argument that is neither an option nor the
+    /// value of one. `valued` are the options that take a value.
+    ///
+    /// Every one: the first alone was read, and `A B` ran A and was green for both.
+    public static func filters(in arguments: [String], valued: Set<String> = []) -> [String] {
+        var found: [String] = [], isValue = false
+        for argument in arguments {
+            if isValue { isValue = false; continue }
+            if argument.hasPrefix("--") { isValue = valued.contains(argument); continue }
+            found.append(argument)
+        }
+        return found
+    }
+
     /// Runs the suites, prints the report and returns the exit code.
     ///
+    /// - Parameter filters: a suite or a case whose name holds any of them runs. One that
+    ///   selects nothing is red on its own, whatever the others select: misspelled, it ran
+    ///   nothing, said «0 tests passed» and was green.
     /// - Parameter printing: where the report goes. Injected so that the
     ///   calibration in `Instrument` can prove this function returns a non-zero
     ///   code on a failing run without printing a fabricated red suite into the
@@ -38,23 +55,24 @@ public enum TestRunner {
     @discardableResult
     public static func runAndReport(
         _ suites: [TestSuite],
-        filter: String? = nil,
+        filters: [String] = [],
         printing: (String) -> Void = { print($0) }
     ) -> Int32 {
-        let selected = filter.map { needle in
-            suites.compactMap { suite -> TestSuite? in
-                if suite.name.localizedCaseInsensitiveContains(needle) { return suite }
-                let matching = suite.cases.filter {
-                    $0.name.localizedCaseInsensitiveContains(needle)
-                }
-                return matching.isEmpty ? nil : TestSuite(suite.name, matching)
+        func named(_ name: String, by filter: String) -> Bool { name.localizedCaseInsensitiveContains(filter) }
+        let nothing = filters.filter { filter in
+            !suites.contains { suite in
+                !suite.cases.isEmpty && (named(suite.name, by: filter) || suite.cases.contains { named($0.name, by: filter) })
             }
-        } ?? suites
-
-        // A misspelled suite ran nothing, said «0 tests passed» and was green.
-        guard selected.contains(where: { !$0.cases.isEmpty }) else {
-            printing("✗ no test ran: " + (filter.map { "nothing is called “\($0)”" } ?? "there is no case") + ".")
+        }
+        guard nothing.isEmpty, suites.contains(where: { !$0.cases.isEmpty }) else {
+            let why = nothing.map { "nothing is called “\($0)”" }.joined(separator: ", ")
+            printing("✗ no test ran: " + (why.isEmpty ? "there is no case" : why) + ".")
             return nothingRan
+        }
+        let selected = filters.isEmpty ? suites : suites.compactMap { suite -> TestSuite? in
+            if filters.contains(where: { named(suite.name, by: $0) }) { return suite }
+            let matching = suite.cases.filter { testCase in filters.contains { named(testCase.name, by: $0) } }
+            return matching.isEmpty ? nil : TestSuite(suite.name, matching)
         }
 
         let report = run(selected)
