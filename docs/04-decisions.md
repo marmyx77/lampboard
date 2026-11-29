@@ -7982,3 +7982,25 @@ kind of work an agent names on an item (`--rule routing.assign`).
 on which.
 
 **Signal to revisit.** A kind of work named once, by every item: names instead of a list.
+
+## D236 — The agents' manual is in the binary, and in every run the executor starts
+
+**Decided.** `docs/09` is the manual; `lampd` carries it word for word (`Scripts/embed-skill.py`)
+and writes it as a skill, one read-only folder a version, under `~/.local/share/lampboard/skill/`.
+
+- A run of Claude Code gets the folder (`--add-dir`) and, after a **fresh** run's instructions,
+  the twelve-line contract. A conversation taken up again is told nothing twice and keeps the
+  version it started with. Another agent gets the folder in `LAMPBOARD_SKILL`.
+- A headless run may call `lampd item new|probe|say|resolve|withdraw|note|show|list|prior|stats`
+  and `lampd skill` without a permission: with no shell it could not ask, whatever it was told.
+  None of the person's own verbs is there.
+- `references/commands.md` is the argument table itself, without the person's verbs; every
+  `lampd …` in the manual is tried against the real parser by a test.
+- A manual that cannot be written is said on standard error, and the run goes on.
+- A conversation somebody opened by hand is told nothing: a project that wants the line at its
+  start installs `lampd skill hook` as its `SessionStart` hook. Nothing installs it by itself.
+
+**Why.** No agent `lampd` started knew how to reach the person unless a project's own file said
+so (29 November 2026), and the tools it was given could not have called it.
+
+**Signal to revisit.** A fresh run that pays for the contract and never needs it, by the tokens.

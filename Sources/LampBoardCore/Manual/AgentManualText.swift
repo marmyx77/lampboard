@@ -1,0 +1,392 @@
+import Foundation
+
+extension AgentManual {
+
+    /// `docs/09-registro-for-agents.md`.
+    /// Written by `Scripts/embed-skill.py` from the repository's copy: edit that one.
+    public static let text = #"""
+# The Registro, for the agents
+
+What an agent writes so that the person sees it, and reads back what they
+answered (D191). A project's directives point here; the words below are the
+ones `lampd` reads. `lampd skill` prints this manual as the installed `lampd` has
+it, and `lampd skill --reference commands` every command with its options.
+
+## The contract
+
+1. Do the work in this run. A plan is the answer only when a plan was asked for.
+2. Ask only what stops the next useful action; go on with what does not depend on it.
+3. Before asking, read what was decided: `lampd item prior --project <folder> <words>`.
+4. A question waiting for the person is a real place to stop: say what you wait for and
+   from whom. «I will wait» without an item is not one.
+5. Files, commits and messages are evidence of work; they keep nothing alive. Nothing
+   wakes you because you wrote «remaining work».
+6. Do not poll a person, another agent or a process: the answer comes to you.
+7. A blocker is an item, with who can remove it and what they do. Not a sentence.
+8. Nothing is watched unless a check with a cadence is written (see *Watching*).
+9. Verify every write by its exit code and what it prints. Never infer it.
+10. A refusal is an answer: never retry one, never look for a way around it.
+11. Respect STOP, a budget, a cap and the guard. Held is not failed.
+12. End with what is done, what is not, and who has the next step.
+
+## Which item
+
+| what you have | `--kind` | not for |
+|---|---|---|
+| a choice that is the person's, with your proposal | `question` | what the project's directives let you decide |
+| a step only the person can take | `only_you` | a step you could take, or a decision |
+| something broken, with a check that says when it is not | `problem` | an error you have just fixed, or one with no check |
+| a decision you took under the directives | `decided` | anything you did not decide |
+| work finished | `delivered` | progress |
+| something to open and try | `ready_to_try` | what is not running yet |
+| a role the team lacks | `role_proposal` | more work for a role it has |
+| a role that cannot go on, in a team with a director | `blocked` | a project with no director |
+
+No item at all for progress, a narration of what you are doing, a thank you, a question
+whose answer changes nothing you would do next, or one whose answer is in the folder.
+
+- Questions that do not depend on one another are asked together, not one a turn: write
+  each item and join the visit with `--with`, at most three. A question that depends on an
+  earlier answer waits for it. When the person asks for one question at a time, ask only
+  the next unanswered one and wait for its real answer.
+- A question is optional when the person moves on: answer what they say now and leave the
+  question where it is. Do not ask it again, insist, or say it in other words. When it no
+  longer matters, take it back with `lampd item withdraw`.
+- Only the person answers an item. No agent answers one for them, not the one that asked,
+  not the director, not a check on somebody else's behalf; `lampd guard` refuses it. An
+  agent settles an item (`lampd item resolve`) only when the person's word is the last on it.
+
+## After a write
+
+Verify writes — never infer them.
+
+- Exit 0 and an id on standard output: written. Anything else: **not** written, whatever
+  was meant. Standard error says why, and what the item lacks.
+- Never pipe a write through `head` or `tail`, or behind `|| true`: the exit code is lost.
+- Exit 1 and exit 2 are refusals: read the reason and change what you write. The same words
+  again are refused again. Only a write that could not reach the disk is tried again, twice
+  at most, with the same `--idempotency`, so that two are one.
+- Read it back when the next step depends on it: `lampd item show --item <id>`.
+- A key is never in an item, a file, a commit or a message: ask for the step that saves it,
+  `--do '{"text":"Save it","command":"gh secret set NAME"}'`.
+
+## Words the person reads
+
+Outcomes, not mechanics: what happened, what it means for them, what happens next. Not the
+run, the wake, the key, the id, the tool that refused. When something did not work, say
+what is not done yet. Name a task, a file, a person; never an id (`lampd item new` says
+when one is there). A time as they read it: «yesterday at 13:40».
+
+## What you made
+
+The files a task wrote are read off its run: name them in the final text. Something to open
+goes on an item: `--kind ready_to_try --link https://… --link-title "the preview"`, or
+`delivered` with the pull request. A path on your machine is not something the person can
+open from a phone. Say what you did not check.
+
+## Watching
+
+«I'll keep an eye on it» is true only when a check with a cadence is written. The one there
+is: a problem with `--every <seconds>` and something that runs `lampd item probe` on it. No
+verb watches a task, a deploy or a review for you yet: say «nobody is watching it», and what
+would be looked at. Never a watch on work that is done.
+
+## Asking the person
+
+Decide alone what the project's directives let you decide, and write the
+decision down. Ask only for what is the person's, and always with your proposal
+and a deadline:
+
+```sh
+lampd item new --kind question --project <folder name> \
+  --title "Raise the preview cap to 150 \$?" \
+  --option keep="Keep 60 \$" --option raise="Raise to 150 \$" \
+  --recommended keep --only-you-option raise --deadline +60m
+```
+
+- `--recommended` is what happens if the person does nothing. An option only the
+  person can take (`--only-you-option`) is never the default.
+- A question with a proposal and no deadline is refused.
+- `--act '<json>'` freezes what the proposal would run: typed parts — `type`,
+  `summary`, `command`, `cwd` — and the preconditions to check again, each with a
+  `check` command that exits 0 while it holds (one without a check never holds). Only an act the rule calls reversible may ever run
+  at a deadline, and only where the project switched it on.
+- The command prints the item's id — the existing one's, when the same request was
+  already there. Give a question a stable `--identity`: asked again after the person
+  answered, it is not asked again, and the command prints `<id> already answered:
+  <answer>` and, on a line of its own, `Answered on 28 Nov to: «…»`: read it, because other words
+  alone do not ask anew. With other options, steps or pictures it is asked anew; a question that
+  is another one has another `--identity`. Later, `lampd item show --item <id>` says
+  whether it is still open, the answer, and how far the answer got («delivery»).
+  What the person writes in your conversation never touches an item: when it
+  settles one, take your question back with `lampd item withdraw`, and say what you did.
+- The item is yours: filed from a Claude Code conversation of that project, it
+  carries its id without being told (`CLAUDE_CODE_SESSION_ID`); `--session <id>`
+  says another. With neither, its words go to its role's conversation (`--role`),
+  or to the project's director's; with none of them they reach nobody, and the page
+  says so before the person writes.
+- The answer comes to you: when the person
+  answers, on the phone or in the Hub, `lampd` puts one message into your
+  conversation — `Answer from the person on <id> «<title>»: <answer>. Act on it; if
+  it no longer applies, say so with lampd item note.` It is sent once, through
+  Claude Code's own message box, while your session runs on that machine; a session
+  that is not running gets it at the first Registro round after it starts again, with
+  the moment it was given when that is more than an hour before. One that does not
+  arrive comes back in front of the person, once. Act on the answer as on the
+  person's; when it no longer applies, say why with `lampd item note --item <id>
+  --text <why>`.
+- Taking a question back: `lampd item withdraw --item <id>`.
+- `lampd item message --session <id>` is a write, not a lookup: it says that a message
+  came into that conversation, which closes the questions the net caught there. To
+  read, use `item show` and `item list`.
+
+Where `lampd` is not at hand, end the turn with the block the net reads:
+
+```
+QUESTION FOR YOU: <the question, ending with ?>
+PROPOSAL: <what you would do>
+DEADLINE: <YYYY-MM-DD HH:MM>
+```
+
+A question left at the end of a long answer is read too, but held back for half an
+hour so that you can ask it properly first.
+
+## What the person's page needs
+
+An item's page offers the person a way forward. Write it, do not describe it:
+
+- `--step "<command>"`: the command they run, whole, with a Copy button. Not prose.
+- `--why "<words>"`: why only they can do it.
+- `--link https://… --link-title "pull request 12"`: an «Open pull request 12» button.
+  Web addresses only.
+- `--check "<command>"`: one command that only looks, and exits 0 once it is done.
+  The page shows it, and «I did it» runs it at once: done, or «Not yet». Without it a step closes on the
+  person's word, the page says so, and they may take it back for a week; a problem waits for its own probe.
+- `--if-nothing "<words>"`: what happens if they do nothing. Always.
+- `--do '<json>'`, once a step, in order: `text`, and when they help `note`, `command`,
+  `link` (`url`, `title`), `who` (`agent` for a step you do). `--ask-file "<name>"` asks for a
+  picture, once each.
+- `--with <item>`, at most three: done in the same visit, each is shown beside the other.
+- `--estimate <minutes>`, `--not-between "15:00-22:00 after the final"`, `--closes-when "<words>"`,
+  `--suggest <project/role>` (who could take it), `--option-detail id="<what it does>"`.
+- `--cause <item>`: another sign of an open item's cause. It becomes a signal of that item.
+
+A title is at most ten words. `lampd item new --help` has an example per kind. What an item
+lacks is said when it is written, and `itemFormat: enforce` in `config.json` refuses it.
+
+Before asking, look for what was decided: `lampd item prior --project <folder> <words>`. A
+strong match is put beside the question by itself.
+
+The person's words on an item come as `Message from the person on <id>…`, with the path of
+each picture. Answer with `lampd item say --item <id> --text "…"`, and `--back` when it is
+their turn again. `lampd item resolve --item <id> --result "<what came of it>"` settles it:
+it is taken only after the person's words on that item, and refused once you asked
+something else. Written again with its `--identity` and other words, options or steps, an open
+item asks the new thing: the person sees it, and an answer to the old one is refused. Time settles nothing: with no word you are reminded once, two
+hours after you took it up, and the person sees *no word back*. Reply in the language of
+their message; a new item is written in the language the command asks for.
+
+They go on every kind. A problem with none of them, and no `--gesture`, tells the
+person there is nothing for them to do: when it is a login or a merge only they can
+do, say so with `--gesture --step …`. Written again with the same `--identity`, an
+open item takes the new step, reason, check or link.
+
+When the person gives you an item, one message comes into your conversation: `From
+the person's Inbox, given to you: <id> «<title>» [<project>]…`. Decide it under the
+project's rules and write the decision (`lampd item new --kind decided`). An undo
+comes the same way: `Undo from the person on <id> …`. Put it back, or say with
+`lampd item note` why it cannot be.
+
+## A problem
+
+A problem is a state, with the way to know whether it is still true:
+
+```sh
+lampd item new --kind problem --project <folder> --title "No data from the live feed" \
+  --identity live-feed --every 300
+lampd item probe --project <folder> --identity live-feed --fail    # each check that fails
+lampd item probe --project <folder> --identity live-feed --ok      # each check that passes
+```
+
+It shows after fifteen minutes down, closes by itself after two passing checks, and
+reopens as the same item if it falls again within a week. Never close it on your
+word: "fixed" is a passing check, not a sentence. The block form:
+
+```
+PROBLEM: <what is broken>
+HOW IT IS CHECKED: <the check that says it>
+```
+
+and, when the check passes again, `RECOVERED: <what>`.
+
+## What only the person does
+
+Root, an App Store or external TestFlight submission, a message or a post to people
+outside, a payment, a key or a secret changed: `lampd guard`, Claude Code's
+`PreToolUse` hook, refuses them even with permissions skipped, and while STOP is on
+it refuses everything. Ask instead, and say why you cannot do it yourself. The
+brake itself — `lampd resume`, `lampd away`, answering for the person — is the
+person's too.
+
+A project installs the hook as `PreToolUse` with the command
+`sh -c '"$HOME/.local/bin/lampd" guard 2>/dev/null; exit 0'`, so that a `lampd`
+that cannot answer never blocks the work.
+
+## In an Org chart team
+
+A role's questions and steps for the person go to the director as `blocked` items.
+The director tries first; it brings to the person only what is theirs. A step only
+the person can take reaches them by itself after half an hour, with the director's
+note (`lampd item note --item <id> --text …`). The director reads what waits for it
+with `lampd item list --project <folder> --kind blocked --open`. Whatever wakes the
+director asks `lampd item digest --project <folder> --since <last> --last <fingerprint>`
+first: it exits 3 when nothing changed of class, and the director is not woken.
+
+## Rotating a long session
+
+A director or a role that runs for days is replaced by a fresh session, between
+turns, when `lampd rotation --session <id> --cwd <folder> --instructions <fp>`
+says `"rotate"` (past 150k of context, cold after 55 minutes, or new
+instructions). The fresh session starts from `lampd handoff --session <id>`, and
+the old one's items follow with `lampd item relink`. Keep the `instructions`
+fingerprint the command prints at the start, and pass it back each time.
+
+## When an owner is gone
+
+When a role is removed, a project leaves the team, or a conversation is ended for
+good, its open items are not orphaned: `lampd item gone --owner <project/role |
+project#session>` passes them to the director in an org-chart team, and to the
+person otherwise, or when it is the director that is gone. The Inbox says «Its
+owner is gone: passed to …».
+
+## Running a task
+
+A task is run headless with a spec, and answers in the contract every adapter
+shares. There are two adapters: `claude`, built in, and `command`, any executable
+you name.
+
+```sh
+lampd task run --spec task.json
+```
+
+```json
+{"id": "t1", "adapter": "claude", "folder": "/abs/path/to/project",
+ "instructions": "Write the summary in summary.md.", "session": null,
+ "maxTurns": 20, "tokenBudget": 2000000, "configDir": null}
+```
+
+- With `"adapter": "claude"` it runs `claude -p --output-format stream-json --verbose` in the folder, the
+  instructions on standard input, `--resume` and `--max-turns` when the spec says
+  so, `CLAUDE_CONFIG_DIR` from `configDir`. Edits are accepted; the tools are Read,
+  Write, Edit, Glob and Grep; permissions are never skipped. Never the home folder.
+- It prints `id`, `adapter`, `outcome`, `text`, `session` (the one to resume),
+  `tokens` (`input`, `cacheWrite`, `cacheRead`, `output`, `calls`), `failure`
+  (`category`, `detail`, `resetsAt`) or `null`, `costUsd`, `items`, `products` (the
+  files it wrote), `startedAt`, `endedAt`. Every key is there; an absent value is
+  `null`.
+- `pass` (exit 0) is a clean exit with a text and no failure. `fail` (exit 1): a
+  failure with its category — `loginRequired` is the person's, `quotaExhausted`
+  waits for `resetsAt`, `transient` is retried, an empty text is «empty result».
+  `cantTell` (exit 3): the run could not start, ran past its hour, or left no
+  result record. A malformed spec exits 2 and runs nothing.
+- With `"adapter": "command"` the spec also has `command`, the absolute path of an
+  executable. lampd runs it with no arguments in the folder, writes the spec's
+  JSON on its standard input, and stops it at the same deadline. It writes one
+  JSON object on standard output: `id` (the spec's), `outcome`, `text`, `tokens`
+  and `products` are required; `session`, `failure` and `costUsd` may be there.
+  The same rules judge it: a pass needs a clean exit, a text and no failure; an
+  empty text is a fail, «empty result»; an answer that is not JSON, misses a
+  field or names another task is `cantTell`. lampd fills in `adapter`, the dates
+  and `items`.
+
+  ```json
+  {"id": "t1", "adapter": "command", "command": "/usr/local/bin/my-agent",
+   "folder": "/abs/path/to/project", "instructions": "Write the summary."}
+  ```
+- `tokenBudget` counts the four counters together; the run is stopped at the
+  line that passes it, and fails.
+- The blocks of the final text (`QUESTION FOR YOU`, `PROBLEM`, …) come back as
+  `items`, as the net would make them; writing them to the Registro is the
+  caller's.
+
+### The same task as a unit of its own
+
+`lampd task start --spec task.json [--auto]` runs the task as a transient systemd
+user unit, `lampboard-task-<id>`, and returns at once (exit 0 launched, 3 held by a
+cap, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
+
+- Its row is written before `systemd-run` is called. A start that times out, or a
+  run that never says it ended, leaves the task `unknown`: it is never started
+  again by itself.
+- The unit writes the result, the items of its final text into the Registro, and
+  the task's end. A task whose text asks the person something is `deferred`: no
+  process is left alive. With `executor` on, the round starts it again by itself,
+  once, when every item it waits on is answered, on its last session and told the
+  answers; the answer is then not also sent into the session's box. A director's
+  wake is not resumed: its next wake reads the answer in its digest. `lampd task
+  resume --id <id>` does the same by hand.
+- Caps are costs: one task may spend 5% of the five-hour window (about 2.8 $, from
+  a measured run); `--auto` runs together 40% of the five-hour window, or 20% of
+  the week on an account without one. A run that says its cost is held by its
+  dollars; its tokens count only when it says none (about 787k for one task). A
+  task past a cap is `suspended` with one item that says why; a signed-out account
+  holds its tasks with one only-you item. `task resume` lets it go on. The figures
+  are the `caps` object of `config.json`.
+- `lampd task list` shows each task and its last run.
+## Teams
+
+A team is a folder: `TEAM.md` names it and its manager, each role is
+`agents/<role>/AGENTS.md` (the text under the header is what the role reads, and
+`reportsTo` its place in the chart), and `.lampboard.yaml` says how it runs:
+
+```yaml
+schema: lampboard/v1
+mode: org            # or flat: no director, roles wake by task
+director: ceo        # the top of the chart: TEAM.md's manager
+account: default     # every role runs on it; a role never chooses its own
+budget: 3000000      # the team's tokens a week (optional)
+roles:
+  qa:
+    agent: claude    # antigravity, opencode, command (your own), codex, consult
+    wake: timer      # or task
+    every: 120       # minutes, for a timer
+    runs: task       # tmux, terminal
+    permissions: deny  # skip; ask only for a role in a session open in front of the person
+    tokens: 500000   # a week
+```
+
+`lampd team check <folder>` says what is wrong, one sentence per problem, and exits 1.
+It reads only the team's files: `TEAM.md`, the sidecar, and what sits under
+`agents/`, `skills/` and `projects/`; the project's own README, `CLAUDE.md` or
+`AGENTS.md` are not the team's.
+
+The Hub writes a team with `lampd team apply --folder <abs> --files -` (the files as
+`{"files": {path: text}, "remove": [role]}` on standard input): checked before
+anything is written, then registered in `teams.json` with its folder and roles. A
+role that leaves passes its open items on, as `lampd item gone` does, and its folder
+is kept under the state directory's `removed-roles/`, never deleted.
+`lampd team live` prints every team as it runs, which the Mac draws in the Hub.
+
+To propose a new role, write a `role_proposal` with what the person needs to decide:
+
+```sh
+lampd item new --kind role_proposal --project <folder> --role <you> --title "Add a role: Growth" \
+  --proposal '{"role":"growth","name":"Growth","why":"Nobody follows up on sign-ups.",
+               "instructions":"You follow up on each sign-up within a day.","tokens":300000,
+               "reportsTo":"ceo","estimatedTokens":120000}'
+```
+
+It has no default and no deadline: nothing happens unless the person adds it, and
+after seven days unanswered it becomes «Not now». In an org chart a role's proposal
+goes to the director first, like its questions.
+
+Whatever wakes a director asks the brake first:
+`lampd team wake --project <folder> --trigger message|blocked|digest|timer`. It
+prints `run …` with the digest to start the director with (exit 0), or `skip …` /
+`hold …` with the reason (exit 3): nothing of class, the same digest as the last
+run, wakes gathered into one, too soon, or slowed after runs that moved nothing.
+The person's message always runs. When the director's turn ends, say
+`lampd team done --project <folder>` (`--failed` if it failed); `lampd team log`
+shows every skip and hold.
+"""#
+}

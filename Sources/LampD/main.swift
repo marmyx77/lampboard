@@ -53,6 +53,8 @@ import Darwin
 //   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
 //   lampd task list                   the tasks and their last runs
 //   lampd round                       one Registro round now, with it, where `executor` is on, the wakes of the teams named in `teams`
+//   lampd skill [--reference tasks|teams|commands|examples] | path | list | hook   the agents' manual (D236)
+//   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
 //   lampd team done --project p [--role r] [--failed] [--progress|--no-progress]   the run it let go ended
@@ -76,6 +78,8 @@ let version = LampDVersion.current
 let arguments = Array(CommandLine.arguments.dropFirst())
 let environment = ProcessInfo.processInfo.environment
 let paths = LampDPaths.current(environment: environment)
+/// Where this binary is, on Linux; the words it was started with elsewhere.
+let selfPath = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe")) ?? CommandLine.arguments[0]
 let (config, configProblem) = LampDConfig.load(paths.configFile)
 
 func fail(_ message: String, code: Int32 = 2) -> Never {
@@ -92,7 +96,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | skill | round | team | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -358,7 +362,7 @@ case "task":
         // A task run headless (§13 step 7), here and now: the spec in, the
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
-        let result = TaskRunner.run(readSpec(), process: LiveTaskProcess(), claude: TaskRunner.locateClaude(environment: environment),
+        let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
                                     home: environment["HOME"] ?? paths.home)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
@@ -375,7 +379,7 @@ case "task":
     case "exec":
         // What the unit runs; not for the person.
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
-        guard let result = executor().exec(id: id, run: run, process: LiveTaskProcess(),
+        guard let result = executor().exec(id: id, run: run, process: SkilledProcess(LiveTaskProcess(), paths: paths, selfPath: selfPath),
                                            claude: TaskRunner.locateClaude(environment: environment),
                                            home: environment["HOME"] ?? paths.home) else {
             fail("run \(run) of \(id) is not waiting to start", code: 1)
@@ -390,6 +394,14 @@ case "task":
         print(executor.listLines().joined(separator: "\n"))
     default:
         fail("task run --spec f | start --spec f [--auto] | resume --id t | list")
+    }
+
+case "skill":
+    // The agents' manual, as this binary has it (D236).
+    let words = arguments.dropFirst().filter { !$0.hasPrefix("--") && $0 != option("reference") }
+    switch SkillCommand.run(AgentSkill(paths: paths), words: Array(words), reference: option("reference")) {
+    case .success(let text): print(text)
+    case .failure(let error): fail("\(error)", code: 1)
     }
 
 case "round":

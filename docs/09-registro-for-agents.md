@@ -2,7 +2,87 @@
 
 What an agent writes so that the person sees it, and reads back what they
 answered (D191). A project's directives point here; the words below are the
-ones `lampd` reads.
+ones `lampd` reads. `lampd skill` prints this manual as the installed `lampd` has
+it, and `lampd skill --reference commands` every command with its options.
+
+## The contract
+
+1. Do the work in this run. A plan is the answer only when a plan was asked for.
+2. Ask only what stops the next useful action; go on with what does not depend on it.
+3. Before asking, read what was decided: `lampd item prior --project <folder> <words>`.
+4. A question waiting for the person is a real place to stop: say what you wait for and
+   from whom. «I will wait» without an item is not one.
+5. Files, commits and messages are evidence of work; they keep nothing alive. Nothing
+   wakes you because you wrote «remaining work».
+6. Do not poll a person, another agent or a process: the answer comes to you.
+7. A blocker is an item, with who can remove it and what they do. Not a sentence.
+8. Nothing is watched unless a check with a cadence is written (see *Watching*).
+9. Verify every write by its exit code and what it prints. Never infer it.
+10. A refusal is an answer: never retry one, never look for a way around it.
+11. Respect STOP, a budget, a cap and the guard. Held is not failed.
+12. End with what is done, what is not, and who has the next step.
+
+## Which item
+
+| what you have | `--kind` | not for |
+|---|---|---|
+| a choice that is the person's, with your proposal | `question` | what the project's directives let you decide |
+| a step only the person can take | `only_you` | a step you could take, or a decision |
+| something broken, with a check that says when it is not | `problem` | an error you have just fixed, or one with no check |
+| a decision you took under the directives | `decided` | anything you did not decide |
+| work finished | `delivered` | progress |
+| something to open and try | `ready_to_try` | what is not running yet |
+| a role the team lacks | `role_proposal` | more work for a role it has |
+| a role that cannot go on, in a team with a director | `blocked` | a project with no director |
+
+No item at all for progress, a narration of what you are doing, a thank you, a question
+whose answer changes nothing you would do next, or one whose answer is in the folder.
+
+- Questions that do not depend on one another are asked together, not one a turn: write
+  each item and join the visit with `--with`, at most three. A question that depends on an
+  earlier answer waits for it. When the person asks for one question at a time, ask only
+  the next unanswered one and wait for its real answer.
+- A question is optional when the person moves on: answer what they say now and leave the
+  question where it is. Do not ask it again, insist, or say it in other words. When it no
+  longer matters, take it back with `lampd item withdraw`.
+- Only the person answers an item. No agent answers one for them, not the one that asked,
+  not the director, not a check on somebody else's behalf; `lampd guard` refuses it. An
+  agent settles an item (`lampd item resolve`) only when the person's word is the last on it.
+
+## After a write
+
+Verify writes — never infer them.
+
+- Exit 0 and an id on standard output: written. Anything else: **not** written, whatever
+  was meant. Standard error says why, and what the item lacks.
+- Never pipe a write through `head` or `tail`, or behind `|| true`: the exit code is lost.
+- Exit 1 and exit 2 are refusals: read the reason and change what you write. The same words
+  again are refused again. Only a write that could not reach the disk is tried again, twice
+  at most, with the same `--idempotency`, so that two are one.
+- Read it back when the next step depends on it: `lampd item show --item <id>`.
+- A key is never in an item, a file, a commit or a message: ask for the step that saves it,
+  `--do '{"text":"Save it","command":"gh secret set NAME"}'`.
+
+## Words the person reads
+
+Outcomes, not mechanics: what happened, what it means for them, what happens next. Not the
+run, the wake, the key, the id, the tool that refused. When something did not work, say
+what is not done yet. Name a task, a file, a person; never an id (`lampd item new` says
+when one is there). A time as they read it: «yesterday at 13:40».
+
+## What you made
+
+The files a task wrote are read off its run: name them in the final text. Something to open
+goes on an item: `--kind ready_to_try --link https://… --link-title "the preview"`, or
+`delivered` with the pull request. A path on your machine is not something the person can
+open from a phone. Say what you did not check.
+
+## Watching
+
+«I'll keep an eye on it» is true only when a check with a cadence is written. The one there
+is: a problem with `--every <seconds>` and something that runs `lampd item probe` on it. No
+verb watches a task, a deploy or a review for you yet: say «nobody is watching it», and what
+would be looked at. Never a watch on work that is done.
 
 ## Asking the person
 

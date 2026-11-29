@@ -124,6 +124,8 @@ public enum LampDArguments {
         Verb(path: ["task", "resume"], values: ["id"], usage: "task resume --id <task>"),
         Verb(path: ["task", "exec"], values: ["id", "run"], usage: "task exec --id <task> --run <n>"),
         Verb(path: ["task", "list"], usage: "task list"),
+        Verb(path: ["skill"], values: ["reference"], words: 0...1, known: ["path", "list", "hook"],
+             usage: "skill [--reference tasks|teams|commands|examples] | skill path | skill list | skill hook"),
         Verb(path: ["round"], usage: "round"),
         Verb(path: ["team", "check"], words: 1...1, usage: "team check <folder>"),
         Verb(path: ["team", "wake"], values: ["project", "trigger", "role"], usage: "team wake --project p [--trigger t] [--role r]"),

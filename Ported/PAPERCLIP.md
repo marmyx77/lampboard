@@ -20,12 +20,17 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Teams/WakeBrake.swift` | `server/src/services/issue-rewake-throttle.ts`, `computeIssueRewakeCooldownMs` and `evaluateIssueRewakeThrottle`; `skipTimerWhenNoActionableWork` of `server/src/services/heartbeat/timer-policy.ts` | a director's wakes instead of an issue's; no work is an empty digest or the same fingerprint; coalescing, gathering and a minimum interval in a ledger; every skip kept with its reason |
 | `Sources/LampBoardCore/Teams/AssignedWork.swift` | `server/src/services/recovery/assigned-work-invariant.ts`, `evaluateAssignedWork`; the review finding of `server/src/services/recovery/issue-graph-liveness.ts` | the Registro's open items owned by a role instead of tasks; LampBoard's closed list; a dependency followed through the items given on |
 | `Sources/LampBoardCore/Registro/ItemAudit.swift` | `server/src/services/issue-thread-interactions.ts`, the created and resolved dimensions it sends to telemetry | read off the Registro's events by a replay, sent nowhere; the closing reasons are LampBoard's; a thing left by a rule is never a «no» |
+| `Sources/LampBoardCore/Manual/AgentManual.swift` | `packages/adapter-utils/src/server-utils.ts`, `resolveLegacyPaperclipDesiredSkillNames` and `buildRuntimeMountedSkillSnapshot` | one operational skill; no catalog and no per-agent store yet; the host's skills listed, never synced |
 | `Sources/LampBoardCore/Registro/RuleStats.swift` | `server/src/services/decisions.ts`, `stats` | off the items as they stand; what a reversal is: undone, or answered against the proposal |
 
 Texts adapted, not code: the five example teams in `Tests/teams/` follow the teams of
 Paperclip's catalog (`packages/teams-catalog/catalog/`), with generic names, its own
 keys and words removed, and LampBoard's sidecar added. The app carries the same texts
 as New project's templates, in `Sources/LampBoardCore/Teams/TeamCatalog.swift`.
+
+The agents' manual (`docs/09-registro-for-agents.md`): its contract, its table of kinds and
+its rules on asking, verifying writes, watching and style follow `skills/paperclip/SKILL.md`,
+in LampBoard's words and for LampBoard's commands.
 
 Rules taken as rules, not as code (the design is Paperclip's, the code is not):
 the status-card fingerprint before a model call (`RegistroDigest`), the closed list

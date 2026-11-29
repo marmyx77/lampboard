@@ -702,6 +702,16 @@ s = open(p).read()
 open(p, "w").write(s.replace("let entries = Menus.project(state)", "let entries = Array(Menus.project(state).dropFirst())", 1))
 PY
 
+chapter "The agents' manual"
+
+# The manual edited in docs/09 and not in the binary: two manuals.
+protect docs/09-registro-for-agents.md
+attack_swift "a manual that is not the binary's" "Scripts/embed-skill.py" 1 <<'PY'
+p = "docs/09-registro-for-agents.md"
+s = open(p).read()
+open(p, "w").write(s.replace("Do the work in this run.", "Do the work some day.", 1))
+PY
+
 chapter "What is counted"
 
 # An item a rule put away counted as the person's no: autonomy lost for nothing.
@@ -1845,6 +1855,22 @@ attack_platform Scripts/test-lampd.sh "a verb that acts on --help" "the binary i
 p = "Sources/LampD/main.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if case .refused(let why, let code) = LampDArguments.check(arguments) {", "if environment[\"NEVER\"] != nil, case .refused(let why, let code) = LampDArguments.check(arguments) {", 1))
+PY
+
+# The manual in a run's command line by a function nobody calls: the agent told nothing.
+protect Sources/LampD/main.swift
+attack_platform Scripts/test-lampd.sh "a run without the agents' manual" "an agent with the skill alone files an item" <<'PY'
+p = "Sources/LampD/main.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("process: SkilledProcess(LiveTaskProcess(", "process: (LiveTaskProcess(", 1).replace("), paths: paths, selfPath: selfPath), claude: TaskRunner", ")), claude: TaskRunner", 1))
+PY
+
+# A command in the manual that the binary does not take: the agent copies it, and is refused.
+protect Sources/LampBoardCore/Manual/AgentManualText.swift
+attack_platform Scripts/test-lampd.sh "a command in the manual that is not there" "every lampd command in the manual is one the binary takes" <<'PY'
+p = "Sources/LampBoardCore/Manual/AgentManualText.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("--kind blocked --open", "--kind blocked --pending", 1))
 PY
 
 # A stopped project's answered task started again by the round: the executor is
