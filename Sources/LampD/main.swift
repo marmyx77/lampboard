@@ -117,6 +117,7 @@ if arguments.prefix(2) != ["task", "exec"],
    let why = scope.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }) {
     fail(why, code: 1)
 }
+if let why = PersonVerbs.refusal(arguments, caller: { Caller.current(environment: environment) }) { fail(why, code: 1) }
 
 switch arguments.first {
 case "serve":

@@ -72,13 +72,13 @@ public struct RequestDesk {
         return filed
     }
 
-    private enum Prepared {
+    enum Prepared {
         case row(Engine.Request)
         case refused(String)
     }
 
     /// What is slow, or only read, before the write.
-    private func prepare(_ filing: Filing, _ store: Store, _ registro: RegistroState, by asker: RequestAsker, now: Date) throws -> Prepared {
+    func prepare(_ filing: Filing, _ store: Store, _ registro: RegistroState, by asker: RequestAsker, now: Date) throws -> Prepared {
         let item = filing.item, request = filing.request
         // The same item again by its identity is the Registro's own rule: the request is
         // the first one's, and a second row would have no item of its own.
@@ -103,7 +103,7 @@ public struct RequestDesk {
         }
     }
 
-    private func write(_ filing: Filing, _ row: Engine.Request, _ registro: RegistroState, by asker: RequestAsker, _ tx: StoreTransaction, now: Date) throws -> Filed {
+    func write(_ filing: Filing, _ row: Engine.Request, _ registro: RegistroState, by asker: RequestAsker, _ tx: StoreTransaction, now: Date) throws -> Filed {
         let request = filing.request, item = filing.item
         if try Self.task(of: row, tx) != .open { throw NotProposed(why: "its task is closed: nothing is asked for it any more") }
         if let held = try held(request, row, registro, by: asker, tx, now: now) { return held }

@@ -67,6 +67,7 @@ public struct RegistroRound {
         _ = try? RequestDesk(paths: paths).closeWithTask(store.state(), now: now)
         _ = try? RequestDesk(paths: paths).supersede(store.state(), now: now)
         _ = try? RequestDesk(paths: paths).markMoved(store.state())
+        _ = try? DecisionDesk(paths: paths).freeWaiting(store.state(), now: now)
         // The choices left half done, and the ones nobody made in time.
         _ = try? DecisionDesk(paths: paths).recover(now: now)
         _ = try? DecisionDesk(paths: paths).sweepAll(now: now)

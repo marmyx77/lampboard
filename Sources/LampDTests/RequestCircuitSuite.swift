@@ -313,7 +313,7 @@ enum RequestCircuitSuite {
             t.expect(state(lampd)["c"]?.isOpen == true, "its agent is told nothing")
         },
 
-        TestCase("sent back, changed and sent again: the same item, by its own agent, bound to what it is now; then approved, and done once") { t in
+        TestCase("sent back, changed and sent again: a new version, by its own agent, bound to what it is now; then approved, and done once") { t in
             guard let lampd = RealLampD(t) else { return }
             let folder = lampd.home + "/shop"
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
@@ -332,14 +332,14 @@ enum RequestCircuitSuite {
             plan("v2")
             t.expect(again(ask("Approve?"), session: other).err.contains("another agent's"), "another's")
             t.expect(again(boxes).err.contains("is a request_confirmation"), "another kind")
-            t.expectEqual(again(ask("Approve the shorter plan?")).code, 0)
-            t.expect(state(lampd)["p"]?.isWithAgent == false, "the person's turn again")
-            t.expect(state(lampd)["p"]?.thread.last?.message.by == "agent", "said as its agent's")
-            t.expect((RequestDesk.request(row(lampd, "p")!)?.heading) == "Approve the shorter plan?", "its new words")
-            t.expectEqual(RequestBound(row(lampd, "p")?.bound)?.whole?.target.revision, TargetReader.sha256(Data("v2".utf8)), "bound to what it is now")
+            t.expectEqual(again(ask("Approve the shorter plan?")).out.trimmed, "p-v2")
+            t.expect(state(lampd)["p-v2"]?.isWithAgent == false, "the person's turn, on the new version")
+            t.expect(state(lampd)["p"]?.isOpen == false, "the old one is over")
+            t.expect((RequestDesk.request(row(lampd, "p-v2")!)?.heading) == "Approve the shorter plan?", "its new words")
+            t.expectEqual(RequestBound(row(lampd, "p-v2")?.bound)?.whole?.target.revision, TargetReader.sha256(Data("v2".utf8)), "bound to what it is now")
             t.expect(again(ask("x")).err.contains("was not sent back"), "once")
-            t.expectEqual(respond(lampd, "p", #"{"decision":"accept"}"#).code, 0)
-            t.expectEqual([row(lampd, "p")?.state.rawValue, row(lampd, "p")?.resolvedBy], ["accepted", "iphone"])
+            t.expectEqual(respond(lampd, "p-v2", #"{"decision":"accept"}"#).code, 0)
+            t.expectEqual([row(lampd, "p-v2")?.state.rawValue, row(lampd, "p-v2")?.resolvedBy], ["accepted", "iphone"])
         },
 
         TestCase("what no app draws and no button answers says on its own page how it is answered: the very command there answers it; what has buttons says nothing") { t in

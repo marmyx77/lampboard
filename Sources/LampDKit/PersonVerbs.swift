@@ -1,0 +1,26 @@
+import Foundation
+import LampBoardCore
+
+/// The verbs that answer, settle or do in the person's name (A-D07): each asks who calls, as
+/// `Caller` reads it, inside a run or outside one. It is a fence against an agent that does not set
+/// out to break it, until the person's commands are signed by their device.
+public enum PersonVerbs {
+
+    static let item: Set<String> = ["answer", "respond", "skip", "dismiss", "did", "undo", "change", "settle", "close", "run", "split", "retry", "tick", "reopen", "join"]
+
+    /// Why this command is not an agent's, or nil.
+    public static func refusal(_ arguments: [String], caller: () -> Caller) -> String? {
+        guard let name = name(arguments), case .agent(let why) = caller() else { return nil }
+        return "\(name) is the person's: an agent does not answer or act for them (\(why))"
+    }
+
+    /// The person's verb a command is, or nil.
+    static func name(_ arguments: [String]) -> String? {
+        guard let first = arguments.first else { return nil }
+        if first == "mac-link" { return "mac-link" }
+        guard first == "item" || first == "voce", let verb = arguments.dropFirst().first else { return nil }
+        // Words with a device are the person's words.
+        if ["say", "spoke"].contains(verb), arguments.contains("--device") { return "item \(verb) --device" }
+        return item.contains(verb) ? "item \(verb)" : nil
+    }
+}

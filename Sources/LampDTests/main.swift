@@ -40,6 +40,7 @@ let suites: [TestSuite] = [
     ProductReviewSuite.suite,
     WorkFolderSuite.suite,
     RequiredReviewCircuitSuite.suite,
+    VerifierThreeSuite.suite,
     ProductCircuitSuite.suite,
     ManualEvalSuite.suite,
     TaskRunnerSuite.suite,

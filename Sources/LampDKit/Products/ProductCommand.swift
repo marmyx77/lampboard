@@ -22,7 +22,7 @@ public enum ProductCommand {
             case "list":
                 guard let item = o.value("item") else { return .failure(.invalid("item product list needs --item")) }
                 let rows = try desk.list(item: item)
-                return .success(json((o.flag("live") ? LiveProductReader().read(rows) : rows).map(plain)))
+                return .success(json((o.flag("live") ? LiveProductReader(hosts: LampDConfig.load(desk.paths.configFile).config.pullRequestHosts).read(rows) : rows).map(plain)))
             case "preview":
                 guard let id = o.value("product") else { return .failure(.invalid("item product preview needs --product")) }
                 return try preview(id, desk: desk)

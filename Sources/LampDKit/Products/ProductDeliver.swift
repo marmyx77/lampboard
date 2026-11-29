@@ -130,7 +130,7 @@ extension ProductCommand {
             switch Result(catching: { try desk.resubmit(o.value("item") ?? "", request, by: asker, now: now) }) {
             case .failure(let error): return (Data(), "\(error)")
             case .success(.refused(let why)): return (Data(), why)
-            case .success: return (Data("\(o.value("item") ?? "")\n".utf8), nil)
+            case .success(.sent(let id)): return (Data("\(id)\n".utf8), nil)
             }
         default: return nil
         }

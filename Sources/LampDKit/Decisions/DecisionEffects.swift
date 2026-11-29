@@ -123,7 +123,9 @@ struct DecisionEffects {
         // By the decision and the effect: the same one twice would be one item twice.
         let id = "t-\(decision.item)-\(n)", to = "\(decision.project)/\(draft.role)"
         if state[id] != nil { throw Refused(why: "\(id) is there already") }
-        let title = Decision.interpolate(draft.title, values), detail = draft.detail.map { Decision.interpolate($0, values) }
+        // With what was written in it, it is still one line of its length, or it is no task.
+        let title = Decision.interpolate(draft.title, values).split(whereSeparator: \.isWhitespace).joined(separator: " "), detail = draft.detail.map { Decision.interpolate($0, values) }
+        guard !title.isEmpty, title.unicodeScalars.count <= 500 else { throw Refused(why: "its title, with what was written in it, is \(title.isEmpty ? "nothing" : "over 500 characters")") }
         var item = RegistroItem(id: id, kind: .decided, title: title, detail: detail, owner: ItemOwner(project: decision.project, role: draft.role), account: "default",
                                 author: decision.role ?? decision.project, source: ItemSource(session: decision.session, text: "Chosen on \(decision.item)", via: "decision"), createdAt: now)
         item.why = "The person chose it on \(decision.item)."
@@ -132,6 +134,7 @@ struct DecisionEffects {
         try tx.post(RegistroEvent(at: now, .given(item: id, to: to)))
         try tx.insert(Engine.Work(item: id, project: decision.project, role: draft.role, state: draft.waitsFor.isEmpty ? .todo : .blocked, at: now))
         try tx.insert(Engine.ItemLink(item: id, parent: parent, project: decision.project, at: now))
+        for waited in draft.waitsFor { try tx.query("INSERT INTO workWaits (item, waitsFor) VALUES (?, ?) ON CONFLICT DO NOTHING", [.text(id), .text(waited)]) }
         return .done(["item": .string(id), "parent": .string(parent), "to": .string(to), "note": .string("\(id); " + reach(to))])
     }
 
@@ -153,7 +156,7 @@ struct DecisionEffects {
                     try tx.write(record)
                     try tx.post(String(decoding: try TaskLedger.encoder.encode(record), as: UTF8.self), to: .tasks)
                 }
-                held += try tx.all(Engine.Run.self, where: "execution = ? AND state IN ('launching', 'launched', 'running', 'stopping', 'settling')", [.text(execution.id)]).map(\.id)
+                held += try tx.all(Engine.Run.self, where: "execution = ? AND state NOT IN (\(RunState.ended.map { "'\($0.rawValue)'" }.joined(separator: ", ")))", [.text(execution.id)]).map(\.id)
             }
             if state[id]?.isOpen == true { try tx.post(RegistroEvent(at: now, .withdrawn(item: id, by: decision.role ?? decision.project))) }
         }
@@ -181,9 +184,20 @@ struct DecisionEffects {
             try tx.post(String(decoding: try TaskLedger.encoder.encode(record), as: UTF8.self), to: .tasks)
             touched.append(record.id)
         }
+        // A piece of work a choice made, waiting for what it named.
+        let waits = try tx.query("SELECT waitsFor FROM workWaits WHERE item = ?", [.text(effect.item)]).compactMap { $0["waitsFor"]?.text }
+        let gone = waits.filter(effect.removes.contains)
+        var planned: [String] = []
+        if !gone.isEmpty {
+            for waited in gone { try tx.query("DELETE FROM workWaits WHERE item = ? AND waitsFor = ?", [.text(effect.item), .text(waited)]) }
+            touched.append(effect.item)
+            // It waits for nothing: the contract has no move from blocked but a run's, so it is said.
+            if gone.count == waits.count { planned.append(effect.item) }
+        }
         guard !touched.isEmpty else { throw Refused(why: "nothing of \(effect.item) waits for \(effect.removes.joined(separator: ", "))") }
         var result: [String: Engine.JSON] = ["removed": .array(effect.removes.map(Engine.JSON.string)), "tasks": .array(touched.map(Engine.JSON.string))]
         if !freed.isEmpty { result["note"] = .string("ready, and not started: lampd task resume --id \(freed.joined(separator: ", "))") }
+        if !planned.isEmpty { result["note"] = .string("\(planned.joined(separator: ", ")) waits for nothing any more") }
         return .done(result)
     }
 }

@@ -8319,6 +8319,13 @@ word is provenance, not a credential, and no check of ours can read a yes in it.
 (`item respond --from-word` is no verb); no agent writes an answer. Whether one ever may is the owner's
 question, with A-I20's.
 
+**Amended, 30 November.** The person's yes is for exactly the words, options and effects they were shown:
+`item new --request` takes no words of its own beside the request's; a decision's page says what each
+option does before its author's words; a request sent again is a new version on its own item, and the one
+sent back is over. A choice is signed in the step that takes it, and a row without that proof is not
+done. Every verb that answers or acts for the person asks who calls (`PersonVerbs`), a fence until the
+person's commands are signed by their device. A role's rights are read at each effect and fail closed.
+
 ## D286 · A question is asked once, with what was said since read, and taken back by who asked
 
 **Decided.** The same key hands back its first request only to the agent that asked it; not when what
