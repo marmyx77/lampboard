@@ -108,24 +108,38 @@ public struct RequestDesk {
         case refused(String)
     }
 
-    public func respond(_ item: String, _ response: Engine.JSON, device: String, now: Date) throws -> Answered {
-        guard let (store, row, request) = try load(item) else { return .refused("\(item) asks nothing with a form") }
+    public func respond(_ item: String, _ response: Engine.JSON, device: String, now: Date, patternsChecked: Bool = false) throws -> Answered {
+        switch try judge(item, response, device: device, now: now) {
+        case .no(let answered): return answered
+        case .go(let store, let row, let outcome, let checks):
+            if !patternsChecked, let why = patterns(checks) { return .refused(why) }
+            return try write(outcome, row, store, device: device, now: now)
+        }
+    }
+
+    enum Judged {
+        case no(Answered)
+        case go(Store, Engine.Request, RequestOutcome, checks: [PatternCheck])
+    }
+
+    /// What a response comes to, before anything is written: no process, no lock.
+    func judge(_ item: String, _ response: Engine.JSON, device: String, now: Date) throws -> Judged {
+        guard let (store, row, request) = try load(item) else { return .no(.refused("\(item) asks nothing with a form")) }
         if row.state != .pending {
             // A sheet of verdicts sent twice is one; and so is any answer sent twice on a
             // link that breaks. Another answer is refused: the first is the one.
-            if row.state == .answered, request.kind == .requestItemVerdicts { return .already }
+            if row.state == .answered, request.kind == .requestItemVerdicts { return .no(.already) }
             if case .taken(let again, _) = request.take(response, by: device, at: now), again.result == row.result,
-               again.event.map({ RequestState.pending.after($0) }) == .to(row.state) { return .already }
-            return .refused("\(item) is \(row.state.rawValue) already")
+               again.event.map({ RequestState.pending.after($0) }) == .to(row.state) { return .no(.already) }
+            return .no(.refused("\(item) is \(row.state.rawValue) already"))
         }
-        guard RegistroStore(paths: paths).state()[item]?.isOpen == true else { return .refused("\(item) is closed already") }
+        guard RegistroStore(paths: paths).state()[item]?.isOpen == true else { return .no(.refused("\(item) is closed already")) }
         switch request.take(response, by: device, at: now, earlier: row.result) {
         case .refused(let problems):
-            return .refused(problems.map(\.description).joined(separator: "\n"))
+            return .no(.refused(problems.map(\.description).joined(separator: "\n")))
         case .taken(let outcome, let checks):
-            if let why = patterns(checks) { return .refused(why) }
-            if outcome.event == nil, outcome.resolved.isEmpty { return .already }
-            return try write(outcome, row, store, device: device, now: now)
+            if outcome.event == nil, outcome.resolved.isEmpty { return .no(.already) }
+            return .go(store, row, outcome, checks: checks)
         }
     }
 
@@ -178,15 +192,44 @@ public struct RequestDesk {
         return (store, row, request)
     }
 
+    /// A row as its item stands, whether or not a round has settled it yet.
+    static func settled(_ row: Engine.Request, as entry: RegistroState.Entry) -> Engine.Request {
+        guard row.state == .pending, let reason = entry.closed?.reason else { return row }
+        var out = row
+        let (event, result) = read(entry, reason, row)
+        out.state = RequestState.pending.after(event).state ?? row.state
+        out.result = result
+        return out
+    }
+
+    /// The rows an Inbox shows: what is pending, and what was settled in the week it carries.
+    public func forms(now: Date = Date()) -> [String: Engine.Request] {
+        guard Store.exists(paths), let store = try? Store.open(paths) else { return [:] }
+        let since = EngineRowCodec.stamp(now.addingTimeInterval(-RegistroInboxJSON.historyAge))
+        let rows = (try? store.read { try $0.all(Engine.Request.self, where: "state = 'pending' OR resolvedAt > ?", [.text(since)]) }) ?? []
+        return Dictionary(rows.map { ($0.item, $0) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// A request whole, in pieces: `item.request`.
+    public func give(_ fetch: ItemRequestFetch) -> ItemPiece {
+        guard let kept = (try? load(fetch.item))?.row, let entry = RegistroStore(paths: paths).state()[fetch.item],
+              let whole = try? Self.encoder.encode(RequestFacts.whole(Self.settled(kept, as: entry))) else {
+            return ItemPiece(item: fetch.item, why: "that item asks nothing with a form")
+        }
+        return fetch.piece(of: whole)
+    }
+
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }()
+
     /// What `item show` says of it: as its item stands, whether or not a round has settled
     /// the row. Reading writes nothing.
     public func shown(_ entry: RegistroState.Entry) -> [String: Any]? {
-        guard var row = (try? load(entry.item.id))?.row else { return nil }
-        if row.state == .pending, let reason = entry.closed?.reason {
-            let (event, result) = Self.read(entry, reason, row)
-            row.state = RequestState.pending.after(event).state ?? row.state
-            row.result = result
-        }
+        guard let kept = (try? load(entry.item.id))?.row else { return nil }
+        let row = Self.settled(kept, as: entry)
         func plain(_ json: Engine.JSON?) -> Any? {
             json.flatMap { try? Self.text($0) }.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8), options: [.fragmentsAllowed]) }
         }

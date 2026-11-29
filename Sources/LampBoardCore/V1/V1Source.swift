@@ -51,6 +51,8 @@ public protocol V1Source: AnyObject {
     /// A picture's piece taken, and a piece of one given; both already validated.
     func upload(_ upload: ItemUpload, at now: Date) -> ItemPiece
     func fetch(_ fetch: ItemFetch) -> ItemPiece
+    /// A request, whole, in pieces; already validated.
+    func request(_ fetch: ItemRequestFetch) -> ItemPiece
 
     /// The day's readings at `now` (D4), or nil for a source that keeps none.
     func today(at now: Date) -> TodayJSON.Payload?
@@ -69,6 +71,7 @@ extension V1Source {
         ItemPiece(id: upload.id, item: upload.item, why: "this machine keeps no Registro")
     }
     public func fetch(_ fetch: ItemFetch) -> ItemPiece { ItemPiece(item: fetch.item, why: "this machine keeps no Registro") }
+    public func request(_ fetch: ItemRequestFetch) -> ItemPiece { ItemPiece(item: fetch.item, why: "this machine keeps no Registro") }
     /// A source that keeps no readings folder has no Today of its own.
     public func today(at now: Date) -> TodayJSON.Payload? { nil }
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {

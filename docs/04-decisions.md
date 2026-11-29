@@ -8129,6 +8129,9 @@ verbs, move it and post what the Registro has to say in the same write.
   (`parallel` keeps both). Another agent's, another kind's or another subject's is not touched.
 - Only the person resolves a request: `lampd guard` refuses the three verbs, and so does
   `lampd` from inside a conversation. Who else may is A-I20's, and a decision of the owner's.
+- The phone and the Mac read a form beside its row (`facts.request`, versioned, docs/10) and
+  answer it in the desk's own step, the one the terminal takes; what is slow in it — a form's
+  patterns — is done before the step. An app that knows no forms reads what it always read.
 - A pattern never runs in `lampd` or in an app: a child is killed at its second, four at most.
 - One form, theirs has two it compares: a second one beside it is refused, so nothing can hide
   a question that is needed. An address that a device does not open is refused, where theirs

@@ -217,7 +217,7 @@ case "item", "voce":
         exit(0)
     }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
-    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: RequestDesk(paths: paths), caller: Caller.current(environment: environment), now: Date(),
+    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), now: Date(),
                                           input: { FileHandle.standardInput.readDataToEndOfFile() }) {
         switch answer {
         case .failure(let error): fail("\(error)", code: 1)

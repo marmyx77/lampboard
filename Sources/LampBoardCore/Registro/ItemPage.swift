@@ -529,7 +529,7 @@ public struct ItemWords: Sendable {
     }
 
     /// The device as a person calls it.
-    static func device(_ name: String) -> String {
+    public static func device(_ name: String) -> String {
         switch name {
         case "mac": return "Mac"
         case "phone": return "iPhone"

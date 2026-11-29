@@ -18,6 +18,7 @@ enum RequestCircuitSuite {
     static let agent = "0f9a1b2c-3d4e-4f50-8a61-72839405a6b7"
     static let other = "1f9a1b2c-3d4e-4f50-8a61-72839405a6b7"
 
+    static func json(_ text: String) -> Engine.JSON { (try? JSONDecoder().decode(Engine.JSON.self, from: Data(text.utf8))) ?? .null }
     static func store(_ lampd: RealLampD) -> Store? { try? Store.open(LampDPaths.current(environment: ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home])) }
     static func desk(_ lampd: RealLampD) -> RequestDesk { RequestDesk(paths: LampDPaths.current(environment: ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home])) { _ in nil } }
     static func row(_ lampd: RealLampD, _ item: String) -> Engine.Request? { try? store(lampd)?.read { try $0.get(Engine.Request.self, item) } }

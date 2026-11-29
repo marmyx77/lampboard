@@ -142,6 +142,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var format: [String]?
     public var thread: [Message]?
     public var trip: ItemTrip?
+    /// The form it asks with (D237), when it is one.
+    public var request: RequestFacts?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep
@@ -185,6 +187,8 @@ extension ItemFacts {
         facts.route = route
         facts.delivery = row.delivery
         facts.trip = trip
+        facts.request = context.request(entry)?.carried()
+        if facts.request?.state == RequestState.pending.rawValue, open { facts.verbs += [RegistroAction.Verb.respond, .skip, .dismiss].map(\.rawValue) }
         facts.version = entry.version
         facts.askedAt = entry.askedAt
         facts.estimate = item.estimate

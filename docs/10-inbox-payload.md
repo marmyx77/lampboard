@@ -25,7 +25,7 @@ new app reads `row.place` and nothing else:
 the history carried are at most eighty there, the folded last, and the rest are asked by the
 page (`done` with `view` `waiting`). Conversations are cut to fit a line of the Mac's link. `payload.counts` has `decide`, `do`, `know`, `minutes`,
 `stuck`, `agent`, `check`, `later`; the badge is `decide + do + know`. `payload.can` lists what this
-`lampd` takes: `say`, `files`, `trip`, `done`, `spoke`, `language`, `version`. A button whose word is not there is not drawn.
+`lampd` takes: `say`, `files`, `trip`, `done`, `spoke`, `language`, `version`, `request`. A button whose word is not there is not drawn.
 
 | item kind | asks | when |
 |---|---|---|
@@ -152,6 +152,39 @@ transcript grew. An app that cannot tell does not send it. In `thread` it is a m
 not in `trip`. A second line after it is not a second message.
 
 A refusal comes back as today: `NodeToMac.refused`, `v1` `bad_request`.
+
+## A request: a form beside the row *(D237)*
+
+An item that asks with a form has `facts.request`; `payload.can` says `request`. Without
+either an app draws the item as ever: its words, and its plain choices when it has any. A
+press there answers the form; words there close the item and are no yes and no no.
+
+| field of `facts.request` | |
+|---|---|
+| `v` | 1: the shape of this value. A reader that does not know the number draws no form |
+| `kind` | `ask_user_questions`, `request_confirmation`, `request_checkbox_confirmation`, `request_item_verdicts`, `suggest_tasks` |
+| `state` | `pending`, `accepted`, `rejected`, `answered`, `cancelled`, `expired`, `failed` |
+| `title`, `summary` | as the agent wrote them |
+| `payload` | the kind's own (docs/09), or absent when it would not fit |
+| `result` | what was answered; while `pending`, the verdicts so far, or `outcome` `dismissed` |
+| `cut` | `true`: a text was shortened, or the payload is absent: ask for it whole |
+
+One row's form is at most 24 KB there, and all of a list's at most 100 KB, the first rows'
+first. Whole: the `v1` op `item.request` (`item`, `offset`; either key) answered by `piece`, or
+`MacToNode.request` answered by `NodeToMac.piece`, in pieces as a picture comes; the bytes are
+the JSON of the same value. `lampd item show` says it too.
+
+| verb | carries | |
+|---|---|---|
+| `respond` | `response` | the answer in the form's shape, at most 512 KB: `answers`, or `decision` with `selectedOptionIds`, `selectedClientKeys` or `reason`, or `verdicts` |
+| `skip` | `text`, `cancel` | no answer: told to the agent; `cancel` is for questions only |
+| `dismiss` | `text` | out of To do, still answerable; its agent told once |
+
+They are in `facts.verbs` while the form can be answered. Refused, the words say every reason
+and the code is `invalid`, `already_answered` (with `by`, `at` and the answer there) or
+`closed`; the same answer again is taken as said. `pending` verdicts are answered in as many
+sittings as the person likes. The written rules of a form are checked here; an app may check
+what it can first (`QuestionPattern`).
 
 ## Pictures
 

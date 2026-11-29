@@ -54,23 +54,22 @@ public enum RequestCommand {
     }
 
     /// The person's verbs on a request; nil when it is another verb.
-    public static func answer(_ args: [String], desk: RequestDesk, caller: Caller, now: Date, input: () -> Data) -> Result<String, LampDError>? {
+    public static func answer(_ args: [String], desk: ItemDesk, caller: Caller, now: Date, input: () -> Data) -> Result<String, LampDError>? {
         guard let verb = args.first, ["respond", "skip", "dismiss"].contains(verb) else { return nil }
         if case .agent(let why) = caller { return .failure(.invalid("item \(verb) is the person's: an agent does not answer for them (\(why))")) }
         let o = Options(Array(args.dropFirst()))
         guard let item = o.value("item") else { return .failure(.invalid("item \(verb) needs --item")) }
         let device = o.value("device") ?? "lampd item"
         do {
-            let answered: RequestDesk.Answered
-            switch verb {
-            case "respond":
+            var action = RegistroAction(item: item, verb: RegistroAction.Verb(rawValue: verb) ?? .respond, text: o.value("reason"), cancel: o.flag("cancel") ? true : nil)
+            if verb == "respond" {
                 guard let written = o.value("response"), let response = json(written, input: input) else {
                     return .failure(.invalid("item respond needs --response: its JSON, or - for the standard input"))
                 }
-                answered = try desk.respond(item, response, device: device, now: now)
-            case "skip": answered = try desk.leave(item, o.flag("cancel") ? .cancel : .skip, reason: o.value("reason"), device: device, now: now)
-            default: answered = try desk.leave(item, .dismiss, reason: o.value("reason"), device: device, now: now)
+                action.response = response
             }
+            // The very step the phone's and the Mac's answers take.
+            let answered = try desk.take(request: action, device: device, now: now).answered
             switch answered {
             case .refused(let why): return .failure(.invalid(why))
             case .already: return .success("\(item): said already")
