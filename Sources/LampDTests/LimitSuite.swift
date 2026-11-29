@@ -10,17 +10,17 @@ enum LimitSuite {
     typealias Machine = WorkF.Machine
 
     /// A second team of the same account, so that another role meets the same limit.
-    static func two(_ p: LampDPaths) {
-        ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop","yard"]}"#)
+    static func two(_ p: LampDPaths, others: [String] = ["yard"]) {
+        ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop","yard","mill"]}"#)
         let adapter = ExecutorSuite.adapter(p)
         ExecutorSuite.shop(p, adapter: adapter)
         var teams = TeamsConfig.load(p.teamsFile)
-        if let shop = teams.projects["shop"] { teams.projects["yard"] = shop }
+        if let shop = teams.projects["shop"] { for other in others { teams.projects[other] = shop } }
         try? teams.encoded().write(to: URL(fileURLWithPath: p.teamsFile))
     }
 
     static func look(_ m: Machine, _ now: Date) {
-        _ = m.waker.start(now: now, enabled: ["shop", "yard"], teams: TeamsConfig.load(m.p.teamsFile), stopped: RegistroSwitches(paths: m.p).stopped)
+        _ = m.waker.start(now: now, enabled: ["shop", "yard", "mill"], teams: TeamsConfig.load(m.p.teamsFile), stopped: RegistroSwitches(paths: m.p).stopped)
     }
 
     static func item(_ p: LampDPaths, _ id: String, project: String, at: Date) {

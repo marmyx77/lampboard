@@ -53,6 +53,7 @@ let suites: [TestSuite] = [
     StopSuite.suite,
     RetrySuite.suite,
     RetrySuite.brakes,
+    RetrySuite.due,
     LimitSuite.suite,
     SessionSuite.suite,
     WorkCrashSuite.suite,

@@ -2361,10 +2361,10 @@ PY
 
 # The machine's own (D320).
 protect Sources/LampDKit/RetryDesk.swift
-attack_platform Scripts/test-lampd.sh "a brake that never turns" "what cannot start is started twelve times" <<'PY'
+attack_platform Scripts/test-lampd.sh "a brake that holds nothing" "what cannot start is started twelve times" <<'PY'
 p = "Sources/LampDKit/RetryDesk.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if next != kept { try save(tx, next) }\n    }", "}", 1))
+open(p, "w").write(s.replace('case .held: return RetryBrake.line(now) ?? "automatic work is paused"', "case .held: return nil", 1))
 PY
 
 # How many at once (D321).
