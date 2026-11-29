@@ -9040,3 +9040,131 @@ screen is there; a comment from inside a conversation is refused.
 
 **Signal to revisit.** Comments whose passage is always gone by the next revision.
 
+
+## D315 · An account's limit is read from how its runs ended, and holds its work
+
+**Decided.** The limit of an account is in the rows of its runs: the last ends of a day, whoever's
+role. Until the reset, and a second, nothing of lampd's own starts on it: a wake is held, a queued
+run waits. What the person asks for after it was met starts. A success on the account, a day of
+age, a newer word of billing, a window read since with room, another account: each ends it. A limit
+that names a model holds that model alone. A cap that refused a run is asked again every ten
+minutes: at every look it wrote a run each time (60 rows in 21 minutes, measured).
+
+**Why.** Each role found the spent window by itself, one failed run each.
+
+**Signal to revisit.** A provider whose limit outlives a success.
+
+## D316 · A window with no reset said comes back in an hour, and that is said to be a guess
+
+**Decided.** «You've hit your 5-hour limit» with nothing after it is a window, and a window comes
+back: an hour, estimated, on a card of its own. Credits, billing and a model's own limit are the
+person's. A bare 429 is a throttle, and a retry's.
+
+**Why.** It sent the person to review a bill that was paid.
+
+**Signal to revisit.** The structured reset, when every record has it.
+
+## D317 · One card per account and reset, closed by work that goes well
+
+**Decided.** The card's identity is the account and the reset, to five minutes: what a window says
+and what the words say are seconds apart. It closes when a run started after it ends well and no
+limit was met since; the reset alone closes nothing.
+
+## D318 · A failure is told when it is over, not while it is tried again
+
+**Decided.** A run whose successor is written leaves no card. Tried enough, one card says how often
+and the last cause, and that an answer it carried has not been read. Off, as it comes, every failure
+is told as before.
+
+**Why.** Paperclip shows an alarm 25 seconds into a retry that ends well.
+
+## D319 · Six automatic starts an hour for one piece of work, and the seventh waits
+
+**Decided.** Every start made because an earlier one did not end well counts, whatever asked for it:
+the plan of retries, a machine that restarted, a start that never was, an agent's retry, recovery.
+The piece of work is the role's, for one item, or the task. At the cap the next waits until the
+oldest leaves the hour; it is not given up. Read in the end's own write. Ten repairs a minute for
+the whole machine, asked at the launch.
+
+**Why.** Theirs gives the retry up, and leaves it uncounted until the sweep has continued once.
+
+## D320 · The machine's brake counts every run nobody asked for
+
+**Decided.** Paperclip's brake, one for the machine, kept in one row and turned at each look and at
+each launch. Automatic is whatever is not the person's, not recoveries alone. Five runs in a row that
+cannot reach the provider open it, as their sandbox's refusals do. What it holds stays queued. The
+person's runs never ask it. It works with the retries off: it starts nothing.
+
+**Signal to revisit.** A second machine whose brake should be the same.
+
+## D321 · How many at once: twenty a machine, and the caps the person says
+
+**Decided.** `lampd task cap` says how many runs go at once: of the machine, a project, a role, an
+account. Never said is twenty for the machine and no limit for the others; «none» is no limit, said.
+The live rows are the count, read in the launch's own transaction. The person's runs count and wait
+as any other.
+
+## D322 · Trying again is a receipt and its run in one write
+
+**Decided.** `lampd task retry` names the run that was seen. The receipt and the run it makes, or the
+countdown it ends, are one transaction: the same run seen is the same answer, whoever asks. Refused
+with its reason: newer work, a run that goes, one that ended well, one nobody can prove ended. An
+agent may when the person said its role may, from that role's own run (its cgroup), three times a day
+a task; its retry is never the person's. The brakes are built and `RetrySwitch.built` still names
+none: the release that ships them says so, with the person.
+
+**Why.** Two phones that press Retry are one run.
+
+## D360 · A failed run's card waits for the retries, carries the one step, and goes with a newer run
+
+**Decided.** While a run's retry counts down, nobody is told (D318). Once the retries are spent,
+one card per piece of work (the role, or the task) says how often it was tried, with the step
+`lampd task retry --id`. A newer run of the same work takes it away, at the next look, as a rule's
+recovery: the newer run is the answer now. Another task's run does not.
+
+## D361 · A run nobody can prove ended has its card until it is resumed
+
+**Decided.** The card «ended and said nothing» stays while nothing is done, and goes when a newer
+run of that work starts. Nothing starts one by itself (D243).
+
+## D362 · A role in error is one card with its reason
+
+**Decided.** The card's key is the role. A new reason closes the old card and opens another; no
+error closes it. lampd writes it from the role's own row, at each look.
+
+## D363 · One obligation, one card
+
+**Decided.** Paperclip's rule, as they ported it: a lead by rank (a budget stop, an approval, a
+failed run, the blocked work), one placement for its members, evidence after its lead, a hide that
+is the lead's. The screens fold; the engine keeps every card.
+
+## D364 · Only the newest ordinary confirmation of an item is asked
+
+**Decided.** For one item and one addressee. A settled newer one hides the older; a cancelled or
+failed one does not. A gate of one action and a quality review are independent both ways.
+
+## D365 · A card's excerpt is its words, not its markdown
+
+**Decided.** 159 characters and three dots, as theirs; `#`, `-`, `_` inside a word stay.
+
+## D366 · Old cards move, never vanish
+
+**Decided.** Nobody's for seven days: to everyone. Required and a month unanswered: to the
+project's director, else to everyone. Thirty days with no change: stale. Its gate stays closed.
+
+## D367 · The runs that went wrong, a hundred a page
+
+**Decided.** Failed, timed out or held by a limit, the newest first, each with why and what came
+of it; the cursor is the moment and the id.
+
+## D368 · An agent never puts away the person's cards
+
+**Decided.** Paperclip's policy is open by default. Here it is disabled, and nothing writes another
+mode. A proposal to archive pins each card's version, and nothing is archived when one has moved.
+
+**Why.** An Inbox an agent can empty is one the person cannot trust.
+
+## D369 · One key for a quota card, whoever meets the limit
+
+**Decided.** A window read at its end (lane 4's park) and the provider's own words write the same
+card: the account and its reset, to five minutes (D317). A park with no reset keeps the account's.

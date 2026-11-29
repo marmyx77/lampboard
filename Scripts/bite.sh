@@ -2941,6 +2941,46 @@ s = open(p).read()
 open(p, "w").write(s.replace('word == on && Set(Brake.allCases).isSubset(of: built)', 'word == on', 1))
 PY
 
+# Each brake of the retries, taken away (E-T1): the hour of a piece of work (D319).
+protect Sources/LampBoardCore/Work/RetryAllowance.swift
+attack_platform Scripts/test-lampd.sh "no cap over automatic starts" "starts by itself six times in an hour" <<'PY'
+p = "Sources/LampBoardCore/Work/RetryAllowance.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard hour.count >= cap else", "guard hour.count >= 600 else", 1))
+PY
+
+# The machine's own (D320).
+protect Sources/LampDKit/RetryDesk.swift
+attack_platform Scripts/test-lampd.sh "a brake that holds nothing" "what cannot start is started twelve times" <<'PY'
+p = "Sources/LampDKit/RetryDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .held: return RetryBrake.line(now) ?? "automatic work is paused"', "case .held: return nil", 1))
+PY
+
+# How many at once (D321).
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "a start that asks nobody how many go" "two at once by the person's word" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let why = Concurrency.full(try RetryDesk.counts(tx, run, record)) { return why }", "", 1))
+PY
+
+# A limit met by one role holds the others (D315).
+protect Sources/LampDKit/LimitDesk.swift
+attack_platform Scripts/test-lampd.sh "each role finds the spent window by itself" "met by one role" <<'PY'
+p = "Sources/LampDKit/LimitDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return held.until", "return nil", 1))
+PY
+
+# One run seen is one answer (D322).
+protect Sources/LampDKit/RetryDesk+Ask.swift
+attack_platform Scripts/test-lampd.sh "two phones, two runs" "the same key is the same answer" <<'PY'
+p = "Sources/LampDKit/RetryDesk+Ask.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("facts.answered = try receipts", "_ = try receipts", 1))
+PY
+
 # A run is ended by proof, never by silence (D243).
 protect Sources/LampDKit/TaskExecutor+Reap.swift
 attack_platform Scripts/test-lampd.sh "no answer from systemd taken as a death" "ended only with proof" <<'PY'

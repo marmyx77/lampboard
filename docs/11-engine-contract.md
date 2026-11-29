@@ -320,6 +320,13 @@ One firing; a trigger and its `dueAt` are one.
 `engineSettings` (step 20): `name`, `value`, `by`, `at`. `automaticRetries`, which nothing in
 lampd writes (D242), and `taken:team-wakes.json`, up to when that file was taken over.
 
+Part A's (steps 21–23): `limitReleases` (what ended an account's limit early: `account`, `at`,
+`why`, `by`), `automaticBrake` (one row: `brake`, `at`), `runCaps` (how many at once: `scope`,
+`maximum`, null for no limit, `by`, `at`), `retryReceipts` (`key`, `execution`, `observed` once,
+`actorKind`, `actor`, `run`, `at`), `retryGrants` (the role that may ask: `project`, `role`, `by`, `at`).
+Its events: `retry.scheduled`, `retry.off`, `retry.exhausted`, `retry.never`, `retry.capped`, `work.automatic` and `work.repair`
+(a launch that nobody asked for, and one made because an earlier did not end well).
+
 A writer of one column beside a state (lane 1's recorder) names that column alone. A `move`
 writes the whole row from the one it has just read in its own transaction, never from an older
 copy, so neither undoes the other.
