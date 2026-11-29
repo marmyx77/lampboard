@@ -374,11 +374,16 @@ final class HubModel: ObservableObject {
         deps.teams?.reload(ref)
     }
 
-    /// A role's cap, where it is changed: the role's own settings until the caps have their page.
-    func openCaps(_ ref: HubProjectRef, incident: String?) {
-        deps.inbox?.showOnly(ref.name)
-        choose(HubModel.inboxId)
+    /// The Usage page (the mock's link at the column's foot); on a tab, when one is meant.
+    func openUsage(_ tab: SpendPage.Tab = .overview) {
+        deps.teams?.spend?.wish.tab = tab
+        deps.teams?.page = .usage
+        if selected != nil { selected = nil }
+        showFiles(nil)
     }
+
+    /// A role's cap, where it is raised.
+    func openCaps(_ ref: HubProjectRef, incident: String?) { openUsage(.caps) }
 
     /// Points the files and the team column at a project.
     func showProject(_ ref: HubProjectRef) {

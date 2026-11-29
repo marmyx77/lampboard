@@ -16,7 +16,9 @@ enum HubSetup {
         todays: AnyPublisher<[String: TodayJSON.Payload], Never>? = nil,
         isConnected: @escaping (String) -> Bool = { _ in false },
         sendToNode: @escaping (MacToNode, String) -> Bool = { _, _ in false },
-        crewAnswers: AnyPublisher<CrewAnswer, Never> = Empty().eraseToAnyPublisher()
+        crewAnswers: AnyPublisher<CrewAnswer, Never> = Empty().eraseToAnyPublisher(),
+        spendAnswers: AnyPublisher<SpendAnswer, Never> = Empty().eraseToAnyPublisher(),
+        lampdHosts: @escaping () -> [String] = { [] }
     ) -> HubWindowController {
         var deps = HubDependencies(
             store: store,
@@ -110,6 +112,14 @@ enum HubSetup {
         }
         crew.isConnected = { host in AppConfig.isUsingHomeOverride && host == "test" ? HubCrewTestMachine.shared.isOnline : isConnected(host) }
         deps.teams?.crew = crew
+        let spend = HubSpend(answers: spendAnswers.merge(with: HubCrewTestMachine.shared.spendAnswers).eraseToAnyPublisher()) { line, host in
+            if AppConfig.isUsingHomeOverride, host == "test" { return HubCrewTestMachine.shared.take(line) }
+            return sendToNode(line, host)
+        }
+        spend.hosts = { AppConfig.isUsingHomeOverride && HubCrewTestMachine.shared.keepsCaps ? (HubCrewTestMachine.shared.isOnline ? ["test"] : []) : lampdHosts() }
+        deps.teams?.spend = spend
+        deps.teams?.allowance = { [weak panel] in panel?.allowance.reports ?? [] }
+        deps.teams?.readAllowance = { [weak panel] in panel?.allowance.readAgain() }
         deps.today = todays.map { publisher in
             HubTodayFeed(todays: publisher,
                          inbox: deps.inbox?.$inbox.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher(),

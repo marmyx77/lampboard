@@ -80,6 +80,9 @@ final class AllowanceMonitor: ObservableObject {
         self.timer = timer
     }
 
+    /// The person's «Read again»: held back as every other reading is.
+    func readAgain() { if timer != nil { refresh() } }
+
     private func stop() {
         timer?.invalidate()
         timer = nil

@@ -14,6 +14,8 @@ enum SpendSuite {
     /// 150 tokens of the project's, seen.
     static func spent(_ c: CostCircuit) {
         BudgetCircuitSuite.config(c)
+        // The store is there from the first thing said to it.
+        _ = c.lampd(["budget", "list"])
         CostLedgerSuite.transcript(c.paths, [CostLedgerSuite.line("m1", at: Date(), input: 150, cwd: c.folder)], folder: c.folder)
         _ = c.lampd(["round"])
     }
@@ -45,7 +47,7 @@ enum SpendSuite {
                 _ = c.lampd(["round"])
                 let card = ask(c, SpendAsk(.caps))?.caps?.cards.first
                 t.expectEqual(card?.state, "reached")
-                t.expectEqual(card?.policy.zone, "UTC")
+                t.expectEqual(card?.policy.timeZone.secondsFromGMT(), 0, "the zone it was set in")
                 guard let incident = card?.incident else { return t.fail("nothing asked") }
                 let low = ask(c, SpendAsk(.raise, incident: incident, amount: "120"))
                 t.expectEqual(low?.ok, false, low?.words ?? "")

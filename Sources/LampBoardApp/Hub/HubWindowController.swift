@@ -253,6 +253,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             }
         case .roleRun(let ref, let role)?: out["page"] = "roleRun:" + ref.root + "#" + role
         case .role(let ref, let id)?: out["page"] = "role:" + ref.root + "#" + id
+        case .usage?: out["page"] = "usage"
         case .project(let ref)?:
             out["page"] = "project:" + ref.root
             out["project"] = HubProjectPage.report(teams: teams, store: model.deps.store, inbox: model.deps.inbox, ref: ref)

@@ -10,7 +10,16 @@ import SwiftUI
 final class HubCrewTestMachine {
     static let shared = HubCrewTestMachine()
     let answers = PassthroughSubject<CrewAnswer, Never>()
+    let spendAnswers = PassthroughSubject<SpendAnswer, Never>()
     var isOnline = true
+    /// Whether the tests gave it caps: else the usage page has no machine.
+    var keepsCaps: Bool { caps != nil }
+    var caps: SpendCaps?
+    var usage: SpendUsage?
+    var split: [CostReport.Row] = []
+    var accounts: [SpendAccount] = []
+    var gaps: CostQuality?
+    private(set) var spent: [SpendAsk] = []
     var refuses: String?
     var team: CrewTeam?
     var pages: [String: CrewRolePage] = [:]
@@ -23,7 +32,9 @@ final class HubCrewTestMachine {
     private(set) var asked: [CrewAsk] = []
 
     func take(_ line: MacToNode) -> Bool {
-        guard AppConfig.isUsingHomeOverride, isOnline, let ask = line.crew else { return false }
+        guard AppConfig.isUsingHomeOverride, isOnline else { return false }
+        if let ask = line.spend { return take(ask) }
+        guard let ask = line.crew else { return false }
         asked.append(ask)
         guard !silent.contains(ask.verb.rawValue) else { return true }
         var answer = CrewAnswer(id: ask.id, ok: true)
@@ -40,6 +51,22 @@ final class HubCrewTestMachine {
         if !ask.verb.isRead, let refuses { answer.ok = false; answer.words = refuses }
         if !answer.ok, answer.words == nil { answer.words = "nothing is known of it" }
         DispatchQueue.main.async { MainActor.assumeIsolated { self.answers.send(answer) } }
+        return true
+    }
+
+    private func take(_ ask: SpendAsk) -> Bool {
+        spent.append(ask)
+        guard !silent.contains(ask.verb.rawValue) else { return true }
+        var answer = SpendAnswer(id: ask.id, ok: true)
+        switch ask.verb {
+        case .caps: answer.caps = caps; answer.ok = caps != nil
+        case .usage: answer.usage = usage; answer.ok = usage != nil
+        case .split: answer.split = split
+        case .accounts: answer.accounts = accounts
+        case .gaps: answer.gaps = gaps ?? CostQuality(events: [], runs: [], moreEvents: false, moreRuns: false)
+        case .set, .raise, .keep, .fee, .countAgain: if let refuses { answer.ok = false; answer.words = refuses }
+        }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.spendAnswers.send(answer) } }
         return true
     }
 
@@ -74,6 +101,38 @@ final class HubCrewTestMachine {
             if let refuse = o["refuse"] as? String { machine.refuses = refuse.isEmpty ? nil : refuse }
             if let silent = o["silent"] as? [String] { machine.silent = Set(silent) }
         }
+        if let o = wish["spend"] as? [String: Any] {
+            if let caps = decode(SpendCaps.self, o["caps"]) { machine.caps = caps }
+            if let usage = decode(SpendUsage.self, o["usage"]) { machine.usage = usage }
+            if let split = decode([CostReport.Row].self, o["split"]) { machine.split = split }
+            if let accounts = decode([SpendAccount].self, o["accounts"]) { machine.accounts = accounts }
+            if let gaps = decode(CostQuality.self, o["gaps"]) { machine.gaps = gaps }
+            if let spend = teams.spend { Task { await spend.reloadCaps() } }
+        }
+        if let o = wish["usagePage"] as? [String: Any], let spend = teams.spend {
+            teams.page = .usage
+            if let tab = (o["tab"] as? String).flatMap(SpendPage.Tab.init(rawValue:)) { spend.wish.tab = tab }
+            if let by = (o["by"] as? String).flatMap(CostGrouping.init(rawValue:)) { spend.wish.by = by }
+            if let period = (o["period"] as? String).flatMap(SpendPage.Period.init(rawValue:)) { spend.wish.period = period }
+            spend.editing = o["editing"] as? String
+            spend.adding = o["adding"] as? Bool ?? false
+            spend.fee = o["fee"] as? String
+            spend.table = o["table"] as? Bool ?? false
+            spend.day = o["day"] as? String
+            if let raise = o["raise"] as? [String: String] { spend.raise = raise }
+            if let open = o["open"] as? Int {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    MainActor.assumeIsolated {
+                        guard let usage = spend.total else { return }
+                        let lines = SpendPage.lines(usage, by: spend.wish.by)
+                        if lines.indices.contains(open) { Task { await spend.open(lines[open]) } }
+                    }
+                }
+            }
+        }
+        if let o = wish["capAct"] as? [String: Any], let spend = teams.spend, let verb = (o["verb"] as? String).flatMap(SpendAsk.Verb.init(rawValue:)) {
+            Task { await spend.act(.init(verb, cap: o["cap"] as? [String: String], incident: o["incident"] as? String, amount: o["amount"] as? String), host: "test") }
+        }
         if let o = wish["rolePage"] as? [String: Any], let r = ref(o), let id = o["id"] as? String {
             teams.page = .role(r, id)
             let open = o["open"] as? [String] ?? []
@@ -102,6 +161,16 @@ final class HubCrewTestMachine {
     /// What the team pages show and asked.
     static func report(_ teams: HubTeams) -> [String: Any] {
         var out: [String: Any] = ["asked": shared.asked.suffix(40).map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") + ($0.task.map { " " + $0 } ?? "") }]
+        if let spend = teams.spend {
+            out["usage"] = ["tab": spend.wish.tab.rawValue, "link": SpendPage.link(spend.cards.map(\.card)).text,
+                            "cards": SpendPage.ordered(spend.cards.map(\.card)).map { card -> String in
+                                let c = SpendPage.card(card, now: Date())
+                                return "\(c.name) | \(c.tag) | \(c.spent) \(c.of)"
+                            },
+                            "lines": spend.total.map { SpendPage.lines($0, by: spend.wish.by).map { "\($0.name) | \($0.tokens)" } } ?? [],
+                            "gaps": spend.gapCount, "refused": spend.refused ?? NSNull(), "toast": spend.toast?.text ?? NSNull(),
+                            "asked": shared.spent.suffix(20).map(\.verb.rawValue)] as [String: Any]
+        }
         guard let crew = teams.crew else { return out }
         out["refused"] = crew.refused ?? NSNull()
         out["toast"] = crew.toast?.text ?? NSNull()

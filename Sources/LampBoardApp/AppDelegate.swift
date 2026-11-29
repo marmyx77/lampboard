@@ -320,7 +320,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 fleet.send(message, to: host)
                                 return true
                             },
-                            crewAnswers: fleet.crewAnswers.eraseToAnyPublisher())
+                            crewAnswers: fleet.crewAnswers.eraseToAnyPublisher(),
+                            spendAnswers: fleet.spendAnswers.eraseToAnyPublisher(),
+                            lampdHosts: { [weak self] in (self?.fleet.lampdHealthy).map { $0.sorted() } ?? [] })
         hub?.model.conductor?.search = { [searchIndex] words in
             searchIndex.search(words, limit: 10).map {
                 LampMasterHands.Found(sessionId: $0.sessionId, title: $0.title, folder: $0.cwd, host: $0.host,

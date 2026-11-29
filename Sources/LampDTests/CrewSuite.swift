@@ -31,7 +31,7 @@ enum CrewSuite {
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return [] }
         let reader = LineReader(output.fileHandleForReading)
-        input.fileHandleForWriting.write(Data((line + "\n").utf8))
+        try? input.fileHandleForWriting.write(contentsOf: Data((line + "\n").utf8))
         _ = c.until(within) { enough(reader.answers) || !process.isRunning }
         try? input.fileHandleForWriting.close()
         process.terminate()

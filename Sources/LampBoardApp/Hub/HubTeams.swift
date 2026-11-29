@@ -33,6 +33,8 @@ enum HubTeamPage: Equatable {
     case roleRun(HubProjectRef, String)
     /// A role's page (mock 4): a slug, «proposal:» and its item, «draft:» and its id.
     case role(HubProjectRef, String)
+    /// What was spent, the caps, the accounts (mock 5): no project's.
+    case usage
 }
 
 /// The teams in the Hub (§4.3, §4.7, §9): what the machines' `lampd` say of
@@ -84,6 +86,10 @@ final class HubTeams: ObservableObject {
     let projects: ProjectStore
     /// The team pages' link to the machines (D290); nil where there is none.
     var crew: HubCrew?
+    /// The Usage page's link (D293), and the accounts' limits as the panel reads them.
+    var spend: HubSpend?
+    var allowance: () -> [AllowanceReport] = { [] }
+    var readAllowance: () -> Void = {}
     /// What the role's page at the centre has open.
     let look = HubRoleLook()
     private let send: (String, RegistroAction) -> Bool
@@ -100,7 +106,11 @@ final class HubTeams: ObservableObject {
         self.projects = projects
         self.send = send
         self.sendTeam = sendTeam
-        watch = nodes.receive(on: RunLoop.main).sink { [weak self] in self?.nodes = $0 }
+        watch = nodes.receive(on: RunLoop.main).sink { [weak self] in
+            self?.nodes = $0
+            // A machine says its teams again when its store moved: its caps may have too.
+            if let spend = self?.spend { Task { await spend.reloadCaps() } }
+        }
     }
 
     /// `~/.lampboard/teams.json`: this Mac's teams, in the file shape the

@@ -456,6 +456,8 @@ struct HubTeamPageSwitch<Content: View>: View {
                 .id("change" + ref.root)
         case .teamHow(let ref)?:
             HubTeamHowPage(model: model, teams: teams, ref: ref).id("how" + ref.root)
+        case .usage?:
+            if let spend = teams.spend { HubUsagePage(spend: spend, allowance: teams.allowance, reread: teams.readAllowance) } else { content() }
         case .role(let ref, let id)?:
             if let crew = teams.crew { rolePage(ref, id, crew) } else {
                 HubRoleRunPage(model: model, teams: teams, ref: ref, slug: id).id("run" + ref.root + id)

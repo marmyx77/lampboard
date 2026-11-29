@@ -51,6 +51,7 @@ final class RemoteFleet: ObservableObject {
     let refusals = PassthroughSubject<(host: String, refused: ItemRefusal), Never>()
     /// The answers to the team pages' asks, each with its own id (D290).
     let crewAnswers = PassthroughSubject<CrewAnswer, Never>()
+    let spendAnswers = PassthroughSubject<SpendAnswer, Never>()
     /// Each node's teams as they run, as its `lampd` last sent them (§4.3).
     @Published private(set) var teams: [String: TeamsWire] = [:]
     /// Each node's readings for the Today page, as its `lampd` last sent them (D4).
@@ -286,6 +287,8 @@ final class RemoteFleet: ObservableObject {
             refusals.send((host, refused))
         case .crew(let answer):
             crewAnswers.send(answer)
+        case .spend(let answer):
+            spendAnswers.send(answer)
         case .teams(let wire):
             teams[host] = wire
         case .today(let today):

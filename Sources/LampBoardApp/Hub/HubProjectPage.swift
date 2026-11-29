@@ -138,6 +138,7 @@ struct HubProjectPage: View {
                     .padding(.top, 4).padding(.bottom, 10)
                     goal(page.goal).padding(.bottom, 14)
                     teamSection(page).id("team")
+                    if let spend = teams.spend, let host = teams.team(ref)?.host { HubProjectCaps(spend: spend, project: ref.name, host: host) { model.openUsage() } }
                     needsSection(page).id("needs")
                     if !page.fyi.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
