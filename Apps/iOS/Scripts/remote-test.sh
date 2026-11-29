@@ -136,6 +136,34 @@ except Exception:
     print("0 0 0 0")'
 }
 
+failures() { # result bundle, log -> every failed test by name, and what it did last
+    xcrun xcresulttool get test-results summary --path "$1" --format json 2>/dev/null | python3 -c '
+import json, re, sys
+log = open(sys.argv[1], errors="replace").read().splitlines()
+try:
+    failed = json.load(sys.stdin).get("testFailures") or []
+except Exception:
+    failed = []
+# A log line names the place; the summary names every test, also one that failed with no line of its own.
+places = {}
+for line in log:
+    m = re.search(r"/([A-Za-z0-9+]+\.swift:[0-9]+): error: -\[[^ ]+ (\w+)\]", line)
+    if m: places.setdefault(m.group(2), m.group(1))
+for f in failed[:30]:
+    test = (f.get("testName") or "?").rstrip("()")
+    print("    %s %s: %s" % (test, places.get(test, ""), (f.get("failureText") or "")[:220]))
+    if "matching snapshots" in (f.get("failureText") or ""):
+        # What it was doing when the app stopped answering: its last steps.
+        start = next((i for i, l in enumerate(log) if "Test Case" in l and test in l and "started" in l), None)
+        if start is None: continue
+        end = next((i for i in range(start + 1, len(log)) if "Test Case" in log[i] and test in log[i]), len(log))
+        steps = [l.strip() for l in log[start:end] if re.match(r"\s*t = ", l)]
+        for l in steps[-12:]: print("        " + l[:200])
+if not failed:
+    for test, place in places.items(): print("    %s %s" % (test, place))
+' "$2"
+}
+
 run_tests() { # label udid only-testing (one, or several separated by commas)
     local label="$1" udid="$2" only="$3" bundle="$RESULTS/$1.xcresult" name
     local selected=()
@@ -147,7 +175,7 @@ run_tests() { # label udid only-testing (one, or several separated by commas)
     local status=$?
     read -r passed failed skipped total < <(summary "$bundle")
     echo "  $label: $passed passed, $failed failed, $skipped skipped of $total"
-    grep -E "error: -\[" "$RESULTS/$label.log" | sed -E 's#^.*/([A-Za-z0-9+]+\.swift:[0-9]+): error: #    \1 #' | head -12
+    failures "$bundle" "$RESULTS/$label.log"
     if [ $status -ne 0 ] || [ "${failed:-1}" != 0 ] || [ "${total:-0}" = 0 ]; then FAILED=1; fi
 }
 
