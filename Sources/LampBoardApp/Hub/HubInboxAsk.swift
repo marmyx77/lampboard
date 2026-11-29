@@ -13,7 +13,13 @@ struct HubInboxAsk: View {
         if let card = feed.card(item.row) {
             // A plain page's choices are the form's own: one of the two is drawn.
             HubCard(feed: feed, desk: feed.cards, item: item)
-            if !feed.isCardDrawn(item, card), !card.isPending, !item.actions.isEmpty { HubInboxButtons(feed: feed, buttons: item.actions) }
+            // Opened again, its form settled: the item as ever.
+            if !feed.isCardDrawn(item, card), !card.isPending {
+                if !item.options.isEmpty { options }
+                if !item.actions.isEmpty { HubInboxButtons(feed: feed, buttons: item.actions) }
+            }
+            // Its form is on its way: what a plain page has can be pressed meanwhile.
+            if feed.isCardDrawn(item, card), card.body == .coming, !item.options.isEmpty { options }
         } else if !item.options.isEmpty { options }
         if !item.links.isEmpty { HubInboxButtons(feed: feed, buttons: item.links) }
         if !item.steps.isEmpty { HubInboxSteps(feed: feed, item: item) }

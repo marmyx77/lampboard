@@ -197,6 +197,7 @@ enum InboxCardE2ESuite {
                 machine.can = machine.can.filter { $0 != "request" }
                 machine.say()
                 choose("form")
+                a.expect(card("drawn") == nil, "no card")
                 a.expect(machine.press(["card": "send"]) != 204, "nothing is sent to a machine that does not take it")
             },
         ])

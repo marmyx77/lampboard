@@ -87,8 +87,10 @@ extension HubInboxFeed {
 
     /// The card of an item, with what is marked on it; nil where it asks with no form.
     func card(_ row: RegistroInboxJSON.RowPayload) -> RequestCard? {
-        guard row.facts?.request != nil else { return nil }
+        guard let request = row.facts?.request else { return nil }
         let host = Self.split(row.id)?.host ?? ""
+        // A machine that takes no forms: the item as ever, its plain choices with it.
+        if request.state == RequestState.pending.rawValue, !can(host).contains("request") { return nil }
         return RequestCard(row, whole: cards.whole(row), draft: drafts.cards?[row.id] ?? CardDraft(),
                            here: .init(can: can(host), name: row.facts?.route?.name ?? row.facts?.ownerName ?? row.project, titles: titles(host), now: Date()))
     }
