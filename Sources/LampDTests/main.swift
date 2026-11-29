@@ -27,6 +27,8 @@ let suites: [TestSuite] = [
     ItemModelSuite.suite,
     ItemStatsCommandSuite.suite,
     AgentSkillSuite.suite,
+    RequestCircuitSuite.suite,
+    ProductCircuitSuite.suite,
     TaskRunnerSuite.suite,
     TeamSuite.suite,
     ArgumentsSuite.suite,

@@ -13,7 +13,7 @@ enum ManualText {
             open = ""
             // A quoted value may go on at the next line.
             if joined.hasPrefix("lampd "), joined.filter({ $0 == "'" }).count % 2 == 1 { open = joined + " "; continue }
-            if joined.hasPrefix("lampd ") { out.append(joined.components(separatedBy: "   #")[0]) }
+            if joined.hasPrefix("lampd ") { out.append(joined.components(separatedBy: "   #")[0].components(separatedBy: " <<")[0]) }
         }
         for span in prose.components(separatedBy: "`").enumerated() where span.offset % 2 == 1 {
             let code = span.element.split(whereSeparator: \.isWhitespace).joined(separator: " ")

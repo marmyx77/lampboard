@@ -25,7 +25,8 @@ extension RegistroCommand {
 
     /// `lampd item show`: what the agent that asked needs — open or closed, why,
     /// the answer and how far it got, the deadline's outcome.
-    public static func showJSON(_ entry: RegistroState.Entry, route: ItemRoute? = nil, now: Date = Date()) -> String {
+    public static func showJSON(_ entry: RegistroState.Entry, route: ItemRoute? = nil, request: [String: Any]? = nil, products: [[String: Any]] = [],
+                                now: Date = Date()) -> String {
         var object: [String: Any] = ["id": entry.item.id, "kind": entry.item.kind.rawValue, "title": entry.item.title,
                                      "open": entry.isOpen, "count": entry.count, "maybeAnswered": false]
         if let at = entry.messageAt { object["messageInConversation"] = ISO8601DateFormatter().string(from: at) }
@@ -48,6 +49,8 @@ extension RegistroCommand {
         }
         if entry.version > 1 { object["version"] = entry.version }
         if let lacks = entry.item.lacks { object["lacks"] = lacks }
+        if let request { object["request"] = request }
+        if !products.isEmpty { object["products"] = products }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }

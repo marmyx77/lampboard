@@ -7964,7 +7964,7 @@ not allowed by a missing `if`.
 **Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
 to ask for: the line is missing from its table.
 
-## D235 — What is asked and how it left is counted, without its words
+## D235 · What is asked and how it left is counted, without its words
 
 **Decided.** `lampd item stats` counts, off the events: asked, said again, opened again,
 answered, settled, rejected, withdrawn, given, left to expire, reversed, and answered against
@@ -7986,7 +7986,7 @@ on which.
 
 **Signal to revisit.** A kind of work named once, by every item: names instead of a list.
 
-## D236 — The agents' manual is in the binary, and in every run the executor starts
+## D236 · The agents' manual is in the binary, and in every run the executor starts
 
 **Decided.** `docs/09` is the manual; `lampd` carries it word for word (`Scripts/embed-skill.py`)
 and writes it as a skill, one read-only folder a version, under `~/.local/share/lampboard/skill/`.
@@ -8007,3 +8007,54 @@ and writes it as a skill, one read-only folder a version, under `~/.local/share/
 so (29 November 2026), and the tools it was given could not have called it.
 
 **Signal to revisit.** A fresh run that pays for the contract and never needs it, by the tokens.
+
+## D237 · A request has a shape, and its answer is one write with the Registro's
+
+**Decided.** The five kinds of docs/11 are read and checked in the Core, every problem told at
+once. `lampd item new --request` writes the item as any other and, in one transaction of the
+store, the request beside it; `item respond`, `item skip` and `item dismiss`, the person's
+verbs, move it and post what the Registro has to say in the same write.
+
+- **The Registro keeps its shape** (docs/10). Where no form is drawn the item carries the
+  request in plain words, and its plain choices as options: a single choice, or a yes and a no
+  that needs no reason. A press there answers the form. A **word** there closes the item, as a
+  word does, and is `answered_in_words`: never read as a yes or a no.
+- A request left — skipped, cancelled — is told to its agent as an answer is, by the same road,
+  so that it arrives and is not asked again. Set aside (`dismiss`), it stays open and
+  answerable: it leaves *To do* because the last word is the person's, and nothing is Done.
+- A newer form or confirmation of the **same owner**, kind and subject takes the older's place
+  (`parallel` keeps both). Another agent's, another kind's or another subject's is not touched.
+- Only the person resolves a request: `lampd guard` refuses the three verbs, and so does
+  `lampd` from inside a conversation. Who else may is A-I20's, and a decision of the owner's.
+- A pattern never runs in `lampd` or in an app: a child is killed at its second, four at most.
+- One form, theirs has two it compares: a second one beside it is refused, so nothing can hide
+  a question that is needed. An address that a device does not open is refused, where theirs
+  takes paths and fragments of its own site.
+
+**Why.** A question with one flat list of options made agents ask one thing a turn, and made
+the person read a list of nine folders as prose.
+
+**Signal to revisit.** Requests answered in words more often than in their shape: the form
+does not ask what the person wants to say.
+
+## D238 · What the work made is on its item, by the executor too
+
+**Decided.** `lampd item product` is the agent's verb for the seven types of docs/11; the end of
+a run started as a unit puts on its item the files it wrote in its folder and the pull requests
+its text names, with the run they came from.
+
+- A product is of an item. A run that carries out no item and wrote none leaves none: no item
+  is made for it, so that nothing asks for the person's eyes that did not.
+- The same provider and external id on an item is one product, brought up to date; another type
+  under the same id is refused. What an update does not name is kept; what it says is nothing
+  is emptied.
+- An agent asks for a review and says how it ended; it does not approve its own work, and a
+  state is moved by the table, never patched.
+- A file is a path inside a folder on its machine: absolute, home and `..` are refused.
+- **One primary an item**, as the store's index holds it; Paperclip's is one a type. Asked of
+  whoever integrates (`productsPrimary ON products(item, type)`).
+
+**Why.** «Ready to try» was the agent's word, and what a task made was in its text.
+
+**Signal to revisit.** A run whose files nobody opens, by the dozen: an artifact an item is
+then noise.

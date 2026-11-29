@@ -1,0 +1,346 @@
+import Foundation
+import LampBoardCore
+@testable import LampDKit
+import TestKit
+
+/// The requests' circuit: the real `lampd`, filed by an agent, answered by the person,
+/// read back by the agent. Cases of Paperclip's `issue-thread-interactions-service` (svc),
+/// `issue-thread-interaction-routes` (routes) and `question-pattern-validation`, by line.
+enum RequestCircuitSuite {
+
+    static let agent = "0f9a1b2c-3d4e-4f50-8a61-72839405a6b7"
+    static let other = "1f9a1b2c-3d4e-4f50-8a61-72839405a6b7"
+
+    static func store(_ lampd: RealLampD) -> Store? { try? Store.open(LampDPaths.current(environment: ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home])) }
+    static func desk(_ lampd: RealLampD) -> RequestDesk { RequestDesk(paths: LampDPaths.current(environment: ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home])) { _ in nil } }
+    static func row(_ lampd: RealLampD, _ item: String) -> Engine.Request? { try? store(lampd)?.read { try $0.get(Engine.Request.self, item) } }
+    static func state(_ lampd: RealLampD) -> RegistroState { RegistroStore(paths: LampDPaths.current(environment: ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home])).state() }
+
+    static func file(_ lampd: RealLampD, _ id: String, _ request: String, role: String? = nil, session: String = agent, more: [String] = []) -> RealLampD.Out {
+        lampd.run(["item", "new", "--project", "shop", "--id", id, "--request", "-", "--session", session] + (role.map { ["--role", $0] } ?? []) + more, input: request)
+    }
+    static func respond(_ lampd: RealLampD, _ id: String, _ response: String) -> RealLampD.Out {
+        lampd.run(["item", "respond", "--item", id, "--response", "-", "--device", "iphone"], input: response)
+    }
+    static func show(_ lampd: RealLampD, _ id: String) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(with: Data(lampd.run(["item", "show", "--item", id]).out.utf8))) as? [String: Any] ?? [:]
+    }
+    static func result(_ lampd: RealLampD, _ id: String) -> [String: Any] { (show(lampd, id)["request"] as? [String: Any])?["result"] as? [String: Any] ?? [:] }
+
+    static let form = #"{"kind":"ask_user_questions","title":"Before the launch","payload":{"version":1,"questionSet":{"schema":"lampboard.question_set.v1","questions":[{"id":"price","prompt":"What price?","required":true,"answerMode":"text","textValidation":{"inputType":"integer","minimum":1,"maximum":99}},{"id":"scope","prompt":"Which scope?","required":true,"answerMode":"single_select","options":[{"id":"all","label":"All"},{"id":"some","label":"Some"}]},{"id":"days","prompt":"Which days?","required":false,"answerMode":"multi_select","options":[{"id":"sat","label":"Saturday"},{"id":"sun","label":"Sunday"}]}]}}}"#
+    static let confirm = #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"Publish the changelog?","acceptLabel":"Publish","rejectLabel":"Not yet","rejectRequiresReason":true}}"#
+    static let boxes = #"{"kind":"request_checkbox_confirmation","payload":{"version":1,"prompt":"Which folders may go?","options":[{"id":"w1","label":"one"},{"id":"w2","label":"two"},{"id":"w3","label":"three"}],"defaultSelectedOptionIds":["w1","w2"]}}"#
+    static let verdicts = #"{"kind":"request_item_verdicts","payload":{"version":1,"prompt":"Judge the images.","items":[{"id":"a","label":"A"},{"id":"b","label":"B"},{"id":"c","label":"C"}]}}"#
+    static let tasks = #"{"kind":"suggest_tasks","payload":{"version":1,"tasks":[{"clientKey":"root","title":"Root"},{"clientKey":"leaf","parentClientKey":"root","title":"Leaf"},{"clientKey":"other","title":"Other"}]}}"#
+
+    static func question(_ id: String, _ prompt: String, more: String = "") -> String {
+        #"{"kind":"ask_user_questions"\#(more),"payload":{"version":1,"questionSet":{"schema":"lampboard.question_set.v1","questions":[{"id":"\#(id)","prompt":"\#(prompt)","required":true,"answerMode":"single_select","options":[{"id":"a","label":"A"},{"id":"b","label":"B"}]}]}}}"#
+    }
+
+    static let suite = TestSuite("lampd: requests", [
+
+        TestCase("routes :771 and :2618: the five kinds are filed, each an item in the Inbox and a pending row with its run") { t in
+            guard let lampd = RealLampD(t) else { return }
+            for (id, text) in [("q", form), ("c", confirm), ("b", boxes), ("v", verdicts), ("s", tasks)] {
+                let out = file(lampd, id, text.replacingOccurrences(of: #"{"kind""#, with: #"{"sourceRun":"e#1","kind""#))
+                t.expectEqual(out.code, 0, out.err)
+                t.expectEqual(out.out.trimmed, id)
+                let row = row(lampd, id)
+                t.expectEqual(row?.state, .pending, id)
+                t.expectEqual(row?.sourceRun, "e#1", id)
+                t.expectEqual(row?.resolver, "person", id)
+                t.expect(state(lampd)[id]?.isOpen == true, "\(id) is in the Registro")
+            }
+            t.expect(lampd.run(["inbox"]).out.contains("Before the launch"), "the person sees it")
+            t.expectEqual(state(lampd)["q"]?.item.detail?.contains("1. What price?"), true, "in words, where no form is drawn")
+            t.expectEqual(try? store(lampd)?.waiting(), 0, "nothing is left in the outbox")
+        },
+
+        TestCase("a malformed request writes nothing, and every problem is said") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let out = file(lampd, "q", #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"","href":"file:///x","acceptLable":"x"}}"#)
+            t.expectEqual(out.code, 1)
+            for sentence in ["payload.prompt: is empty", "href must be an http(s) address", "payload.acceptLable: is not a field here"] {
+                t.expect(out.err.contains(sentence), "\(sentence): \(out.err)")
+            }
+            t.expectEqual(file(lampd, "q", "not json").code, 1)
+            t.expectNil(state(lampd)["q"])
+            t.expectNil(row(lampd, "q"))
+        },
+
+        TestCase("svc :309 and :339: three questions answered in one go; a number out of its bounds is refused and nothing changes") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "q", form).code, 0)
+            let bad = respond(lampd, "q", #"{"answers":[{"questionId":"price","otherText":"120"},{"questionId":"scope","optionIds":["all"]}]}"#)
+            t.expectEqual(bad.code, 1)
+            t.expect(bad.err.contains("Question price takes 99 or less"), bad.err)
+            t.expectEqual(row(lampd, "q")?.state, .pending)
+            t.expect(state(lampd)["q"]?.isOpen == true, "still open")
+            let good = respond(lampd, "q", #"{"answers":[{"questionId":"price","otherText":"20"},{"questionId":"scope","optionIds":["all"]},{"questionId":"days","optionIds":["sun","sat"]}]}"#)
+            t.expectEqual(good.code, 0, good.err)
+            t.expectEqual(row(lampd, "q")?.state, .answered)
+            t.expectEqual(row(lampd, "q")?.resolvedBy, "iphone")
+            t.expectEqual(state(lampd)["q"]?.closed?.reason, .answered)
+            t.expectEqual((result(lampd, "q")["answers"] as? [[String: Any]])?.last?["optionIds"] as? [String], ["sat", "sun"])
+            let message = state(lampd)["q"].flatMap { AnswerCourier.message($0) } ?? ""
+            t.expect(message.contains("- What price?: 20") && message.contains("- Which days?: Saturday, Sunday"), message)
+            t.expect(respond(lampd, "q", #"{"answers":[]}"#).err.contains("answered already"), "svc :1485, another answer")
+        },
+
+        TestCase("svc :2327: a no needs its reason, which the agent reads word for word") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "c", confirm).code, 0)
+            t.expect(respond(lampd, "c", #"{"decision":"reject"}"#).err.contains("a reason is needed"), "no reason")
+            t.expectEqual(respond(lampd, "c", #"{"decision":"reject","reason":"Two typos — after Monday"}"#).code, 0)
+            t.expectEqual(row(lampd, "c")?.state, .rejected)
+            t.expect(state(lampd)["c"].flatMap { AnswerCourier.message($0) }?.contains("Reason: Two typos — after Monday") == true, "verbatim")
+        },
+
+        TestCase("svc :4622 and :4738: accepted with no run behind it, a yes and a list") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "c", confirm).code, 0)
+            t.expectEqual(file(lampd, "b", boxes).code, 0)
+            t.expectNil(row(lampd, "c")?.sourceRun)
+            t.expectEqual(respond(lampd, "c", #"{"decision":"accept"}"#).code, 0)
+            t.expectEqual(respond(lampd, "b", #"{"decision":"accept","selectedOptionIds":["w3","w1"]}"#).code, 0)
+            t.expectEqual(row(lampd, "c")?.state, .accepted)
+            t.expectEqual(result(lampd, "b")["selectedOptionIds"] as? [String], ["w1", "w3"], "exactly those, in the list's order")
+        },
+
+        TestCase("routes :1877 and :1957: what was checked reaches the agent, nothing checked too") { t in
+            guard let lampd = RealLampD(t) else { return }
+            for (id, ids, sentence) in [("b1", #"["w2"]"#, "- w2 (two)"), ("b2", "[]", "none selected")] {
+                t.expectEqual(file(lampd, id, boxes).code, 0)
+                t.expectEqual(respond(lampd, id, #"{"decision":"accept","selectedOptionIds":\#(ids)}"#).code, 0)
+                t.expect(state(lampd)[id].flatMap { AnswerCourier.message($0) }?.contains(sentence) == true, sentence)
+            }
+        },
+
+        TestCase("svc :2828 and routes :1155: verdicts in two sittings; each is told once with what is new; a replay is no harm") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "v", verdicts).code, 0)
+            t.expectEqual(respond(lampd, "v", #"{"verdicts":[{"id":"b","verdict":"reject","reason":"Too dark"}]}"#).code, 0)
+            t.expectEqual(row(lampd, "v")?.state, .pending)
+            t.expect(state(lampd)["v"]?.isOpen == true, "the rest is still asked")
+            t.expect(state(lampd)["v"]?.lastWord?.message.text.contains("- b (B): reject — Too dark") == true, "its agent has these now")
+            let words = state(lampd)["v"]?.thread.count
+            t.expect(respond(lampd, "v", #"{"verdicts":[{"id":"b","verdict":"reject","reason":"Again"}]}"#).out.contains("said already"), "the same")
+            t.expectEqual(state(lampd)["v"]?.thread.count, words, "nothing is told twice")
+            t.expectEqual(respond(lampd, "v", #"{"verdicts":[{"id":"a","verdict":"approve"},{"id":"c","verdict":"approve"}]}"#).code, 0)
+            t.expectEqual(row(lampd, "v")?.state, .answered)
+            let items = result(lampd, "v")["items"] as? [[String: Any]]
+            t.expectEqual(items?.map { "\($0["id"]!) \($0["verdict"]!)" }, ["a approve", "b reject", "c approve"])
+            t.expect(respond(lampd, "v", #"{"verdicts":[{"id":"a","verdict":"approve"}]}"#).out.contains("said already"), "after the end")
+        },
+
+        TestCase("routes :2750: nobody answers for the person: from inside a conversation every one of their verbs is refused") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "c", confirm).code, 0)
+            for args in [["respond", "--response", #"{"decision":"accept"}"#], ["skip"], ["dismiss"]] {
+                let out = lampd.run(["item", args[0], "--item", "c"] + args.dropFirst(), session: agent)
+                t.expectEqual(out.code, 1)
+                t.expect(out.err.contains("is the person's"), out.err)
+                let line = "lampd item \(args[0]) --item c"
+                if case .deny = OnlyYouGuard.check(tool: "Bash", command: line, .init(stopped: false, away: false)) {} else { t.fail("the guard lets \(line)") }
+            }
+            t.expectEqual(row(lampd, "c")?.state, .pending)
+        },
+
+        TestCase("a key twice: the same request is the first one's, another is refused and says which") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let keyed = confirm.replacingOccurrences(of: #""kind""#, with: #""idempotencyKey":"publish:1","kind""#)
+            t.expectEqual(file(lampd, "c1", keyed).out.trimmed, "c1")
+            t.expectEqual(file(lampd, "c2", keyed).out.trimmed, "c1")
+            t.expectNil(state(lampd)["c2"])
+            let other = file(lampd, "c3", keyed.replacingOccurrences(of: "Publish the changelog?", with: "Delete the changelog?"))
+            t.expectEqual(other.code, 1)
+            t.expect(other.err.contains("already asked something else, as c1"), other.err)
+            t.expectNil(state(lampd)["c3"])
+            t.expectEqual(respond(lampd, "c1", #"{"decision":"accept"}"#).code, 0)
+            t.expectEqual(file(lampd, "c4", keyed).out.trimmed, "c1", "the same key is the first one's, answered or not")
+        },
+
+        TestCase("svc :2030 and :2078: a newer one of the same agent, kind and subject takes the older's place, and no other's") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "old", question("q", "Which?")).code, 0)
+            t.expectEqual(file(lampd, "theirs", question("q", "Which?"), session: other).code, 0)
+            t.expectEqual(file(lampd, "kind", confirm).code, 0)
+            t.expectEqual(file(lampd, "subject", question("q", "Which?", more: #","subject":"launch""#)).code, 0)
+            t.expectEqual(file(lampd, "side", question("q", "Which?", more: #","parallel":true"#)).code, 0)
+            let out = file(lampd, "new", question("q", "Which, in other words?"))
+            t.expectEqual(out.code, 0, out.err)
+            t.expect(out.err.contains("it takes the place of old"), out.err)
+            t.expectEqual(row(lampd, "old")?.state, .expired)
+            t.expectEqual(result(lampd, "old")["outcome"] as? String, "superseded_by_newer_interaction")
+            t.expectEqual(result(lampd, "old")["supersededBy"] as? String, "new")
+            t.expectEqual(state(lampd)["old"]?.closed?.reason, .superseded)
+            for id in ["theirs", "kind", "subject", "side", "new"] {
+                t.expectEqual(row(lampd, id)?.state, .pending, id)
+                t.expect(state(lampd)[id]?.isOpen == true, id)
+            }
+            t.expectEqual(file(lampd, "c2", confirm.replacingOccurrences(of: "Publish", with: "Print")).code, 0)
+            t.expectEqual(result(lampd, "kind")["outcome"] as? String, "superseded_by_newer_request")
+            for id in ["b1", "b2"] { t.expectEqual(file(lampd, id, boxes).code, 0) }
+            t.expectEqual([row(lampd, "b1")?.state, row(lampd, "b2")?.state], [.pending, .pending], "only a question and a confirmation are replaced")
+        },
+
+        TestCase("svc :2149: many probes and then the real question: one is left to answer") { t in
+            guard let lampd = RealLampD(t) else { return }
+            for n in 0..<4 { t.expectEqual(file(lampd, "p\(n)", question("q", "Probe \(n)?"), role: "ceo").code, 0) }
+            t.expectEqual(file(lampd, "real", question("q", "The real one?"), role: "ceo").code, 0)
+            t.expectEqual(state(lampd).all.filter { $0.isOpen }.map(\.item.id), ["real"])
+        },
+
+        TestCase("svc :1582: questions are cancelled with a reason and no answer data; another kind is not cancelled") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "q", form).code, 0)
+            t.expectEqual(file(lampd, "c", confirm).code, 0)
+            t.expect(lampd.run(["item", "skip", "--item", "c", "--cancel"]).err.contains("only questions are cancelled"), "a confirmation")
+            t.expectEqual(lampd.run(["item", "skip", "--item", "q", "--cancel", "--reason", "Not needed any more"]).code, 0)
+            t.expectEqual(row(lampd, "q")?.state, .cancelled)
+            t.expectEqual(result(lampd, "q")["outcome"] as? String, "cancelled")
+            t.expectEqual(result(lampd, "q")["reason"] as? String, "Not needed any more")
+            t.expect(result(lampd, "q")["answers"] == nil, "no answer data")
+        },
+
+        TestCase("svc :1656 and routes :1127, :1377: every kind is skipped, once; the verdicts given are kept; its agent is told") { t in
+            guard let lampd = RealLampD(t) else { return }
+            for (id, text) in [("q", form), ("c", confirm), ("b", boxes), ("v", verdicts), ("s", tasks)] { t.expectEqual(file(lampd, id, text).code, 0) }
+            t.expectEqual(respond(lampd, "v", #"{"verdicts":[{"id":"a","verdict":"approve"}]}"#).code, 0)
+            for id in ["q", "c", "b", "v", "s"] {
+                t.expectEqual(lampd.run(["item", "skip", "--item", id, "--device", "iphone"]).code, 0, id)
+                t.expectEqual(row(lampd, id)?.state, .cancelled, id)
+                t.expectEqual(result(lampd, id)["outcome"] as? String, "skipped", id)
+                t.expect(state(lampd)[id].flatMap { AnswerCourier.message($0) }?.contains("Skipped: decide under the project's rules") == true, id)
+                t.expect(lampd.run(["item", "skip", "--item", id]).err.contains("cancelled already"), "\(id) twice")
+            }
+            t.expectEqual((result(lampd, "v")["items"] as? [[String: Any]])?.map { $0["id"] as? String }, ["a"])
+        },
+
+        TestCase("routes :798, :812 and historical :91: set aside by the person: out of To do, pending, answerable, told once") { t in
+            guard let lampd = RealLampD(t) else { return }
+            for (id, text) in [("q", form), ("c", confirm), ("b", boxes), ("v", verdicts), ("s", tasks)] {
+                t.expectEqual(file(lampd, id, text).code, 0)
+                t.expectEqual(lampd.run(["item", "dismiss", "--item", id, "--device", "iphone"]).code, 0, id)
+                t.expectEqual(row(lampd, id)?.state, .pending, id)
+                let entry = state(lampd)[id]
+                t.expect(entry?.isOpen == true && entry?.isWithAgent == true, "\(id): open, and not waiting on the person")
+                t.expect(entry?.lastWord?.message.text.contains("do not repeat it, reopen it or insist") == true, id)
+                t.expect(lampd.run(["item", "dismiss", "--item", id]).out.contains("said already"), "\(id) twice")
+                t.expectEqual(state(lampd)[id]?.thread.count, 1, "\(id): told once")
+            }
+            t.expectEqual(row(lampd, "c").flatMap { RequestDesk.outcome($0.result) }, "dismissed")
+            t.expectEqual(respond(lampd, "c", #"{"decision":"accept"}"#).code, 0, "answered later, all the same")
+            t.expectEqual(row(lampd, "c")?.state, .accepted)
+        },
+
+        TestCase("e2e :64 and :71: an older device's press or word, and what it comes to; nothing is answered twice") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "q", question("q", "Which?")).code, 0)
+            t.expectEqual(state(lampd)["q"]?.item.options.map(\.id), ["a", "b"], "a plain choice where it is one")
+            t.expectEqual(lampd.run(["item", "answer", "--item", "q", "--option", "b", "--device", "iphone"]).code, 0)
+            t.expectEqual(row(lampd, "q")?.state, .answered)
+            t.expectEqual((result(lampd, "q")["answers"] as? [[String: Any]])?.first?["optionIds"] as? [String], ["b"])
+            t.expectEqual(file(lampd, "c", confirm).code, 0)
+            t.expectEqual(lampd.run(["item", "answer", "--item", "c", "--text", "yes, go ahead", "--device", "iphone"]).code, 0)
+            t.expectEqual(row(lampd, "c")?.state, .cancelled, "a word is no yes of a form")
+            t.expectEqual(result(lampd, "c")["outcome"] as? String, "answered_in_words")
+            t.expectEqual(result(lampd, "c")["reason"] as? String, "yes, go ahead")
+            t.expectEqual(file(lampd, "w", boxes).code, 0)
+            t.expectEqual(lampd.run(["item", "withdraw", "--item", "w"]).code, 0)
+            t.expectEqual(result(lampd, "w")["outcome"] as? String, "withdrawn")
+            t.expect(respond(lampd, "w", #"{"decision":"accept"}"#).err.contains("cancelled already"), "a closed one takes nothing")
+        },
+
+        TestCase("routes :864 and svc :3575: reading writes nothing, and says a closed one as it is") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "c", boxes).code, 0)
+            try? RegistroStore(paths: desk(lampd).paths).append(RegistroEvent(at: Date(), .closed(item: "c", reason: .archived, by: "iphone")))
+            let shown = show(lampd, "c")["request"] as? [String: Any]
+            t.expectEqual(shown?["state"] as? String, "cancelled")
+            t.expectEqual((shown?["result"] as? [String: Any])?["outcome"] as? String, "skipped")
+            t.expectEqual(row(lampd, "c")?.state, .pending, "the row is the round's to settle")
+            t.expect(respond(lampd, "c", #"{"decision":"accept"}"#).err.contains("is closed already"), "and it takes no answer meanwhile")
+            t.expectEqual(lampd.run(["round"]).code, 0)
+            t.expectEqual(row(lampd, "c")?.state, .cancelled)
+        },
+
+        TestCase("svc :2227 and attention :635, :685: a sweep settles what another road closed, once; one row it cannot read stops no other") { t in
+            guard let lampd = RealLampD(t), let paths = Optional(LampDPaths.current(environment: ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home])) else { return }
+            for id in ["a", "b", "c"] { t.expectEqual(file(lampd, id, boxes).code, 0) }
+            let registro = RegistroStore(paths: paths)
+            try? registro.append(["a", "b", "c"].map { RegistroEvent(at: Date(), .closed(item: $0, reason: .archived, by: "iphone")) })
+            try? store(lampd)?.write { tx in _ = try tx.query("UPDATE requests SET payload = '{}' WHERE item = 'b'") }
+            t.expectEqual(try? desk(lampd).reconcile(registro.state(), now: Date()).sorted(), ["a", "b", "c"])
+            t.expectEqual(["a", "b", "c"].map { result(lampd, $0)["outcome"] as? String ?? row(lampd, $0).flatMap { RequestDesk.outcome($0.result) } }, ["skipped", "skipped", "skipped"])
+            t.expectEqual(try? desk(lampd).reconcile(registro.state(), now: Date()), [], "again, nothing")
+        },
+
+        TestCase("decisions-service :137: the same answer twice on a flaky link is one, said again; a second, different one is refused") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "c", confirm).code, 0)
+            let no = #"{"decision":"reject","reason":"Two typos"}"#
+            t.expectEqual(respond(lampd, "c", no).code, 0)
+            let events = RegistroStore(paths: desk(lampd).paths).load().events.count
+            let again = respond(lampd, "c", no)
+            t.expectEqual(again.code, 0, again.err)
+            t.expect(again.out.contains("said already"), again.out)
+            for other in [#"{"decision":"accept"}"#, #"{"decision":"reject","reason":"Another"}"#] { t.expectEqual(respond(lampd, "c", other).code, 1, other) }
+            t.expectEqual(row(lampd, "c")?.state, .rejected)
+            t.expectEqual(result(lampd, "c")["reason"] as? String, "Two typos")
+            t.expectEqual(RegistroStore(paths: desk(lampd).paths).load().events.count, events, "nothing is written twice")
+        },
+
+        TestCase("two devices at once: one answer, the other is told") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "c", confirm).code, 0)
+            let desk = desk(lampd)
+            let lock = NSLock()
+            var taken = 0, refused = 0
+            DispatchQueue.concurrentPerform(iterations: 6) { n in
+                let response = Engine.JSON.object(["decision": .string(n % 2 == 0 ? "accept" : "reject"), "reason": .string("x")].filter { n % 2 == 1 || $0.key == "decision" })
+                let out = try? desk.respond("c", response, device: "d\(n)", now: Date())
+                lock.lock()
+                if case .taken? = out { taken += 1 } else if case .refused? = out { refused += 1 }
+                lock.unlock()
+            }
+            t.expectEqual([taken, refused], [1, 5])
+            let answers = RegistroStore(paths: desk.paths).load().events.filter { if case .answered = $0.change { return true }; return false }
+            t.expectEqual(answers.count, 1, "one answer in the Registro")
+        },
+
+        TestCase("pattern-validation :7: a pattern that matches, and one that does not") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let url = PatternCheck(question: "url", pattern: "^https://", text: "https://example.test")
+            t.expectNil(PatternChild.refusal([url], tool: lampd.binary))
+            let bad = PatternCheck(question: "url", pattern: "^https://", text: "http://example.test")
+            t.expect(PatternChild.refusal([bad], tool: lampd.binary)?.contains("does not match") == true, "no match")
+            t.expectNil(PatternChild.refusal([], tool: "/nowhere"), "no checks, no child")
+            t.expect(PatternChild.refusal([url], tool: "/nowhere")?.contains("stopped before completion") == true, "no child, no answer")
+        },
+
+        TestCase("pattern-validation :12, :24 and answers :5: a pattern that never ends is stopped, four at most, and every place is given back") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let bad = PatternCheck(question: "value", pattern: "(x+x+)+y", text: String(repeating: "x", count: 40))
+            // Theirs is ^(a+)+$: this engine gives that one up by itself, in half a second.
+            let started = Date()
+            let lock = NSLock()
+            var said: [String] = []
+            DispatchQueue.concurrentPerform(iterations: 5) { _ in
+                let why = PatternChild.refusal([bad], tool: lampd.binary) ?? "taken"
+                lock.lock()
+                said.append(why)
+                lock.unlock()
+            }
+            t.expect(Date().timeIntervalSince(started) < 8, "stopped")
+            t.expect(said.filter { $0.contains("time limit") }.count >= 4, "\(said)")
+            t.expect(!said.contains("taken"), "\(said)")
+            t.expectNil(PatternChild.refusal([PatternCheck(question: "value", pattern: "^a$", text: "a")], tool: lampd.binary), "a place is free again")
+            let text = #"{"kind":"ask_user_questions","payload":{"version":1,"questionSet":{"schema":"lampboard.question_set.v1","questions":[{"id":"value","prompt":"V?","required":true,"answerMode":"text","textValidation":{"pattern":"(x+x+)+y"}}]}}}"#
+            t.expectEqual(file(lampd, "p", text).code, 0)
+            let out = respond(lampd, "p", #"{"answers":[{"questionId":"value","otherText":"\#(String(repeating: "x", count: 40))"}]}"#)
+            t.expect(out.err.contains("time limit"), out.err)
+            t.expectEqual(row(lampd, "p")?.state, .pending)
+        },
+    ])
+}

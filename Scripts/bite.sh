@@ -712,6 +712,32 @@ s = open(p).read()
 open(p, "w").write(s.replace("Do the work in this run.", "Do the work some day.", 1))
 PY
 
+chapter "Requests and what the work made"
+
+# A malformed field of a request dropped in silence: the question reaches nobody.
+protect Sources/LampBoardCore/Requests/RequestShape.swift
+attack_swift "a request's unknown field dropped in silence" "a field nobody knows is one" 1 <<'PY'
+p = "Sources/LampBoardCore/Requests/RequestShape.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard strict else { return }", "if strict || !strict { return }", 1))
+PY
+
+# A path out of its folder kept as a product's file.
+protect Sources/LampBoardCore/Products/ProductDraft.swift
+attack_swift "a product's file out of its folder" "a path stays in its folder" 1 <<'PY'
+p = "Sources/LampBoardCore/Products/ProductDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('.contains("..") { return "goes out', '.contains("...") { return "goes out', 1))
+PY
+
+# A tree with something alive said to be stopped.
+protect Sources/LampBoardCore/Wakes/StopClassifier.swift
+attack_swift "live work said to be stopped" "a tree too deep to have been read" 1 <<'PY'
+p = "Sources/LampBoardCore/Wakes/StopClassifier.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if !live.isEmpty { return .live(live) }", "if live.count > 9 { return .live(live) }", 1))
+PY
+
 chapter "What is counted"
 
 # An item a rule put away counted as the person's no: autonomy lost for nothing.
@@ -1871,6 +1897,38 @@ attack_platform Scripts/test-lampd.sh "a command in the manual that is not there
 p = "Sources/LampBoardCore/Manual/AgentManualText.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("--kind blocked --open", "--kind blocked --pending", 1))
+PY
+
+# A word at a plain page read as a form's yes: an agent acts on what nobody agreed to.
+protect Sources/LampBoardCore/Requests/RequestPlain.swift
+attack_platform Scripts/test-lampd.sh "a word read as a form's yes" "a word is no yes of a form" <<'PY'
+p = "Sources/LampBoardCore/Requests/RequestPlain.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if option == Self.acceptOption || option == Self.rejectOption {", "if option == nil {\n                response = .object([\"decision\": .string(\"accept\")])\n            } else if option == Self.acceptOption || option == Self.rejectOption {", 1))
+PY
+
+# An agent that answers its own request, from inside its conversation.
+protect Sources/LampDKit/Requests/RequestCommand.swift
+attack_platform Scripts/test-lampd.sh "an agent answering for the person" "nobody answers for the person" <<'PY'
+p = "Sources/LampDKit/Requests/RequestCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if inSession { return", "if inSession, args.isEmpty { return", 1))
+PY
+
+# A newer request taking the place of another agent's: their question gone unasked.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "another agent's request replaced" "takes the older's place, and no other's" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("entry.isOpen, Self.sameOwner(entry.item, item),", "entry.isOpen,", 1))
+PY
+
+# What a run made, left in its text: an engine nobody calls.
+protect Sources/LampD/main.swift
+attack_platform Scripts/test-lampd.sh "a run's products written nowhere" "both are on its item, with its run" <<'PY'
+p = "Sources/LampD/main.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("do { try ProductDesk(paths: paths).adopt(", "if environment[\"NEVER\"] != nil { do { try ProductDesk(paths: paths).adopt(", 1).replace("is not on its item: \\(error)\\n\".utf8))\n        }", "is not on its item: \\(error)\\n\".utf8))\n        } }", 1))
 PY
 
 # A stopped project's answered task started again by the round: the executor is

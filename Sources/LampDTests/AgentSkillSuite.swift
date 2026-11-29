@@ -67,7 +67,7 @@ enum AgentSkillSuite {
             }
             for tool in AgentCommands.allowed where tool.hasPrefix("Bash(lampd item ") {
                 let verb = "item " + tool.dropFirst("Bash(lampd item ".count).dropLast(3)
-                t.expect(verbs.contains(verb) && !AgentCommands.notTheirs.contains(verb), tool)
+                t.expect((verbs.contains(verb) || verbs.contains { $0.hasPrefix(verb + " ") }) && !AgentCommands.notTheirs.contains(verb), tool)
             }
         },
 

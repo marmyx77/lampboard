@@ -2201,6 +2201,55 @@ was chosen and is nowhere said as missing, a skill the person installed read-onl
 ### `AgentManualText.swift`
 `docs/09-registro-for-agents.md`, written here by `Scripts/embed-skill.py`.
 
+## `Products/`
+
+### `ProductDraft.swift`
+What the work made as it is written (A-W01): `ProductDraft`, `ProductPatch` — a field left
+out is not a field emptied —, `FileRef`, a file inside its folder, and `RunProducts`, what a
+run's answer shows.
+
+## `Wakes/`
+
+Pure rules of the engine's, whose callers come with lane 2; nothing here starts anything.
+
+### `StopClassifier.swift`
+Whether a whole tree of work has stopped, and whether that stop was looked at already.
+
+### `RunContinuation.swift`
+A run that only planned or said nothing: taken up again at most twice, then said.
+
+### `RecoveryWords.swift`
+What a run started to recover another reads, by cause.
+
+## `Requests/`
+
+What an agent asks in a shape, and the person's answer in it (D237): pure, for `lampd` and
+the apps.
+
+### `RequestShape.swift`
+A JSON object read field by field, every problem gathered with its place; a field nobody
+asked for is one, at its writing.
+
+### `RequestPayload.swift`
+The five kinds as values: `QuestionSet`, `Confirmation`, `CheckboxConfirmation`,
+`ItemVerdicts`, `SuggestedTasks`; `ItemRequest`, with the fields they share.
+
+### `RequestReader.swift`
+A request read from JSON: the kind's schema, its limits, its bounds.
+
+### `RequestResponse.swift`
+The person's response against what was asked: refused with every reason, or what it comes
+to; verdicts in more than one sitting; the patterns left to check where they can be stopped.
+
+### `RequestWords.swift`
+What the agent reads of a response, and the request in plain words where no form is drawn.
+
+### `RequestPlain.swift`
+The plain options of a request, for a page with no form, and what a press of one answers.
+
+### `QuestionPattern.swift`
+A pattern of fixed width matched by hand: what an app may check while the person types.
+
 ## `Registro/`
 
 The Registro and its Inbox (ADR-69 of the node's register, "la cosa sola"): what
@@ -3683,6 +3732,8 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `RegistroCommand+Stats.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `item stats`; `--name value` read |
+| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestCommand.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a form's patterns in a child of `lampd` that is killed at its second (D237) |
+| `ProductDesk.swift` · `ProductCommand.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary an item, the same external id the same product; what a run made put on its item at its end |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
 | `TeamSpend.swift` | what each role of a team spent in seven days: the transcripts of the sessions lampd ran it in and of the director's conversation, read a piece at a time; for a run with no transcript here, what its result said; kept ten minutes; a role with none has no measure |

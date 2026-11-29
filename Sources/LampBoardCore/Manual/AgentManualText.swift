@@ -45,8 +45,8 @@ it, and `lampd skill --reference commands` every command with its options.
 No item at all for progress, a narration of what you are doing, a thank you, a question
 whose answer changes nothing you would do next, or one whose answer is in the folder.
 
-- Questions that do not depend on one another are asked together, not one a turn: write
-  each item and join the visit with `--with`, at most three. A question that depends on an
+- Questions that do not depend on one another are asked together, not one a turn: in one
+  form (`ask_user_questions`, below), not an item each. A question that depends on an
   earlier answer waits for it. When the person asks for one question at a time, ask only
   the next unanswered one and wait for its real answer.
 - A question is optional when the person moves on: answer what they say now and leave the
@@ -55,6 +55,61 @@ whose answer changes nothing you would do next, or one whose answer is in the fo
 - Only the person answers an item. No agent answers one for them, not the one that asked,
   not the director, not a check on somebody else's behalf; `lampd guard` refuses it. An
   agent settles an item (`lampd item resolve`) only when the person's word is the last on it.
+
+## A request: the answer in a shape
+
+`lampd item new --request -` takes a request as JSON on standard input, with `--project` as
+ever. Its title, its words and its plain choices become the item's; the person's answer comes
+back in the same shape.
+
+| `kind` | when | not for |
+|---|---|---|
+| `ask_user_questions` | a few questions in one form: one choice, many, or a text | a long list, a yes or no |
+| `request_confirmation` | one yes or no | choices, or work to pick from |
+| `request_checkbox_confirmation` | any of a known list, then yes or no | a verdict for each |
+| `request_item_verdicts` | a verdict for each thing of a list, in one sitting or more | a choice made once |
+| `suggest_tasks` | work you propose, as a tree | a plan to approve |
+
+```sh
+lampd item new --project shop --request - <<'JSON'
+{"kind":"ask_user_questions","title":"Before the launch","idempotencyKey":"launch:form:1",
+ "payload":{"version":1,"questionSet":{"schema":"lampboard.question_set.v1","questions":[
+  {"id":"price","prompt":"What price?","required":true,"answerMode":"text",
+   "textValidation":{"inputType":"integer","minimum":1,"maximum":99}},
+  {"id":"scope","prompt":"Which scope?","required":true,"answerMode":"single_select",
+   "options":[{"id":"all","label":"All of it","recommended":true},{"id":"home","label":"Home page only"}],
+   "customAnswer":{"enabled":true}}]}}}
+JSON
+```
+
+```json
+{"kind":"request_confirmation","payload":{"version":1,"prompt":"Publish the changelog?",
+ "acceptLabel":"Publish","rejectLabel":"Not yet","rejectRequiresReason":true,
+ "detailsMarkdown":"What will be public.","href":"https://example.com/changelog","hrefLabel":"the changelog"}}
+{"kind":"request_checkbox_confirmation","payload":{"version":1,"prompt":"Which folders may go?",
+ "options":[{"id":"w1","label":"old-one","description":"Merged in May"},{"id":"w2","label":"old-two"}],
+ "defaultSelectedOptionIds":["w1"],"minSelected":0,"maxSelected":2}}
+{"kind":"request_item_verdicts","payload":{"version":1,"prompt":"Judge the images.",
+ "items":[{"id":"a","label":"Cover","href":"https://example.com/a.png"}],
+ "verdicts":["approve","reject","defer"],"requireReasonOn":["reject"]}}
+{"kind":"suggest_tasks","payload":{"version":1,"tasks":[{"clientKey":"copy","title":"Write the copy"},
+ {"clientKey":"check","parentClientKey":"copy","title":"Check it"}]}}
+```
+
+- Refused whole when it is malformed, with every problem and its place. A field that is not
+  one is a problem: it would have been dropped.
+- `idempotencyKey`: the same request again is the first one's item, answered or not; the same
+  key with another request is refused, and says which. Make it from what it is about.
+- A newer form, or a newer confirmation, of yours takes the older one's place; on another
+  `subject` it does not, and `"parallel": true` keeps both.
+- The answer comes as every answer does, and whole in `lampd item show --item <id>`, under
+  `request`. `result.outcome` is what it came to: `accepted`, `rejected` with `reason`,
+  `selectedOptionIds`, `answers`, `items` with a verdict each; `skipped` (decide yourself, or
+  drop it), `cancelled`, `dismissed` (it may be answered later: go on, and do not ask again),
+  `answered_in_words` (neither a yes nor a no: read the words).
+- Verdicts come as they are given: act on those, and leave the rest.
+- A yes is a yes to that request: it gives you no access, no spending and no publishing that
+  you did not have. Only the person answers one.
 
 ## After a write
 
@@ -79,10 +134,18 @@ when one is there). A time as they read it: «yesterday at 13:40».
 
 ## What you made
 
-The files a task wrote are read off its run: name them in the final text. Something to open
-goes on an item: `--kind ready_to_try --link https://… --link-title "the preview"`, or
-`delivered` with the pull request. A path on your machine is not something the person can
-open from a phone. Say what you did not check.
+A thing somebody can look at goes on the item it is of:
+`lampd item product add --item <id> --type <type> --title "…"`, with `--url` when it has an
+address, or `--file report.md --line 40` for a file in the folder. The types: `preview_url`,
+`runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`. The same
+`--provider` and `--external` is the same product, brought up to date; `--primary` is the one
+to look at first. `lampd item product move --product <id> --to ready_for_review` asks for a
+look, and `merged`, `closed` or `failed` says how it ended; the verdict is the person's.
+
+What a run's own answer shows — the files it wrote in its folder, the pull requests its text
+names — is put on its item by `lampd`. With no item of its own, something to open is an item:
+`--kind ready_to_try --link https://… --link-title "the preview"`. A path on your machine is
+not something the person can open from a phone. Say what you did not check.
 
 ## Watching
 

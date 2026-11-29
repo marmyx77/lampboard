@@ -1,0 +1,100 @@
+import Foundation
+import LampBoardCore
+
+/// `lampd item product add|update|move|list`: the agent's verb for what it made.
+public enum ProductCommand {
+
+    public static func run(_ args: [String], desk: ProductDesk, now: Date) -> Result<String, LampDError> {
+        let o = Options(Array(args.dropFirst()))
+        do {
+            switch args.first {
+            case "add": return try add(o, desk: desk, now: now)
+            case "update":
+                guard let id = o.value("product") else { return .failure(.invalid("item product update needs --product")) }
+                let read = ProductPatch.read(json(o, ["title": "title", "url": "url", "summary": "summary", "health": "healthStatus"], clears: ["url", "summary"]))
+                guard let patch = read.patch else { return .failure(problems(read.problems)) }
+                return said(try desk.update(id, patch, now: now))
+            case "move":
+                guard let id = o.value("product"), let event = o.value("to").flatMap(event) else {
+                    return .failure(.invalid("item product move needs --product and --to: \(Self.events.keys.sorted().joined(separator: ", "))"))
+                }
+                return said(try desk.move(id, event, by: o.value("by") ?? "agent"))
+            case "list":
+                guard let item = o.value("item") else { return .failure(.invalid("item product list needs --item")) }
+                return .success(json(try desk.list(item: item).map(plain)))
+            default:
+                return .failure(.invalid("item product add | update | move | list"))
+            }
+        } catch {
+            return .failure(.io("\(error)"))
+        }
+    }
+
+    /// What an agent may say of its own product; a verdict is the person's.
+    static let events: [String: ProductState.Event] = [
+        "active": .activate, "ready_for_review": .askReview, "merged": .merge, "closed": .close, "failed": .fail, "archived": .archive, "reopened": .reopen,
+    ]
+
+    static func event(_ name: String) -> ProductState.Event? { events[name] }
+
+    private static func add(_ o: Options, desk: ProductDesk, now: Date) throws -> Result<String, LampDError> {
+        guard let item = o.value("item") else { return .failure(.invalid("item product add needs --item")) }
+        var fields = json(o, ["type": "type", "provider": "provider", "external": "externalId", "title": "title", "url": "url", "summary": "summary",
+                              "status": "status", "health": "healthStatus"], clears: [])
+        guard case .object(var object) = fields else { return .failure(.invalid("item product add")) }
+        if object["provider"] == nil { object["provider"] = .string("agent") }
+        if o.flag("primary") { object["isPrimary"] = .bool(true) }
+        if let file = o.value("file") {
+            var ref: [String: Engine.JSON] = ["kind": .string(FileRef.kind), "workspaceKind": .string(FileRef.Workspace.project.rawValue),
+                                              "folder": .string(o.value("folder") ?? FileManager.default.currentDirectoryPath), "relativePath": .string(file)]
+            for name in ["line", "column"] {
+                guard let text = o.value(name) else { continue }
+                ref[name] = Double(text).map(Engine.JSON.number) ?? .string(text)
+            }
+            object["metadata"] = .object(["resourceRef": .object(ref)])
+        }
+        fields = .object(object)
+        let read = ProductDraft.read(fields)
+        guard let draft = read.draft else { return .failure(problems(read.problems)) }
+        return said(try desk.add(draft, item: item, now: now))
+    }
+
+    private static func json(_ o: Options, _ names: [String: String], clears: [String]) -> Engine.JSON {
+        var out: [String: Engine.JSON] = [:]
+        for (option, field) in names { if let value = o.value(option) { out[field] = .string(value) } }
+        for name in clears where o.flag("no-\(name)") { out[name] = .null }
+        if o.flag("primary") { out["isPrimary"] = .bool(true) }
+        if o.flag("not-primary") { out["isPrimary"] = .bool(false) }
+        return .object(out)
+    }
+
+    private static func problems(_ list: [RequestProblem]) -> LampDError {
+        .invalid("not written:\n  " + list.map(\.description).joined(separator: "\n  "))
+    }
+
+    private static func said(_ wrote: ProductDesk.Wrote) -> Result<String, LampDError> {
+        switch wrote {
+        case .written(let row), .again(let row): return .success(row.id)
+        case .refused(let why): return .failure(.invalid(why))
+        }
+    }
+
+    /// As `item show` and `item product list` say it.
+    public static func plain(_ row: Engine.Product) -> [String: Any] {
+        var out: [String: Any] = ["id": row.id, "type": row.type.rawValue, "provider": row.provider, "title": row.title, "status": row.state.rawValue,
+                                  "reviewState": row.state.review, "healthStatus": row.health, "isPrimary": row.isPrimary,
+                                  "createdAt": ISO8601DateFormatter().string(from: row.createdAt)]
+        if let external = row.externalId { out["externalId"] = external }
+        if let url = row.url { out["url"] = url }
+        if let summary = row.summary { out["summary"] = summary }
+        if let run = row.run { out["run"] = run }
+        if case .object(let fields)? = row.metadata, case .object(let ref)? = fields["resourceRef"], case .string(let shown)? = ref["displayPath"] ?? ref["relativePath"] {
+            out["file"] = shown
+        }
+        return out
+    }
+
+    private static func json(_ rows: [[String: Any]]) -> String {
+        (try? JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+    }
+}

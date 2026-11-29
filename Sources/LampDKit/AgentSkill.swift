@@ -123,6 +123,7 @@ public enum AgentCommands {
         "serve", "v1-stdio", "devices add", "devices list", "devices revoke", "replay", "mac-link", "routes", "rows", "release", "name", "look",
         "compare", "projects list", "projects attach", "projects detach", "move", "guard", "stop", "resume", "away", "task exec", "--version",
         "item answer", "item seen", "item snooze", "item give", "item did", "item undo", "item run", "item split", "item close", "item settle",
+        "item respond", "item skip", "item dismiss", "pattern",
         "item spoke", "item tick", "item wake", "item reopen", "item change", "item join", "item retry", "item attach", "item file",
         "item message", "item relink", "item gone", "language",
     ]
@@ -136,6 +137,6 @@ public enum AgentCommands {
 
     /// What a headless run may call without asking: to write and read its own items,
     /// nothing of the person's.
-    static let allowed = ["new", "probe", "say", "resolve", "withdraw", "note", "show", "list", "prior", "stats"].map { "Bash(lampd item \($0):*)" }
+    static let allowed = ["new", "probe", "say", "resolve", "withdraw", "note", "show", "list", "prior", "stats", "product"].map { "Bash(lampd item \($0):*)" }
         + ["Bash(lampd skill:*)", "Skill"]
 }

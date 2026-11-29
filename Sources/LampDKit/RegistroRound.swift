@@ -60,6 +60,8 @@ public struct RegistroRound {
         // carried now if it runs (§7). Looked at here, never polled. Before the
         // teams: an answer a live session took is not carried again by a resume.
         events += AnswerCourier(paths: paths).run(now: now)
+        // The requests whose item another road closed.
+        _ = try? RequestDesk(paths: paths).reconcile(store.state(), now: now)
         // Whether what was delivered was taken up, and what its turn ended on.
         events += ItemPickup(paths: paths).run(now: now)
         ItemFiles(paths: paths).sweep(store.state(), now: now)

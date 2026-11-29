@@ -13,6 +13,17 @@ enum AgentManualSuite {
     static func files() -> [AgentManual.File] { AgentManual.files(commands: "lampd item new") }
     static func file(_ path: String) -> String { files().first { $0.path == path }?.text ?? "" }
 
+    /// The JSON objects that begin a line with a kind, each to where its braces close.
+    static func examples(_ text: String) -> [String] {
+        var out: [String] = [], open = "", depth = 0
+        for line in text.components(separatedBy: "\n") where !open.isEmpty || line.hasPrefix("{\"kind\":") {
+            open += line
+            depth += line.filter { $0 == "{" }.count - line.filter { $0 == "}" }.count
+            if depth == 0 { out.append(open); open = "" }
+        }
+        return out
+    }
+
     static let suite = TestSuite("The agents' manual", [
 
         TestCase("the binary carries docs/09 word for word: python3 Scripts/embed-skill.py") { t in
@@ -72,6 +83,16 @@ enum AgentManualSuite {
                 row.split(separator: "|").dropFirst().first?.trimmingCharacters(in: CharacterSet(charactersIn: " `"))
             }.filter { $0 != "--kind" && !$0.hasPrefix("---") }
             t.expectEqual(named.filter { ItemKind(rawValue: $0) == nil }, [])
+        },
+
+        TestCase("each request in the manual is one the reader takes: the five kinds, whole") { t in
+            var kinds: Set<Engine.RequestKind> = []
+            for text in examples(AgentManual.section("A request: the answer in a shape") ?? "") {
+                let read = RequestSuite.read(text)
+                t.expect(read.request != nil, "\(text.prefix(60)): \(read.problems)")
+                if let kind = read.request?.kind { kinds.insert(kind) }
+            }
+            t.expectEqual(kinds, Set(Engine.RequestKind.allCases))
         },
 
         TestCase("the contract is twelve lines, and short enough to go in every fresh run") { t in
