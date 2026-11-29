@@ -30,7 +30,7 @@ public struct ItemDesk {
     }
 
     /// Why this machine does not take the action now, or nil.
-    public func refusal(_ action: RegistroAction, now: Date) -> String? {
+    public func refusal(_ action: RegistroAction, device: String, now: Date) -> String? {
         if let problem = action.problem { return problem }
         let state = RegistroStore(paths: paths).state()
         guard let entry = state[action.item] else { return "no such item: \(action.item)" }
@@ -58,10 +58,20 @@ public struct ItemDesk {
             guard entry.isOpen, let split = entry.item.act?.split(), split.reversible != nil, split.rest != nil else {
                 return "\(action.item) has no mixed act to split"
             }
-        case .seen, .answer, .snooze, .done, .clear, .acceptUnverified:
+        case .answer:
+            // The first answer stands; only one that did not arrive is given again (D206).
+            return entry.answerRefusal(option: action.option, text: action.text, seq: action.seq, device: device,
+                                       stuck: stuck(entry, in: state, now: now), at: now)
+        case .seen, .snooze, .done, .clear, .acceptUnverified:
             break
         }
         return nil
+    }
+
+    /// Refused between the question and the write: another device's answer came first.
+    public struct Refused: Error, Equatable, CustomStringConvertible {
+        public let why: String
+        public var description: String { why }
     }
 
     /// The action written. The slow part (a message, a check, an act) is
@@ -74,6 +84,8 @@ public struct ItemDesk {
             try store.append(event)
             return [event]
         }
+        // One answer at a time: of two devices that press together, the second is told.
+        if action.verb == .answer { return try FileLock.with(store.path + ".answer.lock") { try answer(action, device: device, now: now, in: store) } }
         guard let event = action.event(at: now, device: device) else { return [] }
         var events = [event]
         if action.verb == .split, let entry = store.state()[action.item], let rest = Self.rest(of: entry, now: now) {
@@ -81,6 +93,22 @@ public struct ItemDesk {
         }
         try store.append(events)
         return events
+    }
+
+    /// Whether its page says the answer it has did not arrive.
+    private func stuck(_ entry: RegistroState.Entry, in state: RegistroState, now: Date) -> Bool {
+        !entry.isOpen && ItemDelivery.of(entry, route: ItemReach(paths: paths, state: state).route(entry), now: now)?.kind == .stuck
+    }
+
+    private func answer(_ action: RegistroAction, device: String, now: Date, in store: RegistroStore) throws -> [RegistroEvent] {
+        if let why = refusal(action, device: device, now: now) { throw Refused(why: why) }
+        // The same answer from the same device, sent again because its reply was lost.
+        let state = store.state()
+        if let entry = state[action.item], entry.isRetry(option: action.option, text: action.text, device: device),
+           !stuck(entry, in: state, now: now) { return [] }
+        guard let event = action.event(at: now, device: device) else { return [] }
+        try store.append(event)
+        return [event]
     }
 
     /// What follows from an action already written.
@@ -98,7 +126,7 @@ public struct ItemDesk {
         case .run:
             // One run at a time: a second press finds the first one's lock, then its result.
             return (try? FileLock.with(store.path + ".run.lock") { () -> [RegistroEvent] in
-                guard refusal(action, now: now) == nil, let act = store.state()[action.item]?.item.act else { return [] }
+                guard refusal(action, device: device, now: now) == nil, let act = store.state()[action.item]?.item.act else { return [] }
                 let event: RegistroEvent
                 switch self.act(act) {
                 case .ran: event = RegistroEvent(at: now, .ran(item: action.item, by: device, ok: true, detail: nil))

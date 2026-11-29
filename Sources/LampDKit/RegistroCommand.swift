@@ -227,10 +227,14 @@ public enum RegistroCommand {
     /// `did`, `undo`, `run`, `split`), or nil when the verb is another kind.
     public static func action(_ args: [String]) -> (action: RegistroAction, device: String)? {
         guard let verb = args.first.flatMap(RegistroAction.Verb.init(rawValue:)),
-              [.give, .did, .undo, .run, .split].contains(verb) else { return nil }
+              [.answer, .give, .did, .undo, .run, .split].contains(verb) else { return nil }
         let o = Options(Array(args.dropFirst()))
         guard let item = o.value("item") else { return nil }
-        return (RegistroAction(item: item, verb: verb, to: o.value("to")), o.value("device") ?? "lampd item")
+        // An answer says from where; one without its words is refused below, as it was.
+        let option = o.value("option"), text = o.value("text")
+        if verb == .answer, o.value("device") == nil || (option == nil && text == nil) { return nil }
+        return (RegistroAction(item: item, verb: verb, option: option, text: text, to: o.value("to"), seq: o.value("seq").flatMap(Int.init)),
+                o.value("device") ?? "lampd item")
     }
 
     /// What `lampd item did` says it came to, from the item as it stands.
@@ -260,7 +264,7 @@ public enum RegistroCommand {
                                      "open": entry.isOpen, "count": entry.count, "maybeAnswered": false]
         if let at = entry.messageAt { object["messageInConversation"] = ISO8601DateFormatter().string(from: at) }
         if let closed = entry.closed { object["closed"] = closed.reason.rawValue }
-        if let answer = entry.answer { object["answer"] = answer }
+        if let answer = entry.agentAnswer { object["answer"] = answer }
         if let outcome = entry.deadlineOutcome { object["deadline"] = outcome.rawValue }
         if let until = entry.snoozedUntil { object["snoozedUntil"] = ISO8601DateFormatter().string(from: until) }
         if let given = entry.givenTo {
@@ -331,6 +335,26 @@ public enum RegistroCommand {
         return nil
     }
 
+    /// What `item new` writes over what is there: the same question asked with
+    /// other options while the person has it, or put it off, comes back as the new
+    /// one (D206): the old is withdrawn, and the same item opens again.
+    public static func over(_ events: [RegistroEvent], in state: RegistroState) -> [RegistroEvent] {
+        guard events.count == 1, case .created(let item)? = events.first?.change, let at = events.first?.at,
+              let entry = item.identityKey.flatMap({ state.current(identity: $0) }), let anew = item.askedAnew(over: entry),
+              item.idempotencyKey.flatMap({ state.written(under: $0) }) == nil else { return events }
+        return [RegistroEvent(at: at, .withdrawn(item: entry.item.id, by: "\(item.author), asked again with other options")),
+                RegistroEvent(at: at, .created(anew))]
+    }
+
+    /// Why a write was dropped by its idempotency key, when it was not the same write.
+    public static func dropped(_ events: [RegistroEvent], in state: RegistroState) -> String? {
+        guard case .created(let item)? = events.first?.change, let key = item.idempotencyKey,
+              let (entry, saying) = state.written(under: key), saying != item.saying else { return nil }
+        let said = key.hasPrefix(item.owner.project + ":") ? String(key.dropFirst(item.owner.project.count + 1)) : key
+        return "not written: --idempotency \(said) already wrote \(entry.item.id) «\(PlainText.line(entry.item.title))», which says something else. "
+            + "Write it with another key; to ask the same question anew, with the same --identity."
+    }
+
     /// The id the person or the agent should use: the new item's, or the one
     /// it merged into by its identity or idempotency key.
     public static func storedId(_ events: [RegistroEvent], echo: String, in state: RegistroState) -> String {
@@ -343,7 +367,7 @@ public enum RegistroCommand {
         let id = entry.item.id
         // Already answered: the agent gets the answer, not a new question (P16)
         // — by the fold's own rule, so the two never disagree (finding 8).
-        if RegistroState.answerStands(entry, again: item, at: item.createdAt), let answer = entry.answer {
+        if RegistroState.answerStands(entry, again: item, at: item.createdAt), let answer = entry.agentAnswer {
             return "\(id) already answered: \(answer)"
         }
         return echo.hasSuffix("(to the director)") ? "\(id) (to the director)" : id

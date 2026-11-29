@@ -53,7 +53,7 @@ public struct AnswerCourier: Sendable {
                 + "if it cannot be put back, say why with lampd item note." + late
         }
         guard entry.closed?.reason == .answered, let answer = entry.answer?.trimmed, !answer.isEmpty else { return nil }
-        let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.id))" } ?? answer
+        let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.agentId))" } ?? answer
         let title = Self.title(entry)
         let stop = said.last.map { ".!?".contains($0) } == true ? "" : "."
         return "Answer from the person on \(entry.item.id) «\(title)»: \(said)\(stop) "

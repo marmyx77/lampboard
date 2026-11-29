@@ -184,18 +184,20 @@ public final class MacLinkClient: @unchecked Sendable {
         // whether or not the service answers.
         if let action = line.item {
             let desk = ItemDesk(paths: paths)
-            if let why = desk.refusal(action, now: line.at) {
+            func refuse(_ why: String) {
                 FileHandle.standardError.write(Data("lampd mac-link: \(action.verb.rawValue) refused: \(why)\n".utf8))
                 // Said back, so that the page never shows «sent» for something refused.
                 if let text = MacNodeLink.encode(NodeToMac(refused: ItemRefusal(item: action.item, why: why), at: line.at)) { _ = write(text) }
-                return
             }
+            if let why = desk.refusal(action, device: "mac", now: line.at) { return refuse(why) }
             do {
                 _ = try desk.write(action, device: "mac", now: line.at)
                 // Then what follows — the agent's message, the check, the act —
                 // apart: the link's next line never waits on it (§7).
                 let paths = self.paths
                 follow { ItemDesk(paths: paths).follow(action, device: "mac", now: line.at) }
+            } catch let refused as ItemDesk.Refused {
+                refuse(refused.why)
             } catch {
                 FileHandle.standardError.write(Data("lampd mac-link: not kept: \(error)\n".utf8))
             }

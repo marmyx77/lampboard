@@ -7691,3 +7691,75 @@ verdict ends as a turn does: whether its row should read otherwise needs one see
 
 **Signal to revisit:** a start that shows the line on a Claude Code that has Auto (the
 help changed its shape); a row green over a session that Auto stopped.
+
+## D206 · One question from one turn is one item, and the first answer is its answer
+
+**Decided.** A question reaches the Registro by more than one road: the executor reads it
+in a run's result, the net reads it again in that run's transcript, the agent may also have
+written it with `lampd item new`. A later reading of it is not a second asking, and it
+takes back no answer.
+
+- **The same turn** is known by the provider's id of its message, which the run's stream
+  and the conversation's file both carry: one write, whichever road comes first. Where the
+  id says nothing, words read in the same conversation that were said before the answer are
+  the words it answered. A fork's copy of the conversation is the same message. Said after it, one second or a day, they are a new question. A
+  task that asks by a road that came second still waits on that item.
+- **What was asked with `lampd item new`** is judged as it stood when the turn's last words
+  were said, not when the net reads them: answered in between, it was asked all the same.
+  The same words in a block are not a second question either.
+- **Another conversation's** same words, while the first one's answer is on its way, are a
+  question of their own: that answer still goes.
+- **A second answer is refused**, and says the first: *already answered "Blue" from Mac:
+  that answer stands*. The check and the write are one step (`ItemDesk`), so of two devices
+  that press together one is told; the command, the Mac's link, the phone's `v1` and its
+  action key all go through it. The phone reads only what a command prints, so there the
+  reason is printed too. A push has no answer to give. The same answer from the same
+  device is a retry and is taken as done. An answer the page says did not arrive is given
+  again, as before (D196). An answer to a closed item, to a problem, or with an option the
+  item no longer has, is refused too instead of being dropped.
+- **Another write under a used `--idempotency`** is refused with exit 1 and names the item
+  that has the key. The same write (kind, title, step and options; its dates are not
+  compared) is still the same item, with exit 0.
+- **An open question asked again with other options** (same `--identity`) is the new one:
+  the old is withdrawn and the same item opens again with them, put off or not. Its options
+  have ids of their own (`a@2`), so that a press on a page read before is refused; the agent
+  always reads its own id (`a`).
+
+**Why.** The loops bench of 29 November 2026, on 2.6.1: a director's question answered one
+minute after it was asked was lost 6 times out of 6, the item opened again as ×2 and the
+answer gone; the same answer at seven minutes always arrived. Two devices' answers both
+exited 0. A write under a used key was dropped with exit 0. A question put off and asked
+with other options stayed hidden.
+
+**Measured** by `AnswerOnceSuite` and lampd's `OneAnswerSuite`, the second with the real
+binary; `bite.sh` breaks each rule. The bench's own scenarios, real `lampd` under systemd
+with a fake agent, before and after.
+
+**Not part of it.** Two conversations of one project that ask the same words in a block
+while neither is answered are still one item, owned by the first. A run that writes with
+`lampd item new` and repeats the words in a block of the same turn files both.
+
+**Signal to revisit.** A question seen twice from one turn; an answer refused on a page that
+offered it.
+
+## D207 · Work nobody will pick up is one signal per project
+
+**Decided.** The assigned-work invariant's absences are one problem per project
+(`<project>:absence`): failing while there is any, passing, and so closing, when there is
+none. Its detail names the first three; the project's team page lists them as they are now.
+A `blocked` item with no reason of its own is an absence only when nothing will look at it:
+
+- with an Org chart director that `lampd` starts, and whose last run did not fail, it is in
+  that director's digest and waits for it. A director that keeps silent is already one
+  problem of its own, *Director not responding*;
+- with the director's note it is answered, and no absence;
+- with no director, or one whose last run failed or was cut short, it is one: nothing starts
+  that director again by itself.
+
+The one problem per item that 2.6.1 wrote gets a passing check, and closes.
+
+**Why.** On the same bench, 500 blocked items made 500 cards, 4,760 of the Registro's
+6,260 lines were their checks, and an item its director had settled stayed broken.
+
+**Signal to revisit.** A blocked item nobody looked at for a day with no signal; a signal
+that stays with nothing under it.
