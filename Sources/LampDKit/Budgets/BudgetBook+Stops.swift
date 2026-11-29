@@ -178,14 +178,19 @@ extension BudgetBook {
         let work = execution.map(Self.work) ?? BudgetWork(project: run?.project, role: run?.role, account: run?.account ?? "")
         // A start of ours that failed ran nothing: it is not work that went on.
         // Nor is one whose process was never there: killed between its row and its unit.
-        let failed = "AND NOT (state = 'failed' AND errorCode IN ('\(TaskRunRecord.launchFailedCode)', '\(TaskExecutor.neverStartedCode)'))"
-        let later: Bool
-        if let run { later = try !tx.query("SELECT 1 FROM runs WHERE execution = ? AND n > ? \(failed)", [.text(row.execution), .int(Int64(run.n))]).isEmpty } else {
-            later = try !tx.query("SELECT 1 FROM runs WHERE execution = ? AND createdAt > ? \(failed)", [.text(row.execution), .text(EngineRowCodec.stamp(row.createdAt))]).isEmpty
+        let failed = "NOT (state = 'failed' AND errorCode IN ('\(TaskRunRecord.launchFailedCode)', '\(TaskExecutor.neverStartedCode)'))"
+        // Nor is one that may never start: it is neither until it is claimed, or proven never to have been.
+        let starting = "state IN ('queued', 'scheduled', 'launching', 'launched', 'launch_unsure') AND startedAt IS NULL"
+        let since = run.map { ("n > ?", SQLValue.int(Int64($0.n))) } ?? ("createdAt > ?", .text(EngineRowCodec.stamp(row.createdAt)))
+        func later(_ what: String) throws -> Bool {
+            try !tx.query("SELECT 1 FROM runs WHERE execution = ? AND \(since.0) AND \(what)", [.text(row.execution), since.1]).isEmpty
         }
-        return BudgetStop.Facts(run: run?.state, byPerson: try run.map(byPerson) ?? false,
-                                parkedHere: execution?.status == TaskRecord.Status.suspended.rawValue && execution?.reason == row.reason, laterRun: later,
-                                holds: (role?.holds ?? []) + holds(execution?.project, execution?.role), capped: try hold(work) != nil, role: role?.state)
+        var facts = BudgetStop.Facts(run: run?.state, byPerson: try run.map(byPerson) ?? false,
+                                     parkedHere: execution?.status == TaskRecord.Status.suspended.rawValue && execution?.reason == row.reason,
+                                     laterRun: try later("\(failed) AND NOT (\(starting))"),
+                                     holds: (role?.holds ?? []) + holds(execution?.project, execution?.role), capped: try hold(work) != nil, role: role?.state)
+        facts.laterStarting = try later(starting)
+        return facts
     }
 
     /// What is to be done of a claim; taken by this dispatcher when it is to go on.

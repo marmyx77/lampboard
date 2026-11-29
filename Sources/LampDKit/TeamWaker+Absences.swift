@@ -10,10 +10,8 @@ extension TeamWaker {
     /// failing while it lasts, passing when it is gone.
     public func absences(project: String, team: TeamsConfig.Team, now: Date, stopped: Bool) -> [RegistroEvent] {
         let state = RegistroStore(paths: paths).state()
-        var intents: [String: AssignedWork.Intent] = [:]
-        // A wake that only another cause, or the person, takes up again is no path of its own.
-        for role in WakeDesk(paths: paths).expecting(project: project) { intents[role] = .queuedWake }
-        let facts = AssignedWork.Facts(now: now, liveRuns: executor.liveRuns(project: project), intents: intents, stopped: stopped)
+        let desk = RecoveryDesk(paths: paths)
+        let facts = desk.facts(project: project, team: team, state: state, stopped: stopped, owner: { RecoveryDesk.owner($0, executor) }, now: now)
         let violations = AssignedWork.violations(state, project: project, facts: facts)
         var out: [RegistroEvent] = []
         var found = Set<String>()

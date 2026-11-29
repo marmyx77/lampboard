@@ -16,13 +16,20 @@ enum TeamWorkSuite {
                      deadline: deadline, waiting: waiting, probeEvery: every, verified: verified)
     }
 
-    static func verdicts(_ events: [RegistroEvent], now: Double = 10, live: [String: String] = [:],
-                         intents: [String: AssignedWork.Intent] = [:], stopped: Bool = false) -> [String: AssignedWork.Verdict] {
-        let facts = AssignedWork.Facts(now: at(now), liveRuns: live, intents: intents, stopped: stopped)
+    static func verdicts(_ events: [RegistroEvent], now: Double = 10, items: [String: AssignedWork.ItemFacts] = [:],
+                         roles: [String: AssignedWork.ItemFacts] = [:], stopped: Bool = false) -> [String: AssignedWork.Verdict] {
+        let facts = AssignedWork.Facts(now: at(now), items: items, roles: roles, stopped: stopped)
         var out: [String: AssignedWork.Verdict] = [:]
         for f in AssignedWork.check(RegistroState(events: events), project: "shop", facts: facts) { out[f.item] = f.verdict }
         return out
     }
+
+    static func with(_ change: (inout AssignedWork.ItemFacts) -> Void) -> AssignedWork.ItemFacts {
+        var f = AssignedWork.ItemFacts()
+        change(&f)
+        return f
+    }
+    static func running(_ run: String) -> AssignedWork.ItemFacts { with { $0.runs = [.init(run, .running)] } }
 
     static func created(_ items: RegistroItem...) -> [RegistroEvent] { items.map { RegistroEvent(at: $0.createdAt, .created($0)) } }
 
@@ -55,7 +62,7 @@ enum TeamWorkSuite {
                                  item("c", .problem, role: "ops", every: 300), item("d", .question, role: "writer", deadline: at(60)),
                                  item("e", .blocked, role: "coder"))
                 + [RegistroEvent(at: at(1), .snoozed(item: "e", until: at(30)))]
-            let v = verdicts(events, live: ["qa": "run-7"], intents: ["cto": .queuedWake])
+            let v = verdicts(events, items: ["a": running("run-7"), "b": with { $0.pendingWakes = 1 }])
             t.expectEqual(v["a"], .liveRun("run-7"))
             t.expectEqual(v["b"], .intent(.queuedWake))
             t.expectEqual(v["c"], .intent(.scheduledProbe))
@@ -77,11 +84,50 @@ enum TeamWorkSuite {
             let v = verdicts(events)
             t.expectEqual(v["q"], .waiting(.question))
             t.expectEqual(v["o"], .waiting(.approval))
-            t.expectEqual(v["x"], .waiting(.providerLimit))
+            t.expectEqual(v["x"], .violation(.noPendingPath), "a limit nobody knows the end of is no wait")
+            t.expectEqual(verdicts(events, roles: ["coder": with { $0.limitUntil = at(60) }])["x"], .waiting(.providerLimit))
             t.expectEqual(v["r"], .waiting(.review))
             t.expectEqual(v["w"], .waiting(.credential))
             t.expectEqual(v["u"], .violation(.unknownBlock))
             t.expectEqual(v["p"], .violation(.noPendingPath), "a problem with no probe and nobody on it")
+        },
+
+        TestCase("E-R1: a run, or a wake, of one item is no path for another of the same role") { t in
+            let events = created(item("mine", .problem, role: "qa"), item("other", .problem, role: "qa"), item("woken", .problem, role: "qa"))
+            let v = verdicts(events, items: ["mine": running("run-1"), "woken": with { $0.pendingWakes = 1 }], roles: ["qa": running("run-1")])
+            t.expectEqual(v["mine"], .liveRun("run-1"))
+            t.expectEqual(v["woken"], .intent(.queuedWake))
+            t.expectEqual(v["other"], .violation(.noPendingPath), "nothing runs it")
+            // Given on, the next step is the other's.
+            let given = created(item("g", .problem, role: "qa")) + [RegistroEvent(at: at(1), .given(item: "g", to: "cto"))]
+            t.expectEqual(AssignedWork.violations(RegistroState(events: given), project: "shop", facts: .init(now: at(10))).first?.role, "cto")
+        },
+
+        TestCase("E-R2: what a block says it waits on is looked at: a question there is, an approval, a review, a limit, a cap, a stop; with nothing behind it it is an absence") { t in
+            func block(_ why: WaitingReason) -> RegistroItem { item("b", .blocked, role: "coder", waiting: why) }
+            for why in WaitingReason.allCases where why != .credential { t.expectEqual(verdicts(created(block(why)))["b"], .violation(.unknownBlock), why.rawValue) }
+            t.expectEqual(verdicts(created(block(.question), item("q", .question, role: "coder")))["b"], .waiting(.question))
+            t.expectEqual(verdicts(created(block(.question), item("q", .question, role: "writer")))["b"], .violation(.unknownBlock), "another's question")
+            t.expectEqual(verdicts(created(block(.approval), item("o", .onlyYou, role: "coder")))["b"], .waiting(.approval))
+            t.expectEqual(verdicts(created(block(.review), item("r", .readyToTry, role: "coder")))["b"], .waiting(.review))
+            t.expectEqual(verdicts(created(block(.providerLimit)), roles: ["coder": with { $0.limitUntil = at(60) }])["b"], .waiting(.providerLimit))
+            t.expectEqual(verdicts(created(block(.providerLimit)), roles: ["coder": with { $0.limitUntil = at(1) }])["b"], .violation(.unknownBlock), "it is open again")
+            t.expectEqual(verdicts(created(block(.budget)), roles: ["coder": with { $0.budgetStop = true }])["b"], .waiting(.budget))
+            t.expectEqual(verdicts(created(block(.userStop)), items: ["b": with { $0.latest = .init(id: "r", endedAt: at(0), stoppedByPerson: true) }])["b"], .waiting(.userStop))
+            // theirs: server/src/__tests__/assigned-work-invariant.test.ts › assigned-work invariant sweep › continues a refused Retry only after its pending question is actually resolved
+            let answered = created(block(.question), item("q", .question, role: "coder")) + [RegistroEvent(at: at(2), .answered(item: "q", option: nil, text: "yes", seq: nil, device: "phone"))]
+            t.expectEqual(verdicts(answered)["b"], .violation(.unknownBlock), "answered: no wait any more")
+            let say = AssignedWork.violations(RegistroState(events: created(block(.dependency))), project: "shop", facts: .init(now: at(10))).first?.detail
+            t.expectEqual(say, "b (coder): blocked, it says on dependency, and nothing here is that")
+        },
+
+        TestCase("E-R24: what lampd wrote is a notice, not work: an absence of a whole day breeds no other; given to a role, it is that role's") { t in
+            guard let one = AssignedWork.violations(RegistroState(events: created(item("x", .problem, role: "qa"))), project: "shop", facts: .init(now: at(10))).first else { return t.fail("no absence") }
+            let absence = AssignedWork.problem(one, project: "shop", account: "default", now: at(0))
+            let failed = item("failed-1", .problem, role: "qa", author: "lampd")
+            t.expectEqual(verdicts(created(absence, failed), now: 1440).count, 0)
+            let given = created(failed) + [RegistroEvent(at: at(1), .given(item: "failed-1", to: "qa"))]
+            t.expectEqual(verdicts(given)["failed-1"], .violation(.noPendingPath))
         },
 
         TestCase("Piece 3: in_review_without_action_path — delivered, not verified, and nothing will check it") { t in
@@ -107,7 +153,7 @@ enum TeamWorkSuite {
             t.expectEqual(v["a"], .violation(.waitingOnEachOther))
             t.expectEqual(v["b"], .violation(.waitingOnEachOther))
             t.expectEqual(v["c"], .violation(.noPendingPath), "nothing will start the designer")
-            t.expectEqual(verdicts(events, live: ["designer": "run-1"])["c"], .waiting(.dependency))
+            t.expectEqual(verdicts(events, roles: ["designer": running("run-1")])["c"], .waiting(.dependency))
             let detail = AssignedWork.check(RegistroState(events: events), project: "shop", facts: .init(now: at(10)))
                 .first { $0.item == "c" }?.detail
             t.expectEqual(detail, "c (writer): waits on designer, and nothing will start designer")
@@ -124,7 +170,7 @@ enum TeamWorkSuite {
 
         TestCase("Piece 3: with STOP on, everything waits on the person; an absence becomes one item with its identity") { t in
             let events = created(item("u", .blocked, role: "qa"))
-            t.expectEqual(verdicts(events, stopped: true)["u"], .waiting(.userStop))
+            t.expectEqual(verdicts(events, stopped: true)["u"], .waiting(.projectPaused))
             guard let finding = AssignedWork.violations(RegistroState(events: events), project: "shop", facts: .init(now: at(10))).first
             else { return t.fail("no absence") }
             let problem = AssignedWork.problem(finding, project: "shop", account: "default", now: at(10))

@@ -2791,6 +2791,46 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard checkHome || fixture else {", "guard checkHome || fixture || port > 0 else {", 1))
 PY
 
+# Recovery (D323-D327): nothing of it starts anything while retries are off.
+protect Sources/LampDKit/RecoveryDesk+Sweep.swift
+attack_platform Scripts/test-lampd.sh "recovery asking for a wake with the retries off" "an item with no path is said, and nothing is asked for" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Sweep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard on else { return .off }", "", 1))
+PY
+
+# Two lampd that see the same item are one claim, because the second reads the facts again.
+protect Sources/LampDKit/RecoveryDesk+Sweep.swift
+attack_platform Scripts/test-lampd.sh "a claim on facts read before the lock" "the facts are read again under the lock" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Sweep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let fresh = RegistroStore(paths: paths).state()", "let fresh = state", 1))
+PY
+
+# Not sure is alive (D326).
+protect Sources/LampDKit/RecoveryDesk+Sweep.swift
+attack_platform Scripts/test-lampd.sh "work taken from a process nobody proved gone" "nor a process that is not proven gone" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Sweep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return identity.verdict() == .dead", "return identity.verdict() != .alive", 1))
+PY
+
+# A continuation that fails too is the person's, not a third run (E-W12).
+protect Sources/LampDKit/RecoveryDesk+Ends.swift
+attack_platform Scripts/test-lampd.sh "a continuation continued for ever" "one continuation, told what was cut" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Ends.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("f.alreadyFailed = reasons.contains { PointlessContinuation.isContinuation($0) }", "f.alreadyFailed = false", 1))
+PY
+
+# A start that may be under way is no proof that the work went on.
+protect Sources/LampDKit/Budgets/BudgetBook+Stops.swift
+attack_platform Scripts/test-lampd.sh "a claim closed while its start is under way" "looked at while its start may be under way the claim waits" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetBook+Stops.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('laterRun: try later("\\(failed) AND NOT (\\(starting))")', 'laterRun: try later(failed)', 1))
+PY
+
 # The ledger and the brakes (D255-D260).
 protect Sources/LampDKit/Costs/TranscriptCosts.swift
 attack_platform Scripts/test-lampd.sh "a run's own messages counted beside its receipt" "a run's own messages are in its receipt" <<'PY'

@@ -1,0 +1,379 @@
+import Foundation
+import LampBoardCore
+@testable import LampDKit
+import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+/// What a run's end asks for, and the question about one nobody can prove.
+extension RecoverySuite {
+
+    static let odd = #"{"category":"other","detail":"exit 1","resetsAt":null}"#
+    static func cards(_ m: Machine) -> [RegistroState.Entry] { m.registro().all.filter { $0.isOpen && $0.item.identityKey?.hasPrefix("executor:failed:") == true } }
+    static func actions(_ m: Machine) -> [RecoveryAction] { (try? Store.open(m.p).read { try RecoveryDesk.actions($0, "1") }) ?? [] }
+    /// A director woken by the person's word, at work at `t0 + 5`.
+    static func woken(_ m: Machine, _ text: String = "Look.", _ at: Double = 0) {
+        _ = TeamCommand.queueWake(paths: m.p, project: "shop", role: nil, text: text, now: t0 + at)
+        m.look(t0 + at + 1)
+    }
+
+    static let endings = TestSuite("lampd: what a run's end asks for", [
+
+        TestCase("retries off: a run that failed, that left no word, that only promised, asks for nothing, and what it would have asked is written") { t in
+            WorkF.with(t) { p in
+                let m = off(p)
+                woken(m)
+                _ = m.run(t0 + 5, failure: odd)
+                for s in [100.0, 400, 4000] { m.look(t0 + s) }
+                t.expectEqual(mine(m), [])
+                t.expectEqual(ends(m), ["off: continued: issue_continuation_needed"])
+                t.expectEqual(m.launcher.units.count, 1)
+                t.expectEqual(actions(m), [])
+            }
+            WorkF.with(t) { p in
+                let m = off(p)
+                woken(m)
+                _ = m.run(t0 + 5, text: "")
+                sql(p, "UPDATE runs SET liveness = 'plan_only'")
+                for s in [100.0, 400] { m.look(t0 + s) }
+                t.expectEqual(mine(m), [])
+                t.expectEqual(m.launcher.units.count, 1)
+            }
+        },
+
+        // theirs: server/src/modules/wake-queue/application/use-cases.test.ts › carries the chain's retry accounting into an immediate continuation
+        // theirs: server/src/modules/wake-queue/application/use-cases.test.ts › escalates through the recovery port for a blocked outcome, after the transaction resolves
+        TestCase("E-W12: a run that fails for its own fault: one continuation, told what was cut; that one fails too: one card with the cause and the next step, and nothing more") { t in
+            WorkF.with(t) { p in
+                let m = on(p)
+                woken(m)
+                _ = m.run(t0 + 5, failure: odd)
+                m.look(t0 + 10)
+                t.expectEqual(mine(m), ["issue_continuation_needed held(gathering)"])
+                m.look(t0 + 130)
+                t.expectEqual(m.launcher.units.count, 2, "\(m.said())")
+                let read = m.run(t0 + 135, failure: odd) ?? ""
+                t.expect(read.contains("was cut off before it finished") && read.contains("Look."), read)
+                for s in [140.0, 300, 900, 9000] { m.look(t0 + s) }
+                t.expectEqual(m.launcher.units.count, 2, "no third: \(mine(m))")
+                t.expectEqual(cards(m).count, 1, "one card")
+                let said = cards(m).first?.item
+                t.expect(said?.title == "ceo's work could not continue" && said?.detail?.contains("after 2 tries") == true && said?.detail?.contains("Press Retry") == true, "\(said?.title ?? "-") \(said?.detail ?? "-")")
+                t.expectEqual(actions(m).map { "\($0.cause.rawValue) \($0.owner.word) \($0.attempts)" }, ["continuation_failed person 2"])
+                t.expectEqual(ends(m), ["continued: issue_continuation_needed", "blocked: immediate_execution_path"])
+                // The person's word ends it, and the record with it.
+                woken(m, "Again.", 9100)
+                _ = m.run(t0 + 9105, text: "Done.")
+                m.look(t0 + 9110)
+                t.expectEqual(m.said().filter { $0.hasPrefix("person_message") }, ["person_message delivered", "person_message delivered"])
+            }
+        },
+
+        // theirs: server/src/modules/wake-queue/application/use-cases.test.ts › does not re-queue or escalate a run a person stopped (%s)
+        TestCase("E-W12: not after the person's Stop, nor a cap's, nor for what wants a hand; after a control-plane end, yes") { t in
+            for (code, asked) in [(#"{"category":"loginRequired","detail":"sign in","resetsAt":null}"#, false), (#"{"category":"modelNotFound","detail":"no model","resetsAt":null}"#, false)] {
+                WorkF.with(t) { p in
+                    let m = on(p)
+                    woken(m)
+                    _ = m.run(t0 + 5, failure: code)
+                    for s in [10.0, 200, 4000] { m.look(t0 + s) }
+                    t.expectEqual(mine(m).isEmpty, !asked, code)
+                    t.expectEqual(m.launcher.units.count, 1)
+                }
+            }
+            WorkF.with(t) { p in
+                let m = on(p)
+                woken(m)
+                _ = m.run(t0 + 5, text: "Done.") { _ = m.executor.stop(id: m.runs()[0].execution, .requested(by: .user, id: "person", reason: "Stop", at: t0 + 6), now: { t0 + 6 }, patience: 0, nap: {}) }
+                for s in [10.0, 200, 4000] { m.look(t0 + s) }
+                t.expectEqual(m.runs().map { "\($0.state) \($0.stopSource ?? "-")" }, ["cancelled operator"])
+                t.expectEqual(mine(m), [], "a person stopped it")
+                t.expectEqual(m.launcher.units.count, 1)
+            }
+            // theirs: server/src/modules/wake-queue/application/use-cases.test.ts › still recovers a control-plane cancelled run that no person stopped
+            WorkF.with(t) { p in
+                let m = on(p)
+                woken(m)
+                _ = m.run(t0 + 5, failure: odd)
+                sql(p, "UPDATE runs SET state = 'failed', errorCode = 'unclassified', stopRequestedAt = NULL")
+                m.look(t0 + 10)
+                t.expectEqual(mine(m).count, 1)
+            }
+        },
+
+        TestCase("E-W12: a task of no team too: one continuation on its own conversation, then its card") { t in
+            WorkF.with(t) { p in
+                let m = on(p)
+                _ = m.executor.start(ExecutorSuite.spec(p, id: "t1"), origin: .person, now: t0)
+                _ = m.run(t0 + 5, failure: odd)
+                m.look(t0 + 10)
+                t.expectEqual(m.runs().map { "\($0.id) \($0.state.rawValue)" }, ["t1#1 failed", "t1#2 launched"])
+                _ = m.run(t0 + 15, failure: odd)
+                for s in [20.0, 300, 9000] { m.look(t0 + s) }
+                t.expectEqual(m.runs().count, 2)
+                t.expectEqual(cards(m).map(\.item.title), ["Task t1 could not continue"])
+            }
+        },
+
+        // theirs: server/src/__tests__/heartbeat-comment-wake-batching.test.ts › queues exactly one follow-up run when an issue-bound run exits without a comment
+        TestCase("E-R17: a run the person spoke to that left no word is asked once; then it is said, and not asked again") { t in
+            WorkF.with(t) { p in
+                let m = on(p)
+                woken(m)
+                _ = m.run(t0 + 5, text: "Done.")
+                m.look(t0 + 10)
+                t.expectEqual(mine(m), ["missing_issue_comment held(gathering)"])
+                m.look(t0 + 130)
+                t.expect(m.run(t0 + 135, text: "Done.")?.contains("left no word") == true, "told why")
+                for s in [140.0, 400, 9000] { m.look(t0 + s) }
+                t.expectEqual(m.launcher.units.count, 2, "once")
+                t.expectEqual(ends(m).last, "word exhausted")
+                t.expectEqual(cards(m).map(\.item.title), ["ceo's work: no word of what was done"])
+            }
+            // theirs: server/src/__tests__/heartbeat-comment-wake-batching.test.ts › treats the automatic run summary as fallback-only when the run already posted a comment
+            WorkF.with(t) { p in
+                let m = on(p)
+                WorkF.item(p, "b1", at: t0 - 10)
+                woken(m)
+                _ = m.run(t0 + 5, text: "NOTE b1: do it.")
+                for s in [10.0, 400] { m.look(t0 + s) }
+                t.expectEqual(mine(m).filter { $0.hasPrefix("missing") }, [], "it left one")
+            }
+        },
+
+        TestCase("E-R15: a run that only promised is continued twice, with its own next step; then one card, and no third") { t in
+            WorkF.with(t) { p in
+                let m = on(p)
+                WorkF.item(p, "b1", at: t0 - 100)
+                m.look(t0); m.look(t0 + 61)
+                var at = 70.0
+                for n in 1...2 {
+                    _ = m.run(t0 + at, text: "I will look at it.")
+                    sql(p, "UPDATE runs SET liveness = 'plan_only'")
+                    m.look(t0 + at + 5)
+                    t.expect(ends(m).last == "liveness \(n)", "\(ends(m))")
+                    at += 400
+                    m.look(t0 + at - 200); m.look(t0 + at - 10)
+                    t.expectEqual(m.launcher.units.count, n + 1, "\(m.said())")
+                }
+                let read = m.run(t0 + at, text: "I will look at it.") ?? ""
+                t.expect(read.contains("ended without concrete progress"), read)
+                sql(p, "UPDATE runs SET liveness = 'plan_only'")
+                for s in [10.0, 400, 2000] { m.look(t0 + at + s) }
+                t.expectEqual(ends(m).filter { $0.hasPrefix("liveness") }, ["liveness 1", "liveness 2", "liveness exhausted"])
+                t.expectEqual(cards(m).map(\.item.title), ["ceo's work: no progress"])
+            }
+        },
+
+        TestCase("E-R12, E-R10: the machine starts again in the middle of a run: proven dead at the first look, with what is known of it, and gone on with once") { t in
+            WorkF.with(t) { p in
+                let m = on(p)
+                woken(m)
+                m.control.states[m.launcher.units[0].name] = .inactive
+                let run = m.runs()[0].id
+                sql(p, "UPDATE runs SET state = 'running', startedAt = ?, bootId = 'boot-0', pid = 7, pgid = 7, workStarted = 1, lastOutputAt = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + 5)), .text(EngineRowCodec.stamp(t0 + 8)), .text(run)])
+                sql(p, "UPDATE wakes SET state = 'claimed'")
+                m.look(t0 + 20)
+                t.expectEqual(m.runs()[0].state, .failed)
+                t.expectEqual(m.runs()[0].errorCode, "process_lost")
+                t.expectEqual(m.runs().dropFirst().map { "\($0.lane?.rawValue ?? "-")" }, ["restart"])
+                let note = try Store.open(p).read { try $0.query("SELECT payload FROM runEvents WHERE kind = 'recovery.process_lost'") }
+                t.expect(note.count == 1 && note[0]["payload"]?.text?.contains(#""controllerReplaced":true"#) == true, "\(note)")
+                for s in [25.0, 60, 400] { m.look(t0 + s) }
+                t.expectEqual(m.runs().count, 2, "once")
+                t.expectEqual(mine(m), [], "its lane has it: nothing of recovery's beside")
+            }
+        },
+
+        TestCase("E-W24: a retry that waits, and its item closed meanwhile: cancelled, «item closed»; with the person's answer on it, the answer is read all the same") { t in
+            for answered in [false, true] {
+                WorkF.with(t) { p in
+                    let m = on(p)
+                    WorkF.item(p, "b1", at: t0)
+                    if answered {
+                        TeamSuite.write(p, ["new", "--kind", "only_you", "--project", "shop", "--role", "ceo", "--title", "Pick one?", "--id", "q1", "--if-nothing", "waits"], at: t0 - 100)
+                        WorkF.answer(p, "q1", "blue", at: t0)
+                    }
+                    m.look(t0 + 1); m.look(t0 + 61)
+                    _ = m.run(t0 + 70, failure: WorkF.busy)
+                    t.expectEqual(m.states(), ["failed", "scheduled"])
+                    close(p, "b1", at: t0 + 80)
+                    m.look(t0 + 85)
+                    if answered {
+                        for s in [130.0, 200] { m.look(t0 + s) }
+                        t.expect(m.run(t0 + 210)?.contains("→ blue") == true, "\(m.said()) \(m.states())")
+                        t.expect(m.registro()["q1"]?.delivery.delivered == true, "kept")
+                    } else {
+                        t.expectEqual(m.runs().last.map { "\($0.state) \($0.errorCode ?? "-") \($0.detail ?? "-")" }, "cancelled item_closed item closed")
+                        for s in [130.0, 400] { m.look(t0 + s) }
+                        t.expectEqual(m.launcher.units.count, 1, "\(m.said())")
+                    }
+                }
+            }
+        },
+
+        // theirs: server/src/__tests__/issue-confirm-run-stopped-routes.test.ts › shows a board action instead of an endless wait, then records the confirmed stop (storage chaos ST1)
+        TestCase("E-R25: a run nobody can prove is asked of the person once; «it has stopped» goes on with it; seen alive, it is left; another's card, or its words changed, decides nothing") { t in
+            func given(_ p: LampDPaths, _ m: Machine) -> String? {
+                woken(m)
+                let run = m.runs()[0].id
+                sql(p, "UPDATE runs SET state = 'running', startedAt = ?, bootId = 'boot-1' WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + 5)), .text(run)])
+                sql(p, "UPDATE wakes SET state = 'claimed'")
+                m.control.other = .unknown
+                m.look(t0 + 8 * 86_400)
+                return m.registro().all.first { $0.isOpen && $0.item.id.hasPrefix("recovery-") }?.item.id
+            }
+            WorkF.with(t) { p in
+                let m = off(p)
+                guard let card = given(p, m) else { return t.fail("not asked: \(m.states())") }
+                t.expectEqual(m.states(), ["unknown"])
+                t.expectEqual(cards(m).count, 0, "one card, not two")
+                for s in [10.0, 20, 4000] { m.look(t0 + 8 * 86_400 + s) }
+                t.expectEqual(m.registro().all.filter { $0.item.id.hasPrefix("recovery-") }.count, 1, "once")
+                t.expect(ItemReserved.isCard(card), "an agent may not answer it")
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 9 * 86_400, .answered(item: card, option: OwnerQuestion.stopped, text: nil, seq: nil, device: "phone"))])
+                m.look(t0 + 9 * 86_400 + 5)
+                t.expectEqual(m.states(), ["cancelled", "launched"], "\(actions(m).map(\.nextAction))")
+                m.look(t0 + 9 * 86_400 + 60)
+                t.expectEqual(m.runs().count, 2, "once")
+            }
+            // theirs: server/src/__tests__/issue-confirm-run-stopped-routes.test.ts › refuses to confirm while a runner for the run is still running on this host
+            WorkF.with(t) { p in
+                let m = off(p)
+                guard let card = given(p, m) else { return t.fail("not asked") }
+                m.control.other = .active(invocation: nil)
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 9 * 86_400, .answered(item: card, option: OwnerQuestion.stopped, text: nil, seq: nil, device: "phone"))])
+                m.look(t0 + 9 * 86_400 + 5)
+                t.expectEqual(m.states(), ["unknown"])
+                t.expectEqual(actions(m).first?.nextAction, "its process is seen on this machine")
+            }
+            // theirs: server/src/__tests__/issue-confirm-run-stopped-routes.test.ts › reports a stop that was already recorded without recording another
+            WorkF.with(t) { p in
+                let m = off(p)
+                guard let card = given(p, m) else { return t.fail("not asked") }
+                m.control.other = .active(invocation: nil)
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 9 * 86_400, .answered(item: card, option: OwnerQuestion.working, text: nil, seq: nil, device: "phone"))])
+                for s in [5.0, 60, 4000] { m.look(t0 + 9 * 86_400 + s) }
+                t.expectEqual(m.states(), ["unknown"], "left, and not asked again")
+                t.expectEqual(m.registro().all.filter { $0.item.id.hasPrefix("recovery-") }.count, 1)
+                sql(p, "UPDATE runs SET state = 'cancelled', endedAt = ? ", [.text(EngineRowCodec.stamp(t0 + 9 * 86_400))])
+            }
+        },
+
+        TestCase("E-R5, E-W12: killed -9 at each point of the claim and of a run's end, a hundred times: no item without its run, none with two at once, no claim left open") { t in
+            WorkF.with(t) { p in
+                _ = on(p)
+                _ = FileManager.default.createFile(atPath: p.home + "/brakes", contents: nil)
+                try LampDPaths.makeDirectory(WorkChild.units(p.home))
+                let points = ["recoveryRead", "recoveryClaimed", "recoveryAdmitted", "recoveryJudged", "receipt", "admitted", "launching", "launched", "begun", "firstStatement", "beforeCommit", "committed"]
+                var now = t0, killed = 0, i = 0, reached = Set<String>()
+                while killed < 100, i < 400 {
+                    defer { i += 1 }
+                    let point = points[i % points.count], nth = i / points.count % 5 + 1
+                    problem(p, "k\(i)", at: now - 200)
+                    for look in 0..<3 {
+                        let child = WorkCrashSuite.look(p, now + Double(look) * 65, fault: point, nth: nth)
+                        if child.terminationReason == .uncaughtSignal { killed += 1; reached.insert(point) }
+                    }
+                    WorkCrashSuite.settle(p.home)
+                    // What is left of it is finished with nobody killed.
+                    for look in 0..<3 { _ = WorkCrashSuite.look(p, now + 300 + Double(look) * 65); WorkCrashSuite.settle(p.home) }
+                    close(p, "k\(i)", at: now + 600)
+                    now += 4000
+                }
+                _ = WorkCrashSuite.look(p, now); _ = WorkCrashSuite.look(p, now + 100)
+                t.expect(killed >= 100, "killed \(killed)")
+                for point in points.prefix(3) + ["begun", "beforeCommit", "committed"] { t.expect(reached.contains(point), "never killed at \(point)") }
+                let m = Machine(p)
+                let store = try Store.open(p)
+                try store.check()
+                try store.read { tx in
+                    let wakes = try tx.all(Engine.Wake.self, where: "actor = ?", [.text(RecoveryDesk.actor)])
+                    let delivered = Dictionary(grouping: wakes.filter { $0.state == .delivered }, by: { $0.item ?? "?" })
+                    let all = Set((0..<i).map { "k\($0)" })
+                    t.expectEqual(all.subtracting(delivered.keys).sorted(), [], "an item nobody ran")
+                    t.expectEqual(try tx.query("SELECT count(*) AS n FROM recoveryClaims WHERE outcome = 'pending'").first?["n"]?.int, 0, "no claim left open")
+                    // Each claim has one wake, and each wake one claim or one run's end.
+                    let claims = try tx.query("SELECT wake FROM recoveryClaims").compactMap { $0["wake"]?.text }
+                    t.expectEqual(Set(claims).count, claims.count)
+                    let open = try tx.all(Engine.Run.self).filter { !$0.state.isEnded }
+                    t.expectEqual(open.map { "\($0.id) \($0.state)" }, [])
+                }
+                let log = ((try? String(contentsOfFile: p.home + "/read.log", encoding: .utf8)) ?? "").split(separator: "\n").compactMap { $0.split(separator: " ").first.map(String.init) }
+                t.expectEqual(Set(log).count, log.count, "a run that ran twice")
+                t.expectEqual(claims(m).filter { $0.hasSuffix("pending") }, [])
+            }
+        },
+    ])
+
+    static let circuit = TestSuite("lampd: recovery, with real processes", [
+
+        TestCase("E-R10: the unit of a run killed, whole: at the next round it is lost with proof, said once, and its wake waits; nothing starts by itself") { t in
+            with(t) { c in
+                EngineCircuitSuite.agent(c, ["sleep 60"])
+                EngineCircuitSuite.runNow(c, "Look.")
+                EngineCircuitSuite.round(c)
+                guard EngineCircuitSuite.going(c), let unit = EngineCircuitSuite.runs(c).first?.unit,
+                      let sid = (try? String(contentsOfFile: c.home + "/pids/\(unit)", encoding: .utf8)).flatMap({ Int32($0.trimmed) }),
+                      let claude = (try? String(contentsOfFile: c.home + "/claude.pid", encoding: .utf8)).flatMap({ Int32($0.trimmed) }) else { return t.fail("not running") }
+                kill(sid, SIGKILL); kill(-claude, SIGKILL)
+                t.expect(c.until { !BudgetCircuitSuite.alive(c) }, "gone")
+                let from = Date()
+                EngineCircuitSuite.round(c)
+                t.expectEqual(EngineCircuitSuite.runs(c).map { "\($0.state.rawValue) \($0.errorCode ?? "-")" }, ["failed process_lost"], "within one round: \(Date().timeIntervalSince(from)) s")
+                EngineCircuitSuite.round(c, 3)
+                t.expectEqual(EngineCircuitSuite.wakes(c), ["person_message held(retry_off)"])
+                t.expectEqual(BudgetCircuitSuite.units(c), 1)
+                let said = RegistroStore(paths: c.paths).state().all.filter { $0.item.identityKey?.hasPrefix("executor:failed:") == true }
+                t.expectEqual(said.map { $0.count }, [1], "once")
+                let note = try Store.open(c.paths).read { try $0.query("SELECT payload FROM runEvents WHERE kind = 'recovery.process_lost'") }
+                t.expect(note.count == 1 && note[0]["payload"]?.text?.contains(#""localCheck":"not_observed_alive""#) == true, "\(note)")
+            }
+        },
+
+        TestCase("E-R22: killed -9 in the middle of a git push: the run that goes on is told of that push, to look before it does it again; what had a result is not in it") { t in
+            with(t) { c in
+                func use(_ id: String, _ command: String) -> String {
+                    CostCircuit.say(["type": "assistant", "session_id": "11111111-1111-4111-8111-111111111111", "message": ["id": "m\(id)", "model": "m", "content": [["type": "tool_use", "id": id, "name": "Bash", "input": ["command": command]]]] as [String: Any]])
+                }
+                EngineCircuitSuite.agent(c, [CostCircuit.say(["type": "system", "subtype": "init", "session_id": "11111111-1111-4111-8111-111111111111"]), use("a", "ls"),
+                                             CostCircuit.say(["type": "user", "message": ["content": [["type": "tool_result", "tool_use_id": "a", "content": "x"]]] as [String: Any]]),
+                                             use("b", "git push origin main"), "touch \(c.home)/pushing", "sleep 60"])
+                EngineCircuitSuite.runNow(c, "Push it.")
+                EngineCircuitSuite.round(c)
+                guard EngineCircuitSuite.going(c), c.until(20, { FileManager.default.fileExists(atPath: c.home + "/pushing") }), let unit = EngineCircuitSuite.runs(c).first?.unit,
+                      let sid = (try? String(contentsOfFile: c.home + "/pids/\(unit)", encoding: .utf8)).flatMap({ Int32($0.trimmed) }),
+                      let claude = (try? String(contentsOfFile: c.home + "/claude.pid", encoding: .utf8)).flatMap({ Int32($0.trimmed) }) else { return t.fail("not running") }
+                usleep(500_000)
+                kill(sid, SIGKILL); kill(-claude, SIGKILL)
+                t.expect(c.until { !BudgetCircuitSuite.alive(c) }, "gone")
+                EngineCircuitSuite.round(c)
+                let run = EngineCircuitSuite.runs(c)[0].id
+                let note = RecoveryDesk(paths: c.paths).cutNote(run: run, state: RegistroStore(paths: c.paths).state()) ?? "none"
+                t.expect(note.contains("Bash «git push origin main»") && note.contains("first check whether it took effect") && !note.contains("«ls»"), note)
+                t.expect(note.contains("«Push it.»"), "what the person had said: \(note)")
+                // As a run would go on: the retries on, in this check's own process, over the same home.
+                WorkF.switchOn(c.paths)
+                var executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary, windows: { _ in .none },
+                                            environment: ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
+                executor.brakes = Set(RetrySwitch.Brake.allCases)
+                executor.control = SystemctlControl(tool: c.home + "/bin/systemctl")
+                sql(c, "DELETE FROM recoveryRuns")
+                EngineCircuitSuite.agent(c, [CostCircuit.ended(1)])
+                let teams = TeamsConfig.load(c.paths.teamsFile)
+                executor.recover(now: Date(), enabled: [project], teams: teams, stopped: false)
+                sql(c, "UPDATE wakes SET requestedAt = ?, holdUntil = NULL, holdReason = 'gathering' WHERE actor = 'recovery'", [ago(600)])
+                sql(c, "UPDATE runs SET launchedAt = ?, startedAt = ?", [ago(900), ago(900)])
+                executor.recover(now: Date(), enabled: [project], teams: teams, stopped: false)
+                t.expect(EngineCircuitSuite.over(c, 2), "\(EngineCircuitSuite.wakes(c)) \(EngineCircuitSuite.runs(c).map(\.state))")
+                t.expect(EngineCircuitSuite.told(c).contains("git push origin main"), "told")
+                t.expectEqual(EngineCircuitSuite.wakes(c), ["person_message delivered", "issue_continuation_needed delivered"])
+            }
+        },
+    ])
+}

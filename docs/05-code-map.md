@@ -1,13 +1,13 @@
 # Code map
 
-~184,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~187,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  54,369 lines · 365 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  55,688 lines · 373 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,243 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  34,428 lines · 199 files   2244 cases, instantaneous
+  LampBoardTests/  35,108 lines · 201 files   2299 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         20,848 lines · 177 files   lampd: the Linux machine's service
+  LampDKit/         21,799 lines · 181 files   lampd: the Linux machine's service
   LampD/              799 lines · 1 files   lampd's command line
-  LampDTests/         17,287 lines · 64 files   lampd's suite, on Linux
+  LampDTests/         18,053 lines · 67 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2584,12 +2584,12 @@ go, never which are dropped: each is a receipt of its own (D240). `Ledger` is ho
 wakes are shown, and how `team-wakes.json` kept them.
 
 ### `AssignedWork.swift`
-The assigned-work invariant (piece 3): each open item a role answers for has a live
-run, an intent that will start one (a queued wake, a probe, a snooze, a deadline
-ahead), or a reason it waits from the closed list; else it is an absence — no path,
-a block that says nothing, `in_review_without_action_path`, two roles waiting on
-each other — and becomes one problem with its identity. Ported from Paperclip's
-`evaluateAssignedWork` and its review finding (MIT).
+The assigned-work invariant (piece 3): the Registro's open items, each with its own facts
+(`Recovery/WorkFacts.swift`): a live run **of its own**, an intent that will start one, or a
+wait that is true of something that was looked at; else it is an absence — no path, a block
+that names something there is none of, `in_review_without_action_path`, two roles waiting on
+each other — and becomes one problem with its identity. What `lampd` itself wrote is a notice,
+not work. The facts are read by one reader, `RecoveryDesk.facts`.
 
 ### `TeamWriter.swift`
 The other way from `TeamFormat.check`: a team written as its folder's files, so that
@@ -2744,9 +2744,24 @@ The rules of work and wakes: pure, ported from Paperclip (MIT; `Ported/PAPERCLIP
 | `NextSession.swift` | the session the next run takes up. **Touching it** can send a dead conversation back to every run |
 | `RunCancellation.swift` | who stopped a run, and whose word outranks whose |
 | `QueueLine.swift` | the order queued runs start in and each one's place; the backoff of a refused claim; when a run nobody picks up is looked at again |
-| `ReleasePolicy.swift` | what a run's end does with what waited behind it. **No caller yet**: what it queues is automatic (D242) |
+| `ReleasePolicy.swift` | what a run's end does with what waited behind it. `RecoveryDesk+Ends` asks its last rule; what it queues is automatic, so nothing while retries are off (D242) |
 | `ContinuationPolicy.swift` | whether a settled request wakes the role that made it, and with what. **No caller yet**: the requests are lane 6's |
 | `RetryPlan.swift` | whether a run is tried again, when and in which lane; and the switch, off (D242). **Touching it** can start runs nobody asked for |
+
+## `Recovery/`
+Work that has no one to take it on: pure, ported from Paperclip (MIT). `RecoveryDesk` in the kit
+is its caller, at the end of every look.
+
+| file | what |
+|---|---|
+| `WorkFacts.swift` | one item's facts and the rule over them: live, pending, settling, somebody else's move, or a violation. **Touching it** decides what is started again |
+| `RecoveryAction.swift` | what `lampd` does about an item that went wrong: cause, whose move, next step, tries; how a failed run is continued; the words of each cause |
+| `RecoveryPace.swift` | how often a refused state is asked again; the disposition repair's five attempts |
+| `RunContinuations.swift` | a run that promised and did nothing, one that left no word, a continuation nobody needs any more |
+| `ProcessLoss.swift` | what is known of a process that is gone, whose end it was, and the question about one nobody can prove |
+| `FreshContinuation.swift` | what the run that takes up a cut one is told; what went wrong in a role's last runs |
+| `SuccessHandoff.swift` | a run that ended well and left its work open. **No caller yet**: the checkout says what it had in hand (E-Q15) |
+| `WorkGraph.swift` | what blocks what, to the first leaf with no path; who could look at it. **No caller yet** (E-Q15) |
 
 ## `Costs/`
 
@@ -3511,7 +3526,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2244 cases
+## `LampBoardTests/` — 2299 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3565,6 +3580,7 @@ script, before it was split. The most important ones:
 | `TaskContractSuite` | the executor's contract: a spec read with its nulls and refused; a pass with its session, the files written and every key; an empty text a fail, a cut stream can't tell; a quota with its reset, a login on stderr, max turns, a crash; one message counted once, the budget, the per-model ledger of a run with sub-agents and its cost; the items a final text raises |
 | `TeamsSuite` | the header reader; the five example teams valid, read with their chart, settings and notes; each problem of the format word for word — the files, the manager, the includes, the chart, the director, the sidecar, the settings that mean nothing together; the diff of «Change team»; a role proposal checked against its team, with no default, never a role by a deadline or a week, only the person's «add» a yes, its life, its payload through the director and back from a line |
 | `TeamSheetsSuite` | the writer: each template written back checks to the same team, quotes and line breaks and a budget; the catalog file for file; a folder named with no slug; the draft: flat clears the chart, org hangs roles on the director, a role off and its task passing to the manager, blank and added roles, I11; «Change team…» in words, its heir and its owners gone; the agents offered; the folder read for the team only, written whole, a leaving role kept aside; the team as it runs, from the brake and the Registro; New project's CLAUDE.md, its problems, its team, its script |
+| `RecoveryCoreSuite` · `WorkGraphSuite` | recovery's rules, each of Paperclip's cases that has one: the invariant and its waits, the pace of a refusal, the continuations, a process that is gone, the words; what blocks what |
 | `TeamWorkSuite` | the wake brake: the person's message at once, no work and the same digest skipped and written down, progress lines never a wake (P12), wakes gathered and folded, a run holding the next, the minimum interval, the cooldown and new input, STOP, a run's end and its floor, a run that never ends; the invariant: each path, the grace, the closed list, a review nobody wakes, two roles waiting on each other, an owner gone, STOP, the absence as one item |
 | `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer; the director's digest: classes only, the same fingerprint for nothing new; the handoff's bound, its long entries, the newest kept; the quota's reset read from the provider's words; a conversation's tokens, one message counted once; rotation past 150k, cold, new instructions, never mid-turn; why a run failed, in the order the checks exclude each other |
 | `ItemPageSuite` | the item's page: over every kind, hand and reach an open item has a button that moves it forward or says there is nothing to do, never only Snooze; the kind line, «If you do nothing», the options with the default in words, «I did it» with a check, with a probe, on the word, given and undone, the split, a row from an older `lampd`, a link and a check that only look |
@@ -3906,6 +3922,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure |
 | `RoleHireDesk.swift` · `RoleProof.swift` | a yes to a role proposal carried out (D234): taken once with the proposal as it was, written, tested, ready or the item the person's again with why; who may propose (`lampd role may`); what a passed test is worth again |
 | `RoleGate.swift` · `Caller.swift` | whether a role may be started: STOP and the project's stop from their own files before the store, then its holds; the budgets' hold, in their own transaction (`RoleGate.budget`); who runs a command, the person or an agent (D232) |
+| `RecoveryDesk.swift` · `RecoveryDesk+Facts.swift` · `RecoveryDesk+Sweep.swift` · `RecoveryDesk+Ends.swift` · `RecoveryDesk+Questions.swift` | work that has no one to take it on: what is known of each item, the sweep and its claim, what a run's end asks for, the run nobody can prove and the continuation nobody needs. Nothing it asks for starts while retries are off |
 | `TeamWaker+Director.swift` · `TeamWaker+Instructions.swift` · `TeamWaker+Absences.swift` | a director's wake, its words, the assigned-work invariant |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the run's own deadline (`timeoutSeconds`); the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
@@ -4039,5 +4056,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and seventy-six violations and demands two hundred and seventy-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and eighty-one violations and demands two hundred and eighty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

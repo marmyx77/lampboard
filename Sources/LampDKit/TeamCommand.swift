@@ -174,17 +174,19 @@ extension TeamCommand {
         return teams.projects.keys.sorted().compactMap { project in
             guard let folder = teams.projects[project]?.folder else { return nil }
             var live = TeamLive.make(folder: folder, check: TeamFolder.check(folder: folder), state: state, ledgers: ledgers,
-                                     stopped: switches.stopped(project: project), now: now)
+                                     work: RecoveryDesk(paths: paths).facts(project: project, team: teams.projects[project], state: state, stopped: switches.stopped(project: project), now: now), now: now)
             live.directorSession = teams.projects[project]?.directorSession
             live.projectStopped = switches.projectStopped(project)
             // What each role spent, where this machine can count it, and where it ran.
             if let team = teams.projects[project] {
                 let measures = spend.measures(paths: paths, project: project, team: team, now: now)
                 let sessions = TeamSpend.sessions(tasks, project: project)
+                let troubles = RecoveryDesk(paths: paths).troubles(project: project)
                 live.measuredSince = now.addingTimeInterval(-TeamSpend.span)
                 live.roles = live.roles.map { role in
                     var role = role
                     role.measure = measures[role.slug]
+                    role.trouble = troubles[role.slug]
                     role.weekTokens = role.measure.flatMap { $0.calls > 0 || $0.tokens > 0 ? $0.tokens : nil }
                     role.session = role.slug == team.director ? team.directorSession ?? sessions[role.slug] : sessions[role.slug]
                     return role
