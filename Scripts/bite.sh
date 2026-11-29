@@ -1083,7 +1083,7 @@ protect Sources/LampBoardCore/Registro/RunFailurePatterns.swift
 attack_swift "a sign-in link to anybody's site" "on the provider" 1 <<'PY'
 p = "Sources/LampBoardCore/Registro/RunFailurePatterns.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('{ host == $0 || host.hasSuffix("." + $0) }', '{ host.contains($0) }', 1))
+open(p, "w").write(s.replace('(?:[a-z0-9-]+\\.)*(?:claude\\.ai', '(?:[a-z0-9.-]*)(?:claude\\.ai', 1))
 PY
 
 # ADR-69, B1: a deadline that runs whatever the act is.

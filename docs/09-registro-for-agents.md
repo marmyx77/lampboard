@@ -186,12 +186,13 @@ lampd task run --spec task.json
 {"id": "t1", "adapter": "claude", "folder": "/abs/path/to/project",
  "instructions": "Write the summary in summary.md.", "session": null,
  "maxTurns": 20, "tokenBudget": 2000000, "configDir": null, "timeoutSeconds": null,
- "inactivitySeconds": null, "model": null, "effort": null}
+ "inactivitySeconds": null, "model": null, "effort": null,
+ "appendSystemPrompt": null}
 ```
 
 - With `"adapter": "claude"` it runs `claude -p --output-format stream-json --verbose` in the folder, the
   instructions on standard input, `--resume` and `--max-turns` when the spec says
-  so, `--model` and `--effort` when the spec says so (a model the
+  so, `--model`, `--effort` and `--append-system-prompt` when the spec says so (a model the
   installed Claude Code is too old for is refused before anything starts),
   `CLAUDE_CONFIG_DIR` from `configDir`. A `session` that is no Claude Code id (a UUID)
   is not resumed, and one that does not exist is replaced by a fresh one, once (D217). Edits are accepted; the tools are Read,

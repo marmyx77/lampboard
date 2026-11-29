@@ -111,10 +111,28 @@ extension TaskExecutor {
         return item
     }
 
-    /// The session a task's, or a role's, next run goes on from (E26).
-    public static func continuity(_ runs: [TaskRunRecord]) -> SessionContinuity.Next? {
-        SessionContinuity.next(runs.reversed().map {
-            .init(session: $0.session, code: $0.failure?.code, dropped: $0.evidence?.droppedSession)
-        })
+    /// The session a task's, or a role's, next run goes on from (E26), given the
+    /// text its system prompt will have.
+    public static func continuity(_ runs: [TaskRunRecord], prompt: String?) -> SessionContinuity.Next? {
+        SessionContinuity.next(continuityRuns(runs), prompt: SystemPrompt.fingerprint(prompt))
+    }
+
+    public static func continuity(_ runs: [TaskRunRecord]) -> SessionContinuity.Next? { SessionContinuity.next(continuityRuns(runs)) }
+
+    private static func continuityRuns(_ runs: [TaskRunRecord]) -> [SessionContinuity.Run] {
+        runs.reversed().map { .init(session: $0.session, code: $0.failure?.code, dropped: $0.evidence?.droppedSession, prompt: $0.evidence?.systemPrompt) }
+    }
+
+    /// The spec as it is run: on a fresh session when the one it names was given
+    /// another system prompt. Asked where it starts, so that nobody who writes a
+    /// spec can forget it.
+    static func heard(_ spec: TaskSpec, in snapshot: TaskLedger.Snapshot) -> (spec: TaskSpec, left: String?) {
+        guard spec.adapter == .claude, let session = spec.session else { return (spec, nil) }
+        // The latest run that was on it; one that nobody here ran is taken as it is.
+        let runs = snapshot.runs.values.flatMap { $0 }.filter { $0.session == session }
+        guard let last = runs.max(by: { $0.at < $1.at }), last.evidence?.systemPrompt != SystemPrompt.fingerprint(spec.appendSystemPrompt) else { return (spec, nil) }
+        var fresh = spec
+        fresh.session = nil
+        return (fresh, session)
     }
 }

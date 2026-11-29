@@ -109,16 +109,13 @@ extension RunFailure {
         return nil
     }
 
-    /// An address of the provider's own site: https, nobody's name or port before
-    /// its host, the host itself or one under it. `evilclaude.ai` ends with the
-    /// name and is not under it.
+    /// An address of the provider's own site, as it is written and whatever a
+    /// parser would make of it: https, then the host and nothing else — no name
+    /// before it, no port after it — which is the provider's or one under it.
+    static let providerAddress = rx(#"^https://(?:[a-z0-9-]+\.)*(?:claude\.ai|claude\.com|anthropic\.com)(?:[/?#][\x21-\x5B\x5D-\x7E]*)?$"#)
+
     static func isProvider(_ address: String) -> Bool {
-        guard !address.contains("\\"), address.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7F }),
-              let parsed = URLComponents(string: address), parsed.scheme?.lowercased() == "https",
-              parsed.user == nil, parsed.password == nil, parsed.port == nil, let host = parsed.host?.lowercased() else { return false }
-        // The authority as it is written, whatever a parser makes of it.
-        let authority = address.dropFirst("https://".count).prefix { !"/?#".contains($0) }.lowercased()
-        guard authority == host else { return false }
-        return ["claude.ai", "claude.com", "anthropic.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+        guard let providerAddress else { return false }
+        return providerAddress.firstMatch(in: address, range: NSRange(address.startIndex..., in: address))?.range.length == address.utf16.count
     }
 }

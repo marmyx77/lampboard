@@ -7979,6 +7979,11 @@ which session it replaced.
   Nothing else starts again by itself.
 - The session of a run that ended at its turn limit, or on a dead or poisoned session, is not
   resumed by the next; a fresh one starts, from its handoff where there is a transcript.
+- The text added to the system prompt (`appendSystemPrompt`, 32 KB at most, refused and never
+  cut) is given at every start, a resume too, and a session given another is left for a fresh
+  one. Claude Code 2.1.332 records it at the first request and sends the record whatever a later
+  start passes, until it compacts (read in the binary, not run). Paperclip does not pass it on a
+  resume: after a compaction it would be gone.
 - An id that is not Claude Code's (a UUID) never reaches `--resume`: a title would be searched for.
 
 **Signal to revisit.** A fresh start that repeated work; a session dropped that was sound.

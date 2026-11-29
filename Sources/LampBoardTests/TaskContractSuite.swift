@@ -49,7 +49,7 @@ enum TaskContractSuite {
             t.expectEqual(short.adapter, .command)
             t.expectEqual(short.command, "/opt/x/run-task")
             let written = (try? JSONSerialization.jsonObject(with: TaskContract.encoder.encode(short))) as? [String: Any] ?? [:]
-            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command", "timeoutSeconds", "inactivitySeconds", "model", "effort"])
+            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command", "timeoutSeconds", "inactivitySeconds", "model", "effort", "appendSystemPrompt"])
             t.expect(written["session"] is NSNull, "a missing value is written as null")
         },
 
@@ -65,6 +65,14 @@ enum TaskContractSuite {
             t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","timeoutSeconds":0}"#))
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","inactivitySeconds":5}"#), "inactivitySeconds is 0 for never, or from a minute to a day")
             t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","inactivitySeconds":0}"#))
+            func appended(_ text: String) -> String? { TaskSpec(id: "t", adapter: .claude, folder: "/w", instructions: "x", appendSystemPrompt: text).problem }
+            t.expectNil(appended("You are the director of shop."))
+            t.expectNil(appended("--looks like an option"), "it is an option's value")
+            t.expectNil(appended(String(repeating: "a", count: SystemPrompt.maxBytes)))
+            t.expectEqual(appended(String(repeating: "a", count: SystemPrompt.maxBytes + 1)), "appendSystemPrompt is at most 32768 bytes")
+            t.expectEqual(appended(String(repeating: "é", count: SystemPrompt.maxBytes / 2 + 1)), "appendSystemPrompt is at most 32768 bytes", "bytes, not characters")
+            t.expectEqual(appended(" \n "), "appendSystemPrompt is words, or null")
+            t.expectEqual(appended("a\u{0}b"), "appendSystemPrompt holds a NUL, which no argument can")
             for bad in ["--dangerously-skip-permissions", "a b", "", "-x"] {
                 t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","model":"\#(bad)"}"#), "model is a model's name", bad)
             }

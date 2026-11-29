@@ -28,7 +28,7 @@ enum RunInvocationSuite {
                           fixed + ["--resume", FakeClaude.session, "--model", "claude-opus-5-5", "--effort", "high", "--max-turns", "9"])
             t.expectEqual(argv(spec(model: "claude-opus-5-5"), bedrock), fixed)
             for arguments in [argv(spec()), argv(spec(session: FakeClaude.session))] {
-                t.expect(!arguments.contains { $0.contains("system-prompt") || $0.contains("dangerously") }, "nothing is sent again on a resume: \(arguments)")
+                t.expect(!arguments.contains { $0.contains("system-prompt") || $0.contains("dangerously") }, "nothing is added that the spec does not say: \(arguments)")
             }
         },
 
@@ -100,6 +100,57 @@ enum RunInvocationSuite {
             t.expectEqual(kept?.promptCharacters, "Tidy the notes.".count)
             t.expect(kept?.variables.contains("SHOP_API_TOKEN") == true && kept?.variables.contains("CLAUDE_CONFIG_DIR") == true, "by name")
             t.expect(!TaskContract.json(r!).contains("opaque-inherited-value"), "and never by value")
+        },
+
+        TestCase("appendSystemPrompt: passed on every start, fresh and resumed, kept by its length, and a session given another text is left for a fresh one") { t in
+            let words = "You are the director of shop.\n--never push, and token=abcdef0123456789 stays here."
+            var asked = spec(session: FakeClaude.session)
+            asked.appendSystemPrompt = words
+            t.expectEqual(argv(asked), fixed + ["--resume", FakeClaude.session, "--append-system-prompt", words])
+            asked.session = nil
+            t.expectEqual(argv(asked).suffix(2), ["--append-system-prompt", words])
+            t.expectEqual(RunInvocation.kept(argv(asked)).suffix(2), ["--append-system-prompt", "<\(words.count) characters>"])
+            let p = RunHealSuite.home()
+            let ex = RunHealSuite.executor(p)
+            // Each start says a session of its own; a resume keeps the one asked for.
+            let script = "printf '%s\\0' \"$@\" > '\(p.home)/argv'\ncase \"$*\" in *--resume*) s=$(printf '%s\\n' \"$@\" | grep -A1 -x -e --resume | tail -1);; *) s=$(cat /proc/sys/kernel/random/uuid);; esac\n"
+                + #"printf '{"type":"result","subtype":"success","is_error":false,"result":"Done.","session_id":"%s"}\n' "$s""#
+            func run(_ id: String, _ session: String?, _ prompt: String?) -> TaskResult? {
+                var s = TaskSpec(id: id, adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "Tidy the notes.", session: session)
+                s.appendSystemPrompt = prompt
+                _ = ex.start(s, origin: .person, now: Date())
+                return ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, script), home: p.home)
+            }
+            func passed() -> [String] { ((try? String(contentsOfFile: p.home + "/argv", encoding: .utf8)) ?? "").split(separator: "\0").map(String.init) }
+            let first = run("a1", nil, words)
+            t.expectEqual(first?.outcome, .pass, first?.failure?.detail ?? "")
+            t.expectEqual(passed().last, words, "one argument, as it is, newline and dash and all")
+            t.expectEqual(ex.ledger.snapshot().lastRun("a1")?.evidence?.systemPrompt, SystemPrompt.fingerprint(words), "its fingerprint is on the row")
+            let same = run("a2", first?.session, words)
+            t.expectEqual(same?.session, first?.session, "the same text: the session goes on")
+            t.expect(passed().contains("--resume") && passed().contains("--append-system-prompt"), "and is given it again, for after a compaction")
+            t.expectNil(same?.run?.replacedSession)
+            let changed = run("a3", first?.session, words + " And never deploy.")
+            t.expect(changed?.session != first?.session && changed?.session != nil, "another text: a fresh one")
+            t.expect(!passed().contains("--resume"), "which is not resumed")
+            t.expectEqual(changed?.run?.replacedSession, first?.session)
+            t.expect(changed?.run?.notes?.contains { $0.contains("another system prompt") } == true, "the row says why")
+            let none = run("a4", changed?.session, nil)
+            t.expectEqual(none?.run?.replacedSession, changed?.session, "taken away, it is another too")
+            let known = run("a5", FakeClaude.session, words)
+            t.expectEqual(known?.session, FakeClaude.session, "a session nobody here ran is taken as it is")
+            t.expect(!TaskContract.json(first!).contains("never push"), "the words are not kept with the run")
+            // The roads that choose a session: a resume by hand, and a role's next wake.
+            let runs = ex.ledger.snapshot().runs["a1"] ?? []
+            t.expectEqual(TaskExecutor.continuity(runs, prompt: words)?.resume, first?.session)
+            t.expectEqual(TaskExecutor.continuity(runs, prompt: "other"), SessionContinuity.Next(dropped: first?.session))
+            let team = TaskRecord.TeamRef(project: "shop", role: "qa")
+            try? ex.ledger.write(tasks: [TaskRecord(id: "w1", spec: spec(), origin: .auto, team: team, status: .done, at: Date())],
+                                 runs: [TaskRunRecord(task: "w1", run: 1, unit: "u", phase: .finished, at: Date(), account: "x", outcome: .pass, session: FakeClaude.fresh,
+                                                      evidence: { var e = RunEvidence(); e.systemPrompt = SystemPrompt.fingerprint(words); return e }())])
+            t.expectEqual(ex.lastSession(project: "shop", role: "qa", prompt: words)?.session, FakeClaude.fresh)
+            t.expectNil(ex.lastSession(project: "shop", role: "qa", prompt: "other")?.session)
+            t.expectEqual(ex.lastSession(project: "shop", role: "qa", prompt: "other")?.dropped, FakeClaude.fresh, "for its handoff")
         },
     ])
 }

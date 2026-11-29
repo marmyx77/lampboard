@@ -12,7 +12,7 @@ extension TaskExecutor {
         let snapshot = ledger.snapshot()
         guard let known = snapshot.tasks[id] else { return .refused("no task \(id)") }
         var spec = known.spec
-        let next = Self.continuity(snapshot.runs[id] ?? [])
+        let next = Self.continuity(snapshot.runs[id] ?? [], prompt: known.spec.appendSystemPrompt)
         if let next {
             // Nil when the last run dropped it: the task starts afresh.
             spec.session = next.resume

@@ -222,6 +222,18 @@ enum RunErrorTablesSuite {
             t.expectEqual(SessionContinuity.next([R(session: "b", code: .maxTurns), R(session: "a")]), .init(dropped: "b"), "not the one before it either")
             t.expectEqual(SessionContinuity.next([R(session: nil, code: .poisonedSession, dropped: "x"), R(session: "a")]), .init(dropped: "x"))
             t.expectEqual(SessionContinuity.next([R(session: "c"), R(session: "b", code: .maxTurns)])?.resume, "c", "a fresh one after it goes on")
+            // Given another system prompt, it is left behind; the same, or none then and now, goes on.
+            t.expectEqual(SessionContinuity.next([R(session: "b", prompt: "p1")], prompt: "p1")?.resume, "b")
+            t.expectEqual(SessionContinuity.next([R(session: "b", prompt: "p1")], prompt: "p2"), .init(dropped: "b"))
+            t.expectEqual(SessionContinuity.next([R(session: "b", prompt: "p1")], prompt: nil), .init(dropped: "b"), "taken away is another")
+            t.expectEqual(SessionContinuity.next([R(session: "b")], prompt: "p1"), .init(dropped: "b"), "begun before there was one")
+            t.expectEqual(SessionContinuity.next([R(session: "b")], prompt: nil)?.resume, "b")
+            t.expectEqual(SessionContinuity.next([R(session: nil, prompt: "p2"), R(session: "b", prompt: "p1")], prompt: "p1")?.resume, "b", "the run the session is of")
+            t.expectEqual(SessionContinuity.next([R(session: "b", code: .maxTurns, prompt: "p1")], prompt: "p1"), .init(dropped: "b"), "a drop is a drop")
+            t.expectNil(SessionContinuity.next([], prompt: "p1"))
+            t.expectEqual(SystemPrompt.fingerprint("a"), SystemPrompt.fingerprint("a"))
+            t.expect(SystemPrompt.fingerprint("a") != SystemPrompt.fingerprint("a ") && SystemPrompt.fingerprint("a")?.count == 32, "each text its own")
+            t.expectNil(SystemPrompt.fingerprint(nil))
             for code in RunErrorClass.allCases where !code.dropsSession { t.expectEqual(SessionContinuity.next([R(session: "b", code: code)])?.resume, "b", code.rawValue) }
         },
 

@@ -105,10 +105,11 @@ struct ClaudeRunner {
                                           startedAt: started, endedAt: now(), interruption: interruption, account: account, known: TaskRunner.secrets)
         var evidence = result.run ?? RunEvidence()
         evidence.cleanup = output.cleanup
-        evidence.invocation = RunInvocation(tool: claude, arguments: invocation.arguments, directory: spec.folder,
+        evidence.invocation = RunInvocation(tool: claude, arguments: RunInvocation.kept(invocation.arguments), directory: spec.folder,
                                             variables: RunEnvironment.child(of: inherited, over: invocation.environment, mark: "").keys.sorted(),
                                             home: inherited["HOME"], configDir: spec.configDir ?? inherited["CLAUDE_CONFIG_DIR"],
                                             promptCharacters: spec.instructions.count)
+        evidence.systemPrompt = SystemPrompt.fingerprint(spec.appendSystemPrompt)
         if stream.lines > 0 {
             evidence.billing = RunBilling.claude(RunEnvironment.child(of: ProcessInfo.processInfo.environment, over: [:], mark: ""), keySource: stream.keySource)
         }

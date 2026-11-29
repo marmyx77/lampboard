@@ -24,8 +24,15 @@ extension TaskExecutor {
         var run = claimedRun
 
         let checkpoints = RunCheckpoints(paths: paths)
-        let result = TaskRunner.run(record.spec, process: process, claude: claude, home: home, deadline: deadline, limits: limits,
+        let (spec, left) = Self.heard(record.spec, in: ledger.snapshot())
+        var result = TaskRunner.run(spec, process: process, claude: claude, home: home, deadline: deadline, limits: limits,
                                     checkpoint: { try checkpoints.save($0, task: id, run: n) }, now: now)
+        if let left {
+            var evidence = result.run ?? RunEvidence()
+            evidence.replacedSession = left
+            evidence.note("«\(left)» was given another system prompt: a fresh session")
+            result.run = evidence
+        }
         let end = now()
         keep(result, run: n)
 

@@ -225,7 +225,12 @@ enum RunErrorSuite {
                 t.expectEqual(kept?.detail, "x", "read")
                 t.expectNil(kept?.link, "kept on a row: \(address)")
             }
-            for address in ["https://claude.ai/login", "https://CLAUDE.AI/login", "https://platform.claude.com/oauth/code?x=1#y", "https://console.anthropic.com/", "https://a.b.anthropic.com/z"] {
+            // A row's link is checked whole: nothing hides after a good beginning.
+            for address in ["https://claude.ai/\nhttps://evil.example", "https://claude.ai/ x", "https://claude.ai/\u{202E}x", "https://claude.ai/a\\b", " https://claude.ai/", "https://claude.ai/x\n"] {
+                let kept = try? TaskContract.decoder.decode(TaskFailure.self, from: Data(RunErrorCorpus.json(["category": "loginRequired", "detail": "x", "link": address]).utf8))
+                t.expectNil(kept?.link, "kept: \(address.debugDescription)")
+            }
+            for address in ["https://claude.ai", "https://claude.ai?x=1", "https://claude.ai/login", "https://CLAUDE.AI/login", "https://platform.claude.com/oauth/code?x=1#y", "https://console.anthropic.com/", "https://a.b.anthropic.com/z"] {
                 t.expectEqual(diagnose(nil, stderr: said + "\nOpen \(address)")?.link, address, address)
             }
             // The first of the provider's, past the others.

@@ -24,6 +24,7 @@ public enum TaskRunner {
         if let session = SessionId.resumable(spec.session, adapter: .claude) { arguments += ["--resume", session] }
         if let model = ClaudeModelGate.model(spec.model, environment: inherited) { arguments += ["--model", model] }
         if let effort = spec.effort { arguments += ["--effort", effort] }
+        if let prompt = spec.appendSystemPrompt { arguments += ["--append-system-prompt", prompt] }
         if let turns = spec.maxTurns { arguments += ["--max-turns", String(turns)] }
         var environment: [String: String?] = [:]
         if let configDir = spec.configDir { environment["CLAUDE_CONFIG_DIR"] = configDir }
