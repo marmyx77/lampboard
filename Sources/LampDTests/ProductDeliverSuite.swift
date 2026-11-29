@@ -179,6 +179,7 @@ enum ProductDeliverSuite {
                 if case .object(let fields)? = now.metadata { t.expectEqual([fields["state"], fields["repo"], fields["number"]], [.string("merged"), .string("example/private-repo"), .number(42)]) }
                 t.expectEqual(LiveProduct.refreshed(product(nil, Q.json(metadata))) { _ in nil }.metadata, Q.json(metadata), "its host says nothing")
             }
+            if case .object(let fields)? = LiveProduct.refreshed(product("https://github.com/o/r/pull/4", Q.json(#"{"repo":"Kept/Name"}"#)), { _ in details }).metadata { t.expectEqual(fields["repo"], .string("Kept/Name"), "its own name for it stays") }
             for none in [nil, "https://github.com/o/r/issues/4", "https://github.com/o/r/pull/x", "o/r#0", "../..#1", "o/r", "https://github.com/o/../pull/4"] { t.expect(LiveProduct.PullRequest(none) == nil, none ?? "nil") }
         },
 
