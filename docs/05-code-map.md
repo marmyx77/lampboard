@@ -5,7 +5,7 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  41,894 lines · 274 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  41,876 lines · 274 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    39,378 lines · 199 files   shell: AppKit, network, windows
   LampBoardTests/  26,906 lines · 169 files   1847 cases, instantaneous
   LampBoardE2E/    7,174 lines · 29 files   239 cases, the real binary

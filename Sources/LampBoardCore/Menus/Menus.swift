@@ -43,8 +43,6 @@ public enum MenuCommand: Equatable, Sendable {
     case start(StartPlan)
     /// «New session here…»: the form, with the row's machine and folder (D188).
     case newSessionHere
-    /// «Remove this row»: one conversation off the column, until it speaks.
-    case removeRow
 }
 
 /// What the panel's ⋯ needs to know.

@@ -40,23 +40,7 @@ public enum SelectionMenus {
 
     /// One conversation's own menu: what its row's holds that is the
     /// conversation's and not its project's.
-    static func conversation(_ state: RowMenuState) -> [MenuEntry] {
-        var entries: [MenuEntry] = [.item(.sessionView, "Open in the Hub")]
-        if let elsewhere = state.elsewhere { entries.append(.item(.open, "Show in \(elsewhere)")) }
-        if state.canMoveHere { entries.append(.item(.moveHere, "Move to LampBoard…")) }
-        if state.canFork { entries += Menus.starts([.fork], accounts: state.accounts, form: false) }
-        if state.hostsNewConversation { entries.append(.item(.newConversation, "New conversation in VS Code")) }
-        if state.canEnd { entries.append(.item(.endSession, "End session…")) }
-        entries += [.divider, .item(.rename, "Rename…"),
-                    .submenu("Quiet", [.item(.focus, "Focus on this session", checked: state.isFocused)])]
-        var more: [MenuEntry] = [.item(.peek, "Open without marking as read")]
-        if state.status == .idle { more.append(.item(.markUnread, "Mark as unread")) }
-        more += [.item(.moveUp, "Move up"), .item(.moveDown, "Move down")]
-        if let attach = state.attachCommand { more.append(.item(.copyAttach, "Copy “\(attach)”")) }
-        if let offer = state.modelOffer { more.append(.item(.toggleModel, offer)) }
-        entries += [.submenu("More", more), .divider, .item(.removeRow, "Remove this row")]
-        return entries
-    }
+    static func conversation(_ state: RowMenuState) -> [MenuEntry] { Menus.conversation(state) }
 
     /// What the menu bar knows of a project.
     public struct Project: Sendable, Equatable {
