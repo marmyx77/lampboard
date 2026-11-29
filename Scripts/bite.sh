@@ -2102,9 +2102,9 @@ open(p, "w").write(s.replace("if case .refused(let why, let code) = LampDArgumen
 PY
 
 # The manual in a run's command line by a function nobody calls: the agent told nothing.
-protect Sources/LampD/main.swift
+protect Sources/LampD/TaskVerb.swift
 attack_platform Scripts/test-lampd.sh "a run without the agents' manual" "an agent with the skill alone files an item" <<'PY'
-p = "Sources/LampD/main.swift"
+p = "Sources/LampD/TaskVerb.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("process: SkilledProcess(LiveTaskProcess(", "process: (LiveTaskProcess(", 1).replace("), paths: paths, selfPath: selfPath), claude: TaskRunner", ")), claude: TaskRunner", 1))
 PY
@@ -2218,15 +2218,15 @@ protect Sources/LampD/main.swift
 attack_platform Scripts/test-lampd.sh "a run with no scope" "its own project's items and what its role was given" <<'PY'
 p = "Sources/LampD/main.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("   let scope = RunScope.current(", "   environment[\"NEVER\"] != nil, let scope = RunScope.current(", 1))
+open(p, "w").write(s.replace('let bound = arguments.prefix(2) == ["task", "exec"] ? nil :', 'let bound = environment["NEVER"] == nil ? nil :', 1))
 PY
 
 # What a run made, left in its text: an engine nobody calls.
-protect Sources/LampD/main.swift
+protect Sources/LampD/TaskVerb.swift
 attack_platform Scripts/test-lampd.sh "a run's products written nowhere" "both are on its item, with its run" <<'PY'
-p = "Sources/LampD/main.swift"
+p = "Sources/LampD/TaskVerb.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("do { try ProductDesk(paths: paths).adopt(", "if environment[\"NEVER\"] != nil { do { try ProductDesk(paths: paths).adopt(", 1).replace("is not on its item: \\(error)\\n\".utf8))\n        }", "is not on its item: \\(error)\\n\".utf8))\n        } }", 1))
+open(p, "w").write(s.replace("do { try ProductDesk(paths: paths).adopt(", "if ProcessInfo.processInfo.environment[\"NEVER\"] != nil { do { try ProductDesk(paths: paths).adopt(", 1).replace("is not on its item: \\(error)\\n\".utf8))\n        }", "is not on its item: \\(error)\\n\".utf8))\n        } }", 1))
 PY
 
 # A stopped project's answered task started again by the round: the executor is
