@@ -4,6 +4,14 @@ import LampBoardCore
 /// The Registro's rounds.
 extension LampDService {
 
+    /// The engine's store, opened and read whole before anything uses it.
+    func startEngine() {
+        let (problem, said) = EngineHealth.start(paths, executor: config.executor)
+        engineProblem = problem
+        if let problem { log.write("the engine does nothing: \(problem)") }
+        if let said { log.write(said) }
+    }
+
     /// The Registro's rounds (D191), on a thread of their own: reading the
     /// transcripts must never hold a look or the watchdog's beat.
     func registroLoop() {

@@ -28,7 +28,8 @@ public struct TeamWaker {
     /// The live waker, or nil when this machine has no `systemd-run`.
     public static func live(paths: LampDPaths, config: LampDConfig,
                             environment: [String: String] = ProcessInfo.processInfo.environment) -> TeamWaker? {
-        guard let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) else { return nil }
+        // A store that cannot be opened wakes nobody: a wake would be lost in it.
+        guard EngineHealth.refusal(paths) == nil, let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) else { return nil }
         return TeamWaker(paths: paths, executor: executor)
     }
 

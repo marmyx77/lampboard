@@ -47,6 +47,8 @@ public final class LampDService: @unchecked Sendable {
     /// The port the hooks' listener is bound to, when held.
     public internal(set) var hookPort: UInt16?
     let hookPortOverride: UInt16?
+    /// Why the engine does nothing, when it does not: `status` and `doctor` say it. The lights do not wait for it.
+    public internal(set) var engineProblem: String?
 
     public init(paths: LampDPaths, config: LampDConfig, version: String, log: LampDLog,
                 probeEnvironment: [String: String?] = [:], testHooks: Bool = false, hookPortOverride: UInt16? = nil) {
@@ -76,6 +78,7 @@ public final class LampDService: @unchecked Sendable {
         }
         listener = fd
         takeHookPort()
+        startEngine()
         stopOnSignals()
         // One look before saying ready, so that the first phone gets rows; the
         // socket is bound before READY=1 (E10).

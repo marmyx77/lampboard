@@ -12,9 +12,9 @@ import Darwin
 /// synced to disk, never rewritten. A line this version cannot read is skipped
 /// and counted, never dropped from the file.
 ///
-/// A file of appends, not SQLite: `lampd` is one static binary with nothing
-/// but the kernel under it (Scripts/lampd-build.sh), and append-only is then
-/// what the file is, not a trigger that guards it.
+/// A file of appends, not the engine's SQLite (D210): agents, adapters and an
+/// older `lampd` read and append its lines, and append-only is then what the
+/// file is, not a trigger that guards it.
 public struct RegistroStore {
 
     public let path: String

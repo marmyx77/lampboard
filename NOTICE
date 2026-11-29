@@ -26,7 +26,7 @@ is free, welcome, and should carry a name of its own.
 
 THIRD-PARTY CODE
 
-Two packages, each vendored with its licence unmodified beside it and a
+Three packages, each vendored with its licence unmodified beside it and a
 VENDORED.md recording the release, what was taken or left out, and every local
 patch:
 
@@ -37,7 +37,11 @@ patch:
   TNEAR (https://github.com/ttnear/Clarc), Apache License 2.0. In
   Vendor/Clarc. Every file taken was modified, and says so at its top.
 
-The licences of both, LampBoard's own and this notice are in the app too,
+- SQLite, the store of lampd's engine, in lampd and not in the app. Public
+  domain, by D. Richard Hipp and its authors (https://sqlite.org). In
+  Vendor/SQLite.
+
+The licences of all three, LampBoard's own and this notice are in the app too,
 under Contents/Resources/Licenses.
 
 Code ported from Paperclip (https://github.com/paperclipai/paperclip),

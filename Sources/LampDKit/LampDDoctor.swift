@@ -114,6 +114,7 @@ public enum LampDDoctor {
         } else {
             say(.yellow, "the contract has not been checked on this machine yet")
         }
+        lines += EngineHealth.doctor(paths)
         return lines
     }
 

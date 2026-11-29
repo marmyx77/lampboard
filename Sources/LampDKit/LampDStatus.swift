@@ -33,6 +33,8 @@ public struct LampDStatus: Equatable, Sendable {
     /// Where the person is, as the Mac said (Q8), and what it means here.
     public var mac: String?
     public var settings: MacNodeSettings?
+    /// Why the engine does nothing, when it does not.
+    public var engine: String?
 
     public static func report(source: NodeSource, config: LampDConfig, paths: LampDPaths, at now: Date,
                               service: LampDService? = nil) -> LampDStatus {
@@ -53,6 +55,7 @@ public struct LampDStatus: Equatable, Sendable {
                 report.hooks = "not held: \(service.hookPortProblem ?? "unknown")"
             }
         }
+        report.engine = service?.engineProblem
         report.mac = source.macDescription(at: now)
         report.settings = status.settings
         return report
@@ -77,6 +80,7 @@ public struct LampDStatus: Equatable, Sendable {
                              "refused": tee.refused] as [String: Any]
         }
         object["mac"] = mac
+        object["engine"] = engine
         if let settings {
             var fields: [String: Any] = [:]
             fields["permissionMode"] = settings.permissionMode
