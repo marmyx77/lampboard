@@ -767,6 +767,78 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard case .agent(let why) = caller, let item = option", "guard case .agent(let why) = caller, answers.isEmpty, let item = option", 1))
 PY
 
+chapter "The team pages and Usage (D290–D294)"
+
+protect Sources/LampBoardCore/Crew/CrewWire.swift
+attack_swift "a field a team page's ask does not know taken as less" "an ask says what is wrong with it, and one it cannot read whole" 1 <<'PY'
+p = "Sources/LampBoardCore/Crew/CrewWire.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('where: { !known.contains($0.stringValue) }) {\n            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "\\(what)', 'where: { _ in false }) {\n            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "\\(what)', 1))
+PY
+
+protect Sources/LampBoardCore/Crew/CrewChart.swift
+attack_swift "a conversation's lamp drawn over a role's pause" "its life over its conversation's" 1 <<'PY'
+p = "Sources/LampBoardCore/Crew/CrewChart.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('mine.state == .ready, mine.holds.isEmpty, mine.run == nil {', 'mine.run == nil {', 1))
+PY
+
+protect Sources/LampBoardCore/Crew/CrewPage.swift
+attack_swift "a run called stopped before its process is gone" "the run's card: who woke it" 1 <<'PY'
+p = "Sources/LampBoardCore/Crew/CrewPage.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard run.state.isLive else { return ended(run, clock: clock) }', 'guard run.state.isLive, run.stopAskedAt == nil else { return ended(run, clock: clock) }', 1))
+PY
+
+protect Sources/LampBoardCore/Crew/CrewWords.swift
+attack_swift "a quiet run drawn as one that works" "a quiet run: amber, then red" 1 <<'PY'
+p = "Sources/LampBoardCore/Crew/CrewWords.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('quiet.level == .suspicious || quiet.level == .critical else', 'quiet.level == .critical else', 1))
+PY
+
+protect Sources/LampBoardCore/Spend/SpendPage.swift
+attack_swift "a cap raised to what is already spent" "a raise must be more than what is spent" 1 <<'PY'
+p = "Sources/LampBoardCore/Spend/SpendPage.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return typed.value > spent ? nil', 'return typed.value >= spent ? nil', 1))
+PY
+
+protect Sources/LampBoardCore/Spend/SpendPage.swift
+attack_swift "a figure nobody knows drawn as a zero" "nothing known is never a zero" 1 <<'PY'
+p = "Sources/LampBoardCore/Spend/SpendPage.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if t.unseen > 0, t.tokens == 0 { return "not known" }', 'if t.unseen > 9, t.tokens == 0 { return "not known" }', 1))
+PY
+
+protect Sources/LampDKit/CrewDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent's word taken by the team pages' desk" "every act from an agent's shell is refused" <<'PY'
+p = "Sources/LampDKit/CrewDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let why = PersonOnly.refusal(caller, to: "\\(ask.verb.rawValue', 'if ask.verb == .team, let why = PersonOnly.refusal(caller, to: "\\(ask.verb.rawValue', 1))
+PY
+
+protect Sources/LampDKit/CrewDesk.swift
+attack_platform Scripts/test-lampd.sh "a run of another project stopped from this page" "a run of another project is not this page's" <<'PY'
+p = "Sources/LampDKit/CrewDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('get(Engine.Execution.self, task) }) ?? nil else { return false }\n        return row.project == ask.project && (ask.role == nil || row.role == ask.role)', 'get(Engine.Execution.self, task) }) ?? nil else { return false }\n        return !row.id.isEmpty', 1))
+PY
+
+protect Sources/LampDKit/CrewDesk.swift
+attack_platform Scripts/test-lampd.sh "a save from what is no longer there" "the second of two is refused" <<'PY'
+p = "Sources/LampDKit/CrewDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('remove: change.removing ?? [], base: change.was)', 'remove: change.removing ?? [])', 1))
+PY
+
+protect Sources/LampDKit/SpendDesk.swift
+attack_platform Scripts/test-lampd.sh "a count again by an agent" "a cap, a fee, a count again from an agent's hands" <<'PY'
+p = "Sources/LampDKit/SpendDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if !ask.verb.isRead, let why', 'if ask.verb == .caps, let why', 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract
