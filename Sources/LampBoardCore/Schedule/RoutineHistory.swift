@@ -40,7 +40,7 @@ public enum RoutineHistory {
     }
 
     /// The word a list shows for a run.
-    public enum Word: String, Codable, Sendable { case waiting, running, finished, joined, skipped, failed, notStarted = "not_started", refused, test }
+    public enum Word: String, Codable, Sendable { case waiting, running, finished, silent = "did_not_report", joined, skipped, failed, notStarted = "not_started", refused, test }
 
     public static func word(_ state: RoutineRunState, item: String?, live: Bool) -> Word {
         switch state {

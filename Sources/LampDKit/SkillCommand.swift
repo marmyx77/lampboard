@@ -13,7 +13,8 @@ import LampBoardCore
 ///   lampd skill rename --skill ref --name n [--as slug]
 ///   lampd skill fork --skill ref [--as slug] [--role project/role]…
 ///   lampd skill scan <folder> [--import path]… [--conflict c]
-///   lampd skill assign --role project/role --mode add|remove|replace <skill>…
+///   lampd skill assign --role project/role --mode add|remove|replace <skill[@version]>…
+///   lampd skill versions --skill ref | given --role project/role
 ///
 /// Adding looks first (`SkillAudit`): a hard stop keeps nothing. A role's skills are
 /// kept here; no run is given them yet (T-S10), and `assign` says so.
@@ -24,7 +25,9 @@ public enum SkillCommand {
     static let verbs: [LampDArguments.Verb] = [
         .init(path: ["skill", "list"], values: ["search"], flags: ["json"], freeText: true, usage: "skill list [--search words] [--json]"),
         .init(path: ["skill", "show"], values: ["skill"], usage: "skill show --skill ref"),
-        .init(path: ["skill", "file"], values: ["skill", "path"], usage: "skill file --skill ref --path p"),
+        .init(path: ["skill", "file"], values: ["skill", "path", "version"], usage: "skill file --skill ref --path p [--version n]"),
+        .init(path: ["skill", "versions"], values: ["skill"], usage: "skill versions --skill ref"),
+        .init(path: ["skill", "given"], values: ["role"], usage: "skill given --role project/role"),
         .init(path: ["skill", "add"], values: ["as", "conflict"], words: 1...1,
               usage: "skill add <carried skill|folder|file.zip|owner/repo/skill|https://…> [--as slug] [--conflict skip|rename|replace]"),
         .init(path: ["skill", "update"], values: ["skill"], usage: "skill update --skill ref"),
@@ -36,11 +39,13 @@ public enum SkillCommand {
         .init(path: ["skill", "fork"], values: ["skill", "as", "role"], repeated: ["role"], usage: "skill fork --skill ref [--as slug] [--role project/role]…"),
         .init(path: ["skill", "scan"], values: ["import", "conflict"], repeated: ["import"], words: 1...1,
               usage: "skill scan <folder> [--import path]… [--conflict skip|rename|replace]"),
-        .init(path: ["skill", "assign"], values: ["role", "mode"], words: 0...40, usage: "skill assign --role project/role --mode add|remove|replace <skill>…"),
+        .init(path: ["skill", "assign"], values: ["role", "mode"], words: 0...40, usage: "skill assign --role project/role --mode add|remove|replace <skill[@version]>…"),
     ]
 
     /// The options and the words of a verb already checked.
     struct Given {
+        /// Said or not: they take no value.
+        static let flags: Set<String> = ["json", "no-schedule", "live", "apply", "no-projects", "paused", "external", "unpinned", "installed", "plan", "accept", "reject"]
         var options: [String: [String]] = [:]
         var words: [String] = []
         init(_ arguments: [String]) {
@@ -48,7 +53,7 @@ public enum SkillCommand {
             while i < arguments.count {
                 if arguments[i].hasPrefix("--") {
                     let name = String(arguments[i].dropFirst(2))
-                    if ["json", "no-schedule", "live"].contains(name) {
+                    if Self.flags.contains(name) {
                         options[name] = [""]
                         i += 1
                     } else {
@@ -82,6 +87,12 @@ public enum SkillCommand {
             case "rename": return try rename(store, g, now)
             case "fork": return try fork(store, g, now)
             case "scan": return try scan(store, g, now)
+            case "versions":
+                let skill = try kept(try store.load(), try need(g, "skill"))
+                return Output(text: skill.versions.reversed().map { "\($0.n)  \(EngineRowCodec.stamp($0.at))  \($0.why)\(store.files($0.hash) == nil ? ", its files are gone" : "")" }.joined(separator: "\n"), code: 0)
+            case "given":
+                let given = try store.load().given(try need(g, "role"))
+                return Output(text: given.isEmpty ? "no skills" : given.map { "\($0.key)\($0.version.map { " at \($0)" } ?? "")\($0.pinned ? ", pinned" : "")" }.joined(separator: "\n"), code: 0)
             case "assign":
                 let role = try need(g, "role")
                 let change = try store.update { try $0.assign(role, g.one("mode"), g.words) }
@@ -151,8 +162,13 @@ public enum SkillCommand {
 
     static func file(_ store: SkillStore, _ g: Given) throws -> Output {
         let skill = try kept(try store.load(), try need(g, "skill")), path = try need(g, "path")
-        guard skill.files.contains(where: { $0.path == path }) else { return Output(text: "\(path) is not a file of \(skill.slug)", code: 1) }
-        guard let data = store.files(skill.hash)?[path] else { return Output(text: "\(skill.slug)'s files are not there, or are not what they were", code: 1) }
+        var hash = skill.hash
+        if let raw = g.one("version") {
+            guard let n = Int(raw), let version = skill.versions.last(where: { $0.n == n }) else { throw SkillShelf.Problem("\(skill.slug) has no version \(raw)") }
+            hash = version.hash
+        }
+        guard hash != skill.hash || skill.files.contains(where: { $0.path == path }) else { return Output(text: "\(path) is not a file of \(skill.slug)", code: 1) }
+        guard let data = store.files(hash)?[path] else { return Output(text: "\(skill.slug)'s files are not there, or are not what they were", code: 1) }
         guard !data.contains(0), let text = String(data: data, encoding: .utf8) else { return Output(text: "\(path) is not text: no preview", code: 1) }
         return Output(text: text, code: 0)
     }

@@ -2,7 +2,8 @@ import Foundation
 
 extension StoreMigrations {
     /// Steps 50–59: lane 5, schedules.
-    static let schedules: [StoreMigration] = [StoreMigration(50, "routines", routineTables)]
+    static let schedules: [StoreMigration] = [StoreMigration(50, "routines", routineTables), StoreMigration(51, "interviews", interviewTables),
+                                              StoreMigration(52, "passed", "ALTER TABLE routineRunDetails ADD COLUMN passedAt TEXT;")]
 
     /// Beside `routines`, `routineTriggers` and `routineRuns`: what they were at each
     /// change, where a call from outside comes in, what a run was made of, and the
@@ -52,5 +53,17 @@ extension StoreMigrations {
         item TEXT PRIMARY KEY NOT NULL, project TEXT NOT NULL, role TEXT NOT NULL, offer TEXT NOT NULL, state TEXT NOT NULL, routine TEXT, version INTEGER NOT NULL,
         takenAt TEXT, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
     ) STRICT;
+    """
+
+    /// A project's first task: its plan, its proposals and what the person said.
+    private static let interviewTables = """
+    CREATE TABLE interviews (
+        task TEXT PRIMARY KEY NOT NULL, project TEXT NOT NULL, role TEXT NOT NULL, mode TEXT NOT NULL, plan TEXT, closedAt TEXT, createdAt TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE interviewProposals (
+        task TEXT NOT NULL REFERENCES interviews(task), n INTEGER NOT NULL, key TEXT, body TEXT NOT NULL, version INTEGER NOT NULL, updatedAt TEXT NOT NULL,
+        PRIMARY KEY (task, n)
+    ) STRICT;
+    CREATE UNIQUE INDEX interviewProposalsOnce ON interviewProposals(task, key) WHERE key IS NOT NULL;
     """
 }

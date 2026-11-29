@@ -8,6 +8,9 @@ includes:
   - agents/cto/AGENTS.md
   - agents/qa/AGENTS.md
   - projects/first-project/PROJECT.md
+recommendedForCompanyTypes:
+  - software
+  - startup
 tags:
   - executive
   - engineering

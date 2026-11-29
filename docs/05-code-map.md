@@ -1,13 +1,13 @@
 # Code map
 
-~160,600 lines of Swift across fourteen targets. For each file: what it contains, why
+~163,000 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  51,100 lines · 338 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  52,018 lines · 344 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  30,634 lines · 182 files   2114 cases, instantaneous
+  LampBoardTests/  31,154 lines · 184 files   2141 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         14,058 lines · 123 files   lampd: the Linux machine's service
-  LampD/              731 lines · 1 files   lampd's command line
-  LampDTests/         7,843 lines · 29 files   lampd's suite, on Linux
+  LampDKit/         14,667 lines · 126 files   lampd: the Linux machine's service
+  LampD/              737 lines · 1 files   lampd's command line
+  LampDTests/         8,220 lines · 31 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2516,6 +2516,11 @@ copied, removed; and where a project's own are looked for.
 What a project's first agent says before any model is called: the greeting, the persona,
 and the card with two ways to start, refused when broken. The card's ids are fixed.
 
+### `FirstTask.swift`, `FirstTaskSkill.swift`
+
+What may be done on a first task before the person's yes, from what is written alone; its brief, and
+the skill it follows (O03–O07, D305).
+
 ### `StandingChat.swift`
 The one conversation with a project's chief: what it is told, and that it is talk, not work.
 
@@ -2536,6 +2541,12 @@ The part of YAML those files and the skills' use: maps at any indent, lists, quo
 strings with YAML's escapes, block scalars with their chomping, lists and maps on one
 line, a plain text over several. Nesting stops at 64. What the writer writes the reader
 gives back as it was: the suite checks it on a thousand texts made to be hard, and on numbers.
+
+### `TeamInstallPlan.swift`, `TeamInstallPlan+Payload.swift`, `TeamRoutine.swift`, `CarriedTeams.swift`
+
+What installing a team comes to, worked out whole before a file is written, and as it is shown
+(D304); its recurring tasks as routines, an older schedule as a cron; the five teams carried, read
+as a catalog is (F15–F25).
 
 ### `DotEnv.swift`, `TeamExport.swift`
 The values a team needs, by name, and the `.env` they are set in; the team as a template, with
@@ -3400,7 +3411,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2114 cases
+## `LampBoardTests/` — 2141 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3891,7 +3902,8 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/test-lampd-handover.sh` | the hooks' port handed from the Mac's tunnel to `lampd.socket` under `systemd --user`, with the units as installed and the static binary, under names and a port of their own; `lampd` restarted after it must still hear the port. Exits 3 without systemd or docker; attacked twice by `bite.sh --lampd` |
 | `Scripts/test-contract-node.sh` | the contract check as lampd's timer runs it on a node without binutils, with a Claude Code that writes down every run (E5). Exits 3 without docker; attacked by `bite.sh --lampd` |
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
+| `Scripts/carry-teams.py` | the five teams of `Tests/teams` written into `TeamCatalog.swift`, after an edit; `TeamSheetsSuite` compares the two |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and forty-one violations and demands two hundred and forty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and forty-seven violations and demands two hundred and forty-seven catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

@@ -8063,3 +8063,38 @@ a team from outside brings words alone, writes over nothing and through no link.
 **Why.** The verifiers' reproductions on S06, F22, F28 and F30.
 
 **Signal to revisit.** A package a person needs that this keeps out.
+
+## D304 · Installing a team is a plan first, and it merges
+
+**Decided.** `lampd team preview` works out the whole of it before a file is written: each role,
+project and task with what it becomes here (made, renamed, skipped, used), the skills asked for,
+the routines, the values it needs, and everything wrong. `install` writes that plan. Into a folder
+that has a team the roles come beside the ones there, under `--under` or its head, renamed when
+the name is taken; nothing of the person's is written over, and what the plan does change of the
+team's own files is kept aside first. `TEAM.md` and the account stay the folder's. A carried team
+asks for what the program's own asks for; one from outside may not name a command, skip
+permissions, replace a role, or set where, how or as whom its work runs. Its recurring tasks
+become routines when it is applied, paused if nobody does them, if its file says so, or if the
+person asked. A role's own install is a request to the person with the plan and the line that does
+it.
+
+A package with no file of ours is a chart when its roles report to one another, flat when not.
+
+**Why.** Theirs. The old `install` refused a folder with a team and made no recurring work.
+
+**Signal to revisit.** A role has a life of its own (lane 3): installed paused, it is held there too.
+
+## D305 · Nothing is made of a first task before the person's yes
+
+**Decided.** `lampd interview` keeps a first task's plan, its proposals and the decisions in lampd's
+state. The run of that task, told by its own unit, is refused what makes work (`task run`, `team
+apply`, `install` and `wake`, `routine new`, a skill) until the latest proposal has the person's
+yes: by their hand, or by a message of theirs on that task, after it was asked, that a run of the
+task brings. A plan is told by the hash of its words; other words need another yes, and a yes to a
+later piece of work stands in for none. What was chosen of the plan is all that is approved. A
+child never waits for the first task. A run of another task is not held, whatever its words say.
+
+**Why.** Theirs. «Proposing a team is not hiring it» was a sentence on a screen.
+
+**Signal to revisit.** The person's message is signed (the identity piece): until then it is told
+by who wrote it in the Registro.

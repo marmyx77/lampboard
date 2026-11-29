@@ -33,6 +33,8 @@ let suites: [TestSuite] = [
     RoutineMoreSuite.suite,
     RoutineKeptSuite.suite,
     RoutineCallSuite.suite,
+    TeamInstallVerbSuite.suite,
+    InterviewVerbSuite.suite,
     ArgumentsSuite.suite,
     ExecutorSuite.suite,
     StoreSuite.suite,

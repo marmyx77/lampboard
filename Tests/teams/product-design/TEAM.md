@@ -6,6 +6,9 @@ slug: product-design
 manager: agents/ux-designer/AGENTS.md
 includes:
   - projects/product-design/PROJECT.md
+recommendedForCompanyTypes:
+  - software
+  - design
 tags:
   - design
   - ux

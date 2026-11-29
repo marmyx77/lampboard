@@ -19,6 +19,7 @@ extension RoutineCommand {
               usage: "routine hook --routine id --mode bearer|app_webhook|hmac_sha256|github_hmac|fireflies_hmac|none [--label l] [--window s] [--live]"),
         .init(path: ["routine", "rehook"], values: ["trigger", "mode", "window"], usage: "routine rehook --trigger id [--mode m] [--window s]"),
         .init(path: ["routine", "test"], values: ["trigger"], usage: "routine test --trigger id"),
+        .init(path: ["routine", "send-test"], values: ["trigger"], usage: "routine send-test --trigger id"),
         .init(path: ["routine", "live"], values: ["trigger"], usage: "routine live --trigger id"),
         .init(path: ["routine", "rotate"], values: ["trigger"], usage: "routine rotate --trigger id"),
         .init(path: ["routine", "stand"], values: ["routine", "label"], freeText: true, usage: "routine stand --routine id [--label l]"),
@@ -49,7 +50,7 @@ extension RoutineCommand {
             return Output(text: rows.isEmpty ? "nothing to \(verb == "pause-all" ? "pause" : "resume")" : rows.map(line).joined(separator: "\n"), code: 0)
         case "duplicate": return Output(text: line(try desk.duplicate(try SkillCommand.need(g, "routine"), by: asker.name)), code: 0)
         case "clock": return try clock(desk, g, asker)
-        case "hook", "rehook", "test", "live", "rotate": return try call(verb, desk, g, asker)
+        case "hook", "rehook", "test", "live", "rotate", "send-test": return try call(verb, desk, g, asker)
         case "stand": return Output(text: "\(try desk.stand(try SkillCommand.need(g, "routine"), label: g.one("label"), by: asker.name).id): its role does it at each wake, and says what came of it", code: 0)
         case "standing", "report": return try standing(verb, desk, g, asker)
         case "timer", "timers": return try timer(verb, desk, g, input, asker)
@@ -111,6 +112,7 @@ extension RoutineCommand {
         case "rehook":
             try desk.rehook(try SkillCommand.need(g, "trigger"), mode: try mode(), window: window, asker: asker)
             return Output(text: "changed", code: 0)
+        case "send-test": return Output(text: try desk.sendTest(try SkillCommand.need(g, "trigger"), asker: asker).body, code: 0)
         case "rotate": return Output(text: "the key there was is refused from now\n" + key(try desk.rotate(try SkillCommand.need(g, "trigger"), by: asker.name)), code: 0)
         default: return Output(text: try desk.test(try SkillCommand.need(g, "trigger"), verb == "test", by: asker.name).summary, code: 0)
         }

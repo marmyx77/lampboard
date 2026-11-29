@@ -7,7 +7,9 @@ import LampBoardCore
 ///   lampd team inputs --folder f             the values it needs, which are set; never a value
 ///   lampd team inputs --folder f --set -     {"KEY": "value"} on standard input, into the project's .env
 ///   lampd team export --folder f --zip out   the team as a template: no secret's value, and what goes is said
-///   lampd team install <folder.zip|https://…> --folder f   a team's files into a folder with none
+///   lampd team catalog | inspect <team>   the teams carried: which there are, what each has
+///   lampd team preview <team|file.zip|https://…> --folder f   what installing it would do, and nothing written
+///   lampd team install <team|file.zip|https://…> --folder f [--apply]   done; applied when it is asked
 ///   lampd team chat --project p              the one conversation with the project's chief, and what it is told
 public enum TeamFolderCommand {
 
@@ -16,11 +18,17 @@ public enum TeamFolderCommand {
     static let verbs: [LampDArguments.Verb] = [
         .init(path: ["team", "inputs"], values: ["folder", "set"], usage: "team inputs --folder f [--set -]"),
         .init(path: ["team", "export"], values: ["folder", "zip"], usage: "team export --folder f --zip <out.zip>"),
-        .init(path: ["team", "install"], values: ["folder"], words: 1...1, usage: "team install <file.zip|https://…> --folder f"),
+        .init(path: ["team", "install"], values: TeamInstallCommand.values, repeated: TeamInstallCommand.repeated, flags: TeamInstallCommand.flags.union(["apply"]), words: 1...1, freeText: true,
+              usage: "team install <team|file.zip|https://…> --folder f [--apply] \(TeamInstallCommand.usage)"),
+        .init(path: ["team", "preview"], values: TeamInstallCommand.values, repeated: TeamInstallCommand.repeated, flags: TeamInstallCommand.flags, words: 1...1, freeText: true,
+              usage: "team preview <team|file.zip|https://…> --folder f \(TeamInstallCommand.usage)"),
+        .init(path: ["team", "catalog"], values: ["search", "kind", "category", "folder"], flags: ["json", "installed"], freeText: true,
+              usage: "team catalog [--search w] [--kind bundled|optional] [--category c] [--installed --folder f] [--json]"),
+        .init(path: ["team", "inspect"], flags: ["json"], words: 1...1, usage: "team inspect <team> [--json]"),
         .init(path: ["team", "chat"], values: ["project"], usage: "team chat --project p"),
     ]
 
-    public static func run(_ arguments: [String], paths: LampDPaths, input: () -> Data, git: GitSource = .live, now: Date = Date()) -> Output? {
+    public static func run(_ arguments: [String], paths: LampDPaths, input: () -> Data, git: GitSource = .live, asker: RoutineAsker = .person, now: Date = Date()) -> Output? {
         guard arguments.count > 1 else { return nil }
         let g = SkillCommand.Given(arguments)
         do {
@@ -31,7 +39,9 @@ public enum TeamFolderCommand {
                 guard set == "-" else { throw SkillCommand.Usage(text: "--set takes only -, the standard input") }
                 return try fill(folder, input())
             case "export": return try export(try folder(g), zip: try SkillCommand.need(g, "zip"), paths: paths)
-            case "install": return try install(g.words.first ?? "", into: try folder(g), paths: paths, git: git, now: now)
+            case "install", "preview": return try TeamInstallCommand.run(arguments[1], g, try folder(g), arguments, paths: paths, git: git, asker: asker, now: now)
+            case "catalog": return try TeamInstallCommand.catalog(g)
+            case "inspect": return try TeamInstallCommand.inspect(g)
             case "chat": return try chat(try SkillCommand.need(g, "project"), paths: paths, now: now)
             default: return nil
             }
@@ -108,14 +118,14 @@ public enum TeamFolderCommand {
     static func export(_ folder: String, zip: String, paths: LampDPaths) throws -> Output {
         guard zip.hasPrefix("/"), zip.hasSuffix(".zip") else { throw SkillCommand.Usage(text: "--zip is an absolute path of a .zip") }
         guard !FileManager.default.fileExists(atPath: zip) else { throw SkillShelf.Problem("\(zip) is there already") }
-        let files = try team(folder), name = (folder as NSString).lastPathComponent
+        let name = (folder as NSString).lastPathComponent, files = try withRoutines(try team(folder), name, paths: paths)
         let shelf = try SkillStore(paths: paths).load()
         let cited = Set(files.filter { $0.key.hasSuffix("AGENTS.md") }.flatMap { Frontmatter.parse($0.value).fields["skills"]?.texts ?? [] })
         let kept = cited.filter { c in shelf.skills.contains { $0.slug == c } && files["skills/\(c)/SKILL.md"] == nil }.count
         let made = TeamExport.make(files, left: .init(keptSkills: kept), name: Frontmatter.parse(files[TeamFormat.entry] ?? "").fields["name"]?.text ?? name)
         var bytes = made.files.mapValues { Data($0.utf8) }, warnings = made.warnings
         // What is no text of the team's goes as it is on the disk.
-        for path in files.keys where !TeamFolder.isText(path) {
+        for path in files.keys where !TeamFolder.isText(path) && FileManager.default.fileExists(atPath: folder + "/" + path) {
             guard let data = FileManager.default.contents(atPath: folder + "/" + path) else { throw SkillShelf.Problem("\(path) could not be read") }
             bytes[path] = data
             if SecretName.isShown(in: String(decoding: data, as: UTF8.self)) { warnings.append("\(path) has what looks like a key in it, and goes as it is: look at it.") }
@@ -124,33 +134,18 @@ public enum TeamFolderCommand {
         return Output(text: (["\(zip): \(bytes.count) files"] + warnings.map { "· \($0)" }).joined(separator: "\n"), code: 0)
     }
 
-    /// A team's files checked before any is written, into a folder that has no team.
-    /// It is not applied: `team apply` is the person's next word.
-    static func install(_ word: String, into folder: String, paths: LampDPaths, git: GitSource, now: Date) throws -> Output {
-        guard !TeamFolder.hasTeam(folder) else { throw SkillShelf.Problem("\(folder) has a team already: change it instead") }
-        let bytes: [String: Data], from: String
-        if word.hasSuffix(".zip"), word.hasPrefix("/") {
-            guard let data = FileManager.default.contents(atPath: word) else { throw SkillShelf.Problem("\(word) could not be read") }
-            (bytes, from) = (try ZipArchive.read(data).files, word)
-        } else {
-            let tree = try git.team(try RepositoryAddress.parse(word))
-            (bytes, from) = (tree.files, "\(tree.locator) at \(tree.commit)")
-        }
-        let package = TeamPackageFiles.take(bytes)
-        guard package.problems.isEmpty else {
-            throw SkillShelf.Problem((package.problems.map { "refused: \($0)" } + ["nothing written in \(folder)"]).joined(separator: "\n"))
-        }
-        let files = package.files
-        try TeamFolderCommand.clear(files.keys.sorted(), in: folder)
-        let check = TeamFormat.check(files: files, folder: (folder as NSString).lastPathComponent, skills: SkillStore(paths: paths).known(), audited: package.skills)
-        guard check.isValid, let team = check.team else { throw SkillShelf.Problem((check.problems.map { "✗ \($0)" } + ["nothing written in \(folder)"]).joined(separator: "\n")) }
-        if let odd = team.roles.first(where: { $0.settings.agent == .command || $0.settings.permissions == .skip }) {
-            throw SkillShelf.Problem("refused: \(odd.slug) asks to run a command, or to skip permissions: a team from outside may not\nnothing written in \(folder)")
-        }
-        try TeamFolder.write(files, to: folder, now: now)
-        let missing = TeamNeeds.of(files, env: try env(folder)).missing
-        return Output(text: (["\(team.name) from \(from), written in \(folder)"] + missing.map { "· it needs \($0): lampd team inputs" }
-                             + ["· not applied: lampd team apply --folder \(folder)"]).joined(separator: "\n"), code: 0)
+    /// The routines of its project travel as its tasks: their words and times, and
+    /// no run, key or address (F20).
+    static func withRoutines(_ files: [String: String], _ name: String, paths: LampDPaths) throws -> [String: String] {
+        guard Store.exists(paths), TeamFormat.slugify(name) == name else { return files }
+        let tasks = try RoutineDesk(paths: paths).exported(name)
+        let had = Set(files.filter { $0.key.hasSuffix("/TASK.md") }.compactMap { Frontmatter.parse($0.value).fields["name"]?.text })
+        let left = tasks.filter { task in !had.contains(Frontmatter.parse(task.text).fields["name"]?.text ?? "") }
+        guard !left.isEmpty else { return files }
+        var out = files
+        if out["projects/\(name)/PROJECT.md"] == nil { out["projects/\(name)/PROJECT.md"] = "---\nname: \(YamlWriter.isPlain(name) ? name : YamlWriter.quote(name))\n---\n\nWhat comes back by itself.\n" }
+        for task in left { out["projects/\(name)/tasks/\(TeamInstallPlan.unique(task.slug, Set(out.keys.map { TeamFormat.slugOf($0) })))/TASK.md"] = task.text }
+        return out
     }
 
     /// Nothing of the person's is written over, and nothing is written through a link.

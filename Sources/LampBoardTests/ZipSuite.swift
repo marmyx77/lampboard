@@ -127,6 +127,10 @@ enum ZipSuite {
         TestCase("a path that leaves, a link, a sum that is not the contents', another method: refused") { t in
             for path in ["../x", "a/../../x", "a/./x", "a\\..\\x"] { t.expect(why(zip([text(path, "x")])).contains("leaves the archive"), path) }
             t.expect(why(zip([text("/etc/x", "x")], root: "")).contains("leaves the archive"), "absolute")
+            // A mark drawn on the slash is on the slash: what comes after it is another part (D303).
+            for path in ["agents/..\u{2F}\u{301}x.md"] { t.expect(why(zip([text(path, "x")])).contains("leaves the archive"), path.debugDescription) }
+            for path in ["a\u{2F}\u{302}../x", "a\nb.md", "a\u{200B}.md", "x/\u{202E}y"] { t.expect(why(zip([text(path, "x")])).contains("letters that are none of a file's name"), path.debugDescription) }
+            t.expectEqual(why(zip([text("caffe\u{301}.md", "x")])), "read")
             t.expect(why(zip([Entry(path: "l", bytes: Data("/etc/passwd".utf8), mode: 0xA1FF)])).contains("is a link"), "a link")
             t.expect(why(zip([Entry(path: "x", bytes: Data("x".utf8), sum: 1)])).contains("is not what its sum says"), "the sum")
             var d = [UInt8](one)

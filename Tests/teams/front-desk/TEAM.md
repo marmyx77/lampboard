@@ -4,6 +4,8 @@ description: A single front-desk role that takes requests, asks what is unclear,
 schema: agentcompanies/v1
 slug: front-desk
 manager: agents/front-desk/AGENTS.md
+recommendedForCompanyTypes:
+  - services
 tags:
   - intake
 ---

@@ -141,6 +141,28 @@ extension RoutineDesk {
         }
     }
 
+    /// A call of the machine's own, with the key it keeps and signed as its way asks:
+    /// only to one in test, and it starts nothing (R09).
+    public func sendTest(_ id: String, _ body: String = "{\"test\":true}", asker: RoutineAsker) throws -> Answer {
+        guard asker.isPerson else { throw Problem("only the person sends a test") }
+        let d = try detail(trigger: id)
+        guard d.testing, let address = d.publicId, let mode = d.mode else { throw Problem("only a call in test is sent one") }
+        guard let key = mode == .none ? "" : RoutineKeys(paths: paths).read(id) else { throw Problem("its key is not there: make another") }
+        var sent = WebhookAuth.Call(idempotencyKey: "test-" + RoutineKeys.random(8), body: Data(body.utf8))
+        switch mode {
+        case .none: break
+        case .bearer: sent.authorization = "Bearer \(key)"
+        case .app, .github: sent.hubSignature = "sha256=" + WebhookAuth.hmac(key, sent.body)
+        case .hmac:
+            let stamp = "\(Int(now().timeIntervalSince1970 * 1000))"
+            (sent.timestamp, sent.signature) = (stamp, "sha256=" + WebhookAuth.hmac(key, Data("\(stamp).".utf8) + sent.body))
+        case .fireflies:
+            sent.body = Data("{\"event\":\"meeting.summarized\",\"meeting_id\":\"test-\(RoutineKeys.random(6))\",\"timestamp\":\(Int(now().timeIntervalSince1970 * 1000))}".utf8)
+            sent.firefliesSignature = "sha256=" + WebhookAuth.hmac(key, sent.body)
+        }
+        return try call(address, sent)
+    }
+
     // MARK: the switch
 
     public func switchState() throws -> RoutineSwitch { try store.read { try RoutineSwitch.read($0) } }

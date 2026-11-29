@@ -99,6 +99,8 @@ let suites: [TestSuite] = [
     CronSuite.suite,
     RoutineVariablesSuite.suite,
     RoutineRulesSuite.suite,
+    TeamInstallSuite.suite,
+    FirstTaskSuite.suite,
     TeamWorkSuite.suite,
     TeamSheetsSuite.suite,
     ProjectPageSuite.suite,

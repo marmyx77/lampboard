@@ -199,10 +199,10 @@ enum RoutineCallSuite {
 
         // MARK: routines-e2e.test.ts: the test mode (R09), over the door it comes in by
 
-        // theirs: server/src/__tests__/routines-e2e.test.ts › keeps setup deliveries out of runs, persists test receipts, and restores removed triggers
-        // theirs: server/src/__tests__/routines-e2e.test.ts › puts a live webhook back into test mode without starting runs and restores its last real delivery
-        // theirs: server/src/__tests__/routines-e2e.test.ts › starts each test of a never-used webhook without the last test's result
-        // theirs: server/src/__tests__/routines-e2e.test.ts › only starts testing on an active, enabled webhook
+        // theirs: server/src/__tests__/routines-e2e.test.ts › routine routes end-to-end › keeps setup deliveries out of runs, persists test receipts, and restores removed triggers
+        // theirs: server/src/__tests__/routines-e2e.test.ts › routine routes end-to-end › puts a live webhook back into test mode without starting runs and restores its last real delivery
+        // theirs: server/src/__tests__/routines-e2e.test.ts › routine routes end-to-end › starts each test of a never-used webhook without the last test's result
+        // theirs: server/src/__tests__/routines-e2e.test.ts › routine routes end-to-end › only starts testing on an active, enabled webhook
         TestCase("routines-e2e :535 :592 :658 :685 in test nothing runs and what came is shown; back in test, then live, the last real call is the one there was; only one that is on is tested") { t in
             guard let s = set(t, .bearer, testing: true) else { return }
             t.expectEqual(s.call(bearer(s, "{\"order\":10450}", key: "t1"))?.body, "{\"routineStarted\":false,\"status\":\"test_received\"}")
@@ -240,8 +240,8 @@ enum RoutineCallSuite {
             _ = try? fresh.d.test(fresh.id, true, by: "you")
             t.expectNotNil(fresh.detail().lastDelivery, "it is in test already: nothing starts")
         },
-        // theirs: server/src/__tests__/routines-e2e.test.ts › authenticates %s HTTP deliveries, persists payloads, and enforces trigger lifecycle
-        // theirs: server/src/__tests__/routines-routes.test.ts › forwards the Fireflies signature and exact raw JSON to the public handler
+        // theirs: server/src/__tests__/routines-e2e.test.ts › routine routes end-to-end › authenticates %s HTTP deliveries, persists payloads, and enforces trigger lifecycle
+        // theirs: server/src/__tests__/routines-routes.test.ts › routine routes › forwards the Fireflies signature and exact raw JSON to the public handler
         // theirs: server/src/__tests__/routines-service.test.ts › routine service live-execution coalescing › bypasses the activity gate for webhook dispatches
         TestCase("routines-e2e :380, routines-routes :199 and routines-service :3447 by the hooks' own port: the bytes as they came, each header; a call asks no gate") { t in
             guard let s = set(t, .hmac) else { return }
@@ -274,6 +274,18 @@ enum RoutineCallSuite {
             let none = TeamSuite.home()
             t.expectNotNil(RoutineCalls.answer(request, paths: none))
             t.expect(!FileManager.default.fileExists(atPath: none.stateDirectory + "/engine.db"), "none made")
+        },
+        TestCase("a test sent by the machine itself, each way of trusting a call; it starts nothing, and one that is live is sent none") { t in
+            for mode in WebhookAuth.Mode.allCases {
+                guard let s = set(t, mode, testing: true) else { return }
+                t.expectEqual(R.run(s.p, ["routine", "send-test", "--trigger", s.id]).text, "{\"routineStarted\":false,\"status\":\"test_received\"}", mode.rawValue)
+                t.expectEqual(try? s.d.heard(s.id).map(\.word), [.test], mode.rawValue)
+                t.expectEqual((try? s.d.page(s.r.id))?.history.map(\.word), [.test], mode.rawValue)
+                t.expectEqual(why { _ = try s.d.sendTest(s.id, asker: .agent) }, "only the person sends a test")
+                _ = try? s.d.test(s.id, false, by: "you")
+                t.expectEqual(why { _ = try s.d.sendTest(s.id, asker: .person) }, "only a call in test is sent one")
+                t.expectEqual(s.runs().count, 0)
+            }
         },
         TestCase("a call fills the words it names and no others; one that lacks a needed word has failed, and says so") { t in
             guard let s = set(t, .bearer) else { return }

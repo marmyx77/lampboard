@@ -437,7 +437,7 @@ public enum TeamFormat {
         return out
     }
 
-    static func slugOf(_ path: String) -> String {
+    public static func slugOf(_ path: String) -> String {
         let parts = path.split(separator: "/")
         return parts.count >= 2 ? String(parts[parts.count - 2]) : path
     }
