@@ -29,6 +29,8 @@ struct TerminalScreen: View {
     var spoke: () -> Void = {}
 
     @State private var terminal: TerminalSession?
+    /// Whose `terminal` is: the row may change under the screen.
+    @State private var shownId: String?
     /// A Yes on a command that destroys, waiting for the second yes.
     @State private var confirming: PendingAllow?
     /// The project's files beside the session, citing into its terminal (H1.7-1).
@@ -204,38 +206,42 @@ struct TerminalScreen: View {
         // ssh channel and a tmux client, not only a view.
         .onDisappear {
             guard let terminal else { return }
-            terminal.giveKeyboardBack()
             let id = sessionId, terminals = store.terminals
             guard !hidden({
                 terminal.onDroppedFiles = nil
                 terminals.park(id)
             }) else { return }
-            detach()
+            rest(terminal)
         }
         .onChange(of: sessionId) { _, _ in
-            detach()
+            if let terminal { rest(terminal, as: shownId) }
+            terminal = nil
             attach()
         }
     }
 
     /// Off screen the terminal is kept, one of the last four, and gives its tmux
     /// client back (H1.1-5, Q7); back on screen it attaches again at once.
-    private func detach() {
-        guard let terminal else { return }
+    /// The view stays where it is drawn: an off-screen terminal that comes back is the
+    /// same one in the same controller, and nothing of it is moved (`takeLater`).
+    private func rest(_ terminal: TerminalSession, as id: String? = nil) {
         terminal.onDroppedFiles = nil
         terminal.onLine = nil
-        store.terminals.park(sessionId)
-        self.terminal = nil
+        store.terminals.park(id ?? sessionId)
     }
 
     private func attach() {
-        guard terminal == nil else { return }
         let id = sessionId
-        guard let session = store.terminals.checkout(id, make: { store.makeTerminal(for: id) }) else { return }
+        shownId = id
+        guard let session = store.terminals.checkout(id, make: { store.makeTerminal(for: id) }) else {
+            terminal = nil
+            return
+        }
         session.recordsScreen = store.launch.showSentBytes
         session.onDroppedFiles = { providers in dropped(providers) }
         session.onLine = spoke
-        terminal = session
+        // Another only when the kept one ended, or was the oldest of five.
+        if terminal !== session { terminal = session }
         // «Mention in…» waits here for this terminal: put in once, never sent.
         if let text = store.takePaste(for: sessionId) { session.paste(text) }
     }
