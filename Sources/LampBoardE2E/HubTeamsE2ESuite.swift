@@ -275,9 +275,9 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(wish(["openProject": ["root": sevenFolder]]), 204)
                 func tips() -> [String] { report()["tooltips"] as? [String] ?? [] }
                 a.expect(wait(6) { tips().filter { $0.hasPrefix("Conversation ") }.count == 7 }, "a card for each conversation: \(tips())")
-                let project = tips().first { $0.hasPrefix("seven | ") } ?? ""
-                a.expect(project.contains("Conversation 1 · "), "the project's card names its conversations: \(project)")
-                a.expect(project.contains("click its page · two its conversation") && project.contains("⇧ folder"), "and its keys: \(project)")
+                let project = tips().first { $0.hasPrefix("seven\n") } ?? ""
+                a.expect(project.contains("org chart, director Director") && project.contains("7 live: 1 working, 6 silent"), "the project's card: \(project)")
+                a.expect(project.contains("Click: the project page") && project.contains("⌥ without reading it · ⇧ its folder"), "and its keys: \(project)")
                 a.expect(tips().contains { $0.hasPrefix("New session, new project or attach a project") }, "«+ Add»: \(tips())")
                 a.expect(tips().contains("Click to fold the projects"), "the list's label")
                 a.expect(tips().contains { $0.hasPrefix("This Mac") }, "the machine's letter")

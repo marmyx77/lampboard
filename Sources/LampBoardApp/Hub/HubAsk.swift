@@ -101,7 +101,7 @@ struct HubAskRow: View {
                         p.move(to: CGPoint(x: 10.5, y: 10.5)); p.addLine(to: CGPoint(x: 13.5, y: 13.5))
                     }
                     .applying(CGAffineTransform(scaleX: 14 / 16, y: 14 / 16))
-                    .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                    .stroke(style: StrokeStyle(lineWidth: 1.6 * 14 / 16, lineCap: .round))
                     .frame(width: 14, height: 14)
                     TextField("", text: Binding(get: { bar.text }, set: { bar.text = $0 }), prompt: Text("Search or ask…").foregroundColor(HubPalette.muted))
                         .textFieldStyle(.plain).css(12, box: 18.8).padding(.leading, 2).foregroundStyle(HubPalette.ink)

@@ -61,13 +61,14 @@ public enum NewSession {
     /// What a session LampBoard starts runs (hub-terminale R4, R5): a new
     /// conversation under an id LampBoard chose, so its row and its terminal are
     /// known before it says anything, or a past one taken up again.
-    /// The permission mode it starts in, chosen in Settings (D169).
+    /// The permission mode it starts in, chosen in Settings (D169): Auto when
+    /// nobody chose (D202), so that a start that forgets to say is not left without.
     public enum Start: Equatable, Hashable, Sendable {
-        case new(sessionId: String, permissions: Permissions = .ask, account: Account? = nil)
-        case resume(sessionId: String, permissions: Permissions = .ask, account: Account? = nil)
+        case new(sessionId: String, permissions: Permissions = .auto, account: Account? = nil)
+        case resume(sessionId: String, permissions: Permissions = .auto, account: Account? = nil)
         /// A new conversation that starts as a copy of `from`, under an id
         /// LampBoard chose (D186): `from` stays as it was, and may still run.
-        case fork(from: String, sessionId: String, permissions: Permissions = .ask, account: Account? = nil)
+        case fork(from: String, sessionId: String, permissions: Permissions = .auto, account: Account? = nil)
         /// A new session of another agent than Claude Code (r5.3 §21), under
         /// an id LampBoard chose for its row: the agent knows nothing of it,
         /// and has no account or permission mode of LampBoard's to start in.
@@ -85,6 +86,10 @@ public enum NewSession {
             case .agent: return .ask
             }
         }
+
+        /// The mode it says to Claude Code by name (D202): none for a bypass
+        /// flag, and never one for another agent.
+        var saidMode: String? { agent.isClaudeCode ? permissions.mode : nil }
 
         /// The account it signs in with; `nil` for Claude Code's default.
         public var account: Account? {
@@ -184,27 +189,62 @@ public enum NewSession {
     /// (D169). Inside a session Shift+Tab cycles the modes, but bypass is among
     /// them only when Claude Code was started with a flag that allows it.
     public enum Permissions: String, CaseIterable, Equatable, Hashable, Sendable {
-        /// Claude Code's own default: no flag.
+        /// Claude Code's own check decides what runs, refuses the rest, and asks
+        /// after refusing too often (D202).
+        case auto
+        /// Claude Code asks, whatever its settings start in; its allow rules
+        /// still allow without asking.
         case ask
         /// Bypass offered on Shift+Tab, not on at the start.
         case allowBypass
         /// Bypass from the start: no prompt at all.
         case bypass
 
-        /// A stored value, or `.ask` for none or an unknown one.
-        public static func named(_ raw: String?) -> Permissions { raw.flatMap(Permissions.init(rawValue:)) ?? .ask }
-
-        /// The mode of one start where the person chose, there, whether to
-        /// skip permissions (D185): chosen, bypass; not chosen, Settings' mode —
-        /// except Settings' bypass, which a box the person cleared does not get.
-        public static func chosen(skipping: Bool, settings: Permissions) -> Permissions {
-            skipping ? .bypass : (settings == .bypass ? .ask : settings)
+        /// A stored value; `.auto` for none, `.ask` for one nobody knows: a
+        /// value the person stored is never read as a wider one.
+        public static func named(_ raw: String?) -> Permissions {
+            guard let raw else { return .auto }
+            return Permissions(rawValue: raw) ?? .ask
         }
 
-        /// Claude Code's flag for it; `nil` for its default.
-        public var flag: String? {
+        /// What a person calls it, the same on every screen.
+        public var name: String {
             switch self {
-            case .ask: return nil
+            case .auto: return "Auto"
+            case .ask: return "Ask"
+            case .allowBypass: return "Bypass on Shift+Tab"
+            case .bypass: return "Bypass: never ask"
+            }
+        }
+
+        /// What it does, promising no more than it does.
+        public var detail: String {
+            switch self {
+            case .auto:
+                return "Claude Code checks each action itself, refuses what looks risky, and asks after refusing too often."
+            case .ask:
+                return "Claude Code asks before most actions. What its allow rules permit still runs without asking."
+            case .allowBypass:
+                return "Starts in Claude Code's own mode, with Bypass among those Shift+Tab cycles."
+            case .bypass:
+                return "Claude Code runs any command and edits any file without asking."
+            }
+        }
+
+        /// Claude Code's word for the mode (`--permission-mode`), for the two
+        /// that are one of its modes. Claude Code calls Ask `manual`.
+        public var mode: String? {
+            switch self {
+            case .auto: return "auto"
+            case .ask: return "manual"
+            case .allowBypass, .bypass: return nil
+            }
+        }
+
+        /// Claude Code's flag for it.
+        public var flag: String {
+            switch self {
+            case .auto, .ask: return "--permission-mode " + (mode ?? "")
             case .allowBypass: return "--allow-dangerously-skip-permissions"
             case .bypass: return "--dangerously-skip-permissions"
             }
@@ -212,10 +252,12 @@ public enum NewSession {
     }
 
     /// The `claude` line for `start`; `nil` for an id that is not one.
-    public static func claudeLine(_ start: Start) -> String? {
+    /// `saysMode` off leaves out a mode Claude Code may not offer (D202); the
+    /// bypass flags, older than any Claude Code LampBoard takes, stay.
+    public static func claudeLine(_ start: Start, saysMode: Bool = true) -> String? {
         let id = start.sessionId.lowercased()
         guard ModReport.isSessionId(id), id.count == 36 else { return nil }
-        let flag = start.permissions.flag.map { " " + $0 } ?? ""
+        let flag = saysMode || start.saidMode == nil ? " " + start.permissions.flag : ""
         // Another account: its folder, only where it exists (D187). `env`, so
         // that fish takes it too.
         let claude = start.account.map { "test -d \($0.shellPath) && env CLAUDE_CONFIG_DIR=\($0.shellPath) claude" } ?? "claude"
@@ -244,8 +286,8 @@ public enum NewSession {
     /// What tmux keeps of a session of another agent, so that its row can be
     /// found without a transcript: the agent and the id LampBoard chose
     /// (r5.3 §21). Nothing for Claude Code, whose row comes from its own files.
-    static func agentTags(_ start: Start?) -> [String] {
-        guard case .agent(let agent, let id)? = start else { return [] }
+    static func agentTags(_ start: Start) -> [String] {
+        guard case .agent(let agent, let id) = start else { return [] }
         return [
             "  tmux set-option -t \"=$n:\" \(AgentPane.agentOption) \(shellQuoted(agent.id))",
             "  tmux set-option -t \"=$n:\" \(AgentPane.sessionOption) \(id.lowercased())",
@@ -258,8 +300,11 @@ public enum NewSession {
     /// every session ever started kept them all alive for good (D168). When it
     /// fails, a shell stays, to read why. One word for tmux.
     /// A line with a quote of its own (a person's command) stays one word.
-    static func pane(_ line: String) -> String {
-        shellQuoted(#""$SHELL" -ilc "# + shellQuoted(line + #" || exec "$SHELL" -l"#))
+    /// Where the mode is to be said, `sh` asks first whether it is offered (D202).
+    static func pane(_ start: Start) -> String? {
+        let checks = start.saidMode != nil
+        guard let run = shellRun(start, after: #" || exec "$SHELL" -l"#, exec: checks) else { return nil }
+        return shellQuoted(checks ? posix(run) : run)
     }
 
     /// What this Mac runs, under `sh`, to start a session in tmux here
@@ -269,7 +314,7 @@ public enum NewSession {
     /// says what the session is. It prints where the session sits,
     /// `name:window.pane`, and attaches nothing: the Hub does.
     public static func localCommand(folder: String, name: String, launch: String, start: Start) -> String? {
-        guard folder.hasPrefix("/"), isLaunchTag(launch), let line = line(start) else { return nil }
+        guard folder.hasPrefix("/"), isLaunchTag(launch), let pane = pane(start) else { return nil }
         let quoted = shellQuoted(name)
         let folder = shellQuoted(folder)
         let made: [String] = [
@@ -280,7 +325,7 @@ public enum NewSession {
             "  test -d \(folder) || { echo \"There is no folder \"\(folder)\" on this Mac.\"; exit 1; }",
             start.account.map { "  " + $0.check(on: "this Mac") } ?? "",
             "  n=\(quoted); i=2; while tmux has-session -t \"=$n\" 2>/dev/null; do n=\(quoted)-$i; i=$((i+1)); done",
-            "  tmux new-session -d -s \"$n\" -c \(folder) \(pane(line)) || exit 1",
+            "  tmux new-session -d -s \"$n\" -c \(folder) \(pane) || exit 1",
             "  tmux set-option -t \"=$n:\" @lampboard \"$l\"",
             "  tmux set-option -t \"=$n:\" status off",
         ]
@@ -301,17 +346,18 @@ public enum NewSession {
     /// tmux, which a tmux older than 3.0 needs.
     /// `attach: false` makes the session and leaves (hub-terminale R11: a start
     /// LampMaster asked for, which nobody watches yet).
-    public static func remoteCommand(folder: String, name: String, launch: String, start: Start? = nil, attach: Bool = true) -> String {
+    public static func remoteCommand(folder: String, name: String, launch: String, start: Start, attach: Bool = true) -> String {
         let quoted = shellQuoted(name)
         let folder = shellQuoted(folder)
-        let pane = pane(start.flatMap(line) ?? "claude")
+        // Who calls it refused a start with no line: one that came here starts nothing.
+        let pane = pane(start) ?? "false"
         let made: [String] = [
             #"export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin""#,
             "l=\(launch)",
             #"n=$(tmux list-sessions -F '#{@lampboard} #{session_name}' 2>/dev/null | sed -n "s/^$l //p" | head -n 1)"#,
             "if [ -z \"$n\" ]; then",
             "  test -d \(folder) || { echo \"There is no folder \"\(folder)\" on this machine.\"; exit 1; }",
-            start?.account.map { "  " + $0.check(on: "this machine") } ?? "",
+            start.account.map { "  " + $0.check(on: "this machine") } ?? "",
             "  n=\(quoted); i=2; while tmux has-session -t \"=$n\" 2>/dev/null; do n=\(quoted)-$i; i=$((i+1)); done",
             "  tmux new-session -d -s \"$n\" -c \(folder) \(pane) || exit 1",
             "  tmux set-option -t \"=$n:\" @lampboard \"$l\"",

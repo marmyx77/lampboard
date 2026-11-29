@@ -241,6 +241,10 @@ if args[:1] == ["attach"] and len(args) > 1:
     print("attached " + args[1], flush=True)
     while True:
         time.sleep(1)
+if args[:1] == ["--help"]:
+    # What LampBoard asks before it says a permission mode (D202).
+    print('  --permission-mode <mode>  (choices: "auto", "manual", "plan")', flush=True)
+    sys.exit(0)
 session = None
 for flag in ("--session-id", "--resume"):
     if flag in args and args.index(flag) + 1 < len(args):

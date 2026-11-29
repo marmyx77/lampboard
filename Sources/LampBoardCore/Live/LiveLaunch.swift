@@ -34,10 +34,11 @@ public enum LiveLaunch {
     /// passed: a row's name comes from a folder or a title, and either could be
     /// `--something`. A session to resume must look like one (D135).
     public static func start(directory: String, name: String?, resume: String? = nil,
-                             permissions: NewSession.Permissions = .ask, claude: String,
+                             permissions: NewSession.Permissions = .auto, claude: String,
                              environment base: [String: String], home: String) -> LiveCommand? {
         guard directory.hasPrefix("/") else { return nil }
-        var arguments = ["--bg"] + (permissions.flag.map { [$0] } ?? [])
+        // A mode to say: `sh` asks `claude` first whether it offers it (D202).
+        var arguments = ["--bg"] + (permissions.mode == nil ? [permissions.flag] : [])
         if let resume {
             guard ModReport.isSessionId(resume), !resume.hasPrefix("-") else { return nil }
             arguments += ["--resume", resume]
@@ -45,8 +46,12 @@ public enum LiveLaunch {
         if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, !name.hasPrefix("-") {
             arguments += ["--name", String(name.prefix(80))]
         }
-        return LiveCommand(executable: claude, arguments: arguments, directory: directory,
-                           environment: environment(base: base, home: home, claude: claude))
+        let environment = environment(base: base, home: home, claude: claude)
+        if let word = permissions.mode {
+            return LiveCommand(executable: "/bin/sh", arguments: ["-c", NewSession.backgroundRun(permissions, word: word), claude] + arguments,
+                               directory: directory, environment: environment)
+        }
+        return LiveCommand(executable: claude, arguments: arguments, directory: directory, environment: environment)
     }
 
     /// The variables that reach the session, and nothing else.

@@ -223,8 +223,10 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "answer": model.deps.bar?.answer ?? NSNull(),
             "askEntries": model.ask.entries.map { model.ask.words($0).title },
             "tooltips": sidebarHost.map { Tooltip.words(under: $0.view) } ?? [],
-            "columnClick": HubMockBlock.lastClick ?? NSNull(),
+            "columnClick": HubHeading.lastClick ?? NSNull(),
             "alerts": Alerts.said,
+            "boxes": sidebarHost.map { Tooltip.boxes(under: $0.view) } ?? [],
+            "panel": model.deps.panel()?.report() ?? [:],
             "pageTooltips": window?.contentView.map { Tooltip.words(under: $0) } ?? [],
             "lampMasterBand": model.deps.lampMaster.map { $0.snapshot.enabled && ($0.snapshot.lastRound?.failure != nil || !$0.snapshot.open.isEmpty) } ?? false,
             "sidebarWidth": split?.splitViewItems.first.map { $0.viewController.view.frame.width } ?? 0,
@@ -502,6 +504,24 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             Alerts.testAnswer = o["answer"] as? Bool ?? false
             model.rowActions?()?.terminateSession(member)
             Alerts.testAnswer = nil
+        }
+        // The panel, by what it draws.
+        if let o = wish["panelClick"] as? [String: Any], let on = o["on"] as? String {
+            model.deps.panel()?.testClick(on, keys: o["keys"] as? [String] ?? [], clicks: o["clicks"] as? Int ?? 1)
+        }
+        if let o = wish["panelDrag"] as? [String: Any], let on = o["on"] as? String, let onto = o["onto"] as? String { model.deps.panel()?.testDrag(on, onto: onto) }
+        if wish["panelSummon"] as? Bool == true { model.deps.panel()?.summon() }
+        // A project dragged onto another, by what each heading's card says first.
+        if let o = wish["dragProject"] as? [String: Any], let name = o["project"] as? String, let onto = o["onto"] as? String, let host = sidebarHost?.view,
+           let row = model.deps.everything().first(where: { $0.workspace.name == name }), let view = Tooltip.anchor(under: host, startingWith: onto) {
+            // A hand takes its time: what is dragged measures the column as it starts.
+            HubDragBoard.shared.dragged = .project(row.id)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                Diagnostics.log("test drag: \(name) \(HubTestDrop.move(project: row.id, onto: view, in: host))")
+            }
+        }
+        if let words = wish["columnScroll"] as? String, let view = Tooltip.anchor(under: sidebarHost?.view, startingWith: words) {
+            view.scrollToVisible(view.bounds)
         }
         if wish["return"] as? Bool == true, let window { HubTestDrop.key(36, "\r", in: window) }
         if wish["show"] as? Bool == true { show() }

@@ -90,12 +90,13 @@ final class FloatingPanel: NSPanel {
         case .leftMouseDown, .leftMouseUp:
             // The second click of a double-click is dropped, both halves of it,
             // so the tap gesture never sees a mouse-up without its mouse-down.
-            // Nothing in the panel is bound to a double-click, and the row under
+            // No row of the panel is bound to a double-click, and the row under
             // the pointer is often no longer the row the first click hit: the
             // first click marks a green as seen, the column reorders under the
             // pointer, and a fast second click used to open whatever had moved
             // into that place.
-            if event.clickCount > 1 {
+            // A project's heading is bound to one (D195), and nothing reorders under its first click.
+            if event.clickCount > 1, !(contentView?.hitTest(event.locationInWindow) is PanelHeadingHandle.HandleView) {
                 if event.type == .leftMouseDown { Diagnostics.log("second click of a double-click dropped") }
                 return
             }

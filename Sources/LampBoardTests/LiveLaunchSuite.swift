@@ -34,16 +34,18 @@ enum LiveLaunchSuite {
 
         TestCase("A new session starts in the background, in its folder, with its name when it has one") { t in
             let command = LiveLaunch.start(directory: "/home/dev/web", name: "web", claude: claude, environment: base, home: "/home/dev")
-            t.expectEqual(command?.arguments, ["--bg", "--name", "web"])
+            // `sh` asks `claude` for its modes first (D202): its words follow the script.
+            t.expectEqual(command?.executable, "/bin/sh")
+            t.expectEqual(command.map { Array($0.arguments.dropFirst(2)) }, [claude, "--bg", "--name", "web"])
             t.expectEqual(command?.directory, "/home/dev/web")
             let unnamed = LiveLaunch.start(directory: "/home/dev/web", name: nil, claude: claude, environment: base, home: "/home/dev")
-            t.expectEqual(unnamed?.arguments, ["--bg"])
+            t.expectEqual(unnamed.map { Array($0.arguments.dropFirst(2)) }, [claude, "--bg"])
         },
 
         TestCase("A name that would read as an option is left out; a folder must be absolute") { t in
             let dashed = LiveLaunch.start(directory: "/home/dev/web", name: "--dangerously-skip-permissions", claude: claude,
                                           environment: base, home: "/home/dev")
-            t.expectEqual(dashed?.arguments, ["--bg"], "never an option smuggled in as a name")
+            t.expectEqual(dashed.map { Array($0.arguments.dropFirst(2)) }, [claude, "--bg"], "never an option smuggled in as a name")
             t.expectNil(LiveLaunch.start(directory: "web", name: nil, claude: claude, environment: base, home: "/home/dev"))
             t.expectNil(LiveLaunch.start(directory: "", name: nil, claude: claude, environment: base, home: "/home/dev"))
         },
@@ -352,7 +354,7 @@ enum LiveTargetSuite {
             t.expectNil(panes[412]?.launch, "the person's own session has no tag")
             t.expectNotNil(panes[413], "a tag that is not one is dropped, the place kept")
             t.expectNil(panes[413]?.launch)
-            let started = LiveTarget.starting(host: "box", folder: "/home/dev/web", name: "web", launch: "0123456789abcdef")
+            let started = LiveTarget.starting(host: "box", folder: "/home/dev/web", name: "web", launch: "0123456789abcdef", start: StartModeSuite.start)
             let placed = LiveTarget.tmux(host: "box", place: panes[411]!, sessionId: "s")
             t.expectEqual(started?.key, placed.key, "the row's Open here brings forward the window that started it")
             t.expect(TmuxPlace.paneFormat.hasSuffix("\t#{@lampboard}"), "the tag is asked for")
@@ -402,10 +404,10 @@ enum NewSessionSuite {
         },
 
         TestCase("On another machine a session is born in tmux, in its folder, and keeps a shell only when Claude fails") { t in
-            let script = NewSession.remoteCommand(folder: "/home/dev/my web", name: "my-web", launch: "0123456789abcdef")
+            let script = NewSession.remoteCommand(folder: "/home/dev/my web", name: "my-web", launch: "0123456789abcdef", start: StartModeSuite.start)
             t.expect(script.contains("tmux new-session -d -s \"$n\" -c '/home/dev/my web' "), script)
             t.expect(script.contains("n='my-web'; i=2; while tmux has-session -t \"=$n\""), "a name already there is never joined")
-            t.expect(script.contains(NewSession.shellQuoted(#""$SHELL" -ilc 'claude || exec "$SHELL" -l'"#)),
+            t.expect(script.contains(#"exec "$SHELL" -ilc "#) && script.contains(#"|| exec "$SHELL" -l"#),
                      "the person's shell, interactive so its startup files find claude; a shell only after a failure: \(script)")
             t.expect(script.contains("test -d '/home/dev/my web' ||"), "a folder that is not there is said, not replaced by home")
             t.expect(script.hasPrefix("export PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\"\n"), "Homebrew's tmux found")
@@ -413,7 +415,7 @@ enum NewSessionSuite {
         },
 
         TestCase("A reattach finds the session it started by its tag, and never starts a second one") { t in
-            let script = NewSession.remoteCommand(folder: "/home/dev/web", name: "web", launch: "0123456789abcdef")
+            let script = NewSession.remoteCommand(folder: "/home/dev/web", name: "web", launch: "0123456789abcdef", start: StartModeSuite.start)
             let lines = script.split(separator: "\n").map(String.init)
             t.expect(lines.contains("l=0123456789abcdef"), script)
             let look = lines.firstIndex { $0.contains("#{@lampboard} #{session_name}") } ?? -1
@@ -424,7 +426,7 @@ enum NewSessionSuite {
         },
 
         TestCase("What goes over ssh runs under sh, whatever shell the person has there") { t in
-            let target = LiveTarget.starting(host: "box", folder: "/home/dev/it's", name: "its", launch: "0123456789abcdef")!
+            let target = LiveTarget.starting(host: "box", folder: "/home/dev/it's", name: "its", launch: "0123456789abcdef", start: StartModeSuite.start)!
             let command = LiveLaunch.command(for: target, claude: "/x/claude", environment: LiveLaunchSuite.base, home: "/home/dev")
             let last = command?.arguments.last ?? ""
             t.expect(last.hasPrefix("sh -c '"), last)
@@ -434,26 +436,25 @@ enum NewSessionSuite {
 
         TestCase("A session LampBoard starts gets the id LampBoard chose, or takes up a past one by its id") { t in
             let id = "4b138f7d-67ab-4d4c-9396-77adaed0f851"
-            t.expectEqual(NewSession.claudeLine(.new(sessionId: id)), "claude --session-id \(id)")
-            t.expectEqual(NewSession.claudeLine(.resume(sessionId: id.uppercased())), "claude --resume \(id)")
+            t.expectEqual(NewSession.claudeLine(.new(sessionId: id)), "claude --session-id \(id) --permission-mode auto")
+            t.expectEqual(NewSession.claudeLine(.resume(sessionId: id.uppercased())), "claude --resume \(id) --permission-mode auto")
             t.expectNil(NewSession.claudeLine(.new(sessionId: "x; rm -rf ~")), "only an id is ever written into the script")
             t.expectNil(NewSession.claudeLine(.resume(sessionId: "-p")))
             let script = NewSession.remoteCommand(folder: "/home/dev/web", name: "web", launch: "0123456789abcdef", start: .resume(sessionId: id))
-            t.expect(script.contains(NewSession.shellQuoted(#""$SHELL" -ilc 'claude --resume \#(id) || exec "$SHELL" -l'"#)), script)
+            t.expect(script.contains("then claude --resume \(id) --permission-mode auto; else"), script)
             let detached = NewSession.remoteCommand(folder: "/home/dev/web", name: "web", launch: "0123456789abcdef", start: .new(sessionId: id), attach: false)
             t.expect(!detached.contains("attach-session") && detached.hasSuffix(#"echo "$n""#), "made, and left: \(detached)")
         },
 
-        TestCase("A session starts in the permission mode chosen in Settings, and in Claude Code's own without a choice (D169)") { t in
+        TestCase("A session starts in the permission mode chosen in Settings, and in Auto without a choice (D169, D202)") { t in
             let id = "4b138f7d-67ab-4d4c-9396-77adaed0f851"
             t.expectEqual(NewSession.claudeLine(.new(sessionId: id, permissions: .bypass)),
                           "claude --session-id \(id) --dangerously-skip-permissions")
             t.expectEqual(NewSession.claudeLine(.resume(sessionId: id).with(.allowBypass)),
                           "claude --resume \(id) --allow-dangerously-skip-permissions")
-            t.expectEqual(NewSession.claudeLine(.resume(sessionId: id, permissions: .bypass).with(.ask)), "claude --resume \(id)")
+            t.expectEqual(NewSession.claudeLine(.resume(sessionId: id, permissions: .bypass).with(.ask)), "claude --resume \(id) --permission-mode manual")
             t.expectEqual(NewSession.Start.new(sessionId: id).with(.bypass).sessionId, id)
-            t.expectEqual(NewSession.Permissions.named(nil), .ask)
-            t.expectEqual(NewSession.Permissions.named("rm -rf"), .ask, "an unknown stored value is the default, never a flag")
+            t.expectEqual(NewSession.Permissions.named("rm -rf"), .ask, "an unknown stored value asks, never bypasses")
             t.expectEqual(NewSession.Permissions.named("bypass"), .bypass)
             // In tmux, here and on another machine, and in a terminal of its own.
             let local = NewSession.localCommand(folder: "/home/dev/web", name: "web", launch: "0123456789abcdef",
@@ -471,8 +472,8 @@ enum NewSessionSuite {
             t.expectEqual(LiveLaunch.start(directory: "/home/dev/web", name: "web", permissions: .bypass, claude: LiveLaunchSuite.claude,
                                            environment: LiveLaunchSuite.base, home: "/home/dev")?.arguments,
                           ["--bg", "--dangerously-skip-permissions", "--name", "web"])
-            t.expectEqual(LiveLaunch.start(directory: "/home/dev/web", name: nil, claude: LiveLaunchSuite.claude, environment: LiveLaunchSuite.base, home: "/home/dev")?.arguments,
-                          ["--bg"])
+            t.expectEqual(LiveLaunch.start(directory: "/home/dev/web", name: nil, claude: LiveLaunchSuite.claude, environment: LiveLaunchSuite.base, home: "/home/dev").map { Array($0.arguments.dropFirst(2)) },
+                          [LiveLaunchSuite.claude, "--bg"])
         },
 
         TestCase("On this Mac a session is born in tmux too, its status line off, and says where it sits") { t in
@@ -484,7 +485,7 @@ enum NewSessionSuite {
             let create = lines.firstIndex { $0.contains("tmux new-session -d -s \"$n\" -c '/Users/dev/my web' ") } ?? -1
             t.expect(look >= 0 && look < create, "the tag is looked for before anything is created: \(script)")
             t.expect(script.contains("n='my-web'; i=2; while tmux has-session -t \"=$n\""), "a name already there is never joined")
-            t.expect(script.contains("claude --session-id \(id) || exec"), "the id LampBoard chose")
+            t.expect(script.contains("claude --session-id \(id) --permission-mode auto;"), "the id LampBoard chose")
             t.expect(lines.contains("  tmux set-option -t \"=$n:\" status off"), "the Hub says what the session is")
             t.expect(!script.contains("attach"), "nothing attached here: the Hub does")
             t.expect(lines.last?.hasPrefix("tmux display-message -p -t \"=$n:\"") == true, "it says where: \(lines.last ?? "")")
@@ -524,9 +525,9 @@ enum NewSessionSuite {
         },
 
         TestCase("Only a usable start: an absolute folder, a host that is not an option, a tag of hex") { t in
-            t.expectNil(LiveTarget.starting(host: "box", folder: "relative/path", name: "x"), "an absolute folder only")
-            t.expectNil(LiveTarget.starting(host: "-oProxyCommand=x", folder: "/x", name: "x"))
-            t.expectNil(LiveTarget.starting(host: "box", folder: "/x", name: "x", launch: "$(reboot)0123456789"))
+            t.expectNil(LiveTarget.starting(host: "box", folder: "relative/path", name: "x", start: StartModeSuite.start), "an absolute folder only")
+            t.expectNil(LiveTarget.starting(host: "-oProxyCommand=x", folder: "/x", name: "x", start: StartModeSuite.start))
+            t.expectNil(LiveTarget.starting(host: "box", folder: "/x", name: "x", launch: "$(reboot)0123456789", start: StartModeSuite.start))
             t.expect(NewSession.isLaunchTag(NewSession.newLaunchTag()), "a fresh tag is one")
             t.expect(NewSession.newLaunchTag() != NewSession.newLaunchTag(), "and fresh")
         },
@@ -586,7 +587,7 @@ enum MoveHereSuite {
         TestCase("The new process resumes the same conversation, under its name, in the background") { t in
             let command = LiveLaunch.start(directory: "/Users/dev/web", name: "web", resume: id, claude: "/x/claude",
                                            environment: LiveLaunchSuite.base, home: "/Users/dev")
-            t.expectEqual(command?.arguments, ["--bg", "--resume", id, "--name", "web"])
+            t.expectEqual(command.map { Array($0.arguments.dropFirst(2)) }, ["/x/claude", "--bg", "--resume", id, "--name", "web"])
             t.expectNil(LiveLaunch.start(directory: "/Users/dev/web", name: nil, resume: "--help", claude: "/x/claude",
                                          environment: [:], home: "/Users/dev"), "an id that is an option")
             t.expectEqual(MoveHere.fallback(sessionId: id, folder: "/Users/dev/it's"),

@@ -36,12 +36,24 @@ public enum PanelMetrics {
         /// A project's row in the wide panel, which carries a second line (D76);
         /// `nil` where it is as tall as the narrow one.
         public let wideRow: CGFloat?
+        /// The wide panel's projects (D195).
+        public let heading: CGFloat
+        public let line: CGFloat
+        public let slim: CGFloat
+        public let groupGap: CGFloat
+        public let resting: CGFloat
 
         public init(
             row: CGFloat, subRow: CGFloat, spacing: CGFloat, blockInset: CGFloat,
             tail: CGFloat, padding: CGFloat, footer: CGFloat, issueStrip: CGFloat,
-            allowanceLine: CGFloat = 0, inlineAsk: CGFloat = 0, wideRow: CGFloat? = nil
+            allowanceLine: CGFloat = 0, inlineAsk: CGFloat = 0, wideRow: CGFloat? = nil,
+            heading: CGFloat = 22, line: CGFloat = 33, slim: CGFloat = 20, groupGap: CGFloat = 4, resting: CGFloat = 22
         ) {
+            self.heading = heading
+            self.line = line
+            self.slim = slim
+            self.groupGap = groupGap
+            self.resting = resting
             self.inlineAsk = inlineAsk
             self.wideRow = wideRow
             self.row = row
@@ -84,6 +96,28 @@ public enum PanelMetrics {
             + CGFloat(shownConversations) * (sizes.subRow + sizes.spacing)
             + (hasTail ? sizes.tail : 0)
             + inset
+    }
+
+    /// A project of the wide panel: its heading, and the lines under it, each with the
+    /// ask it holds.
+    public static func groupHeight(_ group: ProjectColumn.Group, asking: Set<String> = [], sizes: Sizes) -> CGFloat {
+        let asks = group.row.sessions.filter { asking.contains($0.id) }.count
+        return sizes.heading + CGFloat(asks) * sizes.inlineAsk
+            + group.lines.reduce(0) { $0 + (ProjectColumn.isSilent($1.session) ? sizes.slim : sizes.line) }
+    }
+
+    /// The wide panel: the projects a gap apart, then the lines at their foot. The screen
+    /// caps it, as it did: past that the column scrolls.
+    public static func wideHeight(
+        groups: [CGFloat], extras: Int, resting: Bool, showsIssue: Bool, allowanceLines: Int = 0, bandLines: Int = 0,
+        bar: CGFloat = 0, empty: CGFloat = 0, sizes: Sizes
+    ) -> CGFloat {
+        let all = groups + Array(repeating: sizes.row, count: extras) + (resting ? [sizes.resting] : [])
+        let content = all.reduce(0, +) + CGFloat(max(all.count - 1, 0)) * sizes.groupGap
+        let allowance = allowanceLines > 0 ? CGFloat(allowanceLines) * sizes.allowanceLine + CGFloat(allowanceLines - 1) * 2 + 4 : 0
+        return max(content, max(sizes.row, empty))
+            + sizes.padding * 2 + sizes.footer + (showsIssue ? sizes.issueStrip : 0) + allowance
+            + CGFloat(bandLines) * sizes.issueStrip + bar
     }
 
     /// The whole panel, given every block it draws.

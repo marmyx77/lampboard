@@ -58,6 +58,9 @@ enum ActionChecks {
                 }
                 t.expectEqual(row?.extras.terminal, "tmux:" + tmux, "lampd's row opens that tmux session")
                 t.expectEqual(row?.session.path, api, "in its folder")
+                // The mode nobody chose, said to the `claude` that offers it, in a real pane (D202).
+                t.expect(shell("cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' ' | grep -o -- '--session-id \(id) --permission-mode auto' | head -n 1")
+                    .contains("--permission-mode auto"), "started in Auto")
                 // End it: the tmux session holds the process its file names.
                 let ended = run(.end(session: id, tmux: tmux)).flatMap { RemoteEnd.outcome($0.output) }
                 t.expectEqual(ended, .ended, "End closes it")

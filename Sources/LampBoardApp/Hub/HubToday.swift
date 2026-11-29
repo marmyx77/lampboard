@@ -77,7 +77,7 @@ struct HubTodayRow: View {
         Button(action: open) {
             // The mock's Inbox row style (`.row.inboxrow`): icon, name, one muted line.
             MockColumnRow(selected: selected, title: "Today", line: today.columnLine, bad: false) {
-                Image(systemName: "sun.max").font(.system(size: 12, weight: .regular)).foregroundStyle(HubPalette.accent)
+                MockSun().foregroundStyle(HubPalette.accent).padding(.top, 1)
             } trailing: {
                 if today.count > 0 {
                     // Grey and outlined: something to read, never something to do.

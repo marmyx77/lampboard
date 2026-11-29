@@ -94,8 +94,8 @@ public enum LiveTarget: Equatable, Hashable, Sendable {
     case tmux(host: String?, place: TmuxPlace, sessionId: String)
     /// A new session being started inside tmux on another machine (D133),
     /// tagged `launch` there; `start` is the conversation it begins or takes up
-    /// (hub-terminale R4, R5), `nil` for a plain `claude`.
-    case newTmux(host: String, folder: String, name: String, launch: String, start: NewSession.Start? = nil)
+    /// (hub-terminale R4, R5), in its permission mode (D202).
+    case newTmux(host: String, folder: String, name: String, launch: String, start: NewSession.Start)
     /// A session that ends when it is closed (D168): Claude Code run in
     /// LampBoard's own terminal, here or over ssh, with no tmux to keep it. It
     /// goes when its terminal goes: ended, or LampBoard quitting.
@@ -128,10 +128,10 @@ public enum LiveTarget: Equatable, Hashable, Sendable {
     /// A new session in `folder` on `host`, under a name tmux can take; `nil` for
     /// a folder that is not absolute or a host ssh could read as an option.
     public static func starting(host: String, folder: String, name: String,
-                                launch: String = NewSession.newLaunchTag(), start: NewSession.Start? = nil) -> LiveTarget? {
+                                launch: String = NewSession.newLaunchTag(), start: NewSession.Start) -> LiveTarget? {
         guard folder.hasPrefix("/"), RemoteHostList.isUsable(host), !host.hasPrefix("-"),
               TmuxPlace(session: name, window: 0, pane: 0) != nil, NewSession.isLaunchTag(launch),
-              start.map({ NewSession.line($0) != nil }) ?? true else { return nil }
+              NewSession.line(start) != nil else { return nil }
         return .newTmux(host: host, folder: folder, name: name, launch: launch, start: start)
     }
 
@@ -245,13 +245,19 @@ extension LiveLaunch {
             // `claude` on PATH, as in a tmux pane LampBoard starts (D133).
             guard let host else {
                 let shell = base["SHELL"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? "/bin/zsh"
-                return LiveCommand(executable: shell, arguments: ["-ilc", line], directory: folder,
-                                   environment: environment(base: base, home: home, claude: claude.isEmpty ? nil : claude))
+                var env = environment(base: base, home: home, claude: claude.isEmpty ? nil : claude)
+                // A mode to say: `sh` asks first whether it is offered (D202).
+                guard start.saidMode == nil else {
+                    guard let run = NewSession.shellRun(start, exec: true) else { return nil }
+                    env["SHELL"] = shell
+                    return LiveCommand(executable: "/bin/sh", arguments: ["-c", run], directory: folder, environment: env)
+                }
+                return LiveCommand(executable: shell, arguments: ["-ilc", line], directory: folder, environment: env)
             }
             guard RemoteHostList.isUsable(host), !host.hasPrefix("-") else { return nil }
             let script = "cd -- \(NewSession.shellQuoted(folder)) || exit 1\n"
                 + #"export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin""# + "\n"
-                + "exec \"$SHELL\" -ilc " + NewSession.shellQuoted(line)
+                + (NewSession.shellRun(start, exec: true) ?? "exit 1")
             return LiveCommand(executable: "/usr/bin/ssh",
                                arguments: SSHHardening.options + ["-t", "-o", "ServerAliveInterval=30", "-o", "ConnectTimeout=10",
                                                                   "--", host, NewSession.posix(script)],

@@ -5761,7 +5761,8 @@ What differs on purpose: a click opens the project's page, and a double click or
 Return its most urgent conversation; a project is named as its page is, its only
 conversation's title on its line; a grip shows on hover; every project keeps its row,
 filtered or at rest, and only conversations fold under Resting; LampMaster has no row:
-«Search or ask…» and «+» open it.
+«Search or ask…» and «+» open it. (Since D195 a project is a heading, the marks are on
+its conversations' lines, and there is no Resting line in the Hub.)
 
 **Tests** ask the views drawn (`HubColumnE2ESuite`), because the units had stayed
 green while the column lost all of it.
@@ -6219,7 +6220,8 @@ started, never went away by itself.
 **Permissions in sessions LampBoard starts**, picks the mode of every session
 LampBoard starts or resumes. That covers a project's start or resume in the Hub,
 LampMaster, and Move to LampBoard. There are three choices:
-- **Ask, as Claude Code does** adds no flag. It is the default.
+- **Ask, as Claude Code does** adds no flag. It is the default. (Since
+  [D202](#d202--auto-is-the-permission-mode-of-a-session-lampboard-starts) Auto is, and Ask is said by name.)
 - **Bypass on Shift+Tab** adds `--allow-dangerously-skip-permissions`: bypass
   joins the modes Shift+Tab cycles, but the session does not start in it.
 - **Bypass: never ask** adds `--dangerously-skip-permissions`.
@@ -7038,6 +7040,9 @@ look; a session moved by mistake by a Claude that ran `lampd move` unasked.
 
 ## D185 · Skip permissions is chosen at each start, where the start is asked for
 
+**Amended by [D202](#d202--auto-is-the-permission-mode-of-a-session-lampboard-starts)**: a form's box is now a
+choice of the mode, with Skip permissions among them; the menus keep theirs.
+
 **Decided.** Wherever the person starts or resumes a session on the Mac, they can
 choose there, for that session only, to skip permissions
 (`--dangerously-skip-permissions`):
@@ -7226,6 +7231,9 @@ lines shown, so a drag across a line the cap left out lands one place off.
 
 **Signal to revisit:** a conversation that is not at rest absent from its
 opened project's lines.
+
+**Since 29 November 2026** the cap has nothing left to do in the Hub: folding leaves out
+the silent ones only, and opening shows all of them as slim lines (D195).
 
 ## D191 · One place for what waits on the person: the Registro and its brake
 
@@ -7512,6 +7520,64 @@ login item registered: the test Mac's account was not logged out for it.
 flicker, or that are nowhere; a menu entry that did something to a conversation other
 than the one on screen.
 
+## D195 · A project is a heading, and a light belongs to a conversation
+
+**Decided.** In the Hub's column a project is a heading of 28 points that says only what
+is true of the project: its folder and name, a team it has stopped, one coloured mark
+from its sessions, how many living ones are silent while they are folded, an org chart,
+its machine. Conditions of the project that hold are there too, small: alerts off, a
+machine that does not answer. No lamp, no second line, no time, context, cache, unread,
+conflict or sub-agents: those are a conversation's, and are on its line.
+
+- Every conversation that is not silent has its line under the heading, folded or not.
+  Folding leaves out the silent ones; open, they are slim lines. The chevron is there only
+  when there is something to fold. The team's director is first; the others keep the
+  person's own order, which a drag changes.
+- The mark: red (failed) and orange (needs the person) win over everything, both when both
+  are there, each with its number; else the most urgent alone, in `urgencyRank`'s order:
+  green, yellow, blue. The Inbox's counts are in the heading's card and on the project's page.
+- «Resting» is not in the Hub: a project at rest keeps its place in the person's order.
+  «No session · N» at the foot, folded and remembered, holds the projects with no living
+  session, in the order they were attached; they are not dragged among themselves.
+- «Living» has to be true. A project on a machine that does not answer, or was not asked
+  yet, is never under «No session»: it keeps its place in the list, with a «?» when the
+  machine was asked and did not answer. On this Mac a session killed without a
+  `SessionEnd` loses its row at the next read, five seconds; the last one alive kept it
+  for twelve hours, because an empty read is never believed, and now goes when its own
+  process is known to be over.
+- With «Only what's waiting», what does not wait folds too and the note says how many; no
+  project leaves the list. Samples are headings that a hand cannot move and write nothing.
+- A project is dragged by its heading, to any place of the list; dropped on a terminal, one
+  of a single conversation still asks it. A heading's click, two clicks, ⌘, ⌥ and ⇧ do what
+  they did on the row (D150), and its card on hover is the project's.
+
+**The panel reads the same way**, in the menu bar and floating, by the same rules
+(`ProjectColumn`), at its own measures: a heading of 22 points, the two-line row (33) of
+every conversation that is not silent, the silent ones behind the chevron as slim rows of
+20. It has no team mark. «Resting» stays at its foot and folds the projects whose every
+session has been silent for the panel's own twelve hours, their names in its card; the
+projects with no session are not there; the narrow panel is as it was. A heading's click
+opens the project's page in the Hub, brought forward; two open its most urgent
+conversation, and the panel, which drops a second click everywhere else, lets that one
+through. Under the menu bar's icon the first click waits for a second, because the Hub
+taking the keys puts the panel away. Alone under its heading, a conversation's grip still
+moves its project. The cap of six (D190) is now only the narrow panel's. It is taller, as
+the person accepted; its height is what it draws, never past the screen, and then it scrolls.
+
+**Why.** The person, on 29 November 2026: approved as mock version 15, and the marks as
+version 17. A row that was a project and a conversation at once said one's light and the
+other's name. And dragging projects among themselves did not work. Reproduced with a
+real mouse on 2.6.0: a project of several conversations carried a type declared nowhere,
+and a provider of that type alone starts no drag; one at rest or filtered was not a place
+to drop on; and the place was an index counted over the rows drawn and used over a list
+with the resting ones in it.
+
+**Measured** by `ProjectColumnSuite`, `HubColumnE2ESuite` (the drag through the column's own
+drop, and the panel's headings), and a real mouse on the test Mac: six projects dragged onto another, every one
+landing under the accent line, the order the same after a relaunch.
+
+**Signal to revisit:** a conversation that is not silent with no line; a project with a
+living session under «No session»; a project that a drag does not move.
 ## D196 · The person's words go where the page says, and what did not arrive is said
 
 **Decided.** Where the words about an item go is one function, `ItemReach.route`, asked
@@ -7720,3 +7786,76 @@ a page that could not be answered in words (D196, D197).
 
 **Signal to revisit.** A draft found again that nobody wrote; a `spoke` for a line the person
 did not press; somebody looking for a thing of the old page that is under Details.
+
+## D202 · Auto is the permission mode of a session LampBoard starts
+
+**Decided** (29 November 2026). A session LampBoard starts, resumes or forks begins
+in Claude Code's Auto unless the person chose otherwise. It amends D169 and D185.
+**Permissions in sessions LampBoard starts** has four choices:
+- **Auto** passes `--permission-mode auto`. It is the default.
+- **Ask** passes `--permission-mode manual`, Claude Code's word for the mode that
+  asks. It used to pass nothing, and nothing is whatever that machine's settings say:
+  bypass where they say bypass, Auto where they say nothing (Claude Code 2.1.283 and
+  later). Allow rules still allow without asking, and the words on screen say so.
+- **Bypass on Shift+Tab** and **Bypass: never ask** pass what they passed. The first
+  starts in Claude Code's own mode, and no longer claims to start asking.
+
+**What is stored is the person's.** Only Settings' picker writes `sessions.permissions`,
+when a choice is made in it; nothing registers a default, migrates it or writes it at
+launch. So a missing value is a choice never made and reads as Auto, and a stored `ask`
+is a choice made and stays Ask. Someone who never opened that picker finds Auto there;
+someone who chose finds their choice. A value nobody knows reads as Ask, never as a
+wider mode.
+
+**One start.** The forms (New session, Attach a project, Resume) choose among the same
+four, beginning with Settings', in place of D185's box: there, bypass is still called
+**Skip permissions**, and the choice is for that session only. A menu keeps **Skipping
+permissions ▸**, and has **In Auto ▸** beside it where Settings start in another mode;
+where they start in Auto, its own starts are that already. LampMaster's `start_session`
+takes `auto`; LampMaster itself still starts in Ask, now said by name. A start whose
+code names no mode starts in Auto (`NewSession.Start`), and a tmux start on another
+machine always carries one: it used to leave it out when nothing was chosen there.
+
+**The phone** starts, resumes and moves in the mode the Mac stored, Auto where it does
+not know it. Bypass is never its default: it is picked there, where the Mac allows it.
+Before, its resumes and moves passed nothing.
+
+**Never a start broken.** A Claude Code that does not know a mode ends before it
+starts. So what starts it first reads `--help` of the `claude` about to run, on that
+machine and in the person's own shell, alias and PATH included, and passes the flag
+only where `--permission-mode` lists the mode (`StartLine.swift`). Not listed, no
+answer, or a shell the check is not written for (it is written for bash, zsh, ksh and
+fish): it starts without, and one line in its terminal says that LampBoard could not
+see that this Claude Code offers the mode. A background start has no terminal yet, and
+the line is in LampBoard's log. The answer is not kept: asking costs 0.08 s on the
+Linux node, in a shell that starts anyway, and an answer kept would need the same shell
+to know which `claude` it is about, or be wrong after a downgrade and break the start.
+
+**Auto refused later.** Anthropic's page on permission modes says that a session whose
+account, model or settings do not allow Auto starts in Manual, and that after 3 blocks
+in a row or 20 in all Auto pauses and asks. Both end in Claude Code's own dialog, and
+the notification of that dialog is what turns the row amber, whatever its mode says:
+the Hub, the node and the phone read that one status. A refused Auto reports `default`
+in its hooks, so the panel's card may answer its asks again. A paused one still reports
+`auto`, so the panel puts up no card (D139) and the answer is given in its terminal.
+
+**Not part of it.** A task of the Registro runs with the permissions its plan gives it
+(`acceptEdits` and a short list of tools, D191). Another agent (D192) has no mode of
+LampBoard's. The commands offered to copy are the person's to run as they are.
+
+**Why.** The person, 29 November 2026: Auto is the default unless they ask to skip.
+They work in many sessions at once and do not want to sit by each one's prompts.
+
+**Measured** by `StartModeSuite`: every line run for real in bash, and in zsh and fish
+where the machine has them, with a `claude` that offers the mode, one older whose help
+says "auto" elsewhere, one whose help fails; here, over there, ending when closed, in
+the background; the pane's shell left after a failure. `claude --help` of 2.1.332 read
+by the same check. `Scripts/test-lampd.sh` starts one in a real tmux pane over ssh.
+
+**Not measured:** a real session refused Auto by its account, and one paused by its
+blocks. What Claude Code does there is its documentation's word, and its 2.1.332 says
+the same ("falling back to default"). A turn Auto's own check stopped for want of a
+verdict ends as a turn does: whether its row should read otherwise needs one seen.
+
+**Signal to revisit:** a start that shows the line on a Claude Code that has Auto (the
+help changed its shape); a row green over a session that Auto stopped.
