@@ -162,7 +162,7 @@ struct MockChevron: View {
             p.move(to: CGPoint(x: 6, y: 3.5)); p.addLine(to: CGPoint(x: 10.5, y: 8)); p.addLine(to: CGPoint(x: 6, y: 12.5))
         }
         .applying(CGAffineTransform(scaleX: 14 / 16, y: 14 / 16))
-        .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        .stroke(style: StrokeStyle(lineWidth: 1.6 * 14 / 16, lineCap: .round, lineJoin: .round))
         .frame(width: 14, height: 14)
         .rotationEffect(.degrees(open ? 90 : 0))
     }
@@ -171,7 +171,8 @@ struct MockChevron: View {
 struct MockDots: View {
     var size: CGFloat = 14
     var body: some View {
-        let k = size / 16, r: CGFloat = k
+        // `r="1"`, filled and stroked by 1.6: 1.8 from its middle.
+        let k = size / 16, r: CGFloat = 1.8 * k
         Canvas { context, _ in
             for x in [3.5, 8.0, 12.5] {
                 context.fill(Path(ellipseIn: CGRect(x: x * k - r, y: 8 * k - r, width: 2 * r, height: 2 * r)), with: .foreground)
@@ -295,6 +296,27 @@ struct MockCount: View {
     }
 }
 
+/// The mock's sun, beside Today: 14 points.
+struct MockSun: View {
+    private static let rays: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+        (8, 1.5, 0, 1.6), (8, 12.9, 0, 1.6), (1.5, 8, 1.6, 0), (12.9, 8, 1.6, 0),
+        (3.4, 3.4, 1.1, 1.1), (11.5, 11.5, 1.1, 1.1), (12.6, 3.4, -1.1, 1.1), (4.5, 11.5, -1.1, 1.1),
+    ]
+
+    var body: some View {
+        Path { p in
+            p.addEllipse(in: CGRect(x: 5.4, y: 5.4, width: 5.2, height: 5.2))
+            for (x, y, dx, dy) in Self.rays {
+                p.move(to: CGPoint(x: x, y: y))
+                p.addLine(to: CGPoint(x: x + dx, y: y + dy))
+            }
+        }
+        .applying(CGAffineTransform(scaleX: 14 / 16, y: 14 / 16))
+        .stroke(style: StrokeStyle(lineWidth: 1.6 * 14 / 16, lineCap: .round, lineJoin: .round))
+        .frame(width: 14, height: 14)
+    }
+}
+
 /// The mock's tray (`IC.tray`), 14 points.
 struct MockTray: View {
     var body: some View {
@@ -308,7 +330,7 @@ struct MockTray: View {
             p.addLine(to: CGPoint(x: 9.5, y: 11)); p.addLine(to: CGPoint(x: 10.5, y: 9.5)); p.addLine(to: CGPoint(x: 14, y: 9.5))
         }
         .applying(CGAffineTransform(scaleX: 14 / 16, y: 14 / 16))
-        .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        .stroke(style: StrokeStyle(lineWidth: 1.6 * 14 / 16, lineCap: .round, lineJoin: .round))
         .frame(width: 14, height: 14)
     }
 }
