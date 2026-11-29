@@ -32,6 +32,7 @@ enum RoleChainSuite {
             t.expectEqual(text(RoleChain.tree(team)), "ceo(cto(qa) cmo)")
             t.expectEqual(text(RoleChain.tree([role("qa", "cto"), role("cto", "ceo"), role("ceo")])), "ceo(cto(qa))")
             t.expectEqual(text(RoleChain.tree([role("a", "gone"), role("b", "a")])), "a(b)")
+            t.expectEqual(text(RoleChain.tree([role("a", "gone"), role("c")])), "a c", "in the team's order")
             t.expectEqual(text(RoleChain.tree([role("a", "b"), role("b", "a"), role("c")])), "c a(b)")
             t.expectEqual(text(RoleChain.tree([role("a", "a")])), "a")
             t.expectEqual(text(RoleChain.tree([])), "")

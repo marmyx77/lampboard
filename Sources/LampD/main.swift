@@ -450,19 +450,19 @@ case "role":
     switch arguments.dropFirst().first {
     case "test":
         guard let project = option("project") else { fail("role test --project p [--role r] [--no-hello] [--json]") }
-        let runtime: (String) -> String? = { $0 == "claude" ? TaskRunner.locateClaude(environment: environment) : nil }
-        let probe = RoleProbe(process: LiveTaskProcess(), trusted: environment, runtime: runtime,
+        let surroundings = RunSurroundings.live(paths: paths, environment: environment)
+        let probe = RoleProbe(process: LiveTaskProcess(), trusted: surroundings.environment,
                               log: { FileHandle.standardError.write(Data("lampd: \($0.line)\n".utf8)) })
         output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"),
-                                  json: arguments.contains("--json"), probe: probe)
+                                  json: arguments.contains("--json"), probe: probe, unsure: surroundings.unsure)
     case "list", "pause", "resume", "terminate", "retry":
         let verb = arguments[1]
         guard let project = option("project") else { fail("role \(verb) needs --project") }
         guard let runs = SystemdRoleRuns(paths: paths, environment: environment) else { fail("no systemctl on this machine", code: 1) }
         let log: (String) -> Void = { FileHandle.standardError.write(Data("lampd: \($0)\n".utf8)) }
-        let runtime: (String) -> String? = { $0 == "claude" ? TaskRunner.locateClaude(environment: environment) : nil }
-        let keeper = RoleKeeper(paths: paths, runs: runs, probe: RoleProbe(process: LiveTaskProcess(), trusted: environment, runtime: runtime,
-                                                                           log: { log($0.line) }), log: log)
+        let probe = RoleProbe(process: LiveTaskProcess(), trusted: RunSurroundings.live(paths: paths, environment: environment).environment,
+                              log: { log($0.line) })
+        let keeper = RoleKeeper(paths: paths, runs: runs, probe: probe, log: log)
         if verb == "list" {
             output = RoleCommand.list(project: project, json: arguments.contains("--json"), keeper: keeper)
         } else {

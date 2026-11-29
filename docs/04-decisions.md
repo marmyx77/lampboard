@@ -7937,7 +7937,13 @@ shown.
 **Decided.** `lampd role test` looks at the role's folder, its agent's program, its version
 and the names of the sign-in variables, then asks the agent to say hello.
 
-- The program is found on `lampd`'s own PATH; the role's settings choose neither it nor its
+- The hello is the run's own: its environment (systemd's for the user, and over it what the
+  executor sets, taken from the running service and not from the shell that asks), its
+  folder, its account, and for Claude Code its command line, made by the run's code. What is
+  said of the sign-in is what that agent was given. What could not be had as a run has it is
+  said, and the test is then no pass. Its first form told of a key and of Bedrock the agent
+  never received (29 November 2026).
+- The program is found as the run finds it; the role's settings choose neither it nor its
   loader, shell start-up or proxy. A relative folder of the PATH is skipped.
 - A check and a log hold fixed words, an exit code and an error's type: never what the agent
   printed, which can be a key. Paperclip copies the first line of Codex's and opencode's

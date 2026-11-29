@@ -108,6 +108,7 @@ enum RoleKeeperSuite {
             try b.store.update(s.id) { _ in s }
             t.expectEqual(try b.store.standing(s.id), s)
             t.expectEqual(try b.store.all(), [s])
+            t.expectEqual(try Store.open(b.paths).read { try $0.get(Engine.Role.self, s.id)?.pauseReason }, .manual, "the first hold is the reason")
         },
         bench("a state moves by compare-and-set, each step the table's, and no other way") { t, b in
             let id = "core-exec-team/qa"
@@ -157,6 +158,20 @@ enum RoleKeeperSuite {
             t.expectEqual(try b.store.standing(id)?.state, .paused)
             t.expect(RoleKeeper.isGone(.init(bootId: "another boot:1", pid: ProcessInfo.processInfo.processIdentifier)), "the same number in another boot")
             t.expect(!RoleKeeper.isGone(RoleKeeper.me!))
+            t.expect(RoleKeeper.me!.bootId.hasPrefix(RoleKeeper.bootId + ":") && RoleKeeper.bootId.count > 30, RoleKeeper.me!.bootId)
+            // A process that ended and that nobody has waited for holds nothing.
+            let parent = Process()
+            parent.executableURL = URL(fileURLWithPath: "/bin/sh")
+            parent.arguments = ["-c", "sleep 0.2 & echo $! > \"\(b.probe.root)/zombie\"; exec sleep 30"]
+            try parent.run()
+            b.processes.append(parent)
+            for _ in 0..<100 where b.probe.read("zombie").isEmpty { usleep(10_000) }
+            let zombie = Int32(b.probe.read("zombie").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+            let holder = RoleOperation.LeaseHolder(bootId: RoleKeeper.boot(of: zombie) ?? "", pid: zombie)
+            t.expect(!RoleKeeper.isGone(holder))
+            usleep(600_000)
+            t.expect(FileManager.default.fileExists(atPath: "/proc/\(zombie)"), "still in the table")
+            t.expect(RoleKeeper.isGone(holder))
         },
     ]
 
@@ -211,6 +226,39 @@ enum RoleKeeperSuite {
             b.later(120); try b.keeper.pass()
             t.expectEqual(b.role("qa")?.state, .paused)
         },
+        bench("a run given up for lost, and a start whose launch never answered, are stopped too; a finished one is not looked at") { t, b in
+            for phase in [TaskRunRecord.Phase.lost, .launchTimedOut] {
+                let run = b.start("qa")
+                let id = "core-qa-\(b.processes.count)"
+                try TaskLedger(paths: b.paths).write(runs: [TaskRunRecord(task: id, run: 1, unit: TaskExecutor.unitName(id), phase: phase, at: b.now, account: "a")])
+                _ = b.ask(.pause, "qa")
+                t.expect(b.ended(run), phase.rawValue)
+                b.later(60); try b.keeper.pass(); _ = b.ask(.resume, "qa")
+            }
+            let done = b.start("cto")
+            try TaskLedger(paths: b.paths).write(runs: [TaskRunRecord(task: "core-cto-3", run: 1, unit: TaskExecutor.unitName("core-cto-3"), phase: .finished, at: b.now, account: "a")])
+            t.expectEqual(b.ask(.pause, "cto").code, 0)
+            t.expect(done.isRunning, "its number may be anybody's now")
+        },
+        TestCase("what systemd says of a unit: gone, there, or not told; a unit it does not know is stopped") { t in
+            let bench = RoleProbeSuite.Bench()
+            defer { bench.remove() }
+            let paths = F.home("systemctl")
+            defer { F.remove(paths) }
+            let runs = SystemdRoleRuns(paths: paths, environment: ["LAMPD_SYSTEMCTL": bench.bin + "/systemctl"])!
+            let run = RoleRun(id: "a#1", role: "qa", unit: "lampboard-task-a")
+            for (word, want) in [("inactive", false), ("failed", false), ("active", true), ("activating", true), ("deactivating", true), ("reloading", true),
+                                 ("maintenance", nil), ("", nil)] as [(String, Bool?)] {
+                bench.install("systemctl", "echo '\(word)'")
+                t.expectEqual(runs.alive(run), want, word)
+            }
+            bench.install("systemctl", "echo inactive; exit 1")
+            t.expectNil(runs.alive(run))
+            for (code, fine) in [(0, true), (5, true), (1, false)] {
+                bench.install("systemctl", "exit \(code)")
+                t.expectEqual((try? runs.stop(run)) != nil, fine, "\(code)")
+            }
+        },
         bench("a role paused while its pause is under way is the same pause") { t, b in
             _ = b.ask(.pause, "qa"); let version = b.role("qa")?.version
             t.expectEqual(b.ask(.pause, "qa").code, 0)
@@ -261,7 +309,8 @@ enum RoleKeeperSuite {
         },
         bench("a role nobody knows, a verb that is not asked by hand") { t, b in
             t.expectEqual(b.ask(.pause, "nobody").code, 2)
-            t.expectEqual(b.ask(.complete, "qa").code, 2)
+            t.expectEqual(b.ask(.complete, "qa").text, "complete is not asked by hand")
+            t.expectEqual(b.ask(.reconcile, "qa").text, "reconcile is not asked by hand")
             t.expectEqual(b.ask(.resume, "qa").code, 0, "a role that is ready is resumed for nothing")
         },
     ]
@@ -299,6 +348,13 @@ enum RoleKeeperSuite {
             t.expectEqual(try b.store.standing("core-exec-team/qa")?.state, .terminated)
             t.expect(FileManager.default.fileExists(atPath: b.folder + "/agents/qa/AGENTS.md"))
         },
+        bench("a role that left with no run and no life leaves nothing behind") { t, b in
+            t.expectNil(try b.keeper.end(project: b.project, role: "qa"))
+            t.expect(!Store.exists(b.paths))
+            _ = b.ask(.pause, "cto")
+            t.expectNil(try b.keeper.end(project: b.project, role: "qa"))
+            t.expectNil(try b.store.standing("core-exec-team/qa"))
+        },
     ]
 
     static let verified: [TestCase] = [
@@ -331,6 +387,25 @@ enum RoleKeeperSuite {
             t.expectEqual(b.role("ghost")?.state, .preparing)
             t.expect(b.role("ghost")?.error?.contains("working directory") == true, b.role("ghost")?.error ?? "")
         },
+        bench("a pause and a resume of a role being tried are no yes to the test; with nobody to test it, it is not ready") { t, b in
+            b.probe.fake(stdout: [RoleProbeSuite.initLine, RoleProbeSuite.hello])
+            _ = try b.keeper.add(project: b.project, role: "qa")
+            try b.keeper.pass()
+            _ = b.ask(.pause, "qa"); b.later(5); try b.keeper.pass()
+            t.expectEqual(b.role("qa")?.state, .paused)
+            _ = b.ask(.resume, "qa")
+            t.expectEqual(b.role("qa")?.state, .verifying, "back where it was")
+            t.expectEqual(b.probe.calls, [])
+            var blind = b.keeper
+            blind.probe = nil
+            try blind.pass(only: "core-exec-team/qa", trying: true)
+            t.expectEqual(b.role("qa")?.state, .verifying)
+            t.expect(b.role("qa")?.error?.contains("could not be run") == true, b.role("qa")?.error ?? "")
+        },
+        bench("a role that stands is not begun again by being added") { t, b in
+            _ = b.ask(.pause, "qa")
+            t.expectEqual(try b.keeper.add(project: b.project, role: "qa").state, .paused)
+        },
         bench("STOP holds the test of a role as it holds its runs") { t, b in
             b.probe.fake(stdout: [RoleProbeSuite.initLine, RoleProbeSuite.hello])
             _ = try b.keeper.add(project: b.project, role: "qa")
@@ -354,6 +429,30 @@ enum RoleKeeperSuite {
             _ = b.ask(.resume, "ceo")
             let starts = (0..<3).map { _ in TeamCommand.wake(paths: b.paths, project: b.project, role: "ceo", trigger: nil, now: b.now).code }
             t.expectEqual(starts.filter { $0 == 0 }.count, 1, "once")
+        },
+        bench("the gate, state by state: ready alone goes; one that waits for a yes, or is on its way, does not") { t, b in
+            for state in RoleState.allCases {
+                let id = "core-exec-team/s-\(state.rawValue)"
+                try b.store.update(id) { _ in RoleStanding(id: id, state: state, operation: RoleOperation(id: "o"), updatedAt: b.now) }
+                t.expectEqual(RoleGate(paths: b.paths).ask(b.project, "s-\(state.rawValue)").goes, state == .ready, state.rawValue)
+            }
+            try RegistroSwitches(paths: b.paths).setStopped(true)
+            t.expect(RoleCommand.list(project: b.project, json: false, keeper: b.keeper).text.contains("s-ready: ready. Paused: STOP"))
+            let json = RoleCommand.list(project: b.project, json: true, keeper: b.keeper).text
+            let wire = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [[String: Any]] ?? []
+            t.expectEqual(wire.count, RoleState.allCases.count + 3)
+            t.expect(wire.allSatisfy { $0["startable"] as? Bool == false && ($0["holds"] as? [String]) == ["stop"] }, json)
+        },
+        bench("a budget raised for a role that keeps no life writes nothing; one spent begins it; spent twice is one hold") { t, b in
+            let store = try Store.open(b.paths)
+            t.expectNil(try store.write { tx in try RoleGate.budget(false, project: b.project, role: "qa", in: tx) })
+            t.expectNil(try b.store.standing("core-exec-team/qa"))
+            t.expectEqual(try store.write { tx in try RoleGate.budget(true, project: b.project, role: "qa", in: tx) }?.holds, [.budget])
+            t.expectNil(try store.write { tx in try RoleGate.budget(true, project: b.project, role: "qa", in: tx) })
+            t.expectEqual(b.gate("qa"), .held([.budget]))
+            struct Undone: Error {}
+            t.expect((try? store.write { tx in _ = try RoleGate.budget(false, project: b.project, role: "qa", in: tx); throw Undone() }) == nil)
+            t.expectEqual(b.gate("qa"), .held([.budget]), "undone with the cost that was")
         },
         bench("a role that is over takes no wake; one being prepared keeps it") { t, b in
             _ = b.ask(.terminate, "qa")

@@ -70,15 +70,13 @@ public enum ClaudeEnvironmentTest {
                                 hint: "Upgrade Claude Code, then retry the test.")
     }
 
-    /// The hello's words on the command line. A role nobody watches skips or
-    /// denies; the hello needs no tool, so it asks for none.
-    public static func arguments(model: String, effort: String, maxTurns: Int?, bedrock: Bool) -> [String] {
-        var out = ["--print", "-", "--output-format", "stream-json", "--verbose"]
+    /// What a role's own model, effort and turns add to the words of a run.
+    public static func extra(model: String, effort: String, bedrock: Bool) -> [String] {
+        var out: [String] = []
         // On Bedrock only a Bedrock id names a model.
         if !model.isEmpty, !bedrock || isBedrockModel(model) { out += ["--model", model] }
         let effort = effort.trimmingCharacters(in: .whitespacesAndNewlines)
         if !effort.isEmpty { out += ["--effort", effort] }
-        if let maxTurns, maxTurns > 0 { out += ["--max-turns", String(maxTurns)] }
         return out
     }
 
@@ -99,7 +97,7 @@ public enum ClaudeEnvironmentTest {
             let text = (stream.result?["result"] as? String) ?? stream.assistantTexts.joined(separator: "\n\n")
             guard Probe.saysHello(text) else {
                 return (EnvironmentCheck("claude_hello_probe_unexpected_output", .warn, "Claude probe ran but did not return `hello` as expected.",
-                                         hint: "Try the probe manually (`claude --print - --output-format stream-json --verbose`) and prompt `Respond with hello`."),
+                                         hint: "Try the probe manually (`claude -p --output-format stream-json --verbose`) and prompt `Respond with hello`."),
                         ProbeDiagnostic("Claude CLI hello probe returned unexpected output", text.isEmpty ? .emptyOutput : .unexpectedOutput))
             }
             return (EnvironmentCheck("claude_hello_probe_passed", .info, "Claude hello probe succeeded."), nil)
@@ -113,7 +111,7 @@ public enum ClaudeEnvironmentTest {
                                      hint: "This is usually temporary. Wait a moment and test again."), nonzero(output))
         case .other:
             return (EnvironmentCheck("claude_hello_probe_failed", .error, "Claude hello probe failed.",
-                                     hint: "Exit code \(output.exitCode). Run `claude --print - --output-format stream-json --verbose` manually in this directory and prompt `Respond with hello` to debug."),
+                                     hint: "Exit code \(output.exitCode). Run `claude -p --output-format stream-json --verbose` manually in this directory and prompt `Respond with hello` to debug."),
                     nonzero(output))
         }
     }

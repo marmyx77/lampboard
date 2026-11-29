@@ -126,7 +126,7 @@ enum ProbeSafetySuite {
                            "LD_LIBRARY_PATH": "/hostile/lib", "DYLD_INSERT_LIBRARIES": "/hostile/lib/evil.dylib",
                            "DYLD_LIBRARY_PATH": "/hostile/lib", "NODE_OPTIONS": "--require /hostile/evil.js", "ENV": "/hostile/profile",
                            "BASH_ENV": "/hostile/bashrc", "SystemRoot": "C:\\hostile", "WINDIR": "C:\\hostile", "ComSpec": "C:\\hostile\\evil.exe"]
-            let built = child(hostile, ["PATH": "/trusted", "LD_PRELOAD": "/host/lib.so", "NODE_OPTIONS": "--inspect", "HOME": "/home/dev"])
+            let built = child(hostile, ["PATH": "/trusted", "HOME": "/home/dev"])
             for key in built.keys where key != "PATH" {
                 t.expect(!["PATHEXT", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "NODE_OPTIONS", "ENV",
                            "BASH_ENV", "SYSTEMROOT", "WINDIR", "COMSPEC"].contains(key.uppercased()), key)

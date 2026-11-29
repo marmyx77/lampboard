@@ -9,7 +9,7 @@ import Foundation
 public struct ProjectGoal: Codable, Equatable, Sendable {
     public enum Status: String, Codable, Sendable, CaseIterable { case planned, active, achieved, cancelled }
 
-    public static let maxWords = 2000
+    public static let maxWords = 4000
     public static let maxMeasure = 200
 
     public var text: String

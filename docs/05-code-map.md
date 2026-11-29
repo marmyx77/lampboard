@@ -1,13 +1,13 @@
 # Code map
 
-~152,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~153,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  47,107 lines · 310 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  47,096 lines · 310 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  29,537 lines · 179 files   1963 cases, instantaneous
+  LampBoardTests/  29,779 lines · 180 files   1964 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         12,163 lines · 109 files   lampd: the Linux machine's service
+  LampDKit/         12,260 lines · 110 files   lampd: the Linux machine's service
   LampD/              787 lines · 1 files   lampd's command line
-  LampDTests/         6,991 lines · 28 files   lampd's suite, on Linux
+  LampDTests/         7,167 lines · 28 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2558,9 +2558,9 @@ A role's environment tested before it is trusted (D231): pure parts, the machine
 work in `LampDKit/RoleProbe.swift`.
 
 ### `ProbeEnvironment.swift`
-Which program a test runs and with which variables: the trusted environment is this
-process's own, the role's is denied but for what is named; never a relative folder
-of the PATH, never a role's proxy or loader.
+Which program a test runs and with which variables: the trusted environment is the
+one a run is given, the role's is denied but for what is named; never a relative
+folder of the PATH, never a role's proxy or loader.
 
 ### `ProbeDiagnostics.swift`
 A sign-in link taken out of an agent's output only when it is the provider's own
@@ -3354,7 +3354,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1963 cases
+## `LampBoardTests/` — 1964 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3464,7 +3464,7 @@ script, before it was split. The most important ones:
 | `NodeActionsSuite` | a device's actions (W3): no command from an argument that is not one; Bypass refused until turned on; End leaving a reused pid's program running and ending the process its file names; a second Move refused by the first one's lock, a stale lock taken over; Resume refused while a live process holds the conversation; a second `claude attach` refused while the first is open; the look naming each process with its start; the attachments folder made inside the project, refused through a link out |
 | `ProbeSafetySuite` · `ProbeTablesSuite` | a test of a role runs the trusted program with the variables named and no others; a sign-in link only of the provider's own sites; a log's fixed words |
 | `RoleChainSuite` | who answers to whom: the managers, the tree, what breaks a chain and who is left alone by an end |
-| `RoleLifecycleSuite` · `RoleWorkSuite` | a role's table, state by command; its several holds, STOP among them and weakened by no command; the work's lease, the waits, what parks until a person, the verdict on a test. `RoleLifecycleFixtures.swift` is a role's life in memory |
+| `RoleLifecycleSuite` · `RoleWorkSuite` · `RoleEdgesSuite` | a role's table, state by command; its several holds, STOP among them and weakened by no command; the work's lease, the waits, what parks until a person, the verdict on a test. `RoleLifecycleFixtures.swift` is a role's life in memory |
 | `MacNodeSyncSuite` | the Mac's side of a node with `lampd` (W5): the tunnel's port beside `lampd`'s socket, a stranger waited for; an event forwarded twice taken once; the Mac's own routes refused through a node; the panel's choices as commands, a new row sending nothing; the migration losing to the phone's choices; read both ways, once, never a newer answer; D48 leaving the hooks of a node with `lampd`; an ask not held while away; the last word before sleep; what a node handed to the phone carries |
 | `MacNodeLinkSuite` | the Mac and `lampd` (W5): the tunnel's port goes to `lampd` after three healthy beats and comes back at the first no or after the silence; the secondary port is the next one; a line from the Mac carries one thing and never a device's focus; lines read back as written; Bypass from the start only when the Mac's mode is Bypass; the migration's merge, last written wins and a tie keeps the node's |
 | `RemoteMoveSuite` | moving a conversation from another machine: only a start time that is one, never init; a process that is not the one named is left alone, the one named is ended |
@@ -3727,7 +3727,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |
 | `TeamWaker.swift` | the teams on the Registro's round, with `executor` on: the deferred tasks whose answers are all in resumed (the person's own, and those of the teams in `teams`), and for the projects in `teams` only: each Org chart director offered a wake on a new digest, or once on the digest a run just ended on, which the brake skips; a wake it lets go started as an automatic task with the digest as its instructions, on the director's last session — rotated from the handoff note when `SessionRotation` says so — and `team done` when the start fails; a director whose last start or run was cut short not woken again; the assigned-work invariant over the executor's live runs and the queued wakes, each absence one problem that a passing probe closes |
-| `RoleProbe.swift` · `RoleCommand.swift` | `lampd role test --project p [--role r] [--no-hello] [--json]` (D231): the role's folder, its agent's program on this process's own PATH, its version where the model wants one, how it signs in by the names of the variables set, then the agent asked to say hello — the one step that spends, held by STOP and left out by `--no-hello`; nothing the agent printed is shown or logged, no credential file is opened; exit 0 pass, 3 to look at, 1 failed |
+| `RoleProbe.swift` · `RoleCommand.swift` · `RunSurroundings.swift` | `lampd role test --project p [--role r] [--no-hello] [--json]` (D231): the role's folder, its agent's program as a run finds it, its version where the model wants one, how it signs in by the names of the variables the agent is given, all in the environment a run gets (systemd's for the user, and what the service's executor sets over it), then the agent asked to say hello — the one step that spends, held by STOP and left out by `--no-hello`; nothing the agent printed is shown or logged, no credential file is opened; exit 0 pass, 3 to look at, 1 failed |
 | `RoleKeeper.swift` · `RoleRuns.swift` · `EngineRoleStore.swift` · `Store/StoreMigrations+Roles.swift` | a role's life (D230, D233): what the person asks of it (`lampd role list`, `pause`, `resume`, `terminate`, `retry`), the passes that carry it out (the round's takes every phase but the test), its runs stopped and proven gone by their units, its standing in `roles` with `roleWork` and `roleStops` beside it, a state moved by compare-and-set |
 | `RoleFiles.swift` · `RoleCommand+Files.swift` | a role's files on the disk (`lampd role files`, `read`, `write`, `remove`), a link anywhere on the way refused; what a fresh session of it begins with, and the fingerprint a change of them makes another; the team as a tree (`lampd role chart`) |
 | `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure |

@@ -67,7 +67,8 @@ public enum RoleCommand {
         return .success((slug, config))
     }
 
-    public static func test(paths: LampDPaths, project: String, role: String?, hello: Bool, json: Bool, probe: RoleProbe) -> TeamCommand.Output {
+    public static func test(paths: LampDPaths, project: String, role: String?, hello: Bool, json: Bool, probe: RoleProbe,
+                            unsure: [String] = []) -> TeamCommand.Output {
         // A test spends: STOP holds it as it holds everything else.
         if hello, RegistroSwitches(paths: paths).stopped(project: project) {
             return .init(text: "\(project) is stopped: nothing is started (--no-hello tests without starting the agent)", code: 3)
@@ -75,7 +76,8 @@ public enum RoleCommand {
         switch config(paths: paths, project: project, role: role) {
         case .failure(let error): return .init(text: "\(error)", code: 2)
         case .success(let (slug, config)):
-            let result = probe.test(config, hello: hello)
+            var result = probe.test(config, hello: hello)
+            result.checks += unsure.map { EnvironmentCheck("run_environment_unsure", .warn, $0) }
             return .init(text: json ? encoded(result) : text(result, name: "\(project)/\(slug)"), code: code(result))
         }
     }

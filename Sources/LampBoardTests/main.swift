@@ -93,6 +93,7 @@ let suites: [TestSuite] = [
     RoleChainSuite.suite,
     RoleLifecycleSuite.suite,
     RoleWorkSuite.suite,
+    RoleEdgesSuite.suite,
     TeamsSuite.suite,
     EngineSuite.suite,
     TeamWorkSuite.suite,

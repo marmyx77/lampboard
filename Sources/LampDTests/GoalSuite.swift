@@ -63,7 +63,7 @@ enum GoalSuite {
             t.expectNotNil(after(.init(text: String(repeating: "a", count: G.maxWords))))
             t.expect(!refused(.init(text: String(repeating: "a", count: G.maxWords + 1))).isEmpty)
             t.expectNotNil(after(.init(text: "  " + String(repeating: "a", count: G.maxWords) + "  ")))
-            t.expectEqual(G.maxWords, 2000)
+            t.expectEqual(G.maxWords, 4000)
         },
         TestCase("a word on an older revision is refused; one on no goal expects none") { t in
             let made = after(.init(text: "x", expecting: 0))

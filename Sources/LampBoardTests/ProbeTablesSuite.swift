@@ -9,9 +9,7 @@ enum ProbeTablesSuite {
                              "ANTHROPIC_SMALL_FAST_MODEL", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_USE_BEDROCK", "ANTHROPIC_BEDROCK_BASE_URL",
                              "AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE",
                              "AWS_REGION", "AWS_DEFAULT_REGION", "CODEX_HOME", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"]
-    static let hostKeys = ["HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "PATH", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-                           "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
-                           "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"]
+    static let hostKeys = ["HOME", "PATH", "LANG", "HTTP_PROXY", "http_proxy", "LD_PRELOAD", "NODE_OPTIONS", "EXTRA"]
 
     static func output(_ stdout: String = "", _ stderr: String = "", exit: Int32 = 0, late: Bool = false) -> ProbeOutput {
         ProbeOutput(exitCode: exit, stdout: stdout, stderr: stderr, timedOut: late)
@@ -20,17 +18,17 @@ enum ProbeTablesSuite {
     static let suite = TestSuite("ProbeTables", environment + links + versions + claude + codex + openCode)
 
     static let environment: [TestCase] = [
-        TestCase("the child's environment is the two lists and nothing else, each key from its own side") { t in
+        TestCase("the child's environment is the run's, whole, and over it the role's own keys, each named, and no other") { t in
             var role: [String: String] = [:], trusted: [String: String] = [:]
-            for key in callerKeys + hostKeys + ["EXTRA", "LD_PRELOAD"] { role[key] = "role-\(key)"; trusted[key] = "host-\(key)" }
-            var want: [String: String] = [:]
+            for key in callerKeys + hostKeys { role[key] = "role-\(key)"; trusted[key] = "host-\(key)" }
+            var want = trusted
             for key in callerKeys { want[key] = "role-\(key)" }
-            for key in hostKeys { want[key] = "host-\(key)" }
             t.expectEqual(ProbeEnvironment.child(role: role, trusted: trusted), want)
-            t.expectEqual(ProbeEnvironment.child(role: [:], trusted: trusted).keys.sorted(), hostKeys.sorted(), "a key of the machine's is not the role's")
+            t.expectEqual(ProbeEnvironment.child(role: [:], trusted: trusted), trusted, "with nothing of the role's it is the run's")
+            t.expectEqual(ProbeEnvironment.child(role: role, trusted: [:]).keys.sorted(), callerKeys.sorted())
         },
-        TestCase("blank values are not values; a key written in its own case wins over another") { t in
-            t.expectEqual(ProbeEnvironment.child(role: ["ANTHROPIC_API_KEY": "  ", "AWS_REGION": ""], trusted: ["PATH": " ", "HOME": "/h"]), ["HOME": "/h"])
+        TestCase("a key the role sets empty takes the machine's away; one written in its own case wins over another") { t in
+            t.expectEqual(ProbeEnvironment.child(role: ["ANTHROPIC_API_KEY": "  "], trusted: ["HOME": "/h", "ANTHROPIC_API_KEY": "k"]), ["HOME": "/h"])
             t.expectEqual(ProbeEnvironment.child(role: ["AWS_REGION": "a", "aws_region": "b"], trusted: [:]), ["AWS_REGION": "a"])
         },
         TestCase("the program: the first folder that has it, then the home's .local/bin; never a path, a relative folder, an empty name") { t in
@@ -54,7 +52,7 @@ enum ProbeTablesSuite {
             t.expectEqual(SafeLoginURL.normalized("HTTPS://claude.ai"), "https://claude.ai/")
             t.expectEqual(SafeLoginURL.normalized("https://anthropic.com/a/b"), "https://anthropic.com/a/b")
             for bad in ["https://claude.ai/login?", "https://claude.ai/login#", "https://@claude.ai/login", "https://user@claude.ai/", "https://claude.ai:80/",
-                        "https://claude%2Eai/", "https://cl\u{0430}ude.ai/", "https://claude.ai\\@evil.example/", "//claude.ai/login", "claude.ai/login",
+                        "https://claude%2Eai/", "https://cl\u{0430}ude.ai/", "https://\u{00e9}.claude.ai/", "https://claude.ai\\@evil.example/", "//claude.ai/login", "claude.ai/login",
                         "ftp://claude.ai/", "https:///login", "https://xclaude.ai/", "https://claude.ai./login", "https://claude.ai\t/login",
                         " https://claude.ai/login", "https://claude.ai/login\u{0}", "https://claude.ai/login\nhttps://evil.example"] {
                 t.expectNil(SafeLoginURL.normalized(bad), bad.debugDescription)
@@ -138,17 +136,16 @@ enum ProbeTablesSuite {
             t.expectEqual(warned.hint, "Unset ANTHROPIC_API_KEY if you want subscription-based Claude login behavior.")
             t.expectEqual(ClaudeEnvironmentTest.authCheck(role: ["ANTHROPIC_API_KEY": " "], host: [:]).code, "claude_subscription_mode_possible")
         },
-        TestCase("the words: a model on Bedrock only when it is Bedrock's; no turns below one; a spaced effort trimmed") { t in
-            let base = ["--print", "-", "--output-format", "stream-json", "--verbose"]
-            func words(_ model: String = "", _ effort: String = "", _ turns: Int? = nil, _ bedrock: Bool = false) -> [String] {
-                Array(ClaudeEnvironmentTest.arguments(model: model, effort: effort, maxTurns: turns, bedrock: bedrock).dropFirst(base.count))
+        TestCase("what a role adds to a run's words: a model on Bedrock only when it is Bedrock's; a spaced effort trimmed") { t in
+            func words(_ model: String = "", _ effort: String = "", _ bedrock: Bool = false) -> [String] {
+                ClaudeEnvironmentTest.extra(model: model, effort: effort, bedrock: bedrock)
             }
-            t.expectEqual(ClaudeEnvironmentTest.arguments(model: "", effort: " ", maxTurns: 0, bedrock: false), base)
-            t.expectEqual(words("m", " low ", 1), ["--model", "m", "--effort", "low", "--max-turns", "1"])
-            t.expectEqual(words("m", "", nil, true), [])
-            t.expectEqual(words("us.anthropic.m", "", nil, true), ["--model", "us.anthropic.m"])
-            t.expectEqual(words("arn:aws:bedrock:x", "", nil, true), ["--model", "arn:aws:bedrock:x"])
-            t.expectEqual(words("anthropic.m", "", nil, true), [])
+            t.expectEqual(words("", " "), [])
+            t.expectEqual(words("m", " low "), ["--model", "m", "--effort", "low"])
+            t.expectEqual(words("m", "", true), [])
+            t.expectEqual(words("us.anthropic.m", "", true), ["--model", "us.anthropic.m"])
+            t.expectEqual(words("arn:aws:bedrock:x", "", true), ["--model", "arn:aws:bedrock:x"])
+            t.expectEqual(words("anthropic.m", "", true), [])
         },
         TestCase("the version: enough says nothing; unknown is not enough") { t in
             t.expectNil(ClaudeEnvironmentTest.versionCheck(model: "m", minimum: "2.1.0", found: "2.1.0"))
@@ -171,7 +168,7 @@ enum ProbeTablesSuite {
             let spoken = outcome(output(#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hello"}]}}"#))
             t.expectEqual(spoken.0.code, "claude_hello_probe_passed", "with no result record the answer is what was said")
             t.expectEqual(outcome(output()).1, "Claude CLI hello probe returned unexpected output: empty_output")
-            t.expectEqual(outcome(output("{}", "boom", exit: 3)).0.hint, "Exit code 3. Run `claude --print - --output-format stream-json --verbose` manually in this directory and prompt `Respond with hello` to debug.")
+            t.expectEqual(outcome(output("{}", "boom", exit: 3)).0.hint, "Exit code 3. Run `claude -p --output-format stream-json --verbose` manually in this directory and prompt `Respond with hello` to debug.")
             let signIn = outcome(output("", "Please run claude login at https://claude.ai/login", exit: 1))
             t.expectEqual(signIn.0.hint, "Run `claude login` and complete sign-in at https://claude.ai/login, then retry.")
             t.expectEqual(outcome(output("", "Please run claude login at https://evil.example/claude?x=1", exit: 1)).0.hint, "Run `claude login` in this environment, then retry the probe.")

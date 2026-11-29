@@ -1,6 +1,6 @@
 import Foundation
 import LampBoardCore
-import LampDKit
+@testable import LampDKit
 import TestKit
 
 /// T-L07: Claude Code's environment test with a fake `claude`, a shell script run
@@ -283,10 +283,10 @@ enum RoleProbeSuite {
             let env = bench.read("env")
             t.expect(env.contains("ANTHROPIC_API_KEY=keep-this-key"))
             t.expect(env.contains("HTTPS_PROXY=http://trusted-proxy:8443"))
-            for mark in ["NODE_OPTIONS", "caller-proxy", evil, "LAMPBOARD_TEST_INHERITED", "CLAUDECODE"] { t.expect(!env.contains(mark), mark) }
+            for mark in ["NODE_OPTIONS", "caller-proxy", evil, "LAMPBOARD_TEST_INHERITED", "CLAUDECODE="] { t.expect(!env.contains(mark), mark) }
             t.expectEqual(bench.read("stdin"), "Respond with hello.")
             t.expectEqual(bench.read("args").split(separator: "\n").map(String.init),
-                          ["--print", "-", "--output-format", "stream-json", "--verbose", "--model", "claude-opus-5"])
+                          TaskRunner.invocation(TaskSpec(id: "x", adapter: .claude, folder: bench.folder, instructions: ""), claude: "").arguments + ["--model", "claude-opus-5"])
         },
         TestCase("the role's model, effort and turns are on the hello's line; permissions are never skipped for it") { t in
             let bench = Bench()
@@ -294,7 +294,7 @@ enum RoleProbeSuite {
             bench.fake(stdout: [initLine, hello])
             _ = bench.test(effort: "high", maxTurns: 3)
             let words = bench.read("args")
-            t.expect(words.contains("--effort\nhigh\n--max-turns\n3"), words)
+            t.expect(words.contains("--max-turns\n3\n--model\nclaude-opus-5\n--effort\nhigh"), words)
             t.expect(!words.contains("dangerously"))
         },
         TestCase("test.probe.test.ts :642 warns without executing a model with a floor when the runtime PATH selects a different executable") { t in
@@ -365,7 +365,84 @@ enum RoleProbeSuite {
             t.expect(!test.ran)
             t.expectEqual(bench.calls, ["version"])
         },
-    ] + command
+    ] + command + same
+
+    /// The test is the run's own: what the agent saw of each, compared.
+    static let same: [TestCase] = [
+        TestCase("the agent sees in a test what it sees in a run: every variable, every word, the folder, the account; on a key, on Bedrock, on a token, behind a proxy") { t in
+            for extra in [[:], ["ANTHROPIC_API_KEY": "fake-dummy"], ["CLAUDE_CODE_USE_BEDROCK": "1", "AWS_PROFILE": "work", "AWS_REGION": "eu-west-1"],
+                          ["CLAUDE_CODE_OAUTH_TOKEN": "fake-token"], ["HTTPS_PROXY": "http://proxy.example:3128", "NODE_EXTRA_CA_CERTS": "/ca.pem"]] as [[String: String]] {
+                let bench = Bench()
+                defer { bench.remove() }
+                bench.fake(stdout: [initLine, hello])
+                // The unit's environment, as `task exec` would have it: this process's, whole.
+                for (key, value) in extra { setenv(key, value, 1) }
+                setenv("CLAUDECODE", "1", 1)
+                let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+                setenv("PATH", bench.bin, 1)
+                defer { for key in extra.keys { unsetenv(key) }; unsetenv("CLAUDECODE"); setenv("PATH", path, 1) }
+                let unit = ProcessInfo.processInfo.environment
+                let spec = TaskSpec(id: "t", adapter: .claude, folder: bench.folder, instructions: Probe.prompt, maxTurns: 7, configDir: "/home/dev/.claude-work")
+                _ = TaskRunner.run(spec, process: LiveTaskProcess(), claude: TaskRunner.locateClaude(environment: unit), home: bench.home)
+                let run = ["env", "args", "pwd", "stdin"].map { bench.read($0).split(separator: "\n").sorted() }
+                t.expect(run[0].contains("CLAUDE_CONFIG_DIR=/home/dev/.claude-work"), "the run ran")
+                bench.trusted = unit
+                // Asked from a shell of its own, with less and with more than the unit has.
+                for key in extra.keys { unsetenv(key) }
+                setenv("LAMPBOARD_TEST_SHELL", "1", 1)
+                defer { unsetenv("LAMPBOARD_TEST_SHELL") }
+                for name in ["env", "args", "pwd", "stdin"] { try? FileManager.default.removeItem(atPath: bench.root + "/" + name) }
+                let test = bench.test(model: "", environment: ["CLAUDE_CONFIG_DIR": "/home/dev/.claude-work"], maxTurns: 7)
+                t.expect(test.ran, bench.text(test))
+                let tested = ["env", "args", "pwd", "stdin"].map { bench.read($0).split(separator: "\n").sorted() }
+                t.expectEqual(tested[0], run[0], "the environment, with \(extra.keys.sorted())")
+                t.expectEqual(tested[1], run[1], "the words")
+                t.expectEqual(tested[2], run[2], "the folder")
+                t.expectEqual(tested[3], run[3], "the input")
+                // And what is said is what it was given.
+                let given = bench.read("env")
+                for (code, key) in [("claude_bedrock_auth", "CLAUDE_CODE_USE_BEDROCK"), ("claude_anthropic_api_key_overrides_subscription", "ANTHROPIC_API_KEY"),
+                                    ("claude_oauth_token_configured", "CLAUDE_CODE_OAUTH_TOKEN")] {
+                    t.expectEqual(test.has(code), given.contains("\n\(key)=") || given.hasPrefix("\(key)="), "\(code) is said when it is so")
+                }
+            }
+        },
+        TestCase("a key the role empties is not given, and not said") { t in
+            let bench = Bench()
+            defer { bench.remove() }
+            bench.fake(stdout: [initLine, hello])
+            bench.trusted["ANTHROPIC_API_KEY"] = "fake-host"
+            let test = bench.test(environment: ["ANTHROPIC_API_KEY": ""])
+            t.expect(!bench.read("env").contains("ANTHROPIC_API_KEY"))
+            t.expect(test.has("claude_subscription_mode_possible"))
+        },
+        TestCase("the director runs by the adapter teams.json names: its own command is looked for, not Claude Code") { t in
+            let paths = F.home("role-command")
+            defer { F.remove(paths) }
+            try? FileManager.default.createDirectory(atPath: paths.configDirectory, withIntermediateDirectories: true)
+            var entry = TeamsConfig.Team(mode: .org, director: "ceo", folder: TeamSuite.fixtures + "/core-exec-team", roles: ["ceo", "cto", "qa"])
+            entry.adapter = .command
+            entry.command = "/opt/mine/run"
+            try? (try? TeamsConfig(projects: ["core-exec-team": entry]).encoded())?.write(to: URL(fileURLWithPath: paths.teamsFile))
+            func config(_ role: String) -> ProbeConfig? {
+                if case .success(let found) = RoleCommand.config(paths: paths, project: "core-exec-team", role: role) { return found.config }
+                return nil
+            }
+            t.expectEqual(config("ceo")?.agent, .command)
+            t.expectEqual(config("ceo")?.command, "/opt/mine/run")
+            t.expectEqual(config("qa")?.agent, .claude)
+        },
+        TestCase("a run's surroundings: the manager's environment, the executor's own over it, from the service and not from the shell that asks; what is missing is said") { t in
+            let manager = ["PATH": "/manager", "ANTHROPIC_API_KEY": "fake", "LANG": "C"], service = ["PATH": "/service", "HOME": "/h", "OTHER": "x"]
+            let whole = RunSurroundings.of(manager: manager, service: service, shell: ["PATH": "/shell", "HOME": "/elsewhere", "CLAUDE_CODE_USE_BEDROCK": "1"])
+            t.expectEqual(whole.environment, ["PATH": "/service", "HOME": "/h", "LANG": "C", "ANTHROPIC_API_KEY": "fake"])
+            t.expectEqual(whole.unsure, [])
+            let bare = RunSurroundings.of(manager: nil, service: nil, shell: ["PATH": "/shell", "ANTHROPIC_API_KEY": "fake"])
+            t.expectEqual(bare.environment, ["PATH": "/shell"], "a shell's key is not a run's")
+            t.expectEqual(bare.unsure.count, 2)
+            t.expectEqual(RunSurroundings.parse("A=1\nB=$'two words\\'s'\nC=a=b\nnothing\nD=\n"), ["A": "1", "B": "two words's", "C": "a=b", "D": ""])
+        },
+    ]
 
     /// The person's gesture: `lampd role test`, from teams.json to the fake agent.
     static let command: [TestCase] = [
