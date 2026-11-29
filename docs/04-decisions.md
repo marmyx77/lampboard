@@ -7784,3 +7784,42 @@ whose notification turns the row amber.
 
 **Signal to revisit:** an ask a person should have seen in the panel, sent to its terminal
 because the mode kept was old.
+
+## D223 · Changing a team writes only what changed, and never a file it did not read
+
+**Decided** (29 November 2026). *Change team…*, *+ Add role*, *Add* on a proposal and the
+settings of *How it works* write over the files a team came from (`TeamMerge`): a key edited
+is the only line that changes. Keys LampBoard has no name for, comments, order, quotes and
+line ends stay. A file whose bytes are the same is not written, so its date and mode stay;
+one that changes keeps its mode. A team's scripts and pictures are not sent and not written,
+and `lampd team apply` does not write one over with nothing either, whichever Mac sends it. A
+skill's own `owner` is its own: only a project's owner and a task's assignee pass to the
+manager when their role leaves.
+
+**Why.** A team's reading keeps the text of `.md`, `.yaml` and `.yml` files and holds every
+other file of the folder as an empty text, because nothing there reads it. The sheets wrote
+back all they had read under `skills/` and `projects/`. From 2.5.0 to 2.6.1 each of those
+writes left every script, picture and other file there at **zero bytes** and mode 644, on this
+Mac and on a machine; rewrote `TEAM.md`, each `AGENTS.md` and the sidecar without the keys and
+comments LampBoard does not know; and changed a skill's `owner` that was no role.
+
+**Which teams may be hurt.** A folder with a `TEAM.md`, whose `skills/` or `projects/` hold a
+file that is not `.md`, `.yaml` or `.yml`, and whose team was written with one of those gestures
+by 2.5.0 to 2.6.1. A team only made from a template has no such file. Other files under `agents/`
+and the rest of the project were never touched. To look, changing nothing:
+
+```sh
+find <project>/skills <project>/projects -type f -size 0 ! -name '*.md' ! -name '*.yaml' ! -name '*.yml'
+git -C <project> log --oneline --stat -- TEAM.md .lampboard.yaml agents skills projects
+```
+
+An empty file listed there that should not be empty is one of them; git, where the folder has
+one, has it as it was (`git show <commit>:<path>`). Without git, or a backup, its content is gone.
+
+**A yes to a proposed role is the Mac's.** Only the Mac app writes a role into a team. A yes
+from the phone, a v1 device or a terminal closed the proposal, and no role was written: it is
+now refused, with its reason where the device reads it (the iPhone reads the command's
+standard output alone), and the proposal stays open. *Not now* is taken from anywhere.
+
+**Signal to revisit:** a file of a team whose bytes or mode changed and nobody edited it; the
+node writing the role itself, when every device's yes can be taken.

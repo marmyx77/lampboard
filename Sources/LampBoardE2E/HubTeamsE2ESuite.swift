@@ -144,6 +144,19 @@ enum HubTeamsE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 let folder = development + "/atlas-shop"
                 guard TeamFolder.hasTeam(folder) else { return a.fail("needs the project New project made") }
+                // A skill with a script to run and a picture, and keys and comments of the person's own (D223).
+                let script = folder + "/skills/till/scripts/ring.sh", logo = folder + "/skills/till/assets/logo.png"
+                for path in [script, logo] {
+                    try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                }
+                let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF, 0xD8])
+                try? png.write(to: URL(fileURLWithPath: logo))
+                try? Data("#!/bin/sh\necho ring\n".utf8).write(to: URL(fileURLWithPath: script))
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+                try? "---\nname: till\ndescription: The till.\nowner: alex\n---\n\nRing it.\n".write(toFile: folder + "/skills/till/SKILL.md", atomically: true, encoding: .utf8)
+                let sidecar = folder + "/.lampboard.yaml"
+                let mine = "# mine, by hand\n" + ((try? String(contentsOfFile: sidecar, encoding: .utf8)) ?? "")
+                try? mine.write(toFile: sidecar, atomically: true, encoding: .utf8)
                 a.expectEqual(wish(["teamPage": ["change": folder]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "changeTeam:" + folder }, "\(teams())")
                 a.expectEqual(wish(["applyTeam": ["root": folder, "off": ["qa"], "add": ["Growth"]]]), 204)
@@ -156,6 +169,12 @@ enum HubTeamsE2ESuite {
                 let kept = (try? FileManager.default.contentsOfDirectory(atPath: home + "/.lampboard/removed-roles")) ?? []
                 a.expect(kept.contains { $0.hasPrefix("atlas-shop-qa-") }, "kept aside, not deleted: \(kept)")
                 a.expect(TeamFolder.check(folder: folder).isValid, "\(TeamFolder.check(folder: folder).problems)")
+                a.expectEqual(try? Data(contentsOf: URL(fileURLWithPath: logo)), png, "the picture, byte for byte")
+                a.expectEqual(try? String(contentsOfFile: script, encoding: .utf8), "#!/bin/sh\necho ring\n", "the script")
+                a.expectEqual((try? FileManager.default.attributesOfItem(atPath: script))?[.posixPermissions] as? Int, 0o755, "still one to run")
+                a.expect((try? String(contentsOfFile: folder + "/skills/till/SKILL.md", encoding: .utf8))?.contains("owner: alex\n") == true, "a skill's own key")
+                a.expect((try? String(contentsOfFile: sidecar, encoding: .utf8))?.hasPrefix("# mine, by hand\n") == true, "a comment")
+                a.expect((try? String(contentsOfFile: folder + "/TEAM.md", encoding: .utf8))?.contains("tags:\n") == true, "and the template's own tags")
             },
 
             TestCase("Attach: what LampBoard found in a folder that exists, then attached as it is") { a in

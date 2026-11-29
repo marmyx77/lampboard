@@ -43,6 +43,10 @@ public struct TeamDraft: Sendable, Equatable {
     public var roles: [Role]
     /// The template's own skills and starter tasks, carried as they are.
     public var extra: [String: String]
+    /// The files the team came from, and the team they said: written over, never again
+    /// from nothing (`TeamMerge`).
+    var source: [String: String] = [:]
+    var before: TeamPackage?
 
     public init(name: String, description: String, summary: String = "", mode: RegistroRouting.Mode = .flat,
                 director: String? = nil, account: String = "default", budget: Int? = nil, roles: [Role],
@@ -59,7 +63,8 @@ public struct TeamDraft: Sendable, Equatable {
     }
 
     /// A team read from its folder, or a template's: every role on.
-    public init(_ team: TeamPackage, extra: [String: String] = [:]) {
+    public init(_ team: TeamPackage, files: [String: String] = [:]) {
+        let extra = files.filter { ($0.key.hasPrefix("skills/") || $0.key.hasPrefix("projects/")) && TeamFolder.isText($0.key) }
         self.init(name: team.name, description: team.description, summary: team.summary, mode: team.mode,
                   director: team.mode == .org ? (team.director ?? team.manager) : nil, account: team.account, budget: team.budget,
                   roles: team.roles.map {
@@ -67,6 +72,8 @@ public struct TeamDraft: Sendable, Equatable {
                            skills: $0.skills, settings: $0.settings)
                   },
                   extra: extra)
+        source = files
+        before = files.isEmpty ? nil : team
         // The manager first: the chart reads from the top.
         if let i = roles.firstIndex(where: { $0.slug == team.manager }), i > 0 { roles.insert(roles.remove(at: i), at: 0) }
     }
@@ -120,17 +127,21 @@ public struct TeamDraft: Sendable, Equatable {
     public func files(slug: String) -> [String: String] {
         let team = package(slug: slug)
         let slugs = Set(team.roles.map(\.slug))
-        var out = TeamWriter.files(team)
-        // The template's skills and starter work; what a role that is off
-        // owned passes to the manager, as its open items would (P14).
+        var out = before.map { TeamMerge.files(team, old: $0, source: source) } ?? TeamWriter.files(team)
+        // The template's skills and starter work, as they are; what a role that is off
+        // owned passes to the manager, as its open items would (P14): the project's owner
+        // and the task's assignee, the two that name a role.
         for (path, text) in extra where path.hasPrefix("skills/") || path.hasPrefix("projects/") {
+            let file = (path as NSString).lastPathComponent
+            let keys = file == "PROJECT.md" ? ["owner", "leadAgent"] : file == "TASK.md" ? ["assignee"] : []
             let doc = Frontmatter.parse(text)
-            var lines = text.components(separatedBy: "\n")
-            for key in ["assignee", "owner", "leadAgent"] {
-                guard let named = doc.fields[key]?.text, !slugs.contains(named) else { continue }
-                if let i = lines.firstIndex(where: { $0.hasPrefix(key + ":") }) { lines[i] = "\(key): \(team.manager)" }
+            let passed = keys.filter { key in doc.fields[key]?.text.map { !slugs.contains($0) } ?? false }
+            out[path] = passed.isEmpty ? text : TeamMerge.lines(text) { lines in
+                passed.reduce(lines) { lines, key in
+                    guard let i = lines.firstIndex(where: { $0.hasPrefix(key + ":") }) else { return lines }
+                    return Array(lines[..<i]) + ["\(key): \(team.manager)"] + Array(lines[(i + 1)...])
+                }
             }
-            out[path] = lines.joined(separator: "\n")
         }
         return out
     }

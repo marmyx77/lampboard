@@ -125,6 +125,7 @@ extension RegistroState.Entry {
     /// - Parameter stuck: the page says the answer it has did not arrive, and
     ///   offers to answer again.
     public func answerRefusal(option: String?, text: String?, seq: Int?, device: String, stuck: Bool, at: Date) -> String? {
+        if isOpen, item.kind == .roleProposal, let why = RoleProposal.refusal(yes: option, from: device) { return why }
         if takesAnswer(seq: seq, at: at), isOpen || stuck {
             guard let option, !item.options.isEmpty, !item.options.contains(where: { $0.id == option }) else { return nil }
             return "that is not one of its options now: " + item.options.map { "\"\($0.label)\"" }.joined(separator: " or ")
