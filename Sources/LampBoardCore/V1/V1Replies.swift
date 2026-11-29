@@ -17,6 +17,9 @@ public enum V1Reply: Equatable, Sendable {
     /// A page of the done items; and what became of a picture.
     case done(DonePage)
     case piece(ItemPiece)
+    /// The executor's runs, and a page of one's log.
+    case runs(RunsPayload)
+    case runLog(RunLogPage)
     /// The day's readings (D4). A client that predates it passes it over.
     case today(TodayJSON.Payload)
     case error(V1Failure)
@@ -25,7 +28,7 @@ public enum V1Reply: Equatable, Sendable {
 
     /// Every `type` this build knows.
     public static let types: Set<String> = [
-        "hello", "state", "events", "event", "ping", "transcript", "result", "devices", "inbox", "done", "piece", "today", "error", "bye",
+        "hello", "state", "events", "event", "ping", "transcript", "result", "devices", "inbox", "done", "piece", "runs", "runlog", "today", "error", "bye",
     ]
 
     public var type: String {
@@ -41,6 +44,8 @@ public enum V1Reply: Equatable, Sendable {
         case .inbox: return "inbox"
         case .done: return "done"
         case .piece: return "piece"
+        case .runs: return "runs"
+        case .runLog: return "runlog"
         case .today: return "today"
         case .error: return "error"
         case .bye: return "bye"
@@ -358,6 +363,9 @@ public struct V1Device: Codable, Equatable, Sendable {
 public struct V1Failure: Codable, Equatable, Sendable, Error {
     public let code: Code
     public let message: String
+    /// For an action on an item: its own code, who and when (A-I34). An older
+    /// client reads the message alone.
+    public let refusal: ItemRefusal?
 
     public enum Code: String, Codable, Sendable {
         /// Not a JSON object with an `op`.
@@ -378,8 +386,9 @@ public struct V1Failure: Codable, Equatable, Sendable, Error {
         case unavailable
     }
 
-    public init(_ code: Code, _ message: String) {
+    public init(_ code: Code, _ message: String, refusal: ItemRefusal? = nil) {
         self.code = code
         self.message = message
+        self.refusal = refusal
     }
 }

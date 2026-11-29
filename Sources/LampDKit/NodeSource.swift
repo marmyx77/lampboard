@@ -237,6 +237,10 @@ public final class NodeSource: V1Source, @unchecked Sendable {
         NodeToday.payload(folder: readingsFolder, at: now)
     }
 
+    public func runs(_ query: RunsQuery, at now: Date) -> Result<RunsPayload, V1Failure> { RunBoard(paths: paths).payload(query, now: now) }
+    public func runLog(_ query: RunLogQuery, at now: Date) -> Result<RunLogPage, V1Failure> { RunLogReader(paths: paths).page(query, now: now) }
+    public func quiet(_ quiet: RunQuiet, by peer: V1Peer, at now: Date) -> V1Failure? { RunBoard(paths: paths).decide(quiet, by: peer.device, now: now) }
+
     public func done(_ query: DoneQuery, at now: Date) -> DonePage? { ItemReach.done(paths: paths, query, now: now) }
     public func upload(_ upload: ItemUpload, at now: Date) -> ItemPiece { ItemFiles(paths: paths).take(upload) }
     public func fetch(_ fetch: ItemFetch) -> ItemPiece { ItemFiles(paths: paths).give(fetch) }
@@ -251,12 +255,8 @@ public final class NodeSource: V1Source, @unchecked Sendable {
     /// Written to the Registro's file at once, with the device that did it.
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
         let desk = ItemDesk(paths: paths)
-        if let why = desk.refusal(action, now: now) {
-            desk.keep(action, device: peer.device, now: now)
-            return V1Failure(.badRequest, why)
-        }
         do {
-            _ = try desk.write(action, device: peer.device, now: now)
+            if let refused = try desk.take(action, device: peer.device, now: now) { return V1Failure(.badRequest, refused.why, refusal: refused) }
             // Kept: the phone has its reply. The agent's message, the check and
             // the act follow apart, so a slow one never holds the phone (§7).
             let device = peer.device

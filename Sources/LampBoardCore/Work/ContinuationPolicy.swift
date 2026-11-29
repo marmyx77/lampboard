@@ -41,6 +41,7 @@ public enum ContinuationPolicy {
     }
 
     /// Nil when nobody is woken.
+    // theirs: server/src/routes/issues.ts#queueResolvedInteractionContinuationWakeup at dadbc495
     public static func after(_ s: Settled) -> Wake? {
         guard s.hasAssignee, s.state != .pending else { return nil }
         let allowed = s.policy == .wakeAssignee || (s.policy == .wakeAssigneeOnAccept && (s.state == .accepted || s.state == .answered))
@@ -66,6 +67,7 @@ public enum ContinuationPolicy {
     /// decision. Nothing is asked of an engine that does not run.
     public enum Outcome: String, Sendable, CaseIterable { case decided, expired, cancelled }
 
+    // theirs: server/src/services/decision-wakeup.ts#createDecisionWakeOriginAgent at dadbc495
     public static func decision(_ id: String, item: String, outcome: Outcome, engineOn: Bool) -> (key: String, reason: WakeReason, payload: Engine.JSON)? {
         guard engineOn else { return nil }
         return (WakeKey.decision(id, outcome: outcome.rawValue), .decisionResolved,

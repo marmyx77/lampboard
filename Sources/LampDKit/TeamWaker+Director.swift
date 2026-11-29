@@ -50,7 +50,8 @@ extension TeamWaker {
         let adapter = team.adapter ?? .claude
         return TaskSpec(id: id, adapter: adapter, folder: team.folder ?? "/", instructions: "Written when the run starts, from what woke it.",
                         maxTurns: team.maxTurns, tokenBudget: team.tokens, configDir: team.configDir,
-                        command: adapter == .command ? team.command : nil)
+                        command: adapter == .command ? team.command : nil, timeoutSeconds: team.timeoutSeconds, inactivitySeconds: team.inactivitySeconds,
+                        model: adapter == .claude ? team.model : nil, effort: adapter == .claude ? team.effort : nil)
     }
 
     static func taskId(project: String, role: String, now: Date) -> String {

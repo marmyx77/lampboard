@@ -15,6 +15,7 @@ extension TaskExecutor {
             guard let known = try tx.get(Engine.Run.self, runId), RunState.movable(by: .claim).contains(known.state),
                   var record = try tx.record(id) else { return nil }
             var rendered = record
+            if record.spec.adapter == .claude, let preamble = footing.preamble { rendered.spec.appendSystemPrompt = preamble }
             rendered.spec.session = n > 1 ? footing.session : record.spec.session ?? footing.session
             guard let run = try tx.move(Engine.Run.self, runId, seen: known.state, event: .claim, by: "exec", change: {
                 $0.startedAt = tx.at
@@ -47,11 +48,13 @@ extension TaskExecutor {
     func footing(execution id: String, run n: Int, state: RegistroState, now: Date) -> WakeDesk.Footing {
         var out = WakeDesk.Footing()
         guard let store = try? Store.open(paths),
-              let known = try? store.read({ tx -> (TaskRecord, String?, String?, Date?)? in
+              let known = try? store.read({ tx -> (TaskRecord, Date?)? in
                   guard let record = try tx.record(id) else { return nil }
-                  return (record, try tx.session(of: record), try tx.leftSession(of: record), try WakeDesk.lastRead(tx, .of(record)))
+                  return (record, try WakeDesk.lastRead(tx, .of(record)))
               }) else { return out }
-        let (record, session, left, read) = known
+        let (record, read) = known
+        out.preamble = preamble(record)
+        let (session, left) = nextSession(of: record, prompt: record.spec.adapter == .claude ? out.preamble ?? record.spec.appendSystemPrompt : nil)
         out.session = session
         let current = RegistroCollect.instructionsFingerprint(record.spec.folder) ?? "none"
         out.instructionsAtStart = record.instructionsAtStart
@@ -68,7 +71,6 @@ extension TaskExecutor {
             }
         }
         if out.session == nil { out.instructionsAtStart = current }
-        out.preamble = preamble(record)
         let scope = WakeDesk.Scope.of(record)
         if WakeDesk.isDirector(paths, scope) {
             out.entries = WakeDesk(paths: paths).entries(state, scope, since: read, now: now)

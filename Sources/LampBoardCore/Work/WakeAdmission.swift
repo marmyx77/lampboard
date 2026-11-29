@@ -78,6 +78,8 @@ public enum WakeAdmission {
     }
 
     /// The gates, in Paperclip's order.
+    // theirs: server/src/services/heartbeat/queue.ts#enqueueWakeup at dadbc495
+    // theirs: server/src/modules/wake-queue/domain/policy.ts#decideWakeAdmission at dadbc495
     public static func decide(reason: WakeReason, hasItem: Bool, _ f: Facts) -> Verdict {
         if f.draining { return .keep }
         if !f.projectActive { return .skip(.projectInactive) }
@@ -129,17 +131,21 @@ public enum WakeJoin {
 
     /// A running row nothing holds is no target: a wake folded into it would be
     /// lost. A run that has not started has no process to lose.
+    // theirs: server/src/services/heartbeat.ts#isZombieRun at dadbc495
     public static func isZombie(_ target: Target) -> Bool { target.state.isLive && !target.tracked }
+    // theirs: server/src/services/heartbeat.ts#filterZombieCoalesceTarget at dadbc495
     public static func standing(_ target: Target?) -> Target? { target.flatMap { isZombie($0) ? nil : $0 } }
 
     /// It runs behind the turn that is going, whatever it says: somebody's words,
     /// or a conversation of its own.
+    // theirs: server/src/services/heartbeat/queue.ts#shouldDeferFollowupWakeForSameIssue at dadbc495
     public static func defers(behind state: RunState?, sameRole: Bool, comment: Bool, freshSession: Bool) -> Bool {
         sameRole && state?.isLive == true && (comment || freshSession)
     }
 
     /// New input a turn already going has not read: somebody's words, an answered
     /// request, or a reason that is an event.
+    // theirs: server/src/services/heartbeat/queue.ts#shouldQueueFollowupForRunningIssueWake at dadbc495
     public static func followsUp(reason: WakeReason?, comment: Bool, interactionAnswered: Bool) -> Bool {
         comment || interactionAnswered || reason?.carriesNewInput == true
     }

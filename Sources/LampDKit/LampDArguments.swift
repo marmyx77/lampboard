@@ -123,6 +123,12 @@ public enum LampDArguments {
         Verb(path: ["task", "stop"], values: ["id", "project", "role", "reason"], usage: "task stop --id <task> | --project p --role r  [--reason r]"),
         Verb(path: ["task", "exec"], values: ["id", "run"], usage: "task exec --id <task> --run <n>"),
         Verb(path: ["task", "list"], usage: "task list"),
+        Verb(path: ["task", "live"], values: ["id", "run"], flags: ["json"], usage: "task live [--id <task> [--run <n>]] [--json]"),
+        Verb(path: ["task", "log"], values: ["id", "run", "try", "from", "before", "limit", "show", "find"], flags: ["follow", "json", "raw"], freeText: true,
+             usage: "task log --id <task> [--run <n>] [--try <n>] [--from <place> | --before <place>] [--limit <n>] [--show all|tools|errors] "
+                 + "[--find <words>] [--follow] [--json | --raw]"),
+        Verb(path: ["task", "quiet"], values: ["id", "run", "wait", "device"], flags: ["fine"],
+             usage: "task quiet --id <task> [--run <n>] --wait <minutes> | --fine   (the person's word on a run that writes nothing)"),
         Verb(path: ["round"], usage: "round"),
         Verb(path: ["team", "check"], words: 1...1, usage: "team check <folder>"),
         Verb(path: ["team", "wake"], values: ["project", "trigger", "role"], usage: "team wake --project p [--trigger t] [--role r]"),

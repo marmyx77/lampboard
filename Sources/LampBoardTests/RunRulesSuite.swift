@@ -22,28 +22,35 @@ enum RunRulesSuite {
     }
 
     static let sessions = TestSuite("Runs: the next session (heartbeat-workspace-session.test.ts)", [
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › buildExplicitResumeSessionOverride › does not synthesize [that adapter] resume params from a truncated display id
         TestCase(":3083 does not synthesize resume params from a truncated display id") { t in
             t.expect(resuming(after: "20260601_141558_", kept: (params("20260601_141000_c861e4"), "20260601_141000_", "run-2")) == nil, "nothing")
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › buildExplicitResumeSessionOverride › uses validated [that adapter] run result params before truncated display ids
         TestCase(":3102 uses validated run result params before truncated display ids") { t in
             let out = resuming(after: "20260601_141558_", run: params(full))
             t.expectEqual(out?.displayId, full); t.expectEqual(out?.params, params(full))
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › buildExplicitResumeSessionOverride › keeps [that adapter] run result params and display id together when falling back from a prior session
         TestCase(":3123 keeps run result params and display id together when falling back from a prior session") { t in
             let out = resuming(before: "20260601_140000_old123", after: "20260601_141558_", run: params(full))
             t.expectEqual(out?.displayId, full); t.expectEqual(out?.params, params(full))
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › buildExplicitResumeSessionOverride › ignores invalid [that adapter] run result params
         TestCase(":3144 ignores invalid run result params") { t in
             t.expect(resuming(after: "20260601_141558_", run: params("from")) == nil, "prose is no session")
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › buildExplicitResumeSessionOverride › keeps full [that adapter] task-session params even when the saved display id is truncated
         TestCase(":3160 keeps full task-session params even when the saved display id is truncated") { t in
             let out = resuming(after: "20260601_141558_", kept: (params(full), "20260601_141558_", "run-1"))
             t.expectEqual(out?.displayId, full); t.expectEqual(out?.params, params(full))
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › buildExplicitResumeSessionOverride › falls back from a poisoned [that adapter] session-after value to a valid session-before value
         TestCase(":3184 falls back from a poisoned session-after value to a valid session-before value") { t in
             let out = resuming(before: full, after: "from", codec: .plain)
             t.expectEqual(out?.displayId, full); t.expectEqual(out?.params, params(full))
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › buildExplicitResumeSessionOverride › reuses saved task session params when they belong to the selected failed run
         TestCase("(:3040) reuses the kept params when they are the chosen run's; another adapter's id is taken as it is") { t in
             let kept: (params: NextSession.Params?, displayId: String?, run: String?) = (["sessionId": .string("s-9"), "cwd": .string("/w")], "s-9", "run-1")
             let out = NextSession.resuming(run: "run-1", before: "session-before", after: "session-after", kept: kept)
@@ -54,29 +61,36 @@ enum RunRulesSuite {
             t.expectEqual(NextSession.resuming(run: "run-2", before: nil, after: "s-9", kept: kept)?.params, kept.params, "the same conversation: its whole params")
             t.expect(NextSession.resuming(run: "run-2", before: nil, after: nil, kept: nil) == nil, "none")
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › resolveNextSessionState › preserves previous valid [that adapter] session state when failed adapter output reports prose tokens
         TestCase(":3204 preserves previous valid session state when failed adapter output reports prose tokens") { t in
             let said = NextSession.Said(params: .said(params("from")), session: .said("from"), displayId: .said("from"))
             t.expectEqual(NextSession.resolve(said, form: .dated, codec: cutting, succeeded: false, previous: state(full)), state(full))
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › resolveNextSessionState › drops poisoned previous [that adapter] session state instead of passing it to the next run
         TestCase(":3236 drops poisoned previous session state instead of passing it to the next run") { t in
             t.expectEqual(NextSession.resolve(.init(session: .said("from")), form: .dated, codec: cutting, succeeded: false, previous: state("from")), .none)
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › resolveNextSessionState › derives [that adapter] display state from canonical params instead of adapter-truncated display ids
         TestCase(":3263 derives display state from canonical params instead of adapter-truncated display ids") { t in
             let said = NextSession.Said(params: .said(params(full)), displayId: .said("20260601_141558_"))
             t.expectEqual(NextSession.resolve(said, form: .dated, codec: cutting, succeeded: true, previous: .none), state(full))
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › resolveNextSessionState › uses one canonical [that adapter] explicit session candidate instead of mixing valid and invalid fields
         TestCase(":3291 uses one canonical explicit session candidate instead of mixing valid and invalid fields") { t in
             let said = NextSession.Said(params: .said(params("from")), session: .said(full), displayId: .said("20260601_141558_"))
             t.expectEqual(NextSession.resolve(said, form: .dated, codec: cutting, succeeded: true, previous: state("20260601_140000_previous")), state(full))
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › resolveNextSessionState › keeps non-[that adapter] arbitrary session ids unchanged
         TestCase(":3322 keeps other adapters' arbitrary session ids unchanged") { t in
             t.expectEqual(NextSession.resolve(.init(session: .said("from")), succeeded: false, previous: .none).session, "from")
         },
+        // theirs: server/src/services/heartbeat/run-completion.test.ts › clears only the completed task session when the adapter requests a reset
         TestCase("run-completion.test.ts:839 clears only the completed task session when the adapter requests a reset, whatever else it said") { t in
             for form in NextSession.Form.allCases {
                 t.expectEqual(NextSession.resolve(.init(clear: true, params: .said(params(full)), session: .said(full)), form: form, succeeded: true, previous: state(full)), .none, form.rawValue)
             }
         },
+        // theirs: server/src/services/heartbeat/run-completion.test.ts › persists usage, accounting, final logs, presentation and the next task session
         TestCase("run-completion.test.ts:468 the next session is the one said, else the one there was; said to be none, it is none") { t in
             t.expectEqual(NextSession.resolve(.init(session: .said("new")), succeeded: true, previous: state("old")), state("new"))
             t.expectEqual(NextSession.resolve(.init(), succeeded: true, previous: state("old")), state("old"))
@@ -105,18 +119,21 @@ enum RunRulesSuite {
     typealias Cancel = RunCancellation
 
     static let cancellation = TestSuite("Runs: who stopped them (run-cancellation.test.ts)", [
+        // theirs: server/src/services/run-cancellation.test.ts › cancellation provenance › preserves operator intent over adapter completion metadata
         TestCase(":8 preserves operator intent over adapter completion metadata") { t in
             let asked = Cancel.requested(by: .user, id: "board", reason: "Stop", at: t0)
             t.expectEqual(Cancel.settle(previous: asked, .init(detail: "Cancelled", providerCancelled: true), at: at(5)), asked)
             t.expect(!Cancel.unexpected(asked, started: true), "asked for")
             t.expectEqual(asked, Cancel(source: .operator, expected: true, initiator: .user, by: "board", reason: "Stop", at: t0))
         },
+        // theirs: server/src/services/run-cancellation.test.ts › cancellation provenance › records queue interruption and shutdown as expected system actions
         TestCase(":15 records queue interruption and shutdown as expected system actions") { t in
             let queue = Cancel.requested(by: .user, id: "board", message: true, reason: "Send messages", at: t0)
             t.expectEqual([queue.source, queue.initiator].map { "\($0)" }, ["queuedMessage", "user"]); t.expect(queue.expected, "expected"); t.expectEqual(queue.by, "board")
             let shutdown = Cancel.settle(previous: nil, .init(errorCode: Cancel.shutdownCode), at: t0)
             t.expectEqual(shutdown.source, .shutdown); t.expect(shutdown.expected, "expected"); t.expectEqual(shutdown.initiator, .system)
         },
+        // theirs: server/src/services/run-cancellation.test.ts › cancellation provenance › records an unstarted $runtimeMode $source dependency cancellation without authorizing a continuation
         TestCase(":23 records an unstarted dependency cancellation without authorizing a continuation") { t in
             let wait = Cancel.settle(previous: nil, .init(errorCode: Cancel.dependencyCode, started: false, queueGate: true), at: t0)
             t.expectEqual(wait.source, .controlPlane); t.expect(wait.expected, "a wait")
@@ -124,11 +141,13 @@ enum RunRulesSuite {
             t.expect(!Cancel.settle(previous: nil, .init(errorCode: Cancel.dependencyCode, started: true, queueGate: true), at: t0).expected, "it started")
             t.expect(!Cancel.settle(previous: nil, .init(errorCode: Cancel.dependencyCode, started: false), at: t0).expected, "no gate")
         },
+        // theirs: server/src/services/run-cancellation.test.ts › cancellation provenance › attributes a host lease loss instead of reporting an unknown stop
         TestCase(":37 attributes a host lease loss instead of reporting an unknown stop") { t in
             let lost = Cancel.settle(previous: nil, brought: .leaseLost("renewal_deadline", at: t0), .init(detail: "Cancelled"), at: at(1))
             t.expectEqual(lost.source, .controllerLease); t.expect(!lost.expected, "nobody asked"); t.expectEqual(lost.initiator, .system)
             t.expect(Cancel.unexpected(lost, started: true), "unexpected")
         },
+        // theirs: server/src/services/run-cancellation.test.ts › cancellation provenance › keeps a recorded stop request over a later lease loss
         TestCase(":48 keeps a recorded stop request over a later lease loss") { t in
             let asked = Cancel.requested(by: nil, reason: "Stop", at: t0)
             t.expectEqual(Cancel.settle(previous: asked, brought: .leaseLost("renewal_rejected", at: at(3)), .init(), at: at(4)), asked)

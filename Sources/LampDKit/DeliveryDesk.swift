@@ -14,6 +14,7 @@ import LampBoardCore
 /// The trip of each of the person's words (A-I24): a row for each, claimed under a
 /// lease, fenced by its generation, called delivered when there is proof that its
 /// agent has it. One answer is never written twice into a conversation that may have it.
+// theirs: server/src/services/question-response-delivery.ts#questionResponseDeliveryService at dadbc495
 struct DeliveryDesk {
 
     static let lease: TimeInterval = 30
@@ -153,8 +154,6 @@ struct DeliveryDesk {
               let open = try? store.read({ try $0.all(Engine.AnswerDelivery.self, where: "state = 'delivering'", order: "createdAt, id") }), !open.isEmpty else { return }
         let state = RegistroStore(paths: paths).state()
         for row in open {
-            // Another's, at work.
-            if let until = row.leaseUntil, until > now, row.leaseOwner != owner { continue }
             guard let session = row.targetSession, let attempt = row.lastAttemptAt, let word = Self.word(row, state) else { continue }
             // The words as they went, whatever the item says now.
             let mark = row.correlation.components(separatedBy: "\u{1F}").first ?? word.mark
@@ -163,6 +162,7 @@ struct DeliveryDesk {
                 deliver(row, word, at: at, state: state, store: store)
                 continue
             }
+            // Its writer may be at work.
             if let until = row.leaseUntil, until > now { continue }
             if let box = boxes.find(session) {
                 // In its box, or never written: one that is at rest and has not taken it never had it.

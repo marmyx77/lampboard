@@ -266,7 +266,7 @@ enum ItemDeskSuite {
             func send(_ action: RegistroAction) { link.take(MacNodeLink.encode(MacToNode(item: action, at: t0 + 1)) ?? "") }
             send(RegistroAction(item: id, verb: .give, to: "shop/builder"))
             t.expectEqual(said.all.compactMap { MacNodeLink.decode(NodeToMac.self, $0)?.refused },
-                          [ItemRefusal(item: id, why: "no conversation of builder is known on this machine")])
+                          [ItemRefusal(item: id, why: "no conversation of builder is known on this machine", code: .nobodyToTell)])
             send(RegistroAction(item: id, verb: .did))
             t.expectEqual(h.store.state()[id]?.closed?.reason, .done)
             let source = NodeSource(identity: F.node, mode: .files, paths: h.paths, version: "test", startedAt: t0)

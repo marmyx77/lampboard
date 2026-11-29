@@ -7908,6 +7908,185 @@ not allowed by a missing `if`.
 **Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
 to ask for: the line is missing from its table.
 
+## D215 · Why a run failed is read from what Claude Code says in fields, then in words, and otherwise not at all
+
+**Decided.** A failed run has one class of a closed list, and the family it belongs to, kept
+apart. The structured fields decide first (the assistant record's `error`, `api_error`,
+`api_error_status` and `api_error_code`, the rejected window of `rate_limit_event`, the
+result's own), the words second, and a failure neither names is `unclassified`: a class of
+its own, one problem of its account with the evidence, taken back by the next run that passes.
+
+- **A result that says success is a success**, whatever the process exits with or is killed
+  by after it. Paperclip's rule empties the error and still wants exit 0.
+- **The words are the provider's.** Standard error and plain output are read only when the
+  run's own records say nothing: an MCP server's «401 Unauthorized» signs nobody out.
+- **A 429 alone is neither a throttle nor a limit**; the window's refusal, or the words, say.
+- **The order** is not Paperclip's, which has login before all: the result's own stop (turns,
+  dollars, shape, start-up) and the conversation's errors come first, because they are the
+  result's and a login is read in words. The cause puts the provider's status before the family.
+- A success past its token budget is still «over budget»: the budget is the person's, and it is
+  no exit.
+- A limit that names its reset is waited for. One that does not is the person's, as Paperclip
+  has it: one item an account (`executor:account:`), with a link, and nothing is tried again.
+- **No failed task is silent.** One that holds nothing leaves one problem, of its role or of the
+  task, with its class and its cause, taken back by the next run of it that passes.
+- A signed-out account's item has the address to open, on the provider's own site over https
+  and nowhere else, or the command. Paperclip takes any address the process printed.
+- The category of 2.6 stays as it was for whoever reads it; `code`, `family`, `source` and
+  `cause` (a closed token, never a message's words) are beside it. A value of a later version
+  reads as `unclassified`, never as a line lost.
+
+**Why.** Of 78 real errors of one machine both this and Paperclip named 18. All 78 have their
+class now; the fields alone decide 77, the words alone 78.
+
+**Signal to revisit.** An `unclassified` that a person can name at sight; a class that the live
+capture of Claude Code's failures (not made: it costs tokens) shows printed another way.
+
+## D216 · A run's process leads a group, and the run is over when nothing of it is left
+
+**Decided.** A run is started at the head of its own process group, with a mark in its
+environment; what it starts is found by either, so a tool's shell in a session of its own is
+found too. It is stopped whole: the reason is written first, then SIGTERM, twenty seconds,
+SIGKILL.
+
+- Five seconds after the stream's last record, or after the process's own end, what is left is
+  stopped, and the row names it. A turn that begins after a last record takes it back.
+  Paperclip waits for a pipe a child holds, with no end; here a run whose process is gone is
+  over, since nobody is left to say a result.
+- Thirty minutes with no output and no work of its own (CPU, disk, processes) is inactivity,
+  for every adapter. Paperclip has it for one, and a run that waits on something elsewhere (a
+  long sleep, a check on another machine) is stopped by it: a task, or a team, that waits so says
+  `inactivitySeconds`, 0 for never.
+- A task, or a team's wake, may say how long it takes (`timeoutSeconds`); 0 is no end. The
+  hour stays when nothing is said: Paperclip's is none, and here nobody watches a run.
+- SIGTERM to `lampd task exec` stops the run and writes its end. The unit kills its whole group.
+- Output is read as it comes and not kept: four megabytes of each stream, a line of sixteen
+  dropped whole. What a run has spent is written beside it as it goes, so that a run killed
+  outright still counts.
+
+**Signal to revisit.** A process that clears its environment and leaves its group; a run whose
+work is done by a process elsewhere and looks idle.
+
+## D217 · A dead session is replaced inside the run, once, and only when nothing was done
+
+**Decided.** A run that was to go on from a session which does not exist, which the provider
+refuses for ever, or which holds an image it cannot read, starts again by itself on a fresh one:
+the same task, whole, told it remembers nothing, with the time that was left. Once; and not when
+a model had answered, because then there is work to repeat. It is one run, and its row says
+which session it replaced.
+
+- It is not a retry: the first start did nothing, and no later run, wake or lane is spent.
+  Nothing else starts again by itself.
+- The session of a run that ended at its turn limit, or on a dead or poisoned session, is not
+  resumed by the next; a fresh one starts, from its handoff where there is a transcript.
+- The text added to the system prompt (`appendSystemPrompt`, 32 KB at most, refused and never
+  cut) is given at every start, a resume too, and a session given another is left for a fresh
+  one. Claude Code 2.1.332 records it at the first request and sends the record whatever a later
+  start passes, until it compacts (read in the binary, not run). Paperclip does not pass it on a
+  resume: after a compaction it would be gone.
+- An id that is not Claude Code's (a UUID) never reaches `--resume`: a title would be searched for.
+
+**Signal to revisit.** A fresh start that repeated work; a session dropped that was sound.
+
+## D218 · What a run cost is said with who it is owed to
+
+**Decided.** A run's row has a receipt for each model when every one of them says its price, the
+model's name («mixed» for more than one), whether the count is the whole, and who is owed: the
+person's own key, a cloud's meter, or the plan. Under a plan the dollars are the list price of
+what the plan includes, and are said so. The key Claude Code says it signs with wins over what
+is in the environment. A counter that is no number makes the count partial, never a zero.
+
+**Signal to revisit.** A plan's dollars read by anybody as money spent.
+
+## D219 · Credentials are out of a run's words before anything keeps, cuts or shows them
+
+**Decided.** A run's text, its failure, the items of its words and of a turn's, and a handoff go
+through `SecretRedaction.text` first, and are cut after. Out go the values the process was given
+under a name that says secret, in every form they are written; what a name says is a secret; what
+is one by its shape. A link signed for one operation stays usable.
+
+- Not every value under a name nobody knows, as Paperclip has it for diagnostics sent away: here
+  they are the folders and settings of the person's own machine, and what is kept stays on it.
+- Home folders are not masked: they are the person's, and a path that is masked does not open.
+
+**Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.
+
+## D250 · A run's log is a file that says by itself how it stands
+
+**Decided.** Each attempt of a run has a file, `task-logs/<execution>-<n>.ndjson`, a second
+attempt another. A record is one whole line of the process, numbered from 1, and its newline is
+the proof that all of it was written: what has none is never served. The writer holds the file
+while it writes it and ends it with a record that says so; so a reader knows, from the file
+alone, whether it is live, complete, or ended without a last word. `runLogs` is an index; a log
+is read with no store.
+
+- A record is at most 8 MiB. Of a longer line its beginning is kept, the rest is counted, and
+  four KiB at the cut are left out, because they may be half a credential. Paperclip keeps 64
+  KiB of a chunk, its two ends.
+- Lines are cleaned whole, before they are written. A line the process has not ended is put in
+  the log after a moment of quiet, up to its last whole word, and again when it is whole.
+- A page is whole records; each says where to go on from, and is at most 4 MiB of the file, 256
+  KiB of text and so many entries: a search through a long log is many small answers.
+- Thirty days after its last word a log is removed. A log that is held is never removed.
+
+**Why.** The unit, `lampd` and the machine may each stop at any byte. A state kept anywhere but
+in the file would be about another moment of it.
+
+**Signal to revisit.** Logs that fill a disk before thirty days: there is no cap on their size.
+
+## D251 · A log that cannot be written delays the run for a minute, and then counts what it loses
+
+**Decided.** When the file does not take a record the process is held up, as its pipe fills; after
+a minute the run goes on and the lines are counted. As soon as a record fits, it says how many
+lines are missing there and why; the numbers have no hole. The end of a run waits three seconds
+for a write under way and then leaves it: the size and the hash are not known, and nothing is
+written after. What is written is synced within a second.
+
+**Why.** A run is the person's work and its log is about it. To wait for ever is to lose the work
+for the log; not to wait is to lose the log of every run on a disk that hiccups.
+
+**Discarded.** A sync at every record: 200 MB of small lines would take the disk for minutes, and
+what it protects from is a power cut, where a second is what is lost.
+
+**Signal to revisit.** A run whose missing minute was the one that mattered.
+
+## D252 · Quiet is counted from what the run wrote, by the machine that runs it
+
+**Decided.** A run is quiet from its last byte, a whole line or not, else from its start. Its age
+is counted by the machine's own clock when it answers, and travels as seconds; no reader
+subtracts anything from a clock of its own. Five minutes is suspicious, fifteen critical
+(Paperclip: one hour and four). What the person says is an event of that run, with who said it:
+wait until a moment, or not a problem; it dies with the run. Of several waits the last counts,
+also when an earlier one was longer. An agent does not say it, about itself or another.
+
+**Why.** Paperclip's thresholds are for a company's agents; here one person waits. The last wait
+is what they mean now.
+
+**Signal to revisit.** A quiet run nobody noticed, or one that was raised while it worked.
+
+## D253 · A silent run is folded only when its process is proved its own, and nothing folds yet
+
+**Decided.** A run that closed its work and went silent ends well, with both its moves in one
+transaction. Its process is signalled only if its number, its start, its boot and its namespace
+are the run's; another boot is proof that it is gone, another namespace is proof of nothing. It is
+not wired: who closed an item is known only with the item's checkout (E-Q15), and the unit's own
+end still writes its row over (E-Q1). The identity is recorded for whoever sweeps the runs (lane 2):
+an agent's process that is alive is a veto, and one that is dead is no proof that its run is over,
+because the unit may be writing its end.
+
+**Why.** A kill by number alone is a kill of whoever has it now.
+
+**Signal to revisit.** E-Q1 and E-Q15 in: the round calls `RunFold.scan`.
+
+## D254 · The runs travel over v1 as three more requests, and old apps see nothing
+
+**Decided.** `run.live` and `run.log` with either key, `run.quiet` with the action key; the Mac
+runs `lampd task live`, `log` and `quiet` and reads the same JSON. No message that existed
+changed. A source that predates them answers `unknownOp`; an app that predates them never asks,
+and passes over a reply it does not know. A state, a kind or a level that a newer `lampd` adds
+reads as one that says nothing.
+
+**Signal to revisit.** A reader that polls more than it should: there is no push of a log.
 ## D240 · A cause is a wake, and a digest is only what it reads
 
 **Decided.** Each thing of class in the Registro — a blocked item, a problem broken or back,
@@ -8026,4 +8205,15 @@ whose runs have all ended.
 back reaped it, and its «lost» was read over the end.
 
 **Signal to revisit.** None known.
+
+## D248 · What the executor says of a role's own run wakes nobody of that role
+
+**Decided.** A problem, or a held task, that the executor writes of a role's own run is read by
+that role with the rest, and is no cause of a run. Of another role's run it is, as it was. The
+person's answer to it always is.
+
+**Why.** A director whose run failed would be woken by «its run failed», for ever, with the
+retries off (found when lane 1's items met lane 2's wakes). The same for a run past its cap.
+
+**Signal to revisit.** A failure that the role could have repaired, and nobody told it.
 

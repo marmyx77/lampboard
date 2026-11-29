@@ -32,6 +32,7 @@ public enum ReleasePolicy {
     }
     public enum PreDrainVerdict: Equatable, Sendable { case released, blocked(Notice), proceed }
 
+    // theirs: server/src/modules/wake-queue/domain/policy.ts#decidePreDrain at dadbc495
     public static func preDrain(_ f: PreDrain) -> PreDrainVerdict {
         if !f.itemPresent || !f.runHoldsIt { return .released }
         if f.workspaceFailed || f.configurationFailed, f.status == .todo || f.status == .inProgress, !f.hasPerson, f.sameRole {
@@ -54,6 +55,7 @@ public enum ReleasePolicy {
     public enum WordsVerdict: Equatable, Sendable { case cancelEmpty(selfAuthored: Bool), normalize, proceed }
 
     /// The words a wake carries, against those that are still there.
+    // theirs: server/src/modules/wake-queue/domain/policy.ts#decideQueuedCommentAction at dadbc495
     public static func words(_ f: Words) -> WordsVerdict {
         if f.hasIds && f.liveOthers == 0 && !f.independent { return .cancelEmpty(selfAuthored: f.ownOnly) }
         return f.hasIds && f.differ ? .normalize : .proceed
@@ -70,6 +72,7 @@ public enum ReleasePolicy {
     }
     public enum AgentVerdict: Equatable, Sendable { case notInvokable, deferPause, cancelHold, promote }
 
+    // theirs: server/src/modules/wake-queue/domain/policy.ts#decideWakeOutcome at dadbc495
     public static func agent(_ f: Agent) -> AgentVerdict {
         if !f.found || (!f.invokable && !f.paused) { return .notInvokable }
         if f.held && !f.survivesHold { return .cancelHold }
@@ -100,6 +103,7 @@ public enum ReleasePolicy {
     }
     public enum RecoveryVerdict: Equatable, Sendable { case released, blockedInPlace, blocked(Notice), queueReview, queue }
 
+    // theirs: server/src/modules/wake-queue/domain/policy.ts#decideReleaseRecovery at dadbc495
     public static func recovery(_ f: Recovery) -> RecoveryVerdict {
         if f.reviewApplies {
             if f.suppressed || f.hasPath || f.hasMonitor || f.held { return .released }
@@ -115,5 +119,6 @@ public enum ReleasePolicy {
     }
 
     /// Why the run that takes the item up again is woken.
+    // theirs: server/src/modules/wake-queue/domain/policy.ts#deriveImmediateRecoveryContextLabels at dadbc495
     public static func recoveryReason(_ status: WorkState) -> WakeReason { status == .todo ? .assignmentRecovery : .continuationNeeded }
 }

@@ -2,12 +2,21 @@ import Foundation
 import LampBoardCore
 import ProtocolConformance
 import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(Darwin)
+import Darwin
+#endif
 
 // lampd's suite: `LampDTests [filter]`. Scripts/test-lampd.sh runs it on Linux,
 // in the pinned toolchain's container; it builds and runs on the Mac too.
 
 if CommandLine.arguments.dropFirst().first == "--store-child" { exit(StoreChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
 if CommandLine.arguments.dropFirst().first == "--work-child" { exit(WorkChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
+// As lampd itself: what a process that has gone is written is an error, not an end.
+signal(SIGPIPE, SIG_IGN)
 setvbuf(stdout, nil, _IOLBF, 0)
 Instrument.prove()
 
@@ -37,10 +46,21 @@ let suites: [TestSuite] = [
     RetrySuite.suite,
     SessionSuite.suite,
     WorkCrashSuite.suite,
+    RunLogWriterSuite.suite,
+    RunLogDiskSuite.suite,
+    RunLogCircuitSuite.suite,
+    RunLogKillSuite.suite,
+    RunLogBigSuite.suite,
+    RunWatchSuite.suite,
     StoreSuite.suite,
     StoreImportSuite.suite,
     StoreCrashSuite.suite,
     EngineContractSuite.suite,
+    RunProcessSuite.suite,
+    RunHealSuite.suite,
+    RunCircuitSuite.suite,
+    ItemRefusalSuite.suite,
+    RunInvocationSuite.suite,
     NodeTodaySuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),

@@ -29,10 +29,15 @@ public enum CommandTaskRun {
 
     public static func result(spec: TaskSpec, stdout: String, stderr: String, exitCode: Int32,
                               startedAt: Date, endedAt: Date, interruption: ClaudeTaskRun.Interruption? = nil,
-                              account: String = "default") -> TaskResult {
+                              account: String = "default", known: [String] = []) -> TaskResult {
+        func clean(_ text: String) -> String { SecretRedaction.text(text, known: known) }
         func verdict(_ outcome: TaskOutcome, _ detail: String?, answer: Answer? = nil, failure: TaskFailure? = nil) -> TaskResult {
-            let text = (answer?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let why = failure ?? detail.map { TaskFailure(category: .other, detail: $0) }
+            let text = clean((answer?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+            let why = (failure ?? detail.map { TaskFailure(category: .other, detail: $0) }).map { said -> TaskFailure in
+                var cleaned = said
+                cleaned.detail = clean(said.detail)
+                return cleaned
+            }
             return TaskResult(id: spec.id, adapter: spec.adapter, outcome: outcome, text: text, session: answer?.session,
                               tokens: answer?.tokens ?? TaskTokens(), failure: outcome == .pass ? nil : why,
                               costUsd: answer?.costUsd.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
@@ -43,9 +48,16 @@ public enum CommandTaskRun {
         }
 
         switch interruption {
-        case .couldNotStart(let why): return verdict(.cantTell, "the run could not start: \(why)")
-        case .timedOut(let seconds): return verdict(.cantTell, "no answer within \(seconds) s: stopped, its work unknown")
-        case .overBudget, nil: break
+        case .couldNotStart(let why, let cause):
+            return verdict(.cantTell, nil, failure: TaskFailure(code: .couldNotStart, detail: "the run could not start: \(why)", cause: cause))
+        case .timedOut(let seconds):
+            return verdict(.cantTell, nil, failure: TaskFailure(code: .timeout, detail: "no answer within \(seconds) s: stopped, its work unknown"))
+        case .inactive(let seconds):
+            return verdict(.cantTell, nil, failure: TaskFailure(code: .inactivity, detail: "no output and no work for \(seconds) s: stopped, its work unknown"))
+        case .asked(let signal):
+            return verdict(.cantTell, nil, failure: TaskFailure(code: .killed, detail: "stopped from outside (\(RunFailureCause.signalName(signal))), its work unknown",
+                                                                cause: "signal_\(RunFailureCause.signalName(signal))"))
+        case .overBudget, .wrongVersion, nil: break
         }
 
         let answer: Answer
@@ -69,7 +81,7 @@ public enum CommandTaskRun {
         if text.isEmpty { return verdict(.fail, "empty result", answer: answer) }
         if exitCode != 0 {
             let lastError = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-                .last { !$0.isEmpty }.map { ": " + String($0.prefix(300)) } ?? ""
+                .last { !$0.isEmpty }.map { ": " + String(clean($0).prefix(300)) } ?? ""
             return verdict(.fail, "the command said pass but exited \(exitCode)\(lastError)", answer: answer)
         }
         if let failure = answer.failure { return verdict(.fail, nil, answer: answer, failure: failure) }

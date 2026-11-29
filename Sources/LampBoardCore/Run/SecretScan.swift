@@ -1,0 +1,180 @@
+// The rules are Paperclip's (github.com/paperclipai/paperclip),
+// packages/adapter-utils/src/command-redaction.ts at dadbc495: ported from
+// `COMMAND_CLI_SECRET_OPTION_RE`, `COMMAND_ENV_SECRET_ASSIGNMENT_RE`,
+// `JSON_SECRET_FIELD_RE` and `JSON_ESCAPED_SECRET_FIELD_RE`. MIT, Copyright (c)
+// 2025 Paperclip AI. Changed: one walk over the bytes, linear whatever the text.
+// See Ported/PAPERCLIP.md.
+import Foundation
+
+extension String {
+    /// The values of secret names replaced: of options and assignments, or of
+    /// JSON's fields, escaped or not.
+    func scanned(json: Bool) -> String {
+        var scan = SecretScan(Array(utf8))
+        return String(decoding: json ? scan.fields() : scan.assignments(), as: UTF8.self)
+    }
+}
+
+struct SecretScan {
+    private let bytes: [UInt8]
+    private var out: [UInt8] = []
+    private var copied = 0
+    private static let mark = Array(SecretRedaction.redacted.utf8)
+
+    init(_ bytes: [UInt8]) {
+        self.bytes = bytes
+        out.reserveCapacity(bytes.count)
+    }
+
+    private func at(_ i: Int) -> UInt8? { i >= 0 && i < bytes.count ? bytes[i] : nil }
+    private static func space(_ b: UInt8) -> Bool { b == 0x20 || (b >= 0x09 && b <= 0x0D) }
+    private static func quote(_ b: UInt8) -> Bool { b == 0x22 || b == 0x27 }
+    /// A byte of a bare value: no space, quote or backtick.
+    private static func bare(_ b: UInt8) -> Bool { !space(b) && !quote(b) && b != 0x60 }
+
+    private func skipSpace(_ i: Int) -> Int {
+        var i = i
+        while let b = at(i), Self.space(b) { i += 1 }
+        return i
+    }
+
+    private func bareEnd(_ i: Int) -> Int {
+        var i = i
+        while let b = at(i), Self.bare(b) { i += 1 }
+        return i
+    }
+
+    /// Every run of a name's bytes, in order, after what was replaced.
+    private mutating func walk(_ body: (inout SecretScan, _ start: Int, _ end: Int) -> Int?) -> [UInt8] {
+        var i = 0
+        while i < bytes.count {
+            guard SecretRedaction.isNameByte(bytes[i]) else {
+                i += 1
+                continue
+            }
+            var end = i
+            while end < bytes.count, SecretRedaction.isNameByte(bytes[end]) { end += 1 }
+            i = body(&self, i, end) ?? end
+        }
+        out += bytes[copied...]
+        return out
+    }
+
+    private mutating func replace(_ range: Range<Int>) -> Int {
+        out += bytes[copied..<range.lowerBound]
+        out += Self.mark
+        copied = range.upperBound
+        return range.upperBound
+    }
+
+    // MARK: options and assignments
+
+    mutating func assignments() -> [UInt8] {
+        walk { scan, start, end in
+            guard SecretRedaction.isSecretName(scan.bytes[start..<end].suffix(160)) else { return nil }
+            if scan.isOption(start, end), let value = scan.optionValue(end) { return scan.replace(value) }
+            if let value = scan.assigned(end) { return scan.replace(value) }
+            return nil
+        }
+    }
+
+    /// A run with an option in it: it starts with a dash, or has two in a row.
+    private func isOption(_ start: Int, _ end: Int) -> Bool {
+        if bytes[start] == 0x2D { return true }
+        var i = start
+        while i + 1 < end {
+            if bytes[i] == 0x2D, bytes[i + 1] == 0x2D { return true }
+            i += 1
+        }
+        return false
+    }
+
+    private func optionValue(_ end: Int) -> Range<Int>? {
+        var i: Int
+        if at(end) == 0x3D { i = end + 1 } else {
+            i = skipSpace(end)
+            guard i > end else { return nil }
+        }
+        guard let first = at(i) else { return nil }
+        if Self.quote(first) {
+            let close = bareEnd(i + 1)
+            return close > i + 1 && at(close) == first ? i + 1..<close : nil
+        }
+        let close = bareEnd(i)
+        return close > i ? i..<close : nil
+    }
+
+    private func assigned(_ end: Int) -> Range<Int>? {
+        var i = skipSpace(end)
+        guard at(i) == 0x3D else { return nil }
+        i = skipSpace(i + 1)
+        guard let first = at(i) else { return nil }
+        // \" … \", across lines.
+        if first == 0x5C, let q = at(i + 1), Self.quote(q) {
+            var j = i + 2
+            while j + 1 < bytes.count {
+                if bytes[j] == 0x5C, bytes[j + 1] == q { return i + 2..<j }
+                j += 1
+            }
+        }
+        if Self.quote(first) {
+            var j = i + 1
+            while let b = at(j), !Self.quote(b), b != 0x60, b != 0x0D, b != 0x0A { j += 1 }
+            return at(j) == first ? i + 1..<j : nil
+        }
+        let close = bareEnd(i)
+        return close > i ? i..<close : nil
+    }
+
+    // MARK: JSON's fields
+
+    mutating func fields() -> [UInt8] {
+        walk { scan, start, end in
+            guard scan.at(start - 1) == 0x22, SecretRedaction.isSecretName(scan.bytes[start..<end].suffix(160)) else { return nil }
+            let escaped = scan.at(start - 2) == 0x5C
+            var i = end
+            if escaped {
+                guard scan.at(i) == 0x5C else { return nil }
+                i += 1
+            }
+            guard scan.at(i) == 0x22 else { return nil }
+            i = scan.skipSpace(i + 1)
+            guard scan.at(i) == 0x3A else { return nil }
+            i = scan.skipSpace(i + 1)
+            if escaped {
+                guard scan.at(i) == 0x5C else { return nil }
+                i += 1
+            }
+            guard scan.at(i) == 0x22 else { return nil }
+            guard let close = escaped ? scan.escapedEnd(i + 1) : scan.stringEnd(i + 1) else { return nil }
+            return scan.replace(i + 1..<close)
+        }
+    }
+
+    /// The closing quote of a JSON string.
+    private func stringEnd(_ from: Int) -> Int? {
+        var i = from
+        while let b = at(i) {
+            if b == 0x5C { i += 2 } else if b == 0x22 { return i } else { i += 1 }
+        }
+        return nil
+    }
+
+    /// The closing `\"` of a string inside a JSON string: two backslashes there
+    /// are one of its own, and what follows them is not its end.
+    private func escapedEnd(_ from: Int) -> Int? {
+        var i = from
+        while let b = at(i) {
+            if b == 0x22 { return nil }
+            guard b == 0x5C else {
+                i += 1
+                continue
+            }
+            if at(i + 1) == 0x22 { return i }
+            guard at(i + 1) == 0x5C else { return nil }
+            // `\\\\` is a backslash, `\\\"` a quote, `\\x` an escape.
+            if at(i + 2) == 0x5C, let next = at(i + 3), next == 0x5C || next == 0x22 { i += 4 } else { i += 3 }
+        }
+        return nil
+    }
+}

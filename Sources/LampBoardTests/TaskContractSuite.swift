@@ -49,7 +49,7 @@ enum TaskContractSuite {
             t.expectEqual(short.adapter, .command)
             t.expectEqual(short.command, "/opt/x/run-task")
             let written = (try? JSONSerialization.jsonObject(with: TaskContract.encoder.encode(short))) as? [String: Any] ?? [:]
-            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command"])
+            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command", "timeoutSeconds", "inactivitySeconds", "model", "effort", "appendSystemPrompt"])
             t.expect(written["session"] is NSNull, "a missing value is written as null")
         },
 
@@ -61,6 +61,24 @@ enum TaskContractSuite {
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"work","instructions":"x"}"#), "folder must be an absolute path")
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"  "}"#), "a task needs instructions")
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","maxTurns":0}"#), "maxTurns must be at least 1")
+            t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","timeoutSeconds":5}"#), "timeoutSeconds is 0 for none, or from 10 s to 7 days")
+            t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","timeoutSeconds":0}"#))
+            t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","inactivitySeconds":5}"#), "inactivitySeconds is 0 for never, or from a minute to a day")
+            t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","inactivitySeconds":0}"#))
+            func appended(_ text: String) -> String? { TaskSpec(id: "t", adapter: .claude, folder: "/w", instructions: "x", appendSystemPrompt: text).problem }
+            t.expectNil(appended("You are the director of shop."))
+            t.expectNil(appended("--looks like an option"), "it is an option's value")
+            t.expectNil(appended(String(repeating: "a", count: SystemPrompt.maxBytes)))
+            t.expectEqual(appended(String(repeating: "a", count: SystemPrompt.maxBytes + 1)), "appendSystemPrompt is at most 32768 bytes")
+            t.expectEqual(appended(String(repeating: "é", count: SystemPrompt.maxBytes / 2 + 1)), "appendSystemPrompt is at most 32768 bytes", "bytes, not characters")
+            t.expectEqual(appended(" \n "), "appendSystemPrompt is words, or null")
+            t.expectEqual(appended("a\u{0}b"), "appendSystemPrompt holds a NUL, which no argument can")
+            for bad in ["--dangerously-skip-permissions", "a b", "", "-x"] {
+                t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","model":"\#(bad)"}"#), "model is a model's name", bad)
+            }
+            t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","model":"us.anthropic.claude-sonnet-4-5-20250929-v2:0"}"#))
+            t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","model":"claude-sonnet-5[1m]","effort":"xhigh"}"#))
+            t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","effort":"a lot"}"#), "effort is one of low, medium, high, xhigh, max")
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","configDir":"rel"}"#), "configDir must be an absolute path")
             t.expectEqual(refused(#"{"id":"t","adapter":"codex","folder":"/w","instructions":"x"}"#), "the spec is not a task: adapter is not one of the values it takes")
             t.expectEqual(refused(#"{"id":"t","adapter":"command","folder":"/w","instructions":"x"}"#), "the command adapter needs command, an absolute path")
@@ -82,7 +100,7 @@ enum TaskContractSuite {
             t.expectEqual(r.products, ["/work/report/summary.md", "/work/report/notes.md"], "a refused write and a read are no products")
             t.expectEqual(r.items, [])
             let json = object(r)
-            t.expectEqual(Set(json.keys), ["id", "adapter", "outcome", "text", "session", "tokens", "failure", "costUsd", "items", "products", "startedAt", "endedAt"])
+            t.expectEqual(Set(json.keys), ["id", "adapter", "outcome", "text", "session", "tokens", "failure", "costUsd", "items", "products", "startedAt", "endedAt", "run"])
             t.expect(json["failure"] is NSNull, "no failure is null, not absent")
             t.expect(json["costUsd"] is NSNull, "no cost said is null")
             t.expectEqual(json["startedAt"] as? String, "2027-01-15T19:58:00Z")
@@ -119,7 +137,8 @@ enum TaskContractSuite {
         TestCase("P5: a clean exit with an empty text is a fail, «empty result»; no result record at all is can't tell") { t in
             let empty = run([initRecord(), assistant("m1", out: 3), result("   ")])
             t.expectEqual(empty.outcome, .fail)
-            t.expectEqual(empty.failure, TaskFailure(category: .other, detail: "empty result"))
+            t.expectEqual(empty.failure?.detail, "empty result")
+            t.expectEqual(empty.failure?.code, .emptyResult)
             t.expectEqual(empty.outcome.exitCode, 1)
             let cut = run([initRecord(), assistant("m1", out: 3, content: #"[{"type":"text","text":"Half"}]"#)])
             t.expectEqual(cut.outcome, .cantTell, "the stream ended before its result")
@@ -151,7 +170,8 @@ enum TaskContractSuite {
             let turns = run([initRecord(), result("", error: true, subtype: "error_max_turns")], exit: 1)
             t.expectEqual(turns.failure?.category, .maxTurns)
             let crash = run([], stderr: "Segmentation fault\n", exit: 139)
-            t.expectEqual(crash.failure, TaskFailure(category: .other, detail: "Claude run failed (exit 139): Segmentation fault"))
+            t.expectEqual(crash.failure?.code, .killed)
+            t.expectEqual(crash.failure?.detail, "the run was killed (exit 139): Segmentation fault")
         },
 
         TestCase("Tokens: a message id repeated across its records counted once, at its largest; the budget after the fact") { t in

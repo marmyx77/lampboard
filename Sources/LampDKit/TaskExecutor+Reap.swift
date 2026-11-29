@@ -8,6 +8,27 @@ extension TaskExecutor {
     /// A row written and no unit asked for, for longer than any launch takes.
     public static let launchLost: TimeInterval = SystemdRunLauncher.defaultDeadline + 60
 
+    /// The unit's own end: past the run's, with its grace and the time to write.
+    static func unitSeconds(_ deadline: TimeInterval) -> Int { deadline > 0 ? Int(deadline.rounded()) + 300 : 0 }
+
+    /// How long a run that says nothing is waited for; a week for one with no end.
+    static func lostLimit(_ deadline: TimeInterval) -> TimeInterval { (deadline > 0 ? deadline : 7 * 86_400) + lostAfter }
+
+    /// What it had spent when last seen, for a run that never said it ended (E-E20).
+    private func lastSeen(_ run: Engine.Run, _ row: inout Engine.Run) {
+        guard let seen = RunCheckpoints(paths: paths).load(run.execution, run.n) else { return }
+        row.tokens = seen.tokens
+        row.session = row.session ?? seen.session
+        row.costUsd = seen.costUsd
+    }
+
+    private func keepLastSeen(_ run: Engine.Run, now: Date) {
+        guard let seen = RunCheckpoints(paths: paths).load(run.execution, run.n) else { return }
+        var evidence = RunEvidence(model: seen.model, usageComplete: seen.complete)
+        if let known = (try? Store.open(paths).read({ try $0.evidence(run.id) })) ?? nil { evidence = known; evidence.model = seen.model; evidence.usageComplete = seen.complete }
+        _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) }
+    }
+
     /// The runs whose process is gone, ended with proof; the ones past any end and
     /// with no proof, given up: their task is unknown, and the person is asked.
     /// - Returns: the tasks it ended or gave up.
@@ -29,7 +50,8 @@ extension TaskExecutor {
         case .dead(let why): return endDead(run, why: why, now: now)
         case .alive: return false
         case .none:
-            let limit = run.state == .launching ? Self.launchLost : deadline + Self.lostAfter
+            let spec = ((try? Store.open(paths).read { try $0.record(run.execution) }) ?? nil)?.spec
+            let limit = run.state == .launching ? Self.launchLost : Self.lostLimit(spec.map { TaskRunner.deadline($0, else: deadline) } ?? deadline)
             return now.timeIntervalSince(run.updatedAt) > limit && giveUp(run, now: now)
         }
     }
@@ -54,7 +76,9 @@ extension TaskExecutor {
     private func endDead(_ run: Engine.Run, why: String, now: Date) -> Bool {
         guard let record = (try? Store.open(paths).read { try $0.record(run.execution) }) ?? nil else { return false }
         if run.state == .running || run.state == .stopping || run.state == .settling, let result = kept(run) {
-            return finish(run, record, result, now: now, by: "sweep")
+            let done = finish(run, record, result, now: now, by: "sweep")
+            if done { RunCheckpoints(paths: paths).settle(run.execution, run.n) }
+            return done
         }
         let claimed = run.startedAt != nil
         var after = record
@@ -67,9 +91,11 @@ extension TaskExecutor {
             after.status = claimed ? .failed : !record.waitingOn.isEmpty ? .deferred : record.team == nil ? .failed : .ready
             after.reason = claimed ? "its run was cut short: \(why)" : "it never started: \(why)"
         }
+        keepLastSeen(run, now: now)
         let outcome = end(run, seen: run.state, event: .provenDead, by: "sweep", record: after, result: nil, now: now) {
             $0.errorCode = claimed ? "process_lost" : "never_started"
             $0.detail = why
+            lastSeen(run, &$0)
             // Nothing is spawned before the claim.
             if !claimed { $0.workStarted = false }
         }
@@ -78,8 +104,12 @@ extension TaskExecutor {
 
     /// No proof either way: said, and left to the person.
     private func giveUp(_ run: Engine.Run, now: Date) -> Bool {
-        ((try? ledger.transact(now: now) { tx -> Bool in
-            let moved = try tx.move(Engine.Run.self, run.id, seen: run.state, event: .unsure, by: "sweep") { $0.detail = "never said it ended" }
+        keepLastSeen(run, now: now)
+        return ((try? ledger.transact(now: now) { tx -> Bool in
+            let moved = try tx.move(Engine.Run.self, run.id, seen: run.state, event: .unsure, by: "sweep") {
+                $0.detail = "never said it ended"
+                lastSeen(run, &$0)
+            }
             guard let won = moved.won else { return false }
             try tx.tell(won)
             guard var after = try tx.record(run.execution) else { return true }

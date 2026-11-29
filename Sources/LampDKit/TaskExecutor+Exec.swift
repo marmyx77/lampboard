@@ -11,7 +11,7 @@ extension TaskExecutor {
     /// - Parameter interrupted: the unit was told to stop from outside.
     @discardableResult
     public func exec(id: String, run n: Int, process: TaskProcess, claude: String?, home: String,
-                     interrupted: () -> Bool = { false }, now: () -> Date = Date.init) -> TaskResult? {
+                     interrupted: () -> Bool = { false }, now: @escaping () -> Date = Date.init) -> TaskResult? {
         // Claimed by compare-and-set: a second `exec` of the same run finds it running.
         guard let (run, record) = claim(id: id, run: n, now: now()) else { return nil }
         WorkFault.reach(.claimed)
@@ -20,12 +20,26 @@ extension TaskExecutor {
             endUnread(run, record, held, now: now())
             return nil
         }
-        let result = TaskRunner.run(record.spec, process: process, claude: claude, home: home, deadline: deadline, now: now)
+        let checkpoints = RunCheckpoints(paths: paths)
+        let (spec, left) = Self.heard(record.spec, in: ledger.snapshot())
+        let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
+                                   plain: spec.adapter == .command)
+        recorder.start()
+        var result = TaskRunner.run(spec, process: process.tapped(by: recorder), claude: claude, home: home, deadline: deadline, limits: limits,
+                                    checkpoint: { try checkpoints.save($0, task: id, run: n) }, now: now)
+        // Closed before anything says the run ended: its last words are in it.
+        recorder.finish()
+        if let left {
+            var evidence = result.run ?? RunEvidence()
+            evidence.replacedSession = left
+            evidence.note("«\(left)» was given another system prompt: a fresh session")
+            result.run = evidence
+        }
         WorkFault.reach(.answered)
         let end = now()
         keep(result, run: n)
         WorkFault.reach(.kept)
-        finish(run, record, result, interrupted: interrupted(), now: end)
+        if finish(run, record, result, interrupted: interrupted(), now: end) { checkpoints.settle(id, n) }
         return result
     }
 

@@ -15,25 +15,30 @@ enum WakeRulesSuite {
     }
 
     static let throttle = TestSuite("Wakes: the throttle (issue-rewake-throttle.test.ts)", [
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › isThrottleCandidateIssueRewake › throttles state-poll reasons and reason-less invokes
         TestCase(":34 throttles state-poll reasons and reason-less invokes") { t in
             for reason in [WakeReason.assigned, .continuationNeeded, .assignmentRecovery, .graphBackstop] {
                 t.expect(Throttle.applies(reason: reason, by: .lampd), reason.rawValue)
             }
             t.expect(Throttle.applies(reason: nil, by: .lampd), "no reason")
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › isThrottleCandidateIssueRewake › keeps agent comments throttle-eligible without granting human comment privileges
         TestCase(":42 keeps agent comments throttle-eligible without granting human comment privileges") { t in
             t.expect(Throttle.applies(reason: .commented, comment: true, by: .role), "an agent's")
             t.expect(!Throttle.applies(reason: .commented, comment: true, by: .person), "a person's")
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › isThrottleCandidateIssueRewake › never throttles trusted explicit escalation wakes
         TestCase(":57 never throttles trusted explicit escalation wakes") { t in
             t.expect(!Throttle.applies(reason: .assigned, by: .lampd, freshSession: true), "a fresh session")
             t.expect(!Throttle.applies(reason: .assigned, by: .lampd, resume: true), "a resume")
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › isThrottleCandidateIssueRewake › keeps agent-authored explicit resume comments throttle-eligible
         TestCase(":62 keeps agent-authored explicit resume comments throttle-eligible") { t in
             t.expect(Throttle.applies(reason: .commented, comment: true, by: .role, resume: true), "an agent's resume")
             t.expect(Throttle.applies(reason: .assigned, by: .role, resume: true), "and with no comment")
             t.expect(!Throttle.applies(reason: .commented, comment: true, by: .role, freshSession: true), "a fresh session first")
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › isThrottleCandidateIssueRewake › passes event-shaped wake reasons through
         TestCase(":72 passes event-shaped wake reasons through; every reason is said") { t in
             for reason in [WakeReason.commented, .blockersResolved, .childrenCompleted, .monitorDue, .processLostRetry, .livenessContinuation] {
                 t.expect(!Throttle.applies(reason: reason, by: .lampd), reason.rawValue)
@@ -41,6 +46,7 @@ enum WakeRulesSuite {
             let slowed: Set<WakeReason> = [.assigned, .continuationNeeded, .assignmentRecovery, .graphBackstop, .digest]
             for reason in WakeReason.allCases { t.expectEqual(Throttle.applies(reason: reason, by: .lampd), slowed.contains(reason), reason.rawValue) }
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › computeIssueRewakeCooldownMs › starts at the base cooldown and doubles per extra no-progress run, capped
         TestCase(":88 starts at the base cooldown and doubles per extra no-progress run, capped") { t in
             t.expectEqual(Throttle.cooldown(streak: 2), 120)
             t.expectEqual(Throttle.cooldown(streak: 3), 240)
@@ -48,34 +54,42 @@ enum WakeRulesSuite {
             t.expectEqual(Throttle.cooldown(streak: 6), 1800)
             t.expectEqual(Throttle.cooldown(streak: 100), 1800)
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › evaluateIssueRewakeThrottle › allows when there is no run history
         TestCase(":97 allows when there is no run history") { t in
             t.expectEqual(Throttle.decide([], newInput: false, now: t0), .go(streak: 0))
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › evaluateIssueRewakeThrottle › allows below the no-progress threshold
         TestCase(":108 allows below the no-progress threshold") { t in
             t.expectEqual(Throttle.decide([sample("r1", ago: 10)], newInput: false, now: t0), .go(streak: 1))
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › evaluateIssueRewakeThrottle › blocks inside the cooldown once the streak reaches the threshold
         TestCase(":118 blocks inside the cooldown once the streak reaches the threshold") { t in
             t.expectEqual(Throttle.decide([sample("r2", ago: 10), sample("r1", ago: 40)], newInput: false, now: t0),
                           .wait(streak: 2, cooldown: 120, until: at(110)))
             t.expectEqual(Throttle.decide([sample("r2", ago: 119.9), sample("r1", ago: 150)], newInput: false, now: t0),
                           .wait(streak: 2, cooldown: 120, until: at(0.1)), "to its last moment")
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › evaluateIssueRewakeThrottle › allows again after the cooldown elapses
         TestCase(":138 allows again after the cooldown elapses, at its very end") { t in
             t.expectEqual(Throttle.decide([sample("r2", ago: 121), sample("r1", ago: 150)], newInput: false, now: t0), .go(streak: 2))
             t.expectEqual(Throttle.decide([sample("r2", ago: 120), sample("r1", ago: 150)], newInput: false, now: t0), .go(streak: 2))
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › evaluateIssueRewakeThrottle › escalates the cooldown as the streak grows
         TestCase(":151 escalates the cooldown as the streak grows") { t in
             let runs = [sample("r4", ago: 10), sample("r3", ago: 30), sample("r2", ago: 60), sample("r1", ago: 90)]
             t.expectEqual(Throttle.decide(runs, newInput: false, now: t0), .wait(streak: 4, cooldown: 480, until: at(470)))
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › evaluateIssueRewakeThrottle › resets at the most recent run with issue-visible progress
         TestCase(":170 resets at the most recent run with issue-visible progress") { t in
             let runs = [sample("r3", ago: 10), sample("r2", ago: 40, progress: true), sample("r1", ago: 70)]
             t.expectEqual(Throttle.decide(runs, newInput: false, now: t0), .go(streak: 1))
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › evaluateIssueRewakeThrottle › does not delay recovery after a failed run
         TestCase(":184 does not delay recovery after a failed run") { t in
             t.expectEqual(Throttle.decide([sample("r2", ok: false, ago: 10), sample("r1", ago: 40)], newInput: false, now: t0), .go(streak: 0))
             t.expectEqual(Throttle.decide([sample("r3", ago: 5), sample("r2", ok: false, ago: 10), sample("r1", ago: 40)], newInput: false, now: t0), .go(streak: 1))
         },
+        // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › evaluateIssueRewakeThrottle › allows when new issue input landed after the last run
         TestCase(":197 allows when new issue input landed after the last run") { t in
             t.expectEqual(Throttle.decide([sample("r2", ago: 10), sample("r1", ago: 40)], newInput: true, now: t0), .go(streak: 0))
         },
@@ -89,37 +103,50 @@ enum WakeRulesSuite {
     typealias Target = WakeJoin.Target
 
     static let zombies = TestSuite("Wakes: a running row nobody holds (heartbeat-zombie-guard.test.ts)", [
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › isZombieRun › returns true for a running run not tracked in runningProcesses
         TestCase(":11 returns true for a running run not tracked in runningProcesses") { t in
             t.expect(WakeJoin.isZombie(Target(id: "r", state: .running, tracked: false)), "running, nobody's")
         },
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › isZombieRun › returns false for a queued run not tracked in runningProcesses
         TestCase(":18 returns false for a queued run not tracked in runningProcesses") { t in
             t.expect(!WakeJoin.isZombie(Target(id: "r", state: .queued, tracked: false)), "queued")
             t.expect(!WakeJoin.isZombie(Target(id: "r", state: .scheduled, tracked: false)), "scheduled")
         },
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › isZombieRun › returns false for a running run that IS tracked in runningProcesses
         TestCase(":25 returns false for a running run that IS tracked in runningProcesses") { t in
             t.expect(!WakeJoin.isZombie(Target(id: "r", state: .running)), "tracked")
         },
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › isZombieRun › returns false for a failed run not tracked in runningProcesses
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › isZombieRun › returns false for a completed run not tracked in runningProcesses
         TestCase(":32, :39 returns false for a failed or a completed run not tracked") { t in
             for state in RunState.ended { t.expect(!WakeJoin.isZombie(Target(id: "r", state: state, tracked: false)), state.rawValue) }
         },
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › filterZombieCoalesceTarget › returns null for a zombie running run (the critical bug fix)
         TestCase(":58 returns null for a zombie running run (the critical bug fix), in every state a process may be in") { t in
             for state in RunState.live { t.expectNil(WakeJoin.standing(Target(id: "z", state: state, tracked: false)), state.rawValue) }
         },
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › filterZombieCoalesceTarget › passes through a legitimate running run that IS tracked
         TestCase(":66 passes through a legitimate running run that IS tracked") { t in
             t.expectEqual(WakeJoin.standing(Target(id: "r", state: .running))?.id, "r")
         },
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › filterZombieCoalesceTarget › passes through a queued run not tracked (queued runs are not zombies)
         TestCase(":75 passes through a queued run not tracked (queued runs are not zombies)") { t in
             t.expectEqual(WakeJoin.standing(Target(id: "q", state: .queued, tracked: false))?.id, "q")
         },
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › filterZombieCoalesceTarget › passes through null target unchanged
         TestCase(":83 passes through null target unchanged") { t in t.expectNil(WakeJoin.standing(nil)) },
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › filterZombieCoalesceTarget › passes through a failed run (terminal state, not a zombie)
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › filterZombieCoalesceTarget › passes through a completed run (terminal state, not a zombie)
         TestCase(":91, :98 passes through a failed and a completed run (terminal, not a zombie)") { t in
             t.expectEqual(WakeJoin.standing(Target(id: "f", state: .failed, tracked: false))?.id, "f")
             t.expectEqual(WakeJoin.standing(Target(id: "s", state: .succeeded, tracked: false))?.id, "s")
         },
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › filterZombieCoalesceTarget › filters multiple zombie runs independently (post-restart scenario)
         TestCase(":107 filters multiple zombie runs independently (post-restart scenario)") { t in
             let left = (0..<3).compactMap { WakeJoin.standing(Target(id: "z\($0)", state: .running, tracked: false)) }
             t.expect(left.isEmpty, "none stands")
         },
+        // theirs: server/src/__tests__/heartbeat-zombie-guard.test.ts › filterZombieCoalesceTarget › correctly distinguishes zombie from live when multiple runs exist
         TestCase(":117 correctly distinguishes zombie from live when multiple runs exist") { t in
             let runs = [Target(id: "live", state: .running), Target(id: "zombie", state: .running, tracked: false)]
             t.expectEqual(runs.compactMap { WakeJoin.standing($0)?.id }, ["live"])
@@ -128,26 +155,33 @@ enum WakeRulesSuite {
     ])
 
     static let join = TestSuite("Wakes: which run takes them", [
+        // theirs: server/src/__tests__/heartbeat-running-followup.test.ts › shouldQueueFollowupForRunningIssueWake › preserves a deferred fallback while the source turn is still running
         TestCase("heartbeat-running-followup.test.ts:5 preserves a deferred fallback while the source turn is still running") { t in
             t.expect(WakeJoin.followsUp(reason: .commented, comment: false, interactionAnswered: true), "an answer is new input")
         },
+        // theirs: server/src/__tests__/heartbeat-running-followup.test.ts › shouldQueueFollowupForRunningIssueWake › still coalesces a generic issue wake without new input
         TestCase("heartbeat-running-followup.test.ts:16 still coalesces a generic issue wake without new input") { t in
             t.expect(!WakeJoin.followsUp(reason: .commented, comment: false, interactionAnswered: false), "nothing new")
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › shouldDeferFollowupWakeForSameIssue › defers a same-agent follow-up for mention-style comment wakes while a run is active
         TestCase("heartbeat-workspace-session.test.ts:2192 defers a same-agent follow-up for mention-style comment wakes while a run is active") { t in
             t.expect(WakeJoin.defers(behind: .running, sameRole: true, comment: true, freshSession: false), "behind")
             t.expect(!WakeJoin.defers(behind: .running, sameRole: false, comment: true, freshSession: false), "another role's is not this one's")
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › shouldDeferFollowupWakeForSameIssue › defers a same-agent follow-up when a fresh session is explicitly requested
         TestCase("heartbeat-workspace-session.test.ts:2203 defers a same-agent follow-up when a fresh session is explicitly requested") { t in
             t.expect(WakeJoin.defers(behind: .running, sameRole: true, comment: false, freshSession: true), "behind")
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › shouldDeferFollowupWakeForSameIssue › does not defer when the existing run is only queued
         TestCase("heartbeat-workspace-session.test.ts:2214 does not defer when the existing run is only queued") { t in
             t.expect(!WakeJoin.defers(behind: .queued, sameRole: true, comment: false, freshSession: true), "queued")
             t.expect(!WakeJoin.defers(behind: nil, sameRole: true, comment: true, freshSession: true), "none")
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › shouldDeferFollowupWakeForSameIssue › does not defer normal same-agent wakes without a comment or fresh-session request
         TestCase("heartbeat-workspace-session.test.ts:2225 does not defer normal same-agent wakes without a comment or fresh-session request") { t in
             t.expect(!WakeJoin.defers(behind: .running, sameRole: true, comment: false, freshSession: false), "normal")
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › comment wake batching › updates the latest comment when coalescing queued follow-up wakes
         TestCase("heartbeat-workspace-session.test.ts:2984 updates the latest comment when coalescing queued follow-up wakes") { t in
             let merged = WakeWords.Context(comments: ["comment-1"], reasons: ["issue_commented"], rendered: "latest comment-1", scope: "issue-1")
                 .merging(.init(comments: ["comment-2"], reasons: ["issue_commented"], scope: "issue-1"))
@@ -156,6 +190,7 @@ enum WakeRulesSuite {
             t.expectNil(merged.rendered, "what was rendered from the old ids is gone")
             t.expectEqual(merged.reasons, ["issue_commented"], "a reason once")
         },
+        // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › comment wake batching › keeps forceFreshSession sticky once any coalesced wake requests it
         TestCase("heartbeat-workspace-session.test.ts:3008 keeps forceFreshSession sticky once any coalesced wake requests it") { t in
             t.expect(WakeWords.Context(freshSession: true).merging(.init(freshSession: false)).freshSession, "first")
             t.expect(WakeWords.Context(freshSession: false).merging(.init(freshSession: true)).freshSession, "second")
@@ -174,12 +209,14 @@ enum WakeRulesSuite {
             t.expectEqual(WakeJoin.target([], reason: .itemBlocked), .alone)
             t.expectEqual(WakeJoin.target([Target(id: "e", state: .failed)], reason: .digest), .alone, "an ended one takes nothing")
         },
+        // theirs: server/src/modules/wake-queue/application/use-cases.test.ts › admitWakeBehindIssueExecution › gives manual input its own run boundary even when the active receipt has the same requester
         TestCase("the person's own words never join another run (use-cases.test.ts:1279)") { t in
             for state in [RunState.queued, .scheduled, .running, .stopping] {
                 t.expectEqual(WakeJoin.target([Target(id: "r", state: state)], reason: .personMessage, manual: true, comment: true), .behind("r"), state.rawValue)
             }
             t.expectEqual(WakeJoin.target([], reason: .personMessage, manual: true), .alone)
         },
+        // theirs: server/src/modules/wake-queue/domain/context.test.ts › context compaction wakes › never merge with ordinary wakes, in either order
         TestCase("context.test.ts:149 never merge with ordinary wakes, in either order") { t in
             let answered = WakeWords.Context(interaction: "i1"), plain = WakeWords.Context(comments: ["c"])
             t.expect(WakeWords.Context.mustNotJoin(active: answered, incoming: plain), "behind an answer")
@@ -190,24 +227,29 @@ enum WakeRulesSuite {
     ])
 
     static let words = TestSuite("Wakes: what they say, made when the run starts", [
+        // theirs: server/src/modules/wake-queue/domain/context.test.ts › enrichPromotedWakeContext › clears stale derived comment projections when the canonical id list is empty, but keeps an independent interaction continuation
         TestCase("context.test.ts:5 clears stale derived comment projections when the canonical id list is empty, but keeps an independent interaction continuation") { t in
             let out = WakeWords.Context(interaction: "i1", rendered: "old").atDispatch(isInteraction: true)
             t.expectNil(out.rendered); t.expectEqual(out.interaction, "i1"); t.expectEqual(out.comments, [])
             t.expectNil(out.latestComment)
         },
+        // theirs: server/src/modules/wake-queue/domain/context.test.ts › enrichPromotedWakeContext › sets the canonical id and latest-id fields when the recomputed list has entries, and still clears the stale projections
         TestCase("context.test.ts:39 sets the canonical id and latest-id fields when the recomputed list has entries, and still clears the stale projections") { t in
             let out = WakeWords.Context(comments: ["a", "b"], rendered: "old").atDispatch(isInteraction: false)
             t.expectEqual(out.comments, ["a", "b"]); t.expectEqual(out.latestComment, "b"); t.expectNil(out.rendered)
         },
+        // theirs: server/src/modules/wake-queue/domain/context.test.ts › enrichPromotedWakeContext › adds a new id from the payload to the canonical list and clears the stale projections
         TestCase("context.test.ts:67 adds a new id from the payload to the canonical list and clears the stale projections") { t in
             let out = WakeWords.Context(comments: ["a"], rendered: "old").atDispatch(adding: "b", isInteraction: false)
             t.expectEqual(out.comments, ["a", "b"]); t.expectNil(out.rendered)
             t.expectEqual(WakeWords.Context(comments: ["a"]).atDispatch(adding: "a", isInteraction: false).comments, ["a"], "each once")
         },
+        // theirs: server/src/modules/wake-queue/domain/context.test.ts › enrichPromotedWakeContext › keeps the raw issue, execution-stage, and accepted-plan fields a dispatch rebuild needs, alongside the cleared text projections
         TestCase("context.test.ts:87 keeps the raw fields a dispatch rebuild needs, alongside the cleared text projections") { t in
             let out = WakeWords.Context(comments: ["a"], reasons: ["issue_assigned"], freshSession: true, rendered: "old", scope: "i").atDispatch(isInteraction: false)
             t.expectEqual(out, .init(comments: ["a"], reasons: ["issue_assigned"], freshSession: true, scope: "i"))
         },
+        // theirs: server/src/modules/wake-queue/domain/context.test.ts › enrichPromotedWakeContext › restores the issue scope of a payload-only receipt without overwriting a queued context
         TestCase("context.test.ts:125 restores the issue scope of a payload-only receipt without overwriting a queued context") { t in
             t.expectEqual(WakeWords.Context().atDispatch(scope: "issue-2", isInteraction: false).scope, "issue-2")
             t.expectEqual(WakeWords.Context(scope: "issue-1").atDispatch(scope: "issue-2", isInteraction: false).scope, "issue-1")

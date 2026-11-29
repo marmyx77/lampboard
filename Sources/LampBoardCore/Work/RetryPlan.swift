@@ -60,6 +60,7 @@ public enum RetryPlan {
     }
 
     /// How far a chain has gone in each lane. Waits spend no failure and reset none.
+    // theirs: server/src/services/execution-recovery-attempt.ts#executionRetryAccounting at dadbc495
     public struct Accounting: Equatable, Sendable {
         public var failures = 0
         public var maxTurns = 0
@@ -103,11 +104,13 @@ public enum RetryPlan {
 
     /// The delay of a lane's n-th try: 30 s and 60 s, each within a fifth of it.
     /// - Parameter sample: 0…1, from a dice of the caller's.
+    // theirs: server/src/services/heartbeat/retries.ts#computeBoundedTransientHeartbeatRetrySchedule at dadbc495
     public static func transientDelay(_ attempt: Int, sample: Double) -> TimeInterval? {
         guard attempt > 0, attempt <= transientDelays.count else { return nil }
         return delay(attempt, sample: sample)
     }
 
+    // theirs: server/src/services/system-recovery-state.ts#infrastructureRetryDelayMs at dadbc495
     static func delay(_ attempt: Int, sample: Double) -> TimeInterval {
         let base = transientDelays[min(attempt, transientDelays.count) - 1]
         let clipped = min(1, max(0, sample.isNaN ? 0.5 : sample))
@@ -124,6 +127,7 @@ public enum RetryPlan {
     ///   - chain: the run that ended and those it follows, oldest first.
     ///   - notBefore: a moment the provider named; a retry is never sooner.
     ///   - maxTurns: the continuations a role may have.
+    // theirs: server/src/services/heartbeat/retries.ts#scheduleBoundedRetryForRun at dadbc495
     public static func after(_ ending: Ending, chain: [Link], now: Date, sample: Double, notBefore: Date? = nil,
                              maxTurns: Int = maxTurnsDefault) -> Verdict {
         let spent = Accounting.read(chain, now: now)

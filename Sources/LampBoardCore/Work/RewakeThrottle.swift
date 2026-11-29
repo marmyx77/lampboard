@@ -24,6 +24,7 @@ public enum RewakeThrottle {
     ///   - reason: nil for one asked with no reason.
     ///   - comment: it carries somebody's words.
     ///   - resume: said to take the work up again: the person's alone counts.
+    // theirs: server/src/services/issue-rewake-throttle.ts#isThrottleCandidateIssueRewake at dadbc495
     public static func applies(reason: WakeReason?, comment: Bool = false, by actor: Actor, freshSession: Bool = false, resume: Bool = false) -> Bool {
         if freshSession { return false }
         if resume, actor != .role { return false }
@@ -52,6 +53,7 @@ public enum RewakeThrottle {
         case wait(streak: Int, cooldown: TimeInterval, until: Date)
     }
 
+    // theirs: server/src/services/issue-rewake-throttle.ts#computeIssueRewakeCooldownMs at dadbc495
     public static func cooldown(streak: Int) -> TimeInterval {
         let doublings = max(0, streak - threshold)
         // The exponent is bounded, so that an absurd streak is not infinity.
@@ -70,6 +72,7 @@ public enum RewakeThrottle {
     }
 
     /// - Parameter newInput: something came since the newest run ended, from outside it.
+    // theirs: server/src/services/issue-rewake-throttle.ts#evaluateIssueRewakeThrottle at dadbc495
     public static func decide(_ runs: [Sample], newInput: Bool, now: Date) -> Decision {
         guard let last = runs.first else { return .go(streak: 0) }
         if newInput { return .go(streak: 0) }

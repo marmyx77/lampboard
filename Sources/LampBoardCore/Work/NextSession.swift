@@ -87,6 +87,7 @@ public enum NextSession {
         return !form.isCanonical || form.accepts(id(params)) ? params : nil
     }
 
+    // theirs: server/src/services/heartbeat/run-state.ts#resolveNextSessionState at dadbc495
     public static func resolve(_ said: Said, form: Form = .anything, codec: Codec = .plain, succeeded: Bool, previous: State) -> State {
         if said.clear { return .none }
         guard form.isCanonical else { return plain(said, codec: codec, previous: previous) }
@@ -120,6 +121,7 @@ public enum NextSession {
 
     /// The session of a run chosen by the person: its own params when they are the
     /// ones kept for its piece of work, else its ids, after first and before.
+    // theirs: server/src/services/heartbeat/run-state.ts#buildExplicitResumeSessionOverride at dadbc495
     public static func resuming(run: String, before: String?, after: String?, runParams: Params? = nil,
                                 kept: (params: Params?, displayId: String?, run: String?)?, form: Form = .anything,
                                 codec: Codec = .plain) -> (displayId: String?, params: Params?)? {

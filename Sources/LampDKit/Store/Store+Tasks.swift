@@ -106,7 +106,10 @@ extension StoreTransaction {
                                         spec: spec, createdAt: record.at, updatedAt: record.at))
         }
         let known = try get(Engine.Run.self, Engine.Run.id(record.task, record.run))
-        if let known, TaskRunRecord(known) == record { return }
+        if let known, var seen = TaskRunRecord(known) {
+            seen.evidence = try evidence(known.id)
+            if seen == record { return }
+        }
         let next = TaskRunRecord.state(record.phase, record.outcome)
         if let known, known.state.isEnded, known.state != next {
             return try refuse("runs", known.id, found: known.state.rawValue, wanted: next.rawValue, by: by)
@@ -124,7 +127,9 @@ extension StoreTransaction {
         row.costUsd = record.costUsd
         row.items = record.items
         row.detail = record.detail
-        row.errorCode = record.phase == .launchFailed ? TaskRunRecord.launchFailedCode : row.errorCode == TaskRunRecord.launchFailedCode ? nil : row.errorCode
+        row.errorCode = record.phase == .launchFailed ? TaskRunRecord.launchFailedCode : record.failure?.code?.rawValue
+        row.errorFamily = record.failure?.family.rawValue
+        row.cause = record.failure?.cause
         switch record.phase {
         case .launching: break
         case .launched: row.launchedAt = record.at
@@ -135,6 +140,7 @@ extension StoreTransaction {
         if known != nil { row.version += 1 }
         row.updatedAt = record.at
         try save(row)
+        try save(record.evidence, run: row.id)
         if before != row.state {
             try note(run: row.id, kind: .state, by: by,
                      payload: .object(["from": before.map { .string($0.rawValue) } ?? .null, "to": .string(row.state.rawValue),
@@ -150,8 +156,10 @@ extension StoreTransaction {
             out.tasks[row.id] = record
             out.taskOrder.append(row.id)
         }
+        let evidences = try self.evidences()
         for row in try all(Engine.Run.self, order: "execution, n") {
-            guard let record = TaskRunRecord(row) else { continue }
+            guard var record = TaskRunRecord(row) else { continue }
+            record.evidence = evidences[row.id]
             out.runs[row.execution, default: []].append(record)
         }
         return out

@@ -93,7 +93,7 @@ enum StopSuite {
 
     static func alive(_ pid: String) -> Bool {
         guard let n = Int32(pid.trimmingCharacters(in: .whitespacesAndNewlines)), n > 0, kill(n, 0) == 0 else { return false }
-        return LiveTaskProcess.zombieStatus(n) == nil
+        return !WorkChild.dead(Int(n))
     }
 
     static func wait(_ seconds: Double = 15, _ body: () -> Bool) -> Bool {

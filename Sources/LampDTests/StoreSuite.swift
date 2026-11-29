@@ -215,7 +215,7 @@ enum StoreSuite {
                 let copies = try FileManager.default.contentsOfDirectory(atPath: Store.backups(p))
                 t.expect(copies.count == 1 && copies[0].hasSuffix("-before-90.db"), "\(copies)")
                 let copy = try SQLiteConnection(path: Store.backups(p) + "/" + copies[0], create: false)
-                t.expectEqual(try copy.run("SELECT number FROM migrations").compactMap { $0["number"]?.int }, StoreMigrations.all.map(\.number), "as it was")
+                t.expectEqual(try copy.run("SELECT number FROM migrations").compactMap { $0["number"]?.int }.sorted(), StoreMigrations.all.map(\.number), "as it was")
                 t.expectEqual(try copy.run("SELECT id FROM runs").compactMap { $0["id"]?.text }, ["a#1"], "with its rows")
                 _ = try Store.open(p, migrations: StoreMigrations.all + later)
                 t.expectEqual(try FileManager.default.contentsOfDirectory(atPath: Store.backups(p)).filter { $0.hasSuffix(".db") }.count, 1, "opened again, nothing is applied")

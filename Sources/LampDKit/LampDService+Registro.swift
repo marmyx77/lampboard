@@ -10,6 +10,7 @@ extension LampDService {
         engineProblem = problem
         if let problem { log.write("the engine does nothing: \(problem)") }
         if let said { log.write(said) }
+        RunBoard(paths: paths).keep(until: { [weak self] in self?.state.synchronized { self?.stopping ?? true } ?? true }, log: { [log] in log.write($0) })
     }
 
     /// The Registro's rounds (D191), on a thread of their own: reading the

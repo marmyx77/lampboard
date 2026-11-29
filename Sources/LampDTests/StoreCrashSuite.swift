@@ -75,12 +75,13 @@ enum StoreCrashSuite {
                 var all = Set<String>(), killed = 0
                 for i in 0..<30 {
                     let child = StoreChild.spawn(["write", p.home, "o", "\(i * 100_000)", "100000"])
-                    // Later and later: a machine at work starts a process and syncs a disk slowly.
-                    usleep(UInt32.random(in: 20_000...90_000) + UInt32(i) * 20_000)
+                    // After its first lines, wherever it then is.
+                    let first = StoreChild.until(child, says: 1 + i % 4)
+                    usleep(UInt32.random(in: 0...8_000))
                     kill(child.processIdentifier, SIGKILL)
                     let out = StoreChild.finish(child)
                     if out.signalled { killed += 1 }
-                    all.formUnion(done(out.said))
+                    all.formUnion(done(first + out.said))
                 }
                 t.expectEqual(killed, 30, "killed")
                 t.expect(try whole(t, p, "at the end", done: all).count > 30, "and it wrote")
@@ -133,16 +134,12 @@ enum StoreCrashSuite {
                 let n = 150
                 try StoreSuite.seed(store, (0..<n).map { "r\($0)" })
                 let racers = ["stop", "exited"].map { StoreChild.spawn(["race", p.home, $0, "\(n)"]) }
-                // Both at the line before the start.
-                for _ in 0..<3000 where !["stop", "exited"].allSatisfy({ FileManager.default.fileExists(atPath: p.home + "/ready-" + $0) }) { usleep(10_000) }
-                _ = FileManager.default.createFile(atPath: p.home + "/go", contents: nil)
                 let said = racers.map { StoreChild.finish($0).said }
                 for i in 0..<n {
                     let words = said.map { $0.first { $0.hasSuffix(" \(i)") } ?? "nothing \(i)" }
                     t.expectEqual(words.sorted(), ["lost \(i)", "won \(i)"], "run \(i)")
+                    if let first = StoreChild.leads(i) { t.expectEqual(words[first == "stop" ? 0 : 1], "won \(i)", "run \(i): who had the file") }
                 }
-                let won = said.map { $0.filter { $0.hasPrefix("won") }.count }
-                t.expect(won.allSatisfy { $0 > 0 }, "both won some, or nothing raced: \(won)")
                 try store.read { tx in
                     t.expectEqual(try tx.query("SELECT count(*) AS n FROM casLosses").first?["n"]?.int, n, "a loss each")
                     t.expectEqual(try tx.query("SELECT count(*) AS n FROM runs WHERE version = 2 AND state IN ('stopping', 'settling')").first?["n"]?.int, n, "moved once each")

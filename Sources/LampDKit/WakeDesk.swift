@@ -52,7 +52,7 @@ public struct WakeDesk {
     /// What the Registro says now, each thing of class one wake.
     static func derive(_ tx: StoreTransaction, _ scope: Scope, _ entries: [RegistroDigest.Entry], since: Date?) throws {
         // What stands is always there; what happened is taken from the last run that read it on.
-        for entry in entries where [.itemBlocked, .problemBroken, .itemPassedOn, .itemGiven].contains(entry.reason) || since.map({ entry.at > $0 }) ?? true {
+        for entry in entries where !entry.own && ([.itemBlocked, .problemBroken, .itemPassedOn, .itemGiven].contains(entry.reason) || since.map({ entry.at > $0 }) ?? true) {
             try request(tx, make(scope, entry.reason, source: .automation, item: entry.item, by: .lampd, "registro", key: entry.key, at: tx.at))
         }
     }

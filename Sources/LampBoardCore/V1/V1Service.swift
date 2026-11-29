@@ -157,6 +157,23 @@ public struct V1Service {
         case .fetch(let fetch):
             if let problem = fetch.problem { return refuse(.badRequest, problem) }
             return [V1ServerMessage(re: re, .piece(source.fetch(fetch)))]
+        case .runs(let query):
+            if let problem = query.problem { return refuse(.badRequest, problem) }
+            switch source.runs(query, at: now) {
+            case .success(let runs): return [V1ServerMessage(re: re, .runs(runs))]
+            case .failure(let failure): return [V1ServerMessage(re: re, .error(failure))]
+            }
+        case .runLog(let query):
+            if let problem = query.problem { return refuse(.badRequest, problem) }
+            switch source.runLog(query, at: now) {
+            case .success(let page): return [V1ServerMessage(re: re, .runLog(page))]
+            case .failure(let failure): return [V1ServerMessage(re: re, .error(failure))]
+            }
+        case .runQuiet(let quiet):
+            guard peer.role == .action else { return refuse(.forbidden, "what is said of a run needs the action key") }
+            if let problem = quiet.problem { return refuse(.badRequest, problem) }
+            if let failure = source.quiet(quiet, by: peer, at: now) { return [V1ServerMessage(re: re, .error(failure))] }
+            return [V1ServerMessage(re: re, .result(V1Result(op: "run.quiet")))]
         case .today:
             // Readings ask nothing: the read key sees them as the action key does.
             guard let today = source.today(at: now) else { return refuse(.notFound, "this machine keeps no readings") }

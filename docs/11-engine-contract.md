@@ -143,7 +143,7 @@ One try. `id` is `<execution>#<n>`.
 | `lane` `attempt` `notBefore` | admission and the retry plan (lane 2) |
 | `launchedAt` `queuedAt` | the dispatcher (lane 2) |
 | `invocation` `bootId` `startedAt` `sessionBefore` | exec, at its claim (lane 2); `bootId` is the kernel's boot id |
-| `pid` `pgid` `processStart` `workStarted` `lastOutputAt` `liveness` | exec, while it runs (lane 1), over the row and no other column: no `version`, no `updatedAt`, no older line. `processStart` is `<ticks> pid:[n]` |
+| `pid` `pgid` `processStart` `workStarted` `lastOutputAt` `liveness` | exec, while it runs (lane 1), over the row and no other column: no `version`, no `updatedAt`, no older line. `processStart` is `<ticks> <PID namespace> <boot>` |
 | `stopRequestedAt` `stopBy` `stopSource` `stopReason` | Stop (lane 2, E-X1), in the write that moves it; `stopSource` and `stopReason` again at the end of one that nobody asked to stop |
 | `errorCode` `errorFamily` `cause` `outcome` `failure` `session` `tokens` `costUsd` `items` `detail` `endedAt` | the run's end (lane 1 judges, lane 2 writes it with `Store.end`) |
 | `sessionDecision` | the session's rule (lane 2, E-S5) |
@@ -491,8 +491,13 @@ and `suggest_tasks` take `accept` and `reject`; `request_item_verdicts` takes `a
 - The service opens and reads the store whole; `doctor` and `status` speak of it; the round
   flushes the outbox; between two rounds `EngineClock` looks when something is due.
 - **Engine only, no caller yet**: `insertOnce`, and every table but `executions`, `runs`,
-  `runEvents`, `wakes`, `sessions`, `answerDeliveries`, and `roles` (read for its holds). `RetryPlan`'s verdict is
+  `runEvents`, `runLogs`, `wakes`, `sessions`, `answerDeliveries`, and `roles` (read for its holds). `RetryPlan`'s verdict is
   noted and not acted on.
+- `RunRecorder`, in the unit's exec: the run's log and its row of `runLogs`, `run.invocation`
+  and `run.log`; on `runs`, `pid`, `pgid`, `processStart` (the kernel's
+  ticks, the PID namespace and the boot),
+  `workStarted` and `lastOutputAt`. These are no change of state: `version`, `updatedAt` and
+  the older line stay as they were.
 
 ## A page per lane
 
@@ -511,6 +516,8 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
   `RunFailurePatterns.swift`, `TaskSpec.swift`, `TaskResult.swift`.
 - **Writes**: `runLogs`; on `runs` the columns it has while a run runs; `runEvents` of its
   kinds. The claim, `exited` and Stop's `move` are lane 2's (E-Q1, E-X1).
+- **Kind of its own**: `run.watch`, what the person said of a quiet run (`decision`, `until`);
+  `RunBoard` writes it and reads it (D252).
 - **Not**: how a run is admitted, scheduled, retried or ended in the store (lane 2 calls
   `Store.end` with what lane 1 judged); wakes; `TaskLedger`.
 - **Order**: until lane 2 has moved the starts, exec still goes through `TaskLedger`.

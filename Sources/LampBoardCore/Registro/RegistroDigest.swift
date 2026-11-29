@@ -50,6 +50,9 @@ public enum RegistroDigest {
         public var line: String
         /// When it became so.
         public var at: Date
+        /// What the executor said of the reader's own runs: read with the rest, and no
+        /// reason to start another. One that fails would wake itself for ever.
+        public var own = false
     }
 
     /// What a digest says, one by one. A thing that happens again has another key;
@@ -58,7 +61,8 @@ public enum RegistroDigest {
         var out: [Entry] = []
         func add(_ reason: WakeReason, _ entry: RegistroState.Entry, _ line: String, at: Date, occurrence: String? = nil) {
             let key = occurrence.map { WakeKey.item(reason, entry.item.id, $0) } ?? WakeKey.item(reason, entry.item.id, at: at)
-            out.append(Entry(reason: reason, item: entry.item.id, key: key, line: line, at: at))
+            let own = entry.item.source.via == ItemSource.executor && entry.item.owner.role != nil && entry.item.owner.role == director
+            out.append(Entry(reason: reason, item: entry.item.id, key: key, line: line, at: at, own: own && reason != .personAnswered && reason != .itemGiven))
         }
         func after(_ date: Date) -> Bool { since.map { date > $0 } ?? true }
         let mine = state.all.filter { $0.item.owner.project == project }
@@ -67,7 +71,7 @@ public enum RegistroDigest {
             let who = entry.item.owner.role.map { "\($0): " } ?? ""
             let why = entry.item.waiting.map { " [\($0.rawValue)]" } ?? ""
             let gesture = entry.item.gesture ? " — only the person can do it; theirs after 30 minutes" : ""
-            add(.itemBlocked, entry, "- \(entry.item.id) \(who)\(entry.item.title)\(why)\(gesture)", at: entry.askedAt, occurrence: "v\(entry.version)#\(entry.count)")
+            add(.itemBlocked, entry, "- \(entry.item.id) \(who)\(Untrusted.line(entry.item.title))\(why)\(gesture)", at: entry.askedAt, occurrence: "v\(entry.version)#\(entry.count)")
         }
         // A problem broken now is in every digest, like a blocked role: it turns
         // broken after its grace, maybe after the last digest, and its key keeps
@@ -76,29 +80,29 @@ public enum RegistroDigest {
             let phase = entry.probe.phase(now: now, every: entry.item.probeEvery, closed: !entry.isOpen)
             switch phase {
             case .broken, .cantTell:
-                add(.problemBroken, entry, "Broken: \(entry.item.title)\(entry.count > 1 ? " (×\(entry.count))" : "")", at: entry.openedAt, occurrence: "#\(entry.count)")
+                add(.problemBroken, entry, "Broken: \(Untrusted.line(entry.item.title))\(entry.count > 1 ? " (×\(entry.count))" : "")", at: entry.openedAt, occurrence: "#\(entry.count)")
             case .history where entry.closed?.reason == .recovered && after(entry.closed!.at):
-                add(.problemBack, entry, "Back: \(entry.item.title)", at: entry.closed!.at)
+                add(.problemBack, entry, "Back: \(Untrusted.line(entry.item.title))", at: entry.closed!.at)
             default: break
             }
         }
         for entry in mine where entry.isOpen && entry.ownerGoneTo != nil && entry.ownerGoneTo != "you" {
-            add(.itemPassedOn, entry, "Passed to you, its owner gone: \(entry.item.id) \(entry.item.title)", at: entry.openedAt, occurrence: entry.ownerGoneTo!)
+            add(.itemPassedOn, entry, "Passed to you, its owner gone: \(entry.item.id) \(Untrusted.line(entry.item.title))", at: entry.openedAt, occurrence: entry.ownerGoneTo!)
         }
         // Given by the person to the director, not carried into its conversation yet.
         for entry in mine where RegistroDigest.givenToDirector(entry, director: director) {
-            add(.itemGiven, entry, "The person gave you \(entry.item.id): \(entry.item.title)\(entry.item.detail.map { " — \($0.prefix(400))" } ?? "")",
+            add(.itemGiven, entry, "The person gave you \(entry.item.id): \(Untrusted.line(entry.item.title))\(entry.item.detail.map { " — \(Untrusted.line(String($0.prefix(400))))" } ?? "")",
                 at: entry.givenAt ?? entry.openedAt)
         }
         for entry in mine where entry.item.kind == .delivered && after(entry.openedAt) {
-            add(.itemDelivered, entry, "Delivered\(entry.item.verified ? "" : ", not verified"): \(entry.item.title)", at: entry.openedAt)
+            add(.itemDelivered, entry, "Delivered\(entry.item.verified ? "" : ", not verified"): \(Untrusted.line(entry.item.title))", at: entry.openedAt)
         }
         for entry in mine where entry.deadlineOutcome != nil && entry.item.deadline.map(after) == true {
-            add(.deadlineFell, entry, "Deadline fell (\(entry.deadlineOutcome!.rawValue)): \(entry.item.title)", at: entry.item.deadline!,
+            add(.deadlineFell, entry, "Deadline fell (\(entry.deadlineOutcome!.rawValue)): \(Untrusted.line(entry.item.title))", at: entry.item.deadline!,
                 occurrence: "\(entry.deadlineOutcome!.rawValue)@\(WakeKey.stamp(entry.item.deadline!))")
         }
         for entry in answered(state, project: project, since: since) {
-            add(.personAnswered, entry, "The person answered: \(entry.item.title) → \(entry.answer ?? "")", at: entry.closed?.at ?? entry.openedAt)
+            add(.personAnswered, entry, "The person answered: \(Untrusted.line(entry.item.title)) → \(Untrusted.line(entry.answer ?? ""))", at: entry.closed?.at ?? entry.openedAt)
         }
         return out
     }

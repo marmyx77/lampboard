@@ -85,6 +85,12 @@ enum DeliverySuite {
                 t.expectEqual(said(h), ["shop-q1 delivered steered g1 e0"]); t.expectEqual(rows(h)[0].acknowledgedAt, t0 + 9050)
                 courier(h, t0 + 9500)
                 t.expectEqual(c.got("shop-q1"), 1)
+                // Nobody's to claim any more; and no wake is let go for a claim that is not had.
+                let store = try Store.open(h.paths)
+                try store.write { try $0.insert(Engine.Wake(id: "w", project: "-", role: "task:x", source: .automation, reason: "person_answered", item: "shop-q1", actorKind: "person", actor: "you", at: t0)) }
+                guard let word = DeliveryDesk.answer(h.store.state()["shop-q1"]!) else { return t.fail("no word") }
+                t.expectNil(DeliveryDesk(paths: h.paths).claim(word, session: "other", now: t0 + 9600))
+                t.expectEqual(try store.read { try $0.get(Engine.Wake.self, "w")?.state }, .requested)
             }
         },
 
@@ -132,7 +138,7 @@ enum DeliverySuite {
                 AnswerCourierSuite.ask(h)
                 c.record("Answer from the person on shop-q1 «Keep the old checkout?»: Keep it (option keep). Act", at: t0 + 50)
                 courier(h, t0 + 61)
-                c.record("Answer from the person on shop-q1 «Keep the old checkout?»: Keep it (option keep).", at: t0 + 62, from: "somebody")
+                c.record("Answer from the person on shop-q1 «Keep the old checkout?»: Keep it (option keep). As \(AnswerCourier.sender) said.", at: t0 + 62, from: "somebody")
                 c.record("Answer from the person on shop-q12 «Keep the old checkout?»: Keep it (option keep).", at: t0 + 62)
                 c.record("Answer from the person on shop-q1 «Keep the old checkout?»: Drop it (option drop).", at: t0 + 62)
                 courier(h, t0 + 70)
@@ -142,6 +148,8 @@ enum DeliverySuite {
             }
         },
 
+        // theirs: server/src/__tests__/question-response-delivery.test.ts › keeps a long wake claim leased while the side effect is active
+        // theirs: server/src/__tests__/question-response-delivery.test.ts › fences a stale worker after a newer claim generation takes ownership
         TestCase("a claim is its owner's for thirty seconds; an older one, come back, writes nothing over the newer (:982, :1057)") { t in
             with(t) { h in
                 AnswerCourierSuite.ask(h)
@@ -166,6 +174,8 @@ enum DeliverySuite {
             }
         },
 
+        // theirs: server/src/__tests__/question-response-delivery.test.ts › delivers after wake suppression outlasts the bounded error retry limit
+        // theirs: server/src/__tests__/question-response-delivery.test.ts › preserves the actual-error retry budget after prolonged wake suppression
         TestCase("five real errors and no more; a conversation that is not running spends none of them (:628, :674)") { t in
             with(t) { h in
                 AnswerCourierSuite.ask(h)
@@ -221,6 +231,45 @@ enum DeliverySuite {
                     now += 1000
                 }
                 t.expectEqual(killed, 20)
+            }
+        },
+
+        TestCase("claimed and never written: given back by a conversation at rest for a minute, and by nothing sooner, nor by one at work") { t in
+            for busy in [false, true] {
+                with(t) { h in
+                    guard let c = Conversation(h) else { return t.fail("no box") }
+                    defer { c.end() }
+                    AnswerCourierSuite.ask(h)
+                    let desk = DeliveryDesk(paths: h.paths, owner: "dead")
+                    guard let word = DeliveryDesk.answer(h.store.state()["shop-q1"]!), desk.claim(word, session: session, now: t0 + 61) != nil else { return t.fail("not claimed") }
+                    c.busy = busy
+                    let boxes = SessionBoxes(directory: h.sessions)
+                    for s in [62.0, 95, 120] { DeliveryDesk(paths: h.paths, owner: "two").prove(boxes: boxes, now: t0 + s) }
+                    t.expectEqual(rows(h)[0].state, .delivering, "busy \(busy): the lease over, the minute not")
+                    DeliveryDesk(paths: h.paths, owner: "two").prove(boxes: boxes, now: t0 + 122)
+                    t.expectEqual(rows(h)[0].state, busy ? .delivering : .pending, "busy \(busy)")
+                }
+            }
+        },
+
+        TestCase("one road for one answer: a run that reads it keeps the courier out, and a courier that has it keeps a run out") { t in
+            with(t) { h in
+                AnswerCourierSuite.ask(h)
+                let store = try Store.open(h.paths)
+                let entry = h.store.state()["shop-q1"]!
+                guard let word = DeliveryDesk.answer(entry) else { return t.fail("no word") }
+                var wake = Engine.Wake(id: "w", project: "-", role: "task:x", source: .automation, reason: "person_answered", item: "shop-q1", actorKind: "person", actor: "you", at: t0)
+                wake.state = .claimed
+                try store.write { try $0.insert(wake) }
+                let desk = DeliveryDesk(paths: h.paths)
+                t.expectNil(desk.claim(word, session: session, now: t0 + 61), "a run is reading it")
+                try store.write { try $0.query("UPDATE wakes SET state = 'cancelled'") }
+                t.expect(desk.claim(word, session: session, now: t0 + 62) != nil, "and with it over, it goes")
+                try store.write { tx in
+                    let run = Engine.Run(execution: "x", n: 1, project: nil, role: nil, state: .running, unit: "u", account: "a", at: t0)
+                    t.expect(try !DeliveryDesk.handOver(tx, wake, run: run, entry: entry), "the courier has it")
+                }
+                t.expectEqual(rows(h)[0].state, .delivering)
             }
         },
 

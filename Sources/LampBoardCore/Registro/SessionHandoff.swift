@@ -122,10 +122,10 @@ public enum SessionHandoff {
                 one.body = kept
                 if out.isEmpty, original == nil { original = request }
             }
-            one.body = SecretWords.redact(one.body)
+            one.body = SecretRedaction.text(one.body, known: [])
             if !one.body.trimmed.isEmpty { out.append(one) }
         }
-        if let original, !original.trimmed.isEmpty { out.insert(Entry(kind: "person", id: "original", body: SecretWords.redact(original)), at: 0) }
+        if let original, !original.trimmed.isEmpty { out.insert(Entry(kind: "person", id: "original", body: SecretRedaction.text(original, known: [])), at: 0) }
         return out
     }
 

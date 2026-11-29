@@ -26,6 +26,8 @@ public struct TaskExecutor {
     /// What the unit's process gets of this one's environment.
     public var environment: [String: String]
     public var deadline: TimeInterval
+    /// The grace, the inactivity limit and the rest of a run's process.
+    public var limits = RunLimits()
     /// Looks at a run's unit and stops it.
     public var control: UnitControl = NoUnitControl()
     /// This boot of the machine.

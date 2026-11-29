@@ -42,11 +42,14 @@ public enum QueueLine {
         var isReady: Bool { readiness < 3 }
         var holdsRecoveryShare: Bool { isReady && !isSystemRecovery && isPersonRequested }
         var oldestEligible: Bool { isReady && !shareDeferred }
+        // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#queuedRunDispatchClass at dadbc495
         public func kind(_ now: Date) -> Class {
             if isSystemRecovery { return now.timeIntervalSince(sourceEndedAt ?? createdAt) > recoveryBacklogAge ? .recoveryBacklog : .recovery }
             return isPersonRequested || personTask ? .person : .work
         }
+        // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#isPersonRequestedRun at dadbc495
         func personWaits(_ now: Date) -> Bool { personTask || kind(now) == .person }
+        // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#hasQueuedRunAged at dadbc495
         public func aged(_ now: Date) -> Bool { now.timeIntervalSince(createdAt) >= aging }
         func tier(_ now: Date) -> Int {
             guard isReady else { return 4 }
@@ -55,20 +58,25 @@ public enum QueueLine {
         }
     }
 
+    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#oldestReadyQueuedRun at dadbc495
     static func oldest(_ runs: [Run], _ include: (Run) -> Bool) -> Run? {
         runs.filter { $0.oldestEligible && include($0) }.enumerated().min { ($0.element.createdAt, $0.offset) < ($1.element.createdAt, $1.offset) }?.element
     }
 
     /// The run the oldest's share serves next: one a person waits on that has aged, else aged work.
+    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#oldestShareCandidate at dadbc495
     public static func oldestCandidate(_ runs: [Run], _ now: Date) -> Run? {
         oldest(runs) { $0.aged(now) && $0.personWaits(now) } ?? oldest(runs) { $0.aged(now) && !$0.isSystemRecovery }
     }
 
+    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#servesOldestShare at dadbc495
     static func serves(_ started: Run, _ candidate: Run, _ now: Date) -> Bool {
         started.createdAt <= candidate.createdAt && (started.personWaits(now) || !candidate.personWaits(now))
     }
 
     /// Every run in the order it would start, were each of them claimed.
+    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#createQueuedRunDispatcher at dadbc495
+    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#orderQueuedRunsForDispatch at dadbc495
     public static func order(_ runs: [Run], now: Date, sinceRecovery: Int = 0, sinceOldest: Int = 0) -> [Run] {
         var remaining = runs.enumerated().sorted { a, b in
             let l = a.element, r = b.element
@@ -95,6 +103,7 @@ public enum QueueLine {
     }
 
     /// «third, after a» — the first lines of a queue a person reads.
+    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#queuedRunDispatchLine at dadbc495
     public static func places(_ order: [Run], most: Int = 8) -> [String] {
         order.prefix(most).enumerated().map { i, run in i == 0 ? "\(run.id): next" : "\(run.id): \(i + 1) in line, after \(order[i - 1].id)" }
     }
@@ -131,6 +140,7 @@ public struct ClaimBackoff: Equatable, Sendable {
 }
 
 /// A queued run nobody picks up is looked at again, less and less often (E-Q14).
+// theirs: server/src/services/queued-run-dispatch-liveness.ts#createQueuedRunRedriveSchedule at dadbc495
 public struct Redrive: Sendable {
     public static let after: TimeInterval = 60
     public static let most: TimeInterval = 15 * 60

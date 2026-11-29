@@ -36,7 +36,7 @@ extension TaskExecutor {
         // Between the row and the unit: a check may stop the process here.
         WorkFault.reach(.launching)
         let unit = TransientUnit(name: row.unit, command: [selfPath, "task", "exec", "--id", record.id, "--run", String(row.n)],
-                                 directory: record.spec.folder, environment: environment, maxSeconds: Int(deadline.rounded()) + 300)
+                                 directory: record.spec.folder, environment: environment, maxSeconds: Self.unitSeconds(TaskRunner.deadline(record.spec, else: deadline)))
         let outcome = launcher.launch(unit)
         WorkFault.reach(.launched)
         return settle(launch: row, record: record, outcome, now: now)
@@ -205,7 +205,7 @@ extension TaskExecutor {
     func rejectedItem(_ record: TaskRecord, why: String, now: Date) -> RegistroItem {
         RegistroItem(id: "start-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .blocked, title: "\(record.id) cannot start",
                      detail: "\(why). lampd task resume --id \(record.id) to try it again.", owner: ItemOwner(project: Self.project(record), role: record.team?.role),
-                     account: TaskRunner.account(record.spec), author: record.team?.role ?? "lampd", source: ItemSource(text: why, via: "executor"), createdAt: now,
+                     account: TaskRunner.account(record.spec), author: record.team?.role ?? "lampd", source: ItemSource(text: why, via: ItemSource.executor), createdAt: now,
                      identityKey: "\(Self.project(record)):start:\(record.id)", waiting: .dependency, gesture: record.team == nil)
     }
 

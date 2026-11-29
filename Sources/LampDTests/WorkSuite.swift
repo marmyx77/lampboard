@@ -302,6 +302,15 @@ enum WorkSuite {
                 try role { _ in }
                 m.executor.roleGate = { project, role in "\(project)/\(role): its test failed" }
                 t.expectEqual(m.executor.start(RunSuite.spec(p, "hand"), origin: .person, team: team, now: t0 + 108), .refused("ceo of shop may not run: shop/ceo: its test failed"))
+                // And at the dispatch of one that was let in before.
+                m.executor.roleGate = { _, _ in nil }
+                try m.executor.ledger.transact(now: t0 + 109) { tx in
+                    let record = TaskRecord(id: "later", spec: RunSuite.spec(p, "later"), origin: .person, team: team, status: .ready, at: t0)
+                    try tx.put(record)
+                    _ = try TaskExecutor.queue(tx, record, by: "t")
+                }
+                m.executor.roleGate = { _, _ in "its test failed" }
+                t.expectEqual(m.executor.dispatch("later#1", now: t0 + 110), .refused("later#1 waits: its test failed"))
             }
         },
 

@@ -25,14 +25,17 @@ extension TaskExecutor {
             after.status = .unknown
             after.reason = "the machine was shutting down"
         default:
-            if let park = standing(&after, result: result, created: effects.created, state: effects.state) {
-                registro.append(RegistroEvent(at: now, .created(parkItem(park, record: after, now: now))))
-            }
+            registro += standing(&after, result: result, created: effects.created, state: effects.state, now: now)
+            registro += failureEvents(result, record: after, failed: after.status == .failed, state: effects.state, now: now)
         }
+        if let evidence = result.run { _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) } }
         let cancellation = event == .cancel || event == .interrupt ? Self.cancellation(settling, result, interrupted: event == .interrupt, now: now) : nil
         let outcome = end(settling, seen: .settling, event: event, by: by, record: after, result: result, registro: registro, now: now) { row in
             row.outcome = result.outcome
             row.failure = result.failure
+            row.errorCode = result.failure?.code?.rawValue
+            row.errorFamily = result.failure?.family.rawValue
+            row.cause = result.failure?.cause
             row.session = result.session
             row.tokens = result.tokens
             row.costUsd = result.costUsd
@@ -98,7 +101,7 @@ extension TaskExecutor {
         if let team = record.team, teams.projects[team.project]?.director == team.role {
             events += Self.directorNotes(result.text, project: team.project, state: state).map { RegistroEvent(at: now, $0) }
         }
-        if let old = record.rotatedFrom, let new = result.session, new != old {
+        if let old = record.rotatedFrom ?? result.run?.replacedSession, let new = result.session, new != old {
             events.append(RegistroEvent(at: now, .relinked(from: old, to: new)))
         }
         events.forEach { state.apply($0) }
@@ -110,18 +113,17 @@ extension TaskExecutor {
         return Effects(events: events, created: created, state: state)
     }
 
-    /// Where the task stands after it, and the item a hold writes.
-    func standing(_ after: inout TaskRecord, result: TaskResult, created: [String], state: RegistroState) -> ExecutorCaps.Park? {
-        func hold(_ kind: ExecutorCaps.Park.Kind, _ why: String, resumesAt: Date? = nil) -> ExecutorCaps.Park {
+    /// Where the task stands after it, and what a hold writes.
+    func standing(_ after: inout TaskRecord, result: TaskResult, created: [String], state: RegistroState, now: Date) -> [RegistroEvent] {
+        if let why = ExecutorCaps.over(settings, usd: result.costUsd, tokens: result.tokens.total) {
             after.status = .suspended
             after.reason = why
-            return .init(kind: kind, reason: why, resumesAt: resumesAt)
+            return [RegistroEvent(at: now, .created(parkItem(.init(kind: .blocked, reason: why, resumesAt: nil), record: after, now: now)))]
         }
-        if let why = ExecutorCaps.over(settings, usd: result.costUsd, tokens: result.tokens.total) { return hold(.blocked, why) }
-        switch result.failure?.category {
-        case .loginRequired: return hold(.signIn, result.failure?.detail ?? "the account is not signed in")
-        case .quotaExhausted: return hold(.quotaExhausted, "the provider said the quota is spent", resumesAt: result.failure?.resetsAt)
-        default: break
+        if let (why, item) = result.failure.flatMap({ hold($0, record: after, now: now) }) {
+            after.status = .suspended
+            after.reason = why
+            return [RegistroEvent(at: now, .created(item))]
         }
         let waits = created.filter { id in
             guard let kind = state[id]?.item.kind else { return false }
@@ -135,7 +137,7 @@ extension TaskExecutor {
             after.status = result.outcome == .pass ? .done : .failed
             after.reason = result.failure?.detail
         }
-        return nil
+        return []
     }
 
     // MARK: the one transaction
@@ -246,6 +248,16 @@ extension TaskExecutor {
         default: break
         }
         guard let failure = result?.failure else { return .other("it ended without saying why") }
+        switch failure.code {
+        case .busy, .connection, .killed: return .transient
+        case .couldNotStart: return .neverStarted
+        case .quota: return .quota(resetsAt: failure.resetsAt)
+        case .maxTurns: return .maxTurns
+        case .loginRequired, .accountAction, .quotaAction, .modelQuota, .networkAction, .modelNotFound, .maxBudget, .refusal, .denied, .imageProcessing,
+             .invalidRequest, .configuration, .overBudget: return .needsAction(failure.detail)
+        case .some: return .other(failure.detail)
+        case nil: break
+        }
         switch failure.category {
         case .transient: return .transient
         case .quotaExhausted: return .quota(resetsAt: failure.resetsAt)

@@ -65,6 +65,7 @@ public enum WakeWords {
 
     /// The ids of two wakes folded into one, each once, in the order they came; the
     /// newest is the last.
+    // theirs: server/src/modules/wake-queue/domain/context.ts#mergeWakeCommentIds at dadbc495
     public static func merged(_ existing: [String], _ incoming: [String]) -> [String] {
         var out: [String] = []
         for id in existing + incoming where !id.trimmed.isEmpty && !out.contains(id) { out.append(id) }
@@ -94,6 +95,7 @@ public enum WakeWords {
         public var latestComment: String? { comments.last }
 
         /// - Parameter other: the one that came later.
+        // theirs: server/src/services/heartbeat/run-preparation.ts#mergeCoalescedContextSnapshot at dadbc495
         public func merging(_ other: Context) -> Context {
             Context(comments: merged(comments, other.comments), reasons: merged(reasons, other.reasons),
                     // Asked for once, it stays asked for.
@@ -103,6 +105,7 @@ public enum WakeWords {
 
         /// As a run that starts takes it: the ids again, what had been rendered from
         /// older ids gone, an answered request kept only by its own wake.
+        // theirs: server/src/modules/wake-queue/domain/context.ts#enrichPromotedWakeContext at dadbc495
         public func atDispatch(adding comment: String? = nil, scope fallback: String? = nil, isInteraction: Bool) -> Context {
             var out = self
             out.comments = WakeWords.merged(comments, [comment].compactMap { $0 })
@@ -114,6 +117,7 @@ public enum WakeWords {
 
         /// Each answered request is a run of its own, and is never folded with
         /// anything else, in whichever order they come.
+        // theirs: server/src/modules/wake-queue/domain/context.ts#wakeMustNotJoinActiveRun at dadbc495
         public static func mustNotJoin(active: Context, incoming: Context) -> Bool {
             active.interaction != nil || incoming.interaction != nil
         }

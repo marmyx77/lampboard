@@ -19,7 +19,7 @@ extension TaskExecutor {
     /// A run told its session is gone leaves none, so nothing takes a dead one up again.
     static func session(_ record: TaskRecord, _ result: TaskResult, succeeded: Bool, kept: Engine.Session?, run: Engine.Run, now: Date) -> Engine.Session {
         let before = kept?.session ?? run.sessionBefore
-        let gone = result.failure?.category == .unknownSession
+        let gone = result.failure?.code?.dropsSession ?? (result.failure?.category == .unknownSession)
         let next = NextSession.resolve(.init(clear: gone, session: result.session.map { .said($0) } ?? .unsaid), succeeded: succeeded,
                                        previous: .init(params: before.map(NextSession.params), displayId: before, session: before))
         return Engine.Session(scope: scope(record), adapter: record.spec.adapter.rawValue, session: next.session,
@@ -39,15 +39,35 @@ extension TaskExecutor {
         guard let store = try? Store.open(paths) else { return nil }
         return (try? store.read { try $0.session(of: record) }) ?? nil
     }
+
+    /// The session its next run goes on from, or the one it leaves behind: one that
+    /// was given another system prompt never hears this one's (E26).
+    package func nextSession(of record: TaskRecord, prompt: String?) -> (session: String?, left: String?) {
+        guard let store = try? Store.open(paths) else { return (nil, nil) }
+        return (try? store.read { tx -> (String?, String?) in
+            guard let session = try tx.session(of: record) else { return (nil, try tx.leftSession(of: record)) }
+            guard record.spec.adapter == .claude, let last = try tx.query("SELECT id FROM runs WHERE session = ? ORDER BY createdAt DESC, n DESC LIMIT 1", [.text(session)]).first?["id"]?.text,
+                  try tx.evidence(last)?.systemPrompt != SystemPrompt.fingerprint(prompt) else { return (session, nil) }
+            return (nil, session)
+        }) ?? (nil, nil)
+    }
 }
 
 extension StoreTransaction {
     func session(of record: TaskRecord) throws -> String? {
         if let row = try get(Engine.Session.self, TaskExecutor.scope(record)) { return row.session }
-        guard let team = record.team else {
-            return try all(Engine.Run.self, where: "execution = ?", [.text(record.id)], order: "n").reversed().compactMap(\.session).first
-        }
-        return try lastSession(project: team.project, role: team.role)
+        return try continuity(of: record)?.resume
+    }
+
+    /// Which session its runs leave, for a scope with no row of its own yet (E26).
+    private func continuity(of record: TaskRecord) throws -> SessionContinuity.Next? {
+        let runs = try record.team.map {
+            try all(Engine.Run.self, where: "project = ? AND role = ?", [.text($0.project), .text($0.role)], order: "createdAt DESC, n DESC")
+        } ?? all(Engine.Run.self, where: "execution = ?", [.text(record.id)], order: "n DESC")
+        return SessionContinuity.next(try runs.map { run in
+            let evidence = try self.evidence(run.id)
+            return .init(session: run.session, code: run.failure?.code, dropped: evidence?.droppedSession, prompt: evidence?.systemPrompt)
+        })
     }
 
     /// The latest session a role's runs named, for a role with no row of its own yet.
@@ -58,6 +78,7 @@ extension StoreTransaction {
 
     /// The conversation its last runs were on, when the next starts without one.
     func leftSession(of record: TaskRecord) throws -> String? {
+        if let dropped = try continuity(of: record)?.dropped { return dropped }
         let rows = try record.team.map {
             try query("SELECT coalesce(sessionBefore, session) AS s FROM runs WHERE project = ? AND role = ? AND coalesce(sessionBefore, session) IS NOT NULL ORDER BY createdAt DESC, n DESC LIMIT 1",
                       [.text($0.project), .text($0.role)])

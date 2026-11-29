@@ -11,12 +11,12 @@ extension TeamWaker {
         if let preamble { parts.append(preamble) }
         if let handoff { parts.append("Your previous session's handoff note:\n\n" + handoff) }
         parts.append("You are \(director), the director of \(project). You are woken because something changed of class since your last wake"
-                     + (reasons(wakes).map { " (\($0))" } ?? "") + ":")
+                     + (reasons(wakes).map { " (\($0))" } ?? "") + ".")
         let words = wakes.compactMap { wake in
             WakeDesk.words(wake).map { WakeWords.Message(id: wake.id, by: wake.actor, at: wake.requestedAt, text: $0) }
         }
         if !words.isEmpty { parts.append("Said to you:\n" + WakeWords.render(words, more: read).joined(separator: "\n")) }
-        parts.append(digest.isEmpty ? "Nothing new is in the Registro." : WakeWords.cut(digest.joined(separator: "\n"), WakeWords.descriptionChars, more: read))
+        parts.append(digest.isEmpty ? "Nothing new is in the Registro." : Untrusted.quoted(WakeWords.cut(digest.joined(separator: "\n"), WakeWords.descriptionChars, more: read)))
         parts.append("""
         Settle what you can yourself, under the project's directives. In your final answer:
         - for a blocked item you settle or have an opinion on, one line: NOTE <item-id>: <your decision or opinion>

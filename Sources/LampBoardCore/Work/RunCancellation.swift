@@ -46,6 +46,7 @@ public struct RunCancellation: Codable, Equatable, Sendable {
     }
 
     /// A stop somebody asked for. `message`: the queue of words it makes room for.
+    // theirs: server/src/services/run-cancellation.ts#requestedRunCancellation at dadbc495
     public static func requested(by actor: Initiator?, id: String? = nil, message: Bool = false, reason: String, at: Date) -> RunCancellation {
         let initiator = actor ?? .system
         return RunCancellation(source: message ? .queuedMessage : initiator == .user ? .operator : .controlPlane,
@@ -53,6 +54,7 @@ public struct RunCancellation: Codable, Equatable, Sendable {
     }
 
     public static let leaseLostPrefix = "The service lost the run"
+    // theirs: server/src/services/run-cancellation.ts#controllerLeaseLossCancellation at dadbc495
     public static func leaseLost(_ cause: String, at: Date) -> RunCancellation {
         RunCancellation(source: .controllerLease, expected: false, initiator: .system, reason: "\(leaseLostPrefix) (\(cause))", at: at)
     }
@@ -82,6 +84,7 @@ public struct RunCancellation: Codable, Equatable, Sendable {
 
     /// What is kept of a cancelled or interrupted run: the stop that was asked for,
     /// whatever came after it; else what the end brought; else what the codes say.
+    // theirs: server/src/services/run-cancellation.ts#cancellationResultJson at dadbc495
     public static func settle(previous: RunCancellation?, brought: RunCancellation? = nil, _ evidence: Evidence, at: Date) -> RunCancellation {
         if let previous, previous.expected { return previous }
         if let said = brought ?? previous { return said }
@@ -103,12 +106,14 @@ public struct RunCancellation: Codable, Equatable, Sendable {
     public var isPersonStop: Bool { initiator == .user && (source == .operator || source == .queuedMessage) }
 
     /// A cancelled run that started and that nobody asked to stop.
+    // theirs: server/src/services/run-cancellation.ts#isUnexpectedRunCancellation at dadbc495
     public static func unexpected(_ cancellation: RunCancellation?, started: Bool, workNeverStarted: Bool = false) -> Bool {
         started && !workNeverStarted && cancellation?.expected != true
     }
 
     /// When a stop took effect for the order of messages: the moment it was asked
     /// for, when that came before the end; otherwise the end.
+    // theirs: server/src/services/run-cancellation.ts#userStopBoundaryAt at dadbc495
     public static func boundary(_ cancellation: RunCancellation?, endedAt: Date?) -> Date? {
         guard let endedAt else { return nil }
         guard let cancellation, cancellation.isPersonStop, cancellation.at < endedAt else { return endedAt }

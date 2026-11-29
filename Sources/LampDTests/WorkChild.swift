@@ -14,6 +14,12 @@ import Darwin
 /// systemd; its agent writes down what it was given to read when it answers.
 enum WorkChild {
 
+    /// Gone, or a zombie nobody has read.
+    static func dead(_ pid: Int) -> Bool {
+        guard let text = try? String(contentsOfFile: "/proc/\(pid)/stat", encoding: .utf8), let close = text.lastIndex(of: ")") else { return true }
+        return text[text.index(after: close)...].split(separator: " ").first == "Z"
+    }
+
     static func paths(_ home: String) -> LampDPaths { StoreChild.paths(home) }
     static func units(_ home: String) -> String { home + "/units" }
 
@@ -24,9 +30,8 @@ enum WorkChild {
             guard let text = try? String(contentsOfFile: units(home) + "/" + unit, encoding: .utf8) else { return .inactive }
             let parts = text.split(separator: " ")
             guard parts.count == 2, let pid = Int(parts[0]) else { return .inactive }
-            return SessionBoxes.startTime(pid: pid) == String(parts[1]) && !dead(pid) ? .active(invocation: nil) : .inactive
+            return SessionBoxes.startTime(pid: pid) == String(parts[1]) && !WorkChild.dead(pid) ? .active(invocation: nil) : .inactive
         }
-        private func dead(_ pid: Int) -> Bool { LiveTaskProcess.zombieStatus(pid_t(pid)) != nil }
         func stop(_ unit: String) -> Bool { false }
     }
 
