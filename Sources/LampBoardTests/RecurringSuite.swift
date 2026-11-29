@@ -193,6 +193,14 @@ enum RecurringSuite {
             t.expectEqual(p.notes.first?.note.text, "docs has no boss in the team.")
             t.expectEqual(p.notes.first?.button?.title, "Choose another")
         },
+        TestCase("Failed, then passed is said of a run that did, and it is a warning still; a role it cannot be given to is said before any run") { t in
+            var r = routine(last: .failed, why: "The site did not answer")
+            r.last?.passed = now
+            t.expectEqual(RecurringWords.last(r).text, "Failed, then passed")
+            t.expectEqual(RecurringWords.last(r).tone, .warn)
+            r.refused = "docs-site has no role docs"
+            t.expectEqual(page(machine([r]), r).notes.first?.note.title, "Cannot be given to docs")
+        },
         TestCase("Running is said only of a run whose task was made, with the sentence that says so") { t in
             var r = routine(last: .received)
             t.expectNil(page(machine([r]), r).live)
@@ -215,14 +223,14 @@ enum RecurringSuite {
             t.expectEqual(RecurringPage.ready(r, ["week": "48", "reader": "me", "startDate": "soon"]), false)
         },
         TestCase("The history: when, what, and its tag; by hand with its values; filtered by its tag") { t in
-            let runs = [RoutineRunWire(id: "1", state: .finished, at: at("2026-10-31T14:20:00Z"), by: "hand", values: ["site": "help.example.com"]),
+            let runs = [RoutineRunWire(id: "1", state: .finished, at: at("2026-10-31T14:20:00Z"), by: "you", values: ["site": "help.example.com"]),
                         RoutineRunWire(id: "2", state: .skipped, at: at("2026-11-09T08:00:00Z"), why: "stopped"),
                         RoutineRunWire(id: "3", state: .joined, at: at("2026-11-16T08:00:00Z")),
                         RoutineRunWire(id: "4", state: .notStarted, at: at("2026-11-23T08:00:00Z"), why: "The task could not be given to docs"),
                         RoutineRunWire(id: "5", state: .received, at: at("2026-11-29T07:58:00Z"))]
             let l = RecurringPage.lines(runs, only: nil, now: now, here: rome)
             t.expectEqual(l.map(\.when), ["Sat 31 Oct, 15:20", "Mon 9, 09:00", "Mon 16, 09:00", "Mon 23, 09:00", "Today 08:58"])
-            t.expectEqual(l.map(\.text), ["Run by hand, with site = help.example.com", "The project was paused", "The one before was still going",
+            t.expectEqual(l.map(\.text), ["Run by you, with site = help.example.com", "The project was paused", "The one before was still going",
                                           "The task could not be given to docs", "Waits to be carried out"])
             t.expectEqual(l.map(\.tag), ["Finished", "Skipped", "Joined", "Not started", "Received"])
             t.expectEqual(RecurringPage.lines(runs, only: "Joined", now: now, here: rome).map(\.id), ["3"])
@@ -326,6 +334,9 @@ enum RecurringSuite {
             f.text = "Other words."
             t.expectEqual(f.actions().map(\.verb), [.edit, .reschedule])
             t.expectEqual(f.actions().first?.version, r.version)
+            t.expectEqual(f.actions(edits: true).map(\.verb), [.edit], "one change, all of it or none")
+            t.expectEqual(f.actions(edits: true).first?.draft?.cron, "0 8 * * 1")
+            t.expectEqual(RecurringForm(r, zone: "Europe/Rome").actions(edits: true), [])
         },
         TestCase("Saved in part is said part by part; a change meanwhile is told from a refusal; mine is kept over theirs") { t in
             t.expectEqual(RecurringForm.partly(kept: ["text"], missing: ["time"], why: "The machine did not answer"),

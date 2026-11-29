@@ -14,7 +14,8 @@ enum HubRecurringE2ESuite {
                     triggers: cron.map { [RoutineTriggerWire(id: id(n).replacingOccurrences(of: "routine", with: "trigger"), cron: $0, zone: "Europe/Rome")] } ?? [])
     }
 
-    static func payload(can: [String] = ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run"], _ routines: [RoutineWire]? = nil) -> Any {
+    static func payload(can: [String] = ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run", "edit", "back", "key", "test", "live", "trust", "offer",
+                              "pauseAll", "resumeAll", "run.once", "create.way"], _ routines: [RoutineWire]? = nil) -> Any {
         let all = routines ?? [routine(1, "Check every link"), routine(2, "Weekly sales note", project: "shop", role: "writer", cron: "0 17 * * 5"),
                                routine(3, "Read new papers", project: "research", role: "reading", cron: "0 7 * * 1-5", state: .paused)]
         let text = MacNodeLink.encode(RoutinesWire(at: Date(), can: can, routines: all)) ?? "{}"
@@ -81,7 +82,8 @@ enum HubRecurringE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 _ = wish(["page": "list", "all": true])
                 a.expect(said("All paused. Runs going now finish."), "\(shown())")
-                a.expect(rows().allSatisfy { $0.contains("| paused |") }, "\(rows())")
+                a.expect(wait(3) { rows().allSatisfy { $0.contains("| paused |") } }, "\(rows())")
+                a.expectEqual(asked().last, "pauseAll test", "one question, and the machine remembers which")
                 a.expectEqual(shown()["allPaused"] as? Bool, true)
                 _ = wish(["all": true])
                 a.expect(said("All resumed, the ones you had paused alone stay paused"), "\(shown())")
@@ -131,8 +133,18 @@ enum HubRecurringE2ESuite {
                 a.expect(wait(4) { shown()["refused"] as? String == "Changed while you were editing | Nothing of yours is saved." }, "\(shown())")
                 _ = wish(["save": true])
                 a.expect(said("Saved"), "\(shown())")
-                a.expectEqual(asked().last, "reschedule test")
+                a.expectEqual(asked().last, "edit test \(id(1))", "words and time in one change")
                 a.expect(rows().first?.contains("Every Monday at 08:00") == true, "\(rows())")
+                again()
+            },
+            TestCase("the words of one are edited, and going back to a change is asked by its number") { a in
+                guard ready() else { return a.fail("no instance") }
+                _ = wish(["page": id(2), "tab": "edit", "form": ["name": "Weekly note", "text": "Ten lines."], "save": true])
+                a.expect(said("Saved"), "\(shown())")
+                a.expect(rows().contains { $0.contains("| Weekly note |") }, "\(rows())")
+                _ = wish(["toast": false, "routine": id(2), "back": 1])
+                a.expect(said("Restored as a new change"), "\(shown())")
+                a.expectEqual(asked().contains("back test \(id(2))"), true)
                 again()
             },
             TestCase("a new one is made on the machine, paused, and its page opens") { a in

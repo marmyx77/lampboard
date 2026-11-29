@@ -131,7 +131,8 @@ public enum TeamFormat {
     ///   - files: each file's path inside the folder (`agents/qa/AGENTS.md`) and its text.
     ///   - folder: the folder's own name, which is the team's slug unless TEAM.md says one.
     ///   - skills: the skills there are, besides the team's own; nil when that is not known here.
-    public static func check(files given: [String: String], folder: String? = nil, skills known: Set<String>? = nil) -> TeamCheck {
+    ///   - audited: the bytes of the team's own skills, where they are at hand; what the audit stops is a problem.
+    public static func check(files given: [String: String], folder: String? = nil, skills known: Set<String>? = nil, audited: [String: Data] = [:]) -> TeamCheck {
         // What is too large is said, and is not read.
         let files = given.mapValues { $0.utf8.count > maxFileBytes ? "" : $0 }
         var problems: [TeamProblem] = []
@@ -144,6 +145,8 @@ public enum TeamFormat {
             }
             if given[path]!.utf8.count > maxFileBytes { problem(path, "is larger than \(maxFileBytes) bytes") }
         }
+
+        problems += SkillAudit.team(audited)
 
         guard let teamText = files[entry] else {
             problem(entry, "is missing: a team folder starts with TEAM.md, naming the team and its manager")
@@ -248,6 +251,7 @@ public enum TeamFormat {
                                   skills: roleSkills, instructions: doc.body, settings: RoleSettings()))
         }
         let slugs = Set(built.map(\.slug))
+        for said in SkillNeed.required(team.fields, own: skills, roles: built.map(\.slug), known: known).problems { problem(entry, said) }
 
         // The manager and the includes, relative to TEAM.md, inside the folder.
         var manager = ""

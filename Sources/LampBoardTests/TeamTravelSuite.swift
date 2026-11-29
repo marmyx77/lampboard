@@ -43,11 +43,28 @@ enum TeamTravelSuite {
             t.expectEqual(DotEnv.setting(["A": "2"], in: "A=0\nB=1\nexport A=1\n"), "A=2\nB=1\nA=2\n")
             t.expectEqual(DotEnv.setting(["A": "it's \"$x\" `y`\n\\"], in: ""), "A=\"it's \\\"\\$x\\\" \\`y\\`\\n\\\\\"\n")
             t.expectEqual(DotEnv.setting(["A": "plain-1.2"], in: "\n"), "\nA=plain-1.2\n")
+            // Windows line ends: every line is a line, and stays as it ends.
+            t.expectEqual(DotEnv.setting(["AAA": "9"], in: "AAA=1\r\nBBB=2\r\nOTHER=keep\r\n"), "AAA=9\r\nBBB=2\r\nOTHER=keep\r\n")
+            t.expectEqual(DotEnv.setting(["NEW": "9"], in: "AAA=1\r\nBBB=2"), "AAA=1\r\nBBB=2\r\nNEW=9\r\n")
+            t.expectEqual(DotEnv.names("AAA=1\r\nBBB=\r\nCCC=2\r\n"), ["AAA", "CCC"])
+            // A value over lines is one value: nothing inside it is a line of the file's.
+            for quote in ["'", "\"", "`"] {
+                let key = "KEYFILE=\(quote)-----BEGIN\nAAA=inside\n-----END\(quote) # mine\nAAA=1\n"
+                t.expectEqual(DotEnv.setting(["AAA": "9"], in: key), key.replacingOccurrences(of: "\nAAA=1", with: "\nAAA=9"), quote)
+                t.expectEqual(DotEnv.names(key), ["KEYFILE", "AAA"], quote)
+                t.expectEqual(DotEnv.setting(["KEYFILE": "x"], in: key), "KEYFILE=x\nAAA=1\n", quote)
+            }
+            t.expectEqual(DotEnv.setting(["B": "2"], in: "A=\"one \\\" two\nB=in\"\nB=1\n"), "A=\"one \\\" two\nB=in\"\nB=2\n", "an escaped quote does not close")
+            t.expectEqual(DotEnv.setting(["B": "2"], in: "A='never closed\nB=1\n"), "A='never closed\nB=2\n", "one that never closes is that line's")
+            t.expectEqual(DotEnv.setting(["B": "2"], in: "\u{FEFF}B=1\n=x\n# B=3\nwords\n\n"), "B=2\n=x\n# B=3\nwords\n\n")
+            for same in ["", "\r\n", "A=1", "A=1\n\n\n", "A='x\ny'\r\nB", "  # c\r\n\tZ =\n"] { t.expectEqual(DotEnv.setting([:], in: same), same.isEmpty || same.hasSuffix("\n") || same.hasSuffix("\r\n") ? same : same + (same.contains("\r\n") ? "\r\n" : "\n"), same.debugDescription) }
             t.expectEqual(DotEnv.names("A=1\nB=\nC=\"\"\nD=''\n#E=1\nexport F=2\n G = 3\n1H=4\nno line"), ["A", "F", "G"])
         },
         TestCase("company-portability :3375 sensitive names with a separator and without; a monkey is none") { t in
             for yes in ["APIKEY", "GITHUBAUTH", "PRIVATEKEY", "OPENAI_KEY", "OPENAI_API_KEY", "MY-KEY", "KEY", "TOKEN", "BOT_TOKEN", "DB_PASSWORD", "dbPasswd", "SESSION_COOKIE", "JWT",
                         "CONNECTIONSTRING", "ACCESS_TOKEN", "BEARER_X", "CLIENT_SECRET", "AWS_CREDENTIALS"] { t.expect(SecretName.matches(yes), yes) }
+            for yes in ["GITHUB_PAT", "DB_PASSPHRASE", "DATABASE_URL", "REDIS_URI", "SENTRY_DSN", "API_TOKENS", "AUTHORIZATION", "githubPat", "SLACK_WEBHOOK_URL", "SSH_KEY"] { t.expect(SecretName.matches(yes), yes) }
+            for no in ["MAX_TOKENS", "TOKENIZER", "TOKENIZER_PATH", "COOKIE_DOMAIN", "AUTHOR_NAME", "CONTEXT_TOKENS", "PATH", "PATTERN", "BASE_URL"] { t.expect(!SecretName.matches(no), no) }
             for no in ["MONKEY", "NODE_ENV", "PORT", "REGION", "KEYBOARD", "HOCKEY_TEAM"] { t.expect(!SecretName.matches(no), no) }
         },
 
@@ -63,10 +80,23 @@ enum TeamTravelSuite {
             for secret in ["sk-inline", "sk-short", "hunter2", "mine-99"] { t.expect(!all.contains(secret), secret) }
             t.expectEqual(inputs(made.files).map { "\($0.key) \($0.kind.rawValue) \($0.defaultValue ?? "-")" },
                           ["MONKEY plain banana", "NODE_ENV plain development", "OPENAI_API_KEY secret -", "OPENAI_KEY secret -", "DB_PASSWORD secret -"])
-            t.expectEqual(made.warnings, ["3 values are not included in the export."])
+            t.expectEqual(made.warnings, ["3 values are not included in the export.", "plain values go with it as defaults: MONKEY, NODE_ENV."])
             t.expectEqual(Frontmatter.yaml(made.files[".lampboard.yaml"] ?? "")["roles"], .map(["lead": .map(["tokens": .number(5)])]))
             t.expect(made.files["README.md"]!.contains("- `OPENAI_KEY`: secret, optional"), made.files["README.md"]!)
             t.expect(made.files["projects/p/PROJECT.md"]!.hasSuffix("Text.\n"), "the text stays")
+        },
+        TestCase("a value that is a key by its look does not travel, whatever its name; what goes is said") { t in
+            let files = ["TEAM.md": "---\nname: T\ndescription: d\n---\n", ".lampboard.yaml": "mode: flat\naccount: default\n",
+                         "agents/lead/AGENTS.md": agent(["env:", "  GITHUB_PAT: ghp_" + "secret123", "  DATABASE_URL: \"postgres://u:pw@h/d\"", "  STRIPE: sk_live_" + "1234567", "  API_KEY: zzz", "  REGION: eu",
+                                                         "inputs:", "  env:", "    ODD: {kind: plain, default: xoxb-" + "12345678}"]),
+                         "agents/lead/NOTES.md": "The token is ghp_" + "abcdefgh1\n"]
+            let made = TeamExport.make(files, name: "T")
+            let head = made.files["agents/lead/AGENTS.md"] ?? ""
+            for value in ["secret123", "pw@h", "1234567", "zzz"] { t.expect(!head.contains(value), value) }
+            t.expectEqual(made.warnings, ["5 values are not included in the export.",
+                                          "agents/lead/NOTES.md has what looks like a key in it, and goes as it is: look at it.", "plain values go with it as defaults: REGION."])
+            t.expect(TeamNeeds.inputs(files).problems.contains { $0.contains("ODD") }, "said by the check too")
+            t.expect(!SecretName.isShown(in: "https://example.com/a?b=c plain words, sk and eyJ"), "words are words")
         },
         TestCase("every template exported is a team again, and says nobody's account") { t in
             for template in TeamCatalog.templates {

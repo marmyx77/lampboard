@@ -8021,11 +8021,14 @@ say that nothing starts by itself.
 
 A machine that is silent about recurring work is not an empty list, and a store that cannot be
 read is not one either. A question unanswered for eight seconds is said as unanswered, never as
-done. «Pause all» remembers on this Mac which ones it paused: «Resume all» turns on those alone.
+done. «Pause all» is the machine's own, which remembers which it paused: «Resume all» turns on those
+alone. An edit is one change of words and time against the revision that was read (D301). Only the
+person asks from the Mac: an agent's own `lampd mac-link` reads and changes nothing. A key made anew
+is shown once, and no list carries one. The clock's switch (D300) is not on these pages.
 
 **Why.** Engines were once reported done that nothing called, and screens that nothing answered.
 
-**Signal to revisit.** The timer is on, or the engine pauses and resumes all by itself (T-R25).
+**Signal to revisit.** The timer is on.
 
 ## D296 · A machine's skills are read and changed from the Hub by `lampd skill`'s own functions
 
@@ -8055,3 +8058,58 @@ folders of this Mac, written by `TeamExport` and judged each time they are read.
 **Why.** The owner approved the four ways; a control with no effect does not exist.
 
 **Signal to revisit.** The interview is carried (T-O03 to T-O13).
+## D300 · Nothing of a routine starts by itself until the person turns it on
+
+**Decided.** One switch for a machine, in `lampd`'s own state, off from the start: `lampd routine
+clock on`. Off, `lampd`'s round does not look at a schedule, claims nothing and makes nothing; a
+call from outside is written down as skipped and its sender is told that nothing started. Turned
+on, every schedule goes on from that moment: what passed while it was off is not made up. Only
+the person turns it, and only the person makes a routine, a schedule, an address, a role's timer;
+who asks is read from the process (`RoutineAsker`), beside what the guard reads on the line. A
+role may look, say what a standing check came to, offer once to repeat its task, and change the
+words and the time of a routine that is its own, in one change with the line that takes it back.
+
+On, with nobody to carry a run out, it is received and waits, and the page says so.
+
+**Why.** The first thing that starts by itself ships with its brakes (D229); and a line of the
+shell can be written in more ways than a pattern reads.
+
+**Signal to revisit.** Lane 2's `WakeAsker` is here: it takes `RoutineAsker`'s place.
+
+## D301 · A routine's changes are kept, its triggers are put away and never deleted
+
+**Decided.** Every real change of a routine and of its triggers is one revision, with no secret in
+it; an edit says the revision it was made from and an older one is refused; bringing one back
+writes a new one and leaves the runs. A trigger that is removed is put away: Undo brings it back
+and it goes on from now. A call from outside that comes back by an older revision has another
+address and another key, shown once. A key is a file of `lampd`'s state that the account alone
+reads, never a row.
+
+**Why.** Theirs deletes the row and keeps the history apart; here one person asks «what was it».
+
+**Signal to revisit.** Keys move to the system's credentials.
+
+## D302 · A clock that went back does not stop a schedule
+
+**Decided.** When a schedule last fired more than a minute after now, the machine's clock had been
+ahead: what it waits for is worked out again from now. A moment a trigger had is one run for ever,
+so nothing runs twice.
+
+**Why.** A machine that started with a wrong clock would otherwise be silent until that clock's
+year came. Theirs waits.
+
+**Signal to revisit.** A schedule that ran twice, or not at all, around a change of the clock.
+
+## D303 · A package from outside is judged by its letters
+
+**Decided.** A path in an archive, a skill or a team is composed letters, digits and a few signs,
+parted at the slash itself: no mark on a slash hides a `..`, no line break makes two files of one.
+A command run while a skill is read is looked for in the bytes. A script is one by its ending,
+wherever it lies. However a header says where it comes from it is from outside, and what nobody
+here knows is a repository, pinned or refused; a carried skill's key is its own bytes' or
+nobody's. A team's own skills are audited, body and files, by `team check`, `apply` and `install`;
+a team from outside brings words alone, writes over nothing and through no link.
+
+**Why.** The verifiers' reproductions on S06, F22, F28 and F30.
+
+**Signal to revisit.** A package a person needs that this keeps out.

@@ -77,12 +77,12 @@ struct HubStartPage: View {
             }
             CraftCard(title: "Who runs it") {
                 CraftField(label: "Machine") {
-                    RecSelect(options: [(value: "", title: "This Mac")] + hosts.map { (value: $0, title: $0) }, value: $machine, id: "hub.np.machine")
+                    RecSelect(options: [(value: "", title: "This Mac")] + hosts.map { (value: $0, title: $0) }, value: $machine, wide: true, id: "hub.np.machine")
                         .onChange(of: machine) { _, host in p.parent = host.isEmpty ? HubNewProjectPage.defaultParent : "" }
                 }
                 CraftField(label: "Account") {
                     HStack(spacing: 8) {
-                        RecSelect(options: accounts.map { (value: $0, title: $0) }, value: $p.account, id: "hub.np.account")
+                        RecSelect(options: accounts.map { (value: $0, title: $0) }, value: $p.account, least: 188, id: "hub.np.account")
                         Button("Test it") {}.buttonStyle(RecButtonStyle(size: .small)).why("Not here yet: no machine tests an account when it is asked")
                     }
                 }
@@ -99,13 +99,12 @@ struct HubStartPage: View {
                     .why(door.why ?? (project.problems.first.map { p.name.isEmpty ? "It needs a name" : $0 })).disabled(teams.busy)
                     .accessibilityIdentifier("hub.np.create")
                 Button("Cancel") { teams.close() }.buttonStyle(RecButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction).accessibilityIdentifier("hub.page.cancel")
-                if let why = door.why { RecHint(why) }
                 if teams.busy { ProgressView().controlSize(.small) }
             }
             .padding(.top, 14)
         }
         .background(RecKeys { key in
-            guard let n = Int(key), let next = Door(rawValue: n - 1) else { return false }
+            guard let n = Int(key), let next = Door(rawValue: n - 1), next.why == nil else { return false }
             door = next
             return true
         })
@@ -114,11 +113,11 @@ struct HubStartPage: View {
 
     private func doorRow(_ d: Door) -> some View {
         Button { door = d } label: {
-            HStack(alignment: .center, spacing: 11) {
-                RecIconView(d.icon).frame(width: 22, alignment: .leading)
+            HStack(alignment: .top, spacing: 11) {
+                RecIconView(d.icon).frame(width: 22, height: MockLine.box(13.5), alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(d.title).css(13.5, .semibold)
-                    Text(d.about).wraps(12.5).foregroundStyle(door == d ? Color(hub: 0xB4C9DD) : HubPalette.muted)
+                    Text(d.why ?? d.about).wraps(12.5).foregroundStyle(door == d ? Color(hub: 0xB4C9DD) : HubPalette.muted)
                 }
                 Spacer(minLength: 0)
             }
@@ -126,8 +125,9 @@ struct HubStartPage: View {
             .background(RoundedRectangle(cornerRadius: 10).fill(door == d ? HubPalette.accentSoft : HubPalette.panel))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(door == d ? RecInk.accentLine : HubPalette.line2, lineWidth: 1))
             .contentShape(Rectangle())
+            .opacity(d.why == nil ? 1 : 0.45)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).disabled(d.why != nil)
         .accessibilityIdentifier("hub.np.door.\(d)").accessibilityAddTraits(door == d ? .isSelected : [])
     }
 

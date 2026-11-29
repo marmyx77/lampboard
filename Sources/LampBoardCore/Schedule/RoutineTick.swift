@@ -58,6 +58,8 @@ public struct RoutineOrder: Codable, Sendable, Equatable {
     public var text: String?
     public var variables: [String: RoutineValue]
     public var env: [String]
+    /// What a call from outside carried: data, never instructions.
+    public var payload: Engine.JSON?
 
     public static func make(_ routine: Engine.Routine, given: [String: RoutineValue] = [:], now: Date) throws -> RoutineOrder {
         let inputs = RoutineInputs(routine.variables)

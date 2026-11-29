@@ -13,7 +13,7 @@ enum RoutineLinkSuite {
     }
 
     static let iso = ISO8601DateFormatter()
-    static func link(_ p: LampDPaths, _ clock: RoutineSuite.Clock = .init()) -> RoutineLink { RoutineLink(paths: p, now: { clock.now }) }
+    static func link(_ p: LampDPaths, _ clock: RoutineSuite.Clock = .init()) -> RoutineLink { RoutineLink(paths: p, asker: .person, now: { clock.now }) }
     static func ask(_ verb: RoutineAction.Verb, _ id: String? = nil, draft: RoutineDraftWire? = nil, trigger: String? = nil, cron: String? = nil,
                     seen: Date? = nil, values: [String: String]? = nil, name: String = "q1", limit: Int? = nil) -> RoutineAction {
         RoutineAction(ask: name, verb: verb, routine: id, draft: draft, trigger: trigger, cron: cron, seen: seen, values: values, limit: limit)
@@ -77,12 +77,13 @@ enum RoutineLinkSuite {
         TestCase("What it does is said: what is not in it answers that it is not there yet, and nothing starts by itself") { t in
             let p = TeamSuite.home()
             let wire = link(p).wire()
-            t.expectEqual(wire.can, ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run"])
+            t.expectEqual(wire.can, ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run", "edit", "back", "key", "test", "live", "trust", "offer", "pauseAll", "resumeAll",
+                                      "run.once", "create.way"])
             t.expectEqual(wire.timer, false)
             t.expectEqual(wire.carries, false)
             let made = link(p).act(ask(.create, draft: draft()))
-            for verb in [RoutineAction.Verb.edit, .stop, .back, .key, .test, .live, .call, .offer] {
-                t.expectEqual(link(p).act(ask(verb, made.routine)).why, "lampd on this machine does not do this yet", verb.rawValue)
+            for verb in [RoutineAction.Verb.stop, .call] {
+                t.expectEqual(link(p).act(ask(verb, made.routine, trigger: RoutineID.make("trigger"))).why, "lampd on this machine does not do this yet", verb.rawValue)
             }
         },
         TestCase("Made from the Mac it is whole and off: paused, its next time worked out, and no tick takes it") { t in
@@ -105,7 +106,7 @@ enum RoutineLinkSuite {
             let answer = link(p).act(ask(.create, draft: draft(role: nil)))
             t.expectNil(answer.why)
             t.expectEqual(link(p).wire().routines.first?.isDraft, true)
-            t.expectEqual(link(p).act(ask(.resume, answer.routine)).why, "a routine with no role is a draft: it fires for nobody")
+            t.expectEqual(link(p).act(ask(.resume, answer.routine)).why, "cannot be given to nobody: a routine with no role is a draft: it runs for nobody")
         },
         TestCase("What cannot run by the clock is refused before anything is written: a date that never comes, words that are no time, a needed value") { t in
             let p = TeamSuite.home()
@@ -148,7 +149,7 @@ enum RoutineLinkSuite {
             t.expectEqual(link(p).wire().routines.first?.live, nil, "received is not running")
             RoutineSuite.idle(t, p)
         },
-        TestCase("The history is as long as was asked, says there is more, and names each end: skipped, not started, going") { t in
+        TestCase("The history is as long as was asked, says there is more, and names each end: not started, and not running while nothing of it is live") { t in
             let p = TeamSuite.home(), clock = RoutineSuite.Clock()
             guard let id = link(p, clock).act(ask(.create, draft: draft(cron: nil))).routine, let d = RoutineSuite.desk(t, p, clock) else { return t.fail("not made") }
             for n in 0..<3 {
@@ -157,13 +158,14 @@ enum RoutineLinkSuite {
             }
             struct No: Error, CustomStringConvertible { var description: String { "could not be given to docs" } }
             let runs = (try? d.runs(id)) ?? []
-            _ = try? d.dispatch(runs[0].id, .init(make: { _, _ in throw No() }, wake: { _ in }, unmake: { _ in }))
-            _ = try? d.dispatch(runs[1].id, .init(make: { _, _ in "item-1" }, wake: { _ in }, unmake: { _ in }))
+            _ = try? d.dispatch(runs[0].id, .init(make: { _, _, _, _ in throw No() }, wake: { _ in }, unmake: { _ in }))
+            _ = try? d.dispatch(runs[1].id, .init(make: { _, _, _, _ in "item-1" }, wake: { _ in }, unmake: { _ in }))
             let page = link(p, clock).act(ask(.history, id, limit: 2))
-            t.expectEqual(page.runs?.map(\.state), [.notStarted, .running])
+            // Its item is made and no task of it is live: that is not running.
+            t.expectEqual(page.runs?.map(\.state), [.notStarted, .received])
             t.expectEqual(page.runs?.first?.why, "could not be given to docs")
             t.expectEqual(page.more, true)
-            t.expectEqual(link(p, clock).wire().routines.first?.live?.id, runs[1].id)
+            t.expectNil(link(p, clock).wire().routines.first?.live)
         },
         TestCase("Another time is worked out again; one that fired since it was seen is read again, and nothing is changed") { t in
             let p = TeamSuite.home(), clock = RoutineSuite.Clock()
@@ -215,8 +217,82 @@ enum RoutineLinkSuite {
             link.say(MacToNode(routine: ask(.list, name: "again"), at: Date()))
             t.expectNil(link.next { $0.routine?.ask == "again" }?.routine?.why)
             t.expectEqual(link.next { $0.routines != nil }?.routines?.routines.count, 1, "the whole, said again without a change")
-            link.say(MacToNode(routine: ask(.edit, made?.routine, name: "no"), at: Date()))
+            link.say(MacToNode(routine: ask(.stop, made?.routine, name: "no"), at: Date()))
             t.expectEqual(link.next { $0.routine?.ask == "no" }?.routine?.why, "lampd on this machine does not do this yet")
+        },
+        TestCase("An edit is words and time in one change, against what was read; a stale one writes nothing, and going back is a new change") { t in
+            let p = TeamSuite.home()
+            guard let id = link(p).act(ask(.create, draft: draft())).routine, let was = link(p).wire().routines.first else { return t.fail("not made") }
+            var d = draft("Check them all", role: "docs", cron: "0 8 * * 1", text: "Every page.")
+            d.busy = .skip
+            d.gate = .project
+            d.catchUp = .each
+            let edit = RoutineAction(ask: "e", verb: .edit, routine: id, draft: d, version: was.version)
+            t.expectNil(link(p).act(edit).why)
+            guard let now = link(p).wire().routines.first else { return t.fail("gone") }
+            t.expectEqual([now.title, now.text, now.schedule?.cron], ["Check them all", "Every page.", "0 8 * * 1"])
+            t.expectEqual([now.busy.rawValue, now.gate.rawValue, now.catchUp.rawValue], ["skip", "project", "each"])
+            t.expectEqual(now.state, .paused, "an edit turns nothing on")
+            t.expect(now.version > was.version, "\(now.version)")
+            t.expect(RecurringForm.isConflict(link(p).act(edit).why ?? ""), "the same again is against an old one")
+            t.expectEqual(link(p).wire().routines.first?.version, now.version)
+            let changes = link(p).act(ask(.history, id)).changes ?? []
+            t.expectEqual(changes.first?.revision, now.version)
+            t.expect(changes.first?.lines.contains { $0.hasPrefix("+ ") } == true, "\(changes.first?.lines ?? [])")
+            t.expectNil(link(p).act(RoutineAction(ask: "b", verb: .back, routine: id, version: was.version)).why)
+            t.expectEqual(link(p).wire().routines.first?.title, "Check every link")
+            t.expect((link(p).wire().routines.first?.version ?? 0) > now.version, "back is a new change")
+        },
+        TestCase("For one run: another role and words beside its own, kept with the run and not with the routine") { t in
+            let p = TeamSuite.home()
+            guard let id = link(p).act(ask(.create, draft: draft(cron: nil))).routine else { return t.fail("not made") }
+            t.expectNil(link(p).act(RoutineAction(ask: "r", verb: .run, routine: id, role: "qa", say: "Only the index.")).why)
+            t.expectEqual(link(p).wire().routines.first?.role, "docs")
+            t.expectEqual(link(p).wire().routines.first?.text, "Open every link.")
+            t.expectEqual(link(p).act(ask(.history, id)).runs?.first?.by, "you")
+            RoutineSuite.idle(t, p)
+        },
+        TestCase("A call from outside: its address without its key, its test and its refusals; another key is shown once, and is in no list") { t in
+            let p = TeamSuite.home()
+            guard let id = link(p).act(ask(.create, draft: draft(cron: nil))).routine, let d = RoutineSuite.desk(t, p), let hooked = try? d.hook(id, mode: .bearer, label: nil, asker: .person) else { return t.fail("not made") }
+            guard let hook = link(p).wire().routines.first?.hook else { return t.fail("no call") }
+            t.expectEqual(hook.address, "/r/\(hooked.key.publicId)")
+            t.expectEqual([hook.test, hook.trust == .key], [true, true])
+            t.expect(!(link(p).line() ?? "").contains(hooked.key.key), "the key does not travel")
+            let fresh = link(p).act(RoutineAction(ask: "k", verb: .key, routine: id, trigger: hook.trigger)).keys?.first
+            t.expectNotNil(fresh)
+            t.expect(fresh != hooked.key.key, "another")
+            t.expect(!(link(p).line() ?? "").contains(fresh ?? "-"), "nor does that one again")
+            t.expectNil(link(p).act(RoutineAction(ask: "l", verb: .live, routine: id, trigger: hook.trigger)).why)
+            t.expectEqual(link(p).wire().routines.first?.hook?.test, false)
+            t.expectNil(link(p).act(RoutineAction(ask: "t", verb: .trust, routine: id, trigger: hook.trigger, trust: .signature)).why)
+            t.expectEqual(link(p).wire().routines.first?.hook?.trust, .signature)
+        },
+        TestCase("Pause all pauses the ones on, and Resume all those alone: the machine remembers which") { t in
+            let p = TeamSuite.home()
+            for n in 0..<3 { _ = link(p).act(ask(.create, draft: draft("n\(n)"), name: "c\(n)")) }
+            let ids = link(p).wire().routines.map(\.id)
+            for id in ids.prefix(2) { _ = link(p).act(ask(.resume, id)) }
+            t.expectEqual(Set(link(p).act(ask(.pauseAll)).moved ?? []), Set(ids.prefix(2)))
+            t.expect(link(p).wire().routines.allSatisfy { $0.state == .paused }, "all")
+            t.expectEqual(Set(link(p).act(ask(.resumeAll)).moved ?? []), Set(ids.prefix(2)))
+            t.expectEqual(link(p).wire().routines.filter { $0.state == .active }.count, 2)
+        },
+        TestCase("An agent's own lampd mac-link reads and changes nothing; a role that is not there is refused before anything is written, and said on the page") { t in
+            let p = TeamSuite.home()
+            guard let id = link(p).act(ask(.create, draft: draft())).routine else { return t.fail("not made") }
+            for asker in [RoutineAsker.agent, .role(project: "docs-site", role: "docs")] {
+                let theirs = RoutineLink(paths: p, asker: asker, now: { RoutineSuite.t0 })
+                for verb in [RoutineAction.Verb.create, .pause, .resume, .archive, .run, .pauseAll] { t.expectEqual(theirs.act(ask(verb, id, draft: draft())).why, "only the person does this from the Mac", verb.rawValue) }
+                t.expectNil(theirs.act(ask(.history, id)).why)
+            }
+            var teams = TeamsConfig()
+            teams.projects["docs-site"] = TeamsConfig.Team(mode: .flat, director: nil, roles: ["qa"])
+            try? FileManager.default.createDirectory(atPath: (p.teamsFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try? teams.encoded().write(to: URL(fileURLWithPath: p.teamsFile))
+            t.expectEqual(link(p).wire().routines.first?.refused, "docs-site has no role docs")
+            t.expectEqual(link(p).act(ask(.create, draft: draft("Two"))).why, "docs-site has no role docs")
+            t.expectEqual(link(p).wire().routines.count, 1)
         },
         TestCase("A field the machine does not know, on an action, does nothing") { t in
             let odd = #"{"ask":"q","verb":"pause","routine":"routine-00000000-0000-0000-0000-000000000000","only":"mondays"}"#

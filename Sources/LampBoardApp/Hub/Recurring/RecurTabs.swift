@@ -12,7 +12,7 @@ struct RecurHistory: View {
         let past = recurring.past[ref]
         HStack(spacing: 6) {
             RecSelect(options: [(value: String?.none, title: "Everything")] + RecurringPage.filters.map { (value: String?.some($0), title: $0) },
-                      value: $recurring.only, id: "hub.routine.filter")
+                      value: $recurring.only, least: 106, id: "hub.routine.filter")
             RecHint("last 50 kept in view")
         }
         .padding(.top, 12).padding(.bottom, 8)
@@ -91,7 +91,7 @@ struct RecurChanges: View {
             Button("See") { recurring.openChange = recurring.openChange == change.revision ? nil : change.revision }
                 .buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
             if first { RecTag(text: "now") } else {
-                Button("Restore") { recurring.perform(ref, .back) }.buttonStyle(RecButtonStyle(size: .small))
+                Button("Restore") { recurring.back(ref, to: change.revision) }.buttonStyle(RecButtonStyle(size: .small))
                     .why(RecurringPage.why(machine, .back, now: recurring.now))
             }
         }
@@ -152,7 +152,7 @@ struct RecurEdit: View {
             .why(fixed).frame(maxWidth: 640, alignment: .leading).padding(.top, 10)
         if !form.lines.isEmpty { variables.why(fixed).padding(.top, 14) }
         if form.timed { time.why(timeFixed) }
-        if let hook = form.of?.hook { RecurHookEdit(hook: hook, machine: recurring.machine(host), now: recurring.now) }
+        if let hook = form.of?.hook { RecurHookEdit(recurring: recurring, ref: RecurringRef(host: host, id: form.of?.id ?? ""), hook: hook) }
         inTheWay
         HStack(spacing: 6) {
             Button("Save") { recurring.save(host, saved) }.buttonStyle(RecButtonStyle(kind: .primary))
@@ -205,7 +205,7 @@ struct RecurEdit: View {
         let v = form.variable(name)
         return HStack(spacing: 6) {
             RecSelect(options: RoutineVariable.Kind.allCases.map { (value: $0, title: RecurringForm.title($0)) },
-                      value: Binding(get: { v.kind }, set: { kind in var next = v; next.kind = kind; recurring.form?.set(next) }))
+                      value: Binding(get: { v.kind }, set: { kind in var next = v; next.kind = kind; recurring.form?.set(next) }), least: 97)
             RecInput(placeholder: v.kind == .select ? "One, another" : "Usually",
                      text: Binding(get: { v.usual }, set: { said in var next = v; next.usual = said; recurring.form?.set(next) }), width: 130,
                      id: "hub.routine.usual.\(name)")
@@ -218,18 +218,18 @@ struct RecurEdit: View {
         let now = recurring.now, wrong = form.timeProblem(now: now)
         RecHeading("When")
         HubFlow(spacing: 10, lineSpacing: 10) {
-            RecField(label: "Repeat") { RecSelect(options: RecurringForm.Repeat.allCases.map { (value: $0, title: $0.title) }, value: bind(\.repeats), id: "hub.routine.repeat") }
+            RecField(label: "Repeat") { RecSelect(options: RecurringForm.Repeat.allCases.map { (value: $0, title: $0.title) }, value: bind(\.repeats), least: 134, id: "hub.routine.repeat") }
             if form.repeats == .week {
-                RecField(label: "On") { RecSelect(options: RecurringWords.days.enumerated().map { (value: $0.offset, title: $0.element) }, value: bind(\.weekday)) }
+                RecField(label: "On") { RecSelect(options: RecurringWords.days.enumerated().map { (value: $0.offset, title: $0.element) }, value: bind(\.weekday), least: 113) }
             }
             if form.repeats == .month { RecField(label: "Day") { RecInput(text: bind(\.monthDay), width: 70, id: "hub.routine.monthDay") } }
             if form.repeats == .own {
                 RecField(label: "Minute, hour, day, month, weekday") { RecInput(text: bind(\.own), width: 170, wrong: RecurringWords.next(form.cron, zone: form.zone, count: 1, after: now) == nil, mono: true, id: "hub.routine.own") }
             } else {
-                RecField(label: "At") { RecInput(placeholder: "09:00", text: bind(\.at), width: 84, wrong: form.repeats != .month && wrong != nil, id: "hub.routine.at") }
+                RecField(label: "At") { RecInput(placeholder: "09:00", text: bind(\.at), width: 88.6, wrong: form.repeats != .month && wrong != nil, id: "hub.routine.at") }
             }
             RecField(label: "Time of") {
-                RecSelect(options: RecurringForm.zones(here: TimeZone.current.identifier, own: form.zone).map { (value: $0, title: RecurringWords.city($0)) }, value: bind(\.zone))
+                RecSelect(options: RecurringForm.zones(here: TimeZone.current.identifier, own: form.zone).map { (value: $0, title: RecurringWords.city($0)) }, value: bind(\.zone), least: 100)
                     .why(fixed)
             }
         }
@@ -240,7 +240,7 @@ struct RecurEdit: View {
     // MARK: in the way
 
     private var inTheWay: some View {
-        let new = form.of == nil
+        let way = form.of != nil ? fixed : recurring.machine(host)?.wire?.can.contains("create.way") == true ? nil : unsaid
         return VStack(alignment: .leading, spacing: 0) {
             RecHeading("If something is in the way")
             Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 12) {
@@ -252,13 +252,13 @@ struct RecurEdit: View {
                     RecField(label: "If the last one is still going") {
                         RecSelect(options: [(value: RoutineWire.Busy.join, title: "Join it"), (value: .skip, title: "Skip this one"), (value: .another, title: "Start another")], value: bind(\.busy), wide: true)
                     }
-                    .why(new ? unsaid : fixed)
+                    .why(way)
                 }
                 GridRow {
                     RecField(label: "Only if something changed") {
                         RecSelect(options: [(value: RoutineWire.Gate.always, title: "No, always"), (value: .project, title: "In this project"), (value: .anywhere, title: "Anywhere")], value: bind(\.gate), wide: true)
                     }
-                    .why(new ? unsaid : fixed)
+                    .why(way)
                     RecField(label: "Secrets it may read, by name") { RecInput(placeholder: "SHOP_TOKEN", text: bind(\.env), wide: true, id: "hub.routine.env") }.why(fixed)
                 }
             }
@@ -269,10 +269,20 @@ struct RecurEdit: View {
 
 /// Calls from outside, on Edit: the address, who is trusted, the key.
 struct RecurHookEdit: View {
+    @ObservedObject var recurring: HubRecurring
+    let ref: RecurringRef
     let hook: RoutineHook
-    let machine: RecurringMachine?
-    let now: Date
+    private var machine: RecurringMachine? { recurring.machine(ref.host) }
+    private var now: Date { recurring.now }
     private func why(_ verb: RoutineAction.Verb) -> String? { machine.map { RecurringPage.why($0, verb, now: now) } ?? "no machine answers now" }
+    private func copy(_ words: String) {
+        // Under a fake home nothing leaves the app.
+        guard !AppConfig.isUsingHomeOverride else { return recurring.say("Address copied") }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(words, forType: .string)
+        recurring.say("Copied")
+    }
+
     static func title(_ t: RoutineHook.Trust) -> String {
         switch t {
         case .key: return "A key in the call"
@@ -288,23 +298,23 @@ struct RecurHookEdit: View {
         HStack(spacing: 8) {
             Text(hook.address).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(RecInk.accentInk).lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(hook.address, forType: .string)
-            }
-            .buttonStyle(RecButtonStyle(size: .small)).disabled(AppConfig.isUsingHomeOverride)
+            Button("Copy") { copy(hook.address) }.buttonStyle(RecButtonStyle(size: .small))
         }
         .padding(EdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 5))
         .background(RoundedRectangle(cornerRadius: 7).fill(HubPalette.window))
         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(HubPalette.line, lineWidth: 1))
         HStack(alignment: .bottom, spacing: 10) {
             RecField(label: "Trusted by") {
-                RecSelect(options: RoutineHook.Trust.allCases.map { (value: $0, title: Self.title($0)) }, value: .constant(hook.trust)).why(why(.edit))
+                RecSelect(options: RoutineHook.Trust.allCases.map { (value: $0, title: Self.title($0)) }, value: Binding(get: { hook.trust }, set: { recurring.call(ref, .trust, hook, trust: $0) })).why(why(.trust))
             }
-            Button("New key") {}.buttonStyle(RecButtonStyle()).why(why(.key))
-            Button(hook.test ? "Go live" : "Back to test mode") {}.buttonStyle(RecButtonStyle(kind: .ghost)).why(why(hook.test ? .live : .test))
+            Button(recurring.newKey == nil ? "New key" : "New key, shown once: copy it") { recurring.newKey == nil ? recurring.call(ref, .key, hook) : copy(recurring.newKey ?? "") }.buttonStyle(RecButtonStyle()).why(why(.key))
+            Button(hook.test ? "Go live" : "Back to test mode") { recurring.call(ref, hook.test ? .live : .test, hook) }.buttonStyle(RecButtonStyle(kind: .ghost)).why(why(hook.test ? .live : .test))
         }
         .padding(.top, 10)
+        if let key = recurring.newKey {
+            Text(key).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled).foregroundStyle(RecInk.accentInk).padding(.top, 6)
+            RecHint("The old key is refused from now.").padding(.top, 2)
+        }
         if hook.trust == .nothing {
             RecNote(tone: .warn, icon: .know, title: "Anyone who has the address can start it", text: "Only you can choose this, an agent cannot.") { EmptyView() }.padding(.top, 12)
         } else {

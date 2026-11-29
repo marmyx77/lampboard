@@ -214,7 +214,7 @@ extension TeamFolder {
                              skills: Set<String>? = nil, now: Date = Date()) -> Applied {
         let name = (folder as NSString).lastPathComponent
         if let files {
-            let before = TeamFormat.check(files: files, folder: name, skills: skills)
+            let before = TeamFormat.check(files: files, folder: name, skills: skills, audited: files.filter { $0.key.hasPrefix("skills/") }.mapValues { Data($0.utf8) })
             guard before.isValid else { return Applied(team: nil, problems: before.problems.map(\.description), notes: [], wrote: false) }
             do {
                 try write(files, to: folder, removing: removing, keep: keep, now: now)

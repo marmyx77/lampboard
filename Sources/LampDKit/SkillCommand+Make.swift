@@ -16,7 +16,7 @@ extension SkillCommand {
         let name = try need(g, "name").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.contains(where: \.isNewline) else { throw SkillShelf.Problem("a name is one line of words") }
         let files = ["SKILL.md": try document(input, name: name, description: g.one("description") ?? "")]
-        let r = try SkillShelf.read(files, slug: g.one("as") ?? TeamFormat.slugify(name))
+        let r = try SkillShelf.read(files, slug: g.one("as") ?? TeamFormat.slugify(name), source: .local)
         let out = try store.update(keeping: [(r.hash, files)]) { shelf -> KeptSkill in
             // Made again the same is the same; made again otherwise is refused.
             if let same = shelf.skills.first(where: { $0.slug == r.slug }) {
@@ -35,7 +35,7 @@ extension SkillCommand {
             throw SkillShelf.Problem("\(skill.slug)'s files are not there, or are not what they were")
         }
         files[path] = path == "SKILL.md" ? try document(input, name: skill.name, description: skill.description) : input
-        let r = try SkillShelf.read(files, slug: skill.slug)
+        let r = try SkillShelf.read(files, slug: skill.slug, source: .local)
         let out = try store.update(keeping: [(r.hash, files)]) { try $0.edit(skill.id, version: version, r, at: now) }
         return Output(text: "\(out.key) version \(out.versions.last?.n ?? 0)", code: 0)
     }
@@ -48,7 +48,7 @@ extension SkillCommand {
             throw SkillShelf.Problem("\(skill.slug)'s files are not there, or are not what they were")
         }
         files["SKILL.md"] = Data(Self.named(text, to.name).utf8)
-        let r = try SkillShelf.read(files, slug: to.slug)
+        let r = try SkillShelf.read(files, slug: to.slug, source: .local)
         let out = try store.update(keeping: [(r.hash, files)]) { shelf -> SkillShelf.Renamed in
             // Looked at again under the lock: two renames cannot take the same slug.
             let again = try shelf.renaming(skill.id, name: name, slug: g.one("as"))
@@ -68,7 +68,7 @@ extension SkillCommand {
     static func fork(_ store: SkillStore, _ g: Given, _ now: Date) throws -> Output {
         let skill = try kept(try store.load(), try need(g, "skill"))
         guard let files = store.files(skill.hash) else { throw SkillShelf.Problem("\(skill.slug)'s files are not there, or are not what they were") }
-        let r = try SkillShelf.read(files, slug: skill.slug)
+        let r = try SkillShelf.read(files, slug: skill.slug, source: .local)
         let out = try store.update { try $0.fork(skill.id, as: g.one("as"), r, roles: g.options["role"] ?? [], id: UUID().uuidString, at: now) }
         return Output(text: "\(out.key) is a copy of \(skill.key)", code: 0)
     }

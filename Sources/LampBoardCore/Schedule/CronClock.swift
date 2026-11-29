@@ -44,6 +44,8 @@ struct CivilDay: Equatable {
 public struct CronClock {
     public let cron: Cron
     public let zone: TimeZone
+    /// What a zone is asked, and nothing else is asked of it: the seconds it is ahead at an instant.
+    private let ahead: (Int) -> Int
 
     /// How far ahead a tick is looked for: an impossible date ends the search.
     public static let years = 5
@@ -52,6 +54,14 @@ public struct CronClock {
         self.cron = cron
         guard let zone = Self.zone(name) else { throw Cron.Problem.zone(name) }
         self.zone = zone
+        ahead = { zone.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval($0))) }
+    }
+
+    /// For a case: what is asked of the zone goes by `ahead`, which may count it.
+    public init(_ cron: Cron, zone: TimeZone, ahead: @escaping (Int) -> Int) {
+        self.cron = cron
+        self.zone = zone
+        self.ahead = ahead
     }
 
     /// A zone by its name; an abbreviation Foundation would guess is refused.
@@ -74,7 +84,7 @@ public struct CronClock {
         return out
     }
 
-    private func offset(_ epoch: Int) -> Int { zone.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval(epoch))) }
+    private func offset(_ epoch: Int) -> Int { ahead(epoch) }
 
     /// The instants a wall clock shows `wall` (seconds of the local civil time,
     /// counted as if it were UTC): none in an hour the clocks skip, two in an
@@ -125,9 +135,8 @@ public struct CronClock {
 /// The ticks one after the other: each day is worked out once, however many
 /// ticks it has and however many are asked.
 public struct CronWalk {
-    /// What the search has cost: days looked at, and instants worked out on the
-    /// days that match. A search by the minute would be in the millions.
-    public private(set) var steps = 0
+    /// Days looked at.
+    public private(set) var days = 0
 
     private let clock: CronClock
     private var day: CivilDay
@@ -154,14 +163,13 @@ public struct CronWalk {
                 return Date(timeIntervalSince1970: TimeInterval(tick))
             }
             guard day.number <= last else { return nil }
-            steps += 1
+            days += 1
             if !clock.cron.months.contains(day.month) {
                 day = day.firstOfNextMonth
                 continue
             }
             if clock.cron.matches(day) {
                 pending = clock.ticks(day)[...]
-                steps += clock.cron.hours.count * clock.cron.minutes.count
             }
             day = CivilDay(number: day.number + 1)
         }

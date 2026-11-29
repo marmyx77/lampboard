@@ -74,7 +74,7 @@ struct HubRecurringPage: View {
     @ViewBuilder private func narrow(_ list: RecurringList) -> some View {
         RecInput(placeholder: "Search", text: $recurring.look.query, width: 140, id: "hub.recurring.search")
         RecSelect(options: [(value: String?.none, title: "All projects")] + list.projects.map { (value: String?.some($0), title: $0) },
-                  value: $recurring.look.project, id: "hub.recurring.project")
+                  value: $recurring.look.project, least: 111, id: "hub.recurring.project")
         ForEach(RecurringList.Filter.allCases, id: \.self) { filter in
             Button(filter.title) { recurring.look.filter = filter }
                 .buttonStyle(RecButtonStyle(kind: recurring.look.filter == filter ? .on : .plain, size: .small))
@@ -223,8 +223,8 @@ struct HubRecurringSection: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(recurring.offers(project), id: \.offer.id) { host, offer in
                 RecNote(RecurringList.offer(offer)) {
-                    Button("Repeat it") {}.buttonStyle(RecButtonStyle(kind: .primary)).why(why(host))
-                    Button("No, once was enough") {}.buttonStyle(RecButtonStyle()).why(why(host))
+                    Button("Repeat it") { recurring.offer(host, offer, yes: true) }.buttonStyle(RecButtonStyle(kind: .primary)).why(why(host))
+                    Button("No, once was enough") { recurring.offer(host, offer, yes: false) }.buttonStyle(RecButtonStyle()).why(why(host))
                 }
                 .padding(.bottom, 14)
             }
@@ -255,5 +255,8 @@ struct HubRecurringSection: View {
         .accessibilityIdentifier("hub.project.recurring")
     }
 
-    private func why(_ host: String) -> String? { recurring.machine(host).map { RecurringPage.why($0, .offer, now: recurring.now) ?? "" } ?? "\(host) does not answer now" }
+    private func why(_ host: String) -> String? {
+        guard let m = recurring.machine(host) else { return "\(host) does not answer now" }
+        return RecurringPage.why(m, .offer, now: recurring.now)
+    }
 }

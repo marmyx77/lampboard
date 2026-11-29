@@ -68,7 +68,7 @@ struct HubRoutinePage: View {
             actions(r, p)
             if let refused = recurring.refused, refused.ref == ref, recurring.tab != .edit { RecNote(refused.note).padding(.top, 12) }
             notes(p)
-            if recurring.running == ref { RecurRunBox(recurring: recurring, ref: ref, routine: r) }
+            if recurring.running == ref { RecurRunBox(recurring: recurring, ref: ref, routine: r, roles: roles(r.project)) }
             RecTabs(tabs: RecurringPage.Tab.allCases.map { (value: $0, title: $0.title) }, value: $recurring.tab)
                 .padding(.top, 12)
             switch recurring.tab {
@@ -123,15 +123,18 @@ struct RecurRunBox: View {
     @ObservedObject var recurring: HubRecurring
     let ref: RecurringRef
     let routine: RoutineWire
+    let roles: [String]
 
     var body: some View {
-        let later = "lampd on \(ref.host) does not do this yet"
+        let wire = recurring.machine(ref.host)?.wire
+        let later = wire?.can.contains("run.once") == true ? nil : "lampd on \(ref.host) does not do this yet"
         RecBox {
             Text("For this run only").css(12.5, .bold).padding(.horizontal, 12).padding(.vertical, 9)
             RecRule()
             VStack(alignment: .leading, spacing: 10) {
                 RecField(label: "Who does it") {
-                    RecSelect(options: [(value: routine.role ?? "", title: routine.role ?? "Nobody yet")], value: .constant(routine.role ?? ""), wide: true).why(later)
+                    RecSelect(options: ([routine.role].compactMap { $0 } + roles.filter { $0 != routine.role }).map { (value: $0, title: $0) },
+                              value: Binding(get: { recurring.once.role ?? routine.role ?? "" }, set: { recurring.once.role = $0 == routine.role ? nil : $0 }), wide: true).why(later)
                 }
                 ForEach(RecurringPage.fields(routine)) { f in
                     let said = Binding(get: { recurring.values[f.name] ?? f.usual }, set: { recurring.values[f.name] = $0 })
@@ -144,7 +147,7 @@ struct RecurRunBox: View {
                         if let wrong = RecurringPage.wrong(f, said.wrappedValue) { RecWrong(text: wrong) }
                     }
                 }
-                RecField(label: "Also say") { RecInput(placeholder: "Optional", text: .constant(""), wide: true).why(later) }
+                RecField(label: "Also say") { RecInput(placeholder: "Optional", text: Binding(get: { recurring.once.say }, set: { recurring.once.say = $0 }), wide: true, id: "hub.routine.say").why(later) }
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             RecRule()
@@ -206,7 +209,7 @@ struct RecurNow: View {
             }
             if let gate = page.gate { Text(gate).wraps(13).foregroundStyle(HubPalette.muted).padding(.top, 10) }
         }
-        if let hook = routine.hook { RecurHook(hook: hook, now: recurring.now, machine: machine) }
+        if let hook = routine.hook { RecurHook(recurring: recurring, ref: ref, hook: hook, machine: machine) }
         if routine.standing {
             RecHeading("A standing check")
             RecHint("It has no clock. \(routine.role ?? "Its role") does it each time it wakes, and says what came of it.")
@@ -267,17 +270,19 @@ struct RecPieces: View {
 
 /// Calls from outside, on the tab Now.
 struct RecurHook: View {
+    @ObservedObject var recurring: HubRecurring
+    let ref: RecurringRef
     let hook: RoutineHook
-    let now: Date
     let machine: RecurringMachine
+    private var now: Date { recurring.now }
 
     var body: some View {
         RecHeading("Called from outside")
         RecHint(RecurringWords.called(hook.lastCall, refused: hook.refused, now: now, zone: .current))
         if hook.test {
             RecNote(tone: .plain, icon: .know, title: "Test mode", text: "Calls are received and shown here. Nothing starts.") {
-                Button("Send a test") {}.buttonStyle(RecButtonStyle()).why(RecurringPage.why(machine, .call, now: now))
-                Button("Go live") {}.buttonStyle(RecButtonStyle(kind: .primary)).why(RecurringPage.why(machine, .live, now: now))
+                Button("Send a test") {}.buttonStyle(RecButtonStyle()).why(RecurringPage.why(machine, .call, now: now).map { _ in "Not from here yet: call its address, and it is shown here" })
+                Button("Go live") { recurring.call(ref, .live, hook) }.buttonStyle(RecButtonStyle(kind: .primary)).why(RecurringPage.why(machine, .live, now: now))
             }
             .padding(.top, 12)
         }

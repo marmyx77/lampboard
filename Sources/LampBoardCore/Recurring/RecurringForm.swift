@@ -266,12 +266,14 @@ public struct RecurringForm: Sendable, Equatable {
 
     public var draft: RoutineDraftWire {
         RoutineDraftWire(project: project, title: name.trimmingCharacters(in: .whitespaces), text: text, role: role, catchUp: catchUp,
-                         variables: declared, env: secrets, cron: timed ? cron : nil, zone: timed ? zone : nil)
+                         variables: declared, env: secrets, cron: timed ? cron : nil, zone: timed ? zone : nil, busy: busy, gate: gate)
     }
 
-    /// What Save asks of the machine: nothing when nothing changed.
-    public func actions() -> [RoutineAction] {
+    /// What Save asks of the machine: nothing when nothing changed. Where it
+    /// edits, words and time are one change, all of it or none.
+    public func actions(edits: Bool = false) -> [RoutineAction] {
         guard let of else { return [RoutineAction(verb: .create, draft: draft)] }
+        if edits { return changesWords || changesTime ? [RoutineAction(verb: .edit, routine: of.id, draft: draft, version: of.version)] : [] }
         var out: [RoutineAction] = []
         if changesWords { out.append(RoutineAction(verb: .edit, routine: of.id, draft: draft, version: of.version)) }
         if changesTime, let time = of.schedule { out.append(RoutineAction(verb: .reschedule, trigger: time.id, cron: cron, seen: time.next)) }

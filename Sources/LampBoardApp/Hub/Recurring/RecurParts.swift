@@ -67,6 +67,8 @@ struct RecSelect<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     @Binding var value: Value
     var wide = false
+    /// As wide as the mock's, which is as its widest option: never as the word that is chosen.
+    var least: CGFloat = 0
     var id = ""
     @Environment(\.isEnabled) private var enabled
     private var title: String { options.first { $0.value == value }?.title ?? "" }
@@ -79,12 +81,16 @@ struct RecSelect<Value: Hashable>: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(title).css(13).foregroundStyle(HubPalette.ink)
-                if wide { Spacer(minLength: 0) }
+                // Every option is laid out, one is seen.
+                ZStack(alignment: .leading) {
+                    if !wide { ForEach(Array(options.enumerated()), id: \.offset) { _, option in Text(option.title).css(13).hidden() } }
+                    Text(title).css(13).foregroundStyle(HubPalette.ink)
+                }
+                Spacer(minLength: 0)
                 RecIconView(.down, size: 11).foregroundStyle(HubPalette.muted)
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .frame(maxWidth: wide ? .infinity : nil)
+            .frame(minWidth: least, maxWidth: wide ? .infinity : nil)
             .background(RoundedRectangle(cornerRadius: 7).fill(HubPalette.window))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(HubPalette.line2, lineWidth: 1))
             .contentShape(Rectangle())

@@ -26,6 +26,7 @@ final class HubRecurringTestMachine {
     var refuses: String?
     var silent = false
     private var made = 0
+    private var byAll: Set<String> = []
 
     func load() {
         guard AppConfig.isUsingHomeOverride,
@@ -77,7 +78,26 @@ final class HubRecurringTestMachine {
             answer.runs = [run]
             change(a.routine) { $0.last = run }
         case .list: wire.value?.at = Date()
-        case .edit, .stop, .back, .key, .test, .live, .call, .offer: answer.why = "lampd on this machine does not do this yet"
+        case .edit:
+            guard let d = a.draft else { return }
+            change(a.routine) { r in
+                (r.title, r.text, r.role, r.catchUp, r.busy, r.gate, r.variables, r.env, r.version) = (d.title, d.text, d.role, d.catchUp, d.busy, d.gate, d.variables, d.env, r.version + 1)
+                r.triggers = r.triggers.map { var t = $0; t.cron = d.cron ?? t.cron; return t }
+            }
+        case .back: change(a.routine) { $0.version += 1 }
+        case .key: answer.keys = ["made-up-key"]
+        case .test, .live: change(a.routine) { $0.hook?.test = a.verb == .test; $0.hook?.received = nil }
+        case .trust: change(a.routine) { $0.hook?.trust = a.trust ?? .signature }
+        case .offer: wire.value?.offers.removeAll { $0.id == a.offer }
+        case .pauseAll:
+            answer.moved = wire.value?.routines.filter { $0.state == .active && !$0.isDraft }.map(\.id)
+            answer.moved?.forEach { change($0) { $0.state = .paused } }
+            byAll = Set(answer.moved ?? [])
+        case .resumeAll:
+            answer.moved = wire.value?.routines.filter { $0.state == .paused && byAll.contains($0.id) }.map(\.id)
+            answer.moved?.forEach { change($0) { $0.state = .active } }
+            byAll = []
+        case .stop, .call: answer.why = "lampd on this machine does not do this yet"
         }
     }
 
@@ -150,6 +170,8 @@ extension HubRecurring {
             if let verb = (wish["press"] as? String).flatMap(RoutineAction.Verb.init(rawValue:)) { perform(ref, verb) }
             if wish["askRun"] as? Bool == true { askRun(ref) }
             if wish["run"] as? Bool == true { run(ref) }
+            if let revision = wish["back"] as? Int { back(ref, to: revision) }
+            if let verb = (wish["call"] as? String).flatMap(RoutineAction.Verb.init(rawValue:)), let hook = routine(ref)?.hook { call(ref, verb, hook) }
             if let revision = wish["see"] as? Int { openChange = revision }
         }
         if wish["save"] as? Bool == true { save(HubRecurringTestMachine.host) { open(.routine($0)) } }

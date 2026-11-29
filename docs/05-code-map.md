@@ -1,23 +1,31 @@
 # Code map
 
-~162,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~167,700 lines of Swift across fourteen targets. For each file: what it contains, why
+~167,700 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  51,387 lines · 331 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    43,854 lines · 218 files   shell: AppKit, network, windows
-  LampBoardTests/  30,509 lines · 183 files   2123 cases, instantaneous
-  LampBoardE2E/    7,639 lines · 31 files   262 cases, the real binary
+  LampBoardCore/  52,805 lines · 346 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    43,948 lines · 218 files   shell: AppKit, network, windows
+  LampBoardTests/  31,122 lines · 184 files   2151 cases, instantaneous
+  LampBoardE2E/    7,651 lines · 31 files   263 cases, the real binary
+  LampBoardCore/  52,805 lines · 346 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    43,948 lines · 218 files   shell: AppKit, network, windows
+  LampBoardTests/  31,122 lines · 184 files   2151 cases, instantaneous
+  LampBoardE2E/    7,651 lines · 31 files   263 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         12,709 lines · 110 files   lampd: the Linux machine's service
-  LampD/              729 lines · 1 files   lampd's command line
-  LampDTests/         7,000 lines · 28 files   lampd's suite, on Linux
+  LampDKit/         14,498 lines · 125 files   lampd: the Linux machine's service
+  LampD/              731 lines · 1 files   lampd's command line
+  LampDTests/         8,261 lines · 31 files   lampd's suite, on Linux
+  LampDKit/         14,498 lines · 125 files   lampd: the Linux machine's service
+  LampD/              731 lines · 1 files   lampd's command line
+  LampDTests/         8,261 lines · 31 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2445,8 +2453,29 @@ The sheet that makes or changes one: its time, its words in braces, what is wron
 
 ## `Schedule/`
 
-When something runs by the clock. Pure: no timer is on, and nothing here starts anything;
-the scheduler's tick, when it comes, is the caller.
+When something runs by the clock, and what is done again and again. Pure: nothing here starts
+anything; `lampd`'s round is the caller, when the person turned the routines on (D300).
+
+### `RoutineConcurrency.swift`, `RoutineActivity.swift`, `RoutineHistory.swift`
+
+What a firing comes to when the one before still runs, and what makes two the same work; whether
+anything happened since the last one, from the Registro and from commits; the line and the word a
+list shows for a run (R05, R06, R14).
+
+### `RoutineRevision.swift`, `RoutinePayload.swift`
+
+A routine as it was at one time, with no secret in it, and the lines that changed; the recurring
+work as a screen reads it, filtered (R12, R25).
+
+### `WebhookAuth.swift`, `WebhookDelivery.swift`
+
+Whether a call from outside is from who holds the key, over its bytes; its last call, carried
+through a test (R08, R09).
+
+### `RoutineCadence.swift`, `StandingCheck.swift`, `RoleTimer.swift`
+
+How often an agent offers to repeat a task; what a wake tells a role to look at; how often a role
+wakes by itself and at most how much in a day (R18, R19, R28).
 
 ### `RoutineTick.swift`
 What a schedule comes to at a moment, and what a routine's run is of (D229).
@@ -2479,6 +2508,16 @@ name only; found by id, key or slug; an installed team against the catalog as it
 
 ### `ZipArchive.swift`, `Inflate.swift`
 A zip read whole or refused, and written the same bytes every time; DEFLATE, with a limit.
+
+### `PlainPath.swift`, `SecretName.swift`, `TeamPackageFiles.swift`
+
+A path judged by its letters; whether a name, or a value by its look, is a secret; what a team from
+outside may bring (D303).
+
+### `SkillAudit+Source.swift`, `SkillNeed+Read.swift`
+
+Where a package says it comes from, in whatever shape, and a team's own skills audited; what a
+team asks for, read one way by the catalog and by a folder.
 
 ### `SkillAudit.swift`
 A skill's files looked at before anything is kept: an error stops it (D226).
@@ -2532,7 +2571,7 @@ gives back as it was: the suite checks it on a thousand texts made to be hard, a
 
 ### `DotEnv.swift`, `TeamExport.swift`
 The values a team needs, by name, and the `.env` they are set in; the team as a template, with
-no value of anybody's (D228).
+no secret's value, and what goes is said (D228).
 
 ### `TeamFormat.swift`
 A team folder in the Agent Companies format: `TEAM.md` (name, description, schema,
@@ -3411,7 +3450,8 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2123 cases
+## `LampBoardTests/` — 2151 cases
+## `LampBoardTests/` — 2151 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3686,7 +3726,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 262 cases
+## `LampBoardE2E/` — 263 cases
 
 | Suite | Covers |
 |---|---|

@@ -85,8 +85,8 @@ enum RoutineSuite {
             guard let d = desk(t, p), let r = try? make(d, role: nil) else { return t.fail("not made") }
             t.expectEqual(try? d.routine(r.id)?.state, .paused)
             t.expect((try? d.routine(r.id)?.isDraft) == true, "a draft")
-            t.expectEqual(why { _ = try d.move(r.id, .resume, by: "you") }, "a routine with no role is a draft: it fires for nobody")
-            t.expectEqual(why { _ = try d.fire(r.id, key: nil, given: [:], by: "you") }, "a routine with no role is a draft: it runs for nobody")
+            t.expectEqual(why { _ = try d.move(r.id, .resume, by: "you") }, "cannot be given to nobody: a routine with no role is a draft: it runs for nobody")
+            t.expectEqual(why { _ = try d.fire(r.id, key: nil, given: [:], by: "you") }, "cannot be given to nobody: a routine with no role is a draft: it runs for nobody")
         },
         TestCase("routines-service :1069 a run is a run of its own when the one before is open; a key asked twice is one run") { t in
             let p = TeamSuite.home()
@@ -104,7 +104,7 @@ enum RoutineSuite {
             let id = (try? desk(t, p)?.list(project: "shop").first?.id) ?? ""
             t.expectEqual(run(p, ["routine", "schedule", "--routine", id, "--cron", "0 8-18/2 * * 1-5", "--zone", "Europe/Rome", "--label", "Business hours"]).code, 0)
             let shown = run(p, ["routine", "show", "--routine", id]).text
-            for said in ["\"cron\" : \"0 8-18/2 * * 1-5\"", "\"timezone\" : \"Europe/Rome\"", "\"label\" : \"Business hours\"", "\"API_TOKEN\""] { t.expect(shown.contains(said), "\(said): \(shown)") }
+            for said in ["\"cron\" : \"0 8-18/2 * * 1-5\"", "\"zone\" : \"Europe/Rome\"", "\"label\" : \"Business hours\"", "\"API_TOKEN\""] { t.expect(shown.contains(said), "\(said): \(shown)") }
             let opened = try? RoutineDesk(paths: p)
             t.expectEqual(try? opened?.triggers(id).first?.cron, "0 8-18/2 * * 1-5", "read again by another lampd")
             t.expect(run(p, ["routine", "list", "--project", "shop"]).text.contains("active  Report"), "listed")
@@ -251,7 +251,7 @@ enum RoutineSuite {
             let p = TeamSuite.home()
             guard let d = desk(t, p), let r = try? make(d, "Say {{date}}"), let run = try? d.fire(r.id, key: nil, given: [:], by: "you") else { return t.fail("not made") }
             var order: [String] = [], stateAtWake: RoutineRunState?
-            let done = try? d.dispatch(run.id, .init(make: { _, o in order.append("made \(o.title)"); return "item-1" }, wake: { item in
+            let done = try? d.dispatch(run.id, .init(make: { _, o, _, _ in order.append("made \(o.title)"); return "item-1" }, wake: { item in
                 stateAtWake = (try? d.runs(r.id))?.first?.state
                 Thread.sleep(forTimeInterval: 0.02)
                 order.append("woke \(item)")
@@ -260,20 +260,20 @@ enum RoutineSuite {
             t.expectEqual(stateAtWake, .received)
             t.expectEqual(done?.state, .itemCreated)
             t.expectEqual(done?.item, "item-1")
-            t.expectEqual(why { _ = try d.dispatch(run.id, .init(make: { _, _ in "x" }, wake: { _ in }, unmake: { _ in })) }, "a item_created run is not dispatched")
+            t.expectEqual(why { _ = try d.dispatch(run.id, .init(make: { _, _, _, _ in "x" }, wake: { _ in }, unmake: { _ in })) }, "a item_created run is not dispatched")
         },
         TestCase("routines-service :2600 a wake that cannot be queued: the run has failed, and its item is taken back") { t in
             let p = TeamSuite.home()
             guard let d = desk(t, p), let r = try? make(d), let run = try? d.fire(r.id, key: nil, given: [:], by: "you") else { return t.fail("not made") }
             struct Unavailable: Error, CustomStringConvertible { var description: String { "queue unavailable" } }
             var items: Set<String> = []
-            let done = try? d.dispatch(run.id, .init(make: { _, _ in items.insert("item-1"); return "item-1" }, wake: { _ in throw Unavailable() }, unmake: { items.remove($0) }))
+            let done = try? d.dispatch(run.id, .init(make: { _, _, _, _ in items.insert("item-1"); return "item-1" }, wake: { _ in throw Unavailable() }, unmake: { items.remove($0) }))
             t.expectEqual(done?.state, .failed)
             t.expectEqual(done?.error, "queue unavailable")
             t.expectNil(done?.item)
             t.expectEqual(items, [])
             guard let second = try? d.fire(r.id, key: nil, given: [:], by: "you") else { return t.fail("not made") }
-            t.expectEqual((try? d.dispatch(second.id, .init(make: { _, _ in throw Unavailable() }, wake: { _ in t.fail("woken") }, unmake: { _ in t.fail("unmade") })))?.state, .failed)
+            t.expectEqual((try? d.dispatch(second.id, .init(make: { _, _, _, _ in throw Unavailable() }, wake: { _ in t.fail("woken") }, unmake: { _ in t.fail("unmade") })))?.state, .failed)
         },
 
         // MARK: ids (R29)
@@ -325,7 +325,7 @@ enum RoutineSuite {
             t.expectEqual(run(p, ["routine", "tick"]).text, "nothing is due")
             t.expectEqual(run(p, ["routine", "new", "--project", "shop", "--title", "{{n}}", "--role", "qa", "--variables", "-"], #"[{"name":"n","type":"number","defaultValue":3}]"#).code, 0)
             let id = (try? desk(t, p)?.list(project: "shop").first?.id) ?? ""
-            t.expect(run(p, ["routine", "run", "--routine", id, "--var", "n=4"]).text.hasSuffix("received: 4\n· nothing is started yet"), "its words")
+            t.expect(run(p, ["routine", "run", "--routine", id, "--var", "n=4"]).text.hasSuffix("received: 4\n· nothing carries runs out yet: they are received and wait"), "its words")
             t.expectEqual(run(p, ["routine", "run", "--routine", id, "--var", "n"]).code, 2)
             idle(t, p)
         },

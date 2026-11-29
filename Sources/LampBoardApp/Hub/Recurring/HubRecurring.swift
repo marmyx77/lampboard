@@ -36,6 +36,10 @@ final class HubRecurring: ObservableObject {
     /// «For this run only», open on one, with what was typed.
     @Published var running: RecurringRef?
     @Published var values: [String: String] = [:]
+    /// Another role, and words beside its own, for that run alone.
+    @Published var once: (role: String?, say: String) = (nil, "")
+    /// A key made anew, shown until the page is left: nothing here keeps it.
+    @Published var newKey: String?
     @Published var only: String?
     @Published var openChange: Int?
     @Published private(set) var past: [RecurringRef: Past] = [:]
@@ -197,6 +201,7 @@ final class HubRecurring: ObservableObject {
     func askRun(_ ref: RecurringRef) {
         running = running == ref ? nil : ref
         values = [:]
+        once = (nil, "")
     }
 
     /// Run now, with what was said for this run only.
@@ -204,7 +209,8 @@ final class HubRecurring: ObservableObject {
         guard let r = routine(ref), RecurringPage.ready(r, values) else { return }
         let given = values.filter { pair in !pair.value.isEmpty && r.variables.contains { $0.name == pair.key } }
         joined = nil
-        does(ref, RoutineAction(verb: .run, routine: ref.id, values: given.isEmpty ? nil : given), title: "Not started") { [weak self] answer in
+        let say = once.say.trimmingCharacters(in: .whitespacesAndNewlines)
+        does(ref, RoutineAction(verb: .run, routine: ref.id, values: given.isEmpty ? nil : given, role: once.role, say: say.isEmpty ? nil : say), title: "Not started") { [weak self] answer in
             guard let self else { return }
             self.running = nil
             self.values = [:]
@@ -239,7 +245,8 @@ final class HubRecurring: ObservableObject {
     /// kept and what was not is said.
     func save(_ host: String, _ done: @escaping @MainActor (RecurringRef) -> Void) {
         guard let form, form.problems(now: now).isEmpty else { return }
-        let actions = form.actions(), of = form.of.map { RecurringRef(host: host, id: $0.id) }
+        let edits = machine(host)?.wire?.does(.edit) == true
+        let actions = form.actions(edits: edits), of = form.of.map { RecurringRef(host: host, id: $0.id) }
         refused = nil
         guard !actions.isEmpty else {
             say("Saved, nothing to change was not written")
@@ -299,33 +306,72 @@ final class HubRecurring: ObservableObject {
         save(ref.host, done)
     }
 
+    // MARK: - Changes, calls from outside, offers
+
+    /// Back to a change, as a new one; the keys it makes anew are shown once.
+    func back(_ ref: RecurringRef, to revision: Int) {
+        does(ref, RoutineAction(verb: .back, routine: ref.id, version: revision), title: "Not restored") { [weak self] answer in
+            self?.newKey = answer.keys?.first
+            self?.say("Restored as a new change")
+            self?.history(ref)
+        }
+    }
+
+    func call(_ ref: RecurringRef, _ verb: RoutineAction.Verb, _ hook: RoutineHook, trust: RoutineHook.Trust? = nil) {
+        does(ref, RoutineAction(verb: verb, routine: ref.id, trigger: hook.trigger, trust: trust), title: "Not changed") { [weak self] answer in
+            switch verb {
+            case .key: self?.newKey = answer.keys?.first
+            case .test: self?.say("Test mode: calls start nothing")
+            case .live: self?.say("Live. The last real call is shown again.")
+            default: self?.say("Saved")
+            }
+        }
+    }
+
+    func offer(_ host: String, _ o: RoutineOffer, yes: Bool) {
+        refused = nil
+        ask(host, RoutineAction(verb: .offer, offer: o.id, yes: yes, zone: o.zone)) { [weak self] answer in
+            if let why = answer.why { self?.say("Not done: \(why)") } else {
+                self?.say(yes ? "Set: \(RecurringWords.schedule(o.cron).lowercased().replacingOccurrences(of: "monday", with: "Monday"))" : "Not offered again")
+            }
+        }
+    }
+
     // MARK: - Pause all
 
     var allPaused: Bool { RecurringList.toPause(machines, now: now).isEmpty && !RecurringList.toResume(machines, paused: pausedByAll, now: now).isEmpty }
 
     func pauseAll() {
         let refs = RecurringList.toPause(machines, now: now)
-        each(refs, .pause) { [weak self] done in
+        each(refs, .pauseAll, one: .pause) { [weak self] done in
             guard let self else { return }
             self.keep(self.pausedByAll.union(done))
-            self.say(done.count == refs.count ? "All paused. Runs going now finish." : "\(done.count) of \(refs.count) paused: the others were not.") { self.resumeAll() }
+            self.say(done.count >= refs.count ? "All paused. Runs going now finish." : "\(done.count) of \(refs.count) paused: the others were not.") { self.resumeAll() }
         }
     }
 
     func resumeAll() {
         let refs = RecurringList.toResume(machines, paused: pausedByAll, now: now)
-        each(refs, .resume) { [weak self] done in
+        each(refs, .resumeAll, one: .resume) { [weak self] done in
             guard let self else { return }
             self.keep(self.pausedByAll.subtracting(done))
-            self.say(done.count == refs.count ? "All resumed, the ones you had paused alone stay paused" : "\(done.count) of \(refs.count) resumed: the others were not.")
+            self.say(done.count >= refs.count ? "All resumed, the ones you had paused alone stay paused" : "\(done.count) of \(refs.count) resumed: the others were not.")
         }
     }
 
-    private func each(_ refs: [RecurringRef], _ verb: RoutineAction.Verb, _ end: @escaping @MainActor ([RecurringRef]) -> Void) {
-        var left = refs.count, done: [RecurringRef] = []
-        for ref in refs {
-            ask(ref.host, RoutineAction(verb: verb, routine: ref.id)) { answer in
-                if answer.why == nil { done.append(ref) }
+    /// Each machine does it at once, and remembers which; one that does not yet is asked one by one.
+    private func each(_ refs: [RecurringRef], _ all: RoutineAction.Verb, one: RoutineAction.Verb, _ end: @escaping @MainActor ([RecurringRef]) -> Void) {
+        var questions: [(String, RoutineAction, [RecurringRef])] = []
+        for host in Set(refs.map(\.host)).sorted() {
+            let mine = refs.filter { $0.host == host }
+            if machine(host)?.wire?.does(all) == true { questions.append((host, RoutineAction(verb: all), mine)) } else {
+                questions += mine.map { (host, RoutineAction(verb: one, routine: $0.id), [$0]) }
+            }
+        }
+        var left = questions.count, done: [RecurringRef] = []
+        for (host, action, asked) in questions {
+            ask(host, action) { answer in
+                if answer.why == nil { done += answer.moved.map { $0.map { RecurringRef(host: host, id: $0) } } ?? asked }
                 left -= 1
                 if left == 0 { end(done) }
             }
@@ -357,6 +403,8 @@ final class HubRecurring: ObservableObject {
         openChange = nil
         refused = nil
         joined = nil
+        newKey = nil
+        once = (nil, "")
         form = ref.flatMap { routine($0) }.map { RecurringForm($0, zone: TimeZone.current.identifier) }
     }
 

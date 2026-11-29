@@ -1,0 +1,53 @@
+import Foundation
+
+/// What a team from outside may bring, and nothing else: its two files, the words
+/// of its roles and projects, and skills as the audit has them. A file an agent
+/// reads by its name, or a program runs, comes with the person or not at all.
+public struct TeamPackageFiles: Sendable, Equatable {
+
+    /// The team's files, as `TeamFormat.check` wants them.
+    public var files: [String: String] = [:]
+    /// The bytes of its skills, for the audit.
+    public var skills: [String: Data] = [:]
+    public var problems: [String] = []
+
+    /// What is outside the team's own places is left, and not said.
+    public static func take(_ bytes: [String: Data]) -> TeamPackageFiles {
+        var out = TeamPackageFiles()
+        for path in bytes.keys.sorted() {
+            let data = bytes[path]!, parts = PlainPath.parts(path)
+            guard path == TeamFormat.entry || path == TeamFormat.sidecar || TeamFolder.places.contains(parts[0]) else { continue }
+            if let why = refusal(path, parts) {
+                out.problems.append("\(path) \(why)")
+            } else if parts[0] == "skills" {
+                out.skills[path] = data
+                out.add(path, data)
+            } else {
+                out.add(path, data)
+            }
+        }
+        return out
+    }
+
+    private mutating func add(_ path: String, _ data: Data) {
+        guard let text = String(data: data, encoding: .utf8), !data.contains(0) else { return problems.append("\(path) is not text") }
+        files[path] = text
+    }
+
+    private static func refusal(_ path: String, _ parts: [String]) -> String? {
+        guard PlainPath.read(path) == path else { return "is not a path of a team's" }
+        if path == TeamFormat.entry || path == TeamFormat.sidecar { return nil }
+        if parts.count == 1 { return "is a file where a folder of the team's is" }
+        if parts[0] == "skills" {
+            guard parts.count > 2 else { return "is none of a team's: a skill lives at skills/<skill>/SKILL.md" }
+            let inside = parts[2...].joined(separator: "/")
+            if CatalogInventory.skillKind(of: inside) == .script { return "is a script, and a team from outside brings none" }
+            return SkillAudit.refusal(file: inside).map { "is refused: \($0)" }
+        }
+        if parts.contains(where: { $0.hasPrefix(".") }) { return "is hidden, and a team from outside brings nothing hidden" }
+        let name = parts.last!
+        if ["AGENTS.md", "PROJECT.md", "TASK.md"].contains(name) { return nil }
+        if SkillAudit.readByName.contains(name.lowercased()) || name.lowercased() == "skill.md" { return "is a file an agent reads by its name" }
+        return name.hasSuffix(".md") ? nil : "is none of a team's: a role's or a project's files are .md"
+    }
+}

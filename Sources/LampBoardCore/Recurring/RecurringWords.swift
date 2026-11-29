@@ -126,6 +126,7 @@ public enum RecurringWords {
         case .joined: return ("Joined the one before", tone)
         case .received: return ("Received, waiting", tone)
         case .running: return ("", tone)
+        case .failed where run.passed != nil: return ("Failed, then passed", tone)
         case .failed: return (run.why.map { "Failed: \(lower($0))" } ?? "Failed", tone)
         case .notStarted: return (run.why.map { "Not started: \(lower($0))" } ?? "Not started", tone)
         case .refused: return (run.why.map { "Refused: \(lower($0))" } ?? "Refused", tone)
@@ -176,7 +177,7 @@ public enum RecurringWords {
     /// One line of the history.
     public static func line(_ run: RoutineRunWire) -> String {
         let values = run.values.sorted { $0.key < $1.key }.map { "\($0.key) = \($0.value)" }.joined(separator: ", ")
-        let by = run.by == nil ? "" : "Run by hand" + (values.isEmpty ? "" : ", with \(values)")
+        let by = run.by == nil ? "" : "Run by \(run.by ?? "")" + (values.isEmpty ? "" : ", with \(values)")
         let of = by.isEmpty ? values : by
         func or(_ words: String) -> String { of.isEmpty ? words : of }
         switch run.state {

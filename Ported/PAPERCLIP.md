@@ -33,6 +33,25 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Catalog/ZipArchive.swift` | `packages/shared/src/portability-zip.ts`, `readZipArchive` and `validateCentralDirectory` | bytes are bytes; smaller limits; the sum checked; paths, links and encrypted entries refused |
 | `Sources/LampBoardCore/Teams/TeamExport.swift` | `server/src/services/company-portability.ts`, the declarations of an export; `packages/shared/src/portability-fidelity.ts` | a team's folder instead of a company |
 | `Sources/LampBoardCore/Interview/StandingChat.swift` | `server/src/services/onboarding-chat.ts` and `onboarding-chat-prompt.ts` | kept by `lampd`; asks through `lampd item`; nothing is woken |
+| `Sources/LampBoardCore/Schedule/RoutineConcurrency.swift` | `server/src/services/routines.ts`, `createRoutineDispatchFingerprint` and the concurrency of `dispatchRoutineRun`; `ui/src/lib/cron-fires.ts`, `previewFirePolicies` | what is live is handed in; an environment is its names |
+| `Sources/LampBoardCore/Schedule/RoutineActivity.swift` | `server/src/services/routines.ts`, `evaluateActivityGate` and `ACTIVITY_GATE_IGNORED_ACTIONS` | the Registro's events and commits in place of their log |
+| `Sources/LampBoardCore/Schedule/RoutineHistory.swift` | `ui/src/lib/routine-run-display.ts` | LampBoard's words for why one was skipped |
+| `Sources/LampBoardCore/Schedule/RoutineRevision.swift` | `server/src/services/routines.ts`, the snapshots; `packages/shared/src/validators/routine.ts` | a key nobody knows is refused |
+| `Sources/LampBoardCore/Schedule/WebhookAuth.swift` | `server/src/services/app-webhook.ts`; `server/src/services/fireflies-webhook.ts`; the signing modes of `firePublicTrigger` | pure, over bytes |
+| `Sources/LampBoardCore/Schedule/WebhookDelivery.swift` | `server/src/services/routine-trigger-update-plan.ts` | the delivery is a value |
+| `Sources/LampBoardCore/Schedule/RoutineCadence.swift` | `packages/shared/src/routine-suggestions.ts` | offered with `lampd` |
+| `Sources/LampBoardCore/Schedule/StandingCheck.swift` | `server/src/services/routine-standing-checks.ts`, `buildStandingCheckGuidance` | the report is a line of `lampd` |
+| `Sources/LampBoardCore/Schedule/RoleTimer.swift` | `server/src/services/heartbeat/timer-policy.ts` | tokens in place of cents; the day of a zone; kept in lampd's state |
+| `Sources/LampBoardCore/Catalog/SkillAudit+Source.swift` | `server/src/services/company-skills.ts`, `assertImportedSkillSourceAllowed`, `assertImportedSkillKeyAllowed`, `readCanonicalSkillKey` | every source a header names is judged |
+| `Sources/LampBoardCore/Catalog/SkillNeed+Read.swift` | `packages/teams-catalog/src/catalog-builder.ts`, `resolveSkillRequirement`, `resolveDeclaredSkillRequirement` | one reading for the builder and a folder |
+| `Sources/LampDKit/Routines/RoutineDesk+Fire.swift` | `server/src/services/routines.ts`, `tickScheduledTriggers`, `runRoutine`, `recordSuppressedAutomaticRun` | received here, carried out apart |
+| `Sources/LampDKit/Routines/RoutineDesk+Dispatch.swift` | the same file, `dispatchRoutineRun`, `findLiveExecutionIssue`; `server/src/services/routine-execution-status.ts` | a lock of a file; who carries out is handed in |
+| `Sources/LampDKit/Routines/RoutineDesk+Revisions.swift` | the same file, the revisions; `server/src/services/routine-tools.ts` | one transaction for a routine and its schedule |
+| `Sources/LampDKit/Routines/RoutineDesk+Triggers.swift` | the same file, `createTrigger`, `updateTrigger`, `rotateTriggerSecret` | put away, never deleted; a key is a file |
+| `Sources/LampDKit/Routines/RoutineDesk+Calls.swift` | the same file, `firePublicTrigger` | an answer in place of an error; off, it is skipped |
+| `Sources/LampDKit/Routines/RoutineDesk+Assign.swift` | `server/src/services/agent-assignability.ts` | a role of teams.json, its life in the store |
+| `Sources/LampDKit/Routines/RoutineDesk+Offers.swift` | `server/src/services/routine-suggestions.ts` | a task in place of an issue |
+| `Sources/LampDKit/Routines/RoutineDesk+Timers.swift` | `server/src/services/heartbeat/timer-policy.ts`, `server/src/services/heartbeat/scheduling.ts`, the claim of a due timer | the engine's runs and tokens |
 | `Sources/LampBoardCore/Schedule/RoutineTick.swift` | `server/src/services/routines.ts`, `tickScheduledTriggers` and `dispatchRoutineRun`, what they decide | a decision, with no database and no wake |
 | `Sources/LampBoardCore/Interview/InterviewText.swift` | `server/src/services/onboarding-first-task-assets.ts`; the texts of `server/src/onboarding-assets/first-task/` | the texts in the program; LampBoard's words; the persona without Paperclip's tools |
 | `Sources/LampBoardCore/Teams/TeamFormat.swift` | `packages/teams-catalog/src/catalog-builder.ts`, the team checks of `buildCatalogTeam`, `validateLocalReferences`, `resolveTeamReference`, `readSlug` | files handed in, no disk; a role is its folder; no skill catalog; external includes refused; the chart checked for loops and depth; the sidecar is `.lampboard.yaml`, with LampBoard's own rules |

@@ -6,7 +6,8 @@
 // See Ported/PAPERCLIP.md.
 import Foundation
 
-/// A team as a template to take elsewhere: its files, with no value of anybody's.
+/// A team as a template to take elsewhere: its files, with no secret's value. A
+/// plain value goes as a default, and is said; a role's own files go as they are.
 public struct TeamExport: Sendable, Equatable {
 
     public var files: [String: String]
@@ -59,22 +60,35 @@ public struct TeamExport: Sendable, Equatable {
         }
         var counted = left
         counted.values = values
+        var warnings = counted.warnings
+        for (path, text) in out.sorted(by: { $0.key < $1.key }) where SecretName.isShown(in: text) { warnings.append("\(path) has what looks like a key in it, and goes as it is: look at it.") }
+        let plain = TeamNeeds.inputs(out).inputs.filter { $0.defaultValue != nil }.map(\.key)
+        if !plain.isEmpty { warnings.append("plain values go with it as defaults: \(plain.joined(separator: ", ")).") }
         out["README.md"] = readme(out, name: name)
-        return TeamExport(files: out, warnings: counted.warnings)
+        return TeamExport(files: out, warnings: warnings)
     }
 
     /// A document with its `env:` turned into `inputs.env`, and how many values were left out.
     static func declared(_ text: String) -> (String, Int) {
         let doc = Frontmatter.parse(text)
-        guard doc.hasFrontmatter, let env = doc.fields["env"]?.map, !env.isEmpty else { return (text, 0) }
         var fields = doc.fields
+        let env = fields["env"]?.map ?? [:]
         var inputs = fields["inputs"]?.map ?? [:]
         var declared = inputs["env"]?.map ?? [:]
         var left = 0
+        // One declared already with a secret for its default goes without it.
+        for (key, value) in declared {
+            guard var one = value.map, let given = one["default"], !given.isNull, SecretName.matches(key) || given.words.map(SecretName.isShown) == true || one["kind"]?.text != "plain" else { continue }
+            one["default"] = nil
+            one["kind"] = .string("secret")
+            declared[key] = .map(one)
+            left += 1
+        }
+        guard doc.hasFrontmatter, !env.isEmpty || left > 0 else { return (text, 0) }
         for (key, value) in env where declared[key] == nil {
-            let secret = SecretName.matches(key)
-            var one: [String: Frontmatter.Value] = ["kind": .string(secret ? "secret" : "plain"), "requirement": .string("optional")]
             let given = value.map?["value"]?.words ?? value.words
+            let secret = SecretName.matches(key) || given.map(SecretName.isShown) == true
+            var one: [String: Frontmatter.Value] = ["kind": .string(secret ? "secret" : "plain"), "requirement": .string("optional")]
             if secret { left += given == nil ? 0 : 1 } else if let given { one["default"] = .string(given) }
             declared[key] = .map(one)
         }

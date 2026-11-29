@@ -1047,7 +1047,9 @@ import glob, os, re, sys
 
 # Where a team's folder may be read at all: what checks it, shows it or writes it.
 READERS = {"CatalogCommand.swift", "CatalogFolder.swift", "TeamCommand.swift", "SkillCommand.swift", "SkillCommand+Make.swift", "SkillStore.swift",
-           "GitSource.swift", "TeamFolderCommand.swift"}
+           "GitSource.swift", "TeamFolderCommand.swift",
+           # Who reports to whom, read to refuse a role whose boss is gone.
+           "RoutineDesk+Assign.swift"}
 # What a team from outside asks for, read to refuse it.
 REFUSED = {"TeamFolderCommand.swift": "$0.settings.agent == .command || $0.settings.permissions == .skip"}
 FOLDER = re.compile(r"\b(TeamFolder|TeamFormat|TeamPackage|TeamRole|RoleSettings|Frontmatter|YamlReader)\b|lampboard\.yaml|TEAM\.md|AGENTS\.md")

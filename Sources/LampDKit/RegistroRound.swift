@@ -65,6 +65,8 @@ public struct RegistroRound {
         ItemFiles(paths: paths).sweep(store.state(), now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
+        // The routines, when the person turned them on; off, it does not look (D300).
+        _ = try? RoutineRound(paths: paths).run(now: { now })
         // With the executor on: the deferred tasks whose answers are in, and,
         // only for the projects named in `teams`, the directors' wakes and the
         // invariant over the live runs.
