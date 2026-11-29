@@ -50,6 +50,7 @@ let suites: [TestSuite] = [
     WorkSuite.wakes,
     CheckoutSuite.suite,
     CheckoutSuite.races,
+    WorkSessionSuite.suite,
     RunSuite.moves,
     StopSuite.suite,
     RetrySuite.suite,

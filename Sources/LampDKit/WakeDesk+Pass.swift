@@ -60,7 +60,11 @@ extension WakeDesk {
 
     /// Something of class that no run has read: without it, a look at the clock is no wake.
     private static func hasNews(_ tx: StoreTransaction, _ role: Role) throws -> Bool {
-        try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { ![.digest, .timer, .roleAsked].contains(reason($0)) && hold($0)?.waitsForAnother != true }
+        try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { wake in
+            guard hold(wake)?.waitsForAnother != true else { return false }
+            // A look at one's own piece of work has something to look at.
+            return try ![.digest, .timer, .roleAsked].contains(reason(wake)) || taskKey(tx, wake) != nil
+        }
     }
 
     /// A wake whose cause is settled asks for nothing any more.
@@ -76,7 +80,9 @@ extension WakeDesk {
     /// The gates, for each wake that waits (E-W4).
     private static func gate(_ tx: StoreTransaction, _ role: Role) throws {
         for wake in try wakes(tx, role.scope, waiting) {
-            switch WakeAdmission.decide(reason: reason(wake), hasItem: wake.item != nil, role.facts) {
+            var facts = role.facts
+            if try taskKey(tx, wake) != nil { facts.noWork = false }
+            switch WakeAdmission.decide(reason: reason(wake), hasItem: wake.item != nil, facts) {
             case .keep, .admit: break
             case .skip(let why): if wake.state == .returned { try hold(tx, wake, .retryOff) } else { try skip(tx, wake, why) }
             case .hold(let why, let until): if hold(wake)?.waitsForAnother != true { try hold(tx, wake, why, until: until) }

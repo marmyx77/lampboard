@@ -4,15 +4,16 @@ import LampBoardCore
 /// The session the next run takes up (E-S5), kept in a row of its own.
 extension TaskExecutor {
 
-    /// `<project>/<role>` for a role; a task of no team has one of its own.
-    static func scope(project: String, role: String) -> String { "\(project)/\(role)" }
+    /// `<project>/<role>` for a role, `#<item>` after it for one of its pieces of work (E-S1);
+    /// a task of no team has one of its own.
+    static func scope(project: String, role: String, item: String? = nil) -> String { "\(project)/\(role)" + (item.map { "#\($0)" } ?? "") }
     static func scope(task: String) -> String { "task:\(task)" }
     static func scope(_ row: Engine.Execution) -> String {
-        if let project = row.project, let role = row.role { return scope(project: project, role: role) }
+        if let project = row.project, let role = row.role { return scope(project: project, role: role, item: row.item) }
         return scope(task: row.id)
     }
     static func scope(_ record: TaskRecord) -> String {
-        record.team.map { scope(project: $0.project, role: $0.role) } ?? scope(task: record.id)
+        record.team.map { scope(project: $0.project, role: $0.role, item: record.item) } ?? scope(task: record.id)
     }
 
     /// The session as the run leaves it: what it said of it, else the one there was.
@@ -44,8 +45,10 @@ extension TaskExecutor {
     /// was given another system prompt never hears this one's (E26).
     package func nextSession(of record: TaskRecord, prompt: String?) -> (session: String?, left: String?) {
         guard let store = try? Store.open(paths) else { return (nil, nil) }
+        let parts = Self.parts(record.spec, role: record.team?.role)
         return (try? store.read { tx -> (String?, String?) in
-            guard let session = try tx.session(of: record) else { return (nil, try tx.leftSession(of: record)) }
+            let choice = try Self.choose(tx, record, parts: parts)
+            guard let session = choice.session else { return (nil, choice.left) }
             guard record.spec.adapter == .claude, let last = try tx.query("SELECT id FROM runs WHERE session = ? ORDER BY createdAt DESC, n DESC LIMIT 1", [.text(session)]).first?["id"]?.text,
                   try tx.evidence(last)?.systemPrompt != SystemPrompt.fingerprint(prompt) else { return (session, nil) }
             return (nil, session)
@@ -55,7 +58,10 @@ extension TaskExecutor {
 
 extension StoreTransaction {
     func session(of record: TaskRecord) throws -> String? {
-        if let row = try get(Engine.Session.self, TaskExecutor.scope(record)) { return row.session }
+        // Another agent's session is nobody's to take up (E-S1).
+        if let row = try get(Engine.Session.self, TaskExecutor.scope(record)) { return row.adapter == record.spec.adapter.rawValue ? row.session : nil }
+        // A piece of work has its own from its first run on.
+        if record.item != nil { return nil }
         return try continuity(of: record)?.resume
     }
 
@@ -78,6 +84,10 @@ extension StoreTransaction {
 
     /// The conversation its last runs were on, when the next starts without one.
     func leftSession(of record: TaskRecord) throws -> String? {
+        if let item = record.item {
+            return try query("SELECT coalesce(r.sessionBefore, r.session) AS s FROM runs r JOIN executions e ON e.id = r.execution WHERE e.item = ? AND r.project IS ? AND r.role IS ? AND coalesce(r.sessionBefore, r.session) IS NOT NULL ORDER BY r.createdAt DESC, r.n DESC LIMIT 1",
+                             [.text(item), record.team.map { .text($0.project) } ?? .null, record.team.map { .text($0.role) } ?? .null]).first?["s"]?.text
+        }
         if let dropped = try continuity(of: record)?.dropped { return dropped }
         let rows = try record.team.map {
             try query("SELECT coalesce(sessionBefore, session) AS s FROM runs WHERE project = ? AND role = ? AND coalesce(sessionBefore, session) IS NOT NULL ORDER BY createdAt DESC, n DESC LIMIT 1",

@@ -1,13 +1,13 @@
 # Code map
 
-~185,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~187,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  54,501 lines · 367 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  55,235 lines · 372 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,243 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  34,428 lines · 199 files   2244 cases, instantaneous
+  LampBoardTests/  35,144 lines · 203 files   2339 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         21,648 lines · 183 files   lampd: the Linux machine's service
+  LampDKit/         22,200 lines · 186 files   lampd: the Linux machine's service
   LampD/              799 lines · 1 files   lampd's command line
-  LampDTests/         17,685 lines · 66 files   lampd's suite, on Linux
+  LampDTests/         17,903 lines · 67 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2743,6 +2743,10 @@ The rules of work and wakes: pure, ported from Paperclip (MIT; `Ported/PAPERCLIP
 | `WakeWords.swift` | what a run reads of its wakes, made when it starts, and its bounds; the wakes folded into one |
 | `Checkout.swift` | who may have an item in hand: one run, its role's own; what the engine takes for a wake by itself. **Touching it** can put two runs on one item |
 | `RoleSwitch.swift` | whether lampd runs the roles of a team, and not its director alone: off (D333) |
+| `SessionRules.swift` · `SessionFingerprint.swift` | which session a run goes on with: its key, what resets it, how long it goes on, its folder, what it was begun with (D334). **Touching it** can send a session back where it was not begun |
+| `ContinuationSummary.swift` | where a piece of work stands, made again after each run (D336) |
+| `DependencyWake.swift` | one ready state is one key; what its own role said to wait is not woken back; a run that always fails is asked later and later; who waits behind a stall |
+| `TimerPolicy.swift` | a role's own clock: off, every, only with work, the day's caps |
 | `NextSession.swift` | the session the next run takes up. **Touching it** can send a dead conversation back to every run |
 | `RunCancellation.swift` | who stopped a run, and whose word outranks whose |
 | `QueueLine.swift` | the order queued runs start in and each one's place; the backoff of a refused claim; when a run nobody picks up is looked at again |
@@ -3513,7 +3517,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2244 cases
+## `LampBoardTests/` — 2339 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3894,9 +3898,10 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskLedger.swift` | the executor's two tables, rows of the engine's store since D210, written under one lock and after each commit to `tasks.jsonl` and `task-runs.jsonl`, the JSON lines an older `lampd` reads, the latest line of a task or of a run winning: a task's spec, who started it (the person, or a rule — counted against the cumulative cap), its team, and whether it is ready, deferred on items, suspended, done, failed or unknown; a run's unit, its phase — launching, launched, started, finished, launch failed, launch timed out, lost — and its outcome, tokens, cost and items |
 | `TaskRecord.swift` · `TaskRunRecord.swift` | the two rows the ledger keeps |
 | `TaskExecutor.swift` | `lampd task start --spec`: the task as a transient unit, `systemd-run --user --unit lampboard-task-<id> --collect` with `Restart=no` and a `RuntimeMaxSec`, the run's row written before `systemd-run` is called; a start that times out or a run that never says it ended (`reap`) leaves the task unknown, and it is never started again by itself; the caps asked before each start and after each run (`ExecutorCaps`, by cost), a hold written as one item, a signed-out account one only-you item; `task exec`, what the unit runs: the adapter, the whole result kept, the items owned by the team's role and routed through its director, a director's `NOTE <item>:` lines as its notes, a rotation's chain relinked, a run past its cap suspended with one blocked item, a task that asks the person deferred with no process left alive, `team done` at its end; `task resume`: on its last session, told the person's answers; `resumeAnswered`, on the round: a deferred task whose every answer is in, resumed once — never a director's, whose next wake reads the answer in its digest and ends it (`supersedeDeferred`) —, unless the courier delivered an answer or its session has a box now — each answer claimed for the resume before the launch, so `AnswerCourier` never carries it too; `task list`; the account's windows read as `lampd usage` reads them, kept ten minutes (`ExecutorWindows`) |
-| `CheckoutDesk.swift` · `+Work` · `+Caller` | an item in one run's hands (D331): the taking, the letting go, the claim's and the end's part of it; whose work it is, what it waits for, how it follows the Registro; which run asks (D332) |
-| `WorkCommand.swift` | `lampd work`: show, take, release, review, block, assign, depends, part; who may say each |
-| `WakeDesk+Words.swift` · `+Round` | what a role reads when it is woken for its own work; the look at the roles that are not directors, off |
+| `TaskExecutor+SessionRules.swift` | the choice of a session in the transaction that asks, what a run begins with, what the person asked of the next |
+| `CheckoutDesk.swift` · `+Work` · `+Caller` · `+Summary` | an item in one run's hands (D331): the taking, the letting go, the claim's and the end's part of it; whose work it is, what it waits for, how it follows the Registro; which run asks (D332) |
+| `WorkCommand.swift` · `+Role` | `lampd work`: session, timer, show, take, release, review, block, assign, depends, part; who may say each |
+| `WakeDesk+Words.swift` · `+Round` | what a role reads when it is woken for its own work; the causes of a look — what waited, parents, stalls, clocks — born kept while nothing starts by itself (D335), and the roles that are not directors |
 | `WakeDesk.swift` · `+Pass` · `+Read` · `+Shown` | the wakes of this machine: a cause written once, what holds it, the run that has it, what the run reads of it; the pass over a role's wakes; how they are shown, and `team-wakes.json` taken over |
 | `DeliveryDesk.swift` | the trip of each of the person's words (D246): the row, its lease and its fence, the proof that an agent has it, the wake that carries it. **Touching it** can say one answer twice to an agent at work, or lose it |
 | `TeamCommand+Wakes.swift` | `lampd team wake` · `done` · `log`, «Run now» |

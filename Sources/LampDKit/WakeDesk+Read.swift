@@ -26,6 +26,15 @@ extension WakeDesk {
     /// Digest and answers are read as they are now; every wake whose cause is among
     /// them is this run's, and one whose cause is gone is nobody's.
     func read(_ tx: StoreTransaction, _ run: Engine.Run, _ record: inout TaskRecord, footing: Footing, state: RegistroState) throws {
+        var footing = footing
+        // A fresh session that follows another is told why, and where the work stands, where
+        // there is no transcript to say it from (E-S8).
+        if footing.session == nil, footing.note == nil, let (why, left) = try tx.sessionWhy(run.id), let left {
+            let last = try tx.all(Engine.Run.self, where: "session = ?", [.text(left)], order: "createdAt DESC, n DESC LIMIT 1").first
+            let said = last.flatMap { FileManager.default.contents(atPath: TaskExecutor.resultFile(paths, $0.execution, $0.n)) }.flatMap { try? TaskContract.decoder.decode(TaskResult.self, from: $0) }?.text
+            footing.note = SessionRules.note(previous: left, item: record.item, why: why, lastRun: said.map { Untrusted.line(String($0.prefix(1_200))) }, summary: try record.item.flatMap { try tx.summary($0) })
+            footing.leaving = left
+        }
         if record.team != nil {
             try readRole(tx, run, &record, footing: footing, state: state)
         } else {

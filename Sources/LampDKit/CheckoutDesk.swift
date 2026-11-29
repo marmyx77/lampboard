@@ -94,6 +94,7 @@ struct CheckoutDesk {
     /// Called in the claim's own transaction, when a run becomes `running`: what it wakes
     /// for is checked out for it, or is said to be somebody else's (`stale` ends it then).
     func claimed(_ tx: StoreTransaction, _ run: Engine.Run, _ record: TaskRecord) throws {
+        try TaskExecutor.began(tx, run, record, parts: TaskExecutor.parts(record.spec, role: record.team?.role))
         guard let team = record.team else { return }
         let scope = WakeDesk.Scope(project: team.project, role: team.role)
         for (item, reason) in try Self.about(tx, run) {
@@ -117,6 +118,7 @@ struct CheckoutDesk {
                 try Self.free(tx, row.item, run: run.id, by: "end")
             }
         }
+        try summarise(tx, run)
     }
 
     /// Why a queued run waits for its item: another run has it in hand, or it waits for
