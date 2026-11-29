@@ -137,6 +137,17 @@ final class SceneRouter {
             self.tab = tab
             return
         }
+        // `lampboard://project/<name>`: a project's page, where one is served.
+        if let place = DeepLink.place(of: url) {
+            guard store.pocket != nil else { return }
+            tab = .sessions
+            if compact {
+                var up: [Destination] = [.pocket(place)]
+                if case .role(_, let project) = place { up.insert(.pocket(.project(project)), at: 0) }
+                path = up
+            } else { selection = .pocket(place) }
+            return
+        }
         guard let link = DeepLink.destination(of: url) else { return }
         let destination: Destination
         switch link.view {
@@ -213,8 +224,13 @@ struct RootView: View {
                 NavigationStack(path: $router.path) {
                     LightsScreen(baseScale: RowMetrics.phone) { router.open($0, compact: true) }
                         .navigationDestination(for: Destination.self) { destination in
-                            // A session takes the whole screen: its terminal keeps the foot for its keys.
-                            detail(destination).toolbar(.hidden, for: .tabBar)
+                            if case .pocket = destination {
+                                // The tabs stay under a project's pages, as in the mock.
+                                screen(destination)
+                            } else {
+                                // A session takes the whole screen: its terminal keeps the foot for its keys.
+                                detail(destination).toolbar(.hidden, for: .tabBar)
+                            }
                         }
                 }
             } else {
@@ -330,6 +346,12 @@ extension RootView {
                                spoke: { spoke(destination) })
         case .project(let place):
             ProjectScreen(place: place) { router.open($0, compact: compact) }
+        case .pocket(let place):
+            if let desk = store.pocket {
+                PocketScreen(place: place, desk: desk, wide: !compact, go: { router.open(.pocket($0), compact: compact) }) { id in
+                    if let session = store.session(id) { router.open(store.destination(for: session), compact: compact) }
+                }
+            }
         }
     }
 

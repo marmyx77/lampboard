@@ -1,0 +1,198 @@
+import LampBoardCore
+import SwiftUI
+
+/// One of a project's pages, with what comes over it: a sheet, a question, the face,
+/// what was said. On an iPhone it is a screen of the stack; on an iPad the right side.
+struct PocketScreen: View {
+    let place: PocketPlace
+    let desk: PocketDesk
+    let wide: Bool
+    let go: (PocketPlace) -> Void
+    let open: (_ session: String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var sheet: PocketSheet?
+
+    var body: some View {
+        GeometryReader { box in
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                ScrollView(.vertical) {
+                    page
+                        .padding(.horizontal, wide ? 22 : 16).padding(.top, wide ? 16 : 2).padding(.bottom, 30)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .refreshable { await reload() }
+                .accessibilityIdentifier("pocket.scroll")
+            }
+            .overlay(alignment: .bottom) { toast }
+            .overlay(alignment: .bottom) { sheetOver(box) }
+            .overlay { face }
+        }
+        .background(InboxInk.window.ignoresSafeArea())
+        .environment(\.pocketWide, wide)
+        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(sheet == nil || wide ? .visible : .hidden, for: .tabBar)
+        .background(wide ? nil : InboxSwipeBack())
+        .alert(desk.question?.text ?? "", isPresented: Binding(get: { desk.question != nil }, set: { if !$0 { desk.question = nil } })) {
+            Button("Pause", role: .destructive) { desk.confirm() }.accessibilityIdentifier("pocket.confirm")
+            Button("Cancel", role: .cancel) { desk.question = nil }
+        }
+        // What is on screen is as it is now, a few seconds at most behind.
+        .task(id: place) {
+            while !Task.isCancelled {
+                await reload()
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
+        .onChange(of: place) { _, _ in sheet = nil }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("pocket.screen")
+    }
+
+    private func reload() async { if let project = place.project { await desk.load(project) } }
+
+    // MARK: - The head
+
+    /// Where «back» goes, in words; none on an iPad's project.
+    private var back: String? {
+        switch place {
+        case .project: return wide ? nil : "Sessions"
+        case .role(_, let project): return project
+        case .usage(let from): return from ?? (wide ? nil : "Sessions")
+        }
+    }
+
+    @ViewBuilder private var header: some View {
+        if let back {
+            HStack(spacing: 0) {
+                Button(action: goBack) {
+                    HStack(spacing: wide ? 0 : 2) {
+                        PocketIconView(.chevron, size: 16).rotationEffect(.degrees(180))
+                        Text(back).inkLine(wide ? 12 : 14)
+                    }
+                    .foregroundStyle(InboxInk.accent)
+                    .padding(.vertical, wide ? 0 : 8).padding(.horizontal, wide ? 0 : 4)
+                    .contentShape(Rectangle().inset(by: -10))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back to \(back)")
+                .accessibilityIdentifier("pocket.back")
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, wide ? 16 : 12).padding(.vertical, wide ? 0 : 4).padding(.top, wide ? 8 : 0)
+            .frame(minHeight: wide ? 0 : 44)
+        }
+    }
+
+    private func goBack() {
+        if wide, let project = place.project { go(.project(project)) } else { dismiss() }
+    }
+
+    // MARK: - The page
+
+    @ViewBuilder private var page: some View {
+        switch place {
+        case .project(let name): PocketProjectView(name: name, desk: desk, show: { sheet = $0 }, go: go, open: open)
+        case .role(let slug, let project): PocketRoleView(slug: slug, project: project, desk: desk, press: press, show: { sheet = $0 })
+        case .usage(let from): PocketUsageView(desk: desk, machines: from.flatMap { desk.project($0)?.machines } ?? [], show: { sheet = $0 })
+        }
+    }
+
+    /// What opens something here; the rest is the desk's.
+    private func press(_ verb: Pocket.Verb) {
+        guard let project = place.project else { return }
+        switch verb {
+        case .raise(let slug, _): sheet = .cap(slug)
+        case .log(let run): sheet = .log(run: run)
+        case .askForChanges(let item): sheet = .ask(item: item)
+        case .conversation(let session): open(session)
+        case .notAdded:
+            desk.press(verb, in: project)
+            goBack()
+        default: desk.press(verb, in: project)
+        }
+    }
+
+    // MARK: - Over the page
+
+    @ViewBuilder private func sheetOver(_ box: GeometryProxy) -> some View {
+        if let sheet {
+            ZStack(alignment: .bottom) {
+                Color.black.opacity(0.001).ignoresSafeArea().onTapGesture { self.sheet = nil }.accessibilityHidden(true)
+                PocketSheetView(sheet: sheet, project: place.project, desk: desk, most: min(box.size.height, (box.size.height + box.safeAreaInsets.top + box.safeAreaInsets.bottom) * 0.78),
+                                foot: wide ? 20 : max(6, 40 - box.safeAreaInsets.bottom)) { self.sheet = nil }
+                    .frame(maxWidth: wide ? 460 : .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder private var toast: some View {
+        if let toast = desk.toast {
+            HStack(spacing: 12) {
+                Text(toast.text).ink(12.5).foregroundStyle(InboxInk.ink).accessibilityIdentifier("pocket.toast")
+                if !wide { Spacer(minLength: 0) }
+                Button(toast.undo == nil ? "Close" : "Undo") {
+                    if toast.undo == nil { desk.hideToast() } else if let project = place.project { desk.undo(in: project) }
+                }
+                .buttonStyle(PocketButtonStyle(look: .ghost, small: true))
+                .accessibilityIdentifier("pocket.toast.button")
+            }
+            .padding(.vertical, 8).padding(.leading, 14).padding(.trailing, 8)
+            .inboxBox(InboxInk.panel, InboxInk.line2, radius: 10)
+            .shadow(color: .black.opacity(0.45), radius: 16, y: 12)
+            .padding(.horizontal, 14).padding(.bottom, wide ? 18 : 9)
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    @ViewBuilder private var face: some View {
+        if let face = desk.face {
+            ZStack {
+                PocketInk.shade.ignoresSafeArea()
+                VStack(spacing: 8) {
+                    PocketIconView(.lock, size: 38).foregroundStyle(InboxInk.accent)
+                    Text(face == .refused ? "Face ID did not recognise you" : "Face ID").ink(13, .bold).foregroundStyle(InboxInk.ink).accessibilityIdentifier("pocket.face")
+                    Text(face == .refused ? "Nothing was sent." : "This is yours alone").ink(12).foregroundStyle(InboxInk.muted)
+                    if face == .refused {
+                        Button("Close") { desk.closeFace() }.buttonStyle(PocketButtonStyle(small: true)).accessibilityIdentifier("pocket.face.close")
+                    }
+                }
+                .padding(.vertical, 19).padding(.horizontal, 25)
+                .inboxBox(InboxInk.panel, InboxInk.line2, radius: 18)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+        }
+    }
+}
+
+/// A project's name over its row in Sessions: the way to its page. Drawn only over a
+/// project that has one (D310); the row under it is the same as ever.
+struct PocketRowHeading: View {
+    let head: PocketHead
+    let wide: Bool
+    let press: () -> Void
+
+    var body: some View {
+        Button(action: press) {
+            HStack(spacing: 6) {
+                PocketIconView(.folder, size: 13).foregroundStyle(PocketInk.faint)
+                Text(head.name).inkLine(12, .semibold).foregroundStyle(InboxInk.ink2)
+                Spacer(minLength: 0)
+                if !wide {
+                    PocketIconView(.chevron, size: 13).foregroundStyle(PocketInk.faint)
+                } else if let percent = head.percent {
+                    Text(percent).inkLine(11).foregroundStyle(PocketInk.faint)
+                }
+            }
+            .padding(.horizontal, 8).frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 7).fill(PocketInk.headBox))
+            .contentShape(Rectangle().inset(by: -6))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 3)
+        .accessibilityLabel("\(head.name), the project's page" + (head.percent.map { ", its goal at \($0)" } ?? ""))
+        .accessibilityIdentifier("pocket.head.\(head.name)")
+    }
+}

@@ -196,26 +196,10 @@ struct LightsColumn: View {
         let answerable = !editing && store.canAnswer(row.primary)
         let radius = (answerable ? 8 : 6) * m.scale
         return VStack(spacing: 0) {
-            if row.count > 1 {
-                block(row, now: now, visible: visible, answerable: answerable)
-            } else {
-                // The selection is the cell's, so it covers Allow and Deny too.
-                rowButton(row, now: now, flags: flags(for: row, drawsSelection: false), visible: visible)
-                if answerable { AskButtons(session: row.primary) { store.answer(row.primary.id, $0) } }
+            if let head = store.pocket?.head(row: row.id), !editing {
+                PocketRowHeading(head: head, wide: sizeClass == .regular) { open(.pocket(.project(head.name))) }.padding(.bottom, 2)
             }
-        }
-        .background {
-            ZStack {
-                if answerable {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.askWash)
-                }
-                if isSelected(row) {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.selection)
-                }
-                if answerable {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.askEdge, lineWidth: 1)
-                }
-            }
+            cellBody(row, now: now, visible: visible, answerable: answerable, radius: radius)
         }
         .onAppear { onScreen(row.id, true) }
         .onDisappear { onScreen(row.id, false) }
@@ -237,6 +221,32 @@ struct LightsColumn: View {
             } else if !editing {
                 Button { store.setHidden(row.id, true) } label: { Label("Hide", systemImage: "eye.slash") }
                     .tint(Theme.actionQuiet)
+            }
+        }
+    }
+
+    /// The row itself, as it is with no project's name over it.
+    private func cellBody(_ row: LightRow, now: Date, visible: [LightRow], answerable: Bool, radius: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            if row.count > 1 {
+                block(row, now: now, visible: visible, answerable: answerable)
+            } else {
+                // The selection is the cell's, so it covers Allow and Deny too.
+                rowButton(row, now: now, flags: flags(for: row, drawsSelection: false), visible: visible)
+                if answerable { AskButtons(session: row.primary) { store.answer(row.primary.id, $0) } }
+            }
+        }
+        .background {
+            ZStack {
+                if answerable {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.askWash)
+                }
+                if isSelected(row) {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.selection)
+                }
+                if answerable {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.askEdge, lineWidth: 1)
+                }
             }
         }
     }
@@ -301,7 +311,12 @@ struct LightsColumn: View {
                 if canMoveDown { Button("Move down") { store.move(row.id, by: 1) } }
             }
             .contextMenu {
-                if !editing { menuItems(menu, row: row) }
+                if !editing {
+                    if let head = store.pocket?.head(row: row.id) {
+                        Button { open(.pocket(.project(head.name))) } label: { Label("Open \(head.name)", systemImage: "folder") }
+                    }
+                    menuItems(menu, row: row)
+                }
             } preview: {
                 RowCard(row: row, machine: machine, now: now)
             }

@@ -153,6 +153,11 @@ struct LightsScreen: View {
                 .accessibilityIdentifier("bar.edit")
             }
         }
+        if store.pocket != nil {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Usage") { open(.pocket(.usage(from: nil))) }.accessibilityIdentifier("bar.usage")
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) { moreMenu }
     }
 

@@ -7916,7 +7916,12 @@ are read on a page opened from the project's name in Sessions. The tabs stay thr
 person reads, stops, pauses, runs, raises and answers; a team and its settings are made and changed
 on the Mac (the owner's choice c4, 29 November 2026).
 
-**Not built yet.** The pure part is (`Pocket`); no screen draws it, and no source answers it.
+A name is drawn over a project's row in Sessions only where the project has a page; the row under
+it is the same, and opens what it always opened. The row's menu has the way in too.
+
+**Not built yet.** The road: no machine answers these pages. The screens are drawn on an invented
+project that only a test or a picture asks for (`-demo-project`); without it there is no way in,
+in the demo as anywhere.
 
 **Signal to revisit.** A page nobody finds.
 
@@ -7934,7 +7939,7 @@ Mac already asks, and a page can be checked on Linux without a machine.
 minutes the action key is reused; refused, nothing leaves the phone. Nothing else on these pages
 asks it beyond what the action key already does.
 
-**Not measured.** The asking itself: no screen yet. What lampd receives is the same either way.
+**Not measured.** The device's own asking: only the demo's is drawn. What lampd receives is the same either way.
 
 **Signal to revisit.** A machine that must see the yes itself.
 

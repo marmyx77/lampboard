@@ -39,6 +39,9 @@
 #   LAMPBOARD_IOS_DIR=/tmp/lbprobe-app   the copy on the Mac
 #   LAMPBOARD_IOS_DERIVED=/tmp/lbprobe-app-dd
 #   LAMPBOARD_IOS_SIM_PREFIX=lbprobe-app the simulators' names
+#   LAMPBOARD_IOS_IPHONE, LAMPBOARD_IOS_IPAD the device types made, as
+#                                        `xcrun simctl list devicetypes` names them: give
+#                                        another SIM_PREFIX too, a simulator keeps its type
 #
 # What it sends is the working tree of the repository (the app needs the Core and
 # NodeLink beside it, D173), not a commit. The last line is
@@ -105,8 +108,16 @@ for name in LAMPBOARD_FAKE_NODE_HOST LAMPBOARD_FAKE_NODE_PORT LAMPBOARD_FAKE_NOD
     [ -n "$value" ] && FAKE="$FAKE $name='$value'"
 done
 
+# Another device than remote-test.sh's own (a small iPhone).
+DEVICES=""
+for name in LAMPBOARD_IOS_IPHONE LAMPBOARD_IOS_IPAD; do
+    value="${!name:-}"
+    case "$value" in *[!A-Za-z0-9.-]*) echo "build: invalid $name"; exit 2 ;; esac
+    [ -n "$value" ] && DEVICES="$DEVICES $name='$value'"
+done
+
 bounded 7200 ssh -o BatchMode=yes "$HOST" \
-    "$FAKE LAMPBOARD_IOS_DERIVED='$DERIVED' LAMPBOARD_IOS_SIM_PREFIX='$PREFIX' bash '$REMOTE/Apps/iOS/Scripts/remote-test.sh' ${ARGS[*]:-}"
+    "$FAKE $DEVICES LAMPBOARD_IOS_DERIVED='$DERIVED' LAMPBOARD_IOS_SIM_PREFIX='$PREFIX' bash '$REMOTE/Apps/iOS/Scripts/remote-test.sh' ${ARGS[*]:-}"
 STATUS=$?
 
 if [ -n "$SHOTS_TO" ]; then
