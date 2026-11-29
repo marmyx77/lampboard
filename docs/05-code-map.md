@@ -1,14 +1,14 @@
 # Code map
 
-~138,100 lines of Swift across fourteen targets. For each file: what it contains, why
+~138,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  42,031 lines · 275 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    39,900 lines · 205 files   shell: AppKit, network, windows
-  LampBoardTests/  27,115 lines · 170 files   1860 cases, instantaneous
-  LampBoardE2E/    7,296 lines · 29 files   243 cases, the real binary
+  LampBoardCore/  42,065 lines · 275 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    40,176 lines · 207 files   shell: AppKit, network, windows
+  LampBoardTests/  27,126 lines · 170 files   1861 cases, instantaneous
+  LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -2732,7 +2732,7 @@ files; an open file or the project's shell (D156) — at the deepest step of ⌘
 where the Plancia was. Every rule it follows is in Core's `Hub/`; this reads,
 draws and sends.
 
-### `HubWindowController.swift` · 642
+### `HubWindowController.swift` · 724
 The window: columns in an `NSSplitView`, shown and hidden from the toolbar's
 icons, their widths and what is shown kept by macOS between launches. Opens on a
 named session and comes in front of every other application's windows, out of
@@ -3183,8 +3183,10 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `AllowanceStrip.swift` | 181 | the account's allowance at the foot of the column: bars, not rings, because the ring already means the context window of one conversation; when the session window would run out before it resets, an orange ⚠ by its figure and the sentence on hover, the reset staying in its place (D111, D165) |
 | `TrafficLightRow.swift` | 625 | one row: dot, context ring, name, badge, the prompt cache's minutes while it waits for you (D100), the ⚠ of two sessions on one file (D99), the teal `✉n` of answers nobody read (D108), timestamp and, in the wide panel, a second line saying what the session is doing (D76); one VoiceOver sentence with the state, the activity and the context (`⌛` and how long on one tool when a working session may be stuck, D69), folder, handle; its menu built from `Menus.row`, the Hub first, then *Quiet* and *More* (D125, D165), the decision board under More for a local row in a repository (D105); one line only when listed under «Resting» (D124) |
 | `DragHandle.swift` | 60 | the handle's grab area, an `NSView` so the drag moves the row and not the panel |
-| `TrafficLightColumn.swift` | 787 | the column, the drag in progress, the hidden summary, the filter note; a held ask under its row and the ring around the row `J` and `K` are on; the «Resting» line and, opened, its rows on one line each (D124); the card taken away when rows reorder (D123); the ⚠'s sentence for a row, from the conflicts the panel found (D99) |
-| `SessionSubRow.swift` | 221 | one conversation inside an opened block, and the grip that names its agent |
+| `TrafficLightColumn.swift` | 622 | the column, the drag in progress, the hidden summary, the filter note; a held ask under its row and the ring around the row `J` and `K` are on; in the wide panel a project is a heading with what speaks under it (D195); the «Resting» line and, opened, its projects (D124); the card taken away when rows reorder (D123); the ⚠'s sentence for a row, from the conflicts the panel found (D99) |
+| `SessionSubRow.swift` | 187 | a silent conversation of an opened project in the panel (D195): 20 points, its lamp small and still, its marks while they hold, the grip that names its agent |
+| `PanelGroup.swift` | 247 | a project of the wide panel (D195): its heading of 22 points, with the mark its sessions give it, its click, its card, its menu and its drag (`PanelHeadingHandle`, AppKit's); under it the two-line rows of whoever speaks and the slim ones |
+| `PanelSizing.swift` | 90 | how tall the panel wants to be, with the functions it lays out with; one order for a project dragged here or in the Hub; what the headings ask of the Hub; the panel's report and hands for the tests |
 | `PanelProjects.swift` | 54 | what a person decides of a project by its folder: its name, hidden or not, its quiet, its place; the row's menu and the project's change the same choices, with or without a conversation |
 | `PanelNaming.swift` | 114 | opening a project, and the three levels of name |
 | `PanelRootView.swift` | 580 | the bar with the count of what waits and LampMaster's star (D124); in the narrow panel LampMaster's line; the column; the panel's ⋯ built from `Menus.panel` (D125), and the strip under the rows: width on the left, legend and menu on the right, and the Hub button in the foot (D165) |
@@ -3192,13 +3194,13 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `ContextRing.swift` | 81 | the second ring: the arc is the context spent, the letter is the model (D30) |
 | `LegendView.swift` | 204 | what the six colours and the two rings mean, counted live (D31); the light's two shapes, and `--legend` opens it for a photograph (D115) |
 | `LegendWindowController.swift` | 57 | owns the legend window |
-| `Tooltip.swift` | 348 | the panel's own tooltips: AppKit's need a key window, and this one never is (D32); one level above the window it explains, beside it, and not taken away by an exit the pointer did not make (D123) |
+| `Tooltip.swift` | 400 | the panel's own tooltips: AppKit's need a key window, and this one never is (D32); one level above the window it explains, beside it, and not taken away by an exit the pointer did not make (D123) |
 | `TooltipCard.swift` | 149 | draws a `RowSummary`: header, the label/value grid, the context bar, the keys |
 | `Blinking.swift` | 39 | the blink as a view that exists only while it blinks |
 | `UpdateFlow.swift` | 55 | the update from the menu entry to the app coming back: what was found, what failed, nothing silent |
 | `PermissionRequest.swift` | 73 | explains a permission — use, cost of refusing, way back — then opens the pane that grants it |
 | `StatusPalette.swift` | 428 | colors and measurements, and the dark appearance the panel is held in whatever the Mac is set to (D43) |
-| `FloatingPanel.swift` | 125 | non-activating `NSPanel`; makes itself key before a click, drops the second click of a double-click; adopts one of the two homes |
+| `FloatingPanel.swift` | 125 | non-activating `NSPanel`; makes itself key before a click, drops the second click of a double-click, except on a project's heading (D195); adopts one of the two homes |
 | `PanelHomes.swift` | 357 | the two homes and the lamp that stands for the panel up there, the rescue when the menu bar had no room for it, the lamp's menu built from `Menus.lamp` (D125), and the list of every switch the panel offers, which the menus and Settings call |
 | `MenuBarLamp.swift` | 239 | one `NSStatusItem`: the column's most urgent state as a drawn lamp, blinking only while something needs a person, and able to say whether it was drawn at all; with the counter switched on, `wanting · working` beside it |
 | `AppMenu.swift` | 227 | the menu bar drawn from `AppMenus` (D138, D194): installed whatever LampBoard is to macOS, so ⌘C and ⌘V reach what has the keys; validated as it opens; Session and Project built then; ⌘Q left alone while the panel holds the keys and another application is in front |
@@ -3230,7 +3232,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1860 cases
+## `LampBoardTests/` — 1861 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3504,7 +3506,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 243 cases
+## `LampBoardE2E/` — 245 cases
 
 | Suite | Covers |
 |---|---|
@@ -3697,5 +3699,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and ninety-two violations and demands one hundred and ninety-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and ninety-four violations and demands one hundred and ninety-four catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

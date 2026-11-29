@@ -69,11 +69,6 @@ struct TrafficLightColumn: View {
         var translation: CGFloat
     }
 
-    /// Inside a block every line is the same height, so one pitch is enough here,
-    /// unlike the column outside where an opened project is as tall as what it
-    /// shows.
-    private static let memberPitch = Layout.subRowHeight + Layout.rowSpacing
-
     /// With the clock, so rows at rest for half a day fold (U2). The wall clock
     /// and not `now`, which ticks once a minute: the window is sized from the
     /// same call (`PanelController.resizeToFit`), and the two must agree.
@@ -108,7 +103,7 @@ struct TrafficLightColumn: View {
 
     private func content(_ rendering: ColumnRendering) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: Layout.rowSpacing) {
+            VStack(spacing: compact ? Layout.rowSpacing : Layout.groupGap) {
                 ForEach(Array(rendering.rows.enumerated()), id: \.element.id) { index, row in
                     block(row, at: index, in: rendering.rows)
                 }
@@ -172,56 +167,21 @@ struct TrafficLightColumn: View {
     private func block(_ row: ColumnRow, at index: Int, in rows: [ColumnRow], resting: Bool = false) -> some View {
         let holdsMany = row.count > 1
         let open = holdsMany && expandedRows.contains(row.id)
-        let drag: RowDragState? = resting ? nil : dragState(for: row, at: index, in: rows)
+        let drag: RowDragState? = resting || compact ? nil : dragState(for: row, at: index, in: rows)
 
         if compact {
             narrowBlock(row, at: index, in: rows, holdsMany: holdsMany, open: open)
         } else {
-            VStack(spacing: Layout.rowSpacing) {
-                // The row and the ask it holds are one piece: no gap between them.
-                VStack(spacing: 0) {
-                    TrafficLightRow(
-                        row: row,
-                        compact: false,
-                        now: now,
-                        flags: flags(for: row, expanded: open, singleLine: resting, place: resting ? nil : (index, rows.count)),
-                        actions: actions,
-                        drag: drag
-                    )
-                    if let queue, !resting { InlineAskView(queue: queue, sessionIds: row.sessions.map(\.id)) }
-                }
-                .overlay {
-                    if let queue, !resting { SelectionRing(queue: queue, sessionIds: Set(row.sessions.map(\.id))) }
-                }
-
-                if open { conversations(of: row) }
-            }
-            // Vertical only. Padding the sides too moved the dot of every row
-            // inside a block three points right, and the column of dots is the
-            // thing you scan: one crooked row in twelve is read as the panel being
-            // broken. The fill runs the full width instead, which loses nothing,
-            // because what makes the block a block is the fill and the spine and
-            // not an indent.
-            .padding(.vertical, holdsMany ? Layout.blockInset : 0)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(holdsMany ? StatusPalette.blockWell : Color.clear)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(holdsMany ? StatusPalette.blockEdge : Color.clear, lineWidth: 1)
-                    )
-            )
-            // The whole block follows the pointer, and steps aside — animated —
-            // when another block is dragged past it. On the block and not on the
-            // row that carries the handle: a project that is open **is** its
-            // header, its conversations and the well around them, and moving one
-            // third of that was the defect. Closed, the two are the same thing,
-            // which is why it only ever looked wrong open.
-            .offset(y: drag?.offset ?? 0)
-            .zIndex(drag?.isDragged == true ? 1 : 0)
-            .shadow(color: .black.opacity(drag?.isDragged == true ? 0.35 : 0), radius: drag?.isDragged == true ? 6 : 0, y: 2)
-            .animation(drag?.isDragged == true ? nil : .easeOut(duration: 0.12), value: drag?.offset ?? 0)
+            let group = group(row)
+            PanelGroup(group: group, now: now, flags: flags(for: row, expanded: group.isOpen, singleLine: resting, place: resting ? nil : (index, rows.count)),
+                       lineFlags: { flags(for: $0, expanded: false) }, actions: actions, drag: Samples.isSample(row.primary.id) ? nil : drag,
+                       memberDrag: { member, index in memberDragState(for: member, at: index, in: group.lines, of: row) },
+                       queue: resting ? nil : queue)
         }
+    }
+
+    private func group(_ row: ColumnRow) -> ProjectColumn.Group {
+        ProjectColumn.group(row, isOpen: expandedRows.contains(row.id), directors: actions.directors(), onlyWaiting: options.onlyWaiting)
     }
 
     /// The same block at 35 points, where there is no name, no count and no
@@ -285,50 +245,6 @@ struct TrafficLightColumn: View {
         }
     }
 
-    /// The conversations under an opened project.
-    ///
-    /// There used to be a spine down their left as well, and it went when the
-    /// panel got its own dark floor: the well already says these belong together,
-    /// and a second mark saying the same thing is what made the column feel busy.
-    /// It survives in the narrow panel, where there is no well for it to repeat.
-    ///
-    /// Capped, because twelve of them is 264 points of panel for one project and
-    /// a column that scrolls is a column where the row that needs you can be off
-    /// screen. The tail says how many were left rather than leaving you to count.
-    private func conversations(of row: ColumnRow) -> some View {
-        let shown = Layout.lines(of: row, in: expandedRows)
-
-        return VStack(spacing: Layout.rowSpacing) {
-            ForEach(Array(shown.enumerated()), id: \.element.id) { index, member in
-                SessionSubRow(
-                    member: member,
-                    now: now,
-                    open: actions.openSession,
-                    menu: { actions.conversation(member, row, nil, actions) },
-                    drag: compact ? nil : memberDragState(
-                        for: member, at: index, in: shown, of: row
-                    ),
-                    mention: actions.mention
-                )
-            }
-
-            // The tail opens the rest, and closes them again (D190): a line
-            // that said how many were left and led nowhere left a conversation
-            // at rest with no way in but its project's line.
-            if let tail = Layout.tail(of: row, in: expandedRows) {
-                Text(tail)
-                    .font(.system(size: 10, weight: .regular, design: .rounded))
-                    .foregroundStyle(StatusPalette.timeColor)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: Layout.tailHeight - Layout.rowSpacing)
-                    .padding(.leading, 6)
-                    .contentShape(Rectangle())
-                    .onTapGesture { actions.toggleAllConversations(row) }
-                    .accessibilityAddTraits(.isButton)
-            }
-        }
-    }
-
     /// What one conversation draws during a drag inside its block, and how it
     /// reports one of its own.
     ///
@@ -339,35 +255,36 @@ struct TrafficLightColumn: View {
     /// other cannot express.
     private func memberDragState(
         for member: RowSession, at index: Int, in shown: [RowSession], of row: ColumnRow
-    ) -> RowDragState {
+    ) -> RowDragState? {
+        let first = shown.first.map { actions.directors().contains($0.id) } == true ? 1 : 0
+        guard index >= first, shown.count - first > 1, !Samples.isSample(member.id) else { return nil }
+        let heights = shown.map { ProjectColumn.isSilent($0.session) ? Layout.slimHeight : Layout.lineHeight }
+        // Where each line's middle is, from the first that can move.
+        var middles: [CGFloat] = [], top: CGFloat = 0
+        for height in heights { middles.append(top + height / 2); top += height }
+        func end(_ start: Int, _ translation: CGFloat) -> Int {
+            let wanted = middles[start] + translation
+            return (first..<shown.count).min { abs(middles[$0] - wanted) < abs(middles[$1] - wanted) } ?? start
+        }
         var offset: CGFloat = 0
         var dragged = false
-
-        if let memberDrag, memberDrag.rowId == row.id,
-           let start = shown.firstIndex(where: { $0.id == memberDrag.memberId }) {
-            let steps = Int((memberDrag.translation / Self.memberPitch).rounded())
-            let end = min(max(start + steps, 0), shown.count - 1)
-
+        if let memberDrag, memberDrag.rowId == row.id, let start = shown.firstIndex(where: { $0.id == memberDrag.memberId }) {
+            let target = end(start, memberDrag.translation)
             if memberDrag.memberId == member.id {
                 dragged = true
-                let lowest = -CGFloat(start) * Self.memberPitch
-                let highest = CGFloat(shown.count - 1 - start) * Self.memberPitch
-                offset = min(max(memberDrag.translation, lowest), highest)
-            } else if start < end, index > start, index <= end {
-                offset = -Self.memberPitch
-            } else if start > end, index >= end, index < start {
-                offset = Self.memberPitch
+                offset = min(max(memberDrag.translation, middles[first] - middles[start]), middles[shown.count - 1] - middles[start])
+            } else if start < target, index > start, index <= target {
+                offset = -heights[start]
+            } else if start > target, index >= target, index < start {
+                offset = heights[start]
             }
         }
-
         return RowDragState(
             offset: offset,
             isDragged: dragged,
             onChanged: { translation in
                 if memberDrag == nil {
-                    memberDrag = MemberDrag(
-                        rowId: row.id, memberId: member.id, translation: translation
-                    )
+                    memberDrag = MemberDrag(rowId: row.id, memberId: member.id, translation: translation)
                 } else if memberDrag?.memberId == member.id {
                     memberDrag?.translation = translation
                 }
@@ -376,10 +293,9 @@ struct TrafficLightColumn: View {
                 guard let current = memberDrag, current.memberId == member.id else { return }
                 memberDrag = nil
                 guard let start = shown.firstIndex(where: { $0.id == current.memberId }) else { return }
-                let steps = Int((current.translation / Self.memberPitch).rounded())
-                let end = min(max(start + steps, 0), shown.count - 1)
-                guard end != start else { return }
-                actions.moveSession(row, member, end - start)
+                let target = end(start, current.translation)
+                guard target != start, let by = HubRows.offset(of: member.id, toPlaceOf: shown[target].id, stored: row.members.map(\.id)) else { return }
+                actions.moveSession(row, member, by)
             }
         )
     }
@@ -387,17 +303,7 @@ struct TrafficLightColumn: View {
     /// How tall each row draws. The same function the panel sizes itself with, so
     /// a drop cannot land somewhere the window does not think exists.
     private func heights(of rows: [ColumnRow]) -> [CGFloat] {
-        rows.map { row in
-            let open = row.count > 1 && expandedRows.contains(row.id)
-            let shown = open ? Layout.lines(of: row, in: expandedRows).count : 0
-            return Layout.blockHeight(
-                rowCount: row.count,
-                shownConversations: shown,
-                hasTail: open && Layout.tail(of: row, in: expandedRows) != nil,
-                compact: compact,
-                asks: row.sessions.contains { queue?.inlineSessions.contains($0.id) == true }
-            )
-        }
+        rows.map { PanelMetrics.groupHeight(group($0), asking: queue?.inlineSessions ?? [], sizes: Layout.sizes) }
     }
 
     // MARK: - Reordering
@@ -425,7 +331,7 @@ struct TrafficLightColumn: View {
         var top: CGFloat = 0
         for height in heights(of: rows) {
             result.append(top + height / 2)
-            top += height + Layout.rowSpacing
+            top += height + Layout.groupGap
         }
         return result
     }
@@ -440,7 +346,7 @@ struct TrafficLightColumn: View {
         var dragged = false
         if let drag, let (start, end) = target(of: drag, in: rows) {
             let centres = self.centres(of: rows)
-            let step = heights(of: rows)[start] + Layout.rowSpacing
+            let step = heights(of: rows)[start] + Layout.groupGap
             if drag.rowId == row.id {
                 dragged = true
                 let lowest = centres.first.map { $0 - centres[start] } ?? 0
@@ -466,7 +372,9 @@ struct TrafficLightColumn: View {
                 guard let current = drag, current.rowId == row.id else { return }
                 drag = nil
                 guard let (start, end) = target(of: current, in: rows), start != end else { return }
-                actions.place(row, end)
+                // By its neighbour: those at rest are in the order and not among these.
+                let after = end > start ? end + 1 : end
+                actions.placeBefore(row, after < rows.count ? rows[after].workspace.key : nil, rows.last?.workspace.key)
             }
         )
     }
@@ -629,32 +537,35 @@ private struct HiddenSummaryRow: View {
     }
 }
 
-/// The line the rows at rest for half a day fold into (U2): a grey ring, then
-/// «Resting · 3 — legacy-import, billing-worker, checkout-api». A click opens it.
+/// The line the projects at rest for half a day fold into (U2, D195): «Resting · 3
+/// projects», their names in its card. A click opens it.
 private struct RestingRow: View {
     let summary: RestingSummary
     let compact: Bool
     let toggle: () -> Void
 
     @State private var hovering = false
+    /// The projects, named as their headings are; the narrow panel's line says what it said.
+    private var names: String {
+        compact ? summary.line : "Resting · \(summary.rows.count) — " + summary.rows.map(HubRows.name).joined(separator: ", ")
+    }
 
     var body: some View {
-        HStack(spacing: 7) {
-            TrafficLightDot(status: .idle)
-            if !compact {
-                Image(systemName: summary.isOpen ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(StatusPalette.timeColor)
-                Text(summary.line)
+        HStack(spacing: 6) {
+            if compact {
+                TrafficLightDot(status: .idle)
+            } else {
+                // The projects at rest, folded: their names are in the line's card.
+                MockChevron(open: summary.isOpen).scaleEffect(9 / 14).frame(width: 9, height: 9).foregroundStyle(StatusPalette.timeColor)
+                Text("Resting · \(summary.rows.count) project\(summary.rows.count == 1 ? "" : "s")")
                     .font(.system(size: 11, design: .rounded))
                     .foregroundStyle(StatusPalette.timeColor)
                     .lineLimit(1)
-                    .truncationMode(.tail)
                 Spacer(minLength: 4)
             }
         }
-        .padding(.horizontal, 6)
-        .frame(height: Layout.rowHeight)
+        .padding(.horizontal, compact ? 6 : 4)
+        .frame(height: compact ? Layout.rowHeight : Layout.restingHeight)
         .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
         .background(
             RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -663,9 +574,9 @@ private struct RestingRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: toggle)
-        .tooltip(summary.line + ". At rest for twelve hours or more. Click to " + (summary.isOpen ? "fold them." : "list them."))
+        .tooltip(names + ". At rest for twelve hours or more. Click to " + (summary.isOpen ? "fold them." : "list them."))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(summary.line)
+        .accessibilityLabel(names)
         .accessibilityValue(summary.isOpen ? "expanded" : "collapsed")
         .accessibilityAddTraits(.isButton)
     }

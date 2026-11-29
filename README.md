@@ -286,9 +286,10 @@ The panel draws its own tooltips, because AppKit's only appear in a window that
 is key and this one never is. Resting on a row opens a card: the name, the state,
 the machine and the folder underneath a name you chose, the exact figure with the
 tokens behind it, the model with its version, what the row is waiting on, its
-slot and the command that opens it, what the conversation has cost when the
-helper is installed (summed over a project's conversations, at list price),
-and — on a group — what each session in it is doing.
+slot and the command that opens it, and what the conversation has cost when the
+helper is installed (at list price). Resting on a project's heading opens the
+project's card: where it is, its account and team, how many sessions live there by
+state, what the Inbox holds for it, when anything last happened.
 
 While the pointer is on a row, a folder glyph appears between the timestamp and
 the drag handle: it opens a Finder window inside that project. ⇧+click does the
@@ -494,24 +495,27 @@ activity, not yours.
 With grouping off, the sessions of one project share its place: the most urgent
 comes first, then the one waiting longest — never the alphabetically luckier name.
 
-A badge can appear next to the name: `×3` is the number of **subagents** at work
-in that session, `3` is the number of **sessions** collected into that row. The first wins when both apply, because it explains *why* the row is yellow — or
-blue, once the parent turn has stopped and only the agents are left.
+A badge can appear next to a conversation's name: `×3` is the number of **subagents** at
+work in it. It explains *why* the row is yellow — or blue, once the parent turn has
+stopped and only the agents are left.
 
-## One row per project
+## A project is a heading
 
-The number that decided the project: 22 distinct sessions across 12 windows. One
-row per session drew 22 targets for 12 raisable windows, and ten of those targets
-led where another already led.
+A light belongs to a conversation, so a project is a heading
+([D195](docs/04-decisions.md#d195--a-project-is-a-heading-and-a-light-belongs-to-a-conversation)):
+its folder, its name, its machine, and one mark in the colour of the **most important**
+thing its sessions say, with how many say it. Red and orange win over everything and are
+both shown; then green, yellow, blue. Under it every session that is not silent has its
+row. The silent ones are behind the chevron, and a grey ring says how many.
 
-The dot shows the **most urgent** state in the group, and the click opens the most
-urgent session — not the most recent. If in one project one is waiting for a
-permission and another has finished, it takes you where something is blocked.
+A click on the heading opens the project's page in the Hub; two open its **most urgent**
+session — not the most recent. If in one project one is waiting for a permission and
+another has finished, it takes you where something is blocked. Opened that way, only the
+sessions that were in the most urgent state are marked as seen. A click on a session's
+row opens that session. Drag a heading to move its project: the order is one, in the
+panel and in the Hub.
 
-The click marks as seen **only the sessions that were in the most urgent state**.
-Without this limit, grouping would be a loss: you open the project for the
-permission, and the other session's ready answer disappears without your having
-read it.
+In the narrow panel a project is one light, the most urgent of its sessions.
 
 ## What to show and what not to
 
@@ -538,8 +542,8 @@ start beside it, then the ways of keeping it quiet under
 
 One click is enough, even when you are working in another window: the panel
 makes itself key before the click is dispatched, so the first click is delivered
-rather than spent on focus. A double-click counts as one — the second click is
-dropped.
+rather than spent on focus. On a row a double-click counts as one — the second click
+is dropped; on a project's heading two open its most urgent conversation.
 
 Click **⋯** under the rows — or right-click **on the panel's margins** — for the
 panel's menu: *New session…* (⌘N), *New project…* (⇧⌘N), *Attach a project…*, *Open the
@@ -1103,7 +1107,7 @@ copy of the app, opened over the real panel; it is gone.
 
 **Learning when it matters.** The first time something is on the panel — a session
 asks, a turn stops, four fifths of the five-hour window are gone, six rows are
-open, a row folds under *Resting* — two lines at the top say what it means and what
+open, a project folds under *Resting* — two lines at the top say what it means and what
 can be done, with *Got it*. Each tip once, one a day at most, only while the panel
 is on screen and nobody is typing in it, and gone by itself once its thing is over ([D127](docs/04-decisions.md#d127--learning-when-it-matters)).
 
@@ -1784,8 +1788,8 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 1860 domain tests, instantaneous
-swift run LampBoardE2E                # 243 end-to-end tests, ~1 minute
+swift run LampBoardTests              # 1861 domain tests, instantaneous
+swift run LampBoardE2E                # 245 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true
 ./Scripts/check-contract.sh            # the assumptions about Claude Code still hold

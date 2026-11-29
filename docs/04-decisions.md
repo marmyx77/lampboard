@@ -7546,6 +7546,19 @@ conflict or sub-agents: those are a conversation's, and are on its line.
   of a single conversation still asks it. A heading's click, two clicks, ⌘, ⌥ and ⇧ do what
   they did on the row (D150), and its card on hover is the project's.
 
+**The panel reads the same way**, in the menu bar and floating, by the same rules
+(`ProjectColumn`), at its own measures: a heading of 22 points, the two-line row (33) of
+every conversation that is not silent, the silent ones behind the chevron as slim rows of
+20. It has no team mark. «Resting» stays at its foot and folds the projects whose every
+session has been silent for the panel's own twelve hours, their names in its card; the
+projects with no session are not there; the narrow panel is as it was. A heading's click
+opens the project's page in the Hub, brought forward; two open its most urgent
+conversation, and the panel, which drops a second click everywhere else, lets that one
+through. Under the menu bar's icon the first click waits for a second, because the Hub
+taking the keys puts the panel away. Alone under its heading, a conversation's grip still
+moves its project. The cap of six (D190) is now only the narrow panel's. It is taller, as
+the person accepted; its height is what it draws, never past the screen, and then it scrolls.
+
 **Why.** The person, on 29 November 2026: approved as mock version 15, and the marks as
 version 17. A row that was a project and a conversation at once said one's light and the
 other's name. And dragging projects among themselves did not work. Reproduced with a
@@ -7555,7 +7568,7 @@ to drop on; and the place was an index counted over the rows drawn and used over
 with the resting ones in it.
 
 **Measured** by `ProjectColumnSuite`, `HubColumnE2ESuite` (the drag through the column's own
-drop), and a real mouse on the test Mac: six projects dragged onto another, every one
+drop, and the panel's headings), and a real mouse on the test Mac: six projects dragged onto another, every one
 landing under the accent line, the order the same after a relaunch.
 
 **Signal to revisit:** a conversation that is not silent with no line; a project with a

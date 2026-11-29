@@ -262,6 +262,13 @@ enum Layout {
     /// A row in the wide panel, with its second line (D76): what the session is
     /// doing now. Twelve points more, for a ten-point line and its leading.
     static let wideRowHeight: CGFloat = 36
+    /// A project's heading in the wide panel, a conversation's two-line row under it, a
+    /// silent one's slim row, the gap between two projects, the line of those at rest (D195).
+    static let headingHeight: CGFloat = 22
+    static let lineHeight: CGFloat = 33
+    static let slimHeight: CGFloat = 20
+    static let groupGap: CGFloat = 4
+    static let restingHeight: CGFloat = 22
 
     /// The bar's field, one of its results, and LampMaster's answer under it
     /// (D77). The answer scrolls inside its fixed height: the panel cannot
@@ -398,7 +405,8 @@ enum Layout {
             row: rowHeight, subRow: subRowHeight, spacing: rowSpacing,
             blockInset: blockInset, tail: tailHeight, padding: panelPadding,
             footer: footerHeight, issueStrip: issueStripHeight,
-            allowanceLine: allowanceLine, inlineAsk: inlineAsk, wideRow: wideRowHeight
+            allowanceLine: allowanceLine, inlineAsk: inlineAsk, wideRow: wideRowHeight,
+            heading: headingHeight, line: lineHeight, slim: slimHeight, groupGap: groupGap, resting: restingHeight
         )
     }
 

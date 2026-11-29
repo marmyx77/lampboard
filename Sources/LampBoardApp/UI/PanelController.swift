@@ -15,7 +15,7 @@ final class PanelController {
     let preferences: Preferences
     let panel: FloatingPanel
 
-    private var compact: Bool
+    var compact: Bool
     /// The narrow panel, read by the queue's keys (`PanelQueue.swift`).
     var isCompact: Bool { compact }
     /// Not private: `PanelAllowance.swift` subscribes here too, for the same
@@ -67,6 +67,10 @@ final class PanelController {
     var lampMaster: LampMasterService?
     /// The Hub (D149): ⌘⇧L's last depth and a row's "Open in the Hub".
     var openHub: ((String?) -> Void)?
+    /// A heading's answers from the Hub (D195): the project's page there, what is known of it, who directs.
+    var openHubProject: ((HubProjectRef) -> Void)?
+    var hubProject: ((HubProjectRef) -> ProjectColumn.Project)?
+    var hubDirectors: (() -> Set<String>)?
     /// The target the Hub started a session with, while its tmux pane is not
     /// learnt yet (D168).
     var startedTarget: ((String) -> LiveTarget?)?
@@ -347,7 +351,7 @@ final class PanelController {
             expandedRows: preferences.expandedRows,
             focusedSession: preferences.focusedSession,
             actions: makeActions(),
-            rowActions: makeRowActions(),
+            rowActions: withHeadings(makeRowActions()),
             allowance: allowance,
             lampMaster: lampMaster, openLampMaster: { [weak self] in self?.openLampMasterInHub() },
             samples: samples, tips: tips,
@@ -389,46 +393,7 @@ final class PanelController {
     /// so the corner the user put it in doesn't move.
     func resizeToFit(_ state: TrafficLightState) {
         let rendering = ColumnLayout.render(state.adding(samples.sessions()), options: columnOptions, now: Date())
-        // The service rows — hidden summary, filter note — take up as much space
-        // as the others and have to be counted, otherwise the last one ends up
-        // clipped.
-        let extras = (rendering.hidden != nil ? 1 : 0) + (rendering.filteredOut > 0 ? 1 : 0)
-
-        // Measured with the same function the column lays out with. They used to
-        // be two formulas that agreed right up until a project was opened, and
-        // then disagreed by the padding a block adds: with two open, the window
-        // came up twelve points short and the last row was cut in half.
-        // The rows at rest are measured the same way while their line is open:
-        // a project among them opens onto its conversations like any other.
-        func measure(_ row: ColumnRow, _ resting: Bool) -> CGFloat {
-            let open = row.count > 1 && preferences.expandedRows.contains(row.id)
-            let shown = open ? Layout.lines(of: row, in: preferences.expandedRows).count : 0
-            return Layout.blockHeight(
-                rowCount: row.count,
-                shownConversations: shown,
-                hasTail: open && Layout.tail(of: row, in: preferences.expandedRows) != nil,
-                compact: compact,
-                asks: !resting && row.sessions.contains { queue.inlineSessions.contains($0.id) },
-                singleLine: resting
-            )
-        }
-        let restingRows = rendering.resting.map { $0.isOpen ? $0.rows : [] } ?? []
-        let blocks = rendering.rows.map { measure($0, false) } + restingRows.map { measure($0, true) }
-
-        let wanted = NSSize(
-            width: Layout.width(compact: compact),
-            height: (Layout.height(
-                ofBlocks: blocks, extras: extras, showsIssue: store.issue != nil || store.awayNote != nil,
-                allowanceLines: allowance.reports.filter { AllowanceLines.shown(in: $0) != nil }.count,
-                showsLampMaster: compact && showsLampMaster, bandLines: (samples.isOn || TrialStage.mode != nil ? 1 : 0) + (tips.current == nil ? 0 : (compact ? 1 : TipBand.lines)),
-                resting: (rendering.resting != nil, 0),
-                bar: compact ? 0 : Layout.barHeight(results: bar.shownResults.count, answer: bar.shownAnswer != nil),
-                empty: !compact && rendering.rows.isEmpty && rendering.hidden == nil && rendering.resting == nil
-                    && rendering.filteredOut == 0
-                    ? Layout.emptyGuidance : 0,
-                compact: compact
-            ))
-        )
+        let wanted = wantedSize(rendering)
 
         // Clamped to what the display can show. Without this an opened project on
         // a long column walks the panel off the bottom of the screen, which is the
@@ -447,7 +412,7 @@ final class PanelController {
             "resize: \(Int(panel.frame.height)) -> \(Int(size.height)) "
                 + "[rows \(rendering.rows.count), open "
                 + "\(rendering.rows.filter { preferences.expandedRows.contains($0.id) }.count), "
-                + "sessions \(state.sessions.count), extras \(extras), "
+                + "sessions \(state.sessions.count), wanted \(Int(wanted.height)), "
                 + "issue \(store.issue != nil), ceiling \(Int(ceiling))]"
         )
 

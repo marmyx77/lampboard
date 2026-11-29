@@ -184,6 +184,7 @@ struct MockDots: View {
 /// `IC.folder`, 13 points with a thinner line.
 struct MockFolder: View {
     var filled = false
+    var size: CGFloat = 13
     var body: some View {
         let path = Path { p in
             p.move(to: CGPoint(x: 2, y: 4.5))
@@ -195,12 +196,12 @@ struct MockFolder: View {
             p.addLine(to: CGPoint(x: 3, y: 13))
             p.addArc(tangent1End: CGPoint(x: 2, y: 13), tangent2End: CGPoint(x: 2, y: 12), radius: 1)
             p.closeSubpath()
-        }.applying(CGAffineTransform(scaleX: 13 / 16, y: 13 / 16))
+        }.applying(CGAffineTransform(scaleX: size / 16, y: size / 16))
         ZStack {
             if filled { path.fill().opacity(0.5) }
-            path.stroke(style: StrokeStyle(lineWidth: 1.4 * 13 / 16, lineCap: .round, lineJoin: .round))
+            path.stroke(style: StrokeStyle(lineWidth: (size < 13 ? 1.6 : 1.4) * size / 16, lineCap: .round, lineJoin: .round))
         }
-        .frame(width: 13, height: 13)
+        .frame(width: size, height: size)
     }
 }
 
@@ -268,6 +269,8 @@ struct MockColumnRow<Icon: View, Trailing: View>: View {
                     Spacer(minLength: 0)
                     trailing()
                 }
+                // The icon's own line box, beside the name's: the taller of the two.
+                .frame(height: 19.19, alignment: .top)
                 Text(line).css(12).foregroundStyle(bad ? Color(hub: 0xF7C2BB) : HubPalette.muted).truncationMode(.tail)
             }
         }

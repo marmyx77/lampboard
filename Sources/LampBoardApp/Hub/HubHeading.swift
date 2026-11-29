@@ -47,12 +47,13 @@ struct HubHeading: View {
     var body: some View {
         let project = self.project
         HStack(spacing: 5) {
-            chevron.frame(width: 14, height: 22)
-            folder.frame(width: 15)
+            chevron.frame(width: 14, height: 22).drawn("h.chevron:\(name)")
+            folder.drawn("h.folder:\(name)").frame(width: 15)
             HStack(spacing: 5) {
                 Text(name).css(12, isNone ? .regular : .semibold).truncationMode(.tail)
                     .foregroundStyle(nameColor)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .drawn("h.name:\(name)")
                     .modifier(HubHeadingSpoken(label: sentence(project), value: group?.canFold == true ? (group?.isOpen == true ? "expanded" : "collapsed") : "",
                                                id: row.map { "row.\($0.primary.id.prefix(8))" } ?? "row.none.\(ref.name)",
                                                open: { perform(isSample ? .sample : .page) }, actions: spoken))
@@ -116,10 +117,10 @@ struct HubHeading: View {
 
     @ViewBuilder private var hoverButtons: some View {
         if hovering, !isSample {
-            Button { context.newSession(ref) } label: { Text("+").css(11).padding(.horizontal, 2).contentShape(Rectangle()) }
+            Button { context.newSession(ref) } label: { Text("+").css(11).padding(.horizontal, 2).contentShape(Rectangle()).drawn("fact:plus") }
                 .buttonStyle(.plain)
                 .tooltip("New session here…").accessibilityLabel("New session here").accessibilityIdentifier("hub.project.new.\(ref.name)")
-            Menu { menu } label: { MockDots(size: 12).padding(.horizontal, 2) }
+            Menu { menu } label: { MockDots(size: 12).padding(.horizontal, 2).drawn("fact:dots") }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel("Menu").accessibilityIdentifier("hub.project.menu.\(ref.name)")
         }
@@ -234,35 +235,39 @@ extension ProjectColumn.Fact {
 
 struct HubFact: View {
     let fact: ProjectColumn.Fact
+    /// The panel's are smaller (`.lph .facts`).
+    var size: CGFloat = 11
+    var gap: CGFloat = 3
+    var ring: CGFloat = 8
 
     var body: some View {
         switch fact {
         case .stopped:
-            Text("STOP").css(11, .semibold).foregroundStyle(Color(hub: 0xF7C2BB)).tooltip("You stopped this team").drawn("fact:stop")
+            Text("STOP").css(size, size < 11 ? .bold : .semibold).foregroundStyle(Color(hub: 0xF7C2BB)).tooltip("You stopped this team").drawn("fact:stop")
         case .mark(let mark):
-            HStack(spacing: 3) {
+            HStack(spacing: gap) {
                 HubDiamond(status: mark.status)
-                Text("\(mark.count)").css(11).monospacedDigit().foregroundStyle(HubDiamond.ink(mark.status))
+                Text("\(mark.count)").css(size).monospacedDigit().foregroundStyle(HubDiamond.ink(mark.status))
             }
             .tooltip(mark.words).drawn("fact:\(mark.status.rawValue):\(mark.count)")
         case .silent(let count):
-            HStack(spacing: 3) {
-                Circle().strokeBorder(Color(hub: 0x9E9E9E), lineWidth: 1.5).frame(width: 8, height: 8)
-                Text("\(count)").css(11).monospacedDigit()
+            HStack(spacing: gap) {
+                Circle().strokeBorder(Color(hub: 0x9E9E9E), lineWidth: 1.5).frame(width: ring, height: ring)
+                Text("\(count)").css(size).monospacedDigit()
             }
             .tooltip("\(count) live and silent: open to see \(count > 1 ? "them" : "it")").drawn("fact:silent:\(count)")
         case .muted:
             Image(systemName: "bell.slash").font(.system(size: 9, weight: .semibold))
                 .tooltip("Alerts are off for this project.").accessibilityLabel("alerts off").drawn("fact:muted")
         case .cannotCheck(let host, let since):
-            Text("?").css(11, .semibold).foregroundStyle(Color(hub: 0xF7C2BB))
+            Text("?").css(size, .semibold).foregroundStyle(Color(hub: 0xF7C2BB))
                 .tooltip("\(host) does not answer" + (since.map { ", last heard \(RelativeTime.label(for: $0, now: Date()))" } ?? "")
                     + ": its sessions cannot be checked")
                 .accessibilityLabel("cannot check \(host)").drawn("fact:cannotcheck:\(host)")
         case .team(let leader):
             MockGrid().tooltip("Org chart: \(leader) leads").accessibilityLabel("org chart, \(leader) leads").drawn("fact:team")
         case .machine(let host):
-            MockMachine(letter: HubProjectRow.machine(host), inset: 0)
+            MockMachine(letter: HubProjectRow.machine(host), inset: 0).drawn("fact:machine")
                 .tooltip(host.map { "On \($0)" } ?? "This Mac").accessibilityLabel(host.map { "On \($0)" } ?? "This Mac")
         }
     }

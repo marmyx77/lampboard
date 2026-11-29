@@ -65,6 +65,18 @@ enum HubTestDrop {
         }
     }
 
+    /// Pressed on one view, carried to another, let go. The handle reads the pointer, so
+    /// it is told where it is by hand.
+    static func carry(_ view: NSView, to target: NSView, in window: NSWindow) {
+        func at(_ view: NSView) -> NSPoint {
+            let box = view.convert(view.bounds, to: nil)
+            return NSPoint(x: box.minX + 60, y: box.midY)
+        }
+        guard let handle = window.contentView?.hitTest(at(view)) as? PanelHeadingHandle.HandleView else { return Diagnostics.log("test carry: no handle") }
+        let travelled = at(view).y - at(target).y
+        handle.carried(by: travelled)
+    }
+
     static func key(_ code: UInt16, _ characters: String, in window: NSWindow) {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

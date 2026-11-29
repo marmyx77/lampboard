@@ -153,6 +153,17 @@ enum ProjectColumnSuite {
             t.expectEqual(RowOrder.placing("echo", before: "unknown", after: "bravo", in: order), order, "an anchor nobody knows changes nothing")
         },
 
+        TestCase("The panel is as tall as what it draws: headings, two-line rows, slim ones, the asks they hold") { t in
+            let sizes = PanelMetrics.Sizes(row: 24, subRow: 22, spacing: 2, blockInset: 3, tail: 16, padding: 8, footer: 24, issueStrip: 22, inlineAsk: 40)
+            let all = [session("a", .working, path: "/p/shop"), session("b", .idle, path: "/p/shop"), session("c", .awaiting, path: "/p/shop")]
+            let folded = ProjectColumn.group(row(all), isOpen: false), open = ProjectColumn.group(row(all), isOpen: true)
+            t.expectEqual(Double(PanelMetrics.groupHeight(folded, sizes: sizes)), 88.0, "22 and two of 33")
+            t.expectEqual(Double(PanelMetrics.groupHeight(open, sizes: sizes)), 108.0, "and one of 20")
+            t.expectEqual(Double(PanelMetrics.groupHeight(folded, asking: ["c"], sizes: sizes)), 128.0, "and its ask")
+            let whole = PanelMetrics.wideHeight(groups: [88, 22], extras: 1, resting: true, showsIssue: false, sizes: sizes)
+            t.expectEqual(Double(whole), 208.0, "a gap between each, the padding, the foot")
+        },
+
         TestCase("What is dragged takes the place of what is under the pointer; over itself, nowhere") { t in
             let boxes: [(top: Double, bottom: Double)] = [(0, 30), (33, 180), (183, 211)]
             t.expectEqual(HubRows.gap(at: -5, among: boxes, from: 2), 0)

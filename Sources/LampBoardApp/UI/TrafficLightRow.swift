@@ -15,7 +15,12 @@ struct RowActions {
     let move: (ColumnRow, Int) -> Void
     /// Puts the row at a position among the rows shown; what a drag ends with.
     let place: (ColumnRow, Int) -> Void
-    /// The same, by the neighbour it lands before (a project's key), or after the last one drawn.
+    /// Its page in the Hub, the Hub brought forward (D195).
+    var openProject: (ColumnRow) -> Void = { _ in }
+    /// What is known of a project besides its sessions, and who directs: the Hub's own answers.
+    var project: (ColumnRow) -> ProjectColumn.Project = { _ in ProjectColumn.Project() }
+    var directors: () -> Set<String> = { [] }
+    /// `place`, by the neighbour it lands before (a project's key), or after the last one drawn.
     var placeBefore: (ColumnRow, String?, String?) -> Void = { _, _, _ in }
     let toggleHidden: (ColumnRow) -> Void
     let toggleMuted: (ColumnRow) -> Void
@@ -136,6 +141,8 @@ struct TrafficLightRow: View {
     let actions: RowActions
     /// `nil` in compact mode, where there is no room for a handle.
     var drag: RowDragState? = nil
+    /// One conversation of a project, under its heading (D195).
+    var line: PanelLine? = nil
 
     @State private var hovering = false
     /// The conversation open in the Hub, marked like a hover (D150).
@@ -149,7 +156,7 @@ struct TrafficLightRow: View {
 
     /// The row's own height: the folder, the grip and the handle are as tall as
     /// it, or a third of a wide row is a place the pointer cannot grab.
-    private var height: CGFloat { compact || flags.singleLine ? Layout.rowHeight : Layout.wideRowHeight }
+    private var height: CGFloat { line != nil ? Layout.lineHeight : compact || flags.singleLine ? Layout.rowHeight : Layout.wideRowHeight }
 
     private var accessibilitySentence: String {
         var parts = [row.displayName, row.status.label, activity]
@@ -159,10 +166,10 @@ struct TrafficLightRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: line == nil ? 7 : 5) {
             // The light and its ring travel together, closer to each other than
             // to anything else: same session, two questions.
-            HStack(spacing: Layout.dotToRing) {
+            HStack(spacing: line == nil ? Layout.dotToRing : 5) {
                 TrafficLightDot(status: row.status, calm: flags.isCalm, listening: row.listeners > 0,
                                 style: row.lampStyle(now: now, modInUse: flags.modInUse))
 
@@ -172,7 +179,8 @@ struct TrafficLightRow: View {
             }
 
             if !compact {
-                place
+                // Under a heading the machine is the heading's, and the card says where it runs.
+                if line == nil { place }
 
                 // Two lines in the wide panel (D76): the name and its time, and
                 // under them what the session is doing now — the phrase the card
@@ -247,7 +255,7 @@ struct TrafficLightRow: View {
                         Spacer(minLength: 4)
 
                         Text(timeLabel)
-                            .font(.system(size: 12, weight: .regular, design: .rounded))
+                            .font(.system(size: line == nil ? 12 : 11, weight: .regular, design: .rounded))
                             // The hierarchy against the name comes from the font weight,
                             // not from fading the color: on a dark vibrant surface
                             // `.tertiary` becomes illegible, and a timestamp you can't
@@ -279,11 +287,14 @@ struct TrafficLightRow: View {
 
                 if let drag, !isSample {
                     handle(drag)
+                } else if line != nil {
+                    // The times stay in line: a director's row is not moved.
+                    Color.clear.frame(width: 14, height: 1)
                 }
             }
         }
         .animation(.easeOut(duration: 0.12), value: hovering)
-        .padding(.horizontal, 6)
+        .padding(.leading, line == nil ? 6 : 8).padding(.trailing, line == nil ? 6 : 2)
         .frame(height: height)
         // Compact mode is thirty-five points of panel with one eleven-point dot
         // in it: leading alignment left that dot two points off the centre line,
@@ -300,17 +311,17 @@ struct TrafficLightRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySentence)
         // For the tests' real hands: the row by its session, as `lbhands` finds it.
-        .accessibilityIdentifier("row.\(row.primary.id.prefix(8))")
+        .accessibilityIdentifier((line == nil ? "row." : "sub.") + row.primary.id.prefix(8))
         .accessibilityValue(row.count > 1 ? (flags.isExpanded ? "expanded" : "collapsed") : "")
         .accessibilityAddTraits(.isButton)
         // The children are folded into one sentence, so what they do is offered
         // here: a screen reader cannot hover for the folder or drag the handle.
-        .accessibilityAction(named: "Open") { actions.open(row) }
-        .accessibilityAction(named: "Move up") { actions.move(row, -1) }
-        .accessibilityAction(named: "Move down") { actions.move(row, 1) }
+        .accessibilityAction(named: "Open") { activate(keys: []) }
+        .accessibilityAction(named: "Move up") { step(-1) }
+        .accessibilityAction(named: "Move down") { step(1) }
         .accessibilityAction(named: "Show in Finder") { actions.revealInFinder(row) }
         .onHover { hovering = $0 }
-        .onTapGesture(perform: activate)
+        .onTapGesture { activate(keys: NSEvent.modifierFlags) }
         .modifier(MentionDrag(provide: isSample || SessionMention.target(of: row) == nil
             ? nil : actions.mention.map { mention in { mention(row) } }))
         .contextMenu { menu }
@@ -417,7 +428,7 @@ struct TrafficLightRow: View {
             // Neutral, because a project belongs to no single agent. The
             // tinted grips are on the conversations inside it, and both come from
             // one view so they cannot drift apart again.
-            AgentGrip(harness: nil, bright: hovering || drag.isDragged, height: height)
+            AgentGrip(harness: line?.member.session.harness, bright: hovering || drag.isDragged, height: height)
                 .allowsHitTesting(false)
         }
         .frame(width: 14, height: height)
@@ -432,11 +443,10 @@ struct TrafficLightRow: View {
     /// `markedSeen` is irreversible by construction, and that is fine — but
     /// without an escape hatch one click too many erases an answer nobody read.
     /// The menu entry exists because a modifier nobody discovers is dead code.
-    private func activate() {
+    private func activate(keys modifiers: NSEvent.ModifierFlags) {
         // A sample has no folder, no conversation and no window: whatever the
         // modifiers, a click only reads it (U4).
         if isSample { actions.open(row); return }
-        let modifiers = NSEvent.modifierFlags
 
         // A project holding several conversations is a heading, and a plain click
         // on it opens and closes. It used to raise "the most urgent", which
@@ -444,7 +454,7 @@ struct TrafficLightRow: View {
         // rather than by anybody: an ambiguous destination traded for an honest
         // one. The modifiers still mean what they meant, and the bound key still
         // opens in one press, because that is a gesture made without looking.
-        if row.count > 1, modifiers.isDisjoint(with: [.command, .option, .shift]) {
+        if line == nil, row.count > 1, modifiers.isDisjoint(with: [.command, .option, .shift]) {
             actions.toggleExpansion(row)
             return
         }
@@ -459,8 +469,17 @@ struct TrafficLightRow: View {
             // for the same reason the other two modifiers do: the gesture is for
             // whoever knows it, the menu is how anybody finds out it is there.
             actions.revealInFinder(row)
+        } else if let line, !isSample {
+            actions.openSession(line.member)
         } else {
             actions.open(row)
+        }
+    }
+
+    private func step(_ by: Int) {
+        guard let line else { return actions.move(row, by) }
+        if let offset = HubRows.offset(of: line.member.id, step: by, stored: line.project.members.map(\.id), director: line.director) {
+            actions.moveSession(line.project, line.member, offset)
         }
     }
 
@@ -482,6 +501,8 @@ struct TrafficLightRow: View {
         // would write preferences about a folder that does not exist (U4).
         if isSample {
             Button("Remove the samples", action: actions.removeSamples)
+        } else if let line {
+            ConversationMenu(context: actions.conversation(line.member, line.project, line.director, actions))
         } else {
             realMenu
         }

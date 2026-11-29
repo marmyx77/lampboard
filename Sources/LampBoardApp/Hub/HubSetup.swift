@@ -117,6 +117,12 @@ enum HubSetup {
         let hub = HubWindowController(model: model)
         deps.inbox?.hands = inboxHands(model: model, store: store)
         panel.openHub = { [weak hub] id in hub?.show(session: id) }
+        panel.hubProject = { [weak model] ref in model.map { HubColumnData.project(ref, model: $0) } ?? ProjectColumn.Project() }
+        panel.hubDirectors = { [weak model] in model?.deps.teams?.directors ?? [] }
+        panel.openHubProject = { [weak hub, weak model] ref in
+            hub?.show()
+            model?.openProject(ref)
+        }
         model.rowActions = { [weak panel, weak model] in panel?.hubRowActions { id in model?.choose(id) } }
         let launcher = SessionLauncher(store: store) { [weak hub] started in hub?.show(started) }
         model.launcher = launcher

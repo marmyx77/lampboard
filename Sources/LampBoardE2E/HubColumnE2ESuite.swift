@@ -193,14 +193,16 @@ enum HubColumnE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 func order() -> [String] { (report()["projectRows"] as? [[String: Any]] ?? []).filter { $0["none"] == nil }.compactMap { $0["name"] as? String } }
                 let before = order()
-                guard let from = before.firstIndex(of: "alpha"), let target = before.last(where: { $0 != "alpha" }) else { return a.fail("\(before)") }
+                // The order projects are first seen in is nobody's: whichever end alpha is not at.
+                guard let from = before.firstIndex(of: "alpha"), let target = from == before.count - 1 ? before.first : before.last else { return a.fail("\(before)") }
                 a.expectEqual(wish(["dragProject": ["project": "alpha", "onto": target + "\n"]]), 204)
                 var wanted = before
+                let to = before.firstIndex(of: target) ?? 0
                 wanted.remove(at: from)
-                wanted.append("alpha")
+                wanted.insert("alpha", at: to)
                 a.expect(wait(5) { order() == wanted }, "\(before) → \(order()): \(log())")
                 let stored = UserDefaults(suiteName: domain)?.stringArray(forKey: "panel.rowOrder") ?? []
-                a.expectEqual(stored.last { $0.hasPrefix(base) && !$0.hasSuffix("/delta") && !$0.hasSuffix("/empty") }, folder("alpha"), "\(stored)")
+                a.expectEqual(stored.filter { wanted.map(folder).contains($0) }, wanted.map(folder), "\(stored)")
             },
 
             TestCase("the gestures: the page on a click, the session on two, ⌘ in the Hub, ⌥ unread, Return, and no click that does nothing") { a in
@@ -229,6 +231,41 @@ enum HubColumnE2ESuite {
                 click("alpha\n", clicks: 2)
                 a.expect(wait(5) { selected() == id(1) }, "two clicks, its most urgent: \(selected() ?? "-")")
                 a.expect(wait(5) { !drawn().contains("2 answers since you last looked") }, "opened, it is read")
+            },
+
+            TestCase("the panel reads the same way: headings with their mark, whoever speaks under them, the rest folded; never past the screen") { a in
+                guard ready() else { return a.fail("no instance") }
+                _ = wish(["panelSummon": true])
+                func panel() -> [String: Any] { report()["panel"] as? [String: Any] ?? [:] }
+                func seen() -> [String] { panel()["drawn"] as? [String] ?? [] }
+                a.expect(wait(6) { seen().contains { $0.hasPrefix("bravo\n") } }, "\(seen())")
+                let all = seen()
+                a.expect(all.contains { $0.hasPrefix("alpha\n") } && all.contains("fact:working:1"), "a heading with its mark: \(all)")
+                a.expect(!all.contains { $0.hasPrefix("fact:team") }, "the team's mark is the Hub's")
+                for talk in ["Talk 2", "Talk 3", "Talk 6"] { a.expect(all.contains { $0.hasPrefix(talk + " | ") }, "\(talk) speaks: its row is there: \(all)") }
+                a.expect(all.contains("In focus: the other sessions' notifications wait until you take it off"), "the focus is on its conversation")
+                a.expect(all.contains { $0.hasPrefix("Two sessions on the same file") }, "and the conflict")
+                a.expect(!all.contains { $0.hasPrefix("empty\n") }, "no project with no session here")
+                let height = panel()["height"] as? Double ?? 0, wanted = panel()["wanted"] as? Double ?? 0, ceiling = panel()["ceiling"] as? Double ?? 0
+                a.expectEqual(height, min(wanted, ceiling), "as tall as what it draws, never past the screen")
+            },
+
+            TestCase("the panel's headings: the page on a click, with the Hub; two, the session; dragged, one order with the Hub's") { a in
+                guard ready() else { return a.fail("no instance") }
+                func panelClick(_ on: String, keys: [String] = [], clicks: Int = 1) { _ = wish(["panelClick": ["on": on, "keys": keys, "clicks": clicks] as [String: Any]]) }
+                panelClick("charlie\n")
+                a.expect(wait(5) { page() == "project:" + folder("charlie") }, "\(page() ?? "-"): \(report()["columnClick"] ?? "-")")
+                panelClick("bravo\n", keys: ["command"])
+                a.expect(wait(5) { report()["columnClick"] as? String == "bravo panel openInHub" && selected() == id(3) }, "\(report()["columnClick"] ?? "-")")
+                panelClick("echo\n", clicks: 2)
+                a.expect(wait(5) { report()["columnClick"] as? String == "echo panel open" }, "\(report()["columnClick"] ?? "-")")
+                panelClick("echo\n", keys: ["option"])
+                a.expect(wait(5) { report()["columnClick"] as? String == "echo panel peek" }, "\(report()["columnClick"] ?? "-")")
+                func order() -> [String] { (report()["projectRows"] as? [[String: Any]] ?? []).filter { $0["none"] == nil }.compactMap { $0["name"] as? String } }
+                let before = order().filter { $0 != "rested" }
+                guard let first = before.first, let last = before.last else { return a.fail("\(before)") }
+                _ = wish(["panelDrag": ["on": first + "\n", "onto": last + "\n"]])
+                a.expect(wait(5) { order().filter { $0 != "rested" } == Array(before.dropFirst()) + [first] }, "\(before) → \(order())")
             },
 
             TestCase("the projects fold, and the label lights up while one asks") { a in
