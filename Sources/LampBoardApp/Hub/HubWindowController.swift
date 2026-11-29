@@ -600,7 +600,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let o = wish["projectPage"] as? [String: Any], let r = ref(o) { model.openProject(r) }
         if let o = wish["openProject"] as? [String: Any], let r = ref(o) { model.deps.expandProject(r.host.map { $0 + ":" + r.root } ?? r.root) }
         if let o = wish["teamHow"] as? [String: Any], let r = ref(o) { model.openTeamHow(r) }
-        HubCrewTestMachine.apply(wish, teams: teams, ref: ref)
+        HubCrewTestMachine.apply(wish, teams: teams, ref: ref, window: window)
         if let o = wish["roleRun"] as? [String: Any], let r = ref(o), let role = o["role"] as? String { teams.page = .roleRun(r, role) }
         if let o = wish["addRole"] as? [String: Any], let r = ref(o) {
             Task { await teams.addRole(r, name: o["name"] as? String ?? "", agent: o["agent"] as? String ?? "claude", wake: o["every"] as? Int,

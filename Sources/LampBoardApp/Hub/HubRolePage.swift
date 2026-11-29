@@ -296,7 +296,7 @@ struct HubRoleCrumb: View {
                 Spacer(minLength: 8)
                 Button("New session") { model.openNewSession?(ref.host, ref.root) }.crew(.primary)
             }
-            .padding(.horizontal, 24).frame(minHeight: 52)
+            .padding(.horizontal, 24).frame(height: 56)
             CrewRule()
         }
     }

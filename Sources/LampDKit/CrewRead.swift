@@ -163,7 +163,7 @@ public struct CrewRead {
         for run in try tx.openRuns(project: scope.project, role: scope.role) where run.state == .queued || run.state == .scheduled {
             let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued])
             let why: String
-            if let held = page.role.holds.first { why = "Waits: \(scope.role) is held (\(CrewWords.hold(held, cap: page.role.cap).lowercased()))" }
+            if let held = page.role.holds.first { why = Self.waits(held, scope.role) }
             else if !page.role.state.isReady { why = "Waits: \(scope.role) is not ready" }
             else if page.role.run != nil { why = "After the run in progress: one run at a time" }
             else if let at = run.notBefore, at > now { why = "Waits until \(CrewWords.Clock().hm(at))" }
@@ -174,9 +174,18 @@ public struct CrewRead {
         for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) {
             if let text = WakeDesk.words(wake) { page.messages.append(message(wake, text, taken: false)); continue }
             var why = CrewCauses.hold(WakeDesk.hold(wake), role: scope.role)
-            if WakeDesk.hold(wake) == nil, let held = page.role.holds.first { why = "Waits: \(scope.role) is held (\(CrewWords.hold(held, cap: page.role.cap).lowercased()))" }
-            else if !page.role.state.isReady, !page.role.state.isEnding { why = "Waits, \(scope.role) has not passed its test" }
+            if WakeDesk.hold(wake) == nil, let held = page.role.holds.first { why = Self.waits(held, scope.role) }
+            else if !page.role.state.isReady, !page.role.state.isEnding { why = "Waits: \(scope.role) has not passed its test" }
             page.line.append(CrewLine(title: title(nil, [wake]), why: why, wake: wake.id))
+        }
+    }
+
+    static func waits(_ hold: RoleHold, _ role: String) -> String {
+        switch hold {
+        case .manual: return CrewCauses.hold(.paused, role: role)
+        case .budget: return CrewCauses.hold(.budget, role: role)
+        case .stop, .projectStop: return CrewCauses.hold(.stopped, role: role)
+        case .setup: return "Waits: \(role) is not finished"
         }
     }
 

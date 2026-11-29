@@ -129,7 +129,7 @@ enum CrewWordsSuite {
             t.expectEqual(card.title, "Checkout retry, tests")
             t.expectEqual(card.hint, "8 min, second try")
             t.expectEqual(card.live, "npm test: 42 passed, 1 skipped")
-            t.expectEqual(card.lines, ["Woken by director, by task at 09:19. Working on it alone: nobody else can take it."])
+            t.expectEqual(card.lines, ["Woken by director at 09:19, by task. Working on it alone: nobody else can take it."])
             t.expect(card.canStop)
             var quietRun = run()
             quietRun.quiet = quiet(16)

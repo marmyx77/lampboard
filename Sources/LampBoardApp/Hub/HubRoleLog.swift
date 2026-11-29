@@ -58,15 +58,16 @@ struct HubRoleLog: View {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if page?.earlier == true || start.map({ $0 > 0 }) == true {
-                        Button("Load earlier") { Task { await earlier() } }.buttonStyle(MockLinkStyle()).padding(.horizontal, 12).padding(.vertical, 4)
+                        Button("Load earlier") { Task { await earlier() } }.buttonStyle(MockLinkStyle()).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
                     }
                     ForEach(lines) { line in
                         HStack(alignment: .top, spacing: 8) {
                             Text(line.time).foregroundStyle(CrewInk.faint).frame(width: 62, alignment: .leading)
                             Text(line.text).foregroundStyle(ink(line.look)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                         }
-                        .font(.system(size: 11.5, design: .monospaced)).lineSpacing(3)
-                        .padding(.horizontal, 12).padding(.vertical, 1)
+                        // The mock's line of 1.6: 18.4.
+                        .font(.system(size: 11.5, design: .monospaced)).lineSpacing(4.4).frame(minHeight: 18.4)
+                        .padding(.horizontal, 12)
                         .id(line.id)
                     }
                     if lines.isEmpty { Text(CrewLog.noMatch).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(HubPalette.muted).padding(.horizontal, 12) }

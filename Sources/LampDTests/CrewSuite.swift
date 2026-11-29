@@ -28,7 +28,7 @@ enum CrewSuite {
         guard (try? process.run()) != nil else { return [] }
         let reader = LineReader(output.fileHandleForReading)
         input.fileHandleForWriting.write(Data((line + "\n").utf8))
-        _ = c.until(within) { !reader.answers.isEmpty }
+        _ = c.until(within) { !reader.answers.isEmpty || !process.isRunning }
         try? input.fileHandleForWriting.close()
         process.terminate()
         process.waitUntilExit()
@@ -122,15 +122,17 @@ enum CrewSuite {
             t.expectEqual(Set(acts.map(\.verb)), Set(CrewAsk.Verb.allCases.filter { !$0.isRead }), "every act there is")
             let files = TeamFolder.read(folder: c.folder).files
             for act in acts {
-                let answer = CrewSuite.ask(c, act, environment: agent)
-                t.expectEqual(answer?.ok, false, "\(act.verb.rawValue)")
-                t.expect(answer?.words?.contains("only the person may") == true, "\(act.verb.rawValue): \(answer?.words ?? "no answer")")
+                t.expectNil(CrewSuite.ask(c, act, environment: agent), "\(act.verb.rawValue): the link itself is the person's")
+                // And past the link: the desk reads who runs it.
+                let answer = CrewDesk(paths: c.paths, environment: ["HOME": c.home], caller: .agent("a run")).answer(act)
+                t.expectEqual(answer.ok, false, act.verb.rawValue)
+                t.expect(answer.words?.contains("only the person may") == true, "\(act.verb.rawValue): \(answer.words ?? "")")
             }
             t.expectEqual(c.run("work")?.state, .running)
             t.expectNil(c.run("work")?.stopRequestedAt)
             t.expectNil(standing(c, "cto"))
             t.expectEqual(TeamFolder.read(folder: c.folder).files, files)
-            t.expectEqual(CrewSuite.ask(c, CrewAsk(.team, project: "shop"), environment: agent)?.ok, true)
+            t.expectEqual(CrewDesk(paths: c.paths, environment: ["HOME": c.home], caller: .agent("a run")).answer(CrewAsk(.team, project: "shop")).ok, true)
             _ = CrewSuite.ask(c, .init(.stop, project: "shop", role: "ceo", task: "work"))
         },
     ]

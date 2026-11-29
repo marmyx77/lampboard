@@ -29,7 +29,7 @@ struct HubCrewChart: View {
         VStack(alignment: .leading, spacing: 0) {
             if let problem = crew.problems[key], host != nil { old(problem, crew.teams[key]?.at, host: host ?? "") }
             if let why = crew.teams[key]?.problem { CrewNote(look: .bad, icon: .know, title: "The team's life could not be read", text: why) { retry(host) } }
-            if many || filter != .all { filters(many: many) }
+            if many || filter != .all { filters(many: many) } else { Color.clear.frame(height: 8) }
             VStack(alignment: .leading, spacing: 6) {
                 you(page.you)
                 ForEach(page.conversations, id: \.id) { conversation($0) }
@@ -101,7 +101,9 @@ struct HubCrewChart: View {
                 (Text(node.name + " ").font(.system(size: 13, weight: .semibold)) + Text(node.badge).font(.system(size: 11.5)).foregroundColor(CrewInk.faint))
                     .css(13, .semibold).truncationMode(.tail)
                 Spacer(minLength: 4)
-                MockMachine(letter: HubProjectRow.machine(ref.host))
+                Text(HubProjectRow.machine(ref.host)).font(.system(size: 10, weight: .semibold)).foregroundStyle(CrewInk.faint)
+                    .padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16)
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(HubPalette.line2, lineWidth: 1))
             }
             Text((faded ? lastHeard : "") + node.text).crewWords(12, node.tone == .awaiting ? .semibold : .regular).foregroundStyle(CrewInk.tone(node.tone))
             if !node.how.isEmpty { Text(node.how).crewWords(11.5).foregroundStyle(CrewInk.faint) }

@@ -78,7 +78,11 @@ public enum CrewPage {
             if let until = run.quiet?.snoozedUntil { line += " Looks again at \(clock.hm(until))." }
             card.lines = [line]
         } else {
-            if let who = run.wokenBy { card.lines.append("Woken by \(who)" + (run.wokenAt.map { " at \(clock.hm($0))" } ?? "") + ". Working on it alone: nobody else can take it.") }
+            if let who = run.wokenBy {
+                // «director, by task» with the moment after the name.
+                let parts = who.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                card.lines.append("Woken by \(parts[0])" + (run.wokenAt.map { " at \(clock.hm($0))" } ?? "") + (parts.count > 1 ? ", \(parts[1])" : "") + ". Working on it alone: nobody else can take it.")
+            }
             if let until = run.quiet?.snoozedUntil, until > now { card.lines.append("You said wait. It is looked at again at \(clock.hm(until)).") }
         }
         if !reachable { card.lines.append("\(machine) does not answer: you cannot stop it from here. If you must, do it on \(machine).") }

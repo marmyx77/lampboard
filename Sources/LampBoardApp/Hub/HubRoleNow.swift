@@ -142,7 +142,7 @@ struct HubRoleNow: View {
             }
             if let live = card.live {
                 Text(live).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(CrewInk.termInk)
-                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    .lineSpacing(2).fixedSize(horizontal: false, vertical: true).frame(minHeight: 16.1).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10).padding(.vertical, 7)
                     .background(RoundedRectangle(cornerRadius: 7).fill(CrewInk.termBox))
                     .padding(.top, 8)
@@ -287,7 +287,7 @@ struct HubRoleSteps: View {
                 HStack(alignment: .top, spacing: 10) {
                     CrewGlyph(icon: step.mark == .done ? .check : step.mark == .failed ? .cross : .wait)
                         .foregroundStyle(step.mark == .done ? HubPalette.green : step.mark == .failed ? HubPalette.red : step.mark == .going ? MockLamp.color(.working) : CrewInk.faint)
-                        .frame(width: 18, alignment: .leading).padding(.top, 2)
+                        .frame(width: 18, alignment: .leading).padding(.top, 1)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(step.name).css(13)
                         if let small = step.small { Text(small).crewWords(12).foregroundStyle(HubPalette.muted) }
@@ -339,7 +339,8 @@ struct HubRoleTest: View {
             CrewBoxHead(title: title) { if !going { Button("Test again") { again() }.crew(.plain, .small).disabled(!context.canAct) } }
             HubRoleSteps(steps: CrewFailure.steps.enumerated().map { index, name in
                 let mark: HubRoleSteps.Mark = going ? .going : failure.map { index < $0.step ? .done : index == $0.step ? .failed : .waiting } ?? .done
-                return (name, mark, nil, failure.flatMap { index == $0.step ? detail($0, test) : nil })
+                let hint = mark == .done ? (index == 0 ? ProjectPage.tilde(context.ref.root, home: nil) : index == 2 ? context.live.account : nil) : nil
+                return (name, mark, hint, failure.flatMap { index == $0.step ? detail($0, test) : nil })
             })
             if let failure, !going {
                 CrewBoxFoot { Text(retries(failure)) }

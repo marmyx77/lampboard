@@ -52,8 +52,17 @@ final class HubCrewTestMachine {
 
     /// `{"crew": {"team", "pages", "log", "files", "history", "test", "offline", "refuse", "silent"}}`,
     /// `{"rolePage": {"root", "host", "id", "tab", "open": […], "summary", "revision"}}`.
-    static func apply(_ wish: [String: Any], teams: HubTeams, ref: ([String: Any]) -> HubProjectRef?) {
+    static func apply(_ wish: [String: Any], teams: HubTeams, ref: ([String: Any]) -> HubProjectRef?, window: NSWindow?) {
         let machine = shared
+        // The window drawn by itself, where nobody may photograph the screen (over ssh).
+        if let o = wish["picture"] as? [String: Any], let path = o["path"] as? String, let view = window?.contentView?.superview ?? window?.contentView {
+            if let w = o["width"] as? Double, let h = o["height"] as? Double { window?.setContentSize(NSSize(width: w, height: h)); window?.layoutIfNeeded() }
+            view.display()
+            if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            }
+        }
         if let o = wish["crew"] as? [String: Any] {
             if let team = decode(CrewTeam.self, o["team"]) { machine.team = team }
             if let pages = decode([CrewRolePage].self, o["pages"]) { machine.pages = Dictionary(pages.map { ($0.role.slug, $0) }, uniquingKeysWith: { _, b in b }) }

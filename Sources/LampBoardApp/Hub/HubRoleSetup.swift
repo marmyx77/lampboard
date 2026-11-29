@@ -76,7 +76,8 @@ struct HubRoleProposalPage: View {
         let whole = p.whole
         var settings = RoleSettings()
         if let whole { settings.wake = whole.wake; settings.every = whole.every }
-        var out: [(String, String)] = [("Reports to", p.reportsTo.flatMap { slug in live.roles.first { $0.slug == slug }?.name } ?? p.reportsTo ?? "you"),
+        let first = p.instructions.split(whereSeparator: \.isNewline).first.map(String.init) ?? p.why
+        var out: [(String, String)] = [("What it does", first), ("Reports to", p.reportsTo.flatMap { slug in live.roles.first { $0.slug == slug }?.name } ?? p.reportsTo ?? "you"),
                                        ("Agent", "\(agent), on \(host ?? "this Mac")")]
         if whole != nil { out.append(("Wakes", TeamChange.wake(settings).capitalizedFirst)) }
         out.append(("Cap", "\(TeamChange.tokens(p.tokens)) tokens a week, only if you say yes"))
@@ -148,7 +149,7 @@ struct HubRoleDraftPage: View {
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Saved on \(host ?? "this Mac") as you write. Not in the team until you finish.").crewWords(12).foregroundStyle(HubPalette.muted).padding(.top, 12)
+            Text("Saved on \(host ?? "this Mac") as you write. Not in the team until you finish.").crewWords(12).foregroundStyle(HubPalette.muted).padding(.top, 29)
             Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 12) {
                 GridRow {
                     CrewLabelled(label: "Name") { CrewField(label: "Name", text: $name) }

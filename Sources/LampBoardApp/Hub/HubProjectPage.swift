@@ -282,6 +282,7 @@ struct HubProjectPage: View {
             }
             .frame(maxWidth: 760, alignment: .leading)
         }
+        .frame(maxWidth: 760, alignment: .leading)
         .padding(.bottom, 16)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hub.project.team")

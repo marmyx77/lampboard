@@ -100,7 +100,7 @@ struct CrewBoxFoot<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             CrewRule()
-            HStack(spacing: 8, content: content).css(12.5, lines: nil).foregroundStyle(HubPalette.muted)
+            HStack(spacing: 8, content: content).font(.system(size: 12.5)).foregroundStyle(HubPalette.muted).frame(minHeight: MockLine.box(12.5))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 9)
         }
