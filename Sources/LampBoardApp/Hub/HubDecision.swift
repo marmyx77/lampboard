@@ -48,7 +48,7 @@ struct HubDecisionOption: View {
         }
         .padding(.horizontal, 13).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .inboxBox(HubPalette.panel, option.proposed ? InboxInk.accentLine : HubPalette.line2, radius: 10)
+        .inboxBox(HubPalette.panel, option.proposed ? InboxInk.accentLine : HubPalette.line2, radius: 10).measured("option " + option.title)
         .opacity(option.off == nil ? 1 : 0.7)
         .accessibilityElement(children: .contain).accessibilityIdentifier("hub.card.option.\(option.id)")
     }

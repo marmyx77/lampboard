@@ -60,7 +60,7 @@ struct HubInboxItemView: View {
         chips
         InboxBalanced {
             Text(item.title).tracking(-0.3).words(20, .bold, line: 1.25).foregroundStyle(HubPalette.ink)
-                .textSelection(.enabled).offset(y: 0.5).accessibilityIdentifier("hub.inbox.item.title")
+                .textSelection(.enabled).offset(y: 0.5).accessibilityIdentifier("hub.inbox.item.title").measured("title")
         }
         // A form's own words, where the plain page has the form written out.
         let says = feed.card(item.row)?.say ?? item.say

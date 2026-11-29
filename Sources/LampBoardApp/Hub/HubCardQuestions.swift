@@ -59,7 +59,7 @@ struct HubCardQuestion: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             (Text(ask.title).fontWeight(.semibold).foregroundColor(ask.problem == nil ? HubPalette.ink : InboxInk.redInk)
-                + Text(ask.required ? "" : "  optional").font(.system(size: 12)).foregroundColor(HubPalette.muted)).words(14, line: 1.35)
+                + Text(ask.required ? "" : "  optional").font(.system(size: 12)).foregroundColor(HubPalette.muted)).words(14, line: 1.35).measured("ask " + ask.title)
             if let help = ask.help { Text(help).words(12.5).foregroundStyle(HubPalette.muted).padding(.top, 2) }
             answer
             if let problem = ask.problem { CardError(text: problem) }

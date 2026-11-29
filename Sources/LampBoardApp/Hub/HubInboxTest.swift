@@ -68,6 +68,7 @@ extension HubInboxFeed {
         out["draft"] = text(item.row.id)
         out["attached"] = drafts.files[item.row.id]?.count ?? 0
         if let card { out["card"] = cardReport(item, card) }
+        if HubMeasure.on { out["frames"] = HubMeasure.report }
         out["details"] = (item.details + (card?.details ?? [])).map { "\($0.name): \($0.text)" }
         return out
     }
@@ -150,6 +151,7 @@ extension HubInboxFeed {
             machine.refusals.send((HubInboxTestMachine.host, refusal))
         }
         if let name = wish["picture"] as? String { return Self.picture(name) }
+        if let on = wish["measure"] as? Bool { HubMeasure.on = on; HubMeasure.frames = [] }
         if let key = wish["key"] as? String { return self.key(key) }
         return true
     }

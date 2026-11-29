@@ -134,7 +134,7 @@ struct CardPickRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { hovering = $0 }
-        .accessibilityIdentifier("hub.card.\(id)")
+        .accessibilityIdentifier("hub.card.\(id)").measured("pick " + title)
         .accessibilityLabel([title, detail, proposal ? "agent's proposal" : beside].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -162,6 +162,7 @@ struct CardBox<Head: View, Content: View, Foot: View>: View {
         }
         .padding(1)
         .inboxBox(HubPalette.panel, HubPalette.line, radius: 10)
+        .measured("box \(Head.self)")
         .padding(.top, top)
     }
 }
@@ -187,6 +188,7 @@ struct CardNoteBox<Acts: View>: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .inboxBox(fill, edge)
+        .measured("note " + note.title)
         .padding(.top, 12)
         .accessibilityElement(children: .contain)
     }
@@ -209,7 +211,7 @@ struct CardNoteBox<Acts: View>: View {
 struct CardError: View {
     let text: String
     var body: some View {
-        Text(text).words(12).foregroundStyle(InboxInk.redInk).padding(.top, 4).accessibilityIdentifier("hub.card.error")
+        Text(text).words(12).foregroundStyle(InboxInk.redInk).measured("error " + text).padding(.top, 4).accessibilityIdentifier("hub.card.error")
     }
 }
 
@@ -240,7 +242,7 @@ struct CardTextField: View {
             .frame(maxWidth: width ?? .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 7).fill(CardInk.window))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? HubPalette.accent : bad ? HubPalette.red : HubPalette.line2, lineWidth: focused ? 2 : 1))
-            .accessibilityIdentifier("hub.card.field.\(id)").accessibilityLabel(label)
+            .accessibilityIdentifier("hub.card.field.\(id)").accessibilityLabel(label).measured("field " + id)
     }
 }
 
@@ -262,7 +264,7 @@ struct CardTextArea: View {
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(RoundedRectangle(cornerRadius: 7).fill(CardInk.window))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? HubPalette.accent : bad ? HubPalette.red : HubPalette.line2, lineWidth: focused ? 2 : 1))
-            .accessibilityIdentifier("hub.card.field.\(id)").accessibilityLabel(label)
+            .accessibilityIdentifier("hub.card.field.\(id)").accessibilityLabel(label).measured("field " + id)
     }
 }
 

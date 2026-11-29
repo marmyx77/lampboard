@@ -84,7 +84,7 @@ struct HubCard: View {
                     HubCardPerson()
                     Text(card.body == .unreadable ? "Nobody can answer it yet" : card.audience).ink(12)
                 }
-                .foregroundStyle(HubPalette.muted).accessibilityElement(children: .combine).accessibilityIdentifier("hub.card.audience")
+                .foregroundStyle(HubPalette.muted).accessibilityElement(children: .combine).accessibilityIdentifier("hub.card.audience").measured("audience")
             }
             if case .decision = card.body, card.press(.none) != nil {
                 Button("None of these") { feed.press(card: .none) }.buttonStyle(InboxButtonStyle.acts()).accessibilityIdentifier("hub.card.act.none")
@@ -137,7 +137,7 @@ struct HubCardButton: View {
     let id: String
 
     var body: some View {
-        Button(title) { feed.press(card: act) }.buttonStyle(style).disabled(off).accessibilityIdentifier("hub.card.act.\(id)")
+        Button(title) { feed.press(card: act) }.buttonStyle(style).disabled(off).accessibilityIdentifier("hub.card.act.\(id)").measured("button " + title)
     }
 }
 

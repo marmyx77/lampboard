@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import LampBoardCore
 
 /// A card as the tests read it (fake home only).
@@ -52,4 +53,39 @@ extension HubInboxFeed {
         guard let png = bitmap.representation(using: .png, properties: [:]) else { return false }
         return (try? png.write(to: AppConfig.homeDirectory.appendingPathComponent(".lampboard/" + name))) != nil
     }
+}
+
+/// Where the page's pieces are, for a test that compares them with the mock's (fake home only).
+@MainActor
+enum HubMeasure {
+    /// Off until a test asks: nothing is measured for a person.
+    static var on = false
+    static var frames: [(key: String, frame: CGRect)] = []
+    static func record(_ key: String, _ frame: CGRect) {
+        frames.removeAll { $0.key == key }
+        frames.append((key, frame))
+    }
+    static var report: [[Any]] {
+        frames.map { [$0.key, ($0.frame.minX * 10).rounded() / 10, ($0.frame.minY * 10).rounded() / 10, ($0.frame.width * 10).rounded() / 10, ($0.frame.height * 10).rounded() / 10] }
+    }
+}
+
+struct HubMeasured: ViewModifier {
+    let key: String
+    func body(content: Content) -> some View {
+        if HubMeasure.on {
+            content.background(GeometryReader { geo in
+                Color.clear
+                    .onAppear { HubMeasure.record(key, geo.frame(in: .global)) }
+                    .onChange(of: geo.frame(in: .global)) { HubMeasure.record(key, $1) }
+            })
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Its frame, named, where a test asked for frames.
+    func measured(_ key: String) -> some View { modifier(HubMeasured(key: key)) }
 }
