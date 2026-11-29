@@ -4,13 +4,16 @@
 //
 // Left out on purpose, so that it is not reported: comments, white space, quotes,
 // parentheses, semicolons, trailing commas, `export`, visibility, `const` or `let`,
-// type annotations on values, `as`, `satisfies`, `!`, and what a local is called.
+// type annotations on values, `as`, `satisfies`, `!`, the classes and styles of a page,
+// and what a local is called.
 // Kept: every literal, every call, every property name, the order of statements, and
 // the whole of an interface, a type or an enum.
 import { createHash } from "node:crypto";
 
 const DROPPED_MODIFIERS = new Set(["ExportKeyword", "DefaultKeyword", "DeclareKeyword", "PublicKeyword",
   "PrivateKeyword", "ProtectedKeyword", "ReadonlyKeyword", "OverrideKeyword", "ConstKeyword"]);
+
+const LOOKS = new Set(["className", "style", "data-testid", "data-slot"]);
 
 export const digest = (text) => createHash("sha1").update(text).digest("hex").slice(0, 12);
 
@@ -72,6 +75,8 @@ export function canonical(ts, root, { self = null } = {}) {
       if (ts.isTypeParameterDeclaration(n)) return;
     }
     if (ts.isEmptyStatement(n)) return;
+    // How a page looks: its classes and its styles are nothing to a Swift one.
+    if (ts.isJsxAttribute(n) && LOOKS.has(n.name.getText())) return;
     const scope = scopeOf(n);
     if (scope) scopes.push(scope);
     emit(n);

@@ -15,6 +15,8 @@ const FAULTS = [
   ["literals are not compared", "lib/canon.mjs", "if (ts.isNumericLiteral(n) || ts.isBigIntLiteral(n)) return out.push(n.text);", "if (ts.isNumericLiteral(n)) return out.push(\"0\");"],
   ["operators are not compared", "lib/canon.mjs", "open(n);\n    emitInside(n);", "if (n.kind === K.AmpersandAmpersandToken || n.kind === K.BarBarToken) return;\n    open(n);\n    emitInside(n);"],
   ["parentheses are compared", "lib/canon.mjs", "if (ts.isParenthesizedExpression(n) || ", "if ("],
+  ["classes and styles are compared", "lib/canon.mjs", "if (ts.isJsxAttribute(n) && LOOKS.has(n.name.getText())) return;", ""],
+  ["the words of a page are not compared", "lib/canon.mjs", "if (text) out.push(JSON.stringify(text));", ""],
   ["a shorthand is not its long form", "lib/canon.mjs", "if (ts.isShorthandPropertyAssignment(n)) {", "if (false) {"],
   ["a name has one declaration", "lib/compare.mjs", "const own = old.filter((d) => d.hash === hook.hash);", "const own = old.slice(-1);"],
   ["default exports have no name", "lib/declarations.mjs", "return n.name ? n.name.text : \"default\";", "return n.name ? n.name.text : null;"],

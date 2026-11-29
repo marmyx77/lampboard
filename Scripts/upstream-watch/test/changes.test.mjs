@@ -19,6 +19,8 @@ found("an interface", edit("src/throttle.ts", "count?: number", "count: number")
 found("the type of a field", edit("src/throttle.ts", "name: string;", "name: number;"), ["code changed: src/throttle.ts#Shape"]);
 found("an operator", edit("src/throttle.ts", "this.open && x", "this.open || x"), ["code changed: src/throttle.ts#Gate.check"]);
 found("a property's name", edit("src/pack.ts", "{ ms, unit }", "{ ms, name: unit }"), ["code changed: src/pack.ts#pack"]);
+found("a word of a page", edit("src/Card.tsx", "Waiting", "Waiting for you"), ["code changed: src/Card.tsx#Card"]);
+found("an attribute of a page that does something", edit("src/Card.tsx", "id=\"x\"", "id=\"y\""), ["code changed: src/Card.tsx#Card"]);
 found("a default export", edit("src/throttle.ts", "return x + 1", "return x + 2"), ["code changed: src/throttle.ts#default"]);
 found("a method of what a factory returns, whole and in part", edit("src/service.ts", "if (row.closed) throw new Error(\"closed\");", "if (row.closed && !patch.force) throw new Error(\"closed\");"),
   ["code changed: src/service.ts#makeService.update"], (f) => assert.deepEqual(f[0].rows, ["T-A2", "T-P1"]));

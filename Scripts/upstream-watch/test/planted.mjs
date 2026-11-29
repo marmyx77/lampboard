@@ -56,6 +56,10 @@ export default function (x: number) { return x + 1; }
   return value();
 }
 `,
+  "src/Card.tsx": `export function Card({ title }: { title: string }) {
+  return <div className="a b" style={{ top: 1 }}><h1 id="x">{title}</h1><p>Waiting</p></div>;
+}
+`,
   "src/pack.ts": `export function pack(ms: number) {
   const unit = "ms";
   return { ms, unit };
@@ -129,7 +133,7 @@ export function registerFor(reader, commit) {
       line("T-A1", "ported", "delivered", [hook("src/throttle.ts#wait"), hook("src/throttle.ts#LIMIT"), hook("src/throttle.ts#Gate.check"), hook("src/throttle.ts#default"), hook("src/throttle.ts#Shape")], [cases("src/throttle.test.ts", "same")]),
       line("T-A2", "adapted", "delivered", [hook("src/service.ts#makeService.update")], []),
       line("T-A3", "adapted", "delivered", [hook("src/routes.ts#routes.POST /things")], []),
-      line("T-A4", "ported", "delivered", [hook("src/twice.ts#one.value"), hook("src/pack.ts#pack")], [cases("src/table.test.ts", "same")]),
+      line("T-A4", "ported", "delivered", [hook("src/twice.ts#one.value"), hook("src/pack.ts#pack"), hook("src/Card.tsx#Card")], [cases("src/table.test.ts", "same")]),
       line("T-A5", "ported", "delivered", [hook("docs/manual.md#Asking")], []),
       line("T-R1", "not-taken", "refused", [hook("src/refused.ts#multiTenant")], [cases("src/refused.test.ts", "not-ported")]),
       line("T-L1", "later", "to do", [hook("src/later.ts#notYet")], []),
