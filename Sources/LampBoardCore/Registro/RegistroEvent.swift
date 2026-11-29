@@ -94,6 +94,15 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         /// The person sent a line of their own in the conversation they had opened
         /// from the item, in the Hub's own terminal: the app passed on the keys.
         case spoke(item: String, device: String)
+        /// Put away until it changes, by the person or by the rule of time; and back.
+        case archived(item: String, by: String)
+        case restored(item: String, by: String)
+        /// Never put away by itself.
+        case kept(item: String, by: String)
+        /// By when the person wants to decide it, set by them or by an agent.
+        case triaged(item: String, decideBy: String, by: String)
+        /// Marked as not read: its dot is there again on every device.
+        case unread(item: String, device: String)
     }
 }
 
@@ -133,6 +142,10 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case spoke
         /// The person's answer to a request, in its shape (D237), or none to it.
         case respond, skip, dismiss
+        /// Put away until it changes, brought back, never put away by itself, not read
+        /// yet, by when, taken back from everyone (D350–D352).
+        case archive, restore, keep, unread, withdraw
+        case decideBy = "decide_by"
     }
 
     public var item: String
@@ -154,10 +167,12 @@ public struct RegistroAction: Codable, Equatable, Sendable {
     /// For `respond`: the response's JSON. For `skip`, `cancel` true ends questions.
     public var response: Engine.JSON?
     public var cancel: Bool?
+    /// For `give`: who had it when the person read it, as `facts.givenTo` said; empty, nobody.
+    public var holder: String?
 
     public init(item: String, verb: Verb, option: String? = nil, text: String? = nil, until: Date? = nil,
                 to: String? = nil, seq: Int? = nil, files: [String]? = nil, step: Int? = nil, on: Bool? = nil, version: Int? = nil,
-                response: Engine.JSON? = nil, cancel: Bool? = nil) {
+                response: Engine.JSON? = nil, cancel: Bool? = nil, holder: String? = nil) {
         self.item = item
         self.verb = verb
         self.option = option
@@ -171,6 +186,7 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         self.version = version
         self.response = response
         self.cancel = cancel
+        self.holder = holder
     }
 
     /// Bytes of a response: the longest form, every answer written.
@@ -198,7 +214,9 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case .respond:
             guard let response else { return "an answer to a request carries its response" }
             if ((try? JSONEncoder().encode(response).count) ?? .max) > Self.maxResponse { return "a response is at most \(Self.maxResponse / 1024) KB" }
-        case .skip, .dismiss:
+        case .decideBy:
+            if !ItemTriage.isWhen(to ?? "") { return "by when is today, this_week, whenever or a day (yyyy-MM-dd)" }
+        case .skip, .dismiss, .withdraw:
             if let text, text.count > 4000 { return "a reason is at most 4000 characters" }
         case .give:
             if (to ?? "").isEmpty { return "give says to whom" }
@@ -236,6 +254,13 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case .say: return nil
         // Written with the request's own row, in one write (`RequestDesk`).
         case .respond, .skip, .dismiss: return nil
+        case .archive: return RegistroEvent(at: now, .archived(item: item, by: device))
+        case .restore: return RegistroEvent(at: now, .restored(item: item, by: device))
+        case .keep: return RegistroEvent(at: now, .kept(item: item, by: device))
+        case .unread: return RegistroEvent(at: now, .unread(item: item, device: device))
+        case .decideBy: return RegistroEvent(at: now, .triaged(item: item, decideBy: to ?? "whenever", by: device))
+        // Written after what its agent is told of it (`ItemDesk`).
+        case .withdraw: return RegistroEvent(at: now, .closed(item: item, reason: .withdrawn, by: device))
         }
     }
 }

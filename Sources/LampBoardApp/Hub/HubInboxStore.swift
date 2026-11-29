@@ -10,6 +10,7 @@ final class HubInboxStore {
 
     private let folder: URL
     private var file: URL { folder.appendingPathComponent("drafts.json") }
+    private var view: URL { folder.appendingPathComponent("view.json") }
     private var pending: DispatchWorkItem?
 
     init(folder: URL = AppConfig.supportDirectory.appendingPathComponent("inbox-drafts", isDirectory: true)) {
@@ -43,6 +44,22 @@ final class HubInboxStore {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
+    // MARK: - How they look at it
+
+    func loadView() -> InboxView {
+        (try? Data(contentsOf: view)).flatMap { try? Self.decoder.decode(InboxView.self, from: $0) } ?? InboxView()
+    }
+
+    func save(_ looking: InboxView) {
+        do {
+            try makeFolder()
+            try Self.encoder.encode(looking).write(to: view, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: view.path)
+        } catch {
+            Diagnostics.log("inbox: the view was not kept: \(error)")
+        }
+    }
+
     // MARK: - Pictures
 
     /// A picture copied beside the drafts: its name here, or why it is not taken.
@@ -65,7 +82,7 @@ final class HubInboxStore {
 
     /// What nothing needs any more goes.
     func prune(_ kept: Set<String>) {
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name != "drafts.json" && !kept.contains(name) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !["drafts.json", "view.json"].contains(name) && !kept.contains(name) {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
         }
     }

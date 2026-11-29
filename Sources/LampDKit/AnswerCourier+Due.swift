@@ -9,7 +9,7 @@ extension AnswerCourier {
     public static func messages(_ state: RegistroState, now: Date, only: Set<String>? = nil) -> [(entry: RegistroState.Entry, word: RegistroState.Word)] {
         state.all.filter { only?.contains($0.item.id) ?? true }.flatMap { entry in
             entry.thread.filter { word in
-                (word.message.by == "you" && (word.message.what == nil || word.message.what == "takeback") || word.message.what == RequestDesk.changedWord || word.message.what == RequestDesk.outcomeWord && word.message.by == "rule")
+                (word.message.by == "you" && (word.message.what == nil || word.message.what == "takeback" || [ItemMessage.withdrawn, ItemMessage.askedBack].contains(word.message.what)) || word.message.what == RequestDesk.changedWord || word.message.what == RequestDesk.outcomeWord && word.message.by == "rule")
                     && now.timeIntervalSince(max(word.message.at, word.way.from ?? word.message.at)) <= window
                     && !word.way.delivered && !word.way.unknown && word.way.failures < maxFailures
             }.map { (entry, $0) }

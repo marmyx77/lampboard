@@ -104,6 +104,11 @@ public struct RegistroInbox: Sendable {
                       var row = Self.row(entry, context, route: route, parked: true) {
                 Self.dress(&row, entry, context, route: route)
                 more.append(row)
+            } else if entry.archive != nil {
+                // Put away: asked by the page, unless words of theirs did not arrive.
+                guard entry.isOpen, var row = Self.row(entry, context, route: route, parked: true) else { continue }
+                Self.dress(&row, entry, context, route: route)
+                if row.place?.view != ItemPlace.View.archived.rawValue { more.append(row) }
             } else if entry.isOpen, entry.snoozedUntil.map({ $0 <= context.now }) ?? true {
                 // Not shown, and not forgotten: being checked, or with its
                 // agent or its director first.
@@ -184,7 +189,7 @@ public struct RegistroInbox: Sendable {
     /// One entry as the new Inbox shows it, whatever its age: a page of the history.
     public static func row(_ entry: RegistroState.Entry, context: Context) -> Row? {
         let route = context.route(entry)
-        guard var row = row(entry, context, route: route) else { return nil }
+        guard var row = row(entry, context, route: route, parked: entry.isOpen && entry.archive != nil) else { return nil }
         dress(&row, entry, context, route: route)
         return row
     }
@@ -236,6 +241,7 @@ public struct RegistroInbox: Sendable {
             if item.kind == .blocked { return nil }
             return row
         }
+        if !parked, entry.archive != nil { return nil }
         if !parked, let until = entry.snoozedUntil, until > now { return nil }
 
         switch item.kind {
@@ -356,6 +362,8 @@ public enum RegistroInboxJSON {
         public init(_ rows: [RowPayload]) {
             self.init()
             for row in rows {
+                // Nothing new in it, or goes on by itself: not asked of the person (D353).
+                if row.isQuiet { continue }
                 switch row.place.map({ ($0.view, $0.group) }) {
                 case ("todo", "decide")?: decide += 1; minutes += row.facts?.estimate ?? 0
                 case ("todo", "do")?: self.do += 1; minutes += row.facts?.estimate ?? 0
@@ -378,7 +386,7 @@ public enum RegistroInboxJSON {
     }
 
     /// What this `lampd` takes beyond 2.6: a button whose word is missing is not drawn.
-    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version", "request"]
+    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version", "request", "archive"]
 
     public struct RowPayload: Codable, Sendable, Equatable {
         public var id: String

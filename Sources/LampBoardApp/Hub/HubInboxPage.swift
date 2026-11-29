@@ -71,6 +71,7 @@ struct HubInboxItemView: View {
         ForEach(item.notes, id: \.self) { Text($0).words(13).foregroundStyle(HubPalette.muted).padding(.top, 10) }
         HubInboxTrip(feed: feed, clock: feed.clock, item: item)
         HubInboxAsk(feed: feed, item: item)
+        HubListClose(feed: feed, item: item)
         if let said = feed.said {
             Text(said).words(12.5).foregroundStyle(feed.saidBad ? InboxInk.redInk : HubPalette.muted).padding(.top, 10)
                 .accessibilityIdentifier("hub.inbox.sent")
@@ -96,6 +97,7 @@ struct HubInboxItemView: View {
         case "decide": return InboxInk.accentInk
         case "do": return HubPalette.amberInk
         case "know": return InboxInk.redInk
+        case "grey": return HubPalette.inkSoft
         default: return HubPalette.greenInk
         }
     }
@@ -105,6 +107,7 @@ struct HubInboxItemView: View {
         case "decide": return HubPalette.accentSoft
         case "do": return HubPalette.amberSoft
         case "know": return InboxInk.redSoft
+        case "grey": return HubPalette.soft
         default: return InboxInk.greenSoft
         }
     }

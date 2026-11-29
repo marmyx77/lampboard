@@ -180,8 +180,8 @@ extension RegistroItem {
 
 /// Where a row stands in the new Inbox: the view, and its section there.
 public struct ItemPlace: Codable, Sendable, Hashable {
-    public enum View: String, Sendable { case todo, waiting, done, expired }
-    public enum Group: String, Sendable { case decide, `do`, know, stuck, agent, check, later, answered, closed, told, expired }
+    public enum View: String, Sendable { case todo, waiting, done, expired, archived, blocked }
+    public enum Group: String, Sendable { case decide, `do`, know, stuck, agent, check, later, answered, closed, told, expired, archived, blocked }
 
     public var kind: String
     public var view: String
@@ -212,6 +212,8 @@ public struct ItemPlace: Codable, Sendable, Hashable {
             if [.decided, .delivered, .readyToTry].contains(entry.item.kind), !person { return ItemPlace(ask, .done, .told) }
             return ItemPlace(ask, .done, person ? .answered : .closed)
         }
+        // Put away: not answered and not done (D350).
+        if entry.archive != nil { return ItemPlace(ask, .archived, .archived) }
         if let until = entry.snoozedUntil, until > now { return ItemPlace(ask, .waiting, .later) }
         switch entry.item.kind {
         case .delivered where !entry.item.verified: return ItemPlace(ask, .waiting, .check)

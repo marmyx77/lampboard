@@ -120,6 +120,8 @@ public enum CloseReason: String, Codable, Sendable {
     case staleTarget = "stale_target"
     /// A choice nobody made in its time: not done, nothing happened. It opens again.
     case lapsed
+    /// Taken back from everyone by the person: no yes and no no. Its agent is told.
+    case withdrawn
 }
 
 /// Why a role waits: a closed list (Paperclip's assigned-work invariant). Open

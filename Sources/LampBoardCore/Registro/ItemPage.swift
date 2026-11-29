@@ -588,10 +588,16 @@ public struct ItemWords: Sendable {
         case .expiredHeld?: return "no answer\(at): nothing ran"
         case .taskClosed?: return "closed with its task"
         case .lapsed?: return "expired\(at): nobody chose, and nothing happened"
+        case .withdrawn?: return "withdrawn\(by)\(at)" + (withdrawnWhy(row).map { ": \"\($0)\"" } ?? "")
         case .staleTarget?: return "what it was about changed before it was answered"
         case .seenInConversation?: return "a message came into its conversation after it\(at)"
         case nil: return "closed\(at)" + (row.closeReason.map { ": \($0.replacingOccurrences(of: "_", with: " "))" } ?? "")
         }
+    }
+
+    /// What the person said as they withdrew it.
+    private func withdrawnWhy(_ row: RegistroInboxJSON.RowPayload) -> String? {
+        row.facts?.thread?.last { $0.message.what == ItemMessage.withdrawn }?.message.text.trimmed.nilIfEmpty
     }
 
     func provenance(_ row: RegistroInboxJSON.RowPayload) -> [String] {

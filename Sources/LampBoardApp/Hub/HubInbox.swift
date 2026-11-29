@@ -19,8 +19,21 @@ final class HubInboxFeed: ObservableObject {
     @Published var looking = InboxList.Looking() { didSet { if looking != oldValue { refresh() } } }
     @Published private(set) var list = InboxList(rows: [], looking: .init(), now: Date())
     @Published var opened: Opened?
-    /// The project picker's chips, open.
+    /// The View panel, open.
     @Published var picking = false
+    /// What is put away or taken back here and not heard back; and what was done to those
+    /// with nothing new.
+    @Published var hides = InboxHides()
+    @Published var bulk: Bulk?
+    /// «Withdraw all of these», listed and not done.
+    @Published var bulkOpen = false
+    /// The menu to close, and the withdrawal it opens.
+    @Published var closing = false
+    @Published var withdrawing = false
+    @Published var withdrawWords = ""
+    /// The order held while the person has their hand on the list.
+    var pin: OrderPin?
+    var attention = OrderAttention(view: "", now: Date())
     /// The step whose Copy was just pressed.
     @Published var copied: Int?
     /// The day of «Not now…»'s own field.
@@ -67,6 +80,7 @@ final class HubInboxFeed: ObservableObject {
         files = HubInboxFiles(link: link, store: store)
         done = HubInboxDone(link: link)
         store.prune(drafts.kept)
+        looking.desk = store.loadView()
         link.inboxes.receive(on: RunLoop.main).sink { [weak self] in self?.arrived($0) }.store(in: &watches)
         link.refusals.receive(on: RunLoop.main).sink { [weak self] host, refused in self?.refused(host: host, refused) }.store(in: &watches)
         done.$rows.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh() }.store(in: &watches)
@@ -97,6 +111,7 @@ final class HubInboxFeed: ObservableObject {
         machines = inboxes
         inbox = RegistroInboxJSON.merge(inboxes)
         for row in rows { heardOf(row) }
+        hides.heard(rows, now: Date())
         if drafts.seen.count > 300 {
             let here = Set(rows.map(\.id))
             drafts.seen = drafts.seen.filter { here.contains($0.key) }
@@ -129,7 +144,12 @@ final class HubInboxFeed: ObservableObject {
     var rows: [RegistroInboxJSON.RowPayload] { InboxList.rows(inbox) }
 
     func refresh() {
-        list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), local: drafts.local, looking: looking, now: Date())
+        let now = Date()
+        // Another list, or nobody's hand on this one for a while: it takes its new order.
+        if attention.show(listKey, now: now) != nil || attention.tick(now: now) != nil { pin = nil }
+        list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), local: drafts.local, hides: hides, looking: looking,
+                         now: now, pin: pin)
+        pin = list.pin
         // The one number, on the Dock too (§4.1): all of To do.
         let badge = DockTile.badge(needsYou: list.todoCount)
         if let tile = NSApp?.dockTile, tile.badgeLabel != badge { tile.badgeLabel = badge }
@@ -171,29 +191,41 @@ final class HubInboxFeed: ObservableObject {
     }
 
     func choose(_ id: String?) {
+        attention.touched(now: Date())
         var next = looking
         next.chosen = id
         if next.sticky != id { next.sticky = nil }
         if let row = find(id) {
             // An item of another project, opened from elsewhere, is not hidden by a filter.
-            if let project = next.project, row.project != project { next.project = nil }
-            if list.view(row) == .todo { next.view = .todo }
+            if let project = next.desk.project, row.project != project { next.desk.project = nil }
+            if list.view(row) == .todo, !row.goesOn { next.view = .todo }
             if let reply = row.replyId, drafts.seen[row.id] != reply { change { $0.seen[row.id] = reply } }
         }
         if id != looking.chosen {
             clearSaid()
             detailsOpen = false
             copied = nil
+            hides.forgetRefusal(looking.chosen ?? "")
         }
         opened = nil
+        closing = false
+        withdrawing = false
         looking = next
         // What is done is not seen again.
-        if let id, let row = find(id), row.view != .done { act(id, .seen) }
+        if let id, let row = find(id), ![.done, .expired, .blocked].contains(row.view) { act(id, .seen) }
     }
 
     /// Opened from elsewhere (the project page, a notification): its own view.
     func open(_ id: String) {
-        if let row = find(id) { looking.view = list.view(row) }
+        if let row = find(id) {
+            let view = list.view(row)
+            looking.view = row.goesOn || view == .blocked ? .waiting : [.archived, .expired].contains(view) ? .done : view
+            looking.place = view == .archived ? .archived : view == .expired ? .expired : .kept
+            // What hides it is let go: it was asked for by name.
+            if !looking.desk.shows(row, view: looking.view, now: Date(), calendar: .current) { look { $0 = $0.clear } }
+            if row.stale != nil { looking.staleOpen = true }
+            if looking.place != .kept { done.ask(looking, machines) }
+        }
         choose(id)
     }
 
@@ -203,26 +235,27 @@ final class HubInboxFeed: ObservableObject {
         next.sticky = nil
         looking = next
         opened = nil
+        picking = false
         if view == .done { done.ask(looking, machines) }
+        if view == .waiting { done.askBlocked(machines) }
         if !list.listed.contains(where: { $0.id == looking.chosen }) { choose(list.listed.first?.id) }
     }
 
     /// Only this project's items, until «All».
     func showOnly(_ name: String?) {
-        looking.project = name
+        look { $0.project = name }
         picking = false
-        if looking.view == .done { done.ask(looking, machines) }
-        if !list.listed.contains(where: { $0.id == looking.chosen }) { choose(list.listed.first?.id) }
     }
 
     func search(_ words: String) {
         guard words != looking.query else { return }
         looking.query = words
-        done.ask(looking, machines, soon: true)
+        if looking.view == .done { done.ask(looking, machines, soon: true) }
     }
 
     func searchBy(_ who: String) {
         looking.by = who
+        looking.place = .kept
         done.ask(looking, machines)
     }
 

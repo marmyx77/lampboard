@@ -41,6 +41,10 @@ public struct ItemDesk {
         switch action.verb {
         case .give:
             guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
+            // Given by somebody else since it was read: the first stands (A-A09).
+            if let holder = action.holder, let has = entry.givenTo, has != holder, has != action.to {
+                return no(.alreadyGiven, "it was given to \(GiveTarget.name(of: has)) first" + (entry.givenAt.map { ", at " + ItemWords(now: now).when($0) } ?? "") + ". It stays there")
+            }
             // A name nobody answers to would take the item away and tell no one.
             guard let to = action.to, to != "you" else { return nil }
             let reach = ItemReach(paths: paths, state: state)
@@ -91,7 +95,21 @@ public struct ItemDesk {
         case .close:
             guard entry.isOpen || entry.isPending else { return no(.closed, "\(action.item) is closed already") }
             if entry.isOpen, entry.item.kind == .problem, entry.hasCheck { return no(.checkCloses, "its check closes it, not a word") }
-        case .seen, .snooze, .done, .clear, .acceptUnverified, .respond, .skip, .dismiss:
+        case .snooze:
+            if let until = action.until, until <= now { return no(.past, "that day has passed") }
+        case .archive:
+            guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
+            guard entry.archive == nil else { return no(.notArchived, "\(action.item) is put away already") }
+        case .restore:
+            guard entry.archive != nil else { return no(.notArchived, "\(action.item) is not put away") }
+        case .keep, .unread, .decideBy:
+            guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
+        case .withdraw:
+            guard entry.isOpen else {
+                return ItemRefusal.settledFirst(entry) ?? no(.closed, "\(action.item) is closed already")
+            }
+            if let why = entry.withdrawRefusal { return no(.cannotWithdraw, why) }
+        case .seen, .done, .clear, .acceptUnverified, .respond, .skip, .dismiss:
             break
         }
         return nil
@@ -162,12 +180,24 @@ public struct ItemDesk {
             try store.append(event)
             return [event]
         }
+        if action.verb == .withdraw {
+            // Its agent is told first, then it closes: closed with nobody told would be a silence.
+            var events = [message(ItemMessage.withdrawn, action.text?.trimmed ?? "")]
+            if let close = action.event(at: now, device: device) { events.append(close) }
+            try store.append(events)
+            return events
+        }
         // A line after a line is one word: the second says nothing the first did not.
         if action.verb == .spoke, let entry = store.state()[action.item], entry.personSpokeLast, entry.thread.last?.message.what == "spoke" { return [] }
         guard let event = action.event(at: now, device: device) else { return [] }
         var events = [event]
         // What they said as they gave it, in its conversation.
         if action.verb == .give, action.to != "you", let words = action.text?.trimmed, !words.isEmpty { events.insert(message(ItemMessage.gift, words), at: 0) }
+        // Its agent was told it was withdrawn, or may have been: it is told that it is asked again.
+        if action.verb == .reopen, let entry = store.state()[action.item], entry.closed?.reason == .withdrawn,
+           let told = entry.thread.last(where: { $0.message.what == ItemMessage.withdrawn }), told.way.delivered || told.way.unknown {
+            events.append(message(ItemMessage.askedBack, ""))
+        }
         // The agent has the answer, or may have: it is told that it was taken back.
         if action.verb == .change, let way = store.state()[action.item]?.delivery, way.delivered || way.unknown { events.append(message("takeback", "")) }
         if action.verb == .split, let entry = store.state()[action.item], let rest = Self.rest(of: entry, now: now) {
@@ -206,7 +236,7 @@ public struct ItemDesk {
     public func follow(_ action: RegistroAction, device: String, now: Date) -> [RegistroEvent] {
         let store = RegistroStore(paths: paths)
         switch action.verb {
-        case .answer, .give, .undo, .say, .change, .retry, .respond, .skip, .dismiss:
+        case .answer, .give, .undo, .say, .change, .retry, .respond, .skip, .dismiss, .withdraw, .reopen:
             return AnswerCourier(paths: paths).run(now: now, only: [action.item])
         case .did:
             guard let entry = store.state()[action.item], entry.isOpen, entry.checkAskedAt != nil, let command = entry.item.check else { return [] }
@@ -224,7 +254,7 @@ public struct ItemDesk {
                 }
                 return (try? store.append(event)) != nil ? [event] : []
             }) ?? []
-        case .seen, .snooze, .done, .clear, .acceptUnverified, .split, .tick, .wake, .reopen, .join, .close, .spoke:
+        case .seen, .snooze, .done, .clear, .acceptUnverified, .split, .tick, .wake, .join, .close, .spoke, .archive, .restore, .keep, .unread, .decideBy:
             return []
         }
     }

@@ -8,7 +8,7 @@ public struct ItemButton: Sendable, Equatable, Identifiable {
         // Said to its agent: held six seconds.
         case option(String), prior, pictures, give(String), already, notMine
         // Done at once.
-        case did, tick(Int, Bool), snooze(Date), wake, reopen, undo, change, retry(String?), close, clear, putAway, accept, split, run, join(String)
+        case did, tick(Int, Bool), snooze(Date), wake, restore, keep, reopen, undo, change, retry(String?), close, clear, putAway, accept, split, run, join(String)
         // Here, and nowhere else.
         case cancel, sendNow, next, resend, discard, again(String), copy(Int), popGive, popSnooze, popMore, popJoin
         // Out of the Inbox.
@@ -47,6 +47,8 @@ public struct ItemButton: Sendable, Equatable, Identifiable {
         case .tick(let n, _): return "tick.\(n)"
         case .snooze: return "snooze.\(title)"
         case .wake: return "wake"
+        case .restore: return "restore"
+        case .keep: return "keep"
         case .reopen: return "reopen"
         case .undo: return "undo"
         case .change: return "change"

@@ -567,6 +567,8 @@ final class InboxDesk {
         case .tick(let step, let on): return at(.tick, step: step, on: on)
         case .snooze(let until): return at(.snooze, until: until)
         case .wake: return at(.wake)
+        case .restore: return at(.restore)
+        case .keep: return at(.keep)
         case .reopen: return at(.reopen)
         case .undo: return at(.undo)
         case .change:

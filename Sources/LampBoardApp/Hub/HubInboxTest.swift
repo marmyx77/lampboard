@@ -10,7 +10,7 @@ extension HubInboxFeed {
     var report: [String: Any] {
         func shown(_ button: ItemButton) -> String { button.title + (button.enabled ? "" : " (off)") }
         var out: [String: Any] = [
-            "chosen": chosen ?? NSNull(), "view": looking.view.rawValue, "only": looking.project ?? NSNull(), "opened": opened?.rawValue ?? NSNull(),
+            "chosen": chosen ?? NSNull(), "view": looking.view.rawValue, "only": looking.desk.project ?? NSNull(), "opened": opened?.rawValue ?? NSNull(),
             "list": list.listed.map(\.id), "lead": list.lead, "empty": list.empty ?? NSNull(), "column": list.column.text,
             "badge": NSApp?.dockTile.badgeLabel ?? NSNull(),
             "tabs": list.tabs.map { "\($0.title) \($0.count)" + ($0.tone == .bad ? " red" : "") },
@@ -19,6 +19,11 @@ extension HubInboxFeed {
                 let line = list.line(row, fresh: isFresh(row))
                 return [row.title, line.said, line.under, line.right].compactMap { $0 }.joined(separator: " | ")
             },
+            "tombs": list.sections.flatMap(\.rows).compactMap { row in hides.tomb(row.id).map { "\(row.id) \($0)" } },
+            "refusedHide": hides.refused.map { "\($0.key) \($0.value)" }.sorted(),
+            "chips": looking.desk.chips(looking.view).map(\.title), "looking": picking, "place": looking.place.rawValue,
+            "receipts": list.receipts.map { $0.text + " | " + $0.small }, "more": list.hasMore, "bulk": bulk?.text ?? NSNull(),
+            "stale": stalePlan.title, "silent": silent, "new": list.listed.filter { list.line($0).new }.map(\.id),
             "sent": said ?? NSNull(), "notice": notice ?? NSNull(), "copied": copied ?? NSNull(), "went": went, "writing": writing,
             "pressed": pressed.map { action in
                 let text = [action.option, action.text, action.to, action.step.map { "\($0)" }, action.on.map { "\($0)" },
@@ -43,6 +48,13 @@ extension HubInboxFeed {
              box.rail.map { ($0.tone == .on ? "+" : $0.tone == .no ? "!" : "") + $0.text + ($0.now ? "…" : "") }.joined(separator: " > ")]
                 .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " | ")
         }
+        out["close"] = InboxClose(item).entries.map { entry -> String in
+            if case .noWithdraw(let why) = entry { return entry.title + " (off): " + why }
+            return entry.title
+        }.filter { !$0.isEmpty }
+        out["why"] = InboxClose.why(item.row) ?? NSNull()
+        out["when"] = InboxWhen(item.row).chosen
+        out["whenSaid"] = InboxWhen(item.row).said ?? NSNull()
         out["prior"] = item.prior?.text ?? NSNull()
         out["options"] = item.options.map { ($0.key ?? "-") + " " + $0.button.title + ($0.proposed ? " *" : "") + ($0.onlyYou ? " (Touch ID)" : "") }
         out["steps"] = item.steps.map { ($0.done ?? "-") + " " + $0.text + ($0.command.map { " $ " + $0 } ?? "") }
@@ -124,6 +136,40 @@ extension HubInboxFeed {
         if let by = wish["by"] as? String { searchBy(by) }
         if wish["fold"] as? Bool == true { unfold() }
         if wish["picking"] as? Bool == true { picking.toggle() }
+        if let look = wish["look"] as? [String: String] {
+            for (key, value) in look {
+                self.look { desk in
+                    switch key {
+                    case "group": desk.grouping = InboxView.Grouping(rawValue: value) ?? .kind
+                    case "order": desk.order = InboxView.Order(rawValue: value) ?? .due
+                    case "project": desk.project = value.isEmpty ? nil : value
+                    case "source": desk.source = AttentionSource(rawValue: value)
+                    case "urgent": desk.urgent = value == "urgent"
+                    case "agent": desk.agent = value.isEmpty ? nil : value
+                    case "outcome": desk.outcome = DoneOutcome(rawValue: value)
+                    case "queue": desk.queue = InboxView.Queue(rawValue: value)
+                    case "without": desk = desk.without(value)
+                    default: break
+                    }
+                }
+            }
+        }
+        if wish["everything"] as? Bool == true { clearFilters() }
+        if let place = (wish["place"] as? String).flatMap(InboxList.Place.init(rawValue:)) { show(place) }
+        if let id = wish["group"] as? String { fold(id) }
+        if wish["staleFold"] as? Bool == true { unfoldStale() }
+        if wish["showMore"] as? Bool == true { showMore() }
+        if let id = wish["archive"] as? String { hide(id, .archive) }
+        if let id = wish["withdraw"] as? String { hide(id, .withdraw, text: wish["why"] as? String) }
+        if let id = wish["undoHide"] as? String { undoHide(id) }
+        if wish["withdrawStale"] as? Bool == true { withdrawStale() }
+        if wish["undoStale"] as? Bool == true { undoStale() }
+        if wish["closeMenu"] as? Bool == true { closing.toggle() }
+        if wish["withdrawOpen"] as? Bool == true { withdrawing.toggle() }
+        if wish["bulkOpen"] as? Bool == true { bulkOpen.toggle() }
+        if let id = wish["receipt"] as? String { putReceipt(id) }
+        if let when = wish["when"] as? String, let chosen { decide(by: when, chosen) }
+        if let id = wish["unread"] as? String { markUnread(id) }
         if let open = wish["details"] as? Bool { detailsOpen = open }
         if let words = wish["write"] as? String, let chosen {
             objectWillChange.send()

@@ -32,6 +32,12 @@ public struct ItemRefusal: Codable, Equatable, Sendable {
         case nothingOnItsWay = "nothing_on_its_way"
         case bothOpen = "both_open"
         case checkCloses = "check_closes"
+        /// Given to another first (A-A09).
+        case alreadyGiven = "already_given"
+        /// A date gone by.
+        case past
+        case notArchived = "not_archived"
+        case cannotWithdraw = "cannot_withdraw"
         /// A code of a later version: the words say it.
         case other
 

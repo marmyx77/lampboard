@@ -124,6 +124,11 @@ public enum ItemActor: Sendable, Equatable {
     /// How an agent's name is written by `lampd item close`.
     public static let agentPrefix = "agent:"
 
+    public var isAgent: Bool {
+        if case .agent = self { return true }
+        return false
+    }
+
     public init(_ by: String) {
         switch by {
         // «you» was what `lampd item close` wrote when nobody said who.
