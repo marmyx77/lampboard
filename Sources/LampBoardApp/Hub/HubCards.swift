@@ -16,6 +16,9 @@ final class HubCardDesk: ObservableObject {
     /// The question to scroll to, each time it changes.
     @Published var jump: (id: String, count: Int)?
 
+    /// A row's few words, worked out once for what it carries and what is marked on it.
+    private var summaries: [String: (key: Int, words: String?)] = [:]
+
     private let link: HubInboxLink
     private var coming: [String: Data] = [:]
     private var asked: [String: Int] = [:]
@@ -55,6 +58,18 @@ final class HubCardDesk: ObservableObject {
         }
     }
 
+    func summary(_ row: RegistroInboxJSON.RowPayload, _ draft: CardDraft?, _ work: () -> String?) -> String? {
+        var hasher = Hasher()
+        hasher.combine(row.facts?.request)
+        hasher.combine(draft)
+        hasher.combine(wholes[row.id] != nil)
+        let key = hasher.finalize()
+        if let known = summaries[row.id], known.key == key { return known.words }
+        let words = work()
+        summaries[row.id] = (key, words)
+        return words
+    }
+
     func whole(_ row: RegistroInboxJSON.RowPayload) -> RequestFacts? { wholes[row.id] }
 
     /// What is not in the Inbox any more is let go.
@@ -63,6 +78,7 @@ final class HubCardDesk: ObservableObject {
         refused = refused.filter { ids.contains($0.key) }
         going = going.filter { ids.contains($0.key) }
         asked = asked.filter { ids.contains($0.key) }
+        summaries = summaries.filter { ids.contains($0.key) }
     }
 }
 
@@ -75,6 +91,12 @@ extension HubInboxFeed {
         let host = Self.split(row.id)?.host ?? ""
         return RequestCard(row, whole: cards.whole(row), draft: drafts.cards?[row.id] ?? CardDraft(),
                            here: .init(can: can(host), name: row.facts?.route?.name ?? row.facts?.ownerName ?? row.project, titles: titles(host), now: Date()))
+    }
+
+    /// What there is to do on a row's card, in a few words: the list's (A-I01).
+    func summary(_ row: RegistroInboxJSON.RowPayload) -> String? {
+        guard row.facts?.request != nil else { return nil }
+        return cards.summary(row, drafts.cards?[row.id]) { card(row)?.summary }
     }
 
     /// The card shown.
@@ -94,13 +116,13 @@ extension HubInboxFeed {
 
     /// Kept as it is marked; the list hears of it when its few words change.
     func mark(_ id: String, _ draft: CardDraft) {
-        let before = find(id).flatMap(card)?.summary
+        let before = find(id).flatMap(summary)
         var all = drafts.cards ?? [:]
         all[id] = draft.isEmpty ? nil : draft
         drafts.cards = all.isEmpty ? nil : all
         cards.objectWillChange.send()
         store.saveSoon { [weak self] in self?.drafts ?? InboxDrafts() }
-        if find(id).flatMap(card)?.summary != before { refresh() }
+        if find(id).flatMap(summary) != before { refresh() }
     }
 
     func write(_ text: String, in field: CardField, of id: String) {

@@ -8464,3 +8464,55 @@ at a time; a yes or a no may still come. A note's written-out line breaks are br
 
 **Signal to revisit.** A question sent back more than twice.
 
+
+## D345 · A request is answered on its card, and a card is the engine's form
+
+**Decided.** On the Mac an item that asks with a form is drawn as one: questions together, a yes or
+a no in its agent's words, a list, verdicts, work proposed, a choice with effects. What is marked is
+kept on this Mac as it is marked, by item, and nothing of it leaves by itself. What leaves is one
+`respond` in the form's own shape, held six seconds as every press is; verdicts of a part of a list
+go at once, for the rest of the card stays. Judged by `lampd` alone: the card says what is missing
+before it is sent, and a pattern it cannot run holds nothing back. One question with a short list
+and nothing to write stays a press on its option, with its key and its Touch ID: a form there would
+be two presses for one. A reader that does not know a form's shape or kind draws the item as ever.
+
+**Why.** A decision with a destructive option, or with words it needs, had no button anywhere.
+
+**Signal to revisit.** Forms sent back by `lampd` for something the card could have said.
+
+## D346 · A card says what its machine does, and no more
+
+**Decided.** A yes to work proposed says «Say yes to 5 tasks», and that its agent is told which
+ones, until `payload.can` says `tasks` and `lampd` makes them itself; then it says «Create 5 tasks».
+What moved under a question turns its yes off, and the button there asks its agent again, in words.
+Nothing of the mock whose verb no machine has is drawn.
+
+**Why.** A button named for an effect that does not happen is believed once.
+
+**Signal to revisit.** The engine's side of A-I08.
+
+## D347 · What ended without its answer is not drawn as done
+
+**Decided.** Skipped, withdrawn, replaced, closed with its task, changed under it, expired, set
+aside, a choice done in part: each has its own word where the kind was, in a box that is not green,
+and the newer question to open where there is one. The answer of a request is not «changed»: its
+row takes no other. A question the person's newer words overtook, or that they set aside, is nobody
+being late: it has no «No word back».
+
+**Signal to revisit.** A person who looks for an answered question under Done and finds «Skipped».
+
+## D348 · A choice that stops work is opened, and its word typed
+
+**Decided.** A destructive option opens first; its words are needed where its author says so, and
+`stop` is typed before its button can be pressed. How many tasks it stops is not in the word: the
+row does not carry what is under an item.
+
+**Signal to revisit.** The number in the facts of a decision.
+
+## D349 · Choices that come together go together
+
+**Decided.** Open choices of one visit, each with nothing to write and nothing to stop, are one box
+on the page of any of them: each is marked there, and all leave only when all are marked, one answer
+each. With words to write or work to stop in one of them, the box is a list of doors.
+
+**Signal to revisit.** Visits of which half was wanted at once.

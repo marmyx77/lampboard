@@ -2,7 +2,7 @@ import Foundation
 
 /// What the person has marked and written on a request's card and not sent: kept on this
 /// device beside their words, and nothing of it leaves by itself.
-public struct CardDraft: Codable, Sendable, Equatable {
+public struct CardDraft: Codable, Sendable, Hashable {
     /// The options marked, by question.
     public var picks: [String: [String]]?
     /// The questions whose own words are marked beside the options.

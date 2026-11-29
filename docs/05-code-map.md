@@ -1,14 +1,14 @@
 # Code map
 
-~173,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~177,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  53,949 lines · 354 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    42,853 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  32,532 lines · 190 files   2147 cases, instantaneous
-  LampBoardE2E/    8,644 lines · 34 files   277 cases, the real binary
+  LampBoardCore/  55,324 lines · 362 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    44,228 lines · 230 files   shell: AppKit, network, windows
+  LampBoardTests/  32,998 lines · 191 files   2179 cases, instantaneous
+  LampBoardE2E/    8,889 lines · 35 files   285 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -17,7 +17,7 @@ Sources/
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
   LampDKit/         15,212 lines · 138 files   lampd: the Linux machine's service
   LampD/              787 lines · 1 files   lampd's command line
-  LampDTests/         11,053 lines · 45 files   lampd's suite, on Linux
+  LampDTests/         11,195 lines · 46 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2417,6 +2417,15 @@ is one its machine takes.
 What one press says and the verb it leaves as; what is said here and not heard back
 (`InboxLocal`); what is kept through a crash (`InboxDrafts`).
 
+### `RequestCard.swift` · `CardDraft.swift` · `CardPress.swift` · `CardEnding.swift`
+A request of an agent as its page draws it (D345): its body by its kind, what is marked on it
+and kept, what a press comes to in the engine's own shape, its few words for the list, how it
+ended without its answer, and what a refusal says.
+
+### `CardQuestions.swift` · `CardChoices.swift` · `CardDecision.swift` · `CardBundle.swift`
+A form and what it lacks; a list, verdicts, work proposed; a choice with what each option will
+do and what came of it; choices that come together.
+
 ### `SpokeWatch.swift` · `AgentLanguage.swift`
 Whether a line typed in the conversation opened from an item is the person's own (D199); and
 the choices of «Language agents write to you in», and whose choice wins.
@@ -3088,6 +3097,15 @@ conversation opened from it, and what is told of a line typed there; the tests' 
 The page as the approved mock draws it: the views and rows; an item's header and words; what
 it asks, its buttons and their sheets; the boxes with their rail.
 
+### `HubCard.swift` · `HubCards.swift` · `HubCardParts.swift` · `HubCardTest.swift`
+The requests' cards as the approved mock draws them (D345): what is said over one, who may
+answer; what is marked, refused and asked for whole; its marks, boxes, fields and buttons; the
+tests' report and the Hub's picture.
+
+### `HubCardQuestions.swift` · `HubCardChoices.swift` · `HubDecision.swift` · `HubDecisionBundle.swift`
+Questions together; a yes or a no, a list, verdicts, a tree of tasks; a choice that says what
+it does and what came of it; choices marked one by one and sent together.
+
 ### `HubInboxThread.swift` · `HubInboxEditor.swift` · `HubInboxParts.swift` · `HubInboxStyle.swift`
 The conversation, the composer and the details; its field, which sends on Return, takes
 pictures, and never takes the keys by itself; the frozen act, the lamps, the thumbnails; the
@@ -3524,7 +3542,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2147 cases
+## `LampBoardTests/` — 2179 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3800,7 +3818,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 277 cases
+## `LampBoardE2E/` — 285 cases
 
 | Suite | Covers |
 |---|---|
