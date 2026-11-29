@@ -354,6 +354,105 @@ enum RunWatchSuite {
             }
         },
 
+        TestCase("policy.test.ts:174 — a run whose item is blocked is not called silent, and why is told") { t in
+            RunLogWriterSuite.with { paths, _ in
+                let store = try! Store.open(paths)
+                try! store.write { tx in
+                    try tx.write(StoreChild.task("t1"))
+                    try tx.write(StoreChild.run("t1"), by: "test")
+                    var work = Engine.Work(item: "item-1", project: "shop", role: "ceo", state: .inProgress, at: t0)
+                    work.run = "t1#1"
+                    try tx.insert(work)
+                    try tx.query("UPDATE executions SET item = 'item-1' WHERE id = 't1'")
+                }
+                func quiet() -> RunSilence.Summary? { (try? RunBoard(paths: paths).payload(RunsQuery(), now: t0 + 1000).get())?.runs.first?.quiet }
+                t.expectEqual(quiet()?.level, .critical)
+                _ = try! store.write { try $0.move(Engine.Work.self, "item-1", seen: .inProgress, event: .block, by: "test") }
+                t.expectEqual(quiet()?.level, .notApplicable)
+                t.expectEqual(quiet()?.held, "blocked_source")
+            }
+        },
+
+        TestCase("What a terminal prints of a log: holes, damage, an end that never came, a log that is gone; and words it does not take") { t in
+            RunLogWriterSuite.with { paths, files in
+                let command = RunCommand(paths: paths, environment: [:])
+                func log(_ words: String...) -> (text: String, code: Int32) {
+                    var text = ""
+                    let out = command.log(words, pause: 0.01) { text += $0; return true }
+                    return (text + out.text, out.code)
+                }
+                t.expectEqual(log().code, 2)
+                t.expectEqual(log("--id", "../x").code, 2)
+                t.expectEqual(log("--id", "t1", "--run", "0").code, 2)
+                t.expectEqual(log("--id", "t1", "--from", "x").code, 2)
+                t.expectEqual(log("--id", "t1", "--from", "1", "--before", "2").code, 2)
+                t.expectEqual(log("--id", "t1", "--show", "everything").code, 2)
+                t.expectEqual(log("--id", "t1", "--limit", "501").code, 2)
+                t.expectEqual(log("--id", "t1").code, 1, "no such run")
+                t.expectEqual(log("--id", "t1", "--raw").code, 1)
+                try? LampDPaths.makeDirectory(files.folder)
+                func record(_ seq: Int, _ text: String, _ stream: RunStream = .out) -> [UInt8] { RunLogRecord(seq: seq, at: t0, stream: stream, text: text).encoded() }
+                let bytes = record(1, "one") + Array("rubbish\n".utf8) + record(3, "a warning", .err) + record(9, "nine") + record(10, "half").dropLast(5)
+                _ = FileManager.default.createFile(atPath: files.path(RunLogWriterSuite.name, attempt: 1), contents: Data(bytes))
+                let said = log("--id", "t1").text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                t.expectEqual(said, ["08:00:00    one", "08:00:00  ! a warning", "08:00:00    nine", "the log has nothing between 3 and 9", "8 bytes after 1 cannot be read",
+                                     "it ended without a last word: \(record(10, "half").count - 5) bytes of a record that was not finished"])
+                t.expectEqual(log("--id", "t1", "--follow").text, log("--id", "t1").text, "what is over is not followed")
+                t.expectEqual(log("--id", "t1", "--limit", "1").text.contains("nine"), true)
+                t.expectEqual(log("--id", "t1", "--limit", "1").text.contains("one"), false)
+                t.expectEqual(log("--id", "t1", "--try", "2").text, "", "nothing written")
+                t.expectEqual(Array(log("--id", "t1", "--raw").text.utf8).count, bytes.count - (record(10, "half").count - 5), "whole records only, raw too")
+                var asked = 0
+                _ = command.log(["--id", "t1"], pause: 0.01) { _ in asked += 1; return false }
+                t.expectEqual(asked, 1, "nobody reads any more")
+            }
+        },
+
+        TestCase("heartbeat-run-status-payload.test.ts:27, :43 — the last words of a run that ended, cleaned, cut; of one that goes, none") { t in
+            RunLogWriterSuite.with { paths, _ in
+                let store = try! Store.open(paths)
+                try! store.write { tx in
+                    try tx.write(StoreChild.task("t1"))
+                    try tx.write(StoreChild.run("t1", .started, n: 1), by: "test")
+                }
+                let folder = paths.stateDirectory + "/task-results"
+                try? LampDPaths.makeDirectory(folder)
+                let said = #"{"id":"t1","outcome":"pass","text":"Deployed with ghp_abcdefghijklmnopqrstuvwxyz0123456789. \#(String(repeating: "y", count: 5000))","tokens":{"input":1,"cacheWrite":0,"cacheRead":0,"output":1,"calls":1},"products":[]}"#
+                let result = CommandTaskRun.result(spec: StoreChild.spec("t1"), stdout: said, stderr: "", exitCode: 0, startedAt: t0, endedAt: t0, interruption: nil, account: "a")
+                // As a lampd of before kept it: not cleaned.
+                var raw = result
+                raw.text = result.text.replacingOccurrences(of: SecretRedaction.redacted, with: "ghp_abcdefghijklmnopqrstuvwxyz0123456789")
+                try? AtomicFile.write(Data(TaskContract.json(raw).utf8), to: folder + "/t1-1.json")
+                func final() -> String? { (try? RunBoard(paths: paths).payload(RunsQuery(run: "t1#1"), now: t0).get())?.runs.first?.finalText }
+                t.expectNil(final(), ":43")
+                try! store.write { try $0.write(StoreChild.run("t1", .finished, n: 1), by: "test") }
+                t.expect(final()?.hasPrefix("Deployed with ***REDACTED***.") == true, final() ?? "nothing")
+                t.expectEqual(final()?.count, 4000)
+                try? FileManager.default.removeItem(atPath: folder + "/t1-1.json")
+                t.expectNil(final(), "what is not kept is not said")
+            }
+        },
+
+        TestCase("Followed to its end: every record once, whoever is slower") { t in
+            RunLogWriterSuite.with { paths, files in
+                let writer = RunLogWriter(RunLogWriterSuite.name, files: files, pace: RunLogWriterSuite.quick())
+                writer.start()
+                let box = RunLogWriterSuite.Box()
+                let done = DispatchSemaphore(value: 0)
+                Thread.detachNewThread {
+                    _ = RunCommand(paths: paths, environment: [:]).log(["--id", "t1", "--from", "0", "--follow"], pause: 0.02) { box.add($0); return true }
+                    done.signal()
+                }
+                for n in 1...300 {
+                    writer.took(.out, RunLogWriterSuite.bytes("line \(n)\n"))
+                    if n % 50 == 0 { usleep(60_000) }
+                }
+                _ = writer.finish()
+                t.expectEqual(done.wait(timeout: .now() + 20), .success, "it ends when the run does")
+                t.expectEqual(box.all.joined().split(separator: "\n").map { String($0.split(separator: " ").last ?? "") }, (1...300).map(String.init))
+            }
+        },
+
         TestCase("A run that is queued, launched or being settled is not silent; the second try is said to be the second") { t in
             RunLogWriterSuite.with { paths, _ in
                 let store = try! Store.open(paths)

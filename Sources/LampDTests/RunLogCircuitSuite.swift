@@ -107,6 +107,16 @@ enum RunLogCircuitSuite {
                 }
                 t.expectEqual(seen.filter { $0.contains("src/") }, ["Edit src/a.swift", "Edit src/b.swift", "Write src/c.swift"])
                 t.expect(seen.contains("Three files are changed."), "its last words: \(seen)")
+                // The phone's road to the same, with the read key and no service.
+                let channel = Channel(m)
+                guard case .runs(let over)? = channel.ask(.runs(RunsQuery(run: "t1#1"))) else { t.fail("no run over v1"); return }
+                t.expectEqual(over.runs.map(\.finalText), ["All done."])
+                guard case .runs(let none)? = channel.ask(.runs(RunsQuery())) else { t.fail("no runs over v1"); return }
+                t.expectEqual(none.runs.count, 0)
+                guard case .error(let nope)? = channel.ask(.runs(RunsQuery(run: "nope#1"))) else { t.fail("a run that is not there"); return }
+                t.expectEqual(nope.code, .notFound)
+                guard case .error(let bad)? = channel.ask(.runs(RunsQuery(run: "../t1#1"))) else { t.fail("a run that is a path"); return }
+                t.expectEqual(bad.code, .badRequest)
                 t.expect(states.contains("running preparing"), "before it says anything: \(states)")
                 t.expect(states.contains("running running"), "\(states)")
                 t.expectEqual(m.finished("t1")?.outcome, .pass)
@@ -276,6 +286,53 @@ enum RunLogCircuitSuite {
                     t.expect(text.contains("***REDACTED***"), "\(name) says something was there: \(text.prefix(200))")
                     for secret in secrets { t.expect(!text.contains(secret), "\(secret) in \(name)") }
                 }
+            }
+        },
+
+        TestCase("The service sweeps what is old when it starts, and serves what is not") { t in
+            machine(t) { m in
+                try? LampDPaths.makeDirectory(m.paths.stateDirectory + "/task-logs")
+                let files = RunLogFiles(paths: m.paths)
+                for (id, days) in [("old", 31), ("young", 29)] {
+                    let writer = RunLogWriter(RunName(execution: id, n: 1), files: files, pace: RunLogWriterSuite.quick())
+                    writer.start()
+                    writer.took(.out, RunLogWriterSuite.bytes("x\n"))
+                    _ = writer.finish()
+                    var times = [timeval(tv_sec: time(nil) - days * 86_400, tv_usec: 0), timeval(tv_sec: time(nil) - days * 86_400, tv_usec: 0)]
+                    utimes(files.path(RunName(execution: id, n: 1), attempt: 1), &times)
+                }
+                try? RunLiveFiles(paths: m.paths).save(RunLive(run: "dead#1", updatedAt: Date() - 3600), RunName(execution: "dead", n: 1))
+                let service = RunLogKillSuite.spawn(m, ["serve"])
+                defer { service.reap() }
+                t.expect(RunLogWriterSuite.until(20) { !RunLogFiles.exists(files.path(RunName(execution: "old", n: 1), attempt: 1)) }, "the old one is gone")
+                t.expect(RunLogWriterSuite.until(5) { RunLiveFiles(paths: m.paths).load(RunName(execution: "dead", n: 1)) == nil }, "and what a dead run left")
+                t.expectEqual(page(m, "young")?.entries.map(\.text), ["x"])
+            }
+        },
+
+        TestCase("A dead session replaced inside the run: both starts are in the one log, the second said to be the second") { t in
+            RunLogWriterSuite.with { paths, files in
+                let folder = FakeClaude.folder()
+                defer { try? FileManager.default.removeItem(atPath: folder) }
+                let claude = FakeClaude.write(in: folder, """
+                    case "$*" in *--resume*) echo 'No conversation found with session ID: \(FakeClaude.session)' >&2; exit 1;; esac
+                    \(FakeClaude.say(FakeClaude.opening(FakeClaude.fresh)))
+                    \(FakeClaude.say(FakeClaude.assistant("Afresh.", session: FakeClaude.fresh)))
+                    \(FakeClaude.say(FakeClaude.result("Done.", session: FakeClaude.fresh)))
+                    """)
+                let recorder = RunRecorder(RunLogWriterSuite.name, paths: paths, environment: [:], pace: RunLogWriterSuite.quick())
+                recorder.start()
+                let spec = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: "x", session: FakeClaude.session)
+                let result = TaskRunner.run(spec, process: LiveTaskProcess().tapped(by: recorder), claude: claude, home: "/home/dev", deadline: 20,
+                                            limits: RunLimits(grace: 1, terminalGrace: 0.3))
+                recorder.finish()
+                t.expectEqual(result.outcome, .pass, result.failure?.detail ?? "")
+                let page = RunLogWriterSuite.page(paths)
+                t.expectEqual(page?.entries.filter { $0.kind == .note }.map(\.text), ["Started claude", "Started claude, again"])
+                t.expectEqual(page?.entries.filter { $0.kind == .stderr }.count, 1, "why the first ended")
+                t.expectEqual(page?.entries.last?.text, "Done.")
+                t.expectEqual(page?.gaps, [])
+                t.expectEqual(files.attempts(RunLogWriterSuite.name), [1], "one run, one log")
             }
         },
 

@@ -152,6 +152,8 @@ enum RunLogPageSuite {
             t.expectEqual(holed.page(ask(from: first.next)).gaps, [.init(after: 4, before: 8)], "the page begins after it")
             t.expectEqual(holed.page(ask(limit: 2)).gaps, [.init(after: 4, before: 8)], "and so does the last")
             t.expectEqual(File(log(3) + log(1, from: 3)).page(ask(from: 0)).gaps, [.init(after: 3, before: 3)])
+            t.expectEqual(File(log(2) + log(1, from: 4)).page(ask(from: 0)).gaps, [.init(after: 2, before: 4)], "one is enough")
+            t.expectEqual(File(log(1, from: 2)).page(ask(from: 0)).gaps, [.init(after: 0, before: 2)], "the first")
             t.expectEqual(File(log(5)).page(ask(from: 0)).gaps, [])
         },
 
@@ -167,6 +169,7 @@ enum RunLogPageSuite {
             }
             let more = File(log(3) + Array("x\n".utf8) + log(1, from: 7))
             t.expectEqual(more.page(ask(from: 0)).gaps, [.init(after: 3, before: 7)], "three are missing and one is damaged")
+            t.expectEqual(File(log(3) + Array("x\n".utf8) + log(1, from: 6)).page(ask(from: 0)).gaps, [.init(after: 3, before: 6)], "two, and one damaged")
             let end = File(log(3) + Array("x\n".utf8))
             t.expectEqual(end.page(ask()).lastAt, t0 + 3, "the last moment there is")
             t.expectEqual(end.page(ask()).damaged.count, 1)

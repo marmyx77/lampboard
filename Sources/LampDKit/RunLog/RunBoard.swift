@@ -56,7 +56,6 @@ public struct RunBoard: Sendable {
                       live: run.state.isLive ? live.flatMap { $0.isExpired(at: now) ? nil : $0 } : nil,
                       quiet: RunSilence.summary(running: run.state == .running, Self.moments(run, live),
                                                 standing: RunSilence.standing(try Self.decisions(run.id, tx), at: now),
-                                                recoveryOrigin: run.lane == .restart ? true : nil,
                                                 blocked: work.map { $0.state == .blocked }, at: now),
                       finalText: ended ? final(run) : nil)
     }

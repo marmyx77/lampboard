@@ -1086,6 +1086,54 @@ s = open(p).read()
 open(p, "w").write(s.replace('{ host == $0 || host.hasSuffix("." + $0) }', '{ host.contains($0) }', 1))
 PY
 
+# D250: a record whose newline is not written is not there.
+protect Sources/LampBoardCore/RunLog/RunLogPager.swift
+attack_swift "half a record served" "A record that is being written" 1 <<'PY'
+p = "Sources/LampBoardCore/RunLog/RunLogPager.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('private func lastEnd() throws -> Int { try start(before: size) }', 'private func lastEnd() throws -> Int { size }', 1))
+PY
+
+# D250: the numbers have no hole, or it is said.
+protect Sources/LampBoardCore/RunLog/RunLogPager.swift
+attack_swift "a hole between two pages not said" "A hole in the numbers" 1 <<'PY'
+p = "Sources/LampBoardCore/RunLog/RunLogPager.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('Order(previous: start == 0 ? 0 : try seq(endingAt: start))', 'Order(previous: start == 0 ? 0 : nil)', 1))
+PY
+
+# D250: a key printed on many lines is on none of them.
+protect Sources/LampBoardCore/RunLog/RunLogLines.swift
+attack_swift "a private key kept line by line" "A private key on lines of its own" 1 <<'PY'
+p = "Sources/LampBoardCore/RunLog/RunLogLines.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('                inKey = true\n', '                inKey = false\n', 1))
+PY
+
+# D250: an unended line may end halfway through a credential.
+protect Sources/LampBoardCore/RunLog/RunLogLines.swift
+attack_swift "half a credential put in the log" "An unended line shows nothing" 1 <<'PY'
+p = "Sources/LampBoardCore/RunLog/RunLogLines.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('while let last = bytes.last, last != 0x20, last != 0x09 { bytes.removeLast() }', '', 1))
+PY
+
+# D252: fifteen minutes.
+protect Sources/LampBoardCore/RunLog/RunSilence.swift
+attack_swift "a run called critical a moment late" "the levels, and where each begins" 1 <<'PY'
+p = "Sources/LampBoardCore/RunLog/RunSilence.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if age >= critical', 'if age > critical', 1))
+PY
+
+# D252: the last wait is the one meant.
+protect Sources/LampBoardCore/RunLog/RunSilence.swift
+attack_swift "an earlier wait outliving a later one" "the last wait counts" 1 <<'PY'
+p = "Sources/LampBoardCore/RunLog/RunSilence.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('decisions.last { $0.decision != .dismissed }', 'decisions.first { $0.decision != .dismissed }', 1))
+PY
+
 # ADR-69, B1: a deadline that runs whatever the act is.
 protect Sources/LampBoardCore/Registro/RegistroRules.swift
 attack_swift "a deadline that runs an act the rule calls outward" "a destructive or outward act is held, never run" 1 <<'PY'
@@ -2295,6 +2343,54 @@ attack_platform Scripts/test-lampd.sh "a run's failure said with the value it wa
 p = "Sources/LampBoardCore/Registro/ClaudeTaskRun.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("String(SecretRedaction.text(said, known: known).prefix(300))", "String(SecretRedaction.text(said, known: []).prefix(300))", 1))
+PY
+
+# D251: a disk that fills in the middle of a record leaves none of it.
+protect Sources/LampDKit/RunLog/RunLogWriter.swift
+attack_platform Scripts/test-lampd.sh "half a record left by a full disk" "A disk that fills in the middle of a record" <<'PY'
+p = "Sources/LampDKit/RunLog/RunLogWriter.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if sent > kept, ftruncate(fd, off_t(offset)) != 0 {', 'if sent > kept, ftruncate(fd, off_t(offset + sent - kept)) != 0 {', 1))
+PY
+
+# D251: what is lost is counted where it is missing.
+protect Sources/LampDKit/RunLog/RunLogWriter.swift
+attack_platform Scripts/test-lampd.sh "lines lost and not said" "Past the patience the run goes on" <<'PY'
+p = "Sources/LampDKit/RunLog/RunLogWriter.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if lost > 0, impatient, mayTry() { writeLost() }', '', 1))
+PY
+
+# D250: a second attempt never opens the first one's file.
+protect Sources/LampDKit/RunLog/RunLogWriter.swift
+attack_platform Scripts/test-lampd.sh "a second attempt in the first one's log" "every attempt is kept" <<'PY'
+p = "Sources/LampDKit/RunLog/RunLogWriter.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('O_WRONLY | O_CREAT | O_EXCL | O_APPEND', 'O_WRONLY | O_CREAT | O_APPEND', 1))
+PY
+
+# D250: a log that is held is never removed.
+protect Sources/LampDKit/RunLog/RunLogFiles.swift
+attack_platform Scripts/test-lampd.sh "a log swept while it is written" "Thirty days after its last word" <<'PY'
+p = "Sources/LampDKit/RunLog/RunLogFiles.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard !Self.isHeld(fd) else { return false }', '', 1))
+PY
+
+# D252: a run does not speak for the person about itself.
+protect Sources/LampDKit/RunLog/RunCommand.swift
+attack_platform Scripts/test-lampd.sh "a run that says it is not a problem" "a process stopped is quiet from its last word" <<'PY'
+p = "Sources/LampDKit/RunLog/RunCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if environment[RunEnvironment.mark] != nil || environment["CLAUDECODE"] != nil {', 'if environment["CLAUDECODE"] != nil {', 1))
+PY
+
+# D253: a kill by number alone is a kill of whoever has it now.
+protect Sources/LampDKit/RunLog/RunFold.swift
+attack_platform Scripts/test-lampd.sh "a process signalled without proof" "not proved to be the run" <<'PY'
+p = "Sources/LampDKit/RunLog/RunFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .dead, .unsure: return .notProved', 'case .dead, .unsure: break', 1))
 PY
 
 chapter "lampd's contract timer"

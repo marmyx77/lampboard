@@ -114,7 +114,7 @@ public struct RunFold {
     /// writes nothing but its loss.
     public static func settle(in store: Store, _ run: Engine.Run, closed item: String, cleanup: RunProcessCleanup.Outcome) -> Bool {
         let out = try? store.write { tx -> Bool in
-            guard try tx.move(Engine.Run.self, run.id, seen: .running, version: run.version, event: .exited, by: "fold").won != nil else { return false }
+            guard try tx.move(Engine.Run.self, run.id, seen: .running, event: .exited, by: "fold").won != nil else { return false }
             guard let ended = try tx.move(Engine.Run.self, run.id, seen: .settling, event: .succeed, by: "fold", change: {
                 $0.endedAt = tx.at
                 $0.cause = "source_resolved"

@@ -21,7 +21,11 @@ enum RunLogDiskSuite {
     /// A disk of its own that can be filled; nil where there is none.
     static func small(_ t: Assertions) -> String? {
         var info = statvfs()
-        if statvfs("/dev/shm", &info) == 0, Int(info.f_blocks) * Int(info.f_frsize) <= 256 << 20, access("/dev/shm", W_OK) == 0 { return "/dev/shm" }
+        if statvfs("/dev/shm", &info) == 0, Int(info.f_blocks) * Int(info.f_frsize) <= 256 << 20, access("/dev/shm", W_OK) == 0 {
+            // What a check that was killed left: it would be full from the start.
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: "/dev/shm")) ?? [] where name.hasPrefix("ballast-") { unlink("/dev/shm/\(name)") }
+            return "/dev/shm"
+        }
         #if os(Linux)
         t.fail("no small disk to fill: not verifiable here")
         #endif
@@ -78,7 +82,7 @@ enum RunLogDiskSuite {
                 let read = W.records(files.path(W.name, attempt: 1), t)
                 t.expectEqual(read.map(\.seq), Array(1...202))
                 t.expectEqual(read.filter { $0.lost > 0 }.count, 0)
-                t.expectEqual(read[200].text.hasPrefix("line 200 "), true)
+                t.expectEqual(read.dropLast().last?.text.hasPrefix("line 200 "), true)
             }
         },
 
@@ -96,10 +100,12 @@ enum RunLogDiskSuite {
                 unlink(ballast)
                 t.expect(W.until(3) { W.records(files.path(W.name, attempt: 1), t).last?.lost ?? 0 > 0 }, "said as soon as it can be, with nothing new to write")
                 usleep(500_000)
+                let owed = W.records(files.path(W.name, attempt: 1), t)
+                t.expectEqual(owed.reduce(0) { $0 + $1.lost } + owed.filter { $0.text.hasPrefix("line ") }.count, 50, "all of it, and nothing new came")
                 writer.took(.out, W.bytes("after\n"))
                 let summary = writer.finish()
                 let read = W.records(files.path(W.name, attempt: 1), t)
-                t.expectEqual(read.map(\.seq), Array(1...read.count), "no hole")
+                t.expectEqual(read.map(\.seq), Array(1..<(read.count + 1)), "no hole")
                 // A few letters may fit where a line does not: the count may come in parts, each where its lines are missing.
                 let lost = read.reduce(0) { $0 + $1.lost }, there = read.filter { $0.text.hasPrefix("line ") }.count
                 t.expectEqual(lost + there, 50, "each is there or counted")
@@ -145,7 +151,7 @@ enum RunLogDiskSuite {
                     t.expectEqual(place?.entries.last?.text, "after")
                     _ = writer.finish()
                     let read = W.records(files.path(W.name, attempt: 1), t)
-                    t.expectEqual(read.map(\.seq), Array(1...read.count), "room \(room)")
+                    t.expectEqual(read.map(\.seq), Array(1..<(read.count + 1)), "room \(room)")
                     t.expectEqual(read.filter { $0.text.hasPrefix("line ") }.count + read.reduce(0) { $0 + $1.lost }, 20, "room \(room): each is there or counted")
                 }
             }
