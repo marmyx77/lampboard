@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { loadParser } from "../lib/parser.mjs";
 import { Mirror } from "../lib/mirror.mjs";
 import { Reader } from "../lib/snapshot.mjs";
-import { compare, followed, setupChanged } from "../lib/compare.mjs";
+import { beside, compare, followed, setupChanged } from "../lib/compare.mjs";
 import { hookFor } from "../lib/verify.mjs";
 
 export const ts = loadParser();
@@ -39,6 +39,7 @@ export default function (x: number) { return x + 1; }
       if (!row) throw new Error("not found");
       if (row.closed) throw new Error("closed");
       await db.set(id, { ...row, ...patch });
+      logger.info("updated");
       return row;
     },
     remove: async (id: string) => db.del(id),
@@ -82,6 +83,7 @@ describe("wait", () => {
 import { pack } from "./pack";
 const ROWS = [{ name: "one second", ms: 1000 }, { name: "two", ms: 2000 }];
 describe("pack", () => {
+  it("is staged", async () => { const db = await Promise.resolve({ id: "a" }); expect(pack(1).unit).toBe("ms"); void db; });
   for (const row of ROWS) {
     it(\`packs: \${row.name}\`, () => { expect(pack(row.ms).ms).toBe(row.ms); });
   }
@@ -157,7 +159,7 @@ export function planted(change, { base = {}, use = null } = {}) {
     const changes = reader.mirror.changes(from, to);
     const follow = followed(register, reader, from);
     const findings = compare(register, reader, from, to, { changes, followed: follow });
-    const run = { findings, setup: setupChanged(follow, reader, from, to, changes), register, reader, from, to };
+    const run = { findings, setup: setupChanged(follow, reader, from, to, changes), beside: beside(follow, reader, from, to, changes, findings), register, reader, from, to };
     if (use) run.used = use(run);
     return run;
   } finally { rmSync(root, { recursive: true, force: true }); }

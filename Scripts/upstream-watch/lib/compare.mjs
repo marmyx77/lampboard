@@ -1,5 +1,5 @@
 // What happened, between two commits, to what the register follows.
-import { isCode, isGenerated, isTest } from "./snapshot.mjs";
+import { isCode, isGenerated, isTest, isType } from "./snapshot.mjs";
 import { standing, strongest, TAKEN, unmask } from "./register.mjs";
 
 // ── what is followed ────────────────────────────────────────────────────────────
@@ -39,6 +39,9 @@ export function followed(register, reader, commit) {
   }
   return { hooks: [...hooks.values()], cases: [...cases.values()], missing };
 }
+
+// What is told and asks for no disposition: nothing that is done has changed.
+export const QUIET = new Set(["moved only", "set up otherwise", "type changed"]);
 
 // ── the comparison ──────────────────────────────────────────────────────────────
 
@@ -99,6 +102,7 @@ function lookAtHook(hook, reader, from, to, renamed, places) {
   const gone = was.filter((d) => !now.some((n) => n.hash === d.hash));
   if (gone.length) {
     const fresh = now.filter((n) => !old.some((d) => d.hash === n.hash));
+    if (fresh.length && gone.every(isType)) return { class: "type changed", ...moved };
     return fresh.length ? { class: CHANGED[stand], ...moved } : elsewhere(hook, gone, reader, places, stand);
   }
   const helper = stand === "refused" ? null : changedHelper(before, after, was[0], now.find((n) => n.hash === was[0].hash));
@@ -130,7 +134,11 @@ function lookAtCase(c, reader, from, to, renamed, places) {
   const gone = old.filter((o) => !now.some((n) => n.hash === o.hash));
   if (!gone.length) return onlyMoved(moved);
   const fresh = now.filter((n) => !old.some((o) => o.hash === n.hash));
-  if (fresh.length) return { class: EXPECTED[stand], ...moved, ...rowsChanged(gone[0], fresh[0]) };
+  if (fresh.length) {
+    // The same is expected of it, called or set up in another way: said, and not asked about.
+    if (gone.every((o) => o.asserts && fresh.some((n) => n.asserts === o.asserts))) return { class: "set up otherwise", ...moved };
+    return { class: EXPECTED[stand], ...moved, ...rowsChanged(gone[0], fresh[0]) };
+  }
   const place = places.testCase(c.path, gone[0]);
   if (place) return place.exact ? { class: "moved only", to: place.to } : { class: EXPECTED[stand], to: place.to };
   return { class: "gone" };
@@ -290,7 +298,7 @@ function nearest(ours, title) {
 
 function newDeclarations(change, home, view, reader, from, hooksBy, folders, arrived, add) {
   const hooks = hooksBy.get(home);
-  const isNewer = (d) => d.exported || (d.kind === "CallExpression" && d.depth <= 2) || d.kind === "MethodDeclaration" && d.depth === 2;
+  const isNewer = (d) => d.exported || (d.depth === 2 && isFunction(reader.ts, d)) || (d.kind === "CallExpression" && d.depth <= 2);
   if (hooks && change.status !== "A") {
     const before = reader.view(from, home);
     const old = new Set(before?.declarations.map((d) => d.path) ?? []);
@@ -332,6 +340,41 @@ function dedupe(findings) {
     else map.set(key, { ...f });
   }
   return [...map.values()].sort((a, b) => (a.path + a.name < b.path + b.name ? -1 : 1));
+}
+
+const isFunction = (ts, d) => ["FunctionDeclaration", "MethodDeclaration", "CallExpression"].includes(d.kind)
+  || Boolean(d.node?.initializer && (ts.isArrowFunction(d.node.initializer) || ts.isFunctionExpression(d.node.initializer)));
+
+// What changed beside what is followed: the functions nobody hooked of a file that is,
+// and the new files of a folder where a little is. Not findings, and not hidden: a
+// behaviour is often finished in the function next to the one that names it.
+export function beside(follow, reader, from, to, changes, findings) {
+  const hooksBy = groupOf(follow.hooks.filter((h) => strongest(h.stands) !== "refused"), (h) => h.path);
+  const dirs = new Set([...hooksBy.keys()].map((p) => p.slice(0, p.lastIndexOf("/"))));
+  const found = new Set(findings.map((f) => f.path + "#" + f.name));
+  const out = { functions: [], files: [] };
+  for (const change of changes) {
+    if (change.status === "D" || !isCode(change.path) || isTest(change.path)) continue;
+    const home = change.from ?? change.path, hooks = hooksBy.get(home);
+    if (change.status === "A") {
+      const near = dirs.has(change.path.slice(0, change.path.lastIndexOf("/"))) && !isGenerated(change.path);
+      if (near && !findings.some((f) => f.path === change.path || f.to?.startsWith(change.path))) out.files.push(change.path);
+      continue;
+    }
+    if (!hooks) continue;
+    const a = reader.view(from, home), b = reader.view(to, change.path);
+    if (!a || !b) continue;
+    const hooked = new Set(hooks.map((h) => h.decl));
+    const names = [];
+    for (const d of b.declarations) {
+      if (d.depth > 2 || !isFunction(reader.ts, d) || hooked.has(d.path) || found.has(`${change.path}#${d.path}`)) continue;
+      if (d.depth === 1 && b.declarations.some((x) => x.depth === 2 && x.path.startsWith(`${d.path}.`) && isFunction(reader.ts, x))) continue;
+      const old = a.named(d.path);
+      if (old.length && !old.some((o) => o.hash === d.hash)) names.push(d.path);
+    }
+    if (names.length) out.functions.push({ path: home, names, rows: [...new Set(hooks.flatMap((h) => h.rows))].sort() });
+  }
+  return out;
 }
 
 // The test files whose cases we took and whose helpers changed: a case can change its

@@ -18,7 +18,7 @@ import { loadParser } from "./lib/parser.mjs";
 import { Mirror } from "./lib/mirror.mjs";
 import { Reader } from "./lib/snapshot.mjs";
 import { readRegister } from "./lib/register.mjs";
-import { compare, followed, setupChanged } from "./lib/compare.mjs";
+import { beside, compare, followed, setupChanged } from "./lib/compare.mjs";
 import { perCommit } from "./lib/commits.mjs";
 import { judgeCase } from "./lib/judge.mjs";
 import { hookFor, verify } from "./lib/verify.mjs";
@@ -98,7 +98,7 @@ const commands = {
       from, to, at: mirror.git("log", "-1", "--format=%cI", to).trim(),
       commits: Number(mirror.git("rev-list", "--count", "--no-merges", `${from}..${to}`)),
       followed: { hooks: follow.hooks.length, cases: follow.cases.length, notThere: follow.missing.length },
-      findings, setup, notes: releaseNotes(changes), blind: blindSpots(register, follow, reader, from),
+      findings, setup, beside: beside(follow, reader, from, to, changes, findings), notes: releaseNotes(changes), blind: blindSpots(register, follow, reader, from),
     };
     const touching = mirror.touching(from, to);
     for (const f of findings) f.commits = commitsOf(touching, f);

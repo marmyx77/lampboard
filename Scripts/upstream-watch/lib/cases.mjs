@@ -176,6 +176,25 @@ export function testCases(ts, source) {
   const entry = (n, here, t, r, loops, tables, path) => {
     let hash, rows;
     return {
+      // What is checked, apart from how it is called: the assertions, in their order.
+      // Null for a case that only calls functions, or asserts nothing here: what it is
+      // called with is then the whole of it.
+      get asserts() {
+        const out = [];
+        let staged = false;
+        const look = (x) => {
+          if (ts.isAwaitExpression(x) || (ts.isIdentifier(x) && /^(vi|jest|render|screen)$/.test(x.text))) staged = true;
+          if (ts.isCallExpression(x)) {
+            let head = x.expression;
+            while (ts.isPropertyAccessExpression(head) || ts.isCallExpression(head)) head = head.expression;
+            if (ts.isIdentifier(head) && /^(expect|assert|expectTypeOf)/.test(head.text)) { out.push(canonical(ts, x)); return; }
+          }
+          ts.forEachChild(x, look);
+        };
+        ts.forEachChild(n, look);
+        if (!staged || !out.length) return null;
+        return digest([...out, ...[...tables, ...loops.map((l) => l.over)].map(tableText), ...r.modifiers.filter((m) => m === "skip" || m === "todo")].join(" "));
+      },
       get rows() { return rows === undefined ? (rows = rowsOf(n, t, r, loops, tables, path)) : rows; },
       title: here.join(SEPARATOR), name: t.text, literal: t.literal, node: n,
       each: r.modifiers.includes("each") || r.modifiers.includes("for"), loop: loops.length > 0,

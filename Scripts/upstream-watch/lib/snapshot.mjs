@@ -12,6 +12,8 @@ export const isCode = (path) => CODE.test(path);
 export const isTest = (path) => TEST.test(path);
 export const isGenerated = (path, text = "") => GENERATED.test(path) || /^(\/\/|\/\*)[^\n]{0,80}(@generated|auto-?generated|do not edit)/i.test(text);
 
+export const isType = (d) => d.kind === "InterfaceDeclaration" || d.kind === "TypeAliasDeclaration" || d.kind === "PropertySignature" || d.kind === "MethodSignature";
+
 // One file, read once for each distinct content, whatever commit it is met in.
 class FileView {
   constructor(ts, path, text) {
@@ -52,7 +54,7 @@ class FileView {
   reach(d) {
     if (d._reach) return d._reach;
     const top = new Map();
-    for (const o of this.declarations) if (o.depth === 1 && !o.exported) top.set(o.path, o);
+    for (const o of this.declarations) if (o.depth === 1 && !o.exported && !isType(o)) top.set(o.path, o);
     const seen = new Set();
     const visit = (node) => {
       const look = (n) => {

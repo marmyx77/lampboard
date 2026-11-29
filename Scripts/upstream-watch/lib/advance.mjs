@@ -3,6 +3,7 @@
 // the new commit, and what was found and is to be taken stays open on its line.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hookFor } from "./verify.mjs";
+import { QUIET } from "./compare.mjs";
 import { unmask } from "./register.mjs";
 
 export const DISPOSITIONS = new Set(["take", "later", "not-for-us", "no-effect"]);
@@ -19,7 +20,7 @@ export function readDispositions(path) {
 }
 
 export function openFindings(result, list) {
-  return result.findings.filter((f) => f.class !== "moved only" && !disposition(list, f));
+  return result.findings.filter((f) => !QUIET.has(f.class) && !disposition(list, f));
 }
 
 export function advance({ mirror, register, reader }, result, changesPath, registerPath, dispositions) {
@@ -38,7 +39,7 @@ export function advance({ mirror, register, reader }, result, changesPath, regis
     line.lastLooked = short;
   }
   writeFileSync(registerPath, [register.head, ...register.lines].map((l) => JSON.stringify(l)).join("\n") + "\n");
-  const kept = result.findings.filter((f) => f.class !== "moved only").map((f) => {
+  const kept = result.findings.filter((f) => !QUIET.has(f.class)).map((f) => {
     const d = disposition(dispositions, f);
     return JSON.stringify({ from: result.from.slice(0, 8), to: short, class: f.class, path: f.path, name: f.name, rows: f.rows, disposition: d.disposition, why: d.why, by: d.by ?? "an agent" });
   });

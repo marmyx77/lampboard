@@ -15,8 +15,8 @@ found("a constant hooked", edit("src/throttle.ts", "LIMIT = 3", "LIMIT = 4"), ["
 found("a private helper it leans on", edit("src/throttle.ts", "n * 2", "n * 3"), ["code changed: src/throttle.ts#wait"], (f) => assert.equal(f[0].via, "helper"));
 found("a private constant it leans on", edit("src/throttle.ts", "BASE_MS = 1000", "BASE_MS = 2000"), ["code changed: src/throttle.ts#wait"], (f) => assert.equal(f[0].via, "BASE_MS"));
 found("a method of a class", edit("src/throttle.ts", "x > 1", "x > 2"), ["code changed: src/throttle.ts#Gate.check"]);
-found("an interface", edit("src/throttle.ts", "count?: number", "count: number"), ["code changed: src/throttle.ts#Shape"]);
-found("the type of a field", edit("src/throttle.ts", "name: string;", "name: number;"), ["code changed: src/throttle.ts#Shape"]);
+found("an interface", edit("src/throttle.ts", "count?: number", "count: number"), ["type changed: src/throttle.ts#Shape"]);
+found("the type of a field", edit("src/throttle.ts", "name: string;", "name: number;"), ["type changed: src/throttle.ts#Shape"]);
 found("an operator", edit("src/throttle.ts", "this.open && x", "this.open || x"), ["code changed: src/throttle.ts#Gate.check"]);
 found("a property's name", edit("src/pack.ts", "{ ms, unit }", "{ ms, name: unit }"), ["code changed: src/pack.ts#pack"]);
 found("a word of a page", edit("src/Card.tsx", "Waiting", "Waiting for you"), ["code changed: src/Card.tsx#Card"]);
@@ -26,6 +26,7 @@ found("a method of what a factory returns, whole and in part", edit("src/service
   ["code changed: src/service.ts#makeService.update"], (f) => assert.deepEqual(f[0].rows, ["T-A2", "T-P1"]));
 found("outside the part, the part is quiet", edit("src/service.ts", "await db.set(id, { ...row, ...patch });", "await db.set(id, { ...patch });"),
   ["code changed: src/service.ts#makeService.update"], (f) => assert.deepEqual(f[0].rows, ["T-A2"]));
+found("what is told to a person is no plumbing", edit("src/service.ts", "logger.info(\"updated\");", "await notifyPerson(id);"), ["code changed: src/service.ts#makeService.update"]);
 found("a route", edit("src/routes.ts", "svc.update(\"a\", req.body)", "svc.update(\"b\", req.body)"), ["code changed: src/routes.ts#routes.POST /things"]);
 found("the other of two of the same name", edit("src/twice.ts", "() => 2", "() => 3"), []);
 found("the hooked one of two of the same name", edit("src/twice.ts", "() => 1", "() => 3"), ["code changed: src/twice.ts#one.value"]);
@@ -73,6 +74,9 @@ test("an overload added is not a change of what is done; the implementation is",
 
 const T = "src/throttle.test.ts";
 found("an expectation", edit(T, "toBe(0)", "toBe(1)"), [`expectation changed: ${T} › wait › is zero with no streak`]);
+found("a case set up otherwise that expects the same", edit("src/table.test.ts", "{ id: \"a\" }", "{ id: \"b\" }"), ["set up otherwise: src/table.test.ts › pack › is staged"]);
+found("a staged case that expects something else", edit("src/table.test.ts", "expect(pack(1).unit).toBe(\"ms\")", "expect(pack(1).unit).toBe(\"s\")"), ["expectation changed: src/table.test.ts › pack › is staged"]);
+found("a case that only calls is what it calls with", edit(T, "it(\"has an inline table\", () => { expect", "it(\"has an inline table\", () => { wait(1); expect"), [`expectation changed: ${T} › wait › has an inline table`]);
 found("a table named above a case", edit(T, "[2, 4000]", "[2, 4001]"), [`expectation changed: ${T} › wait › doubles for %i`]);
 found("the values of a loop of cases", edit(T, "of [4, 5]", "of [4, 5, 6]"), [`expectation changed: ${T} › wait › stays under the cap at \${s}`]);
 found("a new case", edit(T, "  it(\"has an inline", "  it(\"is new\", () => { expect(wait(9)).toBe(60000); });\n  it(\"has an inline"), [`new case: ${T} › wait › is new`]);
@@ -93,8 +97,8 @@ found("a row added to a table of names", edit(TB, "{ name: \"b\", ms: 2 }", "{ n
 found("a row taken from a table by place", edit(TB, ", [\"y\", 2]", ""), [`expectation changed: ${TB} › pack › by place %s`], (f) => assert.deepEqual(f[0].table, ["gone: pack › by place y"]));
 
 test("the rows of a table are its titles, where they are all literals", () => {
-  const { used } = planted({}, { use: ({ reader, from }) => reader.view(from, TB).cases.map((c) => c.rows?.map((r) => r.title)) });
-  assert.deepEqual(used, [["pack › packs: one second", "pack › packs: two"], ["pack › by name a", "pack › by name b"], ["pack › again › inside its own"], ["pack › by place x", "pack › by place y"]]);
+  const { used } = planted({}, { use: ({ reader, from }) => reader.view(from, TB).cases.map((c) => c.rows?.map((r) => r.title) ?? null) });
+  assert.deepEqual(used, [null, ["pack › packs: one second", "pack › packs: two"], ["pack › by name a", "pack › by name b"], ["pack › again › inside its own"], ["pack › by place x", "pack › by place y"]]);
 });
 
 test("a helper of the cases is told apart from them", () => {
@@ -102,3 +106,12 @@ test("a helper of the cases is told apart from them", () => {
   assert.deepEqual(said(findings), []);
   assert.deepEqual(setup.map((s) => s.path), [T]);
 });
+
+test("what changed beside is listed and is not a finding; what is hooked is not listed twice", () => {
+  const { findings, beside } = planted({ ...edit("src/service.ts", "db.del(id)", "db.remove(id)"), ...edit("src/throttle.ts", "streak < 1", "streak < 2") });
+  assert.deepEqual(said(findings), ["code changed: src/throttle.ts#wait"]);
+  assert.deepEqual(beside.functions.map((b) => [b.path, b.names]), [["src/service.ts", ["makeService.remove"]]]);
+});
+
+found("a function born inside a factory we follow", edit("src/service.ts", "  return {\n    list,", "  async function drain() { return db.drain(); }\n  return {\n    list, drain,"),
+  ["new near: src/service.ts#makeService.drain"]);
