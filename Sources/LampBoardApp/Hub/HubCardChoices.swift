@@ -1,13 +1,12 @@
 import LampBoardCore
 import SwiftUI
 
-/// A yes or a no, in its agent's words, and what it is about (A-I05, A-I09).
+/// A yes or a no, in its agent's words (A-I05); what it is about is over it (A-I09).
 struct HubCardConfirm: View {
     @ObservedObject var feed: HubInboxFeed
     let card: RequestCard
 
     var body: some View {
-        if let about = card.about { HubCardAbout(feed: feed, about: about) }
         HubCardTwo(feed: feed, card: card)
     }
 }
@@ -68,7 +67,8 @@ struct HubCardRefusal: View {
             VStack(alignment: .leading, spacing: 0) {
                 CardTextArea(id: "why", text: card.draft.why ?? "", hint: refusal.placeholder, bad: refusal.problem != nil, label: refusal.title,
                              write: { feed.write($0, in: .why, of: card.row.id) })
-                if let problem = refusal.problem { CardError(text: problem) }
+                // A browser's textarea stands on its line's foot.
+                if let problem = refusal.problem { CardError(text: problem) } else { Color.clear.frame(height: 5) }
                 MockFlow(spacing: 6) {
                     HubCardButton(feed: feed, title: refusal.send, act: .sendNo, style: CardButtonStyle(kind: .primary), id: "sendNo")
                     HubCardButton(feed: feed, title: "Cancel", act: .keep, style: CardButtonStyle(kind: .ghost), id: "keep")
@@ -86,7 +86,6 @@ struct HubCardList: View {
     let card: RequestCard
 
     var body: some View {
-        if let about = card.about { HubCardAbout(feed: feed, about: about) }
         if let list = card.list {
             CardBox(head: {
                 Text(list.head).ink(12.5, .semibold).foregroundStyle(HubPalette.ink).accessibilityIdentifier("hub.card.head")
@@ -115,7 +114,6 @@ struct HubCardVerdicts: View {
     let card: RequestCard
 
     var body: some View {
-        if let about = card.about { HubCardAbout(feed: feed, about: about) }
         if let things = card.things {
             CardBox(head: {
                 Text(things.head).ink(12.5, .semibold).foregroundStyle(HubPalette.ink).accessibilityIdentifier("hub.card.head")

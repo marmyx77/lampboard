@@ -115,6 +115,28 @@ extension RequestCard {
         return set.questions.filter { problem($0) != nil }.map { ($0.id, $0.prompt.trimmed) }
     }
 
+    /// One question with a short list and nothing to write: each option is a button, pressed once,
+    /// as a plain page has always had it.
+    public var quick: [InboxItem.Option] {
+        guard case .questions(let set) = body, let q = quickQuestion(set) else { return [] }
+        return q.options.enumerated().map { index, option in
+            let only = row.options?.first { $0.id == option.id }?.onlyYou == true
+            return InboxItem.Option(button: ItemButton(.option(option.id), option.name), key: "\(index + 1)", detail: option.description?.trimmed.nilIfEmpty,
+                                    proposed: option.recommended, onlyYou: only)
+        }
+    }
+
+    func quickQuestion(_ set: QuestionSet) -> QuestionSet.Question? {
+        guard set.questions.count == 1, let q = set.questions.first, q.mode == .single, q.required, q.custom == nil, q.options.count <= 9 else { return nil }
+        return q
+    }
+
+    /// The prompt over them, where it is not the title already.
+    public var quickPrompt: String? {
+        guard case .questions(let set) = body, let q = quickQuestion(set), q.prompt.trimmed != row.title else { return nil }
+        return q.prompt.trimmed
+    }
+
     public static func answersCount(_ n: Int) -> String { count(n, "answer") }
 
     /// «2 of 4 answered, kept while you think».

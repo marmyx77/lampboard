@@ -18,8 +18,14 @@ public struct RequestEnding: Sendable, Equatable {
     /// Nil while it is pending, and where it was answered.
     /// - Parameter name: its agent.
     public init?(_ facts: RequestFacts?, name: String) {
-        guard let facts, facts.v == RequestFacts.version, facts.state != RequestState.pending.rawValue,
-              let outcome = RequestCard.text(facts.result, "outcome") else { return nil }
+        guard let facts, facts.v == RequestFacts.version, facts.state != RequestState.pending.rawValue else { return nil }
+        if let execution = RequestCard.text(facts.result, "execution"), execution != DecisionState.succeeded.rawValue {
+            let runs = RequestCard.list(facts.result, "effects")
+            let done = runs.filter { RequestCard.text($0, "status") == "executed" }.count
+            self.init(done == 0 ? "Not done" : "Partly done", "\(done) of \(runs.count) done. \(name) is told.")
+            return
+        }
+        guard let outcome = RequestCard.text(facts.result, "outcome") else { return nil }
         let reason = RequestCard.text(facts.result, "reason")
         let said = reason.map { " \"\($0)\"" } ?? ""
         switch outcome {
@@ -75,9 +81,11 @@ extension RequestCard {
         let whole = (text.first.map { $0.uppercased() + text.dropFirst() } ?? "") + (text.hasSuffix(".") ? "" : ".")
         switch refused.code {
         case .alreadyAnswered?:
-            let from = refused.by.map { " from \($0)" } ?? "", at = refused.at.map { " at \(words.when($0))" } ?? ""
-            let said = refused.answer?.nilIfEmpty.map { "It was answered \"\($0)\". " } ?? ""
-            return CardNote(.plain, .know, "Already answered\(from)\(at)", said + "That one counts. What you marked is kept here, not sent.")
+            let mine = refused.by.map { ["iPhone", "iPad", "Mac"].contains($0) } ?? false
+            let from = refused.by.map { mine ? " from your \($0)" : " from \($0)" } ?? "", at = refused.at.map { " at \(words.when($0))" } ?? ""
+            let said = refused.answer?.nilIfEmpty.map { (mine ? "The \(refused.by ?? "") said" : "It was answered") + " \"\($0)\". " } ?? ""
+            return CardNote(.plain, .know, "Already answered\(from)\(at)", said + "That one counts. What you marked is kept here, not sent.",
+                            button: isPending ? nil : ("See that answer", .show(row.id)))
         case .closed? where row.closeReason == CloseReason.staleTarget.rawValue:
             return CardNote(.warn, .know, "What it is about changed", whole)
         case .closed? where row.closeReason == CloseReason.taskClosed.rawValue:

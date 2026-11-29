@@ -29,14 +29,17 @@ struct HubDecisionOption: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 9) {
-                InboxKey(option.key)
-                Text(option.title).words(13.5, .semibold).foregroundStyle(HubPalette.ink)
-                if option.proposed { Text("agent's proposal").ink(11).foregroundStyle(InboxInk.accentInk).fixedSize() }
-                Spacer(minLength: 0)
-                HubCardButton(feed: feed, title: option.destructive ? "Choose…" : "Choose", act: .option(option.id),
-                              style: CardButtonStyle(kind: option.destructive ? .danger : option.proposed ? .primary : .plain, size: .small),
-                              off: option.off != nil, id: "option.\(option.id)")
+            // `.top` wraps: its button goes under a name that fills the line.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 9) {
+                    head(whole: true)
+                    Spacer(minLength: 0)
+                    choose
+                }
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 9) { head(whole: false) }
+                    choose
+                }
             }
             if let detail = option.detail { Text(detail).words(12.5).foregroundStyle(HubPalette.muted).padding(.top, 3) }
             HubDecisionEffects(feed: feed, effects: option.effects).padding(.top, 7)
@@ -48,6 +51,18 @@ struct HubDecisionOption: View {
         .inboxBox(HubPalette.panel, option.proposed ? InboxInk.accentLine : HubPalette.line2, radius: 10)
         .opacity(option.off == nil ? 1 : 0.7)
         .accessibilityElement(children: .contain).accessibilityIdentifier("hub.card.option.\(option.id)")
+    }
+
+    @ViewBuilder private func head(whole: Bool) -> some View {
+        InboxKey(option.key)
+        Text(option.title).words(13.5, .semibold).foregroundStyle(HubPalette.ink).fixedSize(horizontal: whole, vertical: true)
+        if option.proposed { Text("agent's proposal").ink(11).foregroundStyle(InboxInk.accentInk).fixedSize() }
+    }
+
+    private var choose: some View {
+        HubCardButton(feed: feed, title: option.destructive ? "Choose…" : "Choose", act: .option(option.id),
+                      style: CardButtonStyle(kind: option.destructive ? .danger : option.proposed ? .primary : .plain, size: .small),
+                      off: option.off != nil, id: "option.\(option.id)")
     }
 
     private var confirm: some View {

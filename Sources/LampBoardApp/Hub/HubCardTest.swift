@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LampBoardCore
 
@@ -35,5 +36,20 @@ extension HubInboxFeed {
             out["outcomes"] = [outcomes.head, outcomes.foot ?? ""] + outcomes.effects.map { "\($0.stage?.rawValue ?? "-") \($0.text)" + ($0.small.map { " | \($0)" } ?? "") }
         }
         return out
+    }
+}
+
+@MainActor
+extension HubInboxFeed {
+    /// The Hub as it is now, at twice its points, beside the test's own files.
+    static func picture(_ name: String) -> Bool {
+        guard TeamAction.isName(name), let view = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.frame.width > 700 })?.contentView else { return false }
+        let size = view.bounds.size
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                                            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return false }
+        bitmap.size = size
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else { return false }
+        return (try? png.write(to: AppConfig.homeDirectory.appendingPathComponent(".lampboard/" + name))) != nil
     }
 }

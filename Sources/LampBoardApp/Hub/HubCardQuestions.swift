@@ -5,8 +5,26 @@ import SwiftUI
 struct HubCardQuestions: View {
     @ObservedObject var feed: HubInboxFeed
     let card: RequestCard
+    let item: InboxItem
 
     var body: some View {
+        let quick = card.quick
+        if quick.isEmpty { form } else { options(quick) }
+    }
+
+    private func options(_ quick: [InboxItem.Option]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let prompt = card.quickPrompt { Text(prompt).words(14, .semibold, line: 1.35).foregroundStyle(HubPalette.ink).padding(.top, 18) }
+            VStack(spacing: 8) {
+                ForEach(quick) { option in
+                    HubInboxOption(option: option, marked: option.proposed && item.prior == nil) { feed.pressQuick(option) }
+                }
+            }
+            .padding(.top, 16)
+        }
+    }
+
+    @ViewBuilder private var form: some View {
         let asks = card.asks, missing = card.missing
         VStack(alignment: .leading, spacing: 20) {
             ForEach(asks) { HubCardQuestion(feed: feed, row: card.row.id, ask: $0).id("q-" + $0.id) }
@@ -42,7 +60,7 @@ struct HubCardQuestion: View {
         VStack(alignment: .leading, spacing: 0) {
             (Text(ask.title).fontWeight(.semibold).foregroundColor(ask.problem == nil ? HubPalette.ink : InboxInk.redInk)
                 + Text(ask.required ? "" : "  optional").font(.system(size: 12)).foregroundColor(HubPalette.muted)).words(14, line: 1.35)
-            if let help = ask.help { Text(help).words(12.5).foregroundStyle(HubPalette.muted).padding(.top, 2).padding(.bottom, 4) }
+            if let help = ask.help { Text(help).words(12.5).foregroundStyle(HubPalette.muted).padding(.top, 2) }
             answer
             if let problem = ask.problem { CardError(text: problem) }
         }

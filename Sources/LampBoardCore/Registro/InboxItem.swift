@@ -92,6 +92,7 @@ public struct InboxItem: Sendable {
     /// The chip that names it, and its tone: the kind's, `done`, or `check`.
     public var kind: (text: String, tone: String) {
         if let ending { return (ending.word, "closed") }
+        if view == .waiting, facts?.request?.dismissed == true { return ("Set aside", "closed") }
         if view == .done { return ("Done", "done") }
         switch row.ask {
         case .decide: return ("Decide", "decide")
@@ -163,6 +164,14 @@ public struct InboxItem: Sendable {
         public var proposed: Bool
         public var onlyYou: Bool
         public var id: String { button.id }
+
+        public init(button: ItemButton, key: String?, detail: String?, proposed: Bool, onlyYou: Bool) {
+            self.button = button
+            self.key = key
+            self.detail = detail
+            self.proposed = proposed
+            self.onlyYou = onlyYou
+        }
     }
 
     /// A decision already taken: its words, and the button that lets it stand.

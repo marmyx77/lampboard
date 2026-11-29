@@ -51,7 +51,7 @@ extension HubInboxFeed {
         case .resend:
             guard let local = drafts.local[id], local.stage == .kept else { return }
             change { $0.local[id] = nil }
-            say(row, local.say.kind, local.say.text, choice: local.say.choice, files: local.say.files)
+            say(row, local.say.kind, local.say.text, choice: local.say.choice, files: local.say.files, response: local.say.response)
         case .discard: forget(id)
         case .again(let words):
             change { $0.text[id] = words }
@@ -173,6 +173,10 @@ extension HubInboxFeed {
         default:
             if let card, isCardDrawn(item, card) {
                 guard let act = card.act(key: key) else { return false }
+                if let option = card.quick.first(where: { $0.key == key }) {
+                    pressQuick(option)
+                    return true
+                }
                 return press(card: act)
             }
             guard let option = item.options.first(where: { $0.key == key }) else { return false }

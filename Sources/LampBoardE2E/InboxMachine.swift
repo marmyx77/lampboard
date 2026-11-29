@@ -11,6 +11,8 @@ final class InboxMachine {
     var routes: [String: ItemRoute] = [:]
     var targets: [String: [GiveTarget]] = [:]
     var can = RegistroInboxJSON.can
+    /// The forms of its items, as it keeps them.
+    var requests: [String: RequestFacts] = [:]
     var app: AppUnderTest
 
     init(_ app: AppUnderTest) { self.app = app }
@@ -19,7 +21,7 @@ final class InboxMachine {
 
     private var inbox: RegistroInbox {
         RegistroInbox(state: state, context: .init(now: Date(), heartbeat: Date(), route: { [routes] in routes[$0.item.owner.project] },
-                                                   targets: { [targets] in targets[$0] ?? [] }))
+                                                   targets: { [targets] in targets[$0] ?? [] }, request: { [requests] in requests[$0.item.id] }))
     }
 
     /// What it says now, as the app's test file keeps it.
@@ -61,6 +63,7 @@ final class InboxMachine {
     func reset() {
         events = []
         taken = 0
+        requests = [:]
         can = RegistroInboxJSON.can
     }
 
@@ -89,10 +92,38 @@ final class InboxMachine {
                                           what: action.verb == .say ? nil : "files")
                 events.append(RegistroEvent(at: Date(), .said(item: action.item, message: message, back: nil)))
             }
+            request(action, now)
             if let event = action.event(at: now, device: "mac") { events.append(event) }
         }
         return new
     }
+
+    /// A card's answer judged by the engine's own rule, and written beside its item.
+    private func request(_ action: RegistroAction, _ now: Date) {
+        guard var kept = requests[action.item], let payload = kept.payload else { return }
+        let asked = ItemRequest.read(.object(["kind": .string(kept.kind), "payload": payload]), strict: false).request
+        switch action.verb {
+        case .respond:
+            guard let response = action.response, case .taken(let outcome, _)? = asked?.take(response, by: "mac", at: now, earlier: kept.result) else {
+                return wishes.append(action.item)
+            }
+            kept.result = outcome.result
+            if let event = outcome.event { kept.state = RequestState.pending.after(event).state?.rawValue ?? kept.state }
+            events.append(RegistroEvent(at: now, outcome.event == nil
+                ? .said(item: action.item, message: ItemMessage(id: "m-\(events.count)", by: "you", text: outcome.words, at: now, device: "mac"), back: nil)
+                : .answered(item: action.item, option: nil, text: outcome.words, seq: nil, device: "mac")))
+        case .skip:
+            kept.state = RequestState.cancelled.rawValue
+            kept.result = ItemRequest.result("skipped")
+            events.append(RegistroEvent(at: now, .answered(item: action.item, option: nil, text: "Skipped", seq: nil, device: "mac")))
+        case .dismiss: kept.result = ItemRequest.result("dismissed")
+        default: return
+        }
+        requests[action.item] = kept
+    }
+
+    /// What it could not take: a card that sends what the engine refuses.
+    private(set) var wishes: [String] = []
 
     /// Waits for the app to send something, takes it, and says its Inbox.
     @discardableResult

@@ -84,9 +84,11 @@ struct CardMark: View {
     let on: Bool
     var round = false
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: round ? 9 : 5)
-        shape.fill(on ? HubPalette.accent : CardInk.window)
-            .overlay(shape.strokeBorder(on ? HubPalette.accent : HubPalette.line2, lineWidth: 1.5))
+        let fill = on ? HubPalette.accent : CardInk.window, edge = on ? HubPalette.accent : HubPalette.line2
+        Group {
+            if round { Circle().fill(fill).overlay(Circle().strokeBorder(edge, lineWidth: 1.5)) }
+            else { RoundedRectangle(cornerRadius: 5).fill(fill).overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(edge, lineWidth: 1.5)) }
+        }
             .overlay { if on { CardTick().foregroundStyle(CardInk.window) } }
             .frame(width: 18, height: 18)
     }

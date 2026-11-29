@@ -164,6 +164,11 @@ extension RequestCard {
         switch act {
         case .pick(let question, let option):
             guard let q = set.questions.first(where: { $0.id == question }) else { return nil }
+            if quickQuestion(set) != nil {
+                guard let chosen = q.options.first(where: { $0.id == option }) else { return nil }
+                let row: Engine.JSON = .object(["questionId": .string(q.id), "optionIds": .array([.string(chosen.id)])])
+                return .say(.respond, chosen.name, .object(["answers": .array([row])]))
+            }
             return .draft(picking(q, option))
         case .propose:
             return .draft(draft.with { draft in
@@ -297,11 +302,14 @@ extension RequestCard {
     public func act(key: String) -> CardAct? {
         guard isOpen, !isSetAside || draft.answering == true else { return nil }
         if key == "\r" {
-            if case .questions = body { return .send }
+            if case .questions = body, quick.isEmpty { return .send }
             return nil
         }
         guard let n = Int(key), n > 0 else { return nil }
         switch body {
+        case .questions(let set):
+            guard let q = quickQuestion(set), n <= q.options.count else { return nil }
+            return .pick(q.id, q.options[n - 1].id)
         case .confirm, .list:
             let two: [CardAct] = [.yes] + (changesLabel != nil ? [.refuse(.changes)] : []) + (noLabel != nil ? [.refuse(.no)] : [])
             return n <= two.count ? two[n - 1] : nil

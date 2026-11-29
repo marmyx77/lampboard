@@ -17,9 +17,13 @@ extension InboxItem {
         }
         if row.group == .check { out.append(checkBox) }
         if view == .waiting, row.group == .stuck { out.append(stuckBox) }
-        else if view == .waiting, row.group == .agent { out.append(row.stand.folded == true ? noWordBox : travelBox) }
+        else if view == .waiting, row.group == .agent, !isOvertaken { out.append(row.stand.folded == true ? noWordBox : travelBox) }
         return out
     }
+
+    /// A question the person's newer words overtook, or that they set aside: nobody has been told
+    /// anything on it, and nobody is late (A-I17, A-I18).
+    private var isOvertaken: Bool { row.stand.folded == true && facts?.trip == nil && facts?.request?.state == RequestState.pending.rawValue }
 
     /// The machine has said where the words are since they left.
     private func machineMoved(_ local: InboxLocal) -> Bool {

@@ -14,6 +14,7 @@ struct HubCard: View {
             if let refused = desk.refused[item.row.id] { box(card.note(refused)) }
             if let kept { keptBox(kept) }
             if feed.isCardDrawn(item, card) {
+                if card.body != .unreadable, let about = card.about { HubCardAbout(feed: feed, about: about) }
                 ForEach(Array(card.notes.enumerated()), id: \.offset) { _, note in box(note) }
                 if card.body == .unreadable { unreadable }
                 else if !card.isSetAside || card.draft.answering == true { content(card).disabled(!card.isOpen) }
@@ -25,7 +26,7 @@ struct HubCard: View {
 
     @ViewBuilder private func content(_ card: RequestCard) -> some View {
         switch card.body {
-        case .questions: HubCardQuestions(feed: feed, card: card)
+        case .questions: HubCardQuestions(feed: feed, card: card, item: item)
         case .confirm: HubCardConfirm(feed: feed, card: card)
         case .list: HubCardList(feed: feed, card: card)
         case .verdicts: HubCardVerdicts(feed: feed, card: card)
@@ -78,12 +79,13 @@ struct HubCard: View {
 
     private func acts(_ card: RequestCard) -> some View {
         MockFlow(spacing: 6) {
-            HStack(spacing: 5) {
-                HubCardPerson()
-                Text(card.body == .unreadable ? "Nobody can answer it yet" : card.audience).ink(12)
+            if !card.isDecision {
+                HStack(spacing: 5) {
+                    HubCardPerson()
+                    Text(card.body == .unreadable ? "Nobody can answer it yet" : card.audience).ink(12)
+                }
+                .foregroundStyle(HubPalette.muted).accessibilityElement(children: .combine).accessibilityIdentifier("hub.card.audience")
             }
-            .foregroundStyle(HubPalette.muted).accessibilityElement(children: .combine).accessibilityIdentifier("hub.card.audience")
-            if let ends = card.ends { Text(ends).ink(12).foregroundStyle(HubPalette.amberInk) }
             if case .decision = card.body, card.press(.none) != nil {
                 Button("None of these") { feed.press(card: .none) }.buttonStyle(InboxButtonStyle.acts()).accessibilityIdentifier("hub.card.act.none")
             }

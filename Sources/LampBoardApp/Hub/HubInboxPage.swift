@@ -91,7 +91,8 @@ struct HubInboxItemView: View {
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(RoundedRectangle(cornerRadius: 5).fill(Self.fill(kind.tone)))
                 .accessibilityIdentifier("hub.inbox.item.kind")
-            ForEach(item.chips, id: \.self) { Text($0).ink(12).foregroundStyle(HubPalette.muted) }
+            let more = feed.card(item.row)?.chips ?? []
+            ForEach(Array(item.chips.dropLast()) + more + Array(item.chips.suffix(1)), id: \.self) { Text($0).ink(12).foregroundStyle(HubPalette.muted) }
         }
         .padding(.bottom, 8)
     }
@@ -101,7 +102,7 @@ struct HubInboxItemView: View {
         case "decide": return InboxInk.accentInk
         case "do": return HubPalette.amberInk
         case "know": return InboxInk.redInk
-        case "closed": return HubPalette.ink
+        case "closed": return HubPalette.muted
         default: return HubPalette.greenInk
         }
     }

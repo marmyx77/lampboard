@@ -149,6 +149,7 @@ extension HubInboxFeed {
         if let item = wish["refuseCard"] as? [String: Any], let refusal = HubInboxTestMachine.decode(ItemRefusal.self, item) {
             machine.refusals.send((HubInboxTestMachine.host, refusal))
         }
+        if let name = wish["picture"] as? String { return Self.picture(name) }
         if let key = wish["key"] as? String { return self.key(key) }
         return true
     }

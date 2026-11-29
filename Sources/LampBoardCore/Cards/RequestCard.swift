@@ -133,6 +133,7 @@ public struct RequestCard: Sendable {
         guard isPending else { return nil }
         if isSentBack { return "changes asked" }
         switch body {
+        case .questions(let set) where quickQuestion(set) != nil: return nil
         case .questions(let set): return "\(set.questions.filter(isAnswered).count) of \(set.questions.count) answered"
         case .confirm(let ask):
             if isPreparing { return "preparing" }

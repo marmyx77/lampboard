@@ -77,6 +77,11 @@ extension RequestCard {
 
     // MARK: before
 
+    public var isDecision: Bool { if case .decision = body { return true }; return false }
+
+    /// Beside the head's own: who chooses, and when it ends by itself.
+    public var chips: [String] { isDecision && isPending ? ["Only you"] + [ends].compactMap { $0 } : [] }
+
     /// The items its options touch that are not as they were.
     public var movedItems: [String] { isPending ? facts.changed ?? [] : [] }
 

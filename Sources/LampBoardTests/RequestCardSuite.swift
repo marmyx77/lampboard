@@ -134,6 +134,19 @@ enum RequestCardSuite {
             let got = after(facts(text), [.send], CardDraft().writing("ab", in: .word("k")).writing("9", in: .word("z")))
             t.expectEqual(got.card?.asks.map(\.problem), [nil, "Not written the way it asks."])
         },
+        TestCase("one question with a short list is one press, as a plain page has it: its keys, its proposal, the engine's shape; with a written alternative it is a form") { t in
+            let one = Q.form(#"{"id":"x","prompt":"Round or square?","required":true,"answerMode":"single_select","options":[{"id":"r","label":"Round","recommended":true},{"id":"s","label":"Square"}]}"#)
+            let got = card(facts(one))
+            t.expectEqual(got?.quick.map { [$0.key ?? "", $0.button.title] }, [["1", "Round"], ["2", "Square"]])
+            t.expectEqual(got?.quick.map(\.proposed), [true, false])
+            t.expectEqual(got?.act(key: "2"), .pick("x", "s"))
+            t.expectNil(got?.act(key: "\r"), "nothing to send")
+            t.expectEqual(words(got?.press(.pick("x", "s"))), "Square")
+            t.expectEqual(taken(t, one, got?.press(.pick("x", "s")))?.event, .answer)
+            t.expectEqual(card(facts(four))?.quick.count, 0)
+            let custom = one.replacingOccurrences(of: #""answerMode""#, with: #""customAnswer":{"enabled":true},"answerMode""#)
+            t.expectEqual(card(facts(custom))?.quick.count, 0, "it needs its field")
+        },
         TestCase("keys: Return sends a form, a number marks nothing there") { t in
             t.expectEqual(card(facts(four))?.act(key: "\r"), .send)
             t.expectNil(card(facts(four))?.act(key: "1"))
@@ -394,14 +407,17 @@ enum RequestCardSuite {
             t.expectEqual(ending(#"{"outcome":"superseded_by_newer_request","supersededBy":"q2"}"#)?.shows, "q2")
             t.expectEqual(ending(#"{"outcome":"dismissed","dismissed":true}"#, kind: importer)?.word, "None of these")
             t.expectEqual(ending(#"{"outcome":"expired","reason":"target_completed"}"#, kind: importer, state: "expired")?.text, "What it was about was already done, so it closed by itself. Nothing happened.")
+            t.expectEqual(ending(#"{"optionId":"keep","execution":"partial","effects":[{"status":"executed"},{"status":"failed"}]}"#, kind: importer, state: "answered"),
+                          RequestEnding("Partly done", "1 of 2 done. coder is told."))
+            t.expectNil(ending(#"{"optionId":"keep","execution":"succeeded","effects":[]}"#, kind: importer, state: "answered"), "done is done")
             t.expectNil(ending(#"{"outcome":"accepted"}"#, state: "accepted"), "answered")
             t.expectNil(RequestEnding(facts(rename), name: "coder"), "pending")
         },
         TestCase("a refusal says what stands, and what to do with what was marked") { t in
             let got = card(facts(rename))
             let already = got?.note(ItemRefusal(item: "q", why: "answered already", code: .alreadyAnswered, by: "iPhone", at: R.at(20), answer: "Rename it"))
-            t.expectEqual(already?.title.hasPrefix("Already answered from iPhone at "), true, already?.title ?? "")
-            t.expectEqual(already?.text, "It was answered \"Rename it\". That one counts. What you marked is kept here, not sent.")
+            t.expectEqual(already?.title.hasPrefix("Already answered from your iPhone at "), true, already?.title ?? "")
+            t.expectEqual(already?.text, "The iPhone said \"Rename it\". That one counts. What you marked is kept here, not sent.")
             let other = got?.note(ItemRefusal(item: "q", why: "a reason is needed\nto say no", code: .invalid))
             t.expectEqual([other?.title, other?.text], ["Not recorded", "A reason is needed to say no."])
             t.expectEqual(other?.tone, .bad)

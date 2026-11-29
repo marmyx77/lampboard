@@ -19,7 +19,8 @@ struct HubDecisionBundle: View {
                             Text(member.title).words(13).foregroundStyle(HubPalette.ink)
                             if bundle.isTogether { Text(member.detail).words(12).foregroundStyle(HubPalette.muted) }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // As wide as a long word: a browser breaks none.
+                        .frame(minWidth: 84, maxWidth: .infinity, alignment: .leading)
                         if bundle.isTogether {
                             HStack(spacing: 6) {
                                 ForEach(member.options) { option in

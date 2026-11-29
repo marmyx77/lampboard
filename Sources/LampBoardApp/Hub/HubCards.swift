@@ -144,6 +144,15 @@ extension HubInboxFeed {
         return true
     }
 
+    /// One of a short list; what is only the person's is asked of them first (I1).
+    func pressQuick(_ option: InboxItem.Option) {
+        guard let row, case .option(let id) = option.button.act, let card, case .questions(let set) = card.body, let question = set.questions.first?.id else { return }
+        guard option.onlyYou else { _ = press(card: .pick(question, id)); return }
+        hands.confirm("\(option.button.title) — \(row.title)") { [weak self] yes in
+            if yes { _ = self?.press(card: .pick(question, id)) } else { self?.tell("Not sent: it is yours to confirm, and it was not confirmed.", bad: true) }
+        }
+    }
+
     /// What its machine says of it has come: what was going has gone.
     func settleCards() {
         for (id, before) in cards.going where (find(id)?.facts?.request?.result ?? .null) != before { cards.going[id] = nil }
