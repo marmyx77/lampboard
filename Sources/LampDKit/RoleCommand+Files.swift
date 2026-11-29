@@ -78,10 +78,14 @@ extension RoleCommand {
             case .write(let path, let data):
                 guard let text = String(data: data, encoding: .utf8), !data.contains(0) else { return said("a role's file is text", 2) }
                 if path == RoleBundle.entry, let why = broken(folder, role: role, text) { return said(why, 2) }
+                RoleHistory(paths: paths).look(project, folder: folder, now: Date())
                 try files.write(path, text)
+                RoleHistory(paths: paths).look(project, folder: folder, by: CrewRevision.you, only: [role], now: Date())
                 return said("\(path) written", 0)
             case .remove(let path):
+                RoleHistory(paths: paths).look(project, folder: folder, now: Date())
                 try files.delete(path)
+                RoleHistory(paths: paths).look(project, folder: folder, by: CrewRevision.you, only: [role], now: Date())
                 return said("\(path) removed", 0)
             }
         } catch let refusal as RoleFiles.Refusal { return said(refusal.description, 2) } catch { return said("\(error)", 1) }

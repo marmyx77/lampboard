@@ -37,7 +37,9 @@ public final class MacLinkClient: @unchecked Sendable {
     public init(paths: LampDPaths, readingsFolder: String? = nil, write: @escaping (String) -> Bool) {
         self.paths = paths
         self.readingsFolder = readingsFolder ?? NodeToday.folder(paths: paths, config: LampDConfig())
-        self.write = write
+        // Answers come from threads of their own, beside the beats: one line at a time.
+        let writing = NSLock()
+        self.write = { line in writing.withLock { write(line) } }
     }
 
     /// Beats until the Mac's side ends; `lines` gives what the Mac writes,
@@ -221,6 +223,16 @@ public final class MacLinkClient: @unchecked Sendable {
             if let upload = line.upload { answer.piece = files.take(upload) }
             if let fetch = line.fetch { answer.piece = files.give(fetch) }
             if let text = MacNodeLink.encode(answer) { _ = write(text) } else { tooLarge(line) }
+            return
+        }
+        // A team page's ask: answered apart, so that a Stop waited for never holds a beat.
+        if let ask = line.crew {
+            let paths = self.paths, write = self.write
+            follow {
+                var answer = CrewDesk(paths: paths).answer(ask)
+                if MacNodeLink.encode(NodeToMac(crew: answer, at: line.at)) == nil { answer = CrewAnswer(id: ask.id, ok: false, words: "the answer does not fit a line") }
+                if let text = MacNodeLink.encode(NodeToMac(crew: answer, at: line.at)) { _ = write(text) }
+            }
             return
         }
         // A team stopped, resumed or woken from the project page: files, as the command line writes them.

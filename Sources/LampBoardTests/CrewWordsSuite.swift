@@ -1,0 +1,213 @@
+import Foundation
+import LampBoardCore
+import TestKit
+
+/// What the team pages say (approved mock 4), read off the mock's own words.
+enum CrewWordsSuite {
+
+    static let t0 = Date(timeIntervalSince1970: 1_796_030_820)  // a Sunday, 09:27 UTC
+    static let clock = CrewWords.Clock(zone: TimeZone(identifier: "UTC")!)
+
+    static func role(_ state: RoleState = .ready, _ holds: [RoleHold] = []) -> CrewRole { CrewRole(slug: "qa", state: state, holds: holds) }
+
+    static func run(_ title: String = "Checkout retry, tests", state: RunState = .running, minutes: Double = 8) -> CrewRun {
+        CrewRun(run: "t#2", task: "t", title: title, state: state, startedAt: t0 - minutes * 60, attempt: 2, tries: 2, wokenBy: "director, by task", wokenAt: t0 - 8 * 60,
+                live: RunLive(run: "t#2", phase: .running, message: "Running", words: "npm test: 42 passed, 1 skipped", updatedAt: t0))
+    }
+
+    static func cap(_ spent: Int?, of amount: Int, state: String = "ok", window: CostWindow = .week) -> CrewCap {
+        CrewCap(policy: BudgetPolicy(id: "p", scope: .role("shop", "qa"), metric: .tokens, window: window, zone: "UTC", amount: amount), spent: spent, state: state)
+    }
+
+    static func quiet(_ minutes: Int) -> RunSilence.Summary {
+        .init(level: minutes >= 15 ? .critical : .suspicious, seconds: minutes * 60)
+    }
+
+    static func text(_ r: CrewRole) -> String { CrewWords.state(r, agent: "Claude Code", machine: "lab", clock: clock).text }
+
+    static let suite = TestSuite("Team pages: what a role says", [
+
+        TestCase("each state has its lamp and its words (T-L01, T-L28)") { t in
+            let wants: [(CrewRole, CrewWords.Lamp, String)] = [
+                (role(.pendingApproval), .ghost, "waiting for your yes"), (role(.preparing), .waiting, "getting ready"), (role(.verifying), .waiting, "waits for its test"),
+                (role(.resuming), .waiting, "starting again…"), (role(.terminating), .off, "leaving · waiting for its last run to end"),
+                (role(.cleaningUp), .off, "leaving · waiting for its last run to end"), (role(.terminated), .off, "left the team"),
+                (role(.ready), .idle, "resting"), (role(.ready, [.manual]), .paused, "Paused by you"), (role(.paused, [.manual]), .paused, "Paused by you"),
+            ]
+            for (r, lamp, words) in wants {
+                let state = CrewWords.state(r)
+                t.expectEqual(state.lamp, lamp, r.state.rawValue)
+                t.expectEqual(state.text, words, r.state.rawValue)
+            }
+            var busy = role(.verifying)
+            busy.busy = true
+            t.expectEqual(text(busy), "being tested")
+            var working = role()
+            working.run = run()
+            t.expectEqual(CrewWords.state(working).lamp, .working)
+            t.expectEqual(text(working), "working · Checkout retry, tests")
+            working.run?.stopAskedAt = t0
+            t.expectEqual(text(working), "stopping…")
+            t.expectEqual(CrewWords.state(role(), needs: "7 product photos").text, "needs you · 7 product photos")
+            t.expectEqual(CrewWords.state(role(), needs: "7 product photos").lamp, .awaiting)
+        },
+
+        TestCase("a state the engine adds is seen here, not by a person") { t in
+            for state in RoleState.allCases { t.expect(!text(role(state)).isEmpty, state.rawValue) }
+            for reason in WakeReason.allCases { t.expect(!CrewCauses.reason(reason).contains("_"), reason.rawValue) }
+            for hold in WakeAdmission.Hold.allCases { t.expect(CrewCauses.hold(hold, role: "qa").count > 5, hold.rawValue) }
+            for skip in WakeAdmission.Skip.allCases { t.expect(CrewCauses.skip(skip).count > 5, skip.rawValue) }
+            for hold in RoleHold.allCases { t.expect(!CrewWords.hold(hold).isEmpty, hold.rawValue) }
+        },
+
+        TestCase("holds are a list, the person's first, the cap's with its window (T-L02, T-B13)") { t in
+            var r = role(.paused, [.budget, .manual])
+            r.cap = cap(600_000, of: 600_000, state: "reached")
+            t.expectEqual(CrewWords.holds(r).map(\.text), ["Paused by you", "Weekly cap reached"])
+            t.expectEqual(text(r), "Paused by you + Weekly cap reached")
+            r.cap = cap(600_000, of: 600_000, state: "reached", window: .month)
+            t.expectEqual(text(r), "Paused by you + Monthly cap reached")
+            t.expectEqual(text(role(.paused, [.projectStop, .stop])), "STOP is on + Project paused")
+        },
+
+        TestCase("a failed test says which of the causes, from the engine's fixed words and from nothing else (T-L05)") { t in
+            let wants: [(RoleFailure, CrewFailure.Cause, Int)] = [
+                (.signIn, .login, 2), (.modelUnavailable, .model, 3), (.commandUnavailable, .command, 1), (.folderInvalid, .folder, 0), (.timedOut, .slow, 4),
+                (.unexpectedOutput, .words, 4), (.environmentUnavailable, .env, 4), (.testFailed, .failed, 4),
+            ]
+            t.expectEqual(wants.count, RoleFailure.allCases.count)
+            for (failure, cause, step) in wants {
+                let words = RoleFailure.message(.init(stage: .host, phase: .verifying), failure)
+                let read = CrewFailure(error: words, agent: "Claude Code", machine: "lab")
+                t.expectEqual(read.cause, cause, failure.rawValue)
+                t.expectEqual(read.step, step, failure.rawValue)
+                t.expectEqual(CrewFailure(failure, agent: "Claude Code", machine: "lab"), read)
+            }
+            t.expectEqual(CrewFailure(error: "anything else", agent: "", machine: "lab").cause, .failed)
+            var r = role(.verifying)
+            r.error = RoleFailure.message(.init(stage: .host, phase: .verifying), RoleFailure.signIn)
+            t.expectEqual(text(r), "test failed · Claude Code on lab is not logged in")
+            t.expectEqual(CrewWords.state(r).lamp, .stopped)
+        },
+
+        TestCase("a quiet run: amber, then red, and not before it is worth it (E-M1)") { t in
+            var r = role()
+            r.run = run()
+            r.run?.quiet = quiet(12)
+            t.expectEqual(text(r), "quiet for 12 min · Checkout retry, tests")
+            t.expectEqual(CrewWords.state(r).lamp, .working)
+            r.run?.quiet = quiet(16)
+            t.expectEqual(CrewWords.state(r).lamp, .stopped)
+            r.run?.quiet = .init(level: .ok, seconds: 60)
+            t.expectEqual(text(r), "working · Checkout retry, tests")
+        },
+
+        TestCase("the cap's line: what was spent of what, hot near it, over at it; never a zero for what nobody knows") { t in
+            var r = role()
+            t.expectNil(CrewWords.cost(r)?.text)
+            r.cap = cap(nil, of: 400_000, state: "unknown")
+            t.expectEqual(CrewWords.cost(r)?.text, "cap 400k tokens a week")
+            r.cap = cap(1_200_000, of: 1_500_000, state: "warning")
+            t.expectEqual(CrewWords.cost(r)?.text, "1.2 M tokens this week of 1.5 M")
+            t.expectEqual(CrewWords.cost(r)?.heat, .hot)
+            r.cap = cap(600_000, of: 600_000, state: "reached")
+            t.expectEqual(CrewWords.cost(r)?.heat, .over)
+        },
+
+        TestCase("a boss paused, a chain broken (T-C06, T-C01)") { t in
+            var r = role()
+            r.pausedBosses = ["coder", "director"]
+            t.expectEqual(CrewWords.bossPaused(r), "coder, its boss, is paused: what it needs comes to you")
+            r.holds = [.manual]
+            t.expectNil(CrewWords.bossPaused(r), "it is held itself")
+            r.chain = "qa answers to x"
+            t.expectEqual(CrewWords.lost(r), "Has no boss: choose one before it can be given work")
+        },
+
+        TestCase("the run's card: who woke it, how long, its last words; quiet, stopping, not ended (E-X1, E-X2, E-W1)") { t in
+            var card = CrewPage.card(run(), now: t0, machine: "lab", reachable: true, clock: clock)
+            t.expectEqual(card.title, "Checkout retry, tests")
+            t.expectEqual(card.hint, "8 min, second try")
+            t.expectEqual(card.live, "npm test: 42 passed, 1 skipped")
+            t.expectEqual(card.lines, ["Woken by director, by task at 09:19. Working on it alone: nobody else can take it."])
+            t.expect(card.canStop)
+            var quietRun = run()
+            quietRun.quiet = quiet(16)
+            card = CrewPage.card(quietRun, now: t0, machine: "lab", reachable: true, clock: clock)
+            t.expectEqual(card.look, .bad)
+            t.expect(card.isQuiet)
+            t.expectEqual(card.lines, ["Nothing written for 16 min. It may be stuck."])
+            var stopping = run()
+            stopping.stopAskedAt = t0
+            stopping.stopBy = "mac"
+            card = CrewPage.card(stopping, now: t0 + 2, machine: "lab", reachable: true, askedTwice: true, clock: clock)
+            t.expectEqual(card.title, "Stopping…")
+            t.expectEqual(card.lines, ["Asked at 09:27 by you. It is called stopped only when the process has really ended. You asked twice: it is the same stop."])
+            card = CrewPage.card(stopping, now: t0 + 31, machine: "lab", reachable: true, clock: clock)
+            t.expectEqual(card.title, "It did not end")
+            t.expectEqual(card.look, .bad)
+            card = CrewPage.card(run(), now: t0, machine: "lab", reachable: false, clock: clock)
+            t.expectEqual(card.canStop, false)
+            t.expectEqual(card.lines.last, "lab does not answer: you cannot stop it from here. If you must, do it on lab.")
+        },
+
+        TestCase("how a run ended, whoever ended it (E-F10)") { t in
+            func end(_ state: RunState, stopBy: String? = nil, cause: String? = nil) -> String {
+                var r = run(state: state)
+                r.endedAt = r.startedAt.map { $0 + 22 * 60 }
+                r.stopBy = stopBy
+                r.cause = cause
+                return CrewPage.end(r).words
+            }
+            t.expectEqual(end(.succeeded), "finished, 22 min")
+            t.expectEqual(end(.cancelled, stopBy: "mac"), "stopped by you")
+            t.expectEqual(end(.cancelled, stopBy: CrewStop.pause), "stopped by your pause")
+            t.expectEqual(end(.cancelled, stopBy: CrewStop.cap), "cap reached")
+            t.expectEqual(end(.failed, cause: "inactivity"), "did not answer for 30 min")
+            t.expectEqual(end(.interrupted), "the machine restarted")
+            t.expectEqual(end(.unknown), "not known how it ended")
+            for cause in RunErrorClass.allCases { t.expect(!end(.failed, cause: cause.rawValue).contains("_"), cause.rawValue) }
+        },
+
+        TestCase("what is said before a role is taken out (T-L18)") { t in
+            var page = CrewRolePage(project: "shop", at: t0, role: role())
+            page.reports = ["photos"]
+            page.heir = "director"
+            page.openItems = 2
+            page.role.run = run()
+            let lines = CrewPage.leaving(page, name: "writer")
+            t.expectEqual(lines.map(\.line), ["Stops 1 run now", "photos reports to it", "Its open items go to director"])
+            t.expectEqual(lines.map(\.small), ["Checkout retry, tests", "They will report to director", "2 now. Its history and costs are kept"])
+        },
+
+        TestCase("an ask says what is wrong with it, and one it cannot read whole is not read") { t in
+            t.expectNil(CrewAsk(.team, project: "shop").problem)
+            t.expectNotNil(CrewAsk(.pause, project: "shop").problem, "whose")
+            t.expectNotNil(CrewAsk(.pause, project: "../shop", role: "qa").problem)
+            t.expectNotNil(CrewAsk(.pause, project: "shop", role: "a/b").problem)
+            t.expectNotNil(CrewAsk(.stop, project: "shop", role: "qa").problem)
+            t.expectNotNil(CrewAsk(.file, project: "shop", role: "qa", path: "../x").problem)
+            t.expectNotNil(CrewAsk(.give, project: "shop", role: "qa", text: "  ").problem)
+            t.expectNotNil(CrewAsk(.quiet, project: "shop", role: "qa", run: "t#1", minutes: 0).problem)
+            let line = MacNodeLink.encode(MacToNode(crew: CrewAsk(id: "1", .pause, project: "shop", role: "qa"), at: t0)) ?? ""
+            t.expectEqual(MacNodeLink.decode(MacToNode.self, line)?.crew?.verb, .pause)
+            t.expectNil(MacNodeLink.decode(MacToNode.self, line.replacingOccurrences(of: #""verb""#, with: #""until":"x","verb""#)))
+        },
+
+        TestCase("only what changed is written, and only while it is what was read (T-L21)") { t in
+            let change = CrewChange(files: ["a": "2", "b": "1", "new": "n"], was: ["a": "1", "b": "1"])
+            t.expectEqual(change.changed, ["a": "2", "new": "n"])
+            t.expectEqual(change.stale(now: ["a": "1", "b": "9"]), [], "b is not this change's")
+            t.expectEqual(change.stale(now: ["a": "3", "b": "1"]), ["a"])
+            t.expectEqual(change.stale(now: ["a": "2", "b": "1", "new": "n"]), [], "already so")
+            t.expectEqual(change.stale(now: ["a": "1", "new": "theirs"]), ["new"])
+        },
+
+        TestCase("a moment, as a person says it") { t in
+            t.expectEqual(clock.day(t0, now: t0), "today 09:27")
+            t.expectEqual(clock.day(t0 - 86_400, now: t0), "Yesterday 09:27")
+            t.expectEqual(clock.day(t0 - 2 * 86_400, now: t0).hasSuffix(" 09:27"), true)
+            t.expectEqual(clock.day(t0 - 30 * 86_400, now: t0).contains("day "), false)
+        },
+    ])
+}

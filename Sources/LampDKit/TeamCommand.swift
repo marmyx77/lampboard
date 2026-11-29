@@ -96,6 +96,9 @@ extension TeamCommand {
             return Output(text: "\(raw) is not an absolute folder", code: 2)
         }
         let name = (folder as NSString).lastPathComponent
+        // What was there, kept before it is written over; then what this wrote, as the person's.
+        let history = RoleHistory(paths: paths)
+        if change != nil { history.look(name, folder: folder, now: now) }
         let applied = TeamFolder.apply(folder: folder, files: change?.files, removing: change?.remove ?? [],
                                        keep: paths.stateDirectory + "/removed-roles", now: now)
         guard let team = applied.team else {
@@ -103,6 +106,7 @@ extension TeamCommand {
             return Output(text: (applied.problems.map { "✗ \($0)" } + [tail]).joined(separator: "\n"), code: 1)
         }
         let project = name
+        history.look(project, folder: folder, by: Caller.current() == .person ? CrewRevision.you : CrewRevision.agent, now: now)
         do {
             let previous = try updateTeams(paths) { config -> TeamsConfig.Team? in
                 let old = config.projects[project]
