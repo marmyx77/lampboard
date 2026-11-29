@@ -73,7 +73,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/RunEnvironment.swift` | packages/adapter-utils/src/server-utils.ts, the strip lists of `runChildProcess` | the variables Claude Code 2.1.332 gives its own children added, the run's mark | E-E4 |
 | `Sources/LampDKit/RunProcessTable.swift` | packages/adapters/codex-local/src/server/process-activity-monitor.ts | the run's mark beside its group, one sample a caller asks for | E-C6 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 93, later 236, not-taken 18, ours 1, ported 176, rewritten 37; delivered or engine only 307. Of their cases: adapted 1018, later 3564, not-ported 2979, same 1218, unknown 93.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 93, later 236, not-taken 18, ours 1, ported 176, rewritten 37; delivered or engine only 307. Of their cases: adapted 1018, later 3564, not-ported 3009, same 1218, unknown 63.
 
 <!-- end of what is generated -->
 
