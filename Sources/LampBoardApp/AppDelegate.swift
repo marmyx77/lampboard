@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var hubDesk: HubCommandDesk?
     var hub: HubWindowController?
     var panelController: PanelController?
-    /// How this run was started, and what that opened (D193).
+    /// How this run was started, and what that opened (D194).
     var launch: (kind: LaunchKind, plan: LaunchPlan)?
     /// The Dock menu's targets: an item holds its own weakly.
     var dockTargets: [MenuAction] = []
@@ -96,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LiveProcesses.endLeftovers()
 
         // What LampBoard is to macOS was settled before it ran (`Presence`), and
-        // its menu installed (D193). Now macOS has said whether it is in front.
+        // its menu installed (D194). Now macOS has said whether it is in front.
         let plan = planLaunch(welcomes: !headless && TrialStage.mode == nil && shouldWelcome)
         wireMenu()
 
@@ -228,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.wasSetupPromptShown = true
             WelcomeWindowController.shared.show()
         }
-        // What opens is as it was left, or the Hub (D193).
+        // What opens is as it was left, or the Hub (D194).
         if !headless { openAsPlanned(plan) }
     }
 
@@ -352,7 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let notifier = SessionNotifier(
             store: store,
             preferences: preferences,
-            // In the Hub, at that conversation (D193); out of the Dock, where it runs.
+            // In the Hub, at that conversation (D194); out of the Dock, where it runs.
             onOpen: { [weak self, weak controller] session in
                 if Presence.current == .regular, let self, self.hub != nil { return self.openConversation(session.id) }
                 controller?.activate(session: session)

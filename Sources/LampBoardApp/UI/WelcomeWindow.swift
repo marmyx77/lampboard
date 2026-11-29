@@ -14,7 +14,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
 
     private var window: NSWindow?
     private let model = WelcomeModel()
-    /// What follows the first welcome, once: the Hub (D193).
+    /// What follows the first welcome, once: the Hub (D194).
     var onClose: (() -> Void)?
 
     /// Set once at launch by whoever owns the server and the panel.

@@ -1,7 +1,7 @@
 import AppKit
 import LampBoardCore
 
-/// LampBoard as a regular app (D193): what opens at a launch and at a second
+/// LampBoard as a regular app (D194): what opens at a launch and at a second
 /// one, the Dock's menu, quitting, and the menu bar's entries carried out.
 extension AppDelegate {
 
@@ -11,7 +11,7 @@ extension AppDelegate {
         AppMenu.install()
         // «Open at login» is LampBoard's way back after a restart; macOS opening
         // again what was open would be a second one, with nothing to say it was
-        // not the person (D193).
+        // not the person (D194).
         NSApp.disableRelaunchOnLogin()
     }
 
@@ -180,7 +180,7 @@ extension AppDelegate {
     }
 }
 
-/// How this run ends (D193).
+/// How this run ends (D194).
 @MainActor
 enum AppQuit {
     /// Set by whoever quits without a person in front of it, just before.

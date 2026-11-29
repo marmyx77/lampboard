@@ -1763,7 +1763,7 @@ was right first time.
 
 ## D40 · The panel has two homes, and the lamp in the menu bar is a surface of its own
 
-*Amended by D193: the lamp is on unless switched off, and the floating panel steps
+*Amended by D194: the lamp is on unless switched off, and the floating panel steps
 aside while the Hub is on screen.*
 
 **Decided.** The panel can live in one of two places: a window of its own, above
@@ -5419,7 +5419,7 @@ the old rule.
 
 ## D138 · Keys and a way back to the live window
 
-*Amended by D193: LampBoard is a regular app, with ⌘Q, unless it is taken out of the
+*Amended by D194: LampBoard is a regular app, with ⌘Q, unless it is taken out of the
 Dock; then this holds as written.*
 
 **Decided.** LampBoard has a main menu: LampBoard (Hide, Quit by click), Edit
@@ -7346,7 +7346,7 @@ this Mac; End session for another agent's row.
 **Signal to revisit:** a row of another agent that lies about its state, or an
 agent installed that the form does not offer.
 
-## D193 · LampBoard is an app, the Hub is its window, the lights are what it minimises into
+## D194 · LampBoard is an app, the Hub is its window, the lights are what it minimises into
 
 **Decided.** LampBoard is a regular Mac app. It is in the Dock and in ⌘Tab from its
 launch to its quit, with a menu bar. Opening it, from the Dock, Finder, Spotlight or

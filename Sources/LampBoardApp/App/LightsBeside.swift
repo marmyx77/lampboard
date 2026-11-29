@@ -1,7 +1,7 @@
 import AppKit
 import LampBoardCore
 
-/// The floating lights beside the Hub (D193): they step aside while the Hub is
+/// The floating lights beside the Hub (D194): they step aside while the Hub is
 /// on screen on the Space the person is on, and come back when it is closed,
 /// minimised, hidden or elsewhere. What is decided is `LightsRule`; this listens
 /// to macOS and lets a moment pass, so that one change of Space is one change.

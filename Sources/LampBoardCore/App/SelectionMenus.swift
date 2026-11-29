@@ -1,6 +1,6 @@
 import Foundation
 
-/// The menu bar's Session and Project (D193): the chosen conversation's own menu
+/// The menu bar's Session and Project (D194): the chosen conversation's own menu
 /// and the chosen project's, the same entries in the same order, with the ones
 /// it cannot do now there too, disabled, saying why.
 ///

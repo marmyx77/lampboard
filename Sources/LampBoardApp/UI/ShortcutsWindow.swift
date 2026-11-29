@@ -2,7 +2,7 @@ import AppKit
 import LampBoardCore
 import SwiftUI
 
-/// Help › Keyboard shortcuts (D193): every key LampBoard answers, and where,
+/// Help › Keyboard shortcuts (D194): every key LampBoard answers, and where,
 /// from the table the collision test reads (`AppShortcuts`).
 @MainActor
 final class ShortcutsWindowController: NSObject, NSWindowDelegate {

@@ -2,7 +2,7 @@ import Foundation
 import LampBoardCore
 import TestKit
 
-/// LampBoard as a regular app (D193), on instances of its own that ask for it:
+/// LampBoard as a regular app (D194), on instances of its own that ask for it:
 /// what opens on which launch, the Hub into the lights and back, closing and
 /// quitting, the Dock, the menu bar, and the frontmost application left alone.
 /// Where a case needs macOS to bring something in front, it says what macOS

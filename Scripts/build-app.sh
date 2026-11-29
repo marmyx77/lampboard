@@ -109,7 +109,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
 
-    <!-- No LSUIElement: LampBoard is a regular app (D193). Taken out of the
+    <!-- No LSUIElement: LampBoard is a regular app (D194). Taken out of the
          Dock in Settings, it says so itself, before its first window. -->
 
     <!-- Required to drive System Events and bring the VS Code window to the

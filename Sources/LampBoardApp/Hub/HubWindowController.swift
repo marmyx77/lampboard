@@ -96,7 +96,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// Opens the Hub, on `session` when one is named.
     ///
     /// `quietly`: at a launch, or when macOS itself brings LampBoard in front —
-    /// the Hub is there, and whether it has the keyboard is macOS's to say (D193).
+    /// the Hub is there, and whether it has the keyboard is macOS's to say (D194).
     func show(session: String? = nil, quietly: Bool = false) {
         let window = self.window ?? makeWindow()
         // Opened with nothing named and nothing chosen yet: what it was left on, else the first row.
@@ -348,15 +348,16 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     // MARK: - Toolbar
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.sidebarItem, Self.newSessionItem, Self.newProjectItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem, Self.teamItem]
+        [Self.sidebarItem, Self.newSessionItem, Self.newProjectItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem, Self.teamItem, HubWindowShell.lightsItem]
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.sidebarItem, Self.newSessionItem, Self.newProjectItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem, Self.teamItem]
+        [Self.sidebarItem, Self.newSessionItem, Self.newProjectItem, .sidebarTrackingSeparator, .flexibleSpace, Self.filesItem, Self.previewItem, Self.terminalItem, Self.teamItem, HubWindowShell.lightsItem]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        if id == HubWindowShell.lightsItem { return lightsToolbarItem() }
         if id == Self.newSessionItem {
             // A click, not a switch: it opens the form and stays unlit.
             let button = NSButton(image: NSImage(systemSymbolName: "plus.bubble", accessibilityDescription: "New session") ?? NSImage(),

@@ -41,7 +41,7 @@ final class PanelController {
     /// Holds the click a missing permission interrupted, until it can be finished.
     private let permissions = PermissionWatcher()
 
-    /// The floating lights beside the Hub (D193).
+    /// The floating lights beside the Hub (D194).
     var lights: LightsBeside?
     /// The live view's windows (D130), owned by the app: they open headless too.
     var live: LiveWindowController?

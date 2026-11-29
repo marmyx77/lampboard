@@ -2,7 +2,7 @@ import AppKit
 import LampBoardCore
 
 /// The one place that says what LampBoard is to macOS and brings it in front
-/// (D193): the activation policy, and every activation. Nothing else calls
+/// (D194): the activation policy, and every activation. Nothing else calls
 /// `setActivationPolicy` or `activate` — `check-docs.sh` looks — so that what
 /// comes in front is decided here, and a test's instance never does.
 @MainActor

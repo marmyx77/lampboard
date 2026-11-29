@@ -1,6 +1,6 @@
 import Foundation
 
-/// What LampBoard is to macOS (D193).
+/// What LampBoard is to macOS (D194).
 ///
 /// A regular app is in the Dock and in ⌘Tab, with a menu bar, from before its
 /// first window to its quit. The accessory is what LampBoard was before: the
@@ -43,7 +43,7 @@ public enum AppPresence: String, Sendable, Equatable, CaseIterable {
     public var hasQuitKey: Bool { self == .regular }
 }
 
-/// Who started this run (D193).
+/// Who started this run (D194).
 public enum LaunchKind: String, Sendable, Equatable {
     /// The Dock, Finder, Spotlight, `open -a`, a terminal.
     case person
@@ -77,7 +77,7 @@ public enum HubPlace: String, Sendable, Equatable {
     case open, minimized, closed
 }
 
-/// What opens at a launch (D193).
+/// What opens at a launch (D194).
 public struct LaunchPlan: Sendable, Equatable {
     public enum Hub: Sendable, Equatable { case no, open, minimized }
     public let hub: Hub
@@ -106,7 +106,7 @@ public struct LaunchPlan: Sendable, Equatable {
     }
 }
 
-/// What the lights, floating, do beside the Hub (D193).
+/// What the lights, floating, do beside the Hub (D194).
 public enum LightsRule {
 
     /// The Hub, as it stands on the screen.
@@ -145,7 +145,7 @@ public enum LightsRule {
     public static let settle: TimeInterval = 0.25
 }
 
-/// What quitting would end, and what it asks (D193).
+/// What quitting would end, and what it asks (D194).
 public enum QuitQuestion {
 
     public struct Ending: Sendable, Equatable {
@@ -205,7 +205,7 @@ public enum QuitQuestion {
     }
 }
 
-/// The Dock (D193).
+/// The Dock (D194).
 public enum DockTile {
     /// The Inbox's Needs you, the same number as the phone's; nothing at zero or
     /// when nothing says, and never a colour.
@@ -245,7 +245,7 @@ public enum DockTile {
     }
 }
 
-/// What the Hub was on when it was left, kept as one line (D193).
+/// What the Hub was on when it was left, kept as one line (D194).
 public enum HubSelection: Equatable, Sendable {
     /// A conversation, or a page of the column by its own id (the Inbox, Today, LampMaster).
     case row(String)

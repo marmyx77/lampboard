@@ -65,7 +65,7 @@ public enum UpdateSwap {
         # exists for: without it the only way to test the swap is to let it raise
         # a window on whoever is running the suite.
         # -g: behind what the person is doing. The update was minutes ago, and
-        # LampBoard coming back must not take the keyboard (D193).
+        # LampBoard coming back must not take the keyboard (D194).
         "${LAMPBOARD_UPDATE_OPEN:-/usr/bin/open}" -g "$OLD" || true
         """
 }

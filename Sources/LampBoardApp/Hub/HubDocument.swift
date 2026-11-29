@@ -242,7 +242,7 @@ struct HubDocumentView: NSViewRepresentable {
         text.isEditable = false
         text.isSelectable = true
         text.isRichText = true
-        // Edit › Find in the open file (D193).
+        // Edit › Find in the open file (D194).
         text.usesFindBar = true
         text.drawsBackground = false
         text.layoutManager?.allowsNonContiguousLayout = true

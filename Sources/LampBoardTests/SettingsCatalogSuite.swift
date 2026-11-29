@@ -2,7 +2,7 @@ import LampBoardCore
 import Foundation
 import TestKit
 
-/// The Settings window's eleven sections (U3, iPhone & iPad in W5, General in D193), and the rule that every switch has
+/// The Settings window's eleven sections (U3, iPhone & iPad in W5, General in D194), and the rule that every switch has
 /// one name: the one it has in Settings is the one it has in every menu.
 enum SettingsCatalogSuite {
 

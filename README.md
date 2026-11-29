@@ -382,7 +382,7 @@ nobody can tell is stale is worse than no number.
 
 LampBoard is a Mac app like the others: it is in the Dock and in ⌘Tab, with a menu
 bar, and it opens on [the Hub](#the-hub), its main window
-([D193](docs/04-decisions.md#d193--lampboard-is-an-app-the-hub-is-its-window-the-lights-are-what-it-minimises-into)).
+([D194](docs/04-decisions.md#d194--lampboard-is-an-app-the-hub-is-its-window-the-lights-are-what-it-minimises-into)).
 
 - **Opening it** — the Dock, Finder, Spotlight, `open -a`, while it runs too — opens the
   Hub as you left it: the conversation or the project, its size, its columns, full

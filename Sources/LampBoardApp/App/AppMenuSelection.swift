@@ -1,7 +1,7 @@
 import AppKit
 import LampBoardCore
 
-/// Session and Project in the menu bar (D193): what is chosen in the Hub, read
+/// Session and Project in the menu bar (D194): what is chosen in the Hub, read
 /// when the menu opens and read again when an entry is chosen, so that nothing
 /// acts on a conversation the person has since left.
 extension AppDelegate {

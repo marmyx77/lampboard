@@ -1,7 +1,7 @@
 import AppKit
 import LampBoardCore
 
-/// The menu bar (D138, D193), drawn from `AppMenus` and, for Session and
+/// The menu bar (D138, D194), drawn from `AppMenus` and, for Session and
 /// Project, from the selection each time one opens.
 ///
 /// It is installed whatever LampBoard is to macOS: hidden while it is an

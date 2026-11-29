@@ -927,7 +927,7 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard mode == .org, let director,", "guard mode == .flat, let director,", 1))
 PY
 
-chapter "LampBoard as an app (D193)"
+chapter "LampBoard as an app (D194)"
 
 protect Sources/LampBoardCore/App/AppLaunch.swift
 attack_swift "a test's instance in the Dock" "a test's never is, unless it asks" 1 <<'PY'

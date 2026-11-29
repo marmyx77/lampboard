@@ -308,7 +308,7 @@ enum Layout {
     /// as a row, so the footer belongs to the same rhythm as everything above it
     /// instead of interrupting it.
     static let footerHeight: CGFloat = footerRule + rowHeight
-    /// In the narrow panel the Hub's button has a band of its own over the glyphs (D193).
+    /// In the narrow panel the Hub's button has a band of its own over the glyphs (D194).
     static func footerHeight(compact: Bool) -> CGFloat { compact ? footerRule + rowHeight * 2 : footerHeight }
     /// The band the glyphs live in: one row, so their centres sit on the same
     /// pitch the lights do.

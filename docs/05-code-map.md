@@ -6,7 +6,7 @@ it exists, and **what you would break** by touching it.
 ```
 Sources/
   LampBoardCore/  39,839 lines · 264 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    37,687 lines · 197 files   shell: AppKit, network, windows
+  LampBoardApp/    37,703 lines · 197 files   shell: AppKit, network, windows
   LampBoardTests/  26,107 lines · 167 files   1803 cases, instantaneous
   LampBoardE2E/    6,709 lines · 28 files   225 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
@@ -52,7 +52,7 @@ is what makes the e2e tests possible without touching the real `~/.claude`.
 ## `App/`
 
 ### `AppLaunch.swift` · 275
-LampBoard as a regular app, decided (D193). `AppPresence`: in the Dock, out of it, or
+LampBoard as a regular app, decided (D194). `AppPresence`: in the Dock, out of it, or
 a test's, from how the instance was started. `LaunchKind`: the login item, an update, a
 launch behind the person's work, or the person. `LaunchPlan`: what opens on each.
 `LightsRule`: when the floating lights stand aside for the Hub. `QuitQuestion`: what a
@@ -63,12 +63,12 @@ wait. `HubSelection`: what the Hub was on, as one line.
 > a mutation in `bite.sh`; what macOS does with them is `AppShellE2ESuite`'s.
 
 ### `AppMenus.swift` · 321
-The menu bar as data (D193): its menus, entries, words and keys, what each says now and
+The menu bar as data (D194): its menus, entries, words and keys, what each says now and
 why it cannot be chosen; `AppShortcuts`, every key LampBoard answers and where, with the
 collisions a test looks for; Help's links.
 
 ### `SelectionMenus.swift` · 190
-The menu bar's Session and Project (D193): the chosen conversation's own menu and the
+The menu bar's Session and Project (D194): the chosen conversation's own menu and the
 chosen project's, one function each, with what they cannot do now there too, disabled,
 saying why.
 
@@ -2561,7 +2561,7 @@ there, the hooks are registered — and it names the link that broke.
 
 ## `App/`
 
-LampBoard as a regular app (D193).
+LampBoard as a regular app (D194).
 
 | File | Lines | What it holds |
 |---|---|---|
@@ -2680,7 +2680,7 @@ macOS 14 may not), redraws the sidebar when the panel changes — an order, a na
 a mute —, and on a fake home says what it shows, for the tests.
 
 ### `HubWindowShell.swift` · 240
-The Hub as the app's main window (D193): dressed for full screen, what it was on and
+The Hub as the app's main window (D194): dressed for full screen, what it was on and
 where it was kept as they change and restored when it opens, hidden into the lights and
 back, the first close explained once, and what the menu bar and the lights ask of it.
 Full screen is left before the Hub is put away: ordered out of its Space, the Space
@@ -3116,7 +3116,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `FloatingPanel.swift` | 125 | non-activating `NSPanel`; makes itself key before a click, drops the second click of a double-click; adopts one of the two homes |
 | `PanelHomes.swift` | 357 | the two homes and the lamp that stands for the panel up there, the rescue when the menu bar had no room for it, the lamp's menu built from `Menus.lamp` (D125), and the list of every switch the panel offers, which the menus and Settings call |
 | `MenuBarLamp.swift` | 239 | one `NSStatusItem`: the column's most urgent state as a drawn lamp, blinking only while something needs a person, and able to say whether it was drawn at all; with the counter switched on, `wanting · working` beside it |
-| `AppMenu.swift` | 227 | the menu bar drawn from `AppMenus` (D138, D193): installed whatever LampBoard is to macOS, so ⌘C and ⌘V reach what has the keys; validated as it opens; Session and Project built then; ⌘Q left alone while the panel holds the keys and another application is in front |
+| `AppMenu.swift` | 227 | the menu bar drawn from `AppMenus` (D138, D194): installed whatever LampBoard is to macOS, so ⌘C and ⌘V reach what has the keys; validated as it opens; Session and Project built then; ⌘Q left alone while the panel holds the keys and another application is in front |
 | `ShortcutsWindow.swift` | 69 | Help › Keyboard shortcuts, from `AppShortcuts` |
 | `MenuAction.swift` | 21 | an `NSMenuItem` target that runs a closure, because target/action is Objective-C dispatch and a Swift class silently answers nothing |
 | `SettingsView.swift` | 150 | the Settings window's content (D125): the eleven sections of `SettingsCatalog` down the side, the chosen one on the right with an orange line when it acts on the sessions or leaves the Mac; the group box, a setting's row (name and control on a line, what it does under them, from the catalogue) and a switch's |
@@ -3179,8 +3179,8 @@ script, before it was split. The most important ones:
 | `FocusSuite` | without a focus everything passes, with one only its session; what waits kept once per session and kind; the summary in one line, the most urgent first, nothing when nothing waited, and only what is still so (D110) |
 | `RestingFoldSuite` | rows at rest for twelve hours folded into one line in the user's order, opened under it, a working session keeping its project out, a bound key still finding a folded row, nothing folded without a clock or under the filter, «resting» as the word (D124) |
 | `BarCountSuite` | the bar's count by kind and by session, plural, a held ask counted, the held asks by session for the lines under the rows (D124) |
-| `AppLaunchSuite` | LampBoard as an app (D193): what an instance is and who started it, what opens on each launch, when the floating lights stand aside, what a quit asks, the Dock's number and menu, what the Hub was on as one line |
-| `AppMenusSuite` | the menu bar (D193): eight menus and no name twice, ⌘Q, no key two things where both are heard, every key with ⌘, what each entry says and why it cannot, Session and Project with what they cannot do |
+| `AppLaunchSuite` | LampBoard as an app (D194): what an instance is and who started it, what opens on each launch, when the floating lights stand aside, what a quit asks, the Dock's number and menu, what the Hub was on as one line |
+| `AppMenusSuite` | the menu bar (D194): eight menus and no name twice, ⌘Q, no key two things where both are heard, every key with ⌘, what each entry says and why it cannot, Session and Project with what they cannot do |
 | `MenusSuite` | the ⋯'s eight entries with ⌘, on Settings, what is on checked, the hidden projects only when there are some; a row's eight with Quiet and More, nothing needing this Mac's files on a remote row, Don't blink only where something blinks; the lamp's, its summary, the other home (D125) |
 | `SettingsCatalogSuite` | eleven sections in order, one id and one name per setting and a line for each, the three marked sections, a menu's switch named as Settings names it (D125) |
 | `WelcomeSuite` | the seven screens and their buttons, Codex named only where it is, the samples marked and under their own folder, their colours playing out, added to the column's state and never to the store's (D126) |
@@ -3437,7 +3437,7 @@ node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-se
 | `MobileE2ESuite` | the Mac as a source on the real app (W5): a phone paired before launch reads the column the hooks made through the app's own ssh server; an unpaired key and the read key's terminal refused; nothing but `v1` with the switch off; the `v1` conformance battery against the app; nothing listens once it quits |
 | `TokenLifecycleSuite` | reuse, regeneration, corrupted token, **the launch repair** in a home of its own, an installation under the previous name brought forward |
 | `LampMasterE2ESuite` | `mcp install` registering through `claude`'s own command and `uninstall-hooks` taking it out; `lampboard mcp` started as Claude Code starts it, answering from the cards without the asker and behind the notice; `who_knows` naming a twenty-day-old conversation from the search index without its words; a question that keeps only the real source and costs nothing the second time; a round against a fake `claude` that writes down its standard input and arguments, a failure another project met before reaching its frame as a precedent from the index (D92), a kind passed over for two weeks switched off with why (D95), the bench replaying a saved round and naming what the new answer lost (D102): the frame on the pipe and never on the command line, the validator dropping an invented quote, the skip when nothing changed, the day's ceiling, the deadline, an answer outside the schema, switched off, the token; a failure repeated three times bringing a quick round with Sonnet at the turn's end, and a second turn's end within the minute bringing none |
-| `AppShellE2ESuite` | LampBoard as a regular app on instances that ask for it (D193): opening and opening again, the Hub into the lights and back with the same attach, closing, the close said once, quitting with and without something to lose, a crash and an update finding what was there, the Dock, every menu entry for a conversation, a project and nothing, a notification, the frontmost application left alone, full screen, out of the Dock as before, a test's instance quiet, a window that gives its session back to the Hub |
+| `AppShellE2ESuite` | LampBoard as a regular app on instances that ask for it (D194): opening and opening again, the Hub into the lights and back with the same attach, closing, the close said once, quitting with and without something to lose, a crash and an update finding what was there, the Dock, every menu entry for a conversation, a project and nothing, a notification, the frontmost application left alone, full screen, out of the Dock as before, a test's instance quiet, a window that gives its session back to the Hub |
 | `HubTeamsE2ESuite` | the Hub's teams on an instance of their own: the team column from a machine's teams (a stand-in `test-teams.json`) — the chart in order, each role's state, way of running and cost, the proposals, the absences, the brake's log; New project from a template into the fake home, its folder, CLAUDE.md, git, the team checked, teams.json and Projects, and one refused with nothing written; Add a team from blank in Org chart with a conversation made the manager; Change team's diff, heir and owners gone, the leaving role kept aside; Attach's findings and the attach |
 
 `AppUnderTest` is the harness: it starts the binary against a fake home, knows

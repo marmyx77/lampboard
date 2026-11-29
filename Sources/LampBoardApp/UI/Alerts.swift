@@ -24,7 +24,7 @@ enum Alerts {
     /// The same, at a moment nobody asked for anything: a launch behind the
     /// person's work, the menu bar running out of room. A regular app says it
     /// when they next come to it — in front of them now it would take the
-    /// keyboard, and behind them macOS would bounce the Dock icon (D193).
+    /// keyboard, and behind them macOS would bounce the Dock icon (D194).
     static func tellWhenActive(title: String, message: String) {
         guard Presence.current == .regular, !NSApp.isActive else { return tell(title: title, message: message) }
         waiting.append((title, message))

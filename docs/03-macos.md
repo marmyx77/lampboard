@@ -210,7 +210,7 @@ first click from a second one.
 
 ### A regular app, measured again (macOS 27)
 
-LampBoard became a regular app with D193, and what this document says of an accessory
+LampBoard became a regular app with D194, and what this document says of an accessory
 was measured again with a bundle of its own on the test Mac:
 
 - **Opened by the person, it is active already.** `open -a` finds `NSApp.isActive` true

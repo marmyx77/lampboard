@@ -290,7 +290,7 @@ means something changes between two steps you thought were atomic.
 
 ## `activate()` returning `true` without activating
 
-*Of an accessory app. Since D193 LampBoard is a regular app; measured again in
+*Of an accessory app. Since D194 LampBoard is a regular app; measured again in
 [03 macOS](03-macos.md#a-regular-app-measured-again-macos-27), and the panel's click is
 still made while LampBoard is not in front, so the fix below stands.*
 

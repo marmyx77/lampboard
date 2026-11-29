@@ -2,7 +2,7 @@ import Foundation
 import LampBoardCore
 import TestKit
 
-/// LampBoard as a regular app (D193): what it is, what opens on which launch,
+/// LampBoard as a regular app (D194): what it is, what opens on which launch,
 /// when the floating lights step aside, what a quit asks, what the Dock says.
 enum AppLaunchSuite {
 

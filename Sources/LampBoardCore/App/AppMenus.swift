@@ -30,7 +30,7 @@ public struct AppKey: Hashable, Sendable {
     }
 }
 
-/// What an entry of the menu bar does (D193). The App maps each to its action;
+/// What an entry of the menu bar does (D194). The App maps each to its action;
 /// the ones AppKit's responder chain answers are said by `responder`.
 public enum AppCommand: String, Sendable, CaseIterable {
     case about, checkForUpdates, settings, hide, hideOthers, showAll, quit
@@ -50,7 +50,7 @@ public enum AppCommand: String, Sendable, CaseIterable {
     }
 }
 
-/// The menu bar as data (D193): its menus, their entries in order, their words
+/// The menu bar as data (D194): its menus, their entries in order, their words
 /// and their keys. The App draws it; the tests read it.
 public enum AppMenus {
 
@@ -223,7 +223,7 @@ public enum AppMenus {
 }
 
 /// Every key LampBoard answers, and where: the menu bar's, the panel's, the
-/// Hub's and the terminal's (D193). A key used twice in one place by two things
+/// Hub's and the terminal's (D194). A key used twice in one place by two things
 /// is one of them broken, and the menu bar's hold everywhere in LampBoard.
 public enum AppShortcuts {
 

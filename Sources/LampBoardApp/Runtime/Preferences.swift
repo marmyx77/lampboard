@@ -144,7 +144,7 @@ struct Preferences {
     }
 
     /// `true` when a lamp sits in the menu bar beside the clock. On unless it
-    /// was switched off (D193): the lights step aside for the Hub, and the lamp
+    /// was switched off (D194): the lights step aside for the Hub, and the lamp
     /// is what always stays. A test's instance puts nothing there by itself.
     ///
     /// Independent of `home` on purpose. The icon is a second surface and

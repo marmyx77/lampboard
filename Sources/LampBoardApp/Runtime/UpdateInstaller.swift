@@ -234,7 +234,7 @@ enum UpdateInstaller {
 
         Diagnostics.log("update: handed off to the swap, quitting")
         // The new one restores what was there, behind what the person is doing;
-        // what this quit ends was said when the update was confirmed (D193).
+        // what this quit ends was said when the update was confirmed (D194).
         Preferences().updateAt = Date()
         DispatchQueue.main.async {
             MainActor.assumeIsolated { AppQuit.next = .update }

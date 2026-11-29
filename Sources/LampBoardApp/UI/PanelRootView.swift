@@ -292,7 +292,7 @@ struct PanelRootView: View {
                     // there, only a middle. The legend stays out — two glyphs is
                     // what the strip can hold without them touching.
                     // The Hub's door over the two glyphs, as wide as the strip:
-                    // the main window comes back with one click here too (D193).
+                    // the main window comes back with one click here too (D194).
                     VStack(spacing: 0) {
                         openHubButton.frame(height: Layout.footerBand)
                         HStack(spacing: 1) {
@@ -357,7 +357,7 @@ struct PanelRootView: View {
         )
     }
 
-    /// The door to the Hub, LampBoard's main window (D149, D193): words, and not
+    /// The door to the Hub, LampBoard's main window (D149, D194): words, and not
     /// one glyph among four. In the narrow panel, the Hub's three columns as wide
     /// as the strip.
     private var openHubButton: some View {

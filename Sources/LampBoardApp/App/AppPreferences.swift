@@ -1,7 +1,7 @@
 import Foundation
 import LampBoardCore
 
-/// What is remembered of LampBoard as an app (D193): whether it is in the Dock,
+/// What is remembered of LampBoard as an app (D194): whether it is in the Dock,
 /// and where the Hub was. Apart from `Preferences.swift`, which is at the length
 /// this project refuses.
 extension Preferences {

@@ -218,7 +218,7 @@ enum Tooltip {
         panel.level = .floating
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
-        // The lights it explains stay when the app is hidden (D193).
+        // The lights it explains stay when the app is hidden (D194).
         panel.canHide = false
         panel.animationBehavior = .none
         panel.becomesKeyOnlyIfNeeded = true

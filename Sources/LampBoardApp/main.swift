@@ -55,7 +55,7 @@ func quitGracefullyOnSignal(_ number: Int32) {
         // Through NSApp rather than exit(): the whole point is the cleanup that
         // hangs off applicationWillTerminate.
         MainActor.assumeIsolated {
-            // Nobody to ask: what ends with LampBoard ends (D193).
+            // Nobody to ask: what ends with LampBoard ends (D194).
             AppQuit.next = .signal
             NSApp.terminate(nil)
         }

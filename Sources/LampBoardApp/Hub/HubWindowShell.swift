@@ -2,9 +2,11 @@ import AppKit
 import Combine
 import LampBoardCore
 
-/// What the Hub's window remembers of itself between two moments (D193).
+/// What the Hub's window remembers of itself between two moments (D194).
 @MainActor
 final class HubWindowShell {
+    /// The toolbar's «Show lights only».
+    static let lightsItem = NSToolbarItem.Identifier("hub.lightsOnly")
     /// Hidden into the lights by «Show lights only»: its terminals stay, as a
     /// minimised window's do.
     var isLightsOnly = false
@@ -20,7 +22,7 @@ final class HubWindowShell {
     var isSaying = false
 }
 
-/// The Hub as the app's main window (D193): opened as it was left, minimised
+/// The Hub as the app's main window (D194): opened as it was left, minimised
 /// into the lights, closed while everything else goes on.
 extension HubWindowController {
 
@@ -129,6 +131,19 @@ extension HubWindowController {
     }
 
     // MARK: - Into the lights
+
+    /// A click, not a switch: the Hub goes, and the button with it.
+    func lightsToolbarItem() -> NSToolbarItem {
+        let button = NSButton(image: NSImage(systemSymbolName: "arrow.down.right.and.arrow.up.left", accessibilityDescription: "Show lights only") ?? NSImage(),
+                              target: self, action: #selector(showLightsOnly))
+        button.bezelStyle = .texturedRounded
+        button.toolTip = "Show lights only (⌃⌘L): the Hub goes into the lights, everything in it goes on"
+        button.setAccessibilityIdentifier(HubWindowShell.lightsItem.rawValue)
+        let item = NSToolbarItem(itemIdentifier: HubWindowShell.lightsItem)
+        item.label = "Show lights only"
+        item.view = button
+        return item
+    }
 
     /// «Show lights only»: the Hub hides into the lights, as a minimised window
     /// hides into the Dock. Nothing of it ends.

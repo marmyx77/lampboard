@@ -136,7 +136,7 @@ of from an observation.
 
 ## An instance for a test
 
-An instance under a fake home, on another port, or headless is **quiet** (D193): never
+An instance under a fake home, on another port, or headless is **quiet** (D194): never
 in the Dock, never in front, nothing restored, whatever opens in it. A test that needs
 the app as a person has it asks: `--presence regular`, or `--presence accessory` for
 *Show LampBoard in the Dock* off. Real hands on a screen (a click that must make the

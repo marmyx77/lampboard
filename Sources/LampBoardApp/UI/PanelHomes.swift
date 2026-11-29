@@ -37,7 +37,7 @@ extension PanelController {
             } else {
                 returnToItsOwnCorner()
             }
-            // With the Hub on screen the floating lights stand aside (D193).
+            // With the Hub on screen the floating lights stand aside (D194).
             if home == .menuBar || lights?.floats != false { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
             if home == .menuBar { panel.makeKey() }
         } else {
@@ -180,7 +180,7 @@ extension PanelController {
     /// In the floating home the lamp is a way to fetch the panel rather than a
     /// drop-down handle, so it brings it to the front instead of hiding it — a
     /// panel somebody chose to keep on screen should not vanish because they
-    /// touched the menu bar. One fetched over the Hub goes aside again (D193).
+    /// touched the menu bar. One fetched over the Hub goes aside again (D194).
     func toggleDropDown() {
         guard home == .menuBar else {
             if let lights { lights.lampClicked() } else { panel.orderFrontRegardless() }
@@ -214,7 +214,7 @@ extension PanelController {
         if home == .floating { lights?.fetch() }
     }
 
-    /// The lamp in the menu bar: chosen, or the only way in (D40, D193).
+    /// The lamp in the menu bar: chosen, or the only way in (D40, D194).
     var lampIsShown: Bool {
         preferences.showsMenuBarIcon || home.requiresMenuBarIcon || Presence.current.needsLamp
     }

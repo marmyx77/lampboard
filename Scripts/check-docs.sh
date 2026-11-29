@@ -857,7 +857,7 @@ verdict "$STATUS" \
 
 head_ "Only Presence brings LampBoard in front"
 
-# What comes in front, and what is in the Dock, is decided in one file (D193): a
+# What comes in front, and what is in the Dock, is decided in one file (D194): a
 # lamp, a push or a test's instance that came in front would come through one
 # more call somewhere else, and it would look like every other one.
 STATUS=0

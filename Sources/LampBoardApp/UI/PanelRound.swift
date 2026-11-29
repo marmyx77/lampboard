@@ -49,7 +49,7 @@ extension PanelController {
     func openFromBand(_ id: String) -> Bool {
         guard let session = session(named: id) else { return false }
         Diagnostics.log("band: \(id.prefix(8)) opened from a session's band")
-        // With the Hub about to be in front, the floating lights stay aside (D193).
+        // With the Hub about to be in front, the floating lights stay aside (D194).
         if lights == nil || Presence.current != .regular { panel.orderFrontRegardless() }
         if isCompact { toggleCompact() }
         if let openHub { openHub(session.id) } else { activate(session: session) }
