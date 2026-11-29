@@ -90,6 +90,20 @@ struct RunSpawn {
     /// How it ended, once it has; reaped here and nowhere else.
     enum End: Equatable { case exited(Int32), signalled(Int32) }
 
+    /// Whether it has ended, without reaping it: until it is, neither its number
+    /// nor its group's is given to anybody else, so a signal to the group reaches
+    /// nobody but the run.
+    func hasEnded() -> Bool {
+        var info = siginfo_t()
+        info.si_signo = 0
+        while true {
+            if waitid(P_PID, id_t(pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0 { return info.si_signo != 0 }
+            // ECHILD: somebody else reaped it.
+            if errno != EINTR { return true }
+        }
+    }
+
+    /// Reaped once nothing more is signalled.
     func reap() -> End? {
         var status: Int32 = 0
         while true {

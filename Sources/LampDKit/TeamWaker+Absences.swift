@@ -11,9 +11,8 @@ extension TeamWaker {
     public func absences(project: String, team: TeamsConfig.Team, now: Date, stopped: Bool) -> [RegistroEvent] {
         let state = RegistroStore(paths: paths).state()
         var intents: [String: AssignedWork.Intent] = [:]
-        for (key, ledger) in TeamCommand.Ledgers(paths: paths).load() where key.hasPrefix(project + "/") && !ledger.pending.isEmpty {
-            intents[String(key.dropFirst(project.count + 1))] = .queuedWake
-        }
+        // A wake that only another cause, or the person, takes up again is no path of its own.
+        for role in WakeDesk(paths: paths).expecting(project: project) { intents[role] = .queuedWake }
         let facts = AssignedWork.Facts(now: now, liveRuns: executor.liveRuns(project: project), intents: intents, stopped: stopped,
                                        directed: directed(project: project, team: team))
         let violations = AssignedWork.violations(state, project: project, facts: facts)

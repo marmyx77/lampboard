@@ -2,11 +2,21 @@ import Foundation
 import LampBoardCore
 import ProtocolConformance
 import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(Darwin)
+import Darwin
+#endif
 
 // lampd's suite: `LampDTests [filter]`. Scripts/test-lampd.sh runs it on Linux,
 // in the pinned toolchain's container; it builds and runs on the Mac too.
 
 if CommandLine.arguments.dropFirst().first == "--store-child" { exit(StoreChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
+if CommandLine.arguments.dropFirst().first == "--work-child" { exit(WorkChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
+// As lampd itself: what a process that has gone is written is an error, not an end.
+signal(SIGPIPE, SIG_IGN)
 setvbuf(stdout, nil, _IOLBF, 0)
 Instrument.prove()
 
@@ -23,6 +33,7 @@ let suites: [TestSuite] = [
     SmallSuites.replay,
     RegistroStoreSuite.suite,
     AnswerCourierSuite.suite,
+    DeliverySuite.suite,
     ItemDeskSuite.suite,
     ItemModelSuite.suite,
     OneAnswerSuite.suite,
@@ -39,10 +50,30 @@ let suites: [TestSuite] = [
     ProductCircuitSuite.suite,
     ManualEvalSuite.suite,
     TaskRunnerSuite.suite,
+    RoleProbeSuite.suite,
+    AgentProbesSuite.suite,
+    RoleKeeperSuite.suite,
+    RoleKillSuite.suite,
+    RoleHireSuite.suite,
+    RoleFilesSuite.suite,
+    GoalSuite.suite,
     TeamSuite.suite,
     TeamKeysSuite.suite,
     ArgumentsSuite.suite,
     ExecutorSuite.suite,
+    WorkSuite.wakes,
+    RunSuite.moves,
+    StopSuite.suite,
+    RetrySuite.suite,
+    SessionSuite.suite,
+    WorkCrashSuite.suite,
+    RunLogWriterSuite.suite,
+    RunLogDiskSuite.suite,
+    RunLogCircuitSuite.suite,
+    RunLogKillSuite.suite,
+    RunLogBigSuite.suite,
+    RunWatchSuite.suite,
+    EngineCircuitSuite.suite,
     StoreSuite.suite,
     StoreImportSuite.suite,
     StoreCrashSuite.suite,
@@ -52,6 +83,17 @@ let suites: [TestSuite] = [
     RunCircuitSuite.suite,
     ItemRefusalSuite.suite,
     RunInvocationSuite.suite,
+    CostLedgerSuite.suite,
+    CostCircuitSuite.suite,
+    BudgetBookSuite.suite,
+    BudgetStopSuite.suite,
+    BudgetCircuitSuite.suite,
+    CostAccountSuite.suite,
+    BudgetAttackSuite.suite,
+    BudgetAttackCircuitSuite.suite,
+    BudgetRoadsSuite.suite,
+    BudgetEdgeSuite.suite,
+    CostEdgeSuite.suite,
     NodeTodaySuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),

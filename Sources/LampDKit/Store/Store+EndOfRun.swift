@@ -38,7 +38,8 @@ extension Store {
     /// The end of a run, one transaction. A writer that lost to another end
     /// writes nothing but its loss.
     @discardableResult
-    public func end(_ end: RunEnd, change: (inout Engine.Run) -> Void = { _ in }) throws -> MoveOutcome<Engine.Run> {
+    public func end(_ end: RunEnd, change: (inout Engine.Run) -> Void = { _ in },
+                    also: (StoreTransaction, Engine.Run) throws -> Void = { _, _ in }) throws -> MoveOutcome<Engine.Run> {
         let outcome = try write { tx -> MoveOutcome<Engine.Run> in
             let moved = try tx.move(Engine.Run.self, end.run, seen: end.seen, event: end.event, by: end.by) { run in
                 run.endedAt = tx.at
@@ -63,6 +64,8 @@ extension Store {
             for product in end.products { try tx.save(product) }
             if let release = end.releases { try tx.letGo(item: release.item, run: end.run, event: release.event, by: end.by) }
             for event in end.registro { try tx.post(event) }
+            // What another lane writes with it, in the same write.
+            try also(tx, run)
             return moved
         }
         if outcome.won != nil { _ = try? flush() }

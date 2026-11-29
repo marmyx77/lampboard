@@ -47,6 +47,10 @@ public struct RunEvidence: Codable, Sendable, Equatable {
     public var droppedSession: String?
     /// What of it was stopped by the runner.
     public var cleanup: RunCleanup?
+    /// Who the runner stopped it for, when it did: `budget` is its cap. What ended
+    /// by itself past its budget was stopped by nobody.
+    public var stoppedBy: String?
+    public static let budget = "budget"
     /// What each model took, when every one of them says it; who it is owed to.
     public var receipts: [RunReceipt]?
     public var billing: RunBilling?

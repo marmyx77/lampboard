@@ -195,6 +195,8 @@ public struct RegistroState: Sendable {
                 note = nil
             case .failed:
                 unknown = false
+                // In a box whose conversation ended before taking it up.
+                delivered = false
                 failures += 1
                 note = detail
             }
@@ -552,7 +554,7 @@ public struct RegistroState: Sendable {
                 }
             }
         case .joined(let item, let into, let by):
-            guard item != into, var entry = entries[item], var other = entries[into], entry.isOpen, other.isOpen else { skipped += 1; return }
+            guard item != into, !ItemReserved.isCard(item), !ItemReserved.isCard(into), var entry = entries[item], var other = entries[into], entry.isOpen, other.isOpen else { skipped += 1; return }
             entry.closed = (.superseded, at)
             entry.closedBy = by
             entry.joinedTo = into
@@ -632,6 +634,7 @@ public struct RegistroState: Sendable {
     }
 
     private mutating func create(_ item: RegistroItem, at: Date) {
+        guard ItemReserved.admits(item, known: entries[item.id] != nil) else { skipped += 1; return }
         if let key = item.idempotencyKey {
             if byIdempotency[key] != nil { return }
             saidUnder[key] = item.saying

@@ -55,15 +55,32 @@ public struct ItemPickup: Sendable {
         return seen
     }
 
+    /// When a conversation took up these words of ours: our own message in its
+        /// transcript, with them in it, since the moment they were sent.
+    public static func received(_ lines: [String], _ words: String, since: Date) -> Date? {
+        for line in lines where line.contains(AnswerCourier.sender) {
+            guard let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+                  let text = ours(record), text.contains(words),
+                  let at = (record["timestamp"] as? String).flatMap(RowPreferences.date), at >= since.addingTimeInterval(-5) else { continue }
+            return at
+        }
+        return nil
+    }
+
     private static func isOurs(_ record: [String: Any], item: String) -> Bool {
-        let attachment = record["attachment"] as? [String: Any]
-        guard let origin = (record["origin"] ?? attachment?["origin"]) as? [String: Any],
-              origin["kind"] as? String == "peer", origin["from"] as? String == AnswerCourier.sender else { return false }
-        let content = (record["message"] as? [String: Any])?["content"]
-        let text = content as? String ?? attachment?["prompt"] as? String
-            ?? (content as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n") ?? ""
+        guard let text = ours(record) else { return false }
         // The id whole: «shop-1» is not «shop-12».
         return text.range(of: "(?<![A-Za-z0-9-])" + NSRegularExpression.escapedPattern(for: item) + "(?![A-Za-z0-9-])", options: .regularExpression) != nil
+    }
+
+    /// The words of a message of ours, when the record is one.
+    private static func ours(_ record: [String: Any]) -> String? {
+        let attachment = record["attachment"] as? [String: Any]
+        guard let origin = (record["origin"] ?? attachment?["origin"]) as? [String: Any],
+              origin["kind"] as? String == "peer", origin["from"] as? String == AnswerCourier.sender else { return nil }
+        let content = (record["message"] as? [String: Any])?["content"]
+        return content as? String ?? attachment?["prompt"] as? String
+            ?? (content as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n") ?? ""
     }
 
     private static func words(_ record: [String: Any]) -> String? {
@@ -74,13 +91,16 @@ public struct ItemPickup: Sendable {
         return plain.count > ItemMessage.maxRead ? "…" + plain.suffix(ItemMessage.maxRead) : plain
     }
 
-    private func lines(_ session: String) -> [String] {
-        guard V1Validation.isSessionId(session) else { return [] }
+    private func lines(_ session: String) -> [String] { transcript(session) ?? [] }
+
+    /// The end of a conversation's transcript, or nil when it is not here.
+    func transcript(_ session: String) -> [String]? {
+        guard V1Validation.isSessionId(session) else { return nil }
         let projects = paths.claudeDirectory + "/projects"
         let fm = FileManager.default
         guard let folders = try? fm.contentsOfDirectory(atPath: projects),
               let path = folders.map({ "\(projects)/\($0)/\(session).jsonl" }).first(where: fm.fileExists),
-              let handle = FileHandle(forReadingAtPath: path) else { return [] }
+              let handle = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
         try? handle.seek(toOffset: size > Self.tail ? size - Self.tail : 0)

@@ -22,7 +22,6 @@ struct RunSupervision {
     private let until: Date?
     private(set) var stop: Stop?
     private(set) var cleanup: RunCleanup?
-    private var end: RunSpawn.End?
     private var endedAt: Date?
     private var signalledAt: Date?
     private var killed = false
@@ -33,6 +32,7 @@ struct RunSupervision {
 
     static let tick: useconds_t = 50_000
     static let giveUp: TimeInterval = 10
+    static let askedWithin: TimeInterval = 0.5
 
     init(child: RunSpawn, table: RunProcessTable, limits: RunLimits, deadline: TimeInterval, shared: LiveTaskProcess.Shared) {
         self.child = child
@@ -43,17 +43,15 @@ struct RunSupervision {
         activity = RunActivity(every: limits.sampleEvery)
     }
 
+    /// Waits for its end, and reaps it when nothing of it is left to signal.
     mutating func wait() -> RunSpawn.End {
         while true {
             let now = Date()
-            if end == nil, let found = child.reap() {
-                end = found
-                endedAt = now
-            }
-            if let end, settled(now: now) { return finish(end) }
+            if endedAt == nil, child.hasEnded() { endedAt = now }
+            if endedAt != nil, settled(now: now) { return finish(child.reap() ?? .exited(-1)) }
             // Past SIGKILL and ten seconds its own process cannot be ended from
             // here (a disk that answers nothing): the run is, and says so.
-            if end == nil, killed, let signalledAt, now.timeIntervalSince(signalledAt) > limits.grace + Self.giveUp { return finish(.exited(-1)) }
+            if endedAt == nil, killed, let signalledAt, now.timeIntervalSince(signalledAt) > limits.grace + Self.giveUp { return finish(.exited(-1)) }
             if let why = reason(now: now), signalledAt == nil { begin(why, now: now) }
             escalate(now: now)
             usleep(Self.tick)
@@ -62,8 +60,6 @@ struct RunSupervision {
 
     /// Its own process is gone and nothing of it lives.
     private func settled(now: Date) -> Bool {
-        // Looked at at once, then again only where signals go: a table read is not free.
-        guard end != nil else { return false }
         if table.alive().isEmpty { return true }
         // Past SIGKILL and a second, what is left cannot be killed from here.
         if killed, let signalledAt { return now.timeIntervalSince(signalledAt) > limits.grace + 3 }
@@ -76,7 +72,7 @@ struct RunSupervision {
         if shared.isOver { return .budget }
         if let until, now >= until, shared.sawResultAt == nil { return .deadline }
         if let at = shared.sawResultAt ?? endedAt, now.timeIntervalSince(at) >= limits.terminalGrace { return .leftovers }
-        if end == nil, shared.sawResultAt == nil, idle(now: now) { return .inactivity }
+        if endedAt == nil, shared.sawResultAt == nil, idle(now: now) { return .inactivity }
         return nil
     }
 
@@ -103,6 +99,14 @@ struct RunSupervision {
     }
 
     private mutating func finish(_ end: RunSpawn.End) -> RunSpawn.End {
+        // A stop asked of the whole unit reaches the run's own process too, and
+        // maybe first: dead by a signal nobody here sent, it waits a moment to
+        // hear whether this process was asked the same.
+        if signalledAt == nil, shared.sawResultAt == nil, case .signalled(let number) = end, RunSignals.numbers.contains(number) {
+            let until = Date().addingTimeInterval(Self.askedWithin)
+            while shared.wasAsked == nil, shared.hears, Date() < until { usleep(10_000) }
+        }
+        if stop == nil, shared.wasAsked != nil, shared.sawResultAt == nil { stop = .asked }
         if signalledAt != nil {
             cleanup = RunCleanup(afterResult: stop == .leftovers && shared.sawResultAt != nil, stopped: stopped, killed: killed)
         }
