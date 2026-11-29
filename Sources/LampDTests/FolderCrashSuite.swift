@@ -140,15 +140,16 @@ enum FolderCrashSuite {
         TestCase("a hundred removals killed -9 at any moment: gone and said so, or there and whole; never half") { t in
             FolderRemovalSuite.with(t) { p, repo, row in
                 F.write(repo + "/mine.txt", "the person's")
+                // How long one takes: the first, whole.
                 let from = Date()
-                _ = try FolderChild.run(["remove", p.home, "nothing", "-"])
-                let least = Date().timeIntervalSince(from)
+                t.expectEqual(try FolderChild.run(["remove", p.home, row.id, "-"]).status, 0)
+                let length = Date().timeIntervalSince(from)
                 var killed = 0
                 for n in 0..<100 {
                     let got = try F.whole(p, F.record("r\(n)", repo))
                     guard let mine = F.worktrees(p).last, let path = got.path else { return t.fail("\(n): \(got.reason)") }
                     let one = try FolderChild.start(["remove", p.home, mine.id, "-"])
-                    usleep(UInt32((least + Double.random(in: 0...0.4)) * 1_000_000))
+                    usleep(UInt32(Double.random(in: 0...length) * 1_000_000))
                     kill(one.0.processIdentifier, SIGKILL)
                     if FolderChild.wait(one).killed { killed += 1 }
                     usleep(30_000)
@@ -160,8 +161,7 @@ enum FolderCrashSuite {
                     if there { t.fail("\(n): stays: \(again.out)") }
                 }
                 t.expect(killed > 30, "\(killed) were killed in the middle")
-                t.expect(FileManager.default.fileExists(atPath: row.path))
-                try check(t, p, repo, "a hundred")
+                                try check(t, p, repo, "a hundred")
             }
         },
 

@@ -8529,18 +8529,21 @@ folders of one name are two accounts and two files.
 
 **Signal to revisit.** A provider with no such endpoint.
 
-## D339 · One run at a time in a folder, in the order they came
+## D339 · Two runs in one folder go in together and are told, unless the person says one at a time
 
-**Decided.** Two runs never work in the same checkout at once, unless the person said `allow`
-for both. The second waits, queued: it is not refused, not charged, its wakes are kept, and it
-goes when the first ends, the earliest first. A folder is the top of its checkout, by its bytes;
-one of no repository is everything inside it. A worktree and a submodule are folders of their own.
+**Decided.** As theirs on a folder of the person's own machine: with nothing set (`auto`) or
+`allow`, a second run goes into a folder somebody works in, and is told who is there and to
+coordinate through commits. Set to `serialize` (`lampd folder set --together serialize`, of the
+machine's projects, a project, a folder or a task) it waits, queued: not refused, not charged, its
+wakes kept, and it goes when the one before ends, the earliest first. A run that asked to be alone
+is waited for by every other. A folder is the top of its checkout, by its bytes; one of no
+repository is everything inside it; a worktree and a submodule are folders of their own.
 
-**Why.** Paperclip lets runs overlap in a folder of the person's own machine and tells the second
-so in its prompt; there the folder is a server's copy. Here it is the person's. An item that a run
-waits for is no failure, so the wait is a queue and no retry: nothing starts by itself for it.
+**Why.** One at a time by default was built first and turned eight cases of four lanes red that run
+a team's roles side by side in one folder (E-B3's three roles, E-Q2's hung launch). Theirs never
+locks a local folder. The wait is the person's to ask for, and with worktrees (D344) nobody shares.
 
-**Signal to revisit.** A team whose roles only read.
+**Signal to revisit.** Two roles that undo each other's edits: then `serialize`, or worktrees, by default.
 
 ## D340 · A holder silent for an hour holds nothing, unless its process is there
 

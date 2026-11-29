@@ -111,7 +111,7 @@ enum FolderCaseSuite {
         // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module database wiring › records a workspace wait only for the deferral's workspace (task moved after cancel: %s)
         // theirs: server/src/services/heartbeat/agent-directory-busy.test.ts › agent directory preparation while another run of the agent holds it › defers an ordinary start at once, with no wait added to the run-start path
         TestCase("E-T13, E-T17: told to wait at once, and only for that folder: its task moved to a worktree meanwhile, the wait is nothing") { t in
-            FolderSuite.with(t, FolderPolicy()) { p, repo in
+            FolderSuite.with(t, FolderPolicy(concurrency: .serialize)) { p, repo in
                 let first = F.record("a", repo), second = F.record("b", repo)
                 let launcher = ExecutorSuite.FakeLauncher(paths: p), executor = ExecutorSuite.executor(p, launcher)
                 _ = try F.run(p, first, state: .running)
@@ -120,7 +120,7 @@ enum FolderCaseSuite {
                 t.expect(Date().timeIntervalSince(from) < 2, "no wait in it")
                 t.expect(why.contains("a#1 works in"), why)
                 t.expectEqual(launcher.units.count, 0)
-                try F.set(p, FolderPlan.scope(task: "b"), F.isolated)
+                try F.set(p, FolderPlan.scope(task: "b"), FolderPolicy(mode: .isolated, concurrency: .serialize, strategy: FolderStrategy(.worktree)))
                 guard case .launched = executor.dispatch("b#1", now: Date()) else { return t.fail("still waiting") }
                 t.expectEqual(launcher.units.first?.directory, repo + "/.claude/worktrees/b-b")
                 t.expectEqual(try Store.open(p).read { try $0.query("SELECT run FROM folderWaits").count }, 0)

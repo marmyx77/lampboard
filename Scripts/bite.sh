@@ -2835,11 +2835,11 @@ s = open(p).read()
 open(p, "w").write(s.replace('"-c", "core.hooksPath=/dev/null", ', "", 1))
 PY
 
-protect Sources/LampDKit/TaskExecutor+Folder.swift
-attack_platform Scripts/test-lampd.sh "two runs in one folder" "fifty starts at once in one folder" <<'PY'
-p = "Sources/LampDKit/TaskExecutor+Folder.swift"
+protect Sources/LampBoardCore/Folders/FolderTurn.swift
+attack_platform Scripts/test-lampd.sh "two runs in one folder set to one at a time" "fifty starts at once in one folder" <<'PY'
+p = "Sources/LampBoardCore/Folders/FolderTurn.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("folder: plan.base.path, now: tx.at) { return why }", "folder: plan.base.path, now: tx.at) { _ = why }", 1))
+open(p, "w").write(s.replace("let alone = concurrency == .serialize ? holders.first : holders.first { !$0.shares }", "let alone = holders.first { !$0.shares }", 1))
 PY
 
 fi

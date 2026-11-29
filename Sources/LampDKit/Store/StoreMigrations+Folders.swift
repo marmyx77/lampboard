@@ -21,7 +21,7 @@ extension StoreMigrations {
 
         CREATE TABLE folderRuns (
             run TEXT PRIMARY KEY NOT NULL REFERENCES runs(id), task TEXT NOT NULL, spot TEXT NOT NULL, shares INTEGER NOT NULL,
-            worktree TEXT REFERENCES folderWorktrees(id), given TEXT, prior TEXT, head TEXT, leftHead TEXT, leftChanges TEXT, leftBy TEXT,
+            worktree TEXT REFERENCES folderWorktrees(id), beside TEXT, given TEXT, prior TEXT, head TEXT, leftHead TEXT, leftChanges TEXT, leftBy TEXT,
             report TEXT, at TEXT NOT NULL, updatedAt TEXT NOT NULL
         ) STRICT;
         CREATE INDEX folderRunsByTask ON folderRuns(task, at);

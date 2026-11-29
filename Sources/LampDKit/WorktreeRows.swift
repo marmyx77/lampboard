@@ -42,13 +42,15 @@ struct Worktree: EngineRow {
 struct FolderRun: EngineRow {
     static let table = "folderRuns"
     static let key = ["run"]
-    static let columns: [String: Engine.Column] = ["spot": .json, "shares": .bool, "given": .json, "prior": .json, "report": .json, "at": .date, "updatedAt": .date]
+    static let columns: [String: Engine.Column] = ["spot": .json, "shares": .bool, "beside": .json, "given": .json, "prior": .json, "report": .json, "at": .date, "updatedAt": .date]
 
     var run: String
     var task: String
     var spot: FolderSpot
     var shares: Bool
     var worktree: String?
+    /// Those that were in the same folder when it went in, to be told.
+    var beside: [String]?
     var given: FolderGuard.Given?
     /// The folder the task had before, when it had one and this is another.
     var prior: FolderHints.Prior?
@@ -148,7 +150,7 @@ extension StoreTransaction {
             if let row = try get(FolderRun.self, one.id) { return (row, one) }
             // One an earlier lampd launched: it is in the folder its task names. What something else runs is nobody's here to say.
             guard one.unit != TaskExecutor.externalUnit, let record = try record(one.execution) else { return nil }
-            return (FolderRun(run: one.id, task: FolderPlan.task(record, item: nil), spot: WorktreeGit.spot(record.spec.folder), shares: false, at: one.createdAt, updatedAt: one.createdAt), one)
+            return (FolderRun(run: one.id, task: FolderPlan.task(record, item: nil), spot: WorktreeGit.spot(record.spec.folder), shares: true, at: one.createdAt, updatedAt: one.createdAt), one)
         }
     }
 }

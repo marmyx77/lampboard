@@ -47,6 +47,7 @@ enum FolderCircuitSuite {
         TestCase("E-T13: two tasks in one folder: the second waits, queued and uncharged, and starts within two seconds of the first's end; nobody told it to") { t in
             with(t) { c in
                 agent(c, waits: true)
+                t.expectEqual(c.lampd(["folder", "set", "--project", "shop", "--together", "serialize"]).code, 0)
                 t.expectEqual(start(c, "one").code, 0)
                 guard c.until(20, { log(c).count == 1 }) else { return t.fail("the first did not start: \(log(c))") }
                 let second = start(c, "two")
@@ -77,6 +78,7 @@ enum FolderCircuitSuite {
                 try Data(#"{"executor":true,"registro":true}"#.utf8).write(to: URL(fileURLWithPath: c.paths.configFile))
                 try FileManager.default.createSymbolicLink(atPath: c.home + "/link", withDestinationPath: c.folder)
                 agent(c, "sleep 0.1", waits: true)
+                t.expectEqual(c.lampd(["folder", "set", "--project", "shop", "--together", "serialize"]).code, 0)
                 t.expectEqual(start(c, "t0").code, 0)
                 guard c.until(20, { log(c).count == 1 }) else { return t.fail("not started") }
                 for n in 1...7 {
@@ -94,30 +96,37 @@ enum FolderCircuitSuite {
             }
         },
 
-        TestCase("E-K3: «allow» of the project lets both in at once; said of one task alone it does not; a folder of another project waits for nobody") { t in
+        TestCase("E-K3: as theirs on a person's own machine, two in one folder go in at once and the second is told; «serialize» of one task alone makes it wait, and of the one inside makes every other wait") { t in
             with(t) { c in
                 agent(c, waits: true)
                 let other = c.home + "/work/other"
                 try FileManager.default.createDirectory(atPath: other, withIntermediateDirectories: true)
                 t.expectEqual(start(c, "one").code, 0)
-                t.expectEqual(c.lampd(["folder", "set", "--task", "two", "--together", "allow"]).code, 0)
-                t.expectEqual(start(c, "two").code, 3, "the first never said so")
-                t.expectEqual(start(c, "three", ["folder": other]).code, 0)
-                t.expectEqual(c.lampd(["folder", "set", "--project", "shop", "--together", "allow"]).code, 0)
+                guard c.until(20, { log(c).count == 1 }) else { return t.fail("not started") }
+                t.expectEqual(start(c, "two").code, 0, "nothing set: beside it")
+                t.expect(c.until(20) { log(c).filter { $0.hasPrefix("start") }.count == 2 } && log(c).contains("overlap"), "\(log(c))")
+                t.expect(told(c).contains("Your folder is worked in right now by run `one#1`: expect changes you did not make"), told(c))
+                t.expectEqual(c.lampd(["folder", "set", "--task", "three", "--together", "serialize"]).code, 0)
+                t.expectEqual(start(c, "three").code, 3, "it asked to be alone")
+                t.expectEqual(start(c, "four", ["folder": other]).code, 0, "another folder waits for nobody")
                 go(c)
-                t.expect(c.ended("one") && c.ended("two") && c.ended("three"))
+                t.expect(c.ended("one") && c.ended("two") && c.ended("three") && c.ended("four"), "\(["one", "two", "three", "four"].map { c.run($0)?.state.rawValue ?? "-" })")
                 unlink(c.home + "/go"); unlink(c.home + "/log")
-                for id in ["a", "b"] { t.expectEqual(start(c, id).code, 0, id) }
-                t.expect(c.until(20) { log(c).filter { $0.hasPrefix("start") }.count == 2 }, "\(log(c))")
-                t.expect(log(c).contains("overlap"), "both inside")
+                t.expectEqual(c.lampd(["folder", "set", "--task", "alone", "--together", "serialize"]).code, 0)
+                t.expectEqual(start(c, "alone").code, 0)
+                guard c.until(20, { log(c).count == 1 }) else { return t.fail("not started") }
+                let after = start(c, "after")
+                t.expect(after.code == 3 && (after.out + after.err).contains("alone#1 works in"), "the one inside asked to be alone: \(after.out)\(after.err)")
                 go(c)
-                t.expect(c.ended("a") && c.ended("b"))
+                t.expect(c.ended("alone") && c.ended("after"))
+                t.expect(!log(c).contains("overlap"), "\(log(c))")
             }
         },
 
         TestCase("E-T13: fifty starts at once in one folder: one at a time, each once, none lost") { t in
             with(t) { c in
                 agent(c, "sleep 0.02")
+                t.expectEqual(c.lampd(["folder", "set", "--project", "shop", "--together", "serialize"]).code, 0)
                 let specs = (0..<50).map { c.spec("f\($0)") }
                 DispatchQueue.concurrentPerform(iterations: 50) { n in
                     let said = c.lampd(["task", "start", "--spec", specs[n]])
@@ -139,6 +148,7 @@ enum FolderCircuitSuite {
             EngineCircuitSuite.with(t) { c in
                 let folder = c.home + "/work/" + EngineCircuitSuite.project
                 agent(c, waits: true)
+                t.expectEqual(c.lampd(["folder", "set", "--project", EngineCircuitSuite.project, "--together", "serialize"]).code, 0)
                 t.expectEqual(start(c, "one", ["folder": folder]).code, 0)
                 guard c.until(20, { log(c).count == 1 }) else { return t.fail("not started") }
                 TeamSuite.write(c.paths, ["new", "--kind", "question", "--project", EngineCircuitSuite.project, "--role", "qa", "--title", "Which staging?", "--id", "b1"], at: Date().addingTimeInterval(-300))

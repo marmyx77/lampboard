@@ -10,39 +10,41 @@ enum FolderTurnSuite {
     typealias T = FolderTurn
     typealias G = FolderGuard
 
-    static func ask(_ c: FolderConcurrency = .auto, _ holders: [T.Holder] = [], _ waiters: [T.Waiter] = [], since: Date = now) -> String {
+    static func ask(_ c: FolderConcurrency = .serialize, _ holders: [T.Holder] = [], _ waiters: [T.Waiter] = [], since: Date = now) -> String {
         switch T.ask(run: "me#1", concurrency: c, holders: holders, waiters: waiters, since: since, folder: "/r", now: now) {
-        case .go: return "go"
+        case .go(let beside): return beside.isEmpty ? "go" : "beside " + beside.joined(separator: " ")
         case .wait(let run, _): return run
         }
     }
 
     static let turn = TestSuite("Folders: whose turn it is (workspace-busy-wait.ts)", [
-        TestCase("one at a time: the second waits for the first, also when its settings say serialize; allow is both's word") { t in
+        // theirs: server/src/services/heartbeat/environment-selection.ts#concurrentWorkspaceNote at dadbc495 (local folders never take an exclusive lock)
+        TestCase("serialize: the second waits for the first; auto and allow go in beside it and are told; one inside that asked to be alone is waited for by all") { t in
             t.expectEqual(ask(), "go")
             let one = T.Holder(run: "a#1", task: "a", lastActivity: ago(5))
-            t.expectEqual(ask(.auto, [one]), "a#1"); t.expectEqual(ask(.serialize, [one]), "a#1")
-            t.expectEqual(ask(.allow, [one]), "a#1", "the one inside never said it shares")
-            var shares = one
-            shares.shares = true
-            t.expectEqual(ask(.allow, [shares]), "go"); t.expectEqual(ask(.auto, [shares]), "a#1")
-            t.expectEqual(ask(.auto, [T.Holder(run: "me#1", task: "a", lastActivity: ago(5))]), "go", "never for itself")
+            t.expectEqual(ask(.serialize, [one]), "a#1")
+            t.expectEqual(ask(.auto, [one]), "beside a#1"); t.expectEqual(ask(.allow, [one]), "beside a#1")
+            var alone = one
+            alone.shares = false
+            t.expectEqual(ask(.auto, [alone]), "a#1"); t.expectEqual(ask(.allow, [alone]), "a#1")
+            t.expectEqual(ask(.serialize, [T.Holder(run: "me#1", task: "a", lastActivity: ago(5))]), "go", "never for itself")
+            t.expectEqual(ask(.auto, [T.Holder(run: "b#1", task: "b", lastActivity: ago(1)), one]), "beside a#1 b#1", "in the order they came")
         },
         TestCase("a holder silent for an hour holds nothing, unless its process is there; a clock set back makes nobody stale") { t in
-            t.expectEqual(ask(.auto, [T.Holder(run: "a#1", task: "a", lastActivity: ago(3_599))]), "a#1")
-            t.expectEqual(ask(.auto, [T.Holder(run: "a#1", task: "a", lastActivity: ago(3_600))]), "go")
-            t.expectEqual(ask(.auto, [T.Holder(run: "a#1", task: "a", lastActivity: ago(90_000), alive: true)]), "a#1")
-            t.expectEqual(ask(.auto, [T.Holder(run: "a#1", task: "a", lastActivity: ago(-7_200))]), "a#1")
+            t.expectEqual(ask(.serialize, [T.Holder(run: "a#1", task: "a", lastActivity: ago(3_599))]), "a#1")
+            t.expectEqual(ask(.serialize, [T.Holder(run: "a#1", task: "a", lastActivity: ago(3_600))]), "go")
+            t.expectEqual(ask(.auto, [T.Holder(run: "a#1", task: "a", lastActivity: ago(3_600))]), "go", "nor is it told of")
+            t.expectEqual(ask(.serialize, [T.Holder(run: "a#1", task: "a", lastActivity: ago(90_000), alive: true)]), "a#1")
+            t.expectEqual(ask(.serialize, [T.Holder(run: "a#1", task: "a", lastActivity: ago(-7_200))]), "a#1")
         },
         TestCase("in the order they came: an earlier one that still asks goes first; one held by something else, or that asks no more, does not") { t in
-            t.expectEqual(ask(.auto, [], [T.Waiter(run: "w#1", since: ago(60), askedAt: ago(10))]), "w#1")
-            t.expectEqual(ask(.auto, [], [T.Waiter(run: "w#1", since: ago(-60), askedAt: ago(10))]), "go", "it came after")
-            t.expectEqual(ask(.auto, [], [T.Waiter(run: "w#1", since: ago(60), askedAt: ago(10), free: false)]), "go")
-            t.expectEqual(ask(.auto, [], [T.Waiter(run: "w#1", since: ago(900), askedAt: ago(301))]), "go")
-            t.expectEqual(ask(.auto, [], [T.Waiter(run: "w#1", since: ago(60), askedAt: ago(-400))]), "go", "asked in what is the future now: it does not stop anybody for ever")
-            t.expectEqual(ask(.auto, [], [T.Waiter(run: "b#1", since: now, askedAt: now)]), "b#1", "the same moment: by name, the same for everybody")
-            t.expectEqual(ask(.auto, [], [T.Waiter(run: "w#1", since: now, askedAt: now)]), "w#1" < "me#1" ? "w#1" : "go")
-            t.expectEqual(ask(.allow, [], [T.Waiter(run: "w#1", since: ago(60), askedAt: ago(1))]), "go", "who may go with others waits behind nobody")
+            t.expectEqual(ask(.serialize, [], [T.Waiter(run: "w#1", since: ago(60), askedAt: ago(10))]), "w#1")
+            t.expectEqual(ask(.serialize, [], [T.Waiter(run: "w#1", since: ago(-60), askedAt: ago(10))]), "go", "it came after")
+            t.expectEqual(ask(.serialize, [], [T.Waiter(run: "w#1", since: ago(60), askedAt: ago(10), free: false)]), "go")
+            t.expectEqual(ask(.serialize, [], [T.Waiter(run: "w#1", since: ago(900), askedAt: ago(301))]), "go")
+            t.expectEqual(ask(.serialize, [], [T.Waiter(run: "w#1", since: ago(60), askedAt: ago(-400))]), "go", "asked in what is the future now: it does not stop anybody for ever")
+            t.expectEqual(ask(.serialize, [], [T.Waiter(run: "b#1", since: now, askedAt: now)]), "b#1", "the same moment: by name, the same for everybody")
+            t.expectEqual(ask(.auto, [], [T.Waiter(run: "w#1", since: ago(60), askedAt: ago(1))]), "go", "who may go with others waits behind nobody")
         },
         TestCase("the same folder: a checkout by its top, a folder by what is inside it; a worktree is not its repository's folder") { t in
             func meets(_ a: (String, Bool), _ b: (String, Bool)) -> Bool { FolderSpot(a.0, checkout: a.1).meets(FolderSpot(b.0, checkout: b.1)) }
@@ -52,6 +54,11 @@ enum FolderTurnSuite {
             t.expect(!meets(("/d", false), ("/dd", false)) && !meets(("/r", true), ("/r2", true)))
             t.expect(!meets(("/caff\u{e9}", false), ("/caffe\u{301}", false)), "two names that read the same are two folders")
             t.expect(FolderPath.inside("/a/b", "/") && !FolderPath.inside("/a", "/a/b"))
+        },
+        TestCase("what the one that goes in beside is told: who, and no more than five names, none of which opens a line") { t in
+            t.expectEqual(FolderHints.besideWords(["a#1"]), "Your folder is worked in right now by run `a#1`: expect changes you did not make, and coordinate through commits.")
+            t.expect(FolderHints.besideWords((1...7).map { "r\($0)#1" })?.contains("and 2 more") == true)
+            t.expectNil(FolderHints.besideWords([]))
         },
     ])
 

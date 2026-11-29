@@ -29,8 +29,8 @@ public struct FolderSpot: Codable, Equatable, Sendable {
     }
 }
 
-/// Whose turn it is in a folder somebody works in (E-T13): the second waits, queued
-/// and uncharged, in the order they came.
+/// Whose turn it is in a folder somebody works in (E-T13): set to `serialize`, the second
+/// waits, queued and uncharged, in the order they came; otherwise it goes in and is told.
 /// Follows Paperclip's `server/src/modules/run-dispatch/adapters/workspace-busy-wait.ts` (MIT).
 public enum FolderTurn {
 
@@ -48,9 +48,9 @@ public enum FolderTurn {
         public var lastActivity: Date
         /// Its process is there, whatever it says.
         public var alive: Bool
-        /// Its own settings say the folder may be shared.
+        /// Its own settings let others in beside it: all but `serialize`.
         public var shares: Bool
-        public init(run: String, task: String, lastActivity: Date, alive: Bool = false, shares: Bool = false) {
+        public init(run: String, task: String, lastActivity: Date, alive: Bool = false, shares: Bool = true) {
             self.run = run
             self.task = task
             self.lastActivity = lastActivity
@@ -76,19 +76,22 @@ public enum FolderTurn {
     }
 
     public enum Answer: Equatable, Sendable {
-        case go
+        /// With the runs that are in the folder beside it, to be told.
+        case go(beside: [String])
         case wait(for: String, String)
     }
 
     // theirs: server/src/services/heartbeat/retries.ts#findSharedWorkspaceHolder at dadbc495
     // theirs: server/src/modules/run-dispatch/adapters/workspace-busy-wait.ts#parkWorkspaceBusyRetryInTx at dadbc495
     public static func ask(run: String, concurrency: FolderConcurrency, holders: [Holder], waiters: [Waiter], since: Date, folder: String, now: Date) -> Answer {
-        // «Allow» is two people's word: the one inside may have asked to be alone.
-        let holders = holders.filter { $0.run != run && $0.holds(now) && !(concurrency == .allow && $0.shares) }
-        if let one = holders.min(by: { ($0.lastActivity, $0.run) < ($1.lastActivity, $1.run) }) { return .wait(for: one.run, "\(one.run) works in \(folder)") }
-        guard concurrency != .allow else { return .go }
+        let holders = holders.filter { $0.run != run && $0.holds(now) }.sorted { ($0.lastActivity, $0.run) < ($1.lastActivity, $1.run) }
+        // On a folder of the person's own machine theirs never locks: «auto» and «allow» go in beside,
+        // and are told. «serialize» waits; and one inside that asked to be alone is waited for by all.
+        let alone = concurrency == .serialize ? holders.first : holders.first { !$0.shares }
+        if let one = alone { return .wait(for: one.run, "\(one.run) works in \(folder)") }
+        guard concurrency == .serialize else { return .go(beside: holders.map(\.run)) }
         let before = waiters.filter { $0.run != run && $0.free && ($0.since, $0.run) < (since, run) && abs(now.timeIntervalSince($0.askedAt)) <= recheck }
         if let one = before.min(by: { ($0.since, $0.run) < ($1.since, $1.run) }) { return .wait(for: one.run, "\(one.run) came first for \(folder)") }
-        return .go
+        return .go(beside: [])
     }
 }

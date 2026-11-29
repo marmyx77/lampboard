@@ -16,9 +16,15 @@ extension TaskExecutor {
                               alive: spawnedAlive(live), shares: row.shares)
         }
         let since = run.queuedAt ?? run.createdAt
-        if case .wait(_, let why) = FolderTurn.ask(run: run.id, concurrency: plan.concurrency, holders: holders, waiters: try folderWaiters(tx, at: plan.spot, but: run.id),
-                                                   since: since, folder: plan.base.path, now: tx.at) { return why }
-        try tx.save(FolderRun(run: run.id, task: plan.task, spot: plan.spot, shares: plan.concurrency == .allow, at: tx.at, updatedAt: tx.at))
+        let beside: [String]
+        switch FolderTurn.ask(run: run.id, concurrency: plan.concurrency, holders: holders, waiters: plan.concurrency == .serialize ? try folderWaiters(tx, at: plan.spot, but: run.id) : [],
+                              since: since, folder: plan.base.path, now: tx.at) {
+        case .wait(_, let why): return why
+        case .go(let others): beside = others
+        }
+        var row = FolderRun(run: run.id, task: plan.task, spot: plan.spot, shares: plan.concurrency != .serialize, at: tx.at, updatedAt: tx.at)
+        row.beside = beside.isEmpty ? nil : beside
+        try tx.save(row)
         try tx.query("DELETE FROM folderWaits WHERE run = ?", [.text(run.id)])
         return nil
     }
@@ -152,8 +158,11 @@ extension TaskExecutor {
         FolderMemory.ran(run.id)
         var out = spec
         out.folder = given.path
-        guard given.worktree else { return out }
-        let words = [FolderHints.branchWords(given.branch, resumed: spec.session != nil && row.prior == nil), row.prior?.words,
+        guard given.worktree else {
+            if let words = FolderHints.besideWords(row.beside ?? []) { out.instructions = words + "\n\n" + spec.instructions }
+            return out
+        }
+        let words = [FolderHints.besideWords(row.beside ?? []), FolderHints.branchWords(given.branch, resumed: spec.session != nil && row.prior == nil), row.prior?.words,
                      WorktreeGit.exists((given.top ?? given.real) + "/.gitmodules") && spec.session == nil ? "The repository's submodules are not filled in here." : nil].compactMap { $0 }
         if !words.isEmpty { out.instructions = words.joined(separator: "\n") + "\n\n" + spec.instructions }
         return out

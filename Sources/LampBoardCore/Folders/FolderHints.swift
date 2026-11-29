@@ -61,6 +61,14 @@ public struct FolderHints: Equatable, Sendable {
         return "You work in a worktree of this task's own, on branch \(name). Do not switch, rename, or re-point this branch; keep all commits on it."
     }
 
+    /// Others at work in the same folder right now.
+    // theirs: server/src/services/heartbeat/environment-selection.ts#concurrentWorkspaceNote at dadbc495
+    public static func besideWords(_ runs: [String]) -> String? {
+        let names = runs.prefix(5).compactMap(code)
+        guard !names.isEmpty else { return nil }
+        return "Your folder is worked in right now by \(names.count == 1 ? "run" : "runs") \(names.joined(separator: ", "))\(runs.count > 5 ? " and \(runs.count - 5) more" : ""): expect changes you did not make, and coordinate through commits."
+    }
+
     /// A folder the task had and that was left as it was.
     public struct Prior: Codable, Equatable, Sendable {
         public var path: String

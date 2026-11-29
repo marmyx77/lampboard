@@ -46,7 +46,9 @@ struct FolderPlan: Equatable {
         let base = WorktreeGit.spot(record.spec.folder)
         let real = WorktreeGit.real(record.spec.folder)
         // A task of no team in a project's folder is the project's.
-        let known = record.team?.project ?? teams.projects.sorted { $0.key < $1.key }.first { $0.value.folder.map { FolderPath.same(WorktreeGit.real($0), real) } ?? false }?.key
+        // A task of no team in a project's folder, or one inside it, is the project's: the nearest.
+        let known = record.team?.project ?? teams.projects.compactMap { name, team in team.folder.map { (name, WorktreeGit.real($0)) } }
+            .filter { FolderPath.inside(real, $0.1) && $0.1 != "/" }.max { ($0.1.utf8.count, $1.0) < ($1.1.utf8.count, $0.0) }?.0
         let machine = FolderPolicy.project(try tx.folderPolicy(Self.machine))
         let stored = FolderPolicy.project(try tx.folderPolicy(known.map(scope(project:)) ?? scope(folder: base.path)))
         let project = FolderRules.gated(FolderRules.withDefault(stored, isolateByDefault: machine?.enabled == true && machine?.mode == .isolated, hasRepository: base.checkout),
