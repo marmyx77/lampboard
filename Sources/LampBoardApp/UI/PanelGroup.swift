@@ -23,7 +23,7 @@ struct PanelGroup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) {
-                PanelHeading(group: group, now: now, flags: flags, actions: actions, drag: drag)
+                PanelHeading(group: group, project: project, now: now, flags: flags, actions: actions, drag: drag, mark: RowDragMark(drag)).equatable()
                 // An ask of one that is folded, if there is ever one, is never out of sight.
                 if let queue, !folded.isEmpty { InlineAskView(queue: queue, sessionIds: folded) }
             }
@@ -45,6 +45,12 @@ struct PanelGroup: View {
         .animation(drag?.isDragged == true ? nil : .easeOut(duration: 0.12), value: drag?.offset ?? 0)
     }
 
+    private var project: ProjectColumn.Project {
+        var project = actions.project(row)
+        project.muted = flags.isMuted
+        return project
+    }
+
     private var folded: [String] { group.folded.map(\.id) }
 
     @ViewBuilder private func line(_ member: RowSession, at index: Int) -> some View {
@@ -52,12 +58,19 @@ struct PanelGroup: View {
         // Alone under its heading, its grip moves the project, as its row's did.
         let drag = group.row.count == 1 ? self.drag : memberDrag(member, index)
         let moves = group.row.count > 1
+        // Its time and its words move without it: said here, so that it is drawn again when they do.
+        let spoken = HubProjectRow.clock(member.session) + HubProjectRow.line(member.session)
+        let siblings = row.members.map(\.id) + group.lines.map(\.id) + [director ?? "", actions.menuStamp(member.session)]
         VStack(spacing: 0) {
             if ProjectColumn.isSilent(member.session) {
-                SessionSubRow(member: member, now: now, actions: actions, project: row, director: director, flags: lineFlags(card), drag: drag)
+                SessionSubRow(member: member, now: now, actions: actions, project: row, director: director, flags: lineFlags(card), drag: drag,
+                              spoken: spoken, mark: RowDragMark(drag), siblings: siblings)
+                    .equatable()
             } else {
                 TrafficLightRow(row: card, compact: false, now: now, flags: lineFlags(card), actions: actions, drag: drag,
-                                line: PanelLine(member: member, project: row, director: director))
+                                line: PanelLine(member: member, project: row, director: director), spoken: spoken, mark: RowDragMark(drag),
+                                siblings: siblings)
+                    .equatable()
             }
             if let queue { InlineAskView(queue: queue, sessionIds: [member.id]) }
         }
@@ -80,10 +93,12 @@ struct PanelLine {
 /// folds; it is dragged to another place of the list, which is the Hub's too.
 struct PanelHeading: View {
     let group: ProjectColumn.Group
+    let project: ProjectColumn.Project
     let now: Date
     let flags: RowFlags
     let actions: RowActions
     let drag: RowDragState?
+    let mark: RowDragMark
     @State private var hovering = false
 
     private var row: ColumnRow { group.row }
@@ -92,8 +107,6 @@ struct PanelHeading: View {
     private var name: String { HubRows.name(row) }
 
     var body: some View {
-        var project = actions.project(row)
-        project.muted = flags.isMuted
         // The panel has no team mark: it is the Hub's, and the card says who leads.
         let facts = ProjectColumn.facts(project, group: group).filter { if case .team = $0 { return false } else { return true } }
         return HStack(spacing: 4) {
@@ -131,7 +144,7 @@ struct PanelHeading: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu { PanelRowMenu(row: row, flags: flags, compact: false, actions: actions) }
-        .tooltip(later: { [project] in ProjectColumn.card(name: name, project, group: group, now: now) })
+        .tooltip(later: { ProjectColumn.card(name: name, project, group: group, now: now) })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.project.\(row.workspace.name)")
     }
@@ -179,6 +192,12 @@ struct PanelHeading: View {
         case .folder: actions.revealInFinder(row)
         case .page: actions.openProject(row)
         }
+    }
+}
+
+extension PanelHeading: Equatable {
+    nonisolated static func == (a: PanelHeading, b: PanelHeading) -> Bool {
+        a.group == b.group && a.project == b.project && a.now == b.now && a.flags == b.flags && a.mark == b.mark
     }
 }
 

@@ -1,14 +1,14 @@
 # Code map
 
-~139,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~139,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  42,476 lines · 277 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
+  LampBoardCore/  42,473 lines · 277 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    40,482 lines · 207 files   shell: AppKit, network, windows
   LampBoardTests/  27,432 lines · 171 files   1874 cases, instantaneous
-  LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
+  LampBoardE2E/    7,377 lines · 29 files   246 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -171,7 +171,7 @@ The Hub's own rules for the panel's rows: what a gesture on a heading does, how 
 moves as the Hub shows it (the director first), which session shows the context's
 ring, the project's name, and where something dragged among what is drawn lands.
 
-### `ProjectColumn.swift` · 190
+### `ProjectColumn.swift` · 217
 The projects as headings (D195), for whichever surface draws them: which conversations
 are silent and fold, the lines under a heading and their order, the list (the groups, the
 ones whose machine cannot be checked, «No session», the hidden), what a heading says and
@@ -2868,7 +2868,7 @@ ones, the folder (on hover a way to it, filled when kept in Projects), the name,
 facts in the mock's order, «+» and «…» on hover; its card, its menu, its gestures, its
 drag, what assistive hands read. Nothing of one conversation.
 
-### `HubColumnRows.swift` · 290
+### `HubColumnRows.swift` · 332
 A project's group and the conversations under it (the mock's `.kids .row`, `.row.slim`):
 each opens on a click, is dragged to another place of its project or into a terminal to be
 asked, keeps its menu and its grip, live; the asks waiting on the person under their line,
@@ -2930,7 +2930,7 @@ budget in tokens, the team — and what Create will do; Attach a project…: a m
 a folder, what LampBoard found there (`AttachFindings`), Attach, and a session there
 now with the choices every start has.
 
-### `HubTestDrop.swift` · 102
+### `HubTestDrop.swift` · 165
 A click, a key and a drop on the Hub as AppKit hands them, made by hand for the end-to-end
 suites on a fake home: its own pasteboard, files or text, and a dragging info that
 carries it.
@@ -3198,7 +3198,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `PanelAllowance.swift` | 59 | the switch that turns the allowance strip on, and the sentence shown before the first request leaves the Mac |
 | `AllowanceCard.swift` | 129 | one account's allowance as a card: every limit, its bar, when it comes back. `TooltipCard`'s grammar but not its type — a `RowSummary` is shaped for a session, and filling in a state and a last message to reuse the view would put a status word on a thing that has no status |
 | `AllowanceStrip.swift` | 181 | the account's allowance at the foot of the column: bars, not rings, because the ring already means the context window of one conversation; when the session window would run out before it resets, an orange ⚠ by its figure and the sentence on hover, the reset staying in its place (D111, D165) |
-| `TrafficLightRow.swift` | 625 | one row: dot, context ring, name, badge, the prompt cache's minutes while it waits for you (D100), the ⚠ of two sessions on one file (D99), the teal `✉n` of answers nobody read (D108), timestamp and, in the wide panel, a second line saying what the session is doing (D76); one VoiceOver sentence with the state, the activity and the context (`⌛` and how long on one tool when a working session may be stuck, D69), folder, handle; its menu built from `Menus.row`, the Hub first, then *Quiet* and *More* (D125, D165), the decision board under More for a local row in a repository (D105); one line only when listed under «Resting» (D124) |
+| `TrafficLightRow.swift` | 737 | one row: dot, context ring, name, badge, the prompt cache's minutes while it waits for you (D100), the ⚠ of two sessions on one file (D99), the teal `✉n` of answers nobody read (D108), timestamp and, in the wide panel, a second line saying what the session is doing (D76); one VoiceOver sentence with the state, the activity and the context (`⌛` and how long on one tool when a working session may be stuck, D69), folder, handle; its menu built from `Menus.row`, the Hub first, then *Quiet* and *More* (D125, D165), the decision board under More for a local row in a repository (D105); one line only when listed under «Resting» (D124) |
 | `DragHandle.swift` | 60 | the handle's grab area, an `NSView` so the drag moves the row and not the panel |
 | `TrafficLightColumn.swift` | 622 | the column, the drag in progress, the hidden summary, the filter note; a held ask under its row and the ring around the row `J` and `K` are on; in the wide panel a project is a heading with what speaks under it (D195); the «Resting» line and, opened, its projects (D124); the card taken away when rows reorder (D123); the ⚠'s sentence for a row, from the conflicts the panel found (D99) |
 | `SessionSubRow.swift` | 187 | a silent conversation of an opened project in the panel (D195): 20 points, its lamp small and still, its marks while they hold, the grip that names its agent |
@@ -3524,7 +3524,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 245 cases
+## `LampBoardE2E/` — 246 cases
 
 | Suite | Covers |
 |---|---|
@@ -3717,5 +3717,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and nine violations and demands two hundred and nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and eleven violations and demands two hundred and eleven catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

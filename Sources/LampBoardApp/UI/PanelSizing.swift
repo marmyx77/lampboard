@@ -67,6 +67,11 @@ extension PanelController {
         HubTestDrop.click(view, in: panel, keys: keys, clicks: clicks)
     }
 
+    func testMenu(_ words: String) {
+        guard let view = Tooltip.anchor(under: panel.contentView, startingWith: words) else { return }
+        HubTestDrop.readMenu(of: view, in: panel)
+    }
+
     func testDrag(_ words: String, onto other: String) {
         guard let view = Tooltip.anchor(under: panel.contentView, startingWith: words),
               let target = Tooltip.anchor(under: panel.contentView, startingWith: other) else { return }

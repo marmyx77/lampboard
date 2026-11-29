@@ -398,15 +398,14 @@ struct HubPanelRows: View {
     let panel: AnyView
 
     var body: some View {
-        let shared = HubColumnData.Shared(model)
         let open: String? = teams.page?.project.map { ref in ref.host.map { $0 + ":" + ref.root } ?? ref.root }
         panel.environment(\.columnFillsWidth, true).environment(\.hubSelection, model.selected)
             .environment(\.hubMock, HubMockContext(
-                selectedProject: open, directors: teams.directors,
+                selectedProject: open, directors: HubColumnData.shared(model).directors,
                 openProject: { model.openProject($0) },
                 projectMenu: { ref, row, moves in AnyView(HubProjectMenu(model: model, teams: teams, ref: ref, row: row, moves: moves)) },
                 newSession: { model.openNewSession?($0.host, $0.root) },
-                project: { HubColumnData.project($0, model: model, shared: shared) },
+                project: { HubColumnData.project($0, model: model) },
                 list: { state, options, expanded in
                     HubColumnData.list(model: model, state: state, options: options, expanded: expanded)
                         ?? ProjectColumn.list(state, options: options, entries: [], expanded: expanded)

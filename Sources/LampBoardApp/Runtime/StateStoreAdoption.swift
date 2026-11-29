@@ -45,7 +45,7 @@ extension StateStore {
     /// hook arrived to two of them (P1, 10 October 2026).
     func liveFile(for signal: HookSignal) -> LiveSession? {
         guard signal.host == nil, signal.deservesTrafficLight else { return nil }
-        return liveSessionReader.readLiveSessions()
+        return liveSessionReader.readLiveSessions(only: signal.sessionId)
             .first(where: { $0.sessionId == signal.sessionId && $0.host == nil && $0.deservesTrafficLight })
     }
 

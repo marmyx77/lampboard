@@ -266,6 +266,18 @@ enum HubColumnE2ESuite {
                 guard let first = before.first, let last = before.last else { return a.fail("\(before)") }
                 _ = wish(["panelDrag": ["on": first + "\n", "onto": last + "\n"]])
                 a.expect(wait(5) { order().filter { $0 != "rested" } == Array(before.dropFirst()) + [first] }, "\(before) → \(order())")
+                // Moved in the Hub, the panel's headings are the same and are not drawn again: a handle
+                // that kept the list of when it was drawn would put it where it would have gone then.
+                for _ in 0..<2 {
+                    let now = order().filter { $0 != "rested" }
+                    guard now.count > 3 else { return a.fail("\(now)") }
+                    _ = wish(["dragProject": ["project": now[now.count - 1], "onto": now[1] + "\n"]])
+                    a.expect(wait(5) { order().filter { $0 != "rested" } != now }, "the Hub's drag: \(now) → \(order())")
+                    let moved = order().filter { $0 != "rested" }
+                    _ = wish(["panelDrag": ["on": moved[0] + "\n", "onto": moved[moved.count - 1] + "\n"]])
+                    let wanted = Array(moved.dropFirst()) + [moved[0]]
+                    a.expect(wait(5) { order().filter { $0 != "rested" } == wanted }, "\(moved) → \(order()), not \(wanted): \(log())")
+                }
             },
 
             TestCase("the projects fold, and the label lights up while one asks") { a in
@@ -275,6 +287,38 @@ enum HubColumnE2ESuite {
                 a.expect(!drawn().contains { $0.hasPrefix("bravo\n") }, "no rows")
                 click("Click to list the projects")
                 a.expect(wait(5) { drawn().contains { $0.hasPrefix("bravo\n") } }, "\(drawn())")
+            },
+
+            TestCase("a line that did not change is not drawn again, and its menu still says what holds now") { a in
+                guard ready() else { return a.fail("no instance") }
+                let panes = bin.appendingPathComponent("panes.txt")
+                let before = (try? String(contentsOf: panes, encoding: .utf8)) ?? ""
+                func menu(_ at: String) -> [String] {
+                    // Opened again until it is read: a window just brought in front may miss the first click.
+                    _ = wait(12) {
+                        _ = wish(["menuOn": ["on": "Talk 6 | ", "where": at]])
+                        return wait(2) { !(report()["menuOn"] as? [String] ?? []).isEmpty }
+                    }
+                    return report()["menuOn"] as? [String] ?? []
+                }
+                for at in ["hub", "panel"] {
+                    let said = menu(at)
+                    a.expect(said.contains("Show in its terminal"), "\(at): \(said) \(drawn().filter { $0.hasPrefix("Talk") }) / \(((report()["panel"] as? [String: Any])?["drawn"] as? [String] ?? []).filter { $0.hasPrefix("Talk") }) \(log())")
+                }
+                // What changes it draws it again.
+                for n in 1...2 { app.sendHook(HookPayloads.subagentStart(sessionId: id(6), cwd: folder("echo"), agentId: "line-\(n)"), entrypoint: "cli") }
+                a.expect(wait(5) { drawn().contains("3 sub-agents at work") }, "the Hub's line: \(drawn())")
+                // It is found in tmux: nothing of its line says so.
+                try? (before + "\(sleepers[5].processIdentifier)\techos\t0\t0\n").write(to: panes, atomically: true, encoding: .utf8)
+                defer { try? before.write(to: panes, atomically: true, encoding: .utf8) }
+                a.expect(wait(14) { (report()["targets"] as? [String: String])?[id(6)] == "tmux::echos:0.0" }, "\(report()["targets"] ?? "")")
+                // Any hook draws the column.
+                app.sendHook(HookPayloads.subagentStart(sessionId: id(2), cwd: folder("alpha"), agentId: "other"), entrypoint: "cli")
+                a.expect(wait(5) { drawn().filter { $0 == "1 sub-agents at work" }.count == 1 }, "the column was drawn: \(drawn())")
+                for at in ["hub", "panel"] {
+                    let said = menu(at)
+                    a.expect(!said.isEmpty && !said.contains("Show in its terminal"), "\(at): \(said) \(report()["targets"] ?? "")")
+                }
             },
 
             TestCase("End session… on a conversation's line is the one everywhere: its tmux session closes, the same words; nothing reachable says so") { a in

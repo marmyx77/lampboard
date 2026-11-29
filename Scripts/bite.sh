@@ -42,8 +42,15 @@
 #   ./Scripts/bite.sh --links    only what the Mac app links (needs a Mac)
 #   ./Scripts/bite.sh --pins     only the pins of the packages (needs swift)
 #   ./Scripts/bite.sh --parity   only the Mac app's parity with lampd (needs a Mac)
+#   ./Scripts/bite.sh --nothing  no attack at all: what a part that has none here says
 #   ./Scripts/bite.sh --macsource only the Mac as a source for the phone (a Mac,
 #                                or docker)
+#
+# EXIT CODES
+#   0  every violation committed was caught, and at least one was committed
+#   1  a guard did not notice the violation it exists for
+#   2  there is no such part
+#   3  nothing was attacked on this machine: nothing was proven
 
 set -uo pipefail   # deliberately not -e: half of what runs here is meant to fail
 
@@ -51,6 +58,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 WHAT="${1:-all}"
+case "$WHAT" in
+    all|--docs|--swift|--ios|--linux|--nodelink|--lampd|--tee|--links|--pins|--parity|--macsource|--nothing) ;;
+    *) printf 'bite.sh has no part %s\n' "$WHAT" >&2; exit 2 ;;
+esac
 WORK="$(mktemp -d)"
 PROTECTED=()
 
@@ -60,8 +71,10 @@ TREE_BEFORE="$(git status --porcelain)"
 
 BITES=0
 BLUNT=0
+SKIPPED=0
 
 bit()   { BITES=$((BITES+1)); printf '  \033[32m✓\033[0m %s\n' "$1"; }
+skipped() { SKIPPED=$((SKIPPED+1)); printf '  %s\n' "$1"; }
 blunt() { BLUNT=$((BLUNT+1)); printf '  \033[31m✗\033[0m %s\n' "$1"
           printf '      \033[31m%s\033[0m\n' "$2"; }
 
@@ -147,7 +160,7 @@ attack_mod() {
     if ! command -v claude >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/claude" ]; then
         cat > /dev/null
         restore
-        printf '  no claude here: "%s" is not attacked on this machine\n' "$description"
+        skipped "no claude here: \"$description\" is not attacked on this machine"
         return
     fi
     before="$(fingerprint)"
@@ -227,7 +240,7 @@ attack_platform() {
     status=$?
     restore
     if [ "$status" -eq 3 ]; then
-        printf '  %s cannot look on this machine: "%s" is not attacked here\n' "$gate" "$description"
+        skipped "$gate cannot look on this machine: \"$description\" is not attacked here"
     elif [ "$status" -eq 0 ]; then
         blunt "$description" "$gate stayed green with the violation in place"
     elif ! grep -Fq -- "$expected" "$log"; then
@@ -2155,6 +2168,22 @@ s = open(p).read()
 open(p, "w").write(s.replace("            model?.startLampMaster()\n", "", 1))
 PY
 
+# A row that has not changed is not drawn again: its handle must not keep the list of when it was.
+protect Sources/LampBoardApp/UI/TrafficLightRow.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a handle that keeps the list of when it was drawn" "dragged, one order with the Hub's" <<'PY'
+p = "Sources/LampBoardApp/UI/TrafficLightRow.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("self?.latest[key]?.onEnded()", "self.map { _ in state.onEnded() }", 1))
+PY
+
+# A line told apart by less than what its menu says.
+protect Sources/LampBoardApp/Hub/HubColumnRows.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a line's menu kept from when it was drawn" "its menu still says what holds now" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(" + [actions.menuStamp(member.session)]", "", 1))
+PY
+
 chapter "The Mac's parity holds through the sweeps"
 
 # The recorded flows played into the real app (ParityE2ESuite) must survive the
@@ -2277,9 +2306,8 @@ PY
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Everywhere but the platform runs, as before they existed.
-if [ "$WHAT" != "--ios" ] && [ "$WHAT" != "--linux" ] && [ "$WHAT" != "--nodelink" ] && [ "$WHAT" != "--links" ] \
-    && [ "$WHAT" != "--pins" ] && [ "$WHAT" != "--lampd" ] && [ "$WHAT" != "--parity" ] && [ "$WHAT" != "--macsource" ] && [ "$WHAT" != "--tee" ]; then
+# With the parts that need no platform of their own.
+if [ "$WHAT" = "all" ] || [ "$WHAT" = "--docs" ] || [ "$WHAT" = "--swift" ]; then
 
 chapter "The mod loads"
 
@@ -2295,12 +2323,33 @@ PY
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
+if [ "$WHAT" = "all" ] || [ "$WHAT" = "--docs" ]; then
+
+chapter "A part that attacks nothing is not green"
+
+# `--links` on a machine that is not a Mac said «0 violations committed, 0 caught» with
+# a tick (29 November 2026): nothing had been looked at.
+"$ROOT/Scripts/bite.sh" --nothing > "$WORK/nothing.log" 2>&1
+status=$?
+if [ "$status" -eq 3 ] && grep -Fq "nothing was proven" "$WORK/nothing.log"; then
+    printf '  \033[32m✓\033[0m no attack, exit 3, and it says so\n'
+else
+    blunt "a run with no attack" "it exited $status: $(tail -1 "$WORK/nothing.log")"
+fi
+
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
 printf '\n%s\n' "────────────────────────────────────────────────────────"
 if [ "$(git status --porcelain)" != "$TREE_BEFORE" ]; then
     printf '\033[33m⚠\033[0m the tree is not how this script found it — run `git status` before trusting anything below.\n'
 fi
 
-if [ "$BLUNT" -eq 0 ]; then
+[ "$SKIPPED" -eq 0 ] || printf '  %d not attacked on this machine.\n' "$SKIPPED"
+if [ "$BLUNT" -eq 0 ] && [ "$BITES" -eq 0 ]; then
+    printf '\033[33m⚠\033[0m no violation was committed here: nothing was proven.\n'
+    exit 3
+elif [ "$BLUNT" -eq 0 ]; then
     printf '\033[32m✓\033[0m %d violations committed, %d caught.\n' "$BITES" "$BITES"
     exit 0
 else

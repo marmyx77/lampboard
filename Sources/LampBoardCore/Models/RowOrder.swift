@@ -96,11 +96,6 @@ public enum RowOrder {
         return index + 1
     }
 
-    /// Where a project sorts: its position, or after every known one.
-    public static func position(of path: String, in order: [String]) -> Int {
-        order.firstIndex(of: path) ?? Int.max
-    }
-
     /// The list with duplicates dropped, first occurrence kept.
     ///
     /// Applied on the way in from storage: nothing downstream should have to

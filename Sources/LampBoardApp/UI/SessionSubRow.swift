@@ -16,6 +16,10 @@ struct SessionSubRow: View {
     var flags: RowFlags
     /// What the block tells this line about the drag in progress.
     var drag: RowDragState? = nil
+    /// What tells a line that has not changed (`TrafficLightRow`).
+    var spoken = ""
+    var mark = RowDragMark(nil)
+    var siblings: [String] = []
     @State private var hovering = false
 
     private var session: SessionState { member.session }
@@ -76,7 +80,7 @@ struct SessionSubRow: View {
         .onTapGesture(perform: activate)
         .tooltip(RowSummary.of(card, now: now, muted: flags.isMuted))
         .contextMenu {
-            ConversationMenu(context: actions.conversation(member, project, director, actions))
+            HubConversationMenu(member: member, row: project, director: director, actions: actions)
         }
     }
 
@@ -183,5 +187,12 @@ struct AgentGrip: View {
     private var tint: Color {
         guard let harness else { return StatusPalette.neutralGrip.opacity(bright ? 1 : 0.72) }
         return StatusPalette.agentTint(for: harness)
+    }
+}
+
+extension SessionSubRow: Equatable {
+    nonisolated static func == (a: SessionSubRow, b: SessionSubRow) -> Bool {
+        a.member == b.member && a.now == b.now && a.flags == b.flags && a.director == b.director && a.mark == b.mark
+            && a.spoken == b.spoken && a.siblings == b.siblings
     }
 }
