@@ -11,7 +11,7 @@ decision down. Ask only for what is the person's, and always with your proposal
 and a deadline:
 
 ```sh
-lampd item new --kind question --project <folder name> --session <your session id> \
+lampd item new --kind question --project <folder name> \
   --title "Raise the preview cap to 150 \$?" \
   --option keep="Keep 60 \$" --option raise="Raise to 150 \$" \
   --recommended keep --only-you-option raise --deadline +60m
@@ -28,19 +28,28 @@ lampd item new --kind question --project <folder name> --session <your session i
   already there. Give a question a stable `--identity`: asked again after the person
   answered, it is not asked again, and the command prints `<id> already answered:
   <answer>`. Later, `lampd item show --item <id>` says
-  whether it is still open, the answer, and «maybeAnswered» when the person wrote
-  in the conversation without answering the item: then confirm with
-  `lampd item resolve --item <id>`, or ask again.
-- With `--session`, the answer comes to you: when the person
+  whether it is still open, the answer, and how far the answer got («delivery»).
+  What the person writes in your conversation never touches an item: when it
+  settles one, close it with `lampd item resolve --item <id>`.
+- The item is yours: filed from a Claude Code conversation of that project, it
+  carries its id without being told (`CLAUDE_CODE_SESSION_ID`); `--session <id>`
+  says another. With neither, its words go to its role's conversation (`--role`),
+  or to the project's director's; with none of them they reach nobody, and the page
+  says so before the person writes.
+- The answer comes to you: when the person
   answers, on the phone or in the Hub, `lampd` puts one message into your
   conversation — `Answer from the person on <id> «<title>»: <answer>. Act on it; if
   it no longer applies, say so with lampd item note.` It is sent once, through
   Claude Code's own message box, while your session runs on that machine; a session
-  that is not running gets it at the first Registro round after it starts again.
-  `item show` says where it stands («delivery»). Act on the answer as on the
+  that is not running gets it at the first Registro round after it starts again, with
+  the moment it was given when that is more than an hour before. One that does not
+  arrive comes back in front of the person, once. Act on the answer as on the
   person's; when it no longer applies, say why with `lampd item note --item <id>
   --text <why>`.
 - Taking a question back: `lampd item withdraw --item <id>`.
+- `lampd item message --session <id>` is a write, not a lookup: it says that a message
+  came into that conversation, which closes the questions the net caught there. To
+  read, use `item show` and `item list`.
 
 Where `lampd` is not at hand, end the turn with the block the net reads:
 
@@ -63,7 +72,7 @@ An item's page offers the person a way forward. Write it, do not describe it:
   Web addresses only.
 - `--check "<command>"`: one command that only looks, and exits 0 once it is done.
   The page shows it, and «I did it» runs it at once: done, or «Not yet». Without it a step closes on the
-  person's word, and the page says so; a problem waits for its own probe.
+  person's word, the page says so, and they may take it back for a week; a problem waits for its own probe.
 - `--if-nothing "<words>"`: what happens if they do nothing.
 
 They go on every kind. A problem with none of them, and no `--gesture`, tells the

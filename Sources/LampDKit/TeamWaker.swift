@@ -122,6 +122,11 @@ public struct TeamWaker {
             let store = RegistroStore(paths: paths)
             let carried = store.state().all.filter { RegistroDigest.givenToDirector($0, director: director) && $0.item.owner.project == project }
             try? store.append(carried.map { RegistroEvent(at: now, .handed(item: $0.item.id, session: "wake", outcome: .delivered, detail: nil)) })
+            // And the answers its digest says, that nothing had carried to it.
+            let reach = ItemReach(paths: paths, state: store.state())
+            let told = RegistroDigest.answered(store.state(), project: project, since: ledger.running?.startedAt ?? ledger.runs.first?.startedAt)
+                .filter { !$0.delivery.delivered && reach.answers(director, for: $0) }
+            try? store.append(told.map { RegistroEvent(at: now, .delivery(item: $0.item.id, session: "wake", outcome: .delivered, detail: nil)) })
         }
         switch outcome {
         case .launched, .launchTimedOut:

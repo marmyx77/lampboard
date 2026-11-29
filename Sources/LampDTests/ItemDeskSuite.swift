@@ -194,6 +194,9 @@ enum ItemDeskSuite {
                                      "--step", "open the dashboard", "--gesture"]) else { return t.fail("not written") }
             t.expectNil(press(h, RegistroAction(item: sign, verb: .did), at: t0 + 1))
             t.expectEqual(h.store.state()[sign]?.closed?.reason, .done)
+            t.expectNil(press(h, RegistroAction(item: sign, verb: .undo), at: t0 + 2), "their word, taken back")
+            t.expectEqual(h.store.state()[sign]?.isOpen, true)
+            t.expectEqual(press(h, RegistroAction(item: sign, verb: .undo), at: t0 + 3), "nothing to undo in \(sign)")
             t.expectNil(press(h, RegistroAction(item: feed, verb: .did), at: t0 + 1))
             t.expectEqual(h.store.state()[feed]?.isOpen, true)
             t.expectEqual(h.store.state()[feed]?.checkAskedAt, t0 + 1)

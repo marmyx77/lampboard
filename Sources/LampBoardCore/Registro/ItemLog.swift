@@ -39,13 +39,10 @@ public enum ItemLog {
             if let was, was.item.kind == .problem, let line = probe(ok: ok, was: was, now: now) { return line }
             return checked(ok)
         case .answered(_, _, _, _, let device):
-            guard was?.isOpen == true, now.closed?.reason == .answered, let answer = now.answer else { return nil }
+            guard was?.closed?.at != now.closed?.at, now.closed?.reason == .answered, let answer = now.answer else { return nil }
             return ("Answered \"\(label(answer, now))\" from \(ItemWords.device(device))", nil)
         case .freeMessage:
-            guard was?.maybeAnswered == false, now.maybeAnswered else {
-                return was?.isOpen == true && now.closed?.reason == .seenInConversation ? ("You wrote in the conversation after it", nil) : nil
-            }
-            return ("Maybe answered: you wrote in the conversation", nil)
+            return was?.isOpen == true && now.closed?.reason == .seenInConversation ? ("A message came into its conversation after it", nil) : nil
         case .resolved(_, let by):
             return was?.isOpen == true && !now.isOpen ? ("Settled, says \(by)", "good") : nil
         case .withdrawn(_, let by):
@@ -65,8 +62,11 @@ public enum ItemLog {
             case .toCheck: return ("The deadline fell: to check, nothing ran for certain", "bad")
             }
         case .closed(_, let reason, let by):
+            if was?.delivery.dropped == false, now.delivery.dropped { return ("Put away by you, not delivered", nil) }
             guard was?.closed?.reason != now.closed?.reason else { return nil }
-            return (CloseText.word(reason) + (by.isEmpty ? "" : " by \(ItemWords.device(by))"), nil)
+            return (CloseText.word(reason) + " " + ItemWords.who(by), nil)
+        case .reopened(_, let by):
+            return was?.isOpen == false && now.isOpen ? ("Opened again " + (ItemActor(by).by ?? "by a rule"), nil) : nil
         case .ownerGone(_, let to):
             return was?.ownerGoneTo != now.ownerGoneTo ? ("Its owner is gone: passed to \(to)", nil) : nil
         case .directorNote(_, let text):
@@ -76,7 +76,7 @@ public enum ItemLog {
         case .delivery(_, _, let outcome, let detail):
             switch outcome {
             case .sending: return nil
-            case .delivered: return ("The agent's conversation has it", "good")
+            case .delivered: return was?.delivery.delivered == true ? nil : ("The agent's conversation has it", "good")
             case .failed: return (detail ?? "Not delivered yet", "bad")
             }
         case .did(_, let by):

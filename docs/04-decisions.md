@@ -7245,7 +7245,8 @@ by `lampd` in an append-only file, and the brake comes before any autonomy.
   recovers; the same failure is one item with a counter, reopened within a week;
   the same write is one write; an item belongs to a project and its role, or to a
   conversation with the chain of its ids, so `/clear`, a fork or a rotation keep it
-  owned. A free message in the conversation makes a question "maybe answered" and
+  owned. A free message in the conversation makes a question "maybe answered" (amended by D196: it
+  touches no declared item) and
   closes nothing.
 - **The deadline** runs only a frozen act — typed parts, preconditions, a hash —
   whose class a rule gives, never the agent's label: a bundle is its worst part, an
@@ -7573,3 +7574,44 @@ landing under the accent line, the order the same after a relaunch.
 
 **Signal to revisit:** a conversation that is not silent with no line; a project with a
 living session under «No session»; a project that a drag does not move.
+## D196 · The person's words go where the page says, and what did not arrive is said
+
+**Decided.** Where the words about an item go is one function, `ItemReach.route`, asked
+at the moment it is needed by everything that says it or does it: the page, `item show`,
+the courier of answers and undos, the push. Its answer is the item's own conversation;
+with none, its role's; with neither, the project's director's; an owner that is gone,
+whoever its items passed to. It is running, at rest, started by the executor, or nobody,
+with the reason.
+
+- `item new` without `--session` takes the conversation it is run in
+  (`CLAUDE_CODE_SESSION_ID`), when that conversation is in the project's folder and no
+  other answers for that role.
+- An answer that does not arrive is said as what it is, and comes back in front of the
+  person as *Your answer did not arrive*, with one push: after ten minutes with nobody to
+  send it to, or refused; after an hour for a conversation that is not running; after six
+  for one the executor starts. They answer again, open or resume the conversation, or put
+  it away. The history says *delivered*, to whom and when, or *not delivered*. What was
+  answered before and never carried goes now, inside its two weeks, saying when it was given.
+- Read is delivered: the conversation the answer goes to that reads it with `item show`,
+  or with `item new` asked again, has it; so has an agent that resolves the item after it,
+  and a director started with it in its digest.
+- A message in a conversation touches no declared item, and *maybe answered* is gone. A
+  transcript does not say who typed: a prompt the person types and one a script types into
+  the same terminal are both `origin: human, promptSource: typed` (measured, 60
+  conversations of 29 November 2026). So it still closes the questions the net caught in
+  that conversation, as *a message came into its conversation after it*, never *you*; and
+  it still holds back a frozen act, which is the safe side of not knowing.
+- *If you do nothing* says the agent's own words, the act, the deadline, or nothing. The
+  fixed *Nothing happens: it waits for you* contradicted titles that said what would happen.
+- *I did it* with nothing to check it is the person's word, and they take it back within a
+  week: the item opens again. *By you* is only for the person's own devices; what
+  `lampd item close` closes carries its agent's name, or *from the command line*.
+
+**Why.** On 29 November 2026 an answer given at 09:20 had not left two hours later: the
+item named a role and no conversation, the page resolved the role and said where the
+words would go, and the courier looked only at the item's own conversation, so it waited
+for ever under *answered*. Most of the open items were the same. The proof is end to end:
+the real binary, a session's box, an item filed for a role, an answer down the Mac's link.
+
+**Signal to revisit.** An answer said delivered that its agent never saw; an answer
+brought back for a conversation the person keeps closed on purpose.

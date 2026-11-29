@@ -46,9 +46,9 @@ public enum RegistroDeadline {
         // Parked by the person: not while it is parked.
         if let until = entry.snoozedUntil, until > s.now { return nil }
         // Only a question's proposal, never a step that is the person's, and
-        // never once the person wrote in the conversation since (second
+        // never once a message came into the conversation since (second
         // review, finding 4).
-        guard entry.item.kind == .question, !RegistroRouting.isGesture(entry.item), !entry.maybeAnswered,
+        guard entry.item.kind == .question, !RegistroRouting.isGesture(entry.item), entry.messageAt == nil,
               let act = entry.item.act, entry.item.recommended != nil,
               s.brakeReady, s.enabledProjects.contains(entry.item.owner.project),
               act.actClass == .reversible

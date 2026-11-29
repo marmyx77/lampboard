@@ -87,6 +87,10 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var owner: String
     public var ownerName: String
     public var session: Session?
+    /// Where the person's words go; absent from an older `lampd`.
+    public var route: ItemRoute?
+    /// How far the answer got, for a closed item.
+    public var delivery: ItemDelivery?
     /// The agents it can be given to, on the machine that keeps it.
     public var give: [GiveTarget]?
     /// The verbs this machine takes on this item now (`RegistroAction.Verb`).
@@ -103,7 +107,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var outcome: String?
     /// When it goes by itself: a role proposal's week.
     public var expires: Date?
-    public var maybeAt: Date?
+    /// A message came into the conversation after it: its act does not run by itself.
+    public var messageAt: Date?
     public var proposal: Proposal?
     public var intermittent: Bool?
     public var givenTo: String?
@@ -124,15 +129,17 @@ public struct ItemFacts: Codable, Sendable, Hashable {
 
 extension ItemFacts {
 
-    static func of(_ entry: RegistroState.Entry, row: RegistroInbox.Row, _ context: RegistroInbox.Context) -> ItemFacts {
+    static func of(_ entry: RegistroState.Entry, row: RegistroInbox.Row, _ context: RegistroInbox.Context, route: ItemRoute?) -> ItemFacts {
         let item = entry.item
-        let session = context.session(item)
+        let session = session(route)
         let verbs = Self.verbs(entry, row: row, session: session, context)
         let open = entry.isOpen
         var facts = ItemFacts(
             openedAt: entry.openedAt, owner: item.owner.role == nil && item.owner.chain.isEmpty ? item.author : ownerKey(item.owner),
-            ownerName: session?.name ?? item.owner.role ?? (item.owner.chain.isEmpty ? item.author : item.owner.project),
+            ownerName: route?.name ?? item.owner.role ?? (item.owner.chain.isEmpty ? item.author : item.owner.project),
             session: session, verbs: verbs.map(\.rawValue), hand: item.asksAHand)
+        facts.route = route
+        facts.delivery = row.delivery
         facts.intermittent = item.kind == .problem && entry.count > 1 ? true : nil
         let lines = entry.log.suffix(open ? linesOpen : linesClosed)
         facts.timeline = lines.isEmpty ? nil : Array(lines)
@@ -148,7 +155,7 @@ extension ItemFacts {
             if item.kind == .roleProposal, item.deadline == nil {
                 facts.expires = entry.openedAt.addingTimeInterval(RegistroSweep.proposalLife)
             }
-            facts.maybeAt = entry.maybeAnswered ? entry.maybeAt : nil
+            facts.messageAt = entry.messageAt
             facts.proposal = item.proposal.map {
                 Proposal(name: $0.name, agent: AgentChoice($0.agent).label, tokens: $0.tokens, estimated: $0.estimatedTokens,
                          reportsTo: $0.reportsTo, why: $0.why)
@@ -159,7 +166,7 @@ extension ItemFacts {
             facts.onWord = entry.closed?.reason == .done && entry.closedBy != nil && !entry.hasCheck ? true : nil
             facts.link = item.link
         }
-        if verbs.contains(.undo) { facts.undoUntil = entry.closed.map { $0.at.addingTimeInterval(undoWindow) } }
+        if verbs.contains(.undo), entry.item.kind == .decided || entry.canReopen { facts.undoUntil = entry.closed.map { $0.at.addingTimeInterval(undoWindow) } }
         facts.givenTo = entry.givenTo.map { to in
             context.targets(item.owner.project).first { $0.id == to }?.name ?? GiveTarget.name(of: to)
         }
@@ -167,6 +174,12 @@ extension ItemFacts {
             facts.givenNote = entry.gift.note ?? "waiting for its session to run"
         }
         return facts
+    }
+
+    /// The route's conversation, as «Open session» reaches it.
+    static func session(_ route: ItemRoute?) -> Session? {
+        guard let route, let id = route.session else { return nil }
+        return Session(id: id, live: route.kind == .live, folder: route.folder, name: route.kind == .live ? route.name : nil)
     }
 
     /// `project/role`, or the project with the head of its first id.
@@ -198,7 +211,7 @@ extension ItemFacts {
         }
         let item = entry.item
         let runs = item.kind == .question && !RegistroRouting.isGesture(item) && item.recommended != nil && act.actClass == .reversible
-            && !act.preconditions.isEmpty && context.runs.contains(item.owner.project) && !entry.maybeAnswered
+            && !act.preconditions.isEmpty && context.runs.contains(item.owner.project) && entry.messageAt == nil
         let split = act.split()
         return Act(kind: act.actClass.label, hash: "sha:" + act.hash.prefix(5), parts: parts, preconditions: act.preconditions.map(\.summary),
                    splits: split.reversible != nil && split.rest != nil, runs: runs,
@@ -212,6 +225,10 @@ extension ItemFacts {
         var out: [RegistroAction.Verb] = []
         let undoable = item.kind == .decided && session != nil
         switch row.section {
+        case .needsYou where !entry.isOpen:
+            // An answer that did not arrive: answered again, or put away.
+            if entry.closed?.reason == .answered { out.append(.answer) }
+            out.append(.clear)
         case .needsYou:
             out += [.answer, .done, .snooze]
             if item.options.isEmpty { out.append(.did) }
@@ -229,6 +246,9 @@ extension ItemFacts {
             out.append(item.kind == .delivered && !item.verified ? .acceptUnverified : .clear)
         case .history:
             if undoable, let closed = entry.closed, closed.reason != .undone, context.now.timeIntervalSince(closed.at) <= undoWindow {
+                out.append(.undo)
+            } else if entry.canReopen, let closed = entry.closed, context.now.timeIntervalSince(closed.at) <= undoWindow {
+                // Their word closed it, and they may take it back.
                 out.append(.undo)
             }
         }

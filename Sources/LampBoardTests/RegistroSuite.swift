@@ -122,11 +122,12 @@ enum RegistroSuite {
 
         // MARK: B3 — a free message closes nothing
 
-        TestCase("B3: «situazione?» typed in the conversation makes a question maybe answered, not answered") { t in
+        TestCase("B3: a message in the conversation touches no declared question, and no act runs by itself after it") { t in
             let q = item("vercel", .question, deadline: at(60))
             let state = RegistroState(events: [ev(0, .created(q)), ev(5, .freeMessage(session: "s1"))])
             t.expect(state["vercel"]!.isOpen, "state['vercel']!.isOpen")
-            t.expect(state["vercel"]!.maybeAnswered, "state['vercel']!.maybeAnswered")
+            t.expectEqual(inbox([ev(0, .created(q)), ev(5, .freeMessage(session: "s1"))], now: 6).rows.first?.maybeAnswered, false, "said nowhere")
+            t.expectEqual(state["vercel"]!.messageAt, at(5), "kept, for the deadline's act")
             let answered = RegistroState(events: [ev(0, .created(q)),
                 ev(6, .answered(item: "vercel", option: "keep", text: nil, seq: 4, device: "mac"))])
             t.expectEqual(answered["vercel"]!.closed?.reason, .answered)
@@ -152,7 +153,7 @@ enum RegistroSuite {
                                                ev(2, .freeMessage(session: "s2")),
                                                ev(3, .ownerGone(owner: "exit#s1", to: "you"))])
             t.expectEqual(state["q"]!.item.owner.chain, ["s1", "s2"])
-            t.expect(state["q"]!.maybeAnswered, "state['q']!.maybeAnswered")
+            t.expectEqual(state["q"]!.messageAt, at(2), "the relinked conversation's message")
             t.expectEqual(state["q"]!.ownerGoneTo, "you")
             t.expect(state["q"]!.isOpen, "state['q']!.isOpen")
         },
@@ -281,12 +282,13 @@ enum RegistroSuite {
             t.expect(stale["q"]!.isOpen, "read at 4, written at 9: not taken")
         },
 
-        TestCase("Review 28/11: the net's question the person wrote after is seen there; a declared one only maybe answered") { t in
+        TestCase("Review 28/11: the net's question a message came after is seen there; a declared one is not touched") { t in
             let net = item("n", .question, via: "net")
             let declared = item("d", .question)
             let state = RegistroState(events: [ev(0, .created(net)), ev(0, .created(declared)), ev(2, .freeMessage(session: "s1"))])
             t.expectEqual(state["n"]?.closed?.reason, .seenInConversation)
-            t.expect(state["d"]!.isOpen && state["d"]!.maybeAnswered, "declared: open, maybe answered")
+            t.expect(state["d"]!.isOpen && state["d"]!.log.count == 1, "declared: open, nothing said of it")
+            t.expectEqual(state["n"]?.log.last?.text, "A message came into its conversation after it", "never «you»: a transcript cannot say who typed")
         },
 
         TestCase("Review 28/11: a reopened question starts clean — not seen, not snoozed, not given") { t in

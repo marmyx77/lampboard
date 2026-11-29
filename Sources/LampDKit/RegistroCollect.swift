@@ -74,8 +74,9 @@ public struct RegistroCollect {
                     turns = turns.suffix(1).filter { now.timeIntervalSince($0.at) <= maxAge }
                     spoke = false
                 }
-                // The person wrote in this conversation since the last run: the
-                // net's questions there were seen (finding 1).
+                // A message came into this conversation since the last run: the
+                // net's questions there were seen (finding 1). Not «the person»:
+                // a prompt typed into a terminal by something else reads the same.
                 if spoke { out.append(RegistroEvent(at: now, .freeMessage(session: session))) }
                 for var turn in turns where turn.messageId != memory.lastTurn[path] {
                     turn.askedProperly = asked.contains(session)
@@ -191,7 +192,7 @@ public struct RegistroCollect {
 
     /// The turns in these lines: the assistant's last words before the person
     /// spoke again, and the last answer when the lines end on one.
-    /// Also whether the person wrote in these lines after the last turn the
+    /// Also whether a message came in these lines after the last turn the
     /// previous run had already read (a reply that came in a later batch).
     /// A conversation run by another tool for itself, in its own hidden folder of
     /// the home (`~/.<tool>/…`): an observer that reads other conversations to

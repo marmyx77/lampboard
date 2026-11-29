@@ -19,8 +19,11 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         /// An answer bound to the item's id: an option, the item's Reply…, the
         /// marker. `seq` is the conversation's position the person read.
         case answered(item: String, option: String?, text: String?, seq: Int?, device: String)
-        /// A message the person typed in the conversation, not bound to an item:
-        /// it may answer, it does not close (B3).
+        /// A message came into the conversation, bound to no item. Typed by the
+        /// person or by something that types for them: a transcript does not say
+        /// which (`promptSource` is `typed` for both). It closes the net's own
+        /// questions there, touches no declared item, and no act runs by itself
+        /// on one after it.
         case freeMessage(session: String)
         /// The agent says its question is settled, after a free message.
         case resolved(item: String, by: String)
@@ -64,6 +67,8 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         case ran(item: String, by: String, ok: Bool, detail: String?)
         /// A mixed act split: the reversible parts stay, the rest is an item of its own.
         case split(item: String, by: String)
+        /// Taken back by the person: an item closed on their word is open again.
+        case reopened(item: String, by: String)
     }
 }
 

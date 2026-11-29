@@ -35,8 +35,7 @@ public enum NodeToday {
                             timeZone: TimeZone = .current) -> (today: Today, skipped: Int) {
         let readings = TodayReadings.read(folder: folder(paths: paths, config: config), at: now, timeZone: timeZone)
         let beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date
-        let inbox = RegistroInboxJSON.payload(RegistroInbox(state: RegistroStore(paths: paths).state(),
-                                                            context: .init(now: now, heartbeat: beat)))
+        let inbox = RegistroInboxJSON.payload(ItemReach.inbox(paths: paths, state: RegistroStore(paths: paths).state(), now: now, heartbeat: beat))
         let today = Today(.init(now: now, timeZone: timeZone, readings: readings.readings, inbox: inbox,
                                 sessions: rows.map { Today.Session($0.session) }))
         return (today, readings.skipped)

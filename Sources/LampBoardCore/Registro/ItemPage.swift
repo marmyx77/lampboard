@@ -100,7 +100,7 @@ public struct ItemPage: Sendable, Equatable {
     public var blocks: [Block]
     public var actions: [Action]
     public var give: [GiveTarget]
-    /// What the Reply… form says in its empty field.
+    /// What the Reply… form says in its empty field: where the words go.
     public var replyHint: String
     /// The note under the buttons: what was said to a check, a gift on its way.
     public var status: String?
@@ -137,7 +137,7 @@ public struct ItemPage: Sendable, Equatable {
         nothingToDo = row.section == "broken" && row.phase == "broken" && !hand && Self.isInHand(facts)
         notes = words.notes(row)
         blocks = open ? words.blocks(row, hand: hand) : []
-        replyHint = "Your answer goes into \(facts?.ownerName ?? row.project)…"
+        replyHint = facts?.route?.sentence ?? "Your answer goes to \(facts?.ownerName ?? row.project)…"
         status = open ? words.status(row) : nil
         closed = open ? nil : words.closed(row)
         let lines = facts?.timeline ?? []
@@ -168,6 +168,11 @@ public struct ItemPage: Sendable, Equatable {
         let give = has(.give) && !(facts.give ?? []).isEmpty ? Action(.give, "Give to…", style: .ghost) : nil
         let snooze = has(.snooze) && row.deadline == nil ? Action(.snooze, "Snooze…", style: .ghost) : nil
         switch row.section {
+        case "needsYou" where facts.delivery?.kind == .stuck:
+            // The answer did not arrive: said again, said there, or put away.
+            if has(.answer) { out.append(Action(.reply, "Answer again…", style: .primary)) }
+            out += [session(facts)].compactMap { $0 }
+            if has(.clear) { out.append(Action(.clear, "Put away", style: .ghost)) }
         case "needsYou":
             let options = row.options ?? []
             if !options.isEmpty {
@@ -311,8 +316,8 @@ public struct ItemWords: Sendable {
             if let deadline = row.deadline { return ("by \(when(deadline))", "due") }
             return (isChronic(row) ? brokenFor(row) : "since \(when(row.time))", "bad")
         case ("needsYou", _):
+            if row.facts?.delivery?.kind == .stuck { return ("not delivered", "bad") }
             if row.facts?.outcome == DeadlineOutcome.toCheck.rawValue { return ("to check", "due") }
-            if row.maybeAnswered { return ("maybe answered", "due") }
             if let deadline = row.deadline { return ("by \(when(deadline))", deadline.timeIntervalSince(now) < 7200 ? "due" : "") }
             return (age(row.facts?.openedAt ?? row.time), "")
         case ("history", _): return (when(row.time), "")
@@ -364,8 +369,9 @@ public struct ItemWords: Sendable {
             default: return (.broken, isChronic(row) ? "Broken for \(brokenFor(row))" : "Broken")
             }
         case "needsYou":
+            if row.facts?.delivery?.kind == .stuck { return (.broken, "Your answer did not arrive") }
             if row.facts?.outcome == DeadlineOutcome.toCheck.rawValue { return (.needs, "To check") }
-            return (.needs, row.maybeAnswered ? "Needs you · maybe answered" : "Needs you")
+            return (.needs, "Needs you")
         case "fyi":
             switch row.kind {
             case ItemKind.decided.rawValue?: return (.fyi, "Decided for you")
@@ -381,11 +387,6 @@ public struct ItemWords: Sendable {
         guard row.section != "history" else { return [] }
         var out: [String] = []
         if row.section == "needsYou", row.count > 1 { out.append("Asked \(row.count) times.") }
-        if row.maybeAnswered {
-            let at = row.facts?.maybeAt.map { " at \(when($0))" } ?? ""
-            out.append("Maybe answered: you wrote in the conversation\(at). A free message does not close a question: "
-                       + "the agent confirms with resolve or asks again." + (row.deadline != nil ? " The deadline still holds." : ""))
-        }
         if let gone = row.ownerGoneTo { out.append("Owner gone: its agent is no longer running. This item goes to \(gone).") }
         if let note = row.directorNote { out.append("The manager: \(note)") }
         if row.directorUnseen { out.append("The manager has not seen this: it is not answering.") }
@@ -415,7 +416,7 @@ public struct ItemWords: Sendable {
                 out.append(.init(heading: "If you do nothing", body: .boxed(words, strong: nil)))
             }
         case "needsYou":
-            out += nothing(row)
+            if facts?.delivery?.kind != .stuck { out += nothing(row) }
         default:
             if row.kind == ItemKind.delivered.rawValue {
                 out.append(.init(heading: "Proof", body: .boxed(row.verified == true ? "Checked live, not on the agent's word."
@@ -464,26 +465,28 @@ public struct ItemWords: Sendable {
         }
         guard let act = facts?.act else {
             let goes = facts?.expires.map { " On \(when($0)) it goes to \"Not now\" by itself." } ?? ""
-            if let deadline = row.deadline {
-                return [block("Nothing happens at \(when(deadline)): there is no act to run. It waits for you." + own + goes)]
-            }
-            if let words = facts?.ifNothing, words.hasPrefix("Nothing") { return [block(words + goes)] }
-            return [block("Nothing happens: it waits for you." + own + goes)]
+            // Only what is known: the agent's own words, the deadline, the week of
+            // a proposal. What nobody said is not filled in.
+            let at = row.deadline.map { "No act runs at \(when($0))." } ?? ""
+            let text = (at + own + goes).trimmed
+            return text.isEmpty ? [] : [block(text)]
         }
         let box = ItemPage.Block(heading: nil, body: .act(act, deadline: act.due ?? row.deadline))
         if facts?.outcome == DeadlineOutcome.held.rawValue {
             let why = act.kind == ActClass.reversible.label ? "this project does not run its proposals by itself" : "the act is \(act.kind) by rule"
-            return [block("Nothing ran: \(why). It waits for you."), box]
+            return [block("Nothing ran: \(why)." + own), box]
         }
         let at = (act.due ?? row.deadline).map { " at \(when($0))" } ?? ""
         if act.runs { return [block("The act below runs\(at), after its checks." + own), box] }
         let why = act.kind != ActClass.reversible.label ? "the act is \(act.kind) by rule"
+            : facts?.messageAt != nil ? "a message came into its conversation after it"
             : act.preconditions.isEmpty ? "the act has nothing to check it by" : "this project does not run its proposals by itself"
-        return [block("Nothing happens\(at): \(why). It waits for you."), box]
+        return [block("The act below does not run\(at): \(why)." + own), box]
     }
 
     func status(_ row: RegistroInboxJSON.RowPayload) -> String? {
         guard let facts = row.facts else { return nil }
+        if let delivery = facts.delivery, delivery.kind == .stuck { return delivery.why }
         if let to = facts.givenTo {
             guard let note = facts.givenNote else {
                 return "Given to \(to): its conversation has it." + (row.section == "broken" ? " It stays here until its check passes." : "")
@@ -506,7 +509,25 @@ public struct ItemWords: Sendable {
         switch name {
         case "mac": return "Mac"
         case "phone": return "iPhone"
-        default: return name
+        case "you", "lampd item": return "the command line"
+        default: return name.hasPrefix(ItemActor.agentPrefix) ? String(name.dropFirst(ItemActor.agentPrefix.count)) : name
+        }
+    }
+
+    /// «by Mac», «by marketing», «from the command line»: who closed it.
+    static func who(_ by: String) -> String {
+        if case .commandLine = ItemActor(by) { return "from the command line" }
+        return by.isEmpty ? "" : "by \(device(by))"
+    }
+
+    /// Whether the answer arrived, for the history; nothing from an older `lampd`.
+    private func arrived(_ row: RegistroInboxJSON.RowPayload) -> String {
+        guard let delivery = row.facts?.delivery else { return "" }
+        switch delivery.kind {
+        case .delivered?:
+            return " · delivered" + (delivery.to.map { " to \($0)" } ?? "") + (delivery.at.map { " at \(when($0))" } ?? "")
+        case .waiting?, .stuck?: return " · not delivered"
+        case nil: return ""
         }
     }
 
@@ -514,21 +535,23 @@ public struct ItemWords: Sendable {
     public func closed(_ row: RegistroInboxJSON.RowPayload) -> String {
         let at = " at \(when(row.time))"
         let from = row.facts?.closedBy.map { " from \(Self.device($0))" } ?? ""
+        // «By you» only for a device of the person's.
+        let by = row.facts?.closedBy.flatMap { ItemActor($0).by }.map { " " + $0 } ?? ""
         switch row.closeReason.flatMap(CloseReason.init(rawValue:)) {
-        case .answered?: return row.facts?.answer.map { "answered \"\($0)\"\(at)\(from)" } ?? "answered\(at)"
+        case .answered?: return (row.facts?.answer.map { "answered \"\($0)\"\(at)\(from)" } ?? "answered\(at)") + arrived(row)
         case .done?: return row.facts?.onWord == true ? "done\(at), on your word: nothing checks it" : "done\(at)\(from)"
         case .verified?: return "done, verified\(at) by the check"
         case .recovered?: return "back\(at): the check passed"
         case .given?: return "given to \(row.facts?.givenTo ?? "an agent")\(at)"
-        case .undone?: return "undone by you\(at)"
-        case .archived?: return "cleared by you\(at)"
-        case .acceptedUnverified?: return "accepted unverified by you\(at): no check has seen it live"
+        case .undone?: return "undone\(by)\(at)" + arrived(row)
+        case .archived?: return "cleared\(by)\(at)"
+        case .acceptedUnverified?: return "accepted unverified\(by)\(at): no check has seen it live"
         case .notNow?: return "not now: a week without an answer"
         case .superseded?: return "withdrawn by the agent\(at)"
         case .resolved?: return "settled by its agent\(at)"
         case .expiredExecuted?: return "no answer\(at): the frozen act ran"
         case .expiredHeld?: return "no answer\(at): nothing ran"
-        case .seenInConversation?: return "you wrote in the conversation after it\(at)"
+        case .seenInConversation?: return "a message came into its conversation after it\(at)"
         case nil: return "closed\(at)" + (row.closeReason.map { ": \($0.replacingOccurrences(of: "_", with: " "))" } ?? "")
         }
     }

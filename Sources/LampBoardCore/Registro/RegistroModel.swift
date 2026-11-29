@@ -106,7 +106,7 @@ public enum CloseReason: String, Codable, Sendable {
     case acceptedUnverified = "accepted_unverified"
     case verified
     case undone
-    /// A question the net found, and the person wrote in the conversation
+    /// A question the net found, and a message came into the conversation
     /// after it: seen there, not asked again (review of 28/11, finding 1).
     case seenInConversation = "seen_in_conversation"
     /// Given by the person to an agent, whose conversation has it.
