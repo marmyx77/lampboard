@@ -487,6 +487,45 @@ enum AgentRunSuite {
             try? FileManager.default.createSymbolicLink(atPath: p.home + "/l", withDestinationPath: script)
             t.expectNil(AgentGrants.digest(file: p.home + "/l"), "a link")
         },
+        TestCase("a director's program that changes after its wake is not run where the unit starts it, and says why") { t in
+            let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            func program(_ mark: String) -> String { TaskRunnerSuite.script(in: p.home, "adapter", "touch '\(p.home)/\(mark)'; echo '\(contract)'") }
+            let script = program("granted")
+            ExecutorSuite.shop(p, adapter: script)
+            let ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+            func started(_ day: Double) -> String? {
+                let waker = TeamWaker(paths: p, executor: ex), config = TeamsConfig.load(p.teamsFile).projects["shop"]!
+                TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which \(day)?", "--id", "c\(Int(day))"], at: t0 + day * 86_400)
+                _ = waker.wake(project: "shop", team: config, director: "ceo", now: t0 + day * 86_400 + 10)
+                guard case .started(.launched) = waker.wake(project: "shop", team: config, director: "ceo", now: t0 + day * 86_400 + 120) else { return nil }
+                return TaskLedger(paths: p).snapshot().all.last { $0.team?.role == "ceo" }?.id
+            }
+            guard let id = started(0) else { return t.fail("not woken") }
+            _ = program("changed")
+            let late = ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: nil, home: p.home)
+            t.expect(late?.failure?.detail.contains("lampd agents allow --project shop --role ceo") == true, late?.failure?.detail ?? "no failure")
+            t.expect(!FileManager.default.fileExists(atPath: p.home + "/changed") && !FileManager.default.fileExists(atPath: p.home + "/granted"), "nothing ran")
+        },
+        TestCase("the seed keeps the account a director had, and another account is asked; the same refusal again writes nothing") { t in
+            let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            TeamSuite.teams(p, #"{"shop":{"mode":"org","director":"ceo","account":"default","folder":"/w","adapter":"codex","configDir":"/accounts/one"}}"#)
+            let grants = AgentGrants(paths: p)
+            grants.seed(now: t0)
+            func why(_ dir: String?) -> String? { grants.refusal(TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", configDir: dir), project: "shop", role: "ceo") }
+            t.expectNil(why("/accounts/one"))
+            t.expect(why("/accounts/two") != nil && why(nil) != nil, "another account")
+
+            func size() -> Int { FileManager.default.contents(atPath: p.registroFile)?.count ?? 0 }
+            TeamWaker.notAllowed(paths: p, project: "shop", role: "ceo", why: "one", now: t0)
+            let once = size()
+            t.expect(once > 0)
+            TeamWaker.notAllowed(paths: p, project: "shop", role: "ceo", why: "one", now: t0 + 60)
+            t.expectEqual(size(), once)
+            TeamWaker.notAllowed(paths: p, project: "shop", role: "ceo", why: "two", now: t0 + 120)
+            t.expect(size() > once, "another reason is said")
+        },
         TestCase("process/test.ts: the program named, there, its folder right; nothing of it is started (E-P3)") { t in
             let f = temp()
             defer { try? FileManager.default.removeItem(atPath: f) }
