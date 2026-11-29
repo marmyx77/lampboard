@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// Breaks this tool on purpose, one fault at a time, and fails if its tests stay green.
+import { spawn } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = join(dirname(fileURLToPath(import.meta.url)), "..");
+const FAULTS = [
+  ["every declaration has the same hash", "lib/canon.mjs", "createHash(\"sha1\").update(text)", "createHash(\"sha1\").update(\"\")"],
+  ["locals are compared by name", "lib/canon.mjs", "if (found) { found.id ||= (next += 1); return `$${found.id}`; }", ""],
+  ["types on values are compared", "lib/canon.mjs", "if (!typesMatter) {", "if (false) {"],
+  ["interfaces are not compared", "lib/canon.mjs", "const typesMatter = ts.isInterfaceDeclaration(root)", "const typesMatter = false && ts.isInterfaceDeclaration(root)"],
+  ["literals are not compared", "lib/canon.mjs", "if (ts.isNumericLiteral(n) || ts.isBigIntLiteral(n)) return out.push(n.text);", "if (ts.isNumericLiteral(n)) return out.push(\"0\");"],
+  ["operators are not compared", "lib/canon.mjs", "open(n);\n    emitInside(n);", "if (n.kind === K.AmpersandAmpersandToken || n.kind === K.BarBarToken) return;\n    open(n);\n    emitInside(n);"],
+  ["parentheses are compared", "lib/canon.mjs", "if (ts.isParenthesizedExpression(n) || ", "if ("],
+  ["a shorthand is not its long form", "lib/canon.mjs", "if (ts.isShorthandPropertyAssignment(n)) {", "if (false) {"],
+  ["a name has one declaration", "lib/compare.mjs", "const own = old.filter((d) => d.hash === hook.hash);", "const own = old.slice(-1);"],
+  ["default exports have no name", "lib/declarations.mjs", "return n.name ? n.name.text : \"default\";", "return n.name ? n.name.text : null;"],
+  ["routes have no name", "lib/declarations.mjs", "if (ts.isCallExpression(n)) return routeName(ts, n);", ""],
+  ["overloads are declarations", "lib/declarations.mjs", "if (!isOverload(ts, node)) add(node, inside, name);", "add(node, inside, name);"],
+  ["helpers are not followed", "lib/compare.mjs", "if (fresh.has(name) && fresh.get(name) !== hash) return name;", ""],
+  ["renames of files are not read", "lib/mirror.mjs", "\"-M40%\", ", "\"--no-renames\", "],
+  ["a moved thing is gone", "lib/compare.mjs", "if (exact) return { exact: true, to: `${exact.path}#${exact.item.path}` };", ""],
+  ["a moved and changed thing is gone", "lib/compare.mjs", "return named.length === 1 ? { exact: false, to: `${named[0].path}#${named[0].item.path}` } : null;", "return null;"],
+  ["a short name is guessed", "lib/compare.mjs", " && last.length > 5);", ");"],
+  ["a moved thing is looked for at another size", "lib/compare.mjs", "const size = gone.end - gone.start, room", "const size = gone.end - gone.start + 40, room"],
+  ["a moved case is gone", "lib/compare.mjs", "if (exact) return { exact: true, to: `${exact.path} › ${exact.item.title}` };", ""],
+  ["a part is the whole", "lib/compare.mjs", "return hook.parts.every((p) => pieces.has(p) || !had.has(p)) ? onlyMoved(moved) : { class: CHANGED[stand], ...moved };", "return onlyMoved(moved);"],
+  ["new cases are not looked for", "lib/compare.mjs", "if (isTest(change.path)) newCases(", "if (isTest(change.path)) (() => {})("],
+  ["new exports are not looked for", "lib/compare.mjs", "else newDeclarations(", "else (() => {})("],
+  ["generated files are read as code", "lib/compare.mjs", "if (isGenerated(change.path, view?.text ?? \"\")) continue;", ""],
+  ["what was refused is called taken", "lib/register.mjs", "if (line.how === \"not-taken\") return \"refused\";", ""],
+  ["what is for later is called taken", "lib/register.mjs", ": \"later\";", ": \"taken\";"],
+  ["tables of cases are not part of them", "lib/cases.mjs", "const parts = [...tables, ...loops].map(tableText);", "const parts = [];"],
+  ["a named table is not looked up", "lib/cases.mjs", "if (!ts.isArrayLiteralExpression(e)) look(e);", ""],
+  ["a case switched off is the same case", "lib/cases.mjs", "...r.modifiers.filter((m) => m === \"skip\" || m === \"todo\"), ", ""],
+  ["a case's title is its last word", "lib/cases.mjs", "title: here.join(SEPARATOR)", "title: t.text"],
+  ["syntax errors are not said", "lib/compare.mjs", "if (view?.unreadable) add(", "if (false) add("],
+  ["helpers of cases are not told apart", "lib/snapshot.mjs", "this._setup = digest(out.sort().join(\"\\n\"));", "this._setup = \"\";"],
+  ["sections run to the end of the text", "lib/parts.mjs", "const end = next ? next.start - 1 : lines.length;", "const end = lines.length;"],
+  ["lastLooked goes on with something open", "lib/advance.mjs", "if (open.length) return {", "if (false) return {"],
+  ["a disposition needs no reason", "lib/advance.mjs", " && said.why?.trim()", ""],
+  ["hashes are kept old", "lib/advance.mjs", "hash: hookFor(reader, result.to, `${real}#${decl}`).hash }", "hash: hook.hash }"],
+  ["what is taken is not left open", "lib/advance.mjs", "if (taken.length) line.open", "if (false) line.open"],
+  ["verify looks at no hash", "lib/verify.mjs", "!found.some((d) => d.hash === hook.hash)", "false"],
+  ["three dots stand for anything", "lib/register.mjs", "return fits.length === 1 ? fits[0] : null;", "return fits[0] ?? null;"],
+];
+
+const only = process.argv[2];
+
+function bite([name, file, from, to]) {
+  const copy = mkdtempSync(join(tmpdir(), "upstream-bite-"));
+  const clean = () => rmSync(copy, { recursive: true, force: true });
+  for (const dir of ["lib", "test"]) cpSync(join(here, dir), join(copy, dir), { recursive: true });
+  cpSync(join(here, "package.json"), join(copy, "package.json"));
+  symlinkSync(join(here, "node_modules"), join(copy, "node_modules"));
+  const text = readFileSync(join(copy, file), "utf8");
+  if (!text.includes(from)) { clean(); return Promise.resolve([false, `${name}: the fault does not apply any more`]); }
+  writeFileSync(join(copy, file), text.replace(from, () => to));
+  return new Promise((done) => {
+    const run = spawn("sh", ["-c", `"${process.execPath}" --test test/*.test.mjs`], { cwd: copy });
+    let said = "";
+    run.stdout.on("data", (d) => { said += d; });
+    run.on("close", (status) => {
+      clean();
+      const failed = Number(/(?:#|ℹ) fail (\d+)/.exec(said)?.[1] ?? -1);
+      done(status !== 0 && failed !== 0 ? [true, `${name}: ${failed} red`] : [false, `${name}: nothing went red`]);
+    });
+  });
+}
+
+const queue = FAULTS.filter((f) => !only || f[0].includes(only));
+let bit = 0, blunt = 0;
+const worker = async () => {
+  for (let f = queue.shift(); f; f = queue.shift()) {
+    const [caught, line] = await bite(f);
+    if (caught) bit += 1; else blunt += 1;
+    console.log(`${caught ? "✓" : "✗"} ${line}`);
+  }
+};
+await Promise.all([worker(), worker(), worker()]);
+console.log(`${bit} caught, ${blunt} not`);
+process.exitCode = blunt ? 1 : 0;

@@ -7900,3 +7900,56 @@ team of a Mac that has none.
 
 **Signal to revisit.** A key that gains a reader: its setter opens in the change that brings
 the reader. A control that does nothing in a way none of the three sees.
+
+## D267 · What is taken from Paperclip is a line of a register, and what is refused too
+
+**Decided.** `Ported/paperclip/register.jsonl` holds one line for each behaviour of theirs that
+was weighed: taken, refused, or left for later. A line says how it was taken, names the
+declarations it comes from with the hash of what each does at the commit last looked at, every
+case of theirs in its scope with what became of it (the same, adapted, not ported and why, for
+later, or *unknown*), and our own symbols and cases. `Ported/PAPERCLIP.md` is written from it. No
+body of theirs is in it: names, paths, titles and hashes.
+
+- A link nobody could establish by machine or by reading is *unknown*, and is counted.
+- A line whose code is on a lane's branch says so (`on`), and stops saying so when the lane
+  arrives: `Scripts/paperclip-register.py arrived`, or the gate is red.
+- A case says what it ports in a comment beside it (`// theirs: path › describe › title`), a file
+  in its header; `paperclip-register.py scan` writes both into the register.
+- A word of the private list is three dots in the register, in a path of theirs too: the mirror
+  tells the one name that fits.
+
+**Why.** A line number rots in a week, and a table written by hand said thirteen files of some
+hundred and forty. What was refused is followed as what was taken: a refusal may stop being right.
+
+**Signal to revisit.** A line that takes longer to write than the case it is about.
+
+## D268 · The gate reads the tree, and says when it did not look at the hashes
+
+**Decided.** *What was taken from Paperclip is in the register* is red when a ported file or a
+case naming theirs is in no line, a line names a symbol or a case of ours that is gone, a line is
+gone, a disposition is empty, a refusal has no reason, or the table is not the register's. It
+needs no network and no mirror. With `PAPERCLIP_MIRROR` set it also holds every hash against the
+commit its line was last looked at; without, it says *not looked*, beside what it did look at.
+
+**Why.** A gate that fetches is a gate that is skipped. And a hash nobody compared is not one that
+matches.
+
+**Signal to revisit.** The register's own counts being wrong while the gate is green.
+
+## D269 · Upstream is followed by what a declaration does, not by its files
+
+**Decided.** `Scripts/upstream-watch` compares two commits of a mirror it only reads, declaration
+by declaration and case by case, on the syntax tree without comments, formatting, types on values
+or the names of locals. It finds what changed, moved, was split or went, new cases beside those we
+follow, and new exports beside what we took. It says what it cannot read and what it cannot see.
+`lastLooked` goes on only when every finding has a disposition with a reason; what is to be taken
+stays open on its line. Its parser, one package of npm, is pinned by version, by the lock's sha512
+and by the digest of the file it loads; the product does not have it.
+
+Nothing is switched on: `deploy/upstream-watch` holds a weekly unit nobody installs. At most one
+item a week, none when there is nothing to decide.
+
+**Why.** Their repository moves by seventy commits a day. By file it is noise; by declaration it
+is a few things a week, and whether ours now differs is asked of ours, on the bench.
+
+**Signal to revisit.** A change of theirs that mattered and was in no report.

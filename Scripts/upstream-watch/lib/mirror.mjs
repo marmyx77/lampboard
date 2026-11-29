@@ -60,10 +60,21 @@ export class Mirror {
 
   blob(commit, path) { return this.tree(commit).get(path) ?? null; }
 
+  // path -> the commits that touched it, newest first, in one reading of the history.
+  touching(a, b) {
+    const map = new Map();
+    let commit = null;
+    for (const row of this.git("log", "--no-merges", "--format=%x00%h %cs %s", "--name-only", `${a}..${b}`).split("\n")) {
+      if (row.startsWith("\0")) commit = row.slice(1);
+      else if (row) { if (!map.has(row)) map.set(row, []); map.get(row).push(commit); }
+    }
+    return map;
+  }
+
   // What happened to files between two commits, renames followed.
   changes(a, b) {
     const rows = [];
-    const raw = this.git("diff", "--name-status", "-z", "-M40%", a, b).split("\0").filter(Boolean);
+    const raw = this.git("diff", "--name-status", "-z", "-M40%", "-l30000", a, b).split("\0").filter(Boolean);
     for (let i = 0; i < raw.length;) {
       const status = raw[i][0];
       if (status === "R" || status === "C") { rows.push({ status, from: raw[i + 1], path: raw[i + 2] }); i += 3; }

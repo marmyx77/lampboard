@@ -342,6 +342,175 @@ p = "Sources/LampBoardCore/Registro/QuotaReset.swift"
 open(p, "a").write("\nlet paperclipEnv = \"PAPERCLIP_API_URL\"\n")
 PY
 
+gate "What was taken from Paperclip is in the register"
+
+protect Sources/LampBoardCore/Registro/RegistroDigest.swift
+attack "a file that says it was ported, in no line" "says it comes from Paperclip and no line of the register names it" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroDigest.swift"
+s = open(p).read()
+open(p, "w").write("// Ported from Paperclip (github.com/paperclipai/paperclip), a file.\n" + s)
+PY
+
+protect Sources/LampBoardTests/EngineSuite.swift
+attack "a case naming one of theirs that the register has not" "which is in no line of the register" <<'PY'
+p = "Sources/LampBoardTests/EngineSuite.swift"
+s = open(p).read()
+i = s.index("        TestCase(")
+open(p, "w").write(s[:i] + "        // theirs: server/src/x.test.ts › a describe › a case of theirs\n" + s[i:])
+PY
+
+protect Sources/LampBoardTests/EngineSuite.swift Ported/paperclip/register.jsonl
+attack "a case ported and not said to be" "and the register does not say so" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+case = next(c for g in lines["E-W20"]["cases"] for c in g["of"])
+file = lines["E-W20"]["cases"][0]["file"]
+p = "Sources/LampBoardTests/EngineSuite.swift"
+s = open(p).read()
+i = s.index("        TestCase(")
+open(p, "w").write(s[:i] + f"        // theirs: {file} › {case['title']}\n" + s[i:])
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a symbol of ours renamed and the line not" "SessionHandoffs is gone" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["E-S9"]["ours"][0]["symbol"] = "SessionHandoffs"
+lines["E-S9"].pop("on", None)
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a case of ours renamed and the line not" "a case nobody wrote is gone" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+line = next(r for r in rows[1:] if r["id"] == "T-B20")
+line["cases"] = [{"file": "server/src/x.test.ts", "of": [{"title": "a case", "hash": "000000000000", "class": "P", "became": "same",
+                  "ours": ["Sources/LampBoardTests/EngineSuite.swift › a case nobody wrote"]}]}]
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a line taken away" "a line is gone or was added without the count" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+rows = [r for r in rows if r.get("id") != "T-R02"]
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a disposition left empty" "a disposition is empty" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["T-R02"]["cases"][0]["of"][0]["became"] = ""
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a case refused with no word why" "not-ported, and no word says why" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+case = next(c for l in lines.values() for g in l["cases"] for c in g["of"] if c["became"] == "not-ported")
+case.pop("why")
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a behaviour refused with no word why" "and no word says why" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["T-B20"].pop("why")
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a line hooked to nothing of theirs" "hooked to nothing of theirs" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["T-L01"]["theirs"] = []
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a hook with no hash" "has no hash" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["T-L01"]["theirs"][0].pop("hash")
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a row delivered with nothing of ours" "no symbol and no case of ours is named" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+line = lines["T-R22"]
+line.update(state="delivered", how="ported", ours=[])
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a lane that arrived and a mark left behind" "run Scripts/paperclip-register.py arrived" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["E-S9"]["on"] = rows[0]["lanes"][:1]
+lines["E-S9"]["ours"] = [o for o in lines["E-S9"]["ours"] if o["symbol"] == "SessionHandoff"]
+for g in lines["E-S9"]["cases"]:
+    for c in g["of"]:
+        c["ours"] = []
+        c["became"] = "unknown"
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a line that waits for a lane nobody lists" "does not list as a lane still out" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["T-R02"]["on"] = ["p-nowhere"]
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Sources/LampBoardCore/Registro/RegistroDigest.swift
+attack "code that speaks of a behaviour with no line" "which has no line in the register" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroDigest.swift"
+open(p, "a").write("\n// The rule of E-Z9.\n")
+PY
+
+protect Ported/PAPERCLIP.md
+attack "the table of the ported files changed by hand" "is not what the register says" <<'PY'
+p = "Ported/PAPERCLIP.md"
+s = open(p).read()
+open(p, "w").write(s.replace("| E-F7 |", "| E-F8 |", 1))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a register that cannot be read" "cannot be read" <<'PY'
+p = "Ported/paperclip/register.jsonl"
+open(p, "a").write("{not json\n")
+PY
+
 gate "Nothing in the repository is written in Italian"
 
 protect docs/07-traps.md

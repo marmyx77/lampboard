@@ -91,7 +91,7 @@ things, not two: ✓ it looked and the claim holds, ✗ the claim is false, and 
 could not observe what it judges. **A green with a ⚠ in it is not a green**, and
 it exits 3 to say so.
 
-`bite.sh` is the one that judges the others. It commits two hundred and thirty-three violations — a
+`bite.sh` is the one that judges the others. It commits two hundred and fifty violations — a
 drifted figure, a broken link, a planted home directory, a suite nobody runs, an
 assertion that has stopped asserting — and fails if any gate does not notice.
 Every mutation is undone afterwards, including on Ctrl-C.
@@ -105,6 +105,21 @@ from a broken one.
 Adding a gate without adding its mutation is itself a failing check — the two
 lists are compared in both directions. [08 gates](08-gates.md) has the registry:
 what each one claims, which tier it belongs to, and what proves it.
+
+## What comes from Paperclip
+
+Every behaviour of theirs that was taken, refused or left for later is a line of
+`Ported/paperclip/register.jsonl` (D267). When you port one:
+
+1. beside each case: `// theirs: path/x.test.ts › describe › full title` (`theirs (adapted):` when the fixture changed);
+2. at the head of the file: *Ported from Paperclip (…), `path`, `declaration` at …*, and the row's id in a comment;
+3. `Scripts/paperclip-register.py scan`: the line has your symbols and cases;
+4. `Scripts/paperclip-register.py line T-X99 --state delivered --how ported --decision D270 --case 'their title = not-ported = why'` for what a comment cannot say;
+5. `Scripts/paperclip-register.py table`, and the gate in `check-docs.sh` is green. After a merge of `Ported/PAPERCLIP.md`, `table` again; of the register, both sides' lines are kept.
+6. after a lane arrives: `Scripts/paperclip-register.py arrived`.
+
+The hashes need a mirror: `PAPERCLIP_MIRROR=<bare clone> Scripts/check-docs.sh`, with `npm ci --ignore-scripts` in `Scripts/upstream-watch`.
+Following upstream: `node Scripts/upstream-watch/watch.mjs follow --mirror … --to …`, then `report`, then `advance` when nothing is open (D269).
 
 ## Checking the contract with Claude Code
 

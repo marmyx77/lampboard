@@ -251,7 +251,7 @@ def problems_of_tree(head, lines):
     for path in tracked("Sources", "Apps"):
         if path.endswith(".swift"):
             for row in set(re.findall(r"\b[ATE]-[A-Z]\d{1,2}\b", text_of(path) or "")) - ids:
-                if row[0] + row[2:] and re.match(r"[ATE]-[A-Z]\d{2}$", row) and row[:3] + str(int(row[3:])) in ids:
+                if row[:3] + str(int(row[3:])) in ids or f"{row[:3]}{int(row[3:]):02d}" in ids:
                     continue
                 out.append(f"{path} speaks of {row}, which has no line in the register")
     return out
@@ -299,7 +299,7 @@ def check(_):
     files, named = len(ported_files()), sum(1 for _ in named_cases())
     print(f"    {len(lines)} behaviours, {cases} of their cases, {files} ported files, {named} cases naming theirs; {waiting} names wait for a lane")
     print(f"    ledger: {'looked' if ledger and os.path.exists(ledger) else 'not looked'}. hashes: " + hashes())
-    return 2 if HASHES_BAD else 0
+    return 1 if HASHES_BAD else 0
 
 
 HASHES_BAD = []
