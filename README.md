@@ -1796,7 +1796,7 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 1894 domain tests, instantaneous
+swift run LampBoardTests              # 1899 domain tests, instantaneous
 swift run LampBoardE2E                # 246 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true

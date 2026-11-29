@@ -146,6 +146,13 @@ public struct TeamDraft: Sendable, Equatable {
         return out
     }
 
+    /// Why its files may not be saved, or nil: written over the files it came from, they
+    /// must read back as the draft, every role nobody edited included (D224).
+    public func refusal(slug: String) -> String? {
+        guard before != nil else { return nil }
+        return TeamMerge.refusal(files(slug: slug), says: package(slug: slug), folder: slug)
+    }
+
     /// What the format says of the draft, written into `folder`.
     public func check(folder: String) -> TeamCheck {
         TeamFormat.check(files: files(slug: Self.slug(folder: folder)), folder: folder)
@@ -163,6 +170,7 @@ public struct TeamDraft: Sendable, Equatable {
         if mode == .org, !on.contains(where: { $0.slug == director }) { out.append("An org chart needs its manager: choose one of the roles on.") }
         guard !on.isEmpty else { return out }
         out += check(folder: "team").problems.map(\.message)
+        if out.isEmpty, let before, let why = refusal(slug: before.slug) { out.append(why) }
         return out
     }
 }

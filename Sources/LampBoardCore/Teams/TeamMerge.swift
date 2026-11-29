@@ -61,17 +61,31 @@ enum TeamMerge {
         var lines: [String]
     }
 
-    /// The lines cut at each key of the top (`indent` 0): a key's own lines follow it,
-    /// deeper ones and a list at its indent included; a blank or a comment at the top
-    /// stands by itself.
+    /// The lines cut at each key of the top (`indent` 0), where YAML cuts them: a key's
+    /// block is every line deeper than it, and a list at its own depth. A blank line or a
+    /// comment no deeper than the keys stays with the block it is inside — a deeper line
+    /// follows it — and otherwise stands by itself, between two keys (D224).
     static func split(_ lines: [String], indent: Int = 0) -> [Segment] {
+        func depth(_ line: String) -> Int { line.prefix { $0 == " " }.count }
+        func content(_ line: String) -> String { line.trimmingCharacters(in: .whitespaces) }
+        func loose(_ line: String) -> Bool {
+            let c = content(line)
+            return c.isEmpty || (c.hasPrefix("#") && depth(line) <= indent)
+        }
+        func inside(_ line: String) -> Bool { depth(line) > indent || (depth(line) == indent && content(line).hasPrefix("-")) }
+        // For each line, whether the next line that is not loose is still inside a block.
+        var goesOn = Array(repeating: false, count: lines.count)
+        var next = false
+        for i in lines.indices.reversed() {
+            goesOn[i] = next
+            if !loose(lines[i]) { next = inside(lines[i]) }
+        }
         var out: [Segment] = []
-        for line in lines {
-            let depth = line.prefix { $0 == " " }.count
-            let content = line.trimmingCharacters(in: .whitespaces)
-            if depth == indent, !content.isEmpty, !content.hasPrefix("#"), !content.hasPrefix("-"), let colon = content.firstIndex(of: ":") {
-                out.append(Segment(key: content[..<colon].trimmingCharacters(in: .whitespaces), lines: [line]))
-            } else if (depth > indent || content.hasPrefix("-")), !content.isEmpty, let last = out.indices.last, out[last].key != nil {
+        for (i, line) in lines.enumerated() {
+            let c = content(line)
+            if depth(line) == indent, !c.isEmpty, !c.hasPrefix("#"), !c.hasPrefix("-"), let colon = c.firstIndex(of: ":") {
+                out.append(Segment(key: c[..<colon].trimmingCharacters(in: .whitespaces), lines: [line]))
+            } else if let last = out.indices.last, out[last].key != nil, loose(line) ? goesOn[i] : inside(line) {
                 out[last].lines.append(line)
             } else if let last = out.indices.last, out[last].key == nil {
                 out[last].lines.append(line)
@@ -151,6 +165,46 @@ enum TeamMerge {
         // With no role left in it the key would hold nothing: its comments stay without it.
         out[at].lines = (kept.contains { $0.key != nil } ? [segments[at].lines[0]] : []) + kept.flatMap(\.lines)
         return out
+    }
+
+    // MARK: - The second wall
+
+    /// Why `files` do not say `team`, or nil: read back as the engine reads them, every
+    /// role and every setting must be what the sheet asked for, the ones nobody edited
+    /// included. A save that says otherwise is refused, and says which role (D224).
+    static func refusal(_ files: [String: String], says team: TeamPackage, folder: String) -> String? {
+        let check = TeamFormat.check(files: files, folder: folder)
+        let tail = " Nothing was written."
+        guard let read = check.team else {
+            return "The save would leave the team's files with a problem: \(check.problems.first?.description ?? "they do not read")." + tail
+        }
+        var whole: [String] = []
+        if read.mode != team.mode { whole.append("its shape") }
+        if read.director != team.director { whole.append("its manager") }
+        if read.manager != team.manager { whole.append("the top of its chart") }
+        if read.account != team.account { whole.append("its account") }
+        if read.budget != team.budget { whole.append("its budget") }
+        if !whole.isEmpty { return "The save would change the team's \(whole.joined(separator: ", ")) as well." + tail }
+        let had = Set(team.roles.map(\.slug)), has = Set(read.roles.map(\.slug))
+        if had != has { return "The save would leave the team with other roles: \(has.sorted().joined(separator: ", "))." + tail }
+        for role in team.roles {
+            guard let back = read.role(role.slug) else { continue }
+            var what: [String] = []
+            let a = role.settings, b = back.settings
+            if a.agent != b.agent { what.append("agent \(a.agent.rawValue) → \(b.agent.rawValue)") }
+            if a.wake != b.wake || a.every != b.every { what.append("wake \(TeamChange.wake(a)) → \(TeamChange.wake(b))") }
+            if a.runs != b.runs { what.append("runs \(a.runs.rawValue) → \(b.runs.rawValue)") }
+            if a.permissions != b.permissions { what.append("permissions \(a.permissions.rawValue) → \(b.permissions.rawValue)") }
+            if a.tokens != b.tokens { what.append("cap \(TeamChange.tokens(a.tokens)) → \(TeamChange.tokens(b.tokens))") }
+            if a.host != b.host { what.append("host \(a.host.rawValue) → \(b.host.rawValue)") }
+            if role.reportsTo != back.reportsTo { what.append("reports to \(role.reportsTo ?? "nobody") → \(back.reportsTo ?? "nobody")") }
+            if role.name != back.name || role.title != back.title || role.skills != back.skills
+                || role.instructions.trimmingCharacters(in: .whitespacesAndNewlines) != back.instructions.trimmingCharacters(in: .whitespacesAndNewlines) {
+                what.append("its file")
+            }
+            if !what.isEmpty { return "The save would change \(role.name) (\(what.joined(separator: ", "))), which is not what the sheet says." + tail }
+        }
+        return nil
     }
 
     // MARK: - Text

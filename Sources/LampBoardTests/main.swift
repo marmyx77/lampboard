@@ -91,6 +91,7 @@ let suites: [TestSuite] = [
     TeamWorkSuite.suite,
     TeamSheetsSuite.suite,
     TeamMergeSuite.suite,
+    TeamMergeFuzzSuite.suite,
     ProjectPageSuite.suite,
     TurnCaptureSuite.suite,
     AnswerOnceSuite.suite,

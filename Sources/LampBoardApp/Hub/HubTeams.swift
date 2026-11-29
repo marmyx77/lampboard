@@ -161,6 +161,14 @@ final class HubTeams: ObservableObject {
 
     // MARK: - Writing
 
+    /// A draft's files for the project, or nil with the reason said under the buttons: a
+    /// save that would read back as another team is never written (D224).
+    func written(_ draft: TeamDraft, _ ref: HubProjectRef) -> [String: String]? {
+        let slug = TeamDraft.slug(folder: ref.name)
+        if let why = draft.refusal(slug: slug) { result = why; return nil }
+        return draft.files(slug: slug)
+    }
+
     /// A team written into the project's folder and registered (§4.7).
     @discardableResult
     func apply(_ ref: HubProjectRef, files: [String: String], removing: [String] = [], directorSession: String? = nil) async -> Bool {
@@ -278,7 +286,8 @@ final class HubTeams: ObservableObject {
         settings.tokens = proposal.tokens
         draft.roles.append(TeamDraft.Role(slug: proposal.role, name: proposal.name, instructions: proposal.instructions,
                                           reportsTo: proposal.reportsTo, settings: settings))
-        if await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name))) {
+        guard let files = written(draft, ref) else { return }
+        if await apply(ref, files: files) {
             result = "Added \(proposal.name)." + (went ? "" : " The proposal's item was not answered: \(host ?? "this Mac") is not connected.")
         }
     }
@@ -304,7 +313,7 @@ final class HubTeams: ObservableObject {
                                           reportsTo: read.team.director ?? read.team.manager, settings: settings))
         let problems = draft.problems
         guard problems.isEmpty else { result = problems.joined(separator: "\n"); return false }
-        guard await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name))) else { return false }
+        guard let files = written(draft, ref), await apply(ref, files: files) else { return false }
         result = "Added \(clean)."
         return true
     }
@@ -321,7 +330,8 @@ final class HubTeams: ObservableObject {
             else { draft.roles[index].settings.wake = .task; draft.roles[index].settings.every = nil }
         }
         if let freshEachWake { draft.roles[index].settings.runs = freshEachWake ? .task : .tmux }
-        return await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)))
+        guard let files = written(draft, ref) else { return false }
+        return await apply(ref, files: files)
     }
 
     /// Stop, resume or wake a team on its machine (`lampd stop|resume --project`,

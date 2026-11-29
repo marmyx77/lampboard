@@ -7823,3 +7823,24 @@ standard output alone), and the proposal stays open. *Not now* is taken from any
 
 **Signal to revisit:** a file of a team whose bytes or mode changed and nobody edited it; the
 node writing the role itself, when every device's yes can be taken.
+
+## D224 · A role's block ends where YAML ends it, and a save must read back as the sheet
+
+**Decided** (29 November 2026). Writing a team over its files (D223) cuts the sidecar and the
+headers where YAML cuts them: a block is every line deeper than its key. A blank line or a
+comment no deeper than the keys stays with the block it stands inside — a deeper line follows
+it — and otherwise between two keys, where it is kept. Then a second wall: before anything is
+written, the files are read back as the engine reads them, and every role, setting, report,
+the shape, the account and the budget must be what the sheet says, the roles nobody edited
+included. Otherwise nothing is written, and the sheet says which role would have changed.
+
+**Why.** 2.6.2 ended a block at a blank line or a comment at the margin. Taking a role off
+removed its lines down to that point, and the rest — `permissions: skip`, a cap — stayed under
+the role above it, most often the manager; the team still checked and nothing was said. Found
+by the third verifier on 29 November 2026.
+
+**Measured.** A thousand teams written in every way the format allows, changed by the sheets:
+with 2.6.2's cut, 96 read back otherwise (each refused by the wall); with this one, none.
+
+**Signal to revisit:** a save refused that the person did not expect; a YAML form the reader
+takes and the cut does not (a flow map over lines, a multi-line string with a key's indent).
