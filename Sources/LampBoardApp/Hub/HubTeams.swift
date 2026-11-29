@@ -345,6 +345,9 @@ final class HubTeams: ObservableObject {
         Diagnostics.log("teams: \(action.verb.rawValue) \(action.project)\(action.role.map { "/" + $0 } ?? "") → \(host): \(went ? "sent" : "not sent")")
     }
 
+    /// What a machine said of a team put in, under the buttons.
+    func said(_ text: String) { result = text }
+
     /// The same for a project whose team is not written yet.
     func act(_ action: TeamAction, host: String) {
         lastAction = action

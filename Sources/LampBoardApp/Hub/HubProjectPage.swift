@@ -263,6 +263,10 @@ struct HubProjectPage: View {
     private func teamSection(_ page: HubProjectPageData) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             MockSectionHeading(title: page.teamHeading, withLink: page.hasTeam) {
+                if page.hasTeam, teams.team(ref)?.host != nil {
+                    Button("Add a ready-made team") { teams.page = .craft(.gallery(ref)) }.buttonStyle(MockLinkStyle())
+                        .accessibilityIdentifier("hub.project.readyMadeMore")
+                }
                 if page.hasTeam {
                     Button("How it works") { model.openTeamHow(ref) }.buttonStyle(MockLinkStyle())
                         .accessibilityIdentifier("hub.project.howItWorks")

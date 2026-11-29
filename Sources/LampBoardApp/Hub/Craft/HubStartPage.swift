@@ -241,6 +241,10 @@ struct HubCraftSwitch: View {
             HubGalleryPage(project: ref, back: { if ref == nil { teams.page = .newProject } else { back(ref) } }, open: { teams.page = .craft(.team($0, ref)) })
         case .team(let id, let ref):
             HubReadyTeamPage(id: id, gallery: { teams.page = .craft(.gallery(ref)) }, use: { teams.page = .craft(.plan(id, ref)) }).id(id)
+        case .plan(let id, let ref) where !id.hasPrefix("mine/") && (ref?.host ?? (ref == nil ? teams.fresh?.host : nil)) != nil:
+            HubTeamPlanRemote(teams: teams, id: id, host: ref?.host ?? teams.fresh?.host ?? "", project: ref, fresh: ref == nil ? teams.fresh : nil,
+                              gallery: { teams.page = .craft(.gallery(ref)) }, team: { teams.page = .craft(.team(id, ref)) },
+                              done: { made in teams.fresh = nil; model.openProject(made); model.revealTeam?(made) }).id(id)
         case .plan(let id, let ref):
             HubTeamPlanPage(teams: teams, id: id, project: ref, fresh: ref == nil ? teams.fresh : nil, gallery: { teams.page = .craft(.gallery(ref)) },
                             team: { teams.page = .craft(.team(id, ref)) }, done: { made in teams.fresh = nil; model.openProject(made); model.revealTeam?(made) }).id(id)

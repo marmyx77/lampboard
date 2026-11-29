@@ -246,7 +246,7 @@ struct HubTeamPlanPage: View {
 
     private var why: String? {
         if project == nil, fresh == nil { return "Choose it from a project, or from New project" }
-        if has { return "\(project?.name ?? "") has a team: one is not added to another yet" }
+        if has { return "\(project?.name ?? "") has a team: on this Mac one is not added to another" }
         if let fresh, !fresh.problems.isEmpty { return fresh.problems[0] }
         return nil
     }
@@ -261,7 +261,7 @@ struct HubTeamPlanPage: View {
         }
         .padding(.top, 14)
         if has {
-            RecNote(tone: .warn, icon: .know, title: "\(project?.name ?? "") has a team already", text: "Adding one to another, with what they have in common, is not here yet: Change team… adds roles one by one.") { EmptyView() }.padding(.bottom, 12)
+            RecNote(tone: .warn, icon: .know, title: "\(project?.name ?? "") has a team already", text: "On this Mac one team is not added to another: Change team… adds roles one by one. On a machine, its lampd merges them.") { EmptyView() }.padding(.bottom, 12)
         }
         RecBox {
             HStack(spacing: 8) {

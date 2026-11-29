@@ -7,16 +7,16 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  53,723 lines · 352 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    43,950 lines · 218 files   shell: AppKit, network, windows
+  LampBoardCore/  53,798 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    44,105 lines · 219 files   shell: AppKit, network, windows
   LampBoardTests/  31,642 lines · 186 files   2178 cases, instantaneous
   LampBoardE2E/    7,651 lines · 31 files   263 cases, the real binary
-  LampBoardCore/  53,723 lines · 352 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    43,950 lines · 218 files   shell: AppKit, network, windows
+  LampBoardCore/  53,798 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    44,105 lines · 219 files   shell: AppKit, network, windows
   LampBoardTests/  31,642 lines · 186 files   2178 cases, instantaneous
   LampBoardE2E/    7,651 lines · 31 files   263 cases, the real binary
-  LampBoardCore/  53,723 lines · 352 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    43,950 lines · 218 files   shell: AppKit, network, windows
+  LampBoardCore/  53,798 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    44,105 lines · 219 files   shell: AppKit, network, windows
   LampBoardTests/  31,642 lines · 186 files   2178 cases, instantaneous
   LampBoardE2E/    7,651 lines · 31 files   263 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
@@ -27,13 +27,13 @@ Sources/
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
   LampDKit/         15,114 lines · 128 files   lampd: the Linux machine's service
   LampD/              737 lines · 1 files   lampd's command line
-  LampDTests/         8,642 lines · 33 files   lampd's suite, on Linux
+  LampDTests/         8,693 lines · 33 files   lampd's suite, on Linux
   LampDKit/         15,114 lines · 128 files   lampd: the Linux machine's service
   LampD/              737 lines · 1 files   lampd's command line
-  LampDTests/         8,642 lines · 33 files   lampd's suite, on Linux
+  LampDTests/         8,693 lines · 33 files   lampd's suite, on Linux
   LampDKit/         15,114 lines · 128 files   lampd: the Linux machine's service
   LampD/              737 lines · 1 files   lampd's command line
-  LampDTests/         8,642 lines · 33 files   lampd's suite, on Linux
+  LampDTests/         8,693 lines · 33 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2440,6 +2440,9 @@ TestFlight upload, reading mail — goes on.
 ### `SkillsWire.swift`, `SkillsScreen.swift`
 A machine's skills as they travel, what is asked of them, and what the Skills pages say (D296).
 
+### `TeamInstallLine.swift`
+A ready-made team put into a project of a machine by its own `lampd team preview|install`: the script, its words, what came back.
+
 ### `TeamGallery.swift`
 The ready-made teams as cards: their kind, their trust, all that is wrong, what they bring, what is left out.
 
@@ -3105,6 +3108,9 @@ The skills in the Hub (D296): what each machine keeps, what is asked of it; the 
 
 ### `TeamGalleryPages.swift`
 The ready-made teams: the gallery, one team with its files, what joins before it is written; the person's own, in `~/.lampboard/catalog`.
+
+### `TeamPlanRemote.swift`
+What joins, before anything is written, as a machine's lampd plans it; and added there.
 
 ### `HubStartPage.swift`
 New project with its four ways to start (D297), and everything the old sheet had under «More».
