@@ -131,6 +131,8 @@ public enum LampDArguments {
         Verb(path: ["team", "apply"], values: ["folder", "files"], usage: "team apply --folder f [--files -]"),
         Verb(path: ["team", "live"], usage: "team live"),
         Verb(path: ["team", "files"], values: ["folder"], usage: "team files --folder f"),
+        Verb(path: ["role", "test"], values: ["project", "role"], flags: ["no-hello", "json"],
+             usage: "role test --project p [--role r] [--no-hello] [--json]   (starts the agent once and spends; --no-hello does not)"),
         Verb(path: ["guard"], refusal: 1, usage: "guard   (Claude Code's PreToolUse hook: the call on standard input)"),
         Verb(path: ["stop"], values: ["project"], usage: "stop [--project p]   (every agent, or one project's team; a turn already running is not interrupted)"),
         Verb(path: ["resume"], values: ["project"], usage: "resume [--project p]"),

@@ -60,6 +60,9 @@ import Darwin
 //   lampd team apply --folder f [--files -]                 a team from the Hub written, checked, put in teams.json
 //   lampd team live                                         every team as it runs, as JSON (what the Mac draws)
 //   lampd team files --folder f                             a team's files, as JSON (where «Change team…» starts)
+//   lampd role test --project p [--role r] [--no-hello] [--json]   a role's environment tested: its folder, its agent's program
+//                                     and version, how it signs in, then the agent asked to say hello (that spends; --no-hello
+//                                     does not). Exit 0 pass, 3 to look at, 1 failed. No credential file is opened
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //                                     (a turn already running is not interrupted)
@@ -92,7 +95,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | role | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -430,6 +433,23 @@ case "team":
     default:
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
              + " | apply --folder f [--files -] | live | files --folder f")
+    }
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
+
+case "role":
+    let output: TeamCommand.Output
+    switch arguments.dropFirst().first {
+    case "test":
+        guard let project = option("project") else { fail("role test --project p [--role r] [--no-hello] [--json]") }
+        let runtime: (String) -> String? = { $0 == "claude" ? TaskRunner.locateClaude(environment: environment) : nil }
+        let probe = RoleProbe(process: LiveTaskProcess(), trusted: environment, runtime: runtime,
+                              log: { FileHandle.standardError.write(Data("lampd: \($0.line)\n".utf8)) })
+        output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"),
+                                  json: arguments.contains("--json"), probe: probe)
+    default:
+        fail("role test --project p [--role r] [--no-hello] [--json]")
     }
     if output.code == 2 { fail(output.text) }
     print(output.text)

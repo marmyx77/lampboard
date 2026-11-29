@@ -1,13 +1,13 @@
 # Code map
 
-~147,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~150,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  45,352 lines · 296 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  46,805 lines · 307 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  28,230 lines · 173 files   1908 cases, instantaneous
+  LampBoardTests/  29,467 lines · 178 files   1958 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         10,951 lines · 99 files   lampd: the Linux machine's service
-  LampD/              710 lines · 1 files   lampd's command line
-  LampDTests/         5,644 lines · 23 files   lampd's suite, on Linux
+  LampDKit/         11,231 lines · 101 files   lampd: the Linux machine's service
+  LampD/              730 lines · 1 files   lampd's command line
+  LampDTests/         6,298 lines · 25 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2540,6 +2540,57 @@ script that makes the folder on a machine, and `lampd team apply`'s command line
 The agents a role can run: Claude Code, Antigravity, opencode, the person's own
 command, Codex only where it is installed.
 
+## `Probe/`
+
+A role's environment tested before it is trusted (D231): pure parts, the machine's
+work in `LampDKit/RoleProbe.swift`.
+
+### `ProbeEnvironment.swift`
+Which program a test runs and with which variables: the trusted environment is this
+process's own, the role's is denied but for what is named; never a relative folder
+of the PATH, never a role's proxy or loader.
+
+### `ProbeDiagnostics.swift`
+A sign-in link taken out of an agent's output only when it is the provider's own
+(`SafeLoginURL`); what a log may say of a test that went wrong (`ProbeDiagnostic`).
+
+### `EnvironmentTest.swift`
+A check, a test's status, how a role is configured (`ProbeConfig`), the versions.
+
+### `ClaudeEnvironmentTest.swift`
+Claude Code's: how it signs in, read from the names of the variables set; the oldest
+version that knows a model; the hello's words and its one outcome.
+
+### `CodexEnvironmentTest.swift`
+Codex's: the same, its sign-in file looked for and never opened, a model the account
+is refused named.
+
+### `OpenCodeEnvironmentTest.swift`
+opencode's: the models it lists, then the hello.
+
+## `Lifecycle/`
+
+A role's life (D230): pure values, kept by a `RoleStore`.
+
+### `RoleLifecycle.swift`
+What a person reads of a role, over the contract's table (`RoleState`); the fewest commands
+from one state to another.
+
+### `RoleStanding.swift`
+A role as it stands, its several holds (`RoleHold`), the operation under way, and
+the change a command makes of it. STOP and a project's stop are not stored: they are
+read where they are, at every question.
+
+### `RoleWork.swift`
+The work of its phases: one holder for two minutes, renewed; what is done kept; put
+off 2 s doubling to 60, 60 s after an error, parked when only a person mends it.
+
+### `RoleWorker.swift`
+Takes roles through their phases, eight at most a pass; a restart repeats nothing.
+
+### `RoleFailure.swift`
+Why a phase failed, in fixed words; the verdict on an environment test.
+
 ---
 
 # LampBoardApp
@@ -3291,7 +3342,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1908 cases
+## `LampBoardTests/` — 1958 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3399,6 +3450,8 @@ script, before it was split. The most important ones:
 | `SessionActivitySuite` | a session found by its id, or by LampMaster's eight characters only when they name one; what each session has been doing, tool by tool and turn by turn |
 | `TranscriptPreviewSuite` | the last thing said, read from a transcript's tail (moved here from the Plancia's suite, D165) |
 | `NodeActionsSuite` | a device's actions (W3): no command from an argument that is not one; Bypass refused until turned on; End leaving a reused pid's program running and ending the process its file names; a second Move refused by the first one's lock, a stale lock taken over; Resume refused while a live process holds the conversation; a second `claude attach` refused while the first is open; the look naming each process with its start; the attachments folder made inside the project, refused through a link out |
+| `ProbeSafetySuite` · `ProbeTablesSuite` | a test of a role runs the trusted program with the variables named and no others; a sign-in link only of the provider's own sites; a log's fixed words |
+| `RoleLifecycleSuite` · `RoleWorkSuite` | a role's table, state by command; its several holds, STOP among them and weakened by no command; the work's lease, the waits, what parks until a person, the verdict on a test. `RoleLifecycleFixtures.swift` is a role's life in memory |
 | `MacNodeSyncSuite` | the Mac's side of a node with `lampd` (W5): the tunnel's port beside `lampd`'s socket, a stranger waited for; an event forwarded twice taken once; the Mac's own routes refused through a node; the panel's choices as commands, a new row sending nothing; the migration losing to the phone's choices; read both ways, once, never a newer answer; D48 leaving the hooks of a node with `lampd`; an ask not held while away; the last word before sleep; what a node handed to the phone carries |
 | `MacNodeLinkSuite` | the Mac and `lampd` (W5): the tunnel's port goes to `lampd` after three healthy beats and comes back at the first no or after the silence; the secondary port is the next one; a line from the Mac carries one thing and never a device's focus; lines read back as written; Bypass from the start only when the Mac's mode is Bypass; the migration's merge, last written wins and a tie keeps the node's |
 | `RemoteMoveSuite` | moving a conversation from another machine: only a start time that is one, never init; a process that is not the one named is left alone, the one named is ended |
@@ -3661,6 +3714,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |
 | `TeamWaker.swift` | the teams on the Registro's round, with `executor` on: the deferred tasks whose answers are all in resumed (the person's own, and those of the teams in `teams`), and for the projects in `teams` only: each Org chart director offered a wake on a new digest, or once on the digest a run just ended on, which the brake skips; a wake it lets go started as an automatic task with the digest as its instructions, on the director's last session — rotated from the handoff note when `SessionRotation` says so — and `team done` when the start fails; a director whose last start or run was cut short not woken again; the assigned-work invariant over the executor's live runs and the queued wakes, each absence one problem that a passing probe closes |
+| `RoleProbe.swift` · `RoleCommand.swift` | `lampd role test --project p [--role r] [--no-hello] [--json]` (D231): the role's folder, its agent's program on this process's own PATH, its version where the model wants one, how it signs in by the names of the variables set, then the agent asked to say hello — the one step that spends, held by STOP and left out by `--no-hello`; nothing the agent printed is shown or logged, no credential file is opened; exit 0 pass, 3 to look at, 1 failed |
 | `TeamWaker+Director.swift` · `TeamWaker+Instructions.swift` · `TeamWaker+Absences.swift` | a director's wake, its words, the assigned-work invariant |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the live one with its two pipes apart, a deadline, the run stopped at the line that passes the token budget, and an exit seen in `/proc` when a child left behind keeps Foundation from seeing it; the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
@@ -3783,5 +3837,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and twenty-eight violations and demands two hundred and twenty-eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and thirty-one violations and demands two hundred and thirty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |
