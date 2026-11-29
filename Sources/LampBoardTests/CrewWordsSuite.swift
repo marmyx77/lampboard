@@ -199,6 +199,56 @@ enum CrewWordsSuite {
             t.expectEqual(change.changed, ["a": "2", "new": "n"])
         },
 
+        TestCase("the chart: a role where it answers, its life over its conversation's, the proposed and the unfinished among them (T-C14, T-L28)") { t in
+            func member(_ slug: String, _ boss: String?, _ state: TeamLive.State = .resting) -> TeamLive.Role {
+                TeamLive.Role(slug: slug, name: slug, reportsTo: boss, agent: "claude", how: "wakes by task", state: state)
+            }
+            let live = TeamLive(project: "shop", folder: "/p/shop", name: "Shop", mode: .org, director: "director", account: "work",
+                                roles: [member("director", nil), member("coder", "director"), member("qa", "coder")],
+                                proposals: [.init(item: "i1", role: "growth", name: "growth", why: "w", tokens: 250_000, instructions: "x", by: "director")], at: t0)
+            var paused = CrewRole(slug: "coder", state: .paused, holds: [.manual])
+            paused.run = nil
+            var qa = CrewRole(slug: "qa")
+            qa.pausedBosses = ["coder"]
+            qa.run = run()
+            var gone = CrewRole(slug: "legacy", state: .terminating)
+            gone.run = nil
+            let over = CrewRole(slug: "old", state: .terminated)
+            let crew = CrewTeam(project: "shop", at: t0, roles: [CrewRole(slug: "director"), paused, qa, gone, over])
+            let nodes = CrewChart.nodes(live, crew: crew, awake: ["director": .init(lamp: .awaiting, text: "asks"), "coder": .init(lamp: .working, text: "working")],
+                                        drafts: [.init(id: "d1", name: "", agent: "Claude Code", saved: "yesterday")], clock: clock)
+            t.expectEqual(nodes.map(\.slug), ["director", "coder", "qa", "legacy", "growth", "d1"], "one that has left is not drawn")
+            t.expectEqual(nodes.map(\.level), [0, 1, 2, 1, 1, 1])
+            t.expectEqual(nodes[0].text, "asks")
+            t.expectEqual(nodes[0].badge, "manager · Claude Code")
+            t.expectEqual(nodes[1].text, "Paused by you", "its life is over what its conversation shows")
+            t.expectEqual(nodes[2].boss, "coder, its boss, is paused: what it needs comes to you")
+            t.expectEqual(nodes[2].frame, .working)
+            t.expectEqual(nodes[4].frame, .ghost)
+            t.expectEqual(nodes[4].cost, "cap 250k tokens a week, if you say yes")
+            t.expectEqual(nodes[5].name, "new role")
+            t.expectEqual(CrewChart.filtered(nodes, .running).map(\.slug), ["qa"])
+            t.expectEqual(CrewChart.filtered(nodes, .held).map(\.slug), ["coder"])
+            t.expectEqual(CrewChart.filtered(nodes, .bad).map(\.slug), [])
+            t.expectEqual(CrewChart.filtered(nodes, .all, find: "GROW").map(\.slug), ["growth"])
+            // An older lampd: the team as it says it, and nothing of a life nobody told.
+            t.expectEqual(CrewChart.nodes(live).map(\.text).first, "resting · wakes when given a task")
+        },
+
+        TestCase("the log's lines, its foot and its tries") { t in
+            let entry = RunLogEntry(seq: 3, part: 0, at: t0, kind: .tool, text: "npm test", tool: "Bash")
+            let line = CrewLog.line(entry, clock: clock)
+            t.expectEqual(line.text, "Bash npm test")
+            t.expectEqual(line.look, .tool)
+            t.expectEqual(line.time, "09:27:00")
+            for kind in RunLogEntry.Kind.allCases { _ = CrewLog.line(RunLogEntry(seq: 1, part: 0, at: t0, kind: kind, text: "x"), clock: clock) }
+            let page = RunLogPage(run: "t#1", attempt: 1, state: .live, asOf: t0, keptDays: 30)
+            t.expectEqual(CrewLog.foot(page, reachable: true, clock: clock), "Live, kept for 30 days.")
+            t.expectEqual(CrewLog.foot(page, reachable: false, clock: clock), "As of 09:27:00.")
+            t.expectEqual(CrewLog.tryLabel(2), "Second try")
+            t.expectEqual(CrewLog.tryLabel(12), "Try 12")
+        },
+
         TestCase("a moment, as a person says it") { t in
             t.expectEqual(clock.day(t0, now: t0), "today 09:27")
             t.expectEqual(clock.day(t0 - 86_400, now: t0), "Yesterday 09:27")

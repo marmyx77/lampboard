@@ -15,7 +15,8 @@ enum HubSetup {
         teams: AnyPublisher<[String: TeamsWire], Never>? = nil,
         todays: AnyPublisher<[String: TodayJSON.Payload], Never>? = nil,
         isConnected: @escaping (String) -> Bool = { _ in false },
-        sendToNode: @escaping (MacToNode, String) -> Bool = { _, _ in false }
+        sendToNode: @escaping (MacToNode, String) -> Bool = { _, _ in false },
+        crewAnswers: AnyPublisher<CrewAnswer, Never> = Empty().eraseToAnyPublisher()
     ) -> HubWindowController {
         var deps = HubDependencies(
             store: store,
@@ -102,6 +103,13 @@ enum HubSetup {
             sendToNode(MacToNode(item: action, at: Date()), host)
         }
         deps.teams?.isConnected = isConnected
+        let crew = HubCrew(answers: crewAnswers.merge(with: HubCrewTestMachine.shared.answers).eraseToAnyPublisher()) { line, host in
+            // Under a fake home the machine «test» answers what the tests told it to.
+            if AppConfig.isUsingHomeOverride, host == "test" { return HubCrewTestMachine.shared.take(line) }
+            return sendToNode(line, host)
+        }
+        crew.isConnected = { host in AppConfig.isUsingHomeOverride && host == "test" ? HubCrewTestMachine.shared.isOnline : isConnected(host) }
+        deps.teams?.crew = crew
         deps.today = todays.map { publisher in
             HubTodayFeed(todays: publisher,
                          inbox: deps.inbox?.$inbox.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher(),

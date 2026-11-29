@@ -16,7 +16,7 @@ enum HubTeamPage: Equatable {
     /// The project a page of the project is about: its page, its team's, a role's run.
     var project: HubProjectRef? {
         switch self {
-        case .project(let ref), .teamHow(let ref), .roleRun(let ref, _): return ref
+        case .project(let ref), .teamHow(let ref), .roleRun(let ref, _), .role(let ref, _): return ref
         default: return nil
         }
     }
@@ -31,6 +31,8 @@ enum HubTeamPage: Equatable {
     case teamHow(HubProjectRef)
     /// A role at rest: what is known of its last run, read only (the mock's `runView`).
     case roleRun(HubProjectRef, String)
+    /// A role's page (mock 4): a slug, «proposal:» and its item, «draft:» and its id.
+    case role(HubProjectRef, String)
 }
 
 /// The teams in the Hub (§4.3, §4.7, §9): what the machines' `lampd` say of
@@ -80,6 +82,10 @@ final class HubTeams: ObservableObject {
     var preset: (folder: String?, off: [String], add: [String], review: Bool)?
 
     let projects: ProjectStore
+    /// The team pages' link to the machines (D290); nil where there is none.
+    var crew: HubCrew?
+    /// What the role's page at the centre has open.
+    let look = HubRoleLook()
     private let send: (String, RegistroAction) -> Bool
     private let sendTeam: (String, TeamAction) -> Bool
     private var watch: AnyCancellable?
@@ -321,6 +327,9 @@ final class HubTeams: ObservableObject {
         if let freshEachWake { draft.roles[index].settings.runs = freshEachWake ? .task : .tmux }
         return await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), base: read.files)
     }
+
+    /// An item's answer from a team page: the road of the Inbox's own. False when nothing went.
+    func answerItem(_ action: RegistroAction, host: String) -> Bool { send(host, action) }
 
     /// Stop, resume or wake a team on its machine (`lampd stop|resume --project`,
     /// `lampd team wake`): over the Mac link, as the Inbox's answers go. A team

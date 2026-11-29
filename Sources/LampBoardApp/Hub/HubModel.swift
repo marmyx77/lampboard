@@ -374,6 +374,12 @@ final class HubModel: ObservableObject {
         deps.teams?.reload(ref)
     }
 
+    /// A role's cap, where it is changed: the role's own settings until the caps have their page.
+    func openCaps(_ ref: HubProjectRef, incident: String?) {
+        deps.inbox?.showOnly(ref.name)
+        choose(HubModel.inboxId)
+    }
+
     /// Points the files and the team column at a project.
     func showProject(_ ref: HubProjectRef) {
         files.show(session: nil, root: ref.root, host: ref.host)

@@ -1,0 +1,163 @@
+import AppKit
+import Combine
+import Foundation
+import LampBoardCore
+import SwiftUI
+
+/// The machine «test» as the team pages ask it (fake home only): it answers what the
+/// tests said it knows, and keeps what it was asked for them to read. It runs nothing.
+@MainActor
+final class HubCrewTestMachine {
+    static let shared = HubCrewTestMachine()
+    let answers = PassthroughSubject<CrewAnswer, Never>()
+    var isOnline = true
+    var refuses: String?
+    var team: CrewTeam?
+    var pages: [String: CrewRolePage] = [:]
+    var log: RunLogPage?
+    var files: [String: String] = [:]
+    var history: [CrewRevision] = []
+    var test: EnvironmentTest?
+    /// Asked and not answered: a page that waits.
+    var silent: Set<String> = []
+    private(set) var asked: [CrewAsk] = []
+
+    func take(_ line: MacToNode) -> Bool {
+        guard AppConfig.isUsingHomeOverride, isOnline, let ask = line.crew else { return false }
+        asked.append(ask)
+        guard !silent.contains(ask.verb.rawValue) else { return true }
+        var answer = CrewAnswer(id: ask.id, ok: true)
+        switch ask.verb {
+        case .team: answer.team = team; answer.ok = team != nil
+        case .role: answer.role = pages[ask.role ?? ""]; answer.ok = answer.role != nil
+        case .log: answer.log = log; answer.ok = log != nil
+        case .files: answer.files = files.keys.sorted { ($0 == RoleBundle.entry ? "" : $0) < ($1 == RoleBundle.entry ? "" : $1) }.map { RoleBundle.File(path: $0, size: files[$0]?.count ?? 0, binary: $0.hasSuffix(".png")) }
+        case .file: answer.text = files[ask.path ?? ""]; answer.token = "t"; answer.ok = answer.text != nil
+        case .history: answer.history = history
+        case .test, .draftTest: answer.test = test; answer.ok = test != nil
+        default: break
+        }
+        if !ask.verb.isRead, let refuses { answer.ok = false; answer.words = refuses }
+        if !answer.ok, answer.words == nil { answer.words = "nothing is known of it" }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.answers.send(answer) } }
+        return true
+    }
+
+    // MARK: - The tests' hands
+
+    static func decode<T: Decodable>(_ type: T.Type, _ object: Any?) -> T? {
+        guard let object, let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? V1Codec.decoder().decode(type, from: data)
+    }
+
+    /// `{"crew": {"team", "pages", "log", "files", "history", "test", "offline", "refuse", "silent"}}`,
+    /// `{"rolePage": {"root", "host", "id", "tab", "open": […], "summary", "revision"}}`.
+    static func apply(_ wish: [String: Any], teams: HubTeams, ref: ([String: Any]) -> HubProjectRef?) {
+        let machine = shared
+        if let o = wish["crew"] as? [String: Any] {
+            if let team = decode(CrewTeam.self, o["team"]) { machine.team = team }
+            if let pages = decode([CrewRolePage].self, o["pages"]) { machine.pages = Dictionary(pages.map { ($0.role.slug, $0) }, uniquingKeysWith: { _, b in b }) }
+            if o["log"] is NSNull { machine.log = nil } else if let log = decode(RunLogPage.self, o["log"]) { machine.log = log }
+            if let files = o["files"] as? [String: String] { machine.files = files }
+            if let history = decode([CrewRevision].self, o["history"]) { machine.history = history }
+            if let test = decode(EnvironmentTest.self, o["test"]) { machine.test = test }
+            if let offline = o["offline"] as? Bool { machine.isOnline = !offline }
+            if let refuse = o["refuse"] as? String { machine.refuses = refuse.isEmpty ? nil : refuse }
+            if let silent = o["silent"] as? [String] { machine.silent = Set(silent) }
+        }
+        if let o = wish["rolePage"] as? [String: Any], let r = ref(o), let id = o["id"] as? String {
+            teams.page = .role(r, id)
+            let open = o["open"] as? [String] ?? []
+            // After the page has begun: it starts with nothing of the last one's.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                MainActor.assumeIsolated {
+                    let look = teams.look
+                    if let tab = (o["tab"] as? String).flatMap(CrewPage.Tab.init(rawValue:)) { look.tab = tab }
+                    look.asksPause = open.contains("pause")
+                    look.asksRetire = open.contains("retire")
+                    look.giving = open.contains("give")
+                    look.whyOpen = open.contains("why")
+                    look.asksChanges = open.contains("changes")
+                    look.summary = o["summary"] as? String
+                    look.revision = o["revision"] as? Int
+                }
+            }
+        }
+        if let o = wish["roleAct"] as? [String: Any], let r = ref(o), let role = o["role"] as? String, let verb = (o["verb"] as? String).flatMap(CrewAsk.Verb.init(rawValue:)),
+           let crew = teams.crew, let host = teams.team(r)?.host {
+            Task { await crew.act(.init(verb, project: r.name, role: role, task: o["task"] as? String, run: o["run"] as? String, wake: o["wake"] as? String,
+                                        text: o["text"] as? String, on: o["on"] as? Bool, minutes: o["minutes"] as? Int), host: host) }
+        }
+    }
+
+    /// What the team pages show and asked.
+    static func report(_ teams: HubTeams) -> [String: Any] {
+        var out: [String: Any] = ["asked": shared.asked.suffix(40).map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") + ($0.task.map { " " + $0 } ?? "") }]
+        guard let crew = teams.crew else { return out }
+        out["refused"] = crew.refused ?? NSNull()
+        out["toast"] = crew.toast?.text ?? NSNull()
+        out["tab"] = teams.look.tab.rawValue
+        guard case .role(let ref, let id)? = teams.page, let (host, live) = teams.team(ref) else { return out }
+        let key = HubCrew.Key(host: host ?? "", project: ref.name, role: id)
+        out["problem"] = crew.problems[key] ?? NSNull()
+        if let page = crew.pages[key], let role = live.roles.first(where: { $0.slug == id }) {
+            let state = CrewWords.state(page.role, agent: role.agentLabel, machine: host ?? "this Mac")
+            out["state"] = ["lamp": state.lamp.rawValue, "text": state.text]
+            out["holds"] = CrewWords.holds(page.role).map(\.text)
+            if let run = page.role.run { out["card"] = CrewPage.card(run, now: page.at, machine: host ?? "", reachable: crew.reaches(host ?? "")).lines }
+            out["line"] = page.line.map { "\($0.title) | \($0.why)" }
+            out["messages"] = page.messages.map { "\($0.by): \($0.text)" }
+            out["runs"] = CrewPage.past(page).map { "\($0.title) | \($0.tag)" }
+            out["why"] = page.skips.map(\.why)
+        }
+        return out
+    }
+}
+
+/// «Save as picture»: the team's chart, as it is, on its own.
+@MainActor
+enum HubCrewPicture {
+    static func image(_ live: TeamLive, crew: CrewTeam?, you: String) -> Data? {
+        let renderer = ImageRenderer(content: Chart(you: you, nodes: CrewChart.nodes(live, crew: crew), name: live.name).frame(width: 760))
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { return nil }
+        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+
+    static func save(_ live: TeamLive, crew: CrewTeam?, you: String, name: String) {
+        guard let data = image(live, crew: crew, you: you) else { return Alerts.tell(title: "The picture was not made", message: "The team could not be drawn.") }
+        if AppConfig.isUsingHomeOverride {
+            try? data.write(to: AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-team.png"))
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(name)-team.png"
+        panel.allowedContentTypes = [.png]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try data.write(to: url, options: .atomic) } catch { Alerts.tell(title: "The picture was not saved", message: error.localizedDescription) }
+    }
+
+    private struct Chart: View {
+        let you: String
+        let nodes: [CrewChart.Node]
+        let name: String
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(name).css(20, .bold).padding(.bottom, 8)
+                CrewNodeFrame(level: 0, fill: HubPalette.accentSoft, stroke: CrewInk.accentLine) { CrewLamp(lamp: .waiting).padding(.top, 3) } content: {
+                    Text("You").css(13, .semibold)
+                    Text(you).css(12).foregroundStyle(HubPalette.muted)
+                }
+                ForEach(nodes) { node in
+                    CrewNodeFrame(level: node.level, frame: node.frame == .working ? .plain : node.frame) { CrewLamp(lamp: node.lamp).padding(.top, 3) } content: {
+                        Text(node.name + "  " + node.badge).css(13, .semibold)
+                        Text(node.text).crewWords(12).foregroundStyle(CrewInk.tone(node.tone))
+                        Text(node.how).crewWords(11.5).foregroundStyle(CrewInk.faint)
+                        if let cost = node.cost { Text(cost).crewWords(11.5, .medium).foregroundStyle(CrewInk.heat(node.heat)) }
+                    }
+                }
+            }
+            .padding(24).background(HubPalette.window).foregroundStyle(HubPalette.ink)
+        }
+    }
+}

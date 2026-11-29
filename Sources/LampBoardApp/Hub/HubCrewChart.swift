@@ -8,9 +8,10 @@ struct HubCrewChart: View {
     @ObservedObject var model: HubModel
     @ObservedObject var teams: HubTeams
     @ObservedObject var crew: HubCrew
-    @ObservedObject var drafts: CrewDrafts
     let ref: HubProjectRef
     let page: HubProjectPageData
+    /// The form under the chart, for a team no lampd runs.
+    let addHere: () -> Void
     @State private var filter = CrewChart.Filter.all
     @State private var find = ""
     @State private var all = false
@@ -21,7 +22,7 @@ struct HubCrewChart: View {
         let live = teams.team(ref)
         let host = live?.host
         let key = HubCrew.Key(host: host ?? "", project: ref.name, role: nil)
-        let nodes = page.crew
+        let nodes = live.map { self.nodes($0.live, crew.teams[key], host: host) } ?? []
         let many = nodes.count > CrewChart.many
         let some = CrewChart.filtered(nodes, filter, find: find)
         let drawn = all || some.count <= CrewChart.shown + 2 ? some : Array(some.prefix(CrewChart.shown))
@@ -100,7 +101,7 @@ struct HubCrewChart: View {
                 (Text(node.name + " ").font(.system(size: 13, weight: .semibold)) + Text(node.badge).font(.system(size: 11.5)).foregroundColor(CrewInk.faint))
                     .css(13, .semibold).truncationMode(.tail)
                 Spacer(minLength: 4)
-                if let letter = page.machine { MockMachine(letter: letter) }
+                MockMachine(letter: HubProjectRow.machine(ref.host))
             }
             Text((faded ? lastHeard : "") + node.text).crewWords(12, node.tone == .awaiting ? .semibold : .regular).foregroundStyle(CrewInk.tone(node.tone))
             if !node.how.isEmpty { Text(node.how).crewWords(11.5).foregroundStyle(CrewInk.faint) }
@@ -125,9 +126,9 @@ struct HubCrewChart: View {
             return
         }
         switch node.kind {
-        case .role: teams.page = .role(ref, node.slug)
-        case .proposal: teams.page = .role(ref, node.id)
-        case .draft: teams.page = .role(ref, node.id)
+        // A team no lampd runs has no life to show: its last run, as it was.
+        case .role: teams.page = teams.team(ref)?.host == nil ? .roleRun(ref, node.slug) : .role(ref, node.slug)
+        case .proposal, .draft: teams.page = .role(ref, node.id)
         }
     }
 
@@ -170,9 +171,43 @@ struct HubCrewChart: View {
     }
 
     private func addRole() {
-        let draft = CrewDraft(project: ref.root, host: ref.host, boss: teams.team(ref)?.live.director ?? "")
-        drafts.keep(draft)
-        teams.page = .role(ref, "draft:" + draft.id)
+        guard let host = teams.team(ref)?.host else { return addHere() }
+        Self.setUp(ref, host: host, teams: teams, crew: crew)
+    }
+
+    /// A role begun on its machine, and its page opened once it is there.
+    static func setUp(_ ref: HubProjectRef, host: String, teams: HubTeams, crew: HubCrew) {
+        let id = UUID().uuidString.lowercased()
+        Task {
+            let answer = await crew.act(.init(.draftNew, project: ref.name, text: "new role", draft: id), host: host)
+            if answer?.ok == true { teams.page = .role(ref, "draft:" + id) }
+        }
+    }
+
+    private func nodes(_ live: TeamLive, _ team: CrewTeam?, host: String?) -> [CrewChart.Node] {
+        var awake: [String: CrewChart.Awake] = [:]
+        for role in live.roles {
+            let director = live.mode == .org && role.slug == live.director
+            guard let id = director ? live.directorSession ?? role.session : role.session, let session = model.deps.store.state.sessions[id] else { continue }
+            guard director || session.status != .idle else { continue }
+            awake[role.slug] = .init(lamp: Self.lamp(session.status), text: director ? HubProjectRow.line(session) : ProjectPage.state(session.status))
+        }
+        let drafts = (team?.drafts ?? []).map { draft in
+            CrewChart.Draft(id: draft.id, name: draft.text("name"), agent: AgentChoice(RoleSettings.Agent(rawValue: draft.text("agent")) ?? .claude).label,
+                            saved: CrewWords.Clock().day(draft.savedAt, now: Date()))
+        }
+        return CrewChart.nodes(live, crew: team, awake: awake, drafts: drafts, machine: host ?? "this Mac")
+    }
+
+    static func lamp(_ status: SessionStatus) -> CrewWords.Lamp {
+        switch status {
+        case .idle: return .idle
+        case .working: return .working
+        case .awaiting: return .awaiting
+        case .ready: return .ready
+        case .waiting: return .waiting
+        case .failed: return .stopped
+        }
     }
 
     private func choosingRow(_ host: String?) -> some View {

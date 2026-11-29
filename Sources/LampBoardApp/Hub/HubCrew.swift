@@ -38,11 +38,14 @@ final class HubCrew: ObservableObject {
         watch = answers.receive(on: RunLoop.main).sink { [weak self] answer in self?.take(answer) }
     }
 
+    /// Whether a machine can be asked anything now.
+    func reaches(_ host: String) -> Bool { isConnected(host) }
+
     private func take(_ answer: CrewAnswer) { waiting.removeValue(forKey: answer.id)?.resume(returning: answer) }
 
     /// Nil when nothing went, or nothing came back in time.
     func ask(_ ask: CrewAsk, host: String, patience: TimeInterval? = nil) async -> CrewAnswer? {
-        let long: Set<CrewAsk.Verb> = [.test, .draft, .add, .stop, .pause, .terminate, .retry]
+        let long: Set<CrewAsk.Verb> = [.test, .draftTest, .draftFinish, .stop, .pause, .terminate, .retry, .save]
         let limit = patience ?? (long.contains(ask.verb) ? Self.longPatience : Self.patience)
         return await withCheckedContinuation { continuation in
             waiting[ask.id] = continuation
@@ -108,12 +111,4 @@ final class HubCrew: ObservableObject {
     }
 
     func closeToast() { toast = nil }
-
-    /// What the tests and the pictures draw without a `lampd` (fake home only).
-    func preset(teams: [Key: CrewTeam], pages: [Key: CrewRolePage], problems: [Key: String] = [:]) {
-        guard AppConfig.isUsingHomeOverride else { return }
-        self.teams = teams
-        self.pages = pages
-        self.problems = problems
-    }
 }

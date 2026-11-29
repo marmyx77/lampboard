@@ -49,6 +49,8 @@ final class RemoteFleet: ObservableObject {
     @Published private(set) var inboxes: [String: RegistroInboxJSON.Payload] = [:]
     /// The actions on items a node did not take, with its reason.
     let refusals = PassthroughSubject<(host: String, refused: ItemRefusal), Never>()
+    /// The answers to the team pages' asks, each with its own id (D290).
+    let crewAnswers = PassthroughSubject<CrewAnswer, Never>()
     /// Each node's teams as they run, as its `lampd` last sent them (§4.3).
     @Published private(set) var teams: [String: TeamsWire] = [:]
     /// Each node's readings for the Today page, as its `lampd` last sent them (D4).
@@ -282,6 +284,8 @@ final class RemoteFleet: ObservableObject {
             inboxes[host] = inbox
         case .refused(let refused):
             refusals.send((host, refused))
+        case .crew(let answer):
+            crewAnswers.send(answer)
         case .teams(let wire):
             teams[host] = wire
         case .today(let today):
