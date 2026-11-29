@@ -35,6 +35,8 @@ public struct RegistroInbox: Sendable {
         public var via: String
         public var kind: ItemKind
         public var verified: Bool
+        /// How far the person's answer got, for a closed item that carried one.
+        public var delivery: ItemDelivery?
         /// What its page draws and what can be done to it.
         public var facts: ItemFacts?
     }
@@ -49,20 +51,21 @@ public struct RegistroInbox: Sendable {
         public var runs: Set<String>
         /// STOP is on.
         public var stopped: Bool
-        /// The conversation that answers for an item, as this machine knows it.
-        public var session: @Sendable (RegistroItem) -> ItemFacts.Session?
+        /// Where the person's words about an item go, as this machine knows it;
+        /// nil where no machine is asked.
+        public var route: @Sendable (RegistroState.Entry) -> ItemRoute?
         /// The agents of a project an item can be given to here.
         public var targets: @Sendable (String) -> [GiveTarget]
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false,
-                    session: @escaping @Sendable (RegistroItem) -> ItemFacts.Session? = { _ in nil },
+                    route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
                     targets: @escaping @Sendable (String) -> [GiveTarget] = { _ in [] }) {
             self.now = now
             self.heartbeat = heartbeat
             self.directorsDown = directorsDown
             self.runs = runs
             self.stopped = stopped
-            self.session = session
+            self.route = route
             self.targets = targets
         }
     }
@@ -82,8 +85,9 @@ public struct RegistroInbox: Sendable {
         self.context = context
         var out: [Row] = []
         for entry in state.all {
-            if var row = Self.row(entry, context) {
-                row.facts = ItemFacts.of(entry, row: row, context)
+            let route = context.route(entry)
+            if var row = Self.row(entry, context, route: route) {
+                row.facts = ItemFacts.of(entry, row: row, context, route: route)
                 out.append(row)
             } else if entry.isOpen, entry.snoozedUntil.map({ $0 <= context.now }) ?? true {
                 // Not shown, and not forgotten: being checked, or with its
@@ -125,12 +129,12 @@ public struct RegistroInbox: Sendable {
 
     // MARK: - One entry
 
-    static func row(_ entry: RegistroState.Entry, _ context: Context) -> Row? {
+    static func row(_ entry: RegistroState.Entry, _ context: Context, route: ItemRoute?) -> Row? {
         let item = entry.item
         let now = context.now
         var row = Row(id: item.id, section: .fyi, mark: .grey, title: PlainText.line(item.title), project: item.owner.project,
                       account: item.account, count: entry.count, phase: nil, deadline: item.deadline,
-                      maybeAnswered: entry.maybeAnswered, directorUnseen: false, directorNote: entry.directorNote,
+                      maybeAnswered: false, directorUnseen: false, directorNote: entry.directorNote,
                       ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil,
                       detail: item.detail, options: item.options, actClass: item.act?.actClass,
                       // What silence would approve, as it would run: the command
@@ -153,6 +157,18 @@ public struct RegistroInbox: Sendable {
             row.time = closed.at
             row.closeReason = closed.reason
             row.deadline = nil
+            row.delivery = ItemDelivery.of(entry, route: route, now: now)
+            // The person's answer did not arrive: it stays in front of them.
+            if let delivery = row.delivery, delivery.kind == .stuck {
+                row.section = .needsYou
+                row.mark = .red
+                row.options = []
+                row.actClass = nil
+                row.actParts = []
+                let said = closed.reason == .undone ? "Your undo" : entry.answer.map { "Your answer \"\(ItemLog.label($0, entry))\"" } ?? "Your answer"
+                row.detail = "\(said) did not arrive. \(delivery.why ?? "")"
+                return row
+            }
             if item.kind == .blocked { return nil }
             return row
         }

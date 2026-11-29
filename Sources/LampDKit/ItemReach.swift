@@ -5,7 +5,8 @@ import LampBoardCore
 /// conversation, and the agents of its project — the roles of the team whose
 /// conversation is known, and the conversations running there now. What the
 /// item's page offers as «Open session» and «Give to…», and what the courier
-/// carries to.
+/// carries to — the same `route`, asked when it is needed, so that the page never
+/// names a conversation the words do not reach.
 public struct ItemReach: Sendable {
 
     public struct Running: Sendable, Equatable {
@@ -29,6 +30,8 @@ public struct ItemReach: Sendable {
     let ran: [String: String]
     /// The directors the executor wakes by itself, by `project/role`.
     let woken: Set<String>
+    /// The items a deferred task waits on: its resume carries their answers.
+    let awaited: Set<String>
     let claude: String
 
     public init(paths: LampDPaths, state: RegistroState, config: LampDConfig? = nil) {
@@ -39,11 +42,14 @@ public struct ItemReach: Sendable {
         claude = paths.claudeDirectory
         var ran: [String: String] = [:]
         let snapshot = TaskLedger(paths: paths).snapshot()
+        var awaited: Set<String> = []
         for record in snapshot.all {
+            if record.status == .deferred { awaited.formUnion(record.waitingOn) }
             guard let team = record.team, let session = snapshot.runs[record.id]?.reversed().compactMap(\.session).first else { continue }
             ran["\(team.project)/\(team.role)"] = session
         }
         self.ran = ran
+        self.awaited = config.executor ? awaited : []
         woken = config.executor ? Set(teams.projects.compactMap { project, team in
             config.teams.contains(project) && team.mode == .org ? team.director.map { "\(project)/\($0)" } : nil
         }) : []
@@ -57,7 +63,7 @@ public struct ItemReach: Sendable {
         return RegistroInbox(state: state, context: .init(
             now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
             stopped: RegistroSwitches(paths: paths).stopped,
-            session: { reach.session(of: $0) }, targets: { reach.targets(project: $0) }))
+            route: { reach.route($0) }, targets: { reach.targets(project: $0) }))
     }
 
     // MARK: - Conversations
@@ -90,12 +96,57 @@ public struct ItemReach: Sendable {
         return conversation(project: project, role: target)
     }
 
-    /// The owner's conversation: its own chain, or its role's.
-    func session(of item: RegistroItem) -> ItemFacts.Session? {
-        let id = item.owner.liveSession ?? item.owner.role.flatMap { conversation(project: item.owner.project, role: $0) }
-        guard let id else { return nil }
-        let now = live(id)
-        return ItemFacts.Session(id: id, live: now != nil, folder: now?.cwd ?? Self.folder(of: id, claude: claude), name: now?.name)
+    /// Where the person's words about an item go now: its own conversation; with
+    /// none, its role's; with neither, the project's director's. An owner that is
+    /// gone passes to whoever its items passed to.
+    public func route(_ entry: RegistroState.Entry) -> ItemRoute {
+        let owner = entry.item.owner
+        let project = owner.project
+        if let to = entry.ownerGoneTo {
+            guard to != "you" else { return ItemRoute(.none, name: project, why: "its agent is gone") }
+            return reaching(conversation(of: to, project: project), key: "\(project)/\(to)", name: GiveTarget.name(of: to), item: entry.item.id)
+        }
+        if let own = owner.liveSession {
+            return reaching(own, key: owner.role.map { "\(project)/\($0)" }, name: owner.role ?? project, item: entry.item.id)
+        }
+        if let role = owner.role {
+            return reaching(conversation(project: project, role: role), key: "\(project)/\(role)", name: role, item: entry.item.id)
+        }
+        if let director = teams.projects[project]?.director {
+            return reaching(conversation(project: project, role: director), key: "\(project)/\(director)", name: director, item: entry.item.id)
+        }
+        return ItemRoute(.none, name: entry.item.author, why: "\(project) has no conversation")
+    }
+
+    /// Whether an item's words go to this role of its project.
+    func answers(_ role: String, for entry: RegistroState.Entry) -> Bool {
+        if let to = entry.ownerGoneTo { return to == role }
+        return entry.item.owner.role.map { $0 == role } ?? (entry.item.owner.chain.isEmpty && teams.projects[entry.item.owner.project]?.director == role)
+    }
+
+    private func reaching(_ session: String?, key: String?, name: String, item: String) -> ItemRoute {
+        let running = session.flatMap(live)
+        let folder = running?.cwd ?? session.flatMap { Self.folder(of: $0, claude: claude) }
+        if running != nil { return ItemRoute(.live, name: running?.name ?? name, session: session, folder: folder) }
+        if awaited.contains(item) || key.map(woken.contains) == true { return ItemRoute(.wake, name: name, session: session, folder: folder) }
+        guard let session else { return ItemRoute(.none, name: name, why: "no conversation of \(name) is known here") }
+        return ItemRoute(.rest, name: name, session: session, folder: folder)
+    }
+
+    /// The conversation an item is filed from, when its writer did not say: the
+    /// one Claude Code runs the command in, if it is of that project, and no other
+    /// conversation answers for that role.
+    public func filer(session: String?, project: String, role: String?) -> String? {
+        guard let session, V1Validation.isSessionId(session),
+              let cwd = live(session)?.cwd ?? Self.folder(of: session, claude: claude) else { return nil }
+        let team = teams.projects[project]
+        let inside = team?.folder.map { cwd == $0 || cwd.hasPrefix($0 + "/") } ?? false
+        guard inside || ProjectName.of(cwd) == project else { return nil }
+        guard let role else { return session }
+        if role == team?.director, let own = team?.directorSession { return current(own) == session ? session : nil }
+        guard let known = conversation(project: project, role: role), known != session else { return session }
+        // The one known is over: the role writes from this one now.
+        return live(known) == nil && live(session) != nil ? session : nil
     }
 
     /// The project's agents: the team's roles that have a conversation to

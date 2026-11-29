@@ -91,9 +91,10 @@ public struct RegistroRound {
     public static func pushLines(_ inbox: RegistroInbox) -> [RegistroPushLine] {
         inbox.rows.filter { $0.section == .needsYou || ($0.section == .broken && $0.phase != .back) }
             .map { row in
-                let head = row.section == .broken ? "Broken" : "Needs you"
+                // An answer that did not arrive is told once, as what it is.
+                let head = row.delivery?.kind == .stuck ? "Your answer did not arrive" : row.section == .broken ? "Broken" : "Needs you"
                 // Asked again is said as the Hub says it, and replaces the alert.
-                let again = row.count > 1 ? " · ×\(row.count)" : ""
+                let again = row.count > 1 && row.delivery?.kind != .stuck ? " · ×\(row.count)" : ""
                 return RegistroPushLine(id: row.id, title: "\(head) · \(row.project)\(again)", body: row.title)
             }
     }

@@ -69,12 +69,20 @@ public enum RegistroDigest {
         for entry in mine where entry.deadlineOutcome != nil && entry.item.deadline.map(after) == true {
             lines.append("Deadline fell (\(entry.deadlineOutcome!.rawValue)): \(entry.item.title)")
         }
-        for entry in mine where entry.closed?.reason == .answered && after(entry.closed!.at) {
+        for entry in answered(state, project: project, since: since) {
             lines.append("The person answered: \(entry.item.title) → \(entry.answer ?? "")")
         }
         let text = lines.joined(separator: "\n")
         let fingerprint = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
         return Digest(lines: lines, fingerprint: fingerprint)
+    }
+
+    /// The person's answers a digest since then says.
+    public static func answered(_ state: RegistroState, project: String, since: Date?) -> [RegistroState.Entry] {
+        state.all.filter { entry in
+            guard entry.item.owner.project == project, let closed = entry.closed, closed.reason == .answered else { return false }
+            return since.map { closed.at > $0 } ?? true
+        }
     }
 
     /// Open, given by the person to this role, and carried to it by nothing yet.

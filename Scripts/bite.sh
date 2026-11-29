@@ -1169,6 +1169,15 @@ s = open(p).read()
 open(p, "w").write(s.replace("        guard row.count == 1 else { return nil }\n", "", 1))
 PY
 
+# A message in a conversation answers nothing (D196), but no act runs by itself
+# after one: the person may have said no there.
+protect Sources/LampBoardCore/Registro/RegistroRules.swift
+attack_platform Scripts/test-linux.sh "an act that runs after a message in its conversation" "answered in words" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroRules.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(", entry.messageAt == nil,", ",", 1))
+PY
+
 # A session that stepped out of its folder, homed on the folder it stepped into:
 # on the Mac it opened a project of its own, while the phone kept it where it
 # started (4 November 2026, D183).
@@ -1606,6 +1615,25 @@ attack_platform Scripts/test-lampd.sh "an answer carried again at every round" "
 p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("                delivered = true\n", "", 1))
+PY
+
+# Where the person's words go is asked when they go, by the function the page
+# shows (D196): a courier that only looks at the item's own conversation leaves a
+# role's answers undelivered for ever, under a page that names where they went
+# (29 November 2026).
+protect Sources/LampDKit/AnswerCourier.swift
+attack_platform Scripts/test-lampd.sh "an answer carried only to the item's own conversation" "the words arrived in the conversation the page named" <<'PY'
+p = "Sources/LampDKit/AnswerCourier.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard let session = reach.route(entry).session, let message", "guard let session = entry.item.owner.liveSession, reach.route(entry).session != nil, let message", 1))
+PY
+
+# An answer that did not arrive is told once, whatever conversation it was for.
+protect Sources/LampBoardCore/Registro/ItemRoute.swift
+attack_platform Scripts/test-lampd.sh "an answer that did not arrive and is never told" "Your answer did not arrive" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemRoute.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let stuck = waited > patience &&", "let stuck = false && waited > patience &&", 1))
 PY
 
 # A problem given to an agent stays until its check passes, and the gift goes

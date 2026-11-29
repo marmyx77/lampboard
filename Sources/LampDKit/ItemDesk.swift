@@ -46,7 +46,7 @@ public struct ItemDesk {
         case .did:
             guard entry.isOpen else { return "\(action.item) is closed already" }
         case .undo:
-            guard entry.item.kind == .decided, entry.closed?.reason != .undone else { return "nothing to undo in \(action.item)" }
+            guard entry.canReopen || (entry.item.kind == .decided && entry.closed?.reason != .undone) else { return "nothing to undo in \(action.item)" }
             if let closed = entry.closed, now.timeIntervalSince(closed.at) > ItemFacts.undoWindow { return "its week to undo has passed" }
         case .run:
             guard entry.isOpen, entry.deadlineOutcome == .toCheck, let act = entry.item.act, act.actClass == .reversible else {
@@ -67,9 +67,15 @@ public struct ItemDesk {
     /// The action written. The slow part (a message, a check, an act) is
     /// `follow`'s, on a thread of the caller's: the reply never waits on it.
     public func write(_ action: RegistroAction, device: String, now: Date) throws -> [RegistroEvent] {
+        let store = RegistroStore(paths: paths)
+        // Closed on the person's word, it opens again: there is no agent to tell.
+        if action.verb == .undo, store.state()[action.item]?.canReopen == true {
+            let event = RegistroEvent(at: now, .reopened(item: action.item, by: device))
+            try store.append(event)
+            return [event]
+        }
         guard let event = action.event(at: now, device: device) else { return [] }
         var events = [event]
-        let store = RegistroStore(paths: paths)
         if action.verb == .split, let entry = store.state()[action.item], let rest = Self.rest(of: entry, now: now) {
             events.append(RegistroEvent(at: now, .created(rest)))
         }

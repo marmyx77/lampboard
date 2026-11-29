@@ -12,6 +12,7 @@ import LampBoardCore
 ///                  [--waiting reason] [--gesture] [--verified] [--proposal <json>]
 ///                  [--why <why only the person>] [--step <command>] [--check <command, exit 0 when done>]
 ///                  [--link <https…>] [--link-title t] [--if-nothing <what happens>]
+///                  (no --session: the conversation it is written from, when that is the project's)
 ///   lampd item probe --identity k --ok|--fail|--error
 ///   lampd item answer --item id [--option o] [--text t] [--seq n] --device d
 ///   lampd item seen|resolve|withdraw --item id [--by who] [--device d]
@@ -19,7 +20,8 @@ import LampBoardCore
 ///   lampd item give --item id --to <project/role | project#session>
 ///   lampd item did|undo|run|split --item id [--device d]
 ///   lampd item close --item id --reason r [--by who]
-///   lampd item message --session id
+///   lampd item message --session id    a write: a message came into the conversation; it closes
+///                                      the net's own questions there, and reads nothing
 ///   lampd item relink --from id --to id
 ///   lampd item gone --owner key        a role removed, a project removed, a session ended
 ///   lampd item note --item id --text t
@@ -31,7 +33,11 @@ public enum RegistroCommand {
     }
 
     /// Parses `item <verb> …` into the events to append.
-    public static func voce(_ args: [String], now: Date, teams: TeamsConfig = .init()) -> Outcome {
+    /// - Parameter filer: the conversation an item without `--session` is filed
+    ///   from, for a project and a role (`ItemReach.filer`).
+    /// - Parameter inSession: written from inside a conversation: an agent's word.
+    public static func voce(_ args: [String], now: Date, teams: TeamsConfig = .init(), inSession: Bool = false,
+                            filer: (String, String?) -> String? = { _, _ in nil }) -> Outcome {
         var list = args
         let verb = list.first.map { $0.hasPrefix("--") ? "new" : $0 } ?? "new"
         if list.first == verb { list.removeFirst() }
@@ -83,8 +89,8 @@ public enum RegistroCommand {
                 guard let read = ItemLink(url, title: need("link-title")) else { return .failed("--link is an https or http address") }
                 link = read
             }
-            let session = need("session")
             let role = need("role")
+            let session = need("session") ?? filer(project, role)
             let id = need("id") ?? makeId(project: project, now: now)
             var item = RegistroItem(
                 id: id, kind: kind, title: title, detail: need("detail"),
@@ -177,7 +183,9 @@ public enum RegistroCommand {
             guard let item = need("item"), let reason = need("reason").flatMap(CloseReason.init(rawValue:)) else {
                 return .failed("item close needs --item and --reason")
             }
-            return .wrote([RegistroEvent(at: now, .closed(item: item, reason: reason, by: need("by") ?? "you"))], echo: item)
+            // Never «you»: the person closes from their devices.
+            let by = need("by").map { ItemActor.agentPrefix + $0 } ?? (inSession ? ItemActor.agentPrefix + "an agent" : "lampd item")
+            return .wrote([RegistroEvent(at: now, .closed(item: item, reason: reason, by: by))], echo: item)
 
         case "message":
             guard let session = need("session") else { return .failed("item message needs --session") }
@@ -239,10 +247,12 @@ public enum RegistroCommand {
     }
 
     /// `lampd item show`: what the agent that asked needs — open or closed, why,
-    /// the answer, whether the person wrote since (maybe answered), the deadline's outcome.
-    public static func showJSON(_ entry: RegistroState.Entry) -> String {
+    /// the answer and how far it got, the deadline's outcome.
+    public static func showJSON(_ entry: RegistroState.Entry, route: ItemRoute? = nil, now: Date = Date()) -> String {
+        // «maybeAnswered» stays for who reads it: a message in the conversation answers nothing.
         var object: [String: Any] = ["id": entry.item.id, "kind": entry.item.kind.rawValue, "title": entry.item.title,
-                                     "open": entry.isOpen, "count": entry.count, "maybeAnswered": entry.maybeAnswered]
+                                     "open": entry.isOpen, "count": entry.count, "maybeAnswered": false]
+        if let at = entry.messageAt { object["messageInConversation"] = ISO8601DateFormatter().string(from: at) }
         if let closed = entry.closed { object["closed"] = closed.reason.rawValue }
         if let answer = entry.answer { object["answer"] = answer }
         if let outcome = entry.deadlineOutcome { object["deadline"] = outcome.rawValue }
@@ -251,15 +261,23 @@ public enum RegistroCommand {
             object["givenTo"] = given
             object["given"] = entry.gift.delivered ? "delivered to the conversation" : entry.gift.note ?? "waiting for the session to run"
         }
-        if entry.closed?.reason == .answered { object["delivery"] = deliveryText(entry.delivery) }
+        if let delivery = ItemDelivery.of(entry, route: route, now: now) { object["delivery"] = deliveryText(delivery) }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
 
     /// Where the answer's trip to the agent stands, in one line.
-    static func deliveryText(_ delivery: RegistroState.AnswerDelivery) -> String {
-        if delivery.delivered { return "delivered to the conversation" }
-        return delivery.note ?? "waiting for the session to run"
+    static func deliveryText(_ delivery: ItemDelivery) -> String {
+        if delivery.kind == .delivered { return "delivered to the conversation" }
+        return "not delivered: " + (delivery.why ?? "where it goes is not known here")
+    }
+
+    /// The answer an agent has just read from the command line, written as
+    /// delivered: it asked from the conversation the answer goes to.
+    public static func read(_ entry: RegistroState.Entry?, by session: String?, route: ItemRoute?, now: Date) -> RegistroEvent? {
+        guard let entry, let session, !entry.delivery.delivered, entry.closed?.reason == .answered || entry.closed?.reason == .undone,
+              route?.session == session || entry.item.owner.chain.contains(session) else { return nil }
+        return RegistroEvent(at: now, .delivery(item: entry.item.id, session: session, outcome: .delivered, detail: "read with lampd item"))
     }
 
     /// `lampd item list`: the director reads the `blocked` items its roles
@@ -293,7 +311,7 @@ public enum RegistroCommand {
             case .answered(let item, _, _, _, _), .resolved(let item, _), .withdrawn(let item, _), .snoozed(let item, _),
                  .given(let item, _), .seen(let item, _), .closed(let item, _, _), .directorNote(let item, _),
                  .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _), .handed(let item, _, _, _),
-                 .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _):
+                 .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _), .reopened(let item, _):
                 id = item
             case .ownerGone(let owner, _):
                 // An owner with nothing open is a name mistyped, not a success.
@@ -355,7 +373,7 @@ public enum RegistroCommand {
                 var line = "  \(row.id)  \(row.title)  [\(row.project)]"
                 if let phase = row.phase { line += "  \(phase.rawValue)" }
                 if row.count > 1 { line += "  ×\(row.count)" }
-                if row.maybeAnswered { line += "  maybe answered" }
+                if row.delivery?.kind == .stuck { line += "  your answer did not arrive" }
                 if row.directorUnseen { line += "  the director has not seen this" }
                 lines.append(line)
             }

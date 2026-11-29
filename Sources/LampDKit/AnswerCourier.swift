@@ -16,7 +16,8 @@ import Darwin
 /// so a restart never sends again, and a claim left without its result is never
 /// retried — the conversation is checked instead. A session that is not running
 /// gets nothing and nothing is written; the next round tries again, and so the
-/// answer arrives when the session next starts. A box that refuses is a failure
+/// answer arrives when the session next starts. Which session is `ItemReach.route`'s
+/// answer at that moment, the one the item's page shows. A box that refuses is a failure
 /// on the item, tried again on the next round, at most `maxFailures` times. The
 /// answer itself is already in the Registro: nothing here can hold it back.
 ///
@@ -25,7 +26,7 @@ import Darwin
 /// (`handed`): the item leaves the list when the conversation has it.
 public struct AnswerCourier: Sendable {
 
-    public static let maxFailures = 5
+    public static let maxFailures = RegistroState.AnswerDelivery.maxFailures
     /// An answer older than this is not carried any more: the question asked
     /// again within it gets the same answer (`RegistroState.answerWindow`).
     public static let window = RegistroState.answerWindow
@@ -41,18 +42,26 @@ public struct AnswerCourier: Sendable {
     }
 
     /// What the agent reads: the item, the answer, and what to do with it.
-    public static func message(_ entry: RegistroState.Entry) -> String? {
+    /// One that comes late says when it was given: the world may have moved since.
+    public static func message(_ entry: RegistroState.Entry, now: Date? = nil) -> String? {
+        let late = entry.closed.flatMap { closed -> String? in
+            guard let now, now.timeIntervalSince(closed.at) > lateAfter else { return nil }
+            return " It was given at \(ISO8601DateFormatter().string(from: closed.at)) and could not reach you before."
+        } ?? ""
         if entry.closed?.reason == .undone {
             return "Undo from the person on \(entry.item.id) «\(Self.title(entry))». Put it back as it was; "
-                + "if it cannot be put back, say why with lampd item note."
+                + "if it cannot be put back, say why with lampd item note." + late
         }
         guard entry.closed?.reason == .answered, let answer = entry.answer?.trimmed, !answer.isEmpty else { return nil }
         let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.id))" } ?? answer
         let title = Self.title(entry)
         let stop = said.last.map { ".!?".contains($0) } == true ? "" : "."
         return "Answer from the person on \(entry.item.id) «\(title)»: \(said)\(stop) "
-            + "Act on it; if it no longer applies, say so with lampd item note."
+            + "Act on it; if it no longer applies, say so with lampd item note." + late
     }
+
+    /// A delivery later than this says so to the agent.
+    static let lateAfter: TimeInterval = 3600
 
     static func title(_ entry: RegistroState.Entry) -> String {
         entry.item.title.split(whereSeparator: \.isNewline).joined(separator: " ")
@@ -83,18 +92,14 @@ public struct AnswerCourier: Sendable {
         }
     }
 
-    /// The answers still to carry, and to which session: answered by the
-    /// person, never delivered, never left unknown, under the cap, recent, and
-    /// with an owner whose conversation is known and still its own.
-    public static func due(_ state: RegistroState, now: Date, only: Set<String>? = nil)
-        -> [(item: String, session: String, message: String)] {
-        state.all.compactMap { entry in
+    /// The answers and undos still to carry: the person's, never delivered, never
+    /// left unknown, under the cap, recent, and not put away.
+    public static func due(_ state: RegistroState, now: Date, only: Set<String>? = nil) -> [RegistroState.Entry] {
+        state.all.filter { entry in
             guard only?.contains(entry.item.id) ?? true,
-                  let closed = entry.closed, closed.reason == .answered || closed.reason == .undone, now.timeIntervalSince(closed.at) <= window,
-                  !entry.delivery.delivered, !entry.delivery.unknown, entry.delivery.failures < maxFailures,
-                  entry.ownerGoneTo == nil, let session = entry.item.owner.liveSession,
-                  let message = message(entry) else { return nil }
-            return (entry.item.id, session, message)
+                  let closed = entry.closed, closed.reason == .answered || closed.reason == .undone else { return false }
+            return now.timeIntervalSince(closed.at) <= window && !entry.delivery.delivered && !entry.delivery.unknown
+                && !entry.delivery.dropped && entry.delivery.failures < maxFailures && message(entry) != nil
         }
     }
 
@@ -105,11 +110,11 @@ public struct AnswerCourier: Sendable {
         let store = RegistroStore(paths: paths)
         // Nothing reachable, nothing touched: not even the lock file.
         let state = store.state()
-        guard Self.due(state, now: now, only: only).contains(where: { boxes.find($0.session) != nil })
+        guard answerTrips(state, now: now, only: only).contains(where: { boxes.find($0.session) != nil })
                 || giftTrips(state, now: now, only: only).contains(where: { boxes.find($0.session) != nil }) else { return [] }
         return (try? FileLock.with(store.path + ".deliver.lock") { () -> [RegistroEvent] in
             var out: [RegistroEvent] = []
-            for due in Self.due(store.state(), now: now, only: only) {
+            for due in answerTrips(store.state(), now: now, only: only) {
                 out += carry(due.message, to: due.session, in: store, now: now,
                              tries: { $0[due.item]?.delivery.failures ?? 0 }) { outcome, detail in
                     .delivery(item: due.item, session: due.session, outcome: outcome, detail: detail)
@@ -123,6 +128,18 @@ public struct AnswerCourier: Sendable {
             }
             return out
         }) ?? []
+    }
+
+    /// Each answer and the conversation it goes to, when this machine knows one:
+    /// the route its page shows.
+    public func answerTrips(_ state: RegistroState, now: Date, only: Set<String>? = nil) -> [(item: String, session: String, message: String)] {
+        let due = Self.due(state, now: now, only: only)
+        guard !due.isEmpty else { return [] }
+        let reach = ItemReach(paths: paths, state: state)
+        return due.compactMap { entry in
+            guard let session = reach.route(entry).session, let message = Self.message(entry, now: now) else { return nil }
+            return (entry.item.id, session, message)
+        }
     }
 
     /// Each gift and the conversation it goes to, when this machine knows one.

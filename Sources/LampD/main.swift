@@ -146,8 +146,13 @@ case "item", "voce":
     }
     if arguments.dropFirst().first == "show" {
         // For the agent that asked: where its item stands, and the answer.
-        guard let id = option("item"), let entry = RegistroStore(paths: paths).state()[id] else { fail("no such item", code: 1) }
-        print(RegistroCommand.showJSON(entry))
+        let store = RegistroStore(paths: paths)
+        let state = store.state()
+        guard let id = option("item"), let entry = state[id] else { fail("no such item", code: 1) }
+        let route = ItemReach(paths: paths, state: state).route(entry)
+        print(RegistroCommand.showJSON(entry, route: route))
+        // Read by the conversation it was going to: nothing else carries it.
+        if let event = RegistroCommand.read(entry, by: environment["CLAUDE_CODE_SESSION_ID"], route: route, now: Date()) { try? store.append(event) }
         exit(0)
     }
     if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst())) {
@@ -162,7 +167,11 @@ case "item", "voce":
     }
     let teams = TeamsConfig.load(paths.teamsFile)
     let store = RegistroStore(paths: paths)
-    switch RegistroCommand.voce(Array(arguments.dropFirst()), now: Date(), teams: teams) {
+    let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
+    let filer: (String, String?) -> String? = { project, role in
+        mine.flatMap { ItemReach(paths: paths, state: store.state()).filer(session: $0, project: project, role: role) }
+    }
+    switch RegistroCommand.voce(Array(arguments.dropFirst()), now: Date(), teams: teams, inSession: mine != nil, filer: filer) {
     case .failed(let message): fail(message)
     case .wrote(let events, let echo):
         // An action on an item that is not there is an error, not a quiet «done».
@@ -170,7 +179,15 @@ case "item", "voce":
         do { try store.append(events) } catch { fail("\(error)", code: 1) }
         // A write that merged into an existing item answers with that item's id,
         // so that «item show» finds it.
-        print(RegistroCommand.storedId(events, echo: echo, in: store.state()))
+        let state = store.state()
+        print(RegistroCommand.storedId(events, echo: echo, in: state))
+        // Asked again and already answered: the agent has just read the answer.
+        if case .created(let item)? = events.first?.change, mine != nil,
+           let entry = state.all.last(where: { $0.item.identityKey != nil && $0.item.identityKey == item.identityKey }),
+           RegistroState.answerStands(entry, again: item, at: item.createdAt),
+           let event = RegistroCommand.read(entry, by: mine, route: ItemReach(paths: paths, state: state).route(entry), now: Date()) {
+            try? store.append(event)
+        }
         // The answer is kept; now it goes to the agent that asked, if its
         // session runs here (§7). Not running: the next round carries it.
         let answered = Set(events.compactMap { event -> String? in

@@ -83,7 +83,7 @@ public enum LampDArguments {
         Verb(path: ["item", "run"], values: ["item", "device"], usage: "item run --item id [--device d]"),
         Verb(path: ["item", "split"], values: ["item", "device"], usage: "item split --item id [--device d]"),
         Verb(path: ["item", "close"], values: ["item", "reason", "by"], usage: "item close --item id --reason r [--by who]"),
-        Verb(path: ["item", "message"], values: ["session"], usage: "item message --session id"),
+        Verb(path: ["item", "message"], values: ["session"], usage: "item message --session id   (a write: says a message came into the conversation; it reads nothing)"),
         Verb(path: ["item", "relink"], values: ["from", "to"], usage: "item relink --from id --to id"),
         Verb(path: ["item", "gone"], values: ["owner"], usage: "item gone --owner <project/role|project#session>"),
         Verb(path: ["item", "note"], values: ["item", "text"], freeText: true, usage: "item note --item id --text t"),
