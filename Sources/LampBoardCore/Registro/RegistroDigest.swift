@@ -42,7 +42,7 @@ public enum RegistroDigest {
                 let who = entry.item.owner.role.map { "\($0): " } ?? ""
                 let why = entry.item.waiting.map { " [\($0.rawValue)]" } ?? ""
                 let gesture = entry.item.gesture ? " — only the person can do it; theirs after 30 minutes" : ""
-                lines.append("- \(entry.item.id) \(who)\(entry.item.title)\(why)\(gesture)")
+                lines.append("- \(entry.item.id) \(who)\(Untrusted.line(entry.item.title))\(why)\(gesture)")
             }
         }
         // A problem broken now is in every digest, like a blocked role: it turns
@@ -51,26 +51,26 @@ public enum RegistroDigest {
         for entry in mine where entry.item.kind == .problem {
             let phase = entry.probe.phase(now: now, every: entry.item.probeEvery, closed: !entry.isOpen)
             switch phase {
-            case .broken, .cantTell: lines.append("Broken: \(entry.item.title)\(entry.count > 1 ? " (×\(entry.count))" : "")")
-            case .history where entry.closed?.reason == .recovered && after(entry.closed!.at): lines.append("Back: \(entry.item.title)")
+            case .broken, .cantTell: lines.append("Broken: \(Untrusted.line(entry.item.title))\(entry.count > 1 ? " (×\(entry.count))" : "")")
+            case .history where entry.closed?.reason == .recovered && after(entry.closed!.at): lines.append("Back: \(Untrusted.line(entry.item.title))")
             default: break
             }
         }
         for entry in mine where entry.isOpen && entry.ownerGoneTo != nil && entry.ownerGoneTo != "you" {
-            lines.append("Passed to you, its owner gone: \(entry.item.id) \(entry.item.title)")
+            lines.append("Passed to you, its owner gone: \(entry.item.id) \(Untrusted.line(entry.item.title))")
         }
         // Given by the person to the director, not carried into its conversation yet.
         for entry in mine where RegistroDigest.givenToDirector(entry, director: director) {
-            lines.append("The person gave you \(entry.item.id): \(entry.item.title)\(entry.item.detail.map { " — \($0.prefix(400))" } ?? "")")
+            lines.append("The person gave you \(entry.item.id): \(Untrusted.line(entry.item.title))\(entry.item.detail.map { " — \(Untrusted.line(String($0.prefix(400))))" } ?? "")")
         }
         for entry in mine where entry.item.kind == .delivered && after(entry.openedAt) {
-            lines.append("Delivered\(entry.item.verified ? "" : ", not verified"): \(entry.item.title)")
+            lines.append("Delivered\(entry.item.verified ? "" : ", not verified"): \(Untrusted.line(entry.item.title))")
         }
         for entry in mine where entry.deadlineOutcome != nil && entry.item.deadline.map(after) == true {
-            lines.append("Deadline fell (\(entry.deadlineOutcome!.rawValue)): \(entry.item.title)")
+            lines.append("Deadline fell (\(entry.deadlineOutcome!.rawValue)): \(Untrusted.line(entry.item.title))")
         }
         for entry in answered(state, project: project, since: since) {
-            lines.append("The person answered: \(entry.item.title) → \(entry.agentAnswer ?? "")")
+            lines.append("The person answered: \(Untrusted.line(entry.item.title)) → \(Untrusted.line(entry.agentAnswer ?? ""))")
         }
         let text = lines.joined(separator: "\n")
         let fingerprint = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()

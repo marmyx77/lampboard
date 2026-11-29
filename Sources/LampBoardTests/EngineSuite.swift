@@ -92,9 +92,9 @@ enum EngineSuite {
             ])
             let takes: [String: String] = [
                 "ask_user_questions": "answer", "request_confirmation": "accept reject", "request_checkbox_confirmation": "accept reject",
-                "request_item_verdicts": "answer reject", "suggest_tasks": "accept reject",
+                "request_item_verdicts": "answer reject", "suggest_tasks": "accept reject", "decision": "answer",
             ]
-            t.expectEqual(Set(takes.keys), Set(Engine.RequestKind.allCases.map(\.rawValue)), "the five kinds")
+            t.expectEqual(Set(takes.keys), Set(Engine.RequestKind.allCases.map(\.rawValue)), "the five kinds, and a choice with effects")
             for kind in Engine.RequestKind.allCases {
                 let mine = Set((takes[kind.rawValue] ?? "").split(separator: " ").map(String.init)).union(["cancel", "expire", "fail"])
                 for state in RequestState.allCases {

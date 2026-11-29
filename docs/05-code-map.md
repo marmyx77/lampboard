@@ -1,13 +1,13 @@
 # Code map
 
-~155,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~173,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  47,747 lines · 307 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  53,949 lines · 354 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,853 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  29,401 lines · 176 files   1965 cases, instantaneous
+  LampBoardTests/  32,532 lines · 190 files   2147 cases, instantaneous
   LampBoardE2E/    8,644 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         11,057 lines · 99 files   lampd: the Linux machine's service
-  LampD/              704 lines · 1 files   lampd's command line
-  LampDTests/         6,324 lines · 25 files   lampd's suite, on Linux
+  LampDKit/         15,212 lines · 138 files   lampd: the Linux machine's service
+  LampD/              787 lines · 1 files   lampd's command line
+  LampDTests/         11,053 lines · 45 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2189,6 +2189,101 @@ in the background, its own folder when terminal sessions are shown, or nothing;
 hooks carry the question (`statusForAHeardRow`). The process-tree walk is handed in
 as a closure, asked only when the answer matters.
 
+## `Manual/`
+
+The agents' manual as a skill (D236).
+
+### `AgentManual.swift`
+`SKILL.md` and its references, cut from `docs/09` at its headings; the version, a hash of
+the words; the twelve-line contract. `SkillSelection`: the operational skill always, what
+was chosen and is nowhere said as missing, a skill the person installed read-only.
+
+### `AgentManualText.swift`
+`docs/09-registro-for-agents.md`, written here by `Scripts/embed-skill.py`.
+
+## `Products/`
+
+### `Decision.swift`
+A choice with effects: its options, its inputs, and what each effect is, in words.
+
+### `DecisionReader.swift`
+A decision read with every problem, and the person's choice read against it.
+
+### `EngineDecision.swift`
+The rows beside a decision's request: who proposed it, what it was about, what came of each effect; and an item as it is at a moment.
+
+### `LiveProduct.swift`
+A pull request and a service as they are now, beside the product that is kept.
+
+### `DiffTotals.swift`
+How much a commit changed, as git counts it.
+
+### `ProductDraft.swift`
+What the work made as it is written (A-W01): `ProductDraft`, `ProductPatch` — a field left
+out is not a field emptied —, `FileRef`, a file inside its folder, and `RunProducts`, what a
+run's answer shows.
+
+## `Wakes/`
+
+Pure rules of the engine's, whose callers come with lane 2; nothing here starts anything.
+
+### `StopClassifier.swift`
+Whether a whole tree of work has stopped, and whether that stop was looked at already.
+
+### `RunContinuation.swift`
+A run that only planned or said nothing: taken up again at most twice, then said.
+
+### `WakePrompt.swift`
+What a wake reads: the whole brief and history only where the conversation may not have them,
+the difference elsewhere, each text once with its owner.
+
+### `RecoveryWords.swift`
+What a run started to recover another reads, by cause.
+
+## `Requests/`
+
+What an agent asks in a shape, and the person's answer in it (D237): pure, for `lampd` and
+the apps.
+
+### `RequestShape.swift`
+A JSON object read field by field, every problem gathered with its place; a field nobody
+asked for is one, at its writing.
+
+### `RequestPayload.swift`
+The five kinds as values: `QuestionSet`, `Confirmation`, `CheckboxConfirmation`,
+`ItemVerdicts`, `SuggestedTasks`; `ItemRequest`, with the fields they share.
+
+### `RequestReader.swift`
+A request read from JSON: the kind's schema, its limits, its bounds.
+
+### `RequestResponse.swift`
+The person's response against what was asked: refused with every reason, or what it comes
+to; verdicts in more than one sitting; the patterns left to check where they can be stopped.
+
+### `RequestWords.swift`
+What the agent reads of a response, and the request in plain words where no form is drawn.
+
+### `RequestPlain.swift`
+The plain options of a request, for a page with no form, and what a press of one answers.
+
+### `Multiline.swift`
+A note whose line breaks came written out.
+
+### `RequestStanding.swift`
+A request overtaken by a newer word of the person's, and what its task's end does to it.
+
+### `ItemTarget.swift`
+What a request is about: a file, a commit, a page or a named thing, with its version.
+
+### `RequestBound.swift`
+The targets of a request at the version it was asked of, as the store keeps them.
+
+### `RequestFacts.swift`
+A request as an app reads it beside its row, cut to fit, and whole in pieces (docs/10).
+
+### `QuestionPattern.swift`
+A pattern of fixed width matched by hand: what an app may check while the person types.
+
 ## `Registro/`
 
 The Registro and its Inbox (ADR-69 of the node's register, "la cosa sola"): what
@@ -2283,6 +2378,16 @@ One question, one answer (D206): whether a question read in a text is words alre
 the Registro, what a conversation had asked properly at a moment, why an answer is not
 taken, what a write asks (to tell a retry from another write under its key), and the option's
 id as its agent wrote it, without the number 2.6.2 put in it.
+### `ItemAudit.swift`
+The audit (D235): a line each time an item is asked, asked again, opened again, left or
+undone, with its kind, who, why and how many options — never a title, a word or an id.
+
+### `ItemStats.swift`
+What the audit counts to, by kind and by agent: `lampd item stats`.
+
+### `RuleStats.swift`
+How the person took what the agents proposed, by kind of work (`--rule`): accepted,
+rejected, left to expire, reversed, and the options chosen.
 
 ### `ItemLog.swift`
 A line per thing that happened to an item, read off it before and after the event: a
@@ -2388,12 +2493,77 @@ note (§9): past ~150k of context on its latest call, cold after ~55 minutes idl
 or its CLAUDE.md or AGENTS.md changed since it started; and only between turns,
 never with a tool waiting. LampBoard's own rule: Paperclip does not rotate Claude.
 
-### `RunFailure.swift` and `RunFailurePatterns.swift`
-Why a headless Claude run failed, from its result record and its output: a login
-(the person's), a quota with its reset, a transient error to retry, a refusal, max
-turns, an unknown session, a model not found, or something else; a token failure
-counted only in a failed run's own fields, since a model may write the words as
-prose. Ported from Paperclip's Claude failure classifiers (MIT; `Ported/PAPERCLIP.md`).
+### `RunFailure.swift`
+Why a headless Claude run failed (D215): `RunTrace`, what it left, into `RunDiagnosis`, one
+class and where it comes from. A result that says success is a success; then the result's
+own structured stop (turns, budget, shape, startup), the conversation's deterministic
+errors, the API error's fields, the words of the run's own records, and standard error only
+when there are none; else `unclassified`. Ported from Paperclip's Claude failure
+classifiers (MIT; `Ported/PAPERCLIP.md`).
+
+### `RunFailurePatterns.swift`
+The words each class is read from, Paperclip's and the corpus's, the result's own messages,
+and where to sign in: an address of the provider's own site over https, or none.
+
+### `RunErrorClass.swift`
+The closed list of classes and their families: what a class is called in the category of
+2.6, whether only a person clears it, whether it drops its session, whether a fresh one
+heals it. A value of a later version reads as `unclassified`.
+
+### `ClaudeErrorEvidence.swift`
+The structured fields of one API error, from a stream's record, a transcript's, or a
+result's: Claude Code's codes and typed kinds (2.1.332's schema), the status, the window
+that refused (`ClaudeRateLimit`), and the class they decide alone, or nil.
+
+### `RunFailureCause.swift`
+A failure's cause as one closed token (`provider_http_429`, `signal_SIGKILL`,
+`exit_code_1`), from codes, statuses and exits only. Ported from Paperclip.
+
+### `ClaudeModelGate.swift`
+Which model a run is started with (the spec's, the environment's, Bedrock's own names alone
+under Bedrock) and the Claude Code it needs: one too old is refused before a process and
+before a token (E6). Ported from Paperclip.
+
+### `SystemPrompt.swift`
+The text added to Claude Code's system prompt: its limit, and the fingerprint by which a
+session given another is left for a fresh one (D217).
+
+### `ClaudeStreamReader.swift`
+A run's stream read line by line, once, with nothing kept that grows with it: the session,
+the model, the result, the API error and the limit it ended on, the tokens, the receipts,
+the files written, whether it did anything. A line ends at `\n` and at nothing else.
+Ported from Paperclip's `createClaudeStreamParser`.
+
+### `OutputTail.swift`
+The last bytes of a stream, never cut inside a character, and bytes into lines, an over-long
+one dropped whole. Ported from Paperclip.
+
+### `RunWords.swift`
+What each class is called where a person reads it.
+
+### `RunEvidence.swift`
+What a run left beside its answer, every field optional: the model, the receipts and who is
+owed, whether the count is the whole, the signal, the session replaced or dropped, what was
+stopped (`RunCleanup`), what the runner did of its own accord.
+
+### `SessionId.swift`
+What an id must be before anything is resumed on it (a UUID for Claude Code), how much of it
+is shown, and `SessionContinuity`: which session the next run goes on from. Ported from
+Paperclip.
+
+### `RunReceipt.swift`
+What each model of a run took, all of them or none, and who its dollars are owed to
+(D218). Ported from Paperclip.
+
+### `SecretRedaction.swift`, `SecretScan.swift`, `SignedLinks.swift`
+Credentials out of a text before it is kept, shown or cut (E20): `SecretRedaction.text`, the
+values the run was given in every form, what a name says is a secret (options, assignments,
+JSON's fields, escaped or not), what is one by its shape; a link signed for one operation
+stays usable. Linear in the text. Ported from Paperclip.
+
+### `UsageCheckpoint.swift`
+What a run had spent when it was last looked at, and when a checkpoint is due. Ported from
+Paperclip.
 
 ### `TaskContract.swift`, `TaskSpec.swift`, `TaskResult.swift`, `ClaudeTaskRun.swift`, `TaskTokenMeter.swift`
 The executor's contract (§13 step 7), shared by every adapter: `TaskSpec` (id,
@@ -2407,9 +2577,8 @@ key written, an absent value as `null`. `ClaudeTaskRun` reads a finished
 `claude -p --output-format stream-json` run into it: the session from `init` or the
 result, the text from `result.result`, the tokens from the result's per-model
 ledger, else one message counted once (`TranscriptTokens`), the failure named by
-`RunFailure`, a write the tool refused left out. A pass needs a clean exit, a text
-and no failure; an empty text is a fail (P5), a stream with no result record can't
-tell. `TaskTokenMeter`: the same count while the run goes, for the budget. Ported
+`RunFailure`, a write the tool refused left out. A pass needs a result that says success and a text (D215); an empty text is a fail
+(P5), a stream with no result record can't tell. `TaskTokenMeter`: the same count while the run goes, for the budget. Ported
 from Paperclip's `createClaudeStreamParser` and `claudeModelUsageTotals` (MIT;
 `Ported/PAPERCLIP.md`).
 
@@ -2434,6 +2603,22 @@ dollars alone, and its tokens (~157k and ~1.65 M a point) count only when no cos
 is known, so a cheap model's millions of cached tokens at a few cents pass. All of
 it is configurable (`caps`). A hold says why and when it lifts: a quota or a
 sign-in on the account, or the task past its own cap.
+
+### `ItemRefusal.swift`
+Why an action on an item was not taken: a code that stays, a sentence, and, when another was
+first, who, when and what (A-I34, A-A11). Ported from Paperclip.
+
+### `RegistroUnreadable.swift`
+What stands for a line that cannot be read: its item listed with nothing that runs, and one
+problem with how many (A-I35).
+
+### `Untrusted.swift`
+Words of others as an agent reads them: control characters out, one line, or between fences
+longer than any inside (A-M19). Ported from Paperclip.
+
+### `OrderPin.swift`
+The order of a list held while the person has their hand on it, and when it may change
+(A-U09). Ported from Paperclip. No app calls it yet.
 
 ### `OnlyYouGuard.swift`
 The brake, as Claude Code's `PreToolUse` hook answers: everything while STOP is on;
@@ -3339,7 +3524,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1965 cases
+## `LampBoardTests/` — 2147 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3699,7 +3884,14 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Store/StoreFault.swift` | the points where a check kills the process; nothing else sets it |
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
-| `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `--name value` read |
+| `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `RegistroCommand+Stats.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `item stats`; `--name value` read |
+| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a form's patterns in a child of `lampd` that is killed at its second (D237) |
+| `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
+| `ItemFilesCommand.swift` | `item attach` and `item file` |
+| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
+| `Caller.swift` | who runs a command, the person or an agent (D232) |
+| `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
+| `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
 | `TeamSpend.swift` | what each role of a team spent in seven days: the transcripts of the sessions lampd ran it in and of the director's conversation, read a piece at a time; for a run with no transcript here, what its result said; kept ten minutes; a role with none has no measure |
 | `LampDArguments.swift` | what each verb of `lampd` takes, checked before any runs: `--help`, `-h`, an option or a word it does not know, a value missing or given twice print that verb's usage, exit non-zero (the guard hook's with 1, never 2) and touch nothing |
@@ -3712,8 +3904,14 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TeamWaker.swift` | the teams on the Registro's round, with `executor` on: the deferred tasks whose answers are all in resumed (the person's own, and those of the teams in `teams`), and for the projects in `teams` only: each Org chart director offered a wake on a new digest, or once on the digest a run just ended on, which the brake skips; a wake it lets go started as an automatic task with the digest as its instructions, on the director's last session — rotated from the handoff note when `SessionRotation` says so — and `team done` when the start fails; a director whose last start or run was cut short not woken again; the assigned-work invariant over the executor's live runs and the queued wakes, a project's absences one problem that a passing probe closes (D207) |
 | `TeamWaker+Director.swift` · `TeamWaker+Instructions.swift` · `TeamWaker+Absences.swift` | a director's wake, its words, the assigned-work invariant |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
-| `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the live one with its two pipes apart, a deadline, the run stopped at the line that passes the token budget, and an exit seen in `/proc` when a child left behind keeps Foundation from seeing it; the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
-| `TaskProcess.swift` · `LiveTaskProcess.swift` · `TaskRunner+Command.swift` | the process a run starts, injected; the real one; the `command` adapter's run |
+| `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the run's own deadline (`timeoutSeconds`); the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
+| `TaskProcess.swift` · `TaskRunner+Command.swift` | the process a run starts, injected; the `command` adapter's run |
+| `LiveTaskProcess.swift` · `RunSupervision.swift` · `RunSpawn.swift` · `RunProcessTable.swift` · `RunLimits.swift` · `RunEnvironment.swift` | the real process (D216): `posix_spawn` at the head of a group, its streams read as they come and not held, the reason first and then SIGTERM, the grace, SIGKILL to the group and to what carries the run's mark; the cleanup after the last record, the inactivity monitor from `/proc`; what of the environment a run gets |
+| `RunStartFailure.swift` | a process that could not be started, with the system's code under it |
+| `ClaudeRunner.swift` | one Claude Code run read while it goes, and started once more on a fresh session when the one it was to go on from is dead and nothing was done (D217) |
+| `TaskExecutor+Failure.swift` | what a failed run leaves the person: one item an account for a sign-in, for what no reset brings back, for a window, and one problem for a failure nobody can name (D215); the session the next run goes on from |
+| `Store/Store+RunEvidence.swift` | a run's evidence (`RunEvidence`) in a table of its own beside `runs`, step 15 |
+| `RunCheckpoints.swift` | what each run going has spent, a small file replaced whole; what a lost run's row is filled from |
 | `AnswerCourier.swift` | the person's answer — and an undo, and an item given to an agent, each with its own claim — carried into the asking agent's conversation (§7): one message, «Answer from the person on <id> «<title>»: <answer>. Act on it; …», into the box of the conversation `ItemReach.route` names at that moment (D196) — Claude Code's own (D81), found under `~/.claude/sessions/` on the terms of `PeerSender`: the process running and started when the file says (`/proc`), the file, the key and the socket the user's, never a link —; right after `item answer`, the phone's or the Mac's answer, and at each Registro round; a claim written before it goes and the result after, under a lock of its own, so it goes once and never again after a restart; a session not running gets nothing and nothing is written, until a round finds it running; a refusal noted on the item and tried again, five times at most; answers older than two weeks left, and one carried more than an hour late says when it was given |
 | `AnswerCourier+Words.swift` · `AnswerCourier+Due.swift` · `AnswerCourier+Trips.swift` · `SessionBoxes.swift` | what the agent reads, what is still to carry, where each goes; Claude Code's message boxes on this machine |
 | `ItemDesk.swift` | what the person does to an item, carried out the same way from the Mac's link, the phone's `v1` and `lampd item`: refused with its reason — a second answer with the first one said, checked and written in one step (D206) —, else written, then what follows — the gift or the answer carried, the item's own check run (30 s, a command that only looks), the frozen act run after «to check», the mixed act split in two items |
@@ -3806,6 +4004,8 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/make-cask.sh` | renders the Homebrew cask from a **published** release, taking the checksum from the asset GitHub serves rather than from `dist/` |
 | `Scripts/release.sh` | disk image into `dist/`, twice — under the version and under the version-free name the `latest` address serves; signs, notarizes and staples when the keychain allows it, and says which of the three outcomes it reached |
 | `Scripts/release-remote.sh` | the release cut on the Mac that signs, from any machine that reaches it (D106): the tag to the mirror, `release.sh` run over ssh with that account's own keychain, the four files brought back into `dist/` |
+| `Scripts/eval-manual.py` | thirteen scenarios of the agents' manual, judged on what the agent left: the Registro, the folder, the exit code (A-M21). It costs tokens and nothing runs it by itself; `LampDTests` judges it with a fake agent that obeys and one that does not |
+| `Scripts/embed-skill.py` | writes `docs/09-registro-for-agents.md` into `AgentManualText.swift`, the manual `lampd` carries (D236); run after editing it, or `AgentManualSuite` fails |
 | `Scripts/embed-mod.py` | writes the files under `mod/` into the `ModFiles*.swift` sources the app installs the mod from (D66), and the version and the list in `ModFiles.swift`; run after editing the mod, or `ModFilesSuite` fails |
 | `Scripts/check-mod.sh` | the companion mod as Claude Code reads it, through `claude plugin validate`: a module that breaks one rule is dropped whole and silently from every session (D112); part of `test.sh`, attacked by `bite.sh` |
 | `Scripts/make-pkg.sh` | the installer package a fleet manager deploys, wrapped around the bundle `release.sh` already stapled: a disk image has no version field and an MDM needs one to read. Refuses to produce an unsigned package, and needs a Developer ID **Installer** certificate, which is not the one that signs the app |
@@ -3834,5 +4034,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and eighty-nine violations and demands two hundred and eighty-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits three hundred and twenty-four violations and demands three hundred and twenty-four catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

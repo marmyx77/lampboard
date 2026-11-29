@@ -330,7 +330,7 @@ enum ItemModelSuite {
             let link = MacLinkClient(paths: h.paths, write: { said.add($0); return true })
             link.follow = { $0() }
             link.take(MacNodeLink.encode(MacToNode(item: RegistroAction(item: id, verb: .answer, option: "a", version: 1), at: t0 + 6)) ?? "")
-            t.expectEqual(said.all.compactMap { MacNodeLink.decode(NodeToMac.self, $0)?.refused }, [ItemRefusal(item: id, why: why)])
+            t.expectEqual(said.all.compactMap { MacNodeLink.decode(NodeToMac.self, $0)?.refused }, [ItemRefusal(item: id, why: why, code: .stale)])
             // A 2.6 app: its row's plain id, and no version.
             let source = NodeSource(identity: F.node, mode: .files, paths: h.paths, version: "test", startedAt: t0)
             let phone = V1Peer(device: "phone", role: .action)

@@ -143,7 +143,7 @@ enum OneAnswerSuite {
                 t.expectEqual(lampd("item", "answer", "--item", id, "--option", option, "--device", "d9").code, 1, "another device's")
                 // What the iPhone runs over its action key, and all it reads of it.
                 let phone = lampd("item", "answer", "--item", id, "--device", "phone", "--option", option)
-                t.expectEqual([phone.code == 1 ? "refused" : "taken", phone.out], ["refused", "already answered \"\(label)\" from \(device): that answer stands"])
+                t.expectEqual([phone.code == 1 ? "refused" : "taken", phone.out], ["refused", "already answered \"\(label)\" from \(device): that answer stands; your words are kept here, not sent"])
                 let lines = (try? String(contentsOfFile: lampd.home + "/.local/state/lampd/registro.jsonl", encoding: .utf8)) ?? ""
                 t.expectEqual(lines.components(separatedBy: "\"answered\"").count - 1, 1, "one answer written")
             }
@@ -195,7 +195,8 @@ enum OneAnswerSuite {
             link.follow = { $0() }
             link.take(MacNodeLink.encode(MacToNode(item: RegistroAction(item: id, verb: .answer, option: "b"), at: A.t0 + 4)) ?? "")
             t.expectEqual(said.all.compactMap { MacNodeLink.decode(NodeToMac.self, $0)?.refused },
-                          [ItemRefusal(item: id, why: "already answered \"Blue\" from iphone-1: that answer stands")])
+                          [ItemRefusal(item: id, why: "already answered \"Blue\" from iphone-1: that answer stands; your words are kept here, not sent", code: .alreadyAnswered,
+                                       by: "iphone-1", at: A.t0 + 1, answer: "Blue")])
             t.expectEqual(h.store.state()[id]?.answer, "a")
             t.expect(!NodeAction.itemArguments(RegistroAction(item: id, verb: .answer, option: "b")).isEmpty, "the iPhone's key runs `lampd item answer`, the case above")
             // Between the question and the write: the one that comes second is refused there too.

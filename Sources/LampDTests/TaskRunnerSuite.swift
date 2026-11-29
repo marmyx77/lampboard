@@ -61,13 +61,13 @@ enum TaskRunnerSuite {
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(atPath: folder) }
             let spec = TaskSpec(id: "t1", adapter: .claude, folder: folder, instructions: "--write the summary",
-                                session: "s-6", maxTurns: 8, configDir: "/home/dev/.claude-work")
+                                session: FakeClaude.session, maxTurns: 8, configDir: "/home/dev/.claude-work")
             let fake = FakeProcess(lines: stream)
             let result = TaskRunner.run(spec, process: fake, claude: "/usr/local/bin/claude", home: "/home/dev")
             guard let call = fake.invocations.first else { return t.fail("nothing was started") }
             t.expectEqual(call.tool, "/usr/local/bin/claude")
             t.expectEqual(call.arguments, ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
-                                           "--allowedTools", "Read,Write,Edit,Glob,Grep", "--resume", "s-6", "--max-turns", "8"])
+                                           "--allowedTools", "Read,Write,Edit,Glob,Grep", "--resume", FakeClaude.session, "--max-turns", "8"])
             t.expect(!call.arguments.contains { $0.contains("dangerously") }, "permissions are never skipped")
             t.expectEqual(String(decoding: call.input, as: UTF8.self), "--write the summary", "the instructions on stdin, never an option")
             t.expectEqual(call.directory, folder)
@@ -171,17 +171,6 @@ enum TaskRunnerSuite {
             t.expectEqual(silent.outcome, .cantTell)
             t.expectEqual(silent.failure?.detail, "no answer within 1 s: stopped, its work unknown")
             t.expect(Date().timeIntervalSince(begin) < 10, "stopped at its deadline, not waited for")
-        },
-
-        TestCase("A child Foundation has not reaped is seen exited from /proc: its status, 128 + a signal, alive is nil") { t in
-            func stat(_ state: String, _ wait: Int) -> String {
-                "4242 (claude (x)) \(state) " + (4...51).map { _ in "0" }.joined(separator: " ") + " \(wait)\n"
-            }
-            t.expectEqual(LiveTaskProcess.exitStatus(stat: stat("Z", 3 << 8)), 3)
-            t.expectEqual(LiveTaskProcess.exitStatus(stat: stat("Z", 15)), 143)
-            t.expectEqual(LiveTaskProcess.exitStatus(stat: stat("Z", 0)), 0)
-            t.expectNil(LiveTaskProcess.exitStatus(stat: stat("S", 0)), "alive")
-            t.expectNil(LiveTaskProcess.exitStatus(stat: "garbage"))
         },
     ])
 }

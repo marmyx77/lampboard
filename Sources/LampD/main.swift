@@ -38,7 +38,7 @@ import Darwin
 //                                     a session moved to another project by the person (D184)
 //   lampd item <verb> …               the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
 //                                     snooze, give, gone, close, message, relink, note, say, tick, wake, reopen, change,
-//                                     settle, retry, join, attach, file, done, prior (ADR-69, docs/10)
+//                                     settle, retry, join, attach, file, done, prior, stats, respond, skip, dismiss, revision, deliver, resubmit (ADR-69, docs/10)
 //   lampd language [system|<tag>]     the language agents write to the person in
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd today [--json]              the Today page: the day's readings, the Inbox's news, the sessions (D4)
@@ -53,6 +53,7 @@ import Darwin
 //   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
 //   lampd task list                   the tasks and their last runs
 //   lampd round                       one Registro round now, with it, where `executor` is on, the wakes of the teams named in `teams`
+//   lampd skill [--reference tasks|teams|commands|examples] | path | list | hook   the agents' manual (D236)
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
 //   lampd team done --project p [--role r] [--failed] [--progress|--no-progress]   the run it let go ended
@@ -76,6 +77,8 @@ let version = LampDVersion.current
 let arguments = Array(CommandLine.arguments.dropFirst())
 let environment = ProcessInfo.processInfo.environment
 let paths = LampDPaths.current(environment: environment)
+/// Where this binary is, on Linux; the words it was started with elsewhere.
+let selfPath = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe")) ?? CommandLine.arguments[0]
 let (config, configProblem) = LampDConfig.load(paths.configFile)
 
 func fail(_ message: String, code: Int32 = 2) -> Never {
@@ -92,7 +95,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | skill | round | team | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -104,6 +107,15 @@ if ["help", "--help", "-h", nil].contains(arguments.first) { usage() }
 if case .refused(let why, let code) = LampDArguments.check(arguments) {
     FileHandle.standardError.write(Data("lampd: \(why)\n".utf8))
     exit(code)
+}
+
+// Inside a run the executor started: its own project's items, and nothing of the person's.
+// `task exec` is the unit's own command, not the run's.
+if arguments.prefix(2) == ["task", "exec"], let why = RunScope.execRefusal(task: option("id")) { fail(why, code: 1) }
+if arguments.prefix(2) != ["task", "exec"],
+   let scope = RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }),
+   let why = scope.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }) {
+    fail(why, code: 1)
 }
 
 switch arguments.first {
@@ -146,15 +158,35 @@ case "item", "voce":
                                        openOnly: arguments.contains("--open")))
         exit(0)
     }
+    if let done = ItemFilesCommand.run(arguments, paths: paths) ?? ProductCommand.files(arguments, paths: paths, environment: environment) {
+        FileHandle.standardOutput.write(done.output)
+        if let problem = done.problem { fail(problem, code: 1) }
+        exit(0)
+    }
     if arguments.dropFirst().first == "show" {
         // For the agent that asked: where its item stands, and the answer.
         let store = RegistroStore(paths: paths)
         let state = store.state()
         guard let id = option("item"), let entry = state[id] else { fail("no such item", code: 1) }
         let route = ItemReach(paths: paths, state: state).route(entry)
-        print(RegistroCommand.showJSON(entry, route: route))
+        print(RegistroCommand.showJSON(entry, route: route, request: RequestDesk(paths: paths).shown(entry),
+                                        products: ((try? ProductDesk(paths: paths).list(item: id)) ?? []).map(ProductCommand.plain)))
         // Read by the conversation it was going to: nothing else carries it.
         if let event = RegistroCommand.read(entry, by: environment["CLAUDE_CODE_SESSION_ID"], route: route, now: Date()) { try? store.append(event) }
+        exit(0)
+    }
+    if arguments.dropFirst().first == "product" {
+        switch ProductCommand.run(Array(arguments.dropFirst(2)), desk: ProductDesk(paths: paths), now: Date()) {
+        case .success(let text): print(text)
+        case .failure(let error): fail("\(error)", code: 1)
+        }
+        exit(0)
+    }
+    if arguments.dropFirst().first == "stats" {
+        switch RegistroCommand.stats(Array(arguments.dropFirst(2)), events: RegistroStore(paths: paths).load().events, now: Date()) {
+        case .success(let text): print(text)
+        case .failure(let error): fail("\(error)")
+        }
         exit(0)
     }
     if arguments.dropFirst().first == "done" {
@@ -175,22 +207,18 @@ case "item", "voce":
         }
         exit(0)
     }
-    if arguments.dropFirst().first == "attach" {
-        guard let item = option("item"), RegistroStore(paths: paths).state()[item] != nil else { fail("no such item", code: 1) }
-        let data = FileHandle.standardInput.readData(ofLength: ItemFile.maxBytes + 1)
-        do { print(try ItemFiles(paths: paths).store(data, item: item, name: option("name") ?? "").id) } catch let refusal as ItemFiles.Refusal {
-            fail(refusal.why, code: 1)
-        } catch { fail("\(error)", code: 1) }
-        exit(0)
-    }
-    if arguments.dropFirst().first == "file" {
-        guard let item = option("item"), let file = option("file"), let data = ItemFiles(paths: paths).read(item: item, file: file) else {
-            fail("that picture is not kept here", code: 1)
-        }
-        FileHandle.standardOutput.write(data)
-        exit(0)
-    }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
+    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), now: Date(),
+                                          input: { FileHandle.standardInput.readDataToEndOfFile() }) {
+        switch answer {
+        case .failure(let error): fail("\(error)", code: 1)
+        case .success(let said):
+            print(said)
+            // The answer goes to the agent that asked, if its session runs here.
+            if let item = option("item") { AnswerCourier(paths: paths).run(now: Date(), only: [item]) }
+            exit(0)
+        }
+    }
     if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst()), inSession: mine != nil) {
         // What the person does from a phone or a terminal, carried out here and now.
         let desk = ItemDesk(paths: paths)
@@ -200,31 +228,65 @@ case "item", "voce":
             if device == NodeAction.device { print(why) }
             fail(why, code: 1)
         }
-        if let why = desk.refusal(action, device: device, now: now) {
-            desk.keep(action, device: device, now: now)
-            refuse(why)
-        }
-        do { _ = try desk.write(action, device: device, now: now) } catch { refuse("\(error)") }
+        do { if let refused = try desk.take(action, device: device, now: now) { refuse(refused.why) } } catch { refuse("\(error)") }
         for event in desk.follow(action, device: device, now: now) {
             if case .delivery(_, _, .failed, let detail?) = event.change { FileHandle.standardError.write(Data("lampd: \(detail)\n".utf8)) }
         }
+        _ = try? RequestDesk(paths: paths).reconcile(RegistroStore(paths: paths).state(), now: now)
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
         exit(0)
     }
+    let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
+    if RequestAsker.signing.contains(arguments.dropFirst().first ?? ""),
+       let why = asker.refusal(session: option("session"), role: option("role"), author: option("author") ?? option("by")) { fail(why, code: 1) }
     let teams = TeamsConfig.load(paths.teamsFile)
     let store = RegistroStore(paths: paths)
     let filer: (String, String?) -> String? = { project, role in
         mine.flatMap { ItemReach(paths: paths, state: store.state()).filer(session: $0, project: project, role: role) }
     }
-    switch RegistroCommand.voce(Array(arguments.dropFirst()), now: Date(), teams: teams, inSession: mine != nil, state: store.state(),
-                                format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), filer: filer) {
+    var words = Array(arguments.dropFirst())
+    var asked: ItemRequest?
+    func made(_ words: [String]) -> RegistroCommand.Outcome {
+        RegistroCommand.voce(words, now: Date(), teams: teams, inSession: mine != nil, state: store.state(),
+                             format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), filer: filer)
+    }
+    if arguments.dropFirst().first == "new", option("bundle") != nil {
+        switch BundleCommand.run(words, desk: RequestDesk(paths: paths), asker: asker, now: Date(), input: { FileHandle.standardInput.readDataToEndOfFile() }, item: made) {
+        case .failure(let error): fail("\(error)", code: 1)
+        case .success(let ids): ids.forEach { print($0) }
+        }
+        exit(0)
+    }
+    if option("request") != nil {
+        switch RequestCommand.read(words, input: { FileHandle.standardInput.readDataToEndOfFile() }) {
+        case .failure(let error): fail("\(error)", code: 1)
+        case .success(let read):
+            (asked, words) = (read.request, read.words)
+            // From inside a run, the run it is.
+            if let run = asker.scope?.run { asked?.sourceRun = run }
+        }
+    }
+    switch made(words) {
     case .failed(let message): fail(message)
     case .wrote(let events, let echo):
         // Another question under a key already used is refused, never dropped in silence.
         if let why = RegistroCommand.dropped(events, in: store.state()) { fail(why, code: 1) }
         // An action on an item that is not there is an error, not a quiet «done».
         if let missing = RegistroCommand.missingItem(events, in: store.state()) { fail("no such item: \(missing)", code: 1) }
-        do { try store.append(events) } catch { fail("\(error)", code: 1) }
+        if let asked, case .created(let item)? = events.first?.change {
+            // The request and its item in one write; the same key twice is one.
+            switch Result(catching: { try RequestDesk(paths: paths).file(asked, item: item, events: events, by: asker, now: Date()) }) {
+            case .failure(let error): fail("not written: \(error)", code: 1)
+            case .success(.refused(let why)): fail("not written: \(why)", code: 1)
+            case .success(.again(let id)):
+                print(id)
+                exit(0)
+            case .success(.written(let replaced)):
+                for id in replaced { FileHandle.standardError.write(Data("lampd: it takes the place of \(id)\n".utf8)) }
+            }
+        } else {
+            do { try store.append(events) } catch { fail("\(error)", code: 1) }
+        }
         // A write that merged into an existing item answers with that item's id,
         // so that «item show» finds it.
         let state = store.state()
@@ -242,6 +304,7 @@ case "item", "voce":
            let event = RegistroCommand.read(entry, by: mine, route: ItemReach(paths: paths, state: state).route(entry), now: Date()) {
             try? store.append(event)
         }
+        _ = try? RequestDesk(paths: paths).reconcile(store.state(), now: Date())
     }
 
 case "language":
@@ -345,7 +408,7 @@ case "task":
         // A task run headless (§13 step 7), here and now: the spec in, the
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
-        let result = TaskRunner.run(readSpec(), process: LiveTaskProcess(), claude: TaskRunner.locateClaude(environment: environment),
+        let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(stopsOnSignals: true), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
                                     home: environment["HOME"] ?? paths.home)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
@@ -362,10 +425,17 @@ case "task":
     case "exec":
         // What the unit runs; not for the person.
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
-        guard let result = executor().exec(id: id, run: run, process: LiveTaskProcess(),
+        guard let result = executor().exec(id: id, run: run,
+                                           process: SkilledProcess(LiveTaskProcess(stopsOnSignals: true), paths: paths, selfPath: selfPath,
+                                                                   scope: RunScope.of(task: id, paths: paths)),
                                            claude: TaskRunner.locateClaude(environment: environment),
                                            home: environment["HOME"] ?? paths.home) else {
             fail("run \(run) of \(id) is not waiting to start", code: 1)
+        }
+        // What it made, on its item: by the executor, not by the agent's word.
+        let folder = executor().ledger.snapshot().tasks[id]?.spec.folder ?? ""
+        do { try ProductDesk(paths: paths).adopt(execution: id, run: run, result: result, folder: folder, now: Date()) } catch {
+            FileHandle.standardError.write(Data("lampd: what the run made is not on its item: \(error)\n".utf8))
         }
         // One line for the unit's journal; the whole result is kept in the state directory.
         print("run \(run) of \(id): \(result.outcome.rawValue)\(result.failure.map { ", " + $0.detail } ?? ""), \(result.tokens.total) tokens")
@@ -377,6 +447,19 @@ case "task":
         print(executor.listLines().joined(separator: "\n"))
     default:
         fail("task run --spec f | start --spec f [--auto] | resume --id t | list")
+    }
+
+case "pattern":
+    // A child of lampd's own (`PatternChild`): stopped when its time is up.
+    guard let failed = PatternChild.child(FileHandle.standardInput.readDataToEndOfFile()) else { exit(1) }
+    print(failed)
+
+case "skill":
+    // The agents' manual, as this binary has it (D236).
+    let words = arguments.dropFirst().filter { !$0.hasPrefix("--") && $0 != option("reference") }
+    switch SkillCommand.run(AgentSkill(paths: paths), words: Array(words), reference: option("reference")) {
+    case .success(let text): print(text)
+    case .failure(let error): fail("\(error)", code: 1)
     }
 
 case "round":

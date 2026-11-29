@@ -36,6 +36,11 @@ extension AnswerCourier {
     /// A message of the person's in an item's conversation, or an answer taken back.
     static func note(_ message: ItemMessage, in entry: RegistroState.Entry, paths: LampDPaths) -> String {
         let id = entry.item.id
+        if message.what == RequestDesk.outcomeWord { return "On \(id) «\(title(entry))»: \(message.text)\nThe whole is in lampd item show --item \(id)." }
+        if message.what == RequestDesk.changedWord {
+            return "The person answered \(id) «\(title(entry))» and it was not taken: \(message.text). "
+                + "If the answer still matters, read that thing again and ask anew; what was judged before is in lampd item show --item \(id)."
+        }
         if message.what == "takeback" {
             return "The person took their answer back on \(id) «\(title(entry))». Stop what it started and wait for the next one; "
                 + "if something cannot be put back, say so." + closing(id)
@@ -50,7 +55,7 @@ extension AnswerCourier {
     static let lateAfter: TimeInterval = 3600
 
     static func title(_ entry: RegistroState.Entry) -> String {
-        entry.item.title.split(whereSeparator: \.isNewline).joined(separator: " ")
+        Untrusted.line(entry.item.title)
     }
 
     /// What the agent an item is given to reads: the item, what it says, and
@@ -58,8 +63,8 @@ extension AnswerCourier {
     public static func gift(_ entry: RegistroState.Entry) -> String {
         let item = entry.item
         var parts = ["From the person's Inbox, given to you: \(item.id) «\(title(entry))» [\(item.owner.project)]."]
-        if let detail = item.detail?.trimmed.nilIfEmpty { parts.append(String(detail.prefix(2000))) }
-        if let step = item.step { parts.append("The step: \(step)") }
+        if let detail = item.detail?.trimmed.nilIfEmpty { parts.append("What it says. " + Untrusted.quoted(String(detail.prefix(2000)))) }
+        if let step = item.step { parts.append("The step:\n" + Untrusted.fence(step)) }
         if let link = item.link { parts.append("The link: \(link.url)") }
         if let words = entry.giftWords { parts.append("They say: \(entry.thread[words].message.text)") }
         parts.append(item.kind == .problem

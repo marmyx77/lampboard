@@ -114,6 +114,12 @@ public enum CloseReason: String, Codable, Sendable {
     case seenInConversation = "seen_in_conversation"
     /// Given by the person to an agent, whose conversation has it.
     case given
+    /// Its task ended, and it with it: not done, not answered. It opens again.
+    case taskClosed = "task_closed"
+    /// What it was about changed before it was answered: not done, not answered. It opens again.
+    case staleTarget = "stale_target"
+    /// A choice nobody made in its time: not done, nothing happened. It opens again.
+    case lapsed
 }
 
 /// Why a role waits: a closed list (Paperclip's assigned-work invariant). Open
@@ -216,6 +222,8 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     public var closesWhen: String?
     /// The addresses after `link`, when there is more than one to open.
     public var links: [ItemLink]?
+    /// The kind of work it decides about, as the agent names it (`RuleStats`).
+    public var rule: String?
     /// What it lacks of its kind's format, accepted all the same (`ItemFormat`).
     public var lacks: [String]?
 

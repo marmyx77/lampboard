@@ -2,5 +2,33 @@ import Foundation
 
 extension StoreMigrations {
     /// Steps 60–69: lane 6, requests and products.
-    static let requests: [StoreMigration] = []
+    static let requests: [StoreMigration] = [
+        // One primary a type on an item (A-W03), where the contract had one an item.
+        StoreMigration(60, "one primary product a type", """
+        DROP INDEX productsPrimary;
+        CREATE UNIQUE INDEX productsPrimary ON products(item, type) WHERE isPrimary = 1;
+        """),
+        // What a request is about, at the version it was asked of (A-I09).
+        StoreMigration(61, "what a request is bound to", "ALTER TABLE requests ADD COLUMN bound TEXT"),
+        // A choice with effects beside its request, and what came of each (A-D01 to A-D11).
+        StoreMigration(62, "decisions and their effects", """
+        CREATE TABLE decisions (
+            item TEXT PRIMARY KEY NOT NULL REFERENCES requests(item), project TEXT NOT NULL, role TEXT, session TEXT, run TEXT, ruleKey TEXT, bundle TEXT,
+            state TEXT NOT NULL, snapshots TEXT NOT NULL, signature TEXT NOT NULL, chosen TEXT, inputs TEXT, decidedBy TEXT, decidedAt TEXT, reason TEXT,
+            tellsOrigin TEXT, expiresAt TEXT NOT NULL, version INTEGER NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX decisionsOpen ON decisions(expiresAt, item) WHERE state = 'open';
+        CREATE INDEX decisionsRunning ON decisions(updatedAt, item) WHERE state = 'running';
+        CREATE TABLE decisionEffects (
+            item TEXT NOT NULL REFERENCES decisions(item), n INTEGER NOT NULL, type TEXT NOT NULL, target TEXT NOT NULL, status TEXT NOT NULL,
+            error TEXT, result TEXT, at TEXT NOT NULL, PRIMARY KEY (item, n)
+        ) STRICT;
+        CREATE TABLE itemLinks (item TEXT PRIMARY KEY NOT NULL, parent TEXT NOT NULL, project TEXT NOT NULL, createdAt TEXT NOT NULL) STRICT;
+        CREATE INDEX itemLinksByParent ON itemLinks(parent);
+        """),
+        // What a task's plan was when each of its runs began and ended (A-I43).
+        StoreMigration(63, "a plan's versions by run", """
+        CREATE TABLE planRuns (execution TEXT NOT NULL, n INTEGER NOT NULL, path TEXT NOT NULL, before TEXT, after TEXT, wrote TEXT, PRIMARY KEY (execution, n)) STRICT;
+        """),
+    ]
 }

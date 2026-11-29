@@ -29,14 +29,6 @@ extension TaskExecutor {
                 owner: ItemOwner(project: project, role: record.team?.role), account: account, author: "lampd",
                 source: ItemSource(text: park.reason, via: "executor"), createdAt: now,
                 identityKey: "executor:quota:\(Self.accountKey(record.spec))")
-        case .signIn:
-            // The person's alone, and the account's: straight to them, one per account.
-            item = RegistroItem(
-                id: "signin-\(Self.slug(Self.accountKey(record.spec)))-\(Int(now.timeIntervalSince1970))", kind: .onlyYou,
-                title: "Sign in to \(account) again: its tasks are held", detail: "\(park.reason). \(resume).",
-                owner: ItemOwner(project: project), account: account, author: "lampd",
-                source: ItemSource(text: park.reason, via: "executor"), createdAt: now,
-                identityKey: "executor:signin:\(Self.accountKey(record.spec))", gesture: true)
         case .blocked:
             // To the director in an Org chart team; a director's own task, or a
             // task in no team, reaches the person.

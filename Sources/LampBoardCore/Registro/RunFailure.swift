@@ -2,62 +2,195 @@
 // packages/adapters/claude-local/src/server/parse.ts at dadbc495, the failure
 // classifiers (`detectClaudeLoginRequired`, `isClaudeProviderQuotaError`,
 // `isClaudeTransientUpstreamError`, `isClaudeMaxTurnsResult`,
-// `isClaudeRefusalResult`, `isClaudeUnknownSessionError`, …). MIT, Copyright (c)
-// 2025 Paperclip AI. Changed: one function returning one category, in the order
-// Paperclip's checks exclude each other. See Ported/PAPERCLIP.md.
+// `isClaudeRefusalResult`, `isClaudeUnknownSessionError`,
+// `isClaudePoisonedPreviousMessageIdError`, `isClaudeImageProcessingError`,
+// `isClaudeModelNotFoundError`, `extractClaudeLoginUrl`, …) and the success rule
+// of execute.ts (`parsedSucceeded`). MIT, Copyright (c) 2025 Paperclip AI.
+// Changed: one diagnosis with one class, the structured fields Claude Code
+// writes read before any words, the words of the corpus added, stderr and plain
+// output read only where the result says nothing, a link only to the provider's
+// own site. See Ported/PAPERCLIP.md.
 import Foundation
 
-/// Why a headless `claude -p --output-format stream-json` run failed, read from
-/// its final result record and its output (§10). The category decides what the
-/// Registro does: a login is the person's (`only_you`), a quota waits for its
-/// reset (`quota_exhausted`), a transient error is retried, the rest is a problem.
-public enum RunFailure: Sendable, Equatable {
-    case loginRequired
-    case quotaExhausted(resetsAt: Date?)
-    case transient
-    case modelNotFound
-    case maxTurns
-    case refusal
-    case unknownSession
-    case imageProcessing
-    case other(String)
+/// Why a run failed, and how that is known.
+public struct RunDiagnosis: Sendable, Equatable {
+    /// Where the class comes from. `none` is the class `unclassified`.
+    public enum Source: String, Codable, Sendable { case structured, text, process, none }
 
-    /// - Parameters:
-    ///   - result: the run's final `{"type":"result",…}` record, when it wrote one.
-    ///   - succeeded: the run exited cleanly and its result is not an error.
+    public var cls: RunErrorClass
+    public var source: Source
+    /// When a spent window comes back, when the provider said.
+    public var resetsAt: Date?
+    /// Where to sign in, when the provider said and it is its own site.
+    public var link: String?
+    /// The HTTP status and the typed kind, for the cause.
+    public var status: Int?
+    public var kind: String?
+
+    public init(_ cls: RunErrorClass, _ source: Source, resetsAt: Date? = nil, link: String? = nil, status: Int? = nil, kind: String? = nil) {
+        self.cls = cls
+        self.source = source
+        self.resetsAt = resetsAt
+        self.link = link
+        self.status = status
+        self.kind = kind
+    }
+}
+
+/// What a finished headless run left, as the diagnosis reads it.
+public struct RunTrace {
+    /// The final `{"type":"result",…}` record, when it wrote one.
+    public var result: [String: Any]?
+    /// The API error the conversation ended on, from the last main-line record.
+    public var error: ClaudeErrorEvidence?
+    /// The last `rate_limit_event`.
+    public var limit: ClaudeRateLimit?
+    /// Standard output's lines that are no record.
+    public var plain: [String]
+    public var stderr: String
+    public var exitCode: Int32
+    /// The signal that ended it, when one did.
+    public var signal: Int32?
+
+    public init(result: [String: Any]?, error: ClaudeErrorEvidence? = nil, limit: ClaudeRateLimit? = nil, plain: [String] = [],
+                stderr: String = "", exitCode: Int32 = 0, signal: Int32? = nil) {
+        self.result = result
+        self.error = error
+        self.limit = limit
+        self.plain = plain
+        self.stderr = stderr
+        self.exitCode = exitCode
+        self.signal = signal
+    }
+}
+
+/// Why a headless `claude -p --output-format stream-json` run failed (§10, D215):
+/// the structured fields first, the words second, `unclassified` when neither says.
+public enum RunFailure {
+
+    /// A result that says success is a success, whatever the process exited
+    /// with: a hook, a child or a signal after the last word undoes no work (E27).
+    public static func succeeded(_ result: [String: Any]?) -> Bool {
+        guard let result else { return false }
+        return lowered(result, ["subtype"]) == ["success"] && (result["is_error"] as? Bool) != true
+    }
+
+    /// The result itself says it failed.
+    static func saysFailed(_ result: [String: Any]) -> Bool {
+        if succeeded(result) { return false }
+        return (result["is_error"] as? Bool) == true || lowered(result, ["subtype"])[0].hasPrefix("error")
+            || [401, 403].contains(ClaudeErrorEvidence.statusOf(result) ?? 0)
+            || !string(result["error"]).isEmpty || !errorMessages(result).isEmpty
+    }
+
+    // MARK: the diagnosis
+
     /// - Returns: nil when nothing failed.
-    public static func classify(result: [String: Any]?, stdout: String, stderr: String, succeeded: Bool, now: Date) -> RunFailure? {
-        let subtype = result.map { string($0["subtype"]).lowercased() } ?? ""
-        let reasons = result.map { lowered($0, ["stop_reason", "stopReason", "error_code", "errorCode"]) } ?? []
-        // A policy refusal exits cleanly: read from the structured fields alone.
-        if subtype == "model_refusal" || subtype == "refusal" || reasons.contains("refusal") { return .refusal }
-        if subtype == "error_max_turns" || reasons.contains(where: { ["max_turns", "max_turns_exhausted", "turn_limit", "turn_limit_exhausted"].contains($0) }) { return .maxTurns }
-        let resultText = result.map { string($0["result"]).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
-        let errors = result.map(errorMessages) ?? []
-        let failedResult = result.map { r in
-            (r["is_error"] as? Bool) == true || subtype.hasPrefix("error")
-                || [401, 403].contains((r["api_error_status"] as? Int) ?? (r["error_status"] as? Int) ?? 0)
-                || !string(r["error"]).isEmpty || !errors.isEmpty
-        } ?? false
-        if succeeded && !failedResult { return nil }
-        let messages = ([resultText] + errors).filter { !$0.isEmpty }
-        if messages.contains(where: { matches(unknownSessionPattern, $0) }) { return .unknownSession }
-        if messages.contains(where: { matches(imageProcessingPattern, $0) }) { return .imageProcessing }
-        // The login prompt anywhere in the output; a token failure only in a
-        // failed run's own fields, since a model may write those words as prose.
-        // Not the stream-json records themselves: a counter («"output_tokens":529»)
-        // or a tool's output («401 Unauthorized») is not the provider speaking.
-        // The run's own fields, stderr, and stdout lines that are not JSON.
-        let plainOut = stdout.split(whereSeparator: \.isNewline).filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("{") }
-        let lines = ([resultText] + errors + plainOut.map(String.init) + [stderr]).joined(separator: "\n")
-            .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        let terminal = ([resultText, result.map { string($0["error"]) } ?? ""] + errors).filter { !$0.isEmpty }.joined(separator: "\n")
-        if lines.contains(where: { matches(loginPromptPattern, $0) }) || (failedResult && matches(tokenFailurePattern, terminal)) { return .loginRequired }
-        let haystack = lines.joined(separator: "\n")
-        if matches(providerQuotaPattern, haystack) { return .quotaExhausted(resetsAt: QuotaReset.parse(haystack, now: now)) }
-        if matches(transientUpstreamPattern, haystack) { return .transient }
-        if matches(modelNotFoundPattern, haystack) { return .modelNotFound }
-        let detail = resultText.isEmpty ? (errors.first ?? "") : resultText
-        return .other(["Claude run failed", subtype.isEmpty ? nil : "subtype=\(subtype)", detail.isEmpty ? nil : detail].compactMap { $0 }.joined(separator: ": "))
+    public static func diagnose(_ trace: RunTrace, now: Date) -> RunDiagnosis? {
+        let refused = trace.result.map(isRefusal) ?? false
+        let refusal = RunDiagnosis(.refusal, .structured)
+        if succeeded(trace.result) { return refused ? refusal : nil }
+        let failed = (trace.result.map(saysFailed) ?? false) || trace.exitCode != 0 || trace.signal != nil
+        guard failed else {
+            // Max turns and a refusal hold on a clean exit too.
+            if let result = trace.result, isMaxTurns(result) { return RunDiagnosis(.maxTurns, .structured) }
+            return refused ? refusal : nil
+        }
+        if let stop = trace.result.flatMap(structuredStop) { return stop }
+        let own = trace.result.map(ownMessages) ?? []
+        if let session = sessionClass(trace, own: own) { return session }
+        let evidence = merged(trace)
+        if let found = evidence.structured {
+            var resetsAt = found.resetsAt
+            var cls = found.cls
+            let said = own + [evidence.text]
+            // A limit with no reset of its own: the words may name it, or the model.
+            if cls == .quotaAction, resetsAt == nil, any(modelLimit, said) { cls = .modelQuota }
+            if cls == .quotaAction, resetsAt == nil, evidence.kind == "usage_limit_reached" || evidence.kind == nil,
+               !any(credits, said), let read = said.lazy.compactMap({ QuotaReset.parse($0, now: now) }).first {
+                resetsAt = read
+                cls = .quota
+            }
+            return RunDiagnosis(cls, .structured, resetsAt: resetsAt, link: cls == .loginRequired ? loginLink(trace, own: own) : nil,
+                                status: evidence.status, kind: evidence.kind ?? evidence.code?.rawValue)
+        }
+        if refused, own.isEmpty { return refusal }
+        if var read = byWords(trace, own: own, evidence: evidence, now: now) {
+            read.status = evidence.status
+            read.kind = evidence.kind ?? evidence.code?.rawValue
+            return read
+        }
+        if refused { return refusal }
+        if evidence.code == .invalidRequest { return RunDiagnosis(.invalidRequest, .structured, status: evidence.status, kind: "invalid_request") }
+        if trace.result == nil, trace.signal != nil || trace.exitCode > 128 {
+            return RunDiagnosis(.killed, .process)
+        }
+        return RunDiagnosis(.unclassified, .none, status: evidence.status, kind: evidence.kind ?? evidence.code?.rawValue)
+    }
+
+    /// What the result's own fields decide before anything else.
+    static func structuredStop(_ result: [String: Any]) -> RunDiagnosis? {
+        if isMaxTurns(result) { return RunDiagnosis(.maxTurns, .structured) }
+        let subtype = lowered(result, ["subtype"])[0], ended = lowered(result, ["terminal_reason"])[0]
+        if subtype == "error_max_budget_usd" || ended == "budget_exhausted" { return RunDiagnosis(.maxBudget, .structured) }
+        if subtype == "error_max_structured_output_retries" { return RunDiagnosis(.modelOutput, .structured, kind: "structured_output_retries") }
+        let startup = lowered(result, ["startup_failure_reason"])[0]
+        if !startup.isEmpty {
+            return RunDiagnosis(startup == "gateway_signin_required" ? .loginRequired : .configuration, .structured, kind: startup)
+        }
+        return nil
+    }
+
+    /// Deterministic errors of the conversation itself, from the failed result's
+    /// own messages; with no result at all, the two sentences Claude Code prints
+    /// before it starts.
+    static func sessionClass(_ trace: RunTrace, own: [String]) -> RunDiagnosis? {
+        if any(poisoned, own) { return RunDiagnosis(.poisonedSession, .text) }
+        if any(image, own) { return RunDiagnosis(.imageProcessing, .text) }
+        if any(unknownSession, own) { return RunDiagnosis(.unknownSession, .text) }
+        if trace.result == nil, trace.error == nil, matches(unknownSessionOnStderr, trace.stderr) { return RunDiagnosis(.unknownSession, .text) }
+        return nil
+    }
+
+    /// The API error the run ended on, the result's own fields over it. A
+    /// rejected window is the reason only of a refusal by a limit.
+    static func merged(_ trace: RunTrace) -> ClaudeErrorEvidence {
+        var evidence = trace.error ?? ClaudeErrorEvidence()
+        if let own = trace.result.flatMap(ClaudeErrorEvidence.read) { evidence = own.over(evidence) }
+        if evidence.limit == nil, let limit = trace.limit, limit.rejected { evidence.limit = limit }
+        return evidence
+    }
+
+    /// The class the words say. The failed result's own words, or the API
+    /// error's, when there are any; standard error and the output's plain lines
+    /// only when there are none: an MCP server's «401 Unauthorized» is not the
+    /// provider speaking.
+    static func byWords(_ trace: RunTrace, own: [String], evidence: ClaudeErrorEvidence, now: Date) -> RunDiagnosis? {
+        var said = own
+        if !evidence.text.isEmpty { said.append(evidence.text) }
+        let errors = trace.stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        var structured = true
+        if said.isEmpty {
+            structured = false
+            said = trace.plain + errors
+        }
+        let lines = said.joined(separator: "\n").split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return nil }
+        let whole = lines.joined(separator: "\n")
+        if matches(account, whole) { return RunDiagnosis(.accountAction, .text) }
+        // The login prompt anywhere; a token failure only in a failed run's own
+        // fields, since a model may write those words as prose.
+        if any(loginPrompt, lines) || (structured ? matches(tokenFailure, whole) : any(tokenFailureOnStderr, errors)) {
+            return RunDiagnosis(.loginRequired, .text, link: loginLink(trace, own: own))
+        }
+        if matches(credits, whole) { return RunDiagnosis(.quotaAction, .text) }
+        let resetsAt = trace.limit.flatMap { $0.rejected ? $0.resetsAt : nil } ?? QuotaReset.parse(whole, now: now)
+        if matches(modelLimit, whole) { return RunDiagnosis(resetsAt == nil ? .modelQuota : .quota, .text, resetsAt: resetsAt) }
+        if matches(quota, whole) { return RunDiagnosis(resetsAt == nil ? .quotaAction : .quota, .text, resetsAt: resetsAt) }
+        if matches(connection, whole) { return RunDiagnosis(.connection, .text) }
+        if matches(transient, whole) { return RunDiagnosis(.busy, .text) }
+        if matches(modelNotFound, whole) { return RunDiagnosis(.modelNotFound, .text) }
+        return nil
     }
 }

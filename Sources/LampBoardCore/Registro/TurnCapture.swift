@@ -66,6 +66,8 @@ public enum TurnCapture {
     ///   down» by its words.
     public static func events(from turn: Turn, open: [(key: String, title: String)] = []) -> [RegistroEvent] {
         var out: [RegistroEvent] = []
+        var turn = turn
+        turn.text = SecretRedaction.text(turn.text, known: [])
         let blocks = fields(in: turn.text)
         var declared = false
 
