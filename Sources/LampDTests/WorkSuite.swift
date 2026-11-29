@@ -293,9 +293,9 @@ enum WorkSuite {
                 t.expectNil(m.run(t0 + 105), "no agent is started")
                 t.expectEqual(m.states(), ["cancelled"])
                 let team = TaskRecord.TeamRef(project: "shop", role: "ceo")
-                t.expectEqual(m.executor.start(RunSuite.spec(p, "hand"), origin: .person, team: team, now: t0 + 106), .refused("ceo of shop is paused (manual)"))
+                t.expectEqual(m.executor.start(RunSuite.spec(p, "hand"), origin: .person, team: team, now: t0 + 106), .refused("ceo of shop may not run: Paused: you"))
                 try role { $0.holds = []; $0.state = .terminated }
-                t.expectEqual(m.executor.start(RunSuite.spec(p, "hand"), origin: .person, team: team, now: t0 + 107), .refused("ceo of shop is terminated"))
+                t.expectEqual(m.executor.start(RunSuite.spec(p, "hand"), origin: .person, team: team, now: t0 + 107), .refused("ceo of shop may not run: ceo is no longer a role"))
                 m.look(t0 + 300)
                 t.expectEqual(m.launcher.units.count, 1)
                 // And what its life says beside the row, asked at each start.

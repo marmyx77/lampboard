@@ -32,6 +32,10 @@ extension TeamCommand {
         case .role(let w): who = w
         case .refused(let why): return Output(text: why, code: 2)
         }
+        // One that is over, or a store that does not open, starts nobody.
+        if case .no(let why) = RoleGate(paths: paths).ask(project, who), !RoleGate(paths: paths).mayWait(project, who) {
+            return Output(text: "skip not_invokable: \(why); nothing was started", code: 3)
+        }
         let scope = WakeDesk.Scope(project: project, role: who)
         let team = teams.projects[project] ?? .init(mode: .flat, director: nil)
         let ours = executorRuns(paths, scope)
@@ -139,6 +143,10 @@ extension TeamCommand {
         }
         let scope = WakeDesk.Scope(project: project, role: who)
         let stopped = RegistroSwitches(paths: paths).stopped(project: project)
+        // A role kept still keeps its wake for when it goes on; one that is over takes none (D230).
+        let gate = RoleGate(paths: paths)
+        let answer = gate.ask(project, who)
+        if case .no(let why) = answer, !gate.mayWait(project, who) { return Output(text: why, code: 3) }
         let payload = text?.trimmed.nilIfEmpty.map { Engine.JSON.object(["text": .string($0)]) }
         do {
             try TaskLedger(paths: paths).transact(now: now) { tx in
@@ -150,7 +158,7 @@ extension TeamCommand {
                 if stopped, let known = try tx.get(Engine.Wake.self, wake.id) { try WakeDesk.hold(tx, known, .stopped) }
             }
             return stopped ? Output(text: "\(project) is stopped: the wake of \(who) is kept, and goes when it is resumed", code: 3)
-                : Output(text: "a wake of \(who) waits for the next round", code: 0)
+                : Output(text: answer.goes ? "a wake of \(who) waits for the next round" : "a wake of \(who) waits until it goes on (\(answer.words))", code: 0)
         } catch {
             return Output(text: "\(error)", code: 1)
         }

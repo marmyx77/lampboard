@@ -14,6 +14,8 @@ extension WakeDesk {
         /// What its role reads first: in its system prompt, or before everything else
         /// where there is none.
         var preamble: String?
+        /// The project's goal, in a line.
+        var goal: String?
         /// What a director reads, as it stood just before the claim.
         var entries: [RegistroDigest.Entry] = []
         /// The answers among them that are its own to hear.
@@ -60,7 +62,7 @@ extension WakeDesk {
         record.instructionsAtStart = footing.instructionsAtStart ?? record.instructionsAtStart
         record.spec.instructions = TeamWaker.instructions(project: team.project, director: team.role, wakes: claimed,
                                                           digest: RegistroDigest.lines(entries), handoff: footing.note,
-                                                          preamble: record.spec.adapter == .claude ? nil : footing.preamble)
+                                                          preamble: record.spec.adapter == .claude ? nil : footing.preamble, goal: footing.goal)
         // A role's deferred tasks, ended: this run carries what they waited for.
         for other in try tx.all(Engine.Execution.self, where: "project = ? AND role = ? AND status = 'deferred' AND id <> ?",
                                 [.text(team.project), .text(team.role), .text(record.id)]) {

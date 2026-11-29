@@ -94,12 +94,22 @@ extension RegistroCommand {
         // A role proposal carries the role it proposes, and never a default (P13).
         if kind == .roleProposal {
             if let json = need("proposal") {
-                guard let proposal = try? JSONDecoder().decode(RoleProposal.self, from: Data(json.utf8)) else {
-                    return .failed(#"--proposal is not a role proposal: {"role":…,"name":…,"why":…,"instructions":…,"tokens":…}"#)
+                let proposal: RoleProposal
+                switch RoleProposal.read(Data(json.utf8), project: project) {
+                case .success(let read): proposal = read
+                case .failure(let problems): return .failed("--proposal: " + problems.lines.joined(separator: "; "))
                 }
-                let problems = proposal.problems()
-                guard problems.isEmpty else { return .failed("--proposal: " + problems.joined(separator: "; ")) }
+                let team = teams.projects[project]
+                var routed = false
+                if case .toDirector = RegistroRouting.admit(item, mode: team?.mode ?? .flat, director: team?.director) { routed = true }
+                switch proposal.admission(project: project, routed: routed, in: state) {
+                case .new: break
+                case .same(let item): return .wrote([], echo: item)
+                case .refused(let why): return .failed("--proposal: " + why)
+                }
                 item.proposal = proposal
+                item.identityKey = proposal.identity(project, routed: routed, in: state)
+                if item.detail == nil { item.detail = proposal.words }
                 if item.options.isEmpty { item.options = proposal.options }
             }
             if let why = RoleProposal.refusal(item) { return .failed(why) }

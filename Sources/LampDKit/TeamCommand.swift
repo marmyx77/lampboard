@@ -122,10 +122,23 @@ extension TeamCommand {
                 }
             }
             if !events.isEmpty { try RegistroStore(paths: paths).append(events) }
+            lines += Self.ended(leaving, project: project, paths: paths, now: now)
             lines += applied.notes.map { "· \($0)" }
             return Output(text: lines.joined(separator: "\n"), code: 0)
         } catch {
             return Output(text: "✗ teams.json not written: \(error)", code: 1)
+        }
+    }
+
+    /// The roles that left are ended: their runs stopped, and said while one is not.
+    static func ended(_ roles: [String], project: String, paths: LampDPaths, now: Date) -> [String] {
+        guard !roles.isEmpty, let runs = SystemdRoleRuns(paths: paths, environment: ProcessInfo.processInfo.environment) else { return [] }
+        let keeper = RoleKeeper(paths: paths, runs: runs, now: { now })
+        return roles.compactMap { role in
+            do {
+                guard let left = try keeper.end(project: project, role: role) else { return nil }
+                return left.state == .terminated ? "\(role) ended" : "\(role) is ending: \(left.operation?.pendingReason ?? left.state.rawValue)"
+            } catch { return "\(role) could not be ended: \(error)" }
         }
     }
 

@@ -1,6 +1,14 @@
 import Foundation
 import LampBoardCore
 
+extension RunCancellation {
+    /// Asked at a terminal: by the person, or by the agent it is.
+    public static func asked(of caller: Caller, session: String?, reason: String?, at: Date) -> RunCancellation {
+        if case .agent = caller { return .requested(by: .agent, id: session?.nilIfEmpty ?? "an agent", reason: reason ?? "Stop", at: at) }
+        return .requested(by: .user, id: "lampd task stop", reason: reason ?? "Stop", at: at)
+    }
+}
+
 /// Stop (E-X1, E-X2): written first, with who and why; then the unit; and called
 /// done only when nothing of it is alive. A second Stop joins the first.
 extension TaskExecutor {
@@ -72,6 +80,11 @@ extension TaskExecutor {
             if let last = try tx.all(Engine.Run.self, where: "execution = ?", [.text(id)], order: "n").last { throw AlreadyEnded(run: last.id, state: last.state) }
             return nil
         }
+        return try askStop(tx, run: run, request)
+    }
+
+    static func askStop(_ tx: StoreTransaction, run: Engine.Run, _ request: RunCancellation) throws -> (run: Engine.Run, ended: Bool)? {
+        let id = run.execution
         let waiting = run.state == .queued || run.state == .scheduled
         let outcome = try tx.move(Engine.Run.self, run.id, seen: run.state, event: .stop, by: "stop") {
             $0.stopRequestedAt = request.at

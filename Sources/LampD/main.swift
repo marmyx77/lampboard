@@ -49,13 +49,16 @@ import Darwin
 //   lampd task run --spec <file.json> a task run headless, by Claude Code or a command; the result as the executor's contract
 //                                     (exit 0 pass, 1 fail, 3 can't tell)
 //   lampd task start --spec <file.json> [--auto]   the same task as a transient systemd unit, its row written first
-//                                     (exit 0 launched, 3 held by a cap, 1 refused or failed)
+//                                     (exit 0 launched, 3 held by a cap or queued, 1 refused or failed)
 //   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
 //   lampd task stop --id <task>       its run stopped: written first, done only when its process is gone
 //   lampd task list                   the tasks and their last runs
 //   lampd task live [--id <task>] [--json]   the runs going: what each does, how long it has written nothing
 //   lampd task log --id <task> [--run n] [--follow] [--show tools|errors] [--find words] [--json | --raw]   a run's log (30 days)
 //   lampd task quiet --id <task> --wait <minutes> | --fine   the person's word on a run that writes nothing
+//   lampd costs [--by role|model|…]   what was spent, and what is missing of the figure
+//   lampd costs accounts [--set a …]  how each account is billed, its fee, what went through it
+//   lampd budget list | set | raise | keep | close | log   the caps: changed by the person alone
 //   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
@@ -64,6 +67,20 @@ import Darwin
 //   lampd team apply --folder f [--files -]                 a team from the Hub written, checked, put in teams.json
 //   lampd team live                                         every team as it runs, as JSON (what the Mac draws)
 //   lampd team files --folder f                             a team's files, as JSON (where «Change team…» starts)
+//   lampd role test --project p [--role r] [--no-hello] [--json]   a role's environment tested: its folder, its agent's program
+//                                     and version, how it signs in, then the agent asked to say hello (that spends; --no-hello
+//                                     does not). Exit 0 pass, 3 to look at, 1 failed. No credential file is opened
+//   lampd role list --project p [--json] | pause|resume|terminate|retry --project p --role r   a role's life (D230): the person's
+//                                     to ask, never an agent's. Pause stops its run; resume lifts your pause alone; exit 3 while a
+//                                     process of it is still there
+//   lampd role chart --project p [--role r] [--json]   the team as a tree, or who one role answers to
+//   lampd role files|read|write|remove --project p --role r [--path f]   a role's files: read by anybody, changed by the person
+//   lampd role approve|reject --project p --role r   your answer to the proposal of that role: a yes writes it, tests it, and
+//                                     only then it is ready (the test starts its agent once and spends)
+//   lampd role may --project p --role r --propose on|off   whether a role may propose another: the person's to say
+//   lampd role template [--name coder|qa|security|ux] [--as <name>] [--project p]   the words a new role starts from
+//   lampd goal show|set --project p [--text t] [--measure m --target n --current n] [--by day] [--status s] [--owner r]
+//                                     a project's one goal, the person's to set; an agent may say --current
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //                                     (a turn already running is not interrupted)
@@ -96,7 +113,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | round | team | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | round | team | role | goal | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -194,6 +211,11 @@ case "item", "voce":
         FileHandle.standardOutput.write(data)
         exit(0)
     }
+    // A role proposal is not an agent's to answer, nor a role's to write that may not (D232).
+    if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment)) { fail(why, code: 1) }
+    // A cap's card is the person's alone: its answer raises the cap.
+    if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
+       let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst()), inSession: mine != nil) {
         // What the person does from a phone or a terminal, carried out here and now.
@@ -222,6 +244,10 @@ case "item", "voce":
         }.first
         do { try store.append(events) } catch { fail("\(error)", code: 1) }
         if let refused { fail(refused, code: 1) }
+        // Answered here, a role proposal is carried out here.
+        for event in events {
+            if case .answered(let item, _, _, _, _, _) = event.change { ItemDesk(paths: paths).hire(item) }
+        }
         // A write that merged into an existing item answers with that item's id,
         // so that «item show» finds it.
         let state = store.state()
@@ -341,10 +367,8 @@ case "task":
         }
     }
     func executor() -> TaskExecutor {
-        guard let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) else {
-            fail("no systemd-run on this machine: the executor needs systemd --user", code: 1)
-        }
-        return executor
+        if let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) { return executor }
+        fail("no systemd-run on this machine: the executor needs systemd --user", code: 1)
     }
     switch arguments.dropFirst().first {
     case "run":
@@ -371,9 +395,7 @@ case "task":
         guard let id = option("id") ?? option("project").flatMap({ project in option("role").flatMap { runner.openExecution(project: project, role: $0) } }) else {
             fail("task stop --id <task> | --project p --role r (with a run open)", code: 1)
         }
-        let session = environment["CLAUDE_CODE_SESSION_ID"].flatMap { $0.isEmpty ? nil : $0 }
-        let request = RunCancellation.requested(by: session == nil ? .user : .agent, id: session ?? "lampd task stop", reason: option("reason") ?? "Stop", at: Date())
-        let stopped = runner.stop(id: id, request)
+        let stopped = runner.stop(id: id, .asked(of: .current(environment: environment), session: environment["CLAUDE_CODE_SESSION_ID"], reason: option("reason"), at: Date()))
         print(stopped.line)
         exit(stopped.exitCode)
     case "exec":
@@ -396,19 +418,17 @@ case "task":
     case "live", "log", "quiet":
         // A run followed, and the person's word on one that is quiet (E-E19, E-Q18, E-M2).
         signal(SIGPIPE, SIG_IGN)
-        let command = RunCommand(paths: paths, environment: environment)
-        let rest = Array(arguments.dropFirst(2))
-        let output: RunCommand.Output
-        switch arguments[1] {
-        case "live": output = command.live(rest, now: Date())
-        case "quiet": output = command.quiet(rest, now: Date())
-        default: output = command.log(rest) { UnixSocket.sendAll(1, Array($0.utf8)) }
-        }
+        let output = RunCommand(paths: paths, environment: environment).run(arguments[1], Array(arguments.dropFirst(2))) { UnixSocket.sendAll(1, Array($0.utf8)) }
         if output.code != 0 { fail(output.text, code: output.code) }
         if !output.text.isEmpty { print(output.text) }
     default:
         fail("task run --spec f | start --spec f [--auto] | resume --id t | stop --id t | list | live | log --id t | quiet --id t")
     }
+
+case "costs", "budget":
+    // What was spent, and the caps: anyone sees them, only the person changes one.
+    let said = CostsVerb.run(arguments, paths: paths, environment: environment)
+    if said.code == 0 { print(said.text) } else { fail(said.text, code: said.code) }
 
 case "round":
     // One round of the Registro now: what the service does every two minutes.
@@ -446,6 +466,7 @@ case "team":
             }
             change = read
         }
+        if let why = RoleGate.applyRefusal(paths: paths, folder: folder, files: change?.files, caller: .current(environment: environment)) { fail(why, code: 1) }
         output = TeamCommand.apply(paths: paths, folder: folder, change: change, now: Date())
     case "live":
         output = TeamCommand.liveJSON(paths: paths, now: Date())
@@ -456,6 +477,49 @@ case "team":
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
              + " | apply --folder f [--files -] | live | files --folder f")
     }
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
+
+case "role":
+    let output: TeamCommand.Output
+    switch arguments.dropFirst().first {
+    case "test":
+        guard let project = option("project") else { fail("role test --project p [--role r] [--no-hello] [--json]") }
+        output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"), json: arguments.contains("--json"), environment: environment)
+    case "list", "pause", "resume", "terminate", "retry":
+        let verb = arguments[1]
+        guard let project = option("project") else { fail("role \(verb) needs --project") }
+        guard let said = RoleCommand.life(verb, paths: paths, project: project, role: option("role"), json: arguments.contains("--json"), environment: environment) else { fail("role \(verb) needs --role") }
+        output = said
+    case "approve", "reject":
+        output = RoleHireDesk.answer(arguments[1], paths: paths, project: option("project"), role: option("role"), environment: environment)
+    case "may":
+        guard let project = option("project"), let role = option("role"), let word = option("propose"), ["on", "off"].contains(word) else { fail("role may --project p --role r --propose on|off") }
+        output = RoleMay.set(paths: paths, project: project, role: role, proposes: word == "on", caller: .current(environment: environment))
+    case "template":
+        output = RoleCommand.template(option("name"), as: option("as") ?? "", project: option("project") ?? "this project")
+    case "chart":
+        guard let project = option("project") else { fail("role chart needs --project") }
+        output = RoleCommand.chart(paths: paths, project: project, role: option("role"), json: arguments.contains("--json"))
+    case "files", "read", "write", "remove":
+        let verb = arguments[1]
+        guard let project = option("project"), let role = option("role"), verb == "files" || option("path") != nil else { fail("role \(verb) needs --project and --role\(verb == "files" ? "" : " and --path")") }
+        let path = option("path") ?? ""
+        let ask: RoleCommand.FileAsk = verb == "files" ? .list(json: arguments.contains("--json")) : verb == "read" ? .read(path) : verb == "remove" ? .remove(path)
+            : .write(path, FileHandle.standardInput.readData(ofLength: RoleBundle.maxBytes + 1))
+        let (said, data) = RoleCommand.files(paths: paths, project: project, role: role, ask: ask, caller: .current(environment: environment))
+        if let data { FileHandle.standardOutput.write(data); exit(0) }
+        output = said
+    default:
+        fail("role test|list|pause|resume|terminate|retry|approve|reject|may|chart|files|read|write|remove --project p [--role r] | template")
+    }
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
+
+case "goal":
+    let output = GoalCommand.run(arguments, paths: paths, caller: .current(environment: environment), now: Date())
     if output.code == 2 { fail(output.text) }
     print(output.text)
     exit(output.code)

@@ -11,6 +11,9 @@ extension TaskExecutor {
         case role(String)
         case predecessor(String)
         case cap(ExecutorCaps.Park)
+        /// Others' runs hold the rest of a cap of the person's.
+        case heldBack(String)
+        case ended(String)
         case rejected(String)
         case gone(RunState?)
     }
@@ -18,7 +21,7 @@ extension TaskExecutor {
     /// One queued run, started: the gates again at the moment of the claim (E-Q10,
     /// E-Q11), the row, the unit. A run somebody else has moved is left to them.
     func dispatch(_ run: String, windows read: ExecutorCaps.Windows? = nil, now: Date) -> Outcome {
-        let claimed: (Engine.Run, TaskRecord)
+        let claimed: Launchable
         do {
             guard let known = try Store.open(paths).read({ tx in try tx.get(Engine.Run.self, run).flatMap { try tx.record($0.execution) } }) else {
                 return .refused("no run \(run)")
@@ -32,7 +35,13 @@ extension TaskExecutor {
         } catch {
             return .refused("\(error)")
         }
-        let (row, record) = claimed
+        let row: Engine.Run, record: TaskRecord
+        switch claimed {
+        case .go(let run, let task): (row, record) = (run, task)
+        case .capped(let block):
+            _ = try? Store.open(paths).flush()
+            return .parked(item: budgetItem(block), reason: block.reason)
+        }
         // Between the row and the unit: a check may stop the process here.
         WorkFault.reach(.launching)
         let unit = TransientUnit(name: row.unit, command: [selfPath, "task", "exec", "--id", record.id, "--run", String(row.n)],
@@ -44,14 +53,14 @@ extension TaskExecutor {
 
     /// The queued runs nobody started, oldest first, and the scheduled ones whose
     /// time came while retries are on (`RetrySwitch`); off, they wait.
-    /// - Parameter enabled: the projects whose teams' runs start; a task of no team always may.
+    /// - Parameter enabled: the projects whose teams' runs start; a task of no team, or the person's, always may.
     @discardableResult
     func dispatchDue(now: Date, enabled: Set<String>) -> [String: Outcome] {
         guard Store.exists(paths), let store = try? Store.open(paths) else { return [:] }
         if retriesOn(store) { promote(now: now) } else { unschedule(now: now) }
         let queued = (try? store.read { tx in try line(tx, now: now) }) ?? []
         var out: [String: Outcome] = [:]
-        for one in queued where one.run.project.map(enabled.contains) ?? true {
+        for one in queued where one.place.byPerson || (one.run.project.map(enabled.contains) ?? true) {
             guard out.count < ClaimBackoff.attemptsPerPass else { break }
             let person = one.place.byPerson || one.place.reason?.isPerson == true
             guard Self.backoff.allows(one.run.id, mark: mark(one.run), person: person, now: now) else { continue }
@@ -135,9 +144,10 @@ extension TaskExecutor {
     }
 
     /// `queued` → `launching`, with every gate asked in the same transaction.
-    private func claimForLaunch(_ tx: StoreTransaction, _ id: String, windows: ExecutorCaps.Windows, gate: String?) throws -> (Engine.Run, TaskRecord) {
+    private func claimForLaunch(_ tx: StoreTransaction, _ id: String, windows: ExecutorCaps.Windows, gate: String?) throws -> Launchable {
         guard let run = try tx.get(Engine.Run.self, id), run.state == .queued else { throw Held.gone(try tx.get(Engine.Run.self, id)?.state) }
-        guard let record = try tx.record(run.execution) else { throw Held.rejected("its task's line cannot be read") }
+        guard var record = try tx.record(run.execution) else { throw Held.rejected("its task's line cannot be read") }
+        if let project = run.project, let role = run.role, let why = try tx.notInvokable(.init(project: project, role: role)) { throw Held.ended(why) }
         if isStopped(record) { throw Held.stopped }
         if let why = try held(tx, record) ?? gate { throw Held.role(why) }
         // E-Q11: nothing starts behind a run whose process may still be there.
@@ -148,11 +158,34 @@ extension TaskExecutor {
         // E-Q7: what can never start is said now, not at every pass.
         if let problem = rejection(record) { throw Held.rejected(problem) }
         if case .park(let park) = try admit(record, windows: windows, tx: tx, now: tx.at) { throw Held.cap(park) }
+        // The caps of the person: held for it at its admission, or here.
+        if let block = try tx.isHeldFor(id) ? BudgetBook(tx, windows: budgetWindows).recheck(Self.work(record)) : budget(record, run: run.n, tx: tx) {
+            guard block.incident != nil else { throw Held.heldBack(block.reason) }
+            let wakes = try WakeDesk.wakes(tx, of: id, [.queued])
+            guard try tx.move(Engine.Run.self, id, seen: .queued, event: .cancel, by: "dispatcher", change: {
+                $0.errorCode = "budget"
+                $0.detail = block.reason
+                $0.stopBy = BudgetBook.stopBy
+                $0.workStarted = false
+                $0.endedAt = tx.at
+            }).won != nil else { throw Held.gone(nil) }
+            for wake in wakes { try WakeDesk.hold(tx, wake, .budget) }
+            // What its wakes carry goes on with them, when the cap does; what has none is kept to.
+            if wakes.isEmpty { try park(&record, block, tx: tx) } else {
+                record.status = .suspended
+                record.reason = BudgetBook.words(block.policy)
+                record.at = tx.at
+                try tx.put(record)
+            }
+            return .capped(block)
+        }
         let moved = try tx.move(Engine.Run.self, id, seen: .queued, event: .dispatch, by: "dispatcher")
         guard let won = moved.won else { throw Held.gone(nil) }
         try tx.tell(won)
-        return (won, record)
+        return .go(won, record)
     }
+
+    enum Launchable { case go(Engine.Run, TaskRecord), capped(BudgetBook.Block) }
 
     /// A reason that will not pass by waiting.
     func rejection(_ record: TaskRecord) -> String? {
@@ -173,6 +206,10 @@ extension TaskExecutor {
         case .role(let why): return .refused("\(run) waits: \(why)")
         case .predecessor(let other): return .refused("\(run) waits for \(other) to end")
         case .gone(let state): return .refused("\(run) is \(state?.rawValue ?? "not there")")
+        case .heldBack(let why): return .refused("\(run) waits: \(why)")
+        case .ended(let why):
+            _ = try? cancelQueued(run, status: .done, reason: why, code: "role_ended", now: now)
+            return .refused(why)
         case .cap(let park):
             guard let record = try? cancelQueued(run, status: .suspended, reason: park.reason, code: "cap", now: now) else { return .refused("\(run) was moved by somebody else") }
             let item = (try? writePark(park, record: record, now: now)) ?? "?"

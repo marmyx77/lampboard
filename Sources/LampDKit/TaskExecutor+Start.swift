@@ -30,14 +30,21 @@ extension TaskExecutor {
                 refusal: (TaskRecord?) throws -> String?) -> Outcome {
         let windows = self.windows(proposed.spec)
         let gate = proposed.team.flatMap { team in roleGate(team.project, team.role).map { "\(team.role) of \(team.project) may not run: \($0)" } }
-        enum Decision { case refuse(String), park(ExecutorCaps.Park, TaskRecord), go(String) }
+        enum Decision { case refuse(String), park(ExecutorCaps.Park, TaskRecord), capped(BudgetBook.Block), go(String) }
         let decision: Decision
         do {
             decision = try ledger.transact(now: now) { tx -> Decision in
                 let open = try tx.openRuns(of: proposed.id)
                 if let last = open.last, last.state != .launchUnsure { return .refuse("\(proposed.id) is running (run \(last.n), \(last.state.rawValue))") }
                 if let why = try refusal(try tx.record(proposed.id)) { return .refuse(why) }
-                if let why = try held(tx, proposed) ?? gate { return .refuse(why) }
+                if let why = try held(tx, proposed) ?? gate {
+                    // Held by its cap: kept to go on after a raise, not refused.
+                    var record = proposed
+                    guard try BudgetBook(tx, windows: budgetWindows).hold(Self.work(record)) != nil, open.isEmpty,
+                          let block = try budget(record, run: try tx.nextRun(of: record.id), tx: tx), block.incident != nil else { return .refuse(why) }
+                    try park(&record, block, tx: tx)
+                    return .capped(block)
+                }
                 if let last = open.last { return .refuse("\(proposed.id): run \(last.n) may have started: lampd task stop --id \(proposed.id), or wait") }
                 var record = proposed
                 if case .park(let park) = try admit(record, windows: windows, tx: tx, now: now) {
@@ -45,6 +52,11 @@ extension TaskExecutor {
                     record.reason = park.reason
                     try tx.put(record)
                     return .park(park, record)
+                }
+                // Held for it here, with the run; what only others' holds are in the way of waits its turn.
+                if let block = try budget(record, run: try tx.nextRun(of: record.id), tx: tx), block.incident != nil {
+                    try park(&record, block, tx: tx)
+                    return .capped(block)
                 }
                 try tx.put(record)
                 let run = try Self.queue(tx, record, by: "admission")
@@ -60,8 +72,16 @@ extension TaskExecutor {
         case .park(let park, let record):
             let item = (try? writePark(park, record: record, now: now)) ?? "?"
             return .parked(item: item, reason: park.reason)
+        case .capped(let block):
+            _ = try? Store.open(paths).flush()
+            return .parked(item: budgetItem(block), reason: block.reason)
         case .go(let run):
-            return dispatch(run, windows: windows, now: now)
+            let outcome = dispatch(run, windows: windows, now: now)
+            // Not refused: it waits, and goes by itself when what it waits for does.
+            if case .refused(let why) = outcome, let row = (try? Store.open(paths).read { try $0.get(Engine.Run.self, run) }) ?? nil, row.state == .queued {
+                return .queued(run: row.n, reason: why)
+            }
+            return outcome
         }
     }
 
@@ -69,8 +89,8 @@ extension TaskExecutor {
     func held(_ tx: StoreTransaction, _ record: TaskRecord) throws -> String? {
         guard let team = record.team else { return nil }
         let scope = WakeDesk.Scope(project: team.project, role: team.role)
-        if let why = try tx.notInvokable(scope) { return "\(team.role) of \(team.project) is \(why)" }
-        return try tx.pause(of: scope).map { "\(team.role) of \(team.project) is paused (\($0))" }
+        if let why = try tx.notInvokable(scope) { return "\(team.role) of \(team.project) may not run: \(why)" }
+        return try tx.pause(of: scope).map { "\(team.role) of \(team.project) may not run: \($0)" }
     }
 
     /// What the caps say of one more run of it now.
@@ -84,8 +104,7 @@ extension TaskExecutor {
     @discardableResult
     static func queue(_ tx: StoreTransaction, _ record: TaskRecord, lane: Engine.RetryLane? = nil, attempt: Int = 1,
                predecessor: String? = nil, by: String) throws -> Engine.Run {
-        let last = try tx.query("SELECT max(n) AS n FROM runs WHERE execution = ?", [.text(record.id)]).first?["n"]?.int ?? 0
-        var run = Engine.Run(execution: record.id, n: last + 1, project: record.team?.project, role: record.team?.role, state: .queued,
+        var run = Engine.Run(execution: record.id, n: try tx.nextRun(of: record.id), project: record.team?.project, role: record.team?.role, state: .queued,
                              lane: lane, attempt: attempt, predecessor: predecessor, unit: unitName(record.id),
                              account: accountKey(record.spec), at: tx.at)
         run.queuedAt = tx.at
@@ -105,6 +124,10 @@ extension StoreTransaction {
     /// The same of a role: one at a time, whatever the execution.
     func openRuns(project: String, role: String) throws -> [Engine.Run] {
         try all(Engine.Run.self, where: "project = ? AND role = ?", [.text(project), .text(role)], order: "createdAt, execution, n").filter { $0.state.isOpen }
+    }
+
+    func nextRun(of execution: String) throws -> Int {
+        (try query("SELECT max(n) AS n FROM runs WHERE execution = ?", [.text(execution)]).first?["n"]?.int ?? 0) + 1
     }
 
     func record(_ execution: String) throws -> TaskRecord? { try get(Engine.Execution.self, execution).flatMap { TaskRecord($0) } }

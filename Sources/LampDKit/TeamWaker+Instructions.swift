@@ -5,10 +5,11 @@ import LampBoardCore
 extension TeamWaker {
 
     /// The director's wake: why, what was said to it, the digest, and how to answer it.
-    static func instructions(project: String, director: String, wakes: [Engine.Wake], digest: [String], handoff: String?, preamble: String? = nil) -> String {
+    static func instructions(project: String, director: String, wakes: [Engine.Wake], digest: [String], handoff: String?, preamble: String? = nil, goal: String? = nil) -> String {
         let read = "lampd item list --project \(project) --open"
         var parts: [String] = []
         if let preamble { parts.append(preamble) }
+        if let goal { parts.append("The project's goal, the person's: \(Untrusted.line(goal))") }
         if let handoff { parts.append("Your previous session's handoff note:\n\n" + handoff) }
         parts.append("You are \(director), the director of \(project). You are woken because something changed of class since your last wake"
                      + (reasons(wakes).map { " (\($0))" } ?? "") + ".")

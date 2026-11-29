@@ -9,7 +9,9 @@ extension TaskExecutor {
     func finish(_ run: Engine.Run, _ record: TaskRecord, _ result: TaskResult, interrupted: Bool = false, now: Date, by: String = "exec") -> Bool {
         guard let settling = exited(run, now: now) else { return false }
         WorkFault.reach(.exited)
-        let event = Self.event(result, stopped: settling.stopRequestedAt != nil, interrupted: interrupted)
+        // A run its cap stopped did not fail, and did not end by itself.
+        let capped = settling.stopRequestedAt == nil && result.outcome != .pass ? stoppedByBudget(run.id) : nil
+        let event = Self.event(result, stopped: settling.stopRequestedAt != nil || capped != nil, interrupted: interrupted)
         let effects = self.effects(of: result, record: record, run: run, now: now)
         noteProgress(run, effects, now: now)
         // The task's own words, not what this run was given to read.
@@ -20,7 +22,7 @@ extension TaskExecutor {
         switch event {
         case .cancel:
             after.status = .suspended
-            after.reason = "stopped\(settling.stopBy.map { " by \($0)" } ?? "")\(settling.stopReason.map { ": \($0)" } ?? "")"
+            after.reason = capped ?? "stopped\(settling.stopBy.map { " by \($0)" } ?? "")\(settling.stopReason.map { ": \($0)" } ?? "")"
         case .interrupt:
             after.status = .unknown
             after.reason = "the machine was shutting down"
@@ -30,6 +32,7 @@ extension TaskExecutor {
         }
         if let evidence = result.run { _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) } }
         let cancellation = event == .cancel || event == .interrupt ? Self.cancellation(settling, result, interrupted: event == .interrupt, now: now) : nil
+        if capped != nil { _ = try? Store.open(paths, now: { now }).write { try BudgetBook($0).carriedByWakes(run.id) } }
         let outcome = end(settling, seen: .settling, event: event, by: by, record: after, result: result, registro: registro, now: now) { row in
             row.outcome = result.outcome
             row.failure = result.failure
@@ -41,7 +44,11 @@ extension TaskExecutor {
             row.costUsd = result.costUsd
             row.items = effects.created
             row.workStarted = row.workStarted ?? (result.session != nil || result.tokens.total > 0 ? true : nil)
-            if let cancellation {
+            if let capped {
+                row.stopBy = BudgetBook.stopBy
+                row.stopReason = capped
+                row.cause = "asked"
+            } else if let cancellation {
                 row.stopSource = cancellation.source.rawValue
                 row.stopReason = cancellation.reason
                 row.cause = cancellation.expected ? "asked" : "unexpected"
@@ -160,6 +167,9 @@ extension TaskExecutor {
             }
             out.delivered = well ? before.claimed : []
             out.returned = well ? [] : before.claimed
+            if let result, let receipt = RunReceiptReading.result(Data(TaskContract.json(result).utf8), account: try store.read({ try CostAccounts.billing($0, account: run.account) })) {
+                out.costs = RunCosts.forEnd(run: run, execution: before.execution, receipt: receipt, endedAt: now, now: now)
+            }
             out.answers = try store.read { try DeliveryDesk.carried($0, wakes: before.claimed, well: well) }
             let verdict = well ? nil : RetryPlan.after(Self.ending(event, result), chain: before.chain, now: now, sample: dice(),
                                                        notBefore: result?.failure?.resetsAt)

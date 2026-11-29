@@ -99,6 +99,13 @@ let suites: [TestSuite] = [
     RunSilenceSuite.suite,
     QueuedRunSuite.suite,
     QuotaResetSuite.suite,
+    ProbeSafetySuite.suite,
+    ProbeTablesSuite.suite,
+    RoleProposalSuite.suite,
+    RoleChainSuite.suite,
+    RoleLifecycleSuite.suite,
+    RoleWorkSuite.suite,
+    RoleEdgesSuite.suite,
     TeamsSuite.suite,
     EngineSuite.suite,
     TeamWorkSuite.suite,
@@ -234,6 +241,9 @@ let suites: [TestSuite] = [
     NodeActionsSuite.suite,
     MacNodeLinkSuite.suite,
     MacNodeSyncSuite.suite,
+    CostSuite.suite,
+    BudgetSuite.suite,
+    QuotaRowSuite.suite,
 ] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites
 
 let filter = CommandLine.arguments.dropFirst().first

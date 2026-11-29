@@ -32,6 +32,7 @@ extension TeamWaker {
         var facts = WakeAdmission.Facts()
         facts.stopped = stopped
         facts.paused = (try? Store.open(paths).read { try $0.pause(of: scope) }) ?? nil
+        facts.budget = TaskExecutor.budgetBlocks(paths, project: scope.project, role: scope.role, account: TaskExecutor.accountKey(spec("-", team: team)))
         facts.notInvokable = (try? Store.open(paths).read { try $0.notInvokable(scope) }) ?? nil
         let last = ((try? Store.open(paths).read { try $0.lastEnd(scope) }) ?? nil)
         let seen = (try? Store.open(paths).read { try WakeDesk.lastRead($0, scope) }) ?? nil
@@ -78,21 +79,20 @@ extension StoreTransaction {
             .first?["at"]?.text.flatMap(EngineRowCodec.date)
     }
 
-    private func role(_ scope: WakeDesk.Scope) throws -> Engine.Role? {
-        try all(Engine.Role.self, where: "project = ? AND role = ?", [.text(scope.project), .text(scope.role)]).first
-    }
-
-    /// Why a role's wakes wait: its holds, as lane 3 keeps them.
+    /// What holds a role that is still one: the person's pause, a cap, a life not yet standing.
     func pause(of scope: WakeDesk.Scope) throws -> String? {
-        guard let row = try role(scope) else { return nil }
-        if let hold = row.holds.first { return row.pauseReason?.rawValue ?? hold.rawValue }
-        return [.pausing, .paused].contains(row.state) ? row.pauseReason?.rawValue ?? row.state.rawValue : nil
+        guard scope.task == nil, let standing = try EngineRoleStore.read(self, "\(scope.project)/\(scope.role)") else { return nil }
+        switch RoleGate.answer(standing) {
+        case .go: return nil
+        case .held(let holds): return RoleHold.sentence(holds) ?? "Paused"
+        case .no(let why): return standing.state.isEnding ? nil : why
+        }
     }
 
-    /// Why nothing can run a role that has a life of its own: it is not here yet, or no more.
+    /// Why nothing can run a role that is no more.
     func notInvokable(_ scope: WakeDesk.Scope) throws -> String? {
-        guard let row = try role(scope) else { return nil }
-        return [.pendingApproval, .rejected, .terminating, .cleaningUp, .terminated].contains(row.state) ? row.state.rawValue : nil
+        guard scope.task == nil, let standing = try EngineRoleStore.read(self, "\(scope.project)/\(scope.role)"), standing.state.isEnding else { return nil }
+        return RoleGate.answer(standing).words
     }
 
     /// An execution's id nobody has: two in one second are two.

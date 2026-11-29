@@ -54,9 +54,11 @@ extension TaskExecutor {
               }) else { return out }
         let (record, read) = known
         out.preamble = preamble(record)
+        out.goal = record.team.flatMap { goal($0.project) }
         let (session, left) = nextSession(of: record, prompt: record.spec.adapter == .claude ? out.preamble ?? record.spec.appendSystemPrompt : nil)
         out.session = session
-        let current = RegistroCollect.instructionsFingerprint(record.spec.folder) ?? "none"
+        let current = record.team.flatMap { RoleFiles.fingerprint(folder: record.spec.folder, role: $0.role) }
+            ?? RegistroCollect.instructionsFingerprint(record.spec.folder) ?? "none"
         out.instructionsAtStart = record.instructionsAtStart
         if record.spec.adapter == .claude {
             let collect = RegistroCollect(paths: paths)
@@ -90,13 +92,23 @@ extension TaskExecutor {
     }
 
     /// Why a claimed run does not start after all.
-    enum LastGate: Equatable { case stopped, role(String), stopAsked, nothingToDo }
+    enum LastGate: Equatable { case stopped, role(String), stopAsked, nothingToDo, capped(String) }
 
     /// STOP pressed, the run stopped, or what woke it gone, since the row was written.
     func lastGate(_ run: Engine.Run, _ record: TaskRecord) -> LastGate? {
         if isStopped(record) { return .stopped }
         if let team = record.team, let why = roleGate(team.project, team.role) { return .role(why) }
         guard let store = try? Store.open(paths) else { return nil }
+        // Its cap reached since it was admitted (E-B1's last look).
+        if hasCaps(store), let block = try? store.write({ tx -> BudgetBook.Block? in
+            let book = BudgetBook(tx, windows: budgetWindows)
+            guard let block = try book.recheck(Self.work(record)) else { return nil }
+            try book.refuse(run, block)
+            return block
+        }) {
+            _ = try? store.flush()
+            return .capped(BudgetBook.words(block.policy))
+        }
         return try? store.read { tx -> LastGate? in
             if let why = try held(tx, record) { return .role(why) }
             if try tx.get(Engine.Run.self, run.id)?.state == .stopping { return .stopAsked }
@@ -111,7 +123,7 @@ extension TaskExecutor {
         case .stopped, .stopAsked:
             after.status = .suspended
             after.reason = held == .stopped ? "STOP was pressed before it started" : "stopped before it started"
-        case .role(let why):
+        case .role(let why), .capped(let why):
             after.status = .suspended
             after.reason = why
         case .nothingToDo:
@@ -125,7 +137,9 @@ extension TaskExecutor {
             $0.workStarted = false
             $0.detail = after.reason
             $0.errorCode = held == .nothingToDo ? "nothing_to_do" : "stopped_before_start"
+            if case .capped = held { $0.stopBy = BudgetBook.stopBy; $0.errorCode = "budget" }
         }
+        settleCosts(run: run.id)
     }
 
     /// The process group is gone: `running` or `stopping` → `settling`. A Stop that

@@ -352,7 +352,7 @@ enum RunSuite {
             WorkF.with(t) { p in
                 let m = Machine(p)
                 try RegistroSwitches(paths: p).setStopped(true)
-                guard case .refused(let why) = m.executor.start(spec(p), origin: .person, now: t0) else { return t.fail("started") }
+                guard case .queued(_, let why) = m.executor.start(spec(p), origin: .person, now: t0) else { return t.fail("started") }
                 t.expect(why.contains("STOP is on"), why)
                 try RegistroSwitches(paths: p).setStopped(false)
                 t.expectEqual(m.executor.dispatchDue(now: t0 + 5, enabled: []), ["t1#1": .launched(run: 1, unit: "lampboard-task-t1")])

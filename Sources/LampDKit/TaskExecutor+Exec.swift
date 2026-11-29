@@ -25,7 +25,7 @@ extension TaskExecutor {
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: spec.adapter == .command)
         recorder.start()
-        var result = TaskRunner.run(spec, process: process.tapped(by: recorder), claude: claude, home: home, deadline: deadline, limits: limits,
+        var result = TaskRunner.run(spec, process: watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), claude: claude, home: home, deadline: deadline, limits: limits,
                                     checkpoint: { try checkpoints.save($0, task: id, run: n) }, now: now)
         // Closed before anything says the run ended: its last words are in it.
         recorder.finish()
@@ -39,7 +39,10 @@ extension TaskExecutor {
         let end = now()
         keep(result, run: n)
         WorkFault.reach(.kept)
-        if finish(run, record, result, interrupted: interrupted(), now: end) { checkpoints.settle(id, n) }
+        let ended = finish(run, record, result, interrupted: interrupted(), now: end)
+        // Read before the checkpoint goes: it is a receipt too.
+        settleCosts(run: Engine.Run.id(id, n))
+        if ended { checkpoints.settle(id, n) }
         return result
     }
 

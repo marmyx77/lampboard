@@ -686,6 +686,86 @@ s = open(p).read()
 open(p, "w").write(s.replace("facts?.session?.live == true || facts?.givenTo != nil", "facts != nil", 1))
 PY
 
+chapter "A role tested, a role held"
+
+protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
+attack_swift "a role's own PATH picking the program a test runs" "ignores the caller PATH" 1 <<'PY'
+p = "Sources/LampBoardCore/Probe/ProbeEnvironment.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("var out = trusted\n", "var out = trusted.merging(role) { $1 }\n", 1))
+PY
+
+protect Sources/LampBoardCore/Probe/ClaudeEnvironmentTest.swift
+attack_swift "a passed hello taken from an answer that is an error" "an error is no hello" 1 <<'PY'
+p = "Sources/LampBoardCore/Probe/ClaudeEnvironmentTest.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("default: return output.exitCode == 0 && !(stream.result?[\"is_error\"] as? Bool == true) ? .none : .other", "default: return output.exitCode == 0 ? .none : .other", 1))
+PY
+
+protect Sources/LampBoardCore/Lifecycle/RoleStanding.swift
+attack_swift "a role started while STOP is on" "STOP weakens nothing while it is a hold" 1 <<'PY'
+p = "Sources/LampBoardCore/Lifecycle/RoleStanding.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("state == .ready && holds(with: switches).isEmpty", "state == .ready && holds.isEmpty", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/RoleChain.swift
+attack_swift "a chain that does not see a manager who is over" "a healthy chain has nothing to mend" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/RoleChain.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if over.contains(slug) { broke(.terminated, slug) }\n", "", 1))
+
+chapter "What was spent, and the caps"
+
+protect Sources/LampBoardCore/Costs/RateCard.swift
+attack_swift "a price for a receipt that is not whole" "incomplete, incompatible or priced receipts" 1 <<'PY'
+p = "Sources/LampBoardCore/Costs/RateCard.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("r.complete && r.tokens != nil", "r.tokens != nil", 1))
+PY
+
+protect Sources/LampBoardCore/Costs/RunAccount.swift
+attack_swift "a correction that changes who is billed" "another billing, another biller" 1 <<'PY'
+p = "Sources/LampBoardCore/Costs/RunAccount.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("&& a.billing == b.billing", "", 1))
+PY
+
+protect Sources/LampBoardCore/Costs/CostRange.swift
+attack_swift "a week that begins on Sunday" "the person's week, over the change of the clock" 1 <<'PY'
+p = "Sources/LampBoardCore/Costs/CostRange.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("Calendar(identifier: .iso8601)", "Calendar(identifier: .gregorian)", 1))
+PY
+
+protect Sources/LampBoardCore/Costs/BudgetPolicy.swift
+attack_swift "a cap reached only past it" "the cap is reached at it" 1 <<'PY'
+p = "Sources/LampBoardCore/Costs/BudgetPolicy.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return o.total >= amount || unpricedBlocks(o)", "return o.total > amount || unpricedBlocks(o)", 1))
+PY
+
+protect Sources/LampBoardCore/Costs/BudgetClaim.swift
+attack_swift "a raise that lifts a person's pause" "going on: once, not what a person stopped" 1 <<'PY'
+p = "Sources/LampBoardCore/Costs/BudgetClaim.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let hold = f.holds.first(where: { $0 != .budget })", "if let hold = f.holds.first(where: { $0 == .stop })", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/RoleProposal+Payload.swift
+attack_swift "other words for a role taken for the words the person read" "other words for the same role" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/RoleProposal+Payload.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return entry.item.proposal == self ? .same(entry.item.id)\n", "return true ? .same(entry.item.id)\n", 1))
+PY
+
+protect Sources/LampDKit/RoleHireDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent answering its own proposal" "an agent answers no proposal" <<'PY'
+p = "Sources/LampDKit/RoleHireDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard case .agent(let why) = caller, answers.contains(verb)", "guard case .agent(let why) = caller, answers.isEmpty, answers.contains(verb)", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract
@@ -2709,6 +2789,28 @@ attack_platform Scripts/test-lampd.sh "LAMPD_HOOK_PORT taken in a real home" "LA
 p = "Sources/LampDKit/HookRoutes.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("guard checkHome || fixture else {", "guard checkHome || fixture || port > 0 else {", 1))
+PY
+
+# The ledger and the brakes (D255-D260).
+protect Sources/LampDKit/Costs/TranscriptCosts.swift
+attack_platform Scripts/test-lampd.sh "a run's own messages counted beside its receipt" "a run's own messages are in its receipt" <<'PY'
+p = "Sources/LampDKit/Costs/TranscriptCosts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if message.headless { try aside", "if message.headless, message.at < .distantPast { try aside", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetBook+Stops.swift
+attack_platform Scripts/test-lampd.sh "a run a person stopped going on after a raise" "not a run a person stopped" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetBook+Stops.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("run.stopRequestedAt != nil && run.stopBy != Self.stopBy", "run.stopRequestedAt == .distantFuture && run.stopBy != Self.stopBy", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetedProcess.swift
+attack_platform Scripts/test-lampd.sh "a run that goes on past its cap" "a run is stopped at its cap and its task put back" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if stopping { return true }", "if stopping { return false }", 1))
 PY
 
 fi

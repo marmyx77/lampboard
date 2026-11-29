@@ -9,14 +9,41 @@ extension TaskExecutor {
         guard let tool = SystemdRunLauncher.locate(environment: environment) else { return nil }
         let me = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe"))
             ?? URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
-        var passed: [String: String] = [:]
-        for key in ["HOME", "PATH", "LANG", AppConfig.homeOverrideVariable] {
-            if let value = environment[key], !value.isEmpty { passed[key] = value }
-        }
         var executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: tool), selfPath: me, settings: config.caps,
-                                    windows: ExecutorWindows.reader(paths: paths, name: config.name), environment: passed)
+                                    windows: ExecutorWindows.reader(paths: paths, name: config.name), environment: passed(environment))
         if let systemctl = SystemctlControl.locate(environment: environment) { executor.control = SystemctlControl(tool: systemctl) }
         executor.invocation = environment["INVOCATION_ID"].flatMap { $0.isEmpty ? nil : $0 }
+        executor.circuit()
         return executor
+    }
+
+    /// What the other lanes say of a role and of a run, asked by the engine.
+    public mutating func circuit() {
+        let paths = self.paths
+        spawnedAlive = { RunIdentity($0)?.verdict() == .alive }
+        // STOP is asked by itself, and a run waits for it; the rest is the role's life.
+        roleGate = { project, role in
+            switch RoleGate(paths: paths).ask(project, role) {
+            case .go: return nil
+            case .held(let holds):
+                let own = holds.filter { $0 != .stop && $0 != .projectStop }
+                return own.isEmpty ? nil : RoleHold.sentence(own)
+            case .no(let why): return why
+            }
+        }
+        preamble = { record in
+            guard let team = record.team, let text = RoleFiles(folder: record.spec.folder, role: team.role)?.preamble() else { return nil }
+            // Whole or not at all: what is cut says something else.
+            return SystemPrompt.problem(text) == nil ? text
+                : "Before anything else, read agents/\(team.role)/\(RoleBundle.entry) in \(record.spec.folder): it says who you are. It is too long to be given to you here."
+        }
+        goal = { GoalStore(paths: paths).goal($0)?.line }
+    }
+
+    /// What the executor sets on a run's unit, of the environment it runs in.
+    static func passed(_ environment: [String: String]) -> [String: String] {
+        ["HOME", "PATH", "LANG", AppConfig.homeOverrideVariable].reduce(into: [:]) { out, key in
+            if let value = environment[key], !value.isEmpty { out[key] = value }
+        }
     }
 }

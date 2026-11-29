@@ -166,6 +166,9 @@ public struct WakeDesk {
     static func after(_ run: Engine.Run?) -> WakeAdmission.Hold {
         guard let run else { return .gathering }
         if run.errorCode == TaskExecutor.retriesOffCode { return .retryOff }
+        // The cap's, or its role's: it goes on when they do.
+        if run.stopBy == BudgetBook.stopBy { return .budget }
+        if run.stopBy == RoleDriverLive.stopBy { return .paused }
         // Nothing read it: it goes again by itself, as what never happened.
         if run.stopRequestedAt != nil { return run.stopSource == RunCancellation.Source.operator.rawValue ? .stoppedByPerson : .retryOff }
         return run.startedAt == nil || run.workStarted == false ? .gathering : .retryOff

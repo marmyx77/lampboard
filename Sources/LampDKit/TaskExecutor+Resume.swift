@@ -7,9 +7,11 @@ extension TaskExecutor {
     /// The person's: starts a deferred, suspended, cut-short or ended task again, on
     /// its last session, told what they answered meanwhile. What waits for it goes
     /// with it, whatever it waited for.
-    public func resume(id: String, now: Date) -> Outcome {
+    /// - Parameter onlyIf: refused when it stands otherwise by then.
+    public func resume(id: String, now: Date, onlyIf: TaskRecord.Status? = nil) -> Outcome {
         guard let known = (try? Store.open(paths).read { try $0.record(id) }) ?? nil else { return .refused("no task \(id)") }
         // A run given up without proof is ended by the person's word, not by a guess of ours.
+        if let onlyIf, known.status != onlyIf { return .refused("\(id) is \(known.status.rawValue)") }
         settleUnsure(id, now: now)
         if let waiting = (try? Store.open(paths).read { try $0.openRuns(of: id).first { $0.state == .scheduled } }) ?? nil { return startNow(waiting.id, now: now) }
         var record = known
@@ -26,7 +28,7 @@ extension TaskExecutor {
                 try tx.insert(wake)
                 try WakeDesk.attach(tx, wake, to: run.id)
             }
-        }) { _ in nil }
+        }) { found in onlyIf == nil || found?.status == onlyIf ? nil : "\(id) is \(found?.status.rawValue ?? "not there")" }
     }
 
     /// Its runs whose process is gone, ended; one with no proof either way is the

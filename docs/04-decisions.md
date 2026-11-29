@@ -8217,3 +8217,252 @@ retries off (found when lane 1's items met lane 2's wakes). The same for a run p
 
 **Signal to revisit.** A failure that the role could have repaired, and nobody told it.
 
+
+## D249 · One run, whoever holds it: whose Stop it is says what its wakes wait for
+
+**Decided.** A role's pause, its end and a cap stop a run as a Stop, written first, with `stopBy`
+`role` or `budget`; the person's comes before both. What the run had read is given back and waits
+for whose Stop it was: the role, the cap, the person. A wake admitted again after a raise is the
+work that goes on, and the cap's own claim on that run is given up, so one raise starts one run.
+
+A start admitted behind another run of its role, or with only others' holds in the way of a cap,
+is `queued`, not refused: it goes by itself. A person's queued run goes whether or not its
+project's teams are on. The role's files are its system prompt, whole or not at all; the goal is
+in what a wake reads, so that a figure of it that moves begins no new session.
+
+**Why.** Told by SIGTERM alone, a pause looked like a machine going down and left the task
+unknown; and a raise started the stopped run and the wake it had given back, two runs for one
+cause.
+
+**Discarded.** A cap over a role refused at the start because its role is paused by it: what was
+asked would be lost for the raise.
+
+**Signal to revisit.** A role that should run two things at once.
+
+## D230 · A role has a life and several holds; STOP is a hold that is read, never kept
+
+**Decided.** A role is asked for, prepared, tried, ready, paused and back, ended
+(`RoleLifecycle`, Paperclip's table). It can be held for several reasons at once: each is
+lifted by whoever put it, and the role goes on only when none is left.
+
+- `manual` and `budget` are stored with the role. **STOP and a project's stop are not**: they
+  are holds read from the switches themselves at every question, so there is no moment in
+  which the switch is on and the hold is not. Paperclip projects a company's pause into each
+  agent's row and blocks on the company meanwhile; here the switch alone is the fact.
+- While a switch is on, no phase begins but a stopping and an end. A turn already running is
+  not interrupted by STOP, as it never was; a pause of the role is what stops its runs.
+- The person's *Resume* on a role lifts `manual` alone.
+- A role that was working before roles had a life is ready, never tried, and nothing is
+  started for it.
+- A phase that spends (the test) is taken only by a pass a person asked for: the round's own
+  pass takes the others. No retry that spends starts by itself until its brakes ship with it.
+
+**Why.** A stored copy of STOP can be late, and a late STOP is the defect STOP exists to
+prevent.
+
+**Signal to revisit.** A role that starts under STOP, or stays still after it with no hold
+shown.
+
+## D231 · A role's environment is tested by what its run would be, and copies nothing
+
+**Decided.** `lampd role test` looks at the role's folder, its agent's program, its version
+and the names of the sign-in variables, then asks the agent to say hello.
+
+- The hello is the run's own: its environment (systemd's for the user, and over it what the
+  executor sets, taken from the running service and not from the shell that asks), its
+  folder, its account, and for Claude Code its command line, made by the run's code. What is
+  said of the sign-in is what that agent was given. What could not be had as a run has it is
+  said, and the test is then no pass. Its first form told of a key and of Bedrock the agent
+  never received (29 November 2026).
+- The program is found as the run finds it; the role's settings choose neither it nor its
+  loader, shell start-up or proxy. A relative folder of the PATH is skipped.
+- A check and a log hold fixed words, an exit code and an error's type: never what the agent
+  printed, which can be a key. Paperclip copies the first line of Codex's and opencode's
+  output into their checks; here it does not.
+- **No credential file is opened**: Codex's `auth.json` is looked for by its size, and no key
+  is written to a file for a test. An agent whose configuration holds its keys beside its
+  model is not read for it.
+- Antigravity's hello is skipped and said so: how it answers without a terminal is not known.
+- A person's own command is looked for and not started: started with no task, it would do its
+  work.
+- The hello spends, so STOP holds it and `--no-hello` leaves it out.
+
+**Why.** A role found broken at its first wake costs a wake and an item; a test that leaks a
+key costs the account.
+
+**Signal to revisit.** A test that passes for a role whose first run cannot sign in.
+
+## D232 · Who asks of a role is the person, and that is read, not declared
+
+**Decided.** Pause, resume, end, retry, approve and reject of a role, and its project's goal,
+are the person's. `lampd` reads who runs it (`Caller`): the variables an agent's program
+gives its children, the unit of a run in the cgroup, the programs above it. Any one is an
+agent. An agent may say where a goal's measure stands, and no more.
+
+- Nothing is granted: Paperclip lets an agent with a grant resume another; here none.
+- It is a fence, not a wall: a program of the same account can write the same files, or ask
+  systemd to start it elsewhere. What it stops is an agent lifting its own hold in passing.
+
+**Why.** An option that says «I am the person» is one an agent can write.
+
+**Signal to revisit.** A hold lifted, or a role approved, that the person did not ask.
+
+## D233 · A run is over when systemd says its unit has no process
+
+**Decided.** Pausing and ending a role asks systemd to stop each run's unit, writes down
+first why (`roleStops`: the run, the holds the pause began with), and goes on only when the
+unit is said inactive. What systemd does not say is not an end: the role stays pausing, with
+the reason, and the round asks again, 2 s doubling to 60.
+
+- A pause stops its role's runs alone, never those below it. An end also stops those of the
+  roles it leaves with nobody to answer to; they are not ended.
+- A start whose launch timed out, and a run given up for lost, are asked too.
+- A role that leaves by «Change team» is ended after the change is written. Its folder is
+  moved, as before, never deleted.
+
+**Why.** A role removed while its process went on working was the defect: the process had
+nobody above it and nobody saw it.
+
+**Signal to revisit.** A role that stays pausing with no process of its own.
+
+## D234 · A yes to a role proposal is carried out by the node, once, as it was asked
+
+**Decided.** «Add», from the Mac, a phone or `lampd role approve`, is one answer in the
+Registro. The node that keeps it makes the role: the hire is a row (`roleHires`) taken with
+the proposal as it was when the yes came, then the role's files, its life, its name in
+`teams.json`, one hello, ready. Each step found done is not done again; a hello that was
+begun and cut short is not begun again by itself.
+
+- **Only the role's own `AGENTS.md` and the sidecar are written**, the sidecar added to as it
+  stands, and only when the team read back is the old one with that role and no other change.
+- The role's life begins before its name is in `teams.json`: a role nobody tried never stands
+  as one of before.
+- **A failure opens the item again with the reason**, and the next yes is another try. A role
+  whose test failed stays in the team, not startable.
+- In an org chart a role's proposal waits for its director, and is not the person's; the
+  director's, word for word the same, is another item, and only a yes to that one makes a role.
+- STOP holds a yes before anything is written; the round carries it when STOP is lifted. The
+  hello is spent on the person's yes, once.
+- **An agent answers no proposal**, by any verb, and adds no role to a team that is there
+  (`team apply`). Paperclip lets an agent with a grant hire without approval; here none.
+- **The same words are one proposal** whoever says them, where Paperclip makes «Sam 2» for
+  another run: one person reads both. Other words for the same role are refused while the
+  first is open, and are another item afterwards: a new proposal never takes the place of the
+  words the person read.
+- A yes said before this machine first looked is not carried: it was the Mac's to write.
+- **A passed test is worth the same again** (`roleProofs`) while everything it used is as it
+  was: environment, program, account, its sign-in file by time and size, folder, words, under
+  a key of the machine's. A credential that cannot be named makes no proof.
+- **A role's end closes its caps in the same write** (T-L18). A life begun again under its name
+  finds them open and off: Paperclip's next agent has another id, here the name is the id.
+
+**Why.** The Mac answered first and wrote after, so a phone's yes added nothing and a refused
+write lost the proposal.
+
+**Signal to revisit.** A role written twice, or one ready that never said hello.
+
+## D255 · Every receipt of a run is kept, and what is charged is read from all of them
+
+**Decided.** What says what a run took — its kept result, the last checkpoint, what its
+process was seen to spend, its session's transcript — is a receipt, kept in `costReceipts`
+and never changed. What is charged is one pure reading of all of them (`RunAccount`): the
+first whole one fixes who is billed and how, a later one of the same source that counts at
+least as much takes its place, a partial one is a lower bound until a whole one comes, and
+one that says something else is a **debt**: kept, shown, charged by nobody. The events are
+then made what it says; the one before is superseded, and is in no total. The sums are made
+from the events each time: there is no stored counter to be left behind by a kill.
+
+**Why.** Paperclip reaches the same figures by the order of its writes, and needs locks,
+fences and a spool for it. Read from everything at once, the order a receipt came in, and
+how often, change nothing.
+
+**Discarded.** Adding the difference as an event of its own: two ways to say the same total.
+
+**Signal to revisit.** A debt that a person cannot settle by looking at it.
+
+## D256 · What a plan includes is worth what it is worth, and is owed by nobody
+
+**Decided.** A run on a plan keeps the dollars Claude Code says, and a conversation's tokens
+the list price of their model, under `subscription_included`: shown as what it is worth,
+never added to what is owed. Owed is everything else that has a price, unknown billing
+included. What has no price is counted as such beside the sum, never as zero. Which of the
+two an account is comes from the run itself, then from what the person registered; never
+from its use. A model with no card has no price.
+
+**Why.** Paperclip shows $0.00 for a subscription and LampBoard showed the dollars as spent;
+both are wrong, and a cap over either counts nothing or the wrong thing.
+
+**Signal to revisit.** A provider that bills a plan by the dollar.
+
+## D257 · A message is its id, and a run's messages are its receipt's
+
+**Decided.** A team's conversations are read from their transcripts, only what is new, a
+message counted once by Claude Code's own id wherever it is read. A headless message is not
+counted by itself: it is kept aside, and belongs to the run of its session, whose receipt
+has it already; a run that left no receipt is charged from them. One no run explains is
+counted after two hours, when none can claim it. Which is headless is what the record says
+of itself (`entrypoint`), not the clock.
+
+**Why.** Counting both a run's receipt and its transcript is the double count; telling them
+apart by time breaks when the clock goes back.
+
+**Signal to revisit.** A transcript whose records do not say how they were made.
+
+## D258 · A cap's hold is what the cap sees, and nobody stores it
+
+**Decided.** A scope is held while its cap is reached: read from the ledger and the runs that
+go on, each time. The incident is what was said about it, and the stop what was asked: rows.
+So a raise, a cap put off, a correction or a new week lift the hold by themselves and can
+lift nothing else; a person's pause, STOP and a project's stop are somebody else's words and
+are not touched. A cap over a role tells that role's keeper, in the same transaction, to put or
+take away its own `budget` hold (`RoleGate.budget`), so that the role pauses and stands again
+by it: what starts work reads the cap, not the hold. `keep` leaves it stopped and closes the card; the same cap in the same
+window does not ask again.
+
+**Why.** T-B13: the budget's release must never be the person's resume. A hold nobody stores
+cannot be lifted wrongly, or left behind by a kill.
+
+**Discarded.** Paperclip's `pauseReason = budget` on every scope.
+
+**Signal to revisit.** A hold that must outlive the reason for it.
+
+## D259 · A cap is in tokens, dollars owed, worth, or percent of an account's window
+
+**Decided.** Four units. Tokens are the four counters together. Owed leaves out what a plan
+includes; worth does not. Percent is the account's own window as it was read from the
+account, and is unknown when it was not or its reset has passed: unknown opens nothing and
+closes nothing. Windows are the person's week and month in the zone they had when they set
+the cap, all its life, or rolling. Warning at 80% unless said: one card a window, that
+stops nothing. Usage with no price stops a cap in dollars unless the person lets it, and
+never one in tokens.
+
+**Why.** Paperclip's caps are in billed cents and count nothing on a subscription.
+
+**Signal to revisit.** A provider whose window is not a percent.
+
+## D260 · What a cap stopped goes on once, by the person's raise and by nothing else
+
+**Decided.** A stop and its going on are one row (`budgetStops`), written before anything is
+stopped. The person's raise — the card, the verb, or a cap set past what was spent — marks
+what that cap stopped; the next round starts each once, through the executor's own resume,
+which refuses a second. Not what a person stopped, before the raise or after; not what a
+person's pause or STOP holds, which waits for it; not what went on by hand. A window that
+ends lifts the hold and starts nothing. Of a role's own wakes only the last goes on. A start
+that failed or did not answer is not tried again.
+
+**Why.** Nothing starts by itself before its brakes; the raise is the person's word that it
+should.
+
+**Signal to revisit.** The automatic resume at a quota's reset (E-L4): it uses this row.
+
+## D261 · Each account's windows are read with its own sign-in, and kept apart
+
+**Decided.** The executor reads the windows of the account a run would use: its folder's own
+sign-in and nothing else, kept in a file of its own for ten minutes. The default account is
+the machine's own sign-in too: the figures of another account hosted on the machine are not
+taken for its.
+
+**Why.** A team on a second account was `unknown`, and a machine signed out took the first
+hosted account's percentages for its own.
+
+**Signal to revisit.** A provider with no such endpoint.
