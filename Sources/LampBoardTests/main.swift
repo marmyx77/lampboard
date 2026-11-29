@@ -89,6 +89,7 @@ let suites: [TestSuite] = [
     TodaySuite.suite,
     TaskContractSuite.suite,
     RunErrorSuite.suite,
+    SecretRedactionSuite.suite,
     RunStreamSuite.suite,
     QuotaResetSuite.suite,
     TeamsSuite.suite,

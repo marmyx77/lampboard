@@ -2414,6 +2414,12 @@ Paperclip.
 What each model of a run took, all of them or none, and who its dollars are owed to
 (D218). Ported from Paperclip.
 
+### `SecretRedaction.swift`, `SecretScan.swift`, `SignedLinks.swift`
+Credentials out of a text before it is kept, shown or cut (E20): `SecretRedaction.text`, the
+values the run was given in every form, what a name says is a secret (options, assignments,
+JSON's fields, escaped or not), what is one by its shape; a link signed for one operation
+stays usable. Linear in the text. Ported from Paperclip.
+
 ### `UsageCheckpoint.swift`
 What a run had spent when it was last looked at, and when a checkpoint is due. Ported from
 Paperclip.
