@@ -238,6 +238,8 @@ extension TeamCommand {
             return Output(text: "\(raw) is not an absolute folder", code: 2)
         }
         let project = (folder as NSString).lastPathComponent
+        // A save left half written is mended before the team is read.
+        if TeamsConfig.load(paths.teamsFile).projects[project]?.folder == folder { _ = try? TeamDesk(paths: paths, folder: folder, now: { now }).adopted() }
         // Before anything is written: what the caps are told of is what changed.
         let was = TeamFolder.check(folder: folder).team
         if let change {
@@ -385,6 +387,8 @@ extension TeamCommand {
             guard let folder = teams.projects[project]?.folder else { return nil }
             var live = TeamLive.make(folder: folder, check: TeamFolder.check(folder: folder), state: state, ledgers: ledgers,
                                      stopped: switches.stopped(project: project), now: now)
+            // In the folder and not in teams.json, it is nobody's role.
+            if let known = teams.projects[project]?.roles { live.roles.removeAll { !known.contains($0.slug) } }
             live.directorSession = teams.projects[project]?.directorSession
             live.roles = lives(live.roles, project: project, paths: paths)
             live.projectStopped = switches.projectStopped(project)

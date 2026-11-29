@@ -36,7 +36,7 @@ enum RoleWorkGivenSuite {
     static func off(_ b: Bench, _ role: String, _ setting: RoleInteraction) { _ = RoleSwitches.may(paths: b.paths, project: b.project, role: role, patch: .init(deny: [setting.rawValue]), json: false, caller: .person) }
     static func reset(_ b: Bench, _ role: String, _ setting: RoleInteraction) { _ = RoleSwitches.may(paths: b.paths, project: b.project, role: role, patch: .init(reset: [setting.rawValue]), json: false, caller: .person) }
 
-    static let suite = TestSuite("lampd: work given to a role", who + lives + settings + policy + screen)
+    static let suite = TestSuite("lampd: work given to a role", who + strangers + lives + settings + policy + screen)
 
     static let who: [TestCase] = [
         bench("which role runs a command: the run it is in, by its unit, and no other that begins like it; the conversation of a run, the director's; an agent that is none; the person") { t, b in
@@ -47,8 +47,8 @@ enum RoleWorkGivenSuite {
             t.expectEqual(actor(TaskExecutor.unitName("core-qa-1")), qa)
             t.expectEqual(actor(TaskExecutor.unitName("core-cto-2")), cto)
             t.expectEqual(actor(TaskExecutor.unitName("core-qa-1") + "-2"), qa, "a unit of its own")
-            t.expectEqual(actor(TaskExecutor.unitName("core-qa-12")), someone, "another unit")
-            t.expectEqual(actor(TaskExecutor.unitName("core-qa")), someone)
+            t.expectEqual(actor(TaskExecutor.unitName("core-qa-12")), .stranger, "another unit: a run nobody knows has no role's rights")
+            t.expectEqual(actor(TaskExecutor.unitName("core-qa")), .stranger)
             let session = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222"
             try TaskLedger(paths: b.paths).write(runs: [TaskRunRecord(task: "core-qa-1", run: 1, unit: TaskExecutor.unitName("core-qa-1"), phase: .finished, at: b.now, account: "a", session: session)])
             t.expectEqual(actor(nil, session), qa)
@@ -57,13 +57,66 @@ enum RoleWorkGivenSuite {
             t.expectEqual(actor(nil, other), ceo)
             t.expectEqual(actor(TaskExecutor.unitName("core-cto-2"), other), cto, "the unit before the conversation")
             t.expectEqual(actor(TaskExecutor.unitName("core-qa-1"), session, .person), .person)
-            t.expectEqual(actor(nil, "not an id"), someone)
+            t.expectEqual(actor(nil, "not an id"), .stranger)
         },
     ]
 
     static func life(_ b: Bench, _ role: String, _ state: RoleState, _ holds: [RoleHold] = []) throws {
         try b.store.update("core-exec-team/\(role)") { _ in RoleStanding(id: "core-exec-team/\(role)", state: state, holds: holds, operation: RoleOperation(id: "o"), updatedAt: b.now) }
     }
+
+    static let strangers: [TestCase] = [
+        bench("verify3: whose session it is is read below the outermost agent above, not from what a command cleans or changes of its own; with none above, from its own") { t, b in
+            let a = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222"
+            func session(_ mine: String?, _ above: [(String, [String: String])]) -> String? {
+                Caller.session(environment: mine.map { ["CLAUDE_CODE_SESSION_ID": $0] } ?? [:], above: above.map { (name: $0.0, variables: $0.1) })
+            }
+            t.expectEqual(session(nil, [("bash", [:]), ("claude", ["CLAUDE_CODE_SESSION_ID": "x"]), ("zsh", [:])]), nil, "what claude was itself given is not the session")
+            t.expectEqual(session(nil, [("bash", ["CLAUDE_CODE_SESSION_ID": a]), ("claude", [:])]), a, "env -u below claude is read through")
+            t.expectEqual(session(other, [("env", ["CLAUDE_CODE_SESSION_ID": a]), ("claude", [:])]), a, "nor is another's taken")
+            t.expectEqual(session(other, [("bash", ["CLAUDE_CODE_SESSION_ID": other]), ("sh", ["CLAUDE_CODE_SESSION_ID": a]), ("claude", [:])]), a, "the outermost below the agent")
+            t.expectEqual(session(other, [("claude", [:])]), other, "the agent's own child")
+            t.expectEqual(session(other, [("zsh", [:])]), other, "with no agent above, what it was given")
+            t.expectEqual(session(nil, [("bash", [:]), ("claude", ["X": "y"]), ("codex", [:]), ("sh", ["CLAUDE_CODE_SESSION_ID": a])]), nil, "below the outermost agent alone")
+        },
+        bench("verify3: an agent nobody knows the role of — no run, no conversation — gives, says, settles and writes for nobody's items; its own claims of none, as before") { t, b in
+            let stranger = RoleAssignment.Actor.stranger
+            t.expectEqual(RoleAssignDesk.actor(paths: b.paths, caller: .agent("x"), cgroup: "", session: nil), stranger)
+            t.expectEqual(RoleAssignDesk.actor(paths: b.paths, caller: .agent("x"), cgroup: "", session: "not an id"), stranger)
+            t.expectEqual(RoleAssignDesk.actor(paths: b.paths, caller: .agent("x"), cgroup: "", session: "11111111-1111-4111-8111-111111111111"), someone, "a conversation that is no role's")
+            item(b, "qa's", "qa"); item(b, "mine", nil)
+            for verb in ["say", "note", "resolve", "withdraw", "give", "snooze", "join"] {
+                t.expect(does(b, [verb, "--item", "qa's", "--text", "x", "--to", "x"], by: stranger)?.contains("whose you are is not known") == true, verb)
+                t.expectNil(does(b, [verb, "--item", "qa's", "--text", "x", "--to", "x"], by: .person), verb)
+            }
+            t.expectNil(does(b, ["say", "--item", "mine", "--text", "x"], by: stranger), "nobody's item")
+            t.expect(give(b, "qa's", "you", by: stranger)?.contains("not known") == true)
+            t.expect(does(b, ["new", "--kind", "question", "--project", b.project, "--title", "t", "--role", "qa"], by: stranger)?.contains("whose role this is is not known") == true)
+            t.expectNil(does(b, ["new", "--kind", "question", "--project", b.project, "--title", "t"], by: stranger))
+            t.expect(RoleHireDesk.refusal(["item", "new", "--kind", "role_proposal", "--project", b.project, "--title", "t"], paths: b.paths, caller: .agent("x"), actor: stranger)?.contains("who proposes it is not known") == true)
+        },
+        bench("verify3: item gone of a role there, or of a conversation that is there, is the person's; relink of a role's conversation is its role's alone") { t, b in
+            let session = "22222222-2222-4222-8222-222222222222", of = "33333333-3333-4333-8333-333333333333"
+            _ = try TeamCommand.updateTeams(b.paths) { $0.projects[b.project]?.directorSession = session }
+            item(b, "q", "qa")
+            for actor in [ceo, cto, someone, RoleAssignment.Actor.stranger] {
+                for owner in ["core-exec-team/qa", "core-exec-team/ceo", "core-exec-team#\(session)"] {
+                    t.expect(does(b, ["gone", "--owner", owner], by: actor)?.contains("Only the person says it is gone") == true, "\(owner)")
+                }
+                t.expectNil(does(b, ["gone", "--owner", "core-exec-team/left"], by: actor), "one that is no role any more")
+                t.expectNil(does(b, ["gone", "--owner", "core-exec-team#\(of)"], by: actor), "a conversation nobody knows")
+                t.expect(does(b, ["relink", "--from", session, "--to", of], by: actor == ceo ? cto : actor)?.contains("a conversation of ceo's") == true, "\(actor)")
+            }
+            t.expectNil(does(b, ["relink", "--from", session, "--to", of], by: ceo), "the director rotates its own")
+            t.expectNil(does(b, ["relink", "--from", of, "--to", session], by: someone))
+            t.expect(does(b, ["relink", "--from", of, "--to", "44444444-4444-4444-8444-444444444444"], by: .stranger)?.contains("not known") == true)
+            t.expectNil(does(b, ["gone", "--owner", "core-exec-team/qa"], by: .person))
+            // By the real binary: the role's items stay its own.
+            let out = TeamDeskSuite.lampd(b, ["item", "gone", "--owner", "core-exec-team/qa"], agent: true)
+            t.expect(out.code == 1 && out.err.contains("Only the person says it is gone"), out.err)
+            t.expectNil(store(b).state()["q"]?.ownerGoneTo)
+        },
+    ]
 
     static let lives: [TestCase] = [
         // theirs: server/src/services/agent-assignability.ts#assertAssignableAgent at dadbc495

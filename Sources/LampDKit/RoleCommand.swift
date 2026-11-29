@@ -61,7 +61,7 @@ public enum RoleCommand {
         guard let folder = team.folder else { return no("\(project) names no folder in teams.json") }
         guard let slug = role ?? team.director else { return no("\(project) has no director: say --role") }
         guard let package = TeamFolder.check(folder: folder).team else { return no("\(project)'s team folder has problems: lampd team check \(folder)") }
-        guard let found = package.role(slug) else { return no("\(slug) is not a role of \(project)") }
+        guard let found = package.role(slug), team.roles?.contains(slug) ?? true else { return no("\(slug) is not a role of \(project)") }
         // The director runs by the adapter teams.json names, as the waker starts it.
         let byCommand = slug == team.director && team.adapter == .command
         return .success((slug, base(team, agent: byCommand ? .command : AgentChoice(found.settings.agent), folder: folder, paths: paths)))

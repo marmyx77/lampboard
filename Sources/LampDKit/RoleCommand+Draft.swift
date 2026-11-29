@@ -32,11 +32,15 @@ extension RoleCommand {
                     try drafts.drop(id)
                     return said("\(id) is dropped")
                 case "finish":
-                    let item = try drafts.finish(id)
-                    let action = RegistroAction(item: item, verb: .answer, option: RoleProposal.add)
-                    var desk = ItemDesk(paths: paths)
-                    desk.hire = { _ in }
-                    _ = try desk.write(action, device: "lampd role", now: now())
+                    // One at a time: two that finish it at once make one proposal and say one yes.
+                    let item = try FileLock.with(paths.stateDirectory + "/role-draft.lock") {
+                        let item = try drafts.finish(id)
+                        guard let entry = RegistroStore(paths: paths).state()[item], RoleProposal.stage(of: entry) != .preparing else { return item }
+                        var desk = ItemDesk(paths: paths)
+                        desk.hire = { _ in }
+                        _ = try desk.write(RegistroAction(item: item, verb: .answer, option: RoleProposal.add), device: "lampd role", now: now())
+                        return item
+                    }
                     guard let done = hire(item) else { return said("\(id): the yes is kept; it could not be carried out now", 3) }
                     switch done.state {
                     case .ready: return said("\(done.project)/\(done.role) is in the team, tested and ready")

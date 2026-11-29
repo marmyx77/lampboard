@@ -211,7 +211,7 @@ case "item", "voce":
     }
     // A role proposal is not an agent's to answer, nor a role's to write that may not (D232).
     let actor = RoleAssignDesk.current(paths: paths, environment: environment)
-    if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment), actor: actor, session: environment["CLAUDE_CODE_SESSION_ID"]) { fail(why, code: 1) }
+    if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment), actor: actor, session: Caller.session(environment: environment)) { fail(why, code: 1) }
     // Another's item, or work for another role: what the person allows it (D272).
     if let why = RoleAssignDesk(paths: paths).refusal(arguments, by: actor) { fail(why, code: 1) }
     // A cap's card is the person's alone: its answer raises the cap.

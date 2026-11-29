@@ -438,7 +438,7 @@ enum RoleSetupSuite {
             H.desk(b).round(); try b.keeper.pass()
             t.expectEqual(try b.store.all(), [])
             t.expectEqual(b.probe.calls, [])
-            t.expectEqual(b.gate("early-one"), .go, "there is nothing there to hold")
+            t.expectEqual(b.gate("early-one"), .no("early-one is not a role of core-exec-team"), "a draft is nobody to start")
             t.expectNil(H.team(b)?.role("early-one"))
             t.expectEqual(H.store(b).state().all.count, 0)
             t.expect(draft(b, ["finish", "--id", "d1"]).text.contains("tokens is missing"))
