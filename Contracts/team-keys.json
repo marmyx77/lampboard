@@ -68,7 +68,11 @@
     "Team.command": {"effect": "engine", "reads": [["Sources/LampDKit/TeamWaker+Director.swift", "team.command : nil"]]},
     "Team.configDir": {"effect": "engine", "reads": [["Sources/LampDKit/TeamWaker+Director.swift", "configDir: team.configDir"]]},
     "Team.maxTurns": {"effect": "engine", "reads": [["Sources/LampDKit/TeamWaker+Director.swift", "maxTurns: team.maxTurns"]]},
-    "Team.tokens": {"effect": "engine", "reads": [["Sources/LampDKit/TeamWaker+Director.swift", "tokenBudget: team.tokens"]]}
+    "Team.tokens": {"effect": "engine", "reads": [["Sources/LampDKit/TeamWaker+Director.swift", "tokenBudget: team.tokens"]]},
+    "Team.timeoutSeconds": {"effect": "engine", "reads": [["Sources/LampDKit/TeamWaker+Director.swift", "timeoutSeconds: team.timeoutSeconds"]]},
+    "Team.inactivitySeconds": {"effect": "engine", "reads": [["Sources/LampDKit/TeamWaker+Director.swift", "inactivitySeconds: team.inactivitySeconds"]]},
+    "Team.model": {"effect": "engine", "reads": [["Sources/LampDKit/TeamWaker+Director.swift", "model: adapter == .claude ? team.model"]]},
+    "Team.effort": {"effect": "engine", "reads": [["Sources/LampDKit/TeamWaker+Director.swift", "effort: adapter == .claude ? team.effort"]]}
   },
   "carried": {
     "RoleSettings.agent": "settings.agent = RoleSettings.Agent(rawValue: proposal.agent)",

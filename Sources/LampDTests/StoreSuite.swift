@@ -169,7 +169,7 @@ enum StoreSuite {
                 t.expect(!EngineHealth.doctor(p).filter { $0.verdict == .red }.isEmpty, "doctor is red")
                 let started = EngineHealth.start(p, executor: true)
                 t.expect(started.problem?.contains("newer lampd") == true, "the service's start says it, and goes on")
-                let edited = [StoreMigration(1, "the contract", StoreMigrations.all[0].sql + " ")]
+                let edited = [StoreMigration(1, "the contract", StoreMigrations.all[0].sql + " ")] + StoreMigrations.all.dropFirst()
                 t.expect(error { _ = try Store.open(p, migrations: edited + later) }.map { "\($0)".contains("other words") } == true, "an edited step")
             }
             with(t) { p in
@@ -215,13 +215,13 @@ enum StoreSuite {
                 let copies = try FileManager.default.contentsOfDirectory(atPath: Store.backups(p))
                 t.expect(copies.count == 1 && copies[0].hasSuffix("-before-90.db"), "\(copies)")
                 let copy = try SQLiteConnection(path: Store.backups(p) + "/" + copies[0], create: false)
-                t.expectEqual(try copy.run("SELECT number FROM migrations").compactMap { $0["number"]?.int }, [1], "as it was")
+                t.expectEqual(try copy.run("SELECT number FROM migrations").compactMap { $0["number"]?.int }.sorted(), StoreMigrations.all.map(\.number), "as it was")
                 t.expectEqual(try copy.run("SELECT id FROM runs").compactMap { $0["id"]?.text }, ["a#1"], "with its rows")
                 _ = try Store.open(p, migrations: StoreMigrations.all + later)
                 t.expectEqual(try FileManager.default.contentsOfDirectory(atPath: Store.backups(p)).filter { $0.hasSuffix(".db") }.count, 1, "opened again, nothing is applied")
                 // A step of another lane's, with a lower number, coming after: applied, gaps and all.
                 let late = StoreMigration(33, "late", "CREATE TABLE late (id TEXT PRIMARY KEY NOT NULL) STRICT;")
-                t.expectEqual(try Store.open(p, migrations: StoreMigrations.all + [late] + later).appliedSteps(), [1, 33, 90, 91], "a lower number, later")
+                t.expectEqual(try Store.open(p, migrations: StoreMigrations.all + [late] + later).appliedSteps(), (StoreMigrations.all.map(\.number) + [33, 90, 91]).sorted(), "a lower number, later")
                 let wrong = StoreMigration(95, "wrong", "CREATE TABLE half (id TEXT); INSERT INTO nowhere VALUES (1);")
                 t.expect(error { _ = try Store.open(p, migrations: StoreMigrations.all + [late] + later + [wrong]) } != nil, "refused")
                 let after = try Store.open(p, migrations: StoreMigrations.all + [late] + later)

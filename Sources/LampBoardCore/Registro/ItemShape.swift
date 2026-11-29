@@ -130,6 +130,9 @@ public struct ItemAsked: Sendable, Hashable {
         slots = item.slots.map { $0.map(Self.plain) }
     }
 
+    /// A title as it is compared.
+    static func words(_ title: String) -> String { plain(title) }
+
     /// Letters and digits, in lower case, one space between words: a number is part
     /// of what is asked.
     static func plain(_ text: String) -> String {

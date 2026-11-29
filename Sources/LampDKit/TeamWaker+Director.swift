@@ -39,6 +39,12 @@ extension TeamWaker {
         if let last = executor.lastSession(project: project, role: director) {
             session = last.session
             instructionsAtStart = last.instructionsAtStart
+            // The last run left its session behind: a fresh one, from its handoff.
+            if adapter == .claude, session == nil, let dropped = last.dropped,
+               let handoff = RegistroCollect(paths: paths).handoff(session: dropped), SessionHandoff.hasHistory(handoff) {
+                note = handoff
+                rotatedFrom = dropped
+            }
         }
         // Rotation between turns, from the handoff (§9): Claude Code's transcript says when.
         if adapter == .claude, let old = session {
@@ -57,7 +63,8 @@ extension TeamWaker {
         let spec = TaskSpec(id: Self.taskId(project: project, role: director, now: now), adapter: adapter, folder: folder,
                             instructions: Self.instructions(project: project, director: director, digest: digestLines, handoff: note),
                             session: session, maxTurns: team.maxTurns, tokenBudget: team.tokens, configDir: team.configDir,
-                            command: adapter == .command ? team.command : nil)
+                            command: adapter == .command ? team.command : nil, timeoutSeconds: team.timeoutSeconds, inactivitySeconds: team.inactivitySeconds,
+                            model: adapter == .claude ? team.model : nil, effort: adapter == .claude ? team.effort : nil)
         let outcome = executor.start(spec, origin: .auto, team: .init(project: project, role: director),
                                      rotatedFrom: rotatedFrom, instructionsAtStart: instructionsAtStart, now: now)
         if case .launched = outcome {

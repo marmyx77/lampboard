@@ -230,11 +230,7 @@ case "item", "voce":
         // What the person does from a phone or a terminal, carried out here and now.
         let desk = ItemDesk(paths: paths)
         let now = Date()
-        if let why = desk.refusal(action, now: now) {
-            desk.keep(action, device: device, now: now)
-            fail(why, code: 1)
-        }
-        do { _ = try desk.write(action, device: device, now: now) } catch { fail("\(error)", code: 1) }
+        do { if let refused = try desk.take(action, device: device, now: now) { fail(refused.why, code: 1) } } catch { fail("\(error)", code: 1) }
         desk.follow(action, device: device, now: now)
         _ = try? RequestDesk(paths: paths).reconcile(RegistroStore(paths: paths).state(), now: now)
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
@@ -409,7 +405,7 @@ case "task":
         // A task run headless (§13 step 7), here and now: the spec in, the
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
-        let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
+        let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(stopsOnSignals: true), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
                                     home: environment["HOME"] ?? paths.home)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
@@ -428,7 +424,7 @@ case "task":
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
         let team = executor().ledger.snapshot().tasks[id]?.team
         guard let result = executor().exec(id: id, run: run,
-                                           process: SkilledProcess(LiveTaskProcess(), paths: paths, selfPath: selfPath,
+                                           process: SkilledProcess(LiveTaskProcess(stopsOnSignals: true), paths: paths, selfPath: selfPath,
                                                                    scope: team.map { RunScope(project: $0.project, role: $0.role) }),
                                            claude: TaskRunner.locateClaude(environment: environment),
                                            home: environment["HOME"] ?? paths.home) else {

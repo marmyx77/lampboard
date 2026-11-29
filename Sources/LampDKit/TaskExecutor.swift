@@ -24,6 +24,8 @@ public struct TaskExecutor {
     /// What the unit's process gets of this one's environment.
     public var environment: [String: String]
     public var deadline: TimeInterval
+    /// The grace, the inactivity limit and the rest of a run's process.
+    public var limits = RunLimits()
 
     public init(paths: LampDPaths, launcher: UnitLauncher, selfPath: String, settings: ExecutorCaps.Settings = .init(),
                 windows: @escaping (TaskSpec) -> ExecutorCaps.Windows, environment: [String: String] = [:],

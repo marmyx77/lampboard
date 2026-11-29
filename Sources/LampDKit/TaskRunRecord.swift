@@ -32,10 +32,12 @@ public struct TaskRunRecord: Codable, Equatable, Sendable {
     public var costUsd: Double?
     public var items: [String]
     public var detail: String?
+    /// What the run left beside its answer.
+    public var evidence: RunEvidence?
 
     public init(task: String, run: Int, unit: String, phase: Phase, at: Date, account: String,
                 outcome: TaskOutcome? = nil, failure: TaskFailure? = nil, session: String? = nil, tokens: TaskTokens? = nil,
-                costUsd: Double? = nil, items: [String] = [], detail: String? = nil) {
+                costUsd: Double? = nil, items: [String] = [], detail: String? = nil, evidence: RunEvidence? = nil) {
         self.task = task
         self.run = run
         self.unit = unit
@@ -49,11 +51,12 @@ public struct TaskRunRecord: Codable, Equatable, Sendable {
         self.costUsd = costUsd
         self.items = items
         self.detail = detail
+        self.evidence = evidence
     }
 
     /// The spending a cap counts: the dollars said, else the tokens counted.
     public var spend: ExecutorCaps.Spend? {
-        guard phase == .finished else { return nil }
+        guard phase == .finished || (phase == .lost && tokens != nil) else { return nil }
         return ExecutorCaps.Spend(at: at, usd: costUsd, tokens: tokens?.total ?? 0)
     }
 }

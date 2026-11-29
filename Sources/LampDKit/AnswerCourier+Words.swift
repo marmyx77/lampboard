@@ -50,7 +50,7 @@ extension AnswerCourier {
     static let lateAfter: TimeInterval = 3600
 
     static func title(_ entry: RegistroState.Entry) -> String {
-        entry.item.title.split(whereSeparator: \.isNewline).joined(separator: " ")
+        Untrusted.line(entry.item.title)
     }
 
     /// What the agent an item is given to reads: the item, what it says, and
@@ -58,8 +58,8 @@ extension AnswerCourier {
     public static func gift(_ entry: RegistroState.Entry) -> String {
         let item = entry.item
         var parts = ["From the person's Inbox, given to you: \(item.id) «\(title(entry))» [\(item.owner.project)]."]
-        if let detail = item.detail?.trimmed.nilIfEmpty { parts.append(String(detail.prefix(2000))) }
-        if let step = item.step { parts.append("The step: \(step)") }
+        if let detail = item.detail?.trimmed.nilIfEmpty { parts.append("What it says. " + Untrusted.quoted(String(detail.prefix(2000)))) }
+        if let step = item.step { parts.append("The step:\n" + Untrusted.fence(step)) }
         if let link = item.link { parts.append("The link: \(link.url)") }
         parts.append(item.kind == .problem
             ? "It leaves the Inbox when its check passes, not on your word."

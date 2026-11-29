@@ -330,23 +330,34 @@ lampd task run --spec task.json
 ```json
 {"id": "t1", "adapter": "claude", "folder": "/abs/path/to/project",
  "instructions": "Write the summary in summary.md.", "session": null,
- "maxTurns": 20, "tokenBudget": 2000000, "configDir": null}
+ "maxTurns": 20, "tokenBudget": 2000000, "configDir": null, "timeoutSeconds": null,
+ "inactivitySeconds": null, "model": null, "effort": null,
+ "appendSystemPrompt": null}
 ```
 
 - With `"adapter": "claude"` it runs `claude -p --output-format stream-json --verbose` in the folder, the
   instructions on standard input, `--resume` and `--max-turns` when the spec says
-  so, `CLAUDE_CONFIG_DIR` from `configDir`. Edits are accepted; the tools are Read,
+  so, `--model`, `--effort` and `--append-system-prompt` when the spec says so (a model the
+  installed Claude Code is too old for is refused before anything starts),
+  `CLAUDE_CONFIG_DIR` from `configDir`. A `session` that is no Claude Code id (a UUID)
+  is not resumed, and one that does not exist is replaced by a fresh one, once (D217). Edits are accepted; the tools are Read,
   Write, Edit, Glob and Grep; permissions are never skipped. Never the home folder.
 - It prints `id`, `adapter`, `outcome`, `text`, `session` (the one to resume),
   `tokens` (`input`, `cacheWrite`, `cacheRead`, `output`, `calls`), `failure`
-  (`category`, `detail`, `resetsAt`) or `null`, `costUsd`, `items`, `products` (the
-  files it wrote), `startedAt`, `endedAt`. Every key is there; an absent value is
+  (`category`, `detail`, `resetsAt`, and beside them `code`, `family`, `source`,
+  `cause` and `link`) or `null`, `costUsd`, `items`, `products` (the files it wrote),
+  `startedAt`, `endedAt`, `run` (what it left beside its answer: the model, receipts,
+  whether the count is the whole, the signal that ended it, the session it replaced,
+  what was stopped). Every key is there; an absent value is
   `null`.
-- `pass` (exit 0) is a clean exit with a text and no failure. `fail` (exit 1): a
-  failure with its category — `loginRequired` is the person's, `quotaExhausted`
-  waits for `resetsAt`, `transient` is retried, an empty text is «empty result».
-  `cantTell` (exit 3): the run could not start, ran past its hour, or left no
-  result record. A malformed spec exits 2 and runs nothing.
+- `pass` (exit 0) is a result that says success, with a text: how the process exits
+  after it changes nothing. `fail` (exit 1): a failure with its category —
+  `loginRequired` is the person's, `quotaExhausted` waits for `resetsAt` or, with none,
+  for the person, `transient` is a busy provider or a lost connection — and its `code`,
+  finer; `unclassified` is a failure nobody can name, and is shown (D215). An empty text
+  is «empty result». Nothing is retried by itself. `cantTell` (exit 3): the run could not
+  start, ran past its time (`timeoutSeconds`, an hour when it says none, 0 for no end),
+  did nothing for thirty minutes (`inactivitySeconds`, 0 for never), was stopped from outside, or left no result record. A malformed spec exits 2 and runs nothing.
 - With `"adapter": "command"` the spec also has `command`, the absolute path of an
   executable. lampd runs it with no arguments in the folder, writes the spec's
   JSON on its standard input, and stops it at the same deadline. It writes one

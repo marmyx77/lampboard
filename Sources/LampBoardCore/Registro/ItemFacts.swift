@@ -268,7 +268,7 @@ extension ItemFacts {
             if message.text.count > ItemMessage.maxText { message.text = String(message.text.prefix(ItemMessage.maxText)) + "…" }
             // Said there, or carried with its answer: it has no way of its own.
             guard message.by == "you", message.what != "spoke", message.what != "files",
-                  message.what != "stale" else { return Message(message: message) }
+                  message.what != "stale", message.what != "late" else { return Message(message: message) }
             // The last answer's way is the item's; an earlier one was replaced.
             // One that stands no more keeps the stage it had.
             let way = message.what == "answer" && message.id == answer && entry.closed?.reason == .answered ? entry.delivery : word.way

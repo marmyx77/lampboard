@@ -18,9 +18,21 @@ public struct TaskSpec: Codable, Sendable, Equatable {
     /// For the `command` adapter, and only for it: the absolute path of the
     /// executable that runs the task.
     public var command: String?
+    /// Seconds it may take, 0 for no end; nil is the executor's hour.
+    public var timeoutSeconds: Int?
+    /// Seconds with neither output nor work after which it is stopped, 0 for
+    /// never; nil is half an hour.
+    public var inactivitySeconds: Int?
+    /// The model, and how hard it thinks; nil is the account's own choice.
+    public var model: String?
+    public var effort: String?
+    /// Added to the end of Claude Code's system prompt (`SystemPrompt`): another
+    /// text than the session's own starts a fresh one.
+    public var appendSystemPrompt: String?
 
     public init(id: String, adapter: TaskAdapter, folder: String, instructions: String, session: String? = nil,
-                maxTurns: Int? = nil, tokenBudget: Int? = nil, configDir: String? = nil, command: String? = nil) {
+                maxTurns: Int? = nil, tokenBudget: Int? = nil, configDir: String? = nil, command: String? = nil,
+                timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil, appendSystemPrompt: String? = nil) {
         self.id = id
         self.adapter = adapter
         self.folder = folder
@@ -30,10 +42,15 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         self.tokenBudget = tokenBudget
         self.configDir = configDir
         self.command = command
+        self.timeoutSeconds = timeoutSeconds
+        self.inactivitySeconds = inactivitySeconds
+        self.model = model
+        self.effort = effort
+        self.appendSystemPrompt = appendSystemPrompt
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command
+        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command, timeoutSeconds, inactivitySeconds, model, effort, appendSystemPrompt
     }
 
     /// Every field written, a missing value as `null`: the other adapters read
@@ -49,6 +66,11 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         try c.encodeOrNull(tokenBudget, forKey: .tokenBudget)
         try c.encodeOrNull(configDir, forKey: .configDir)
         try c.encodeOrNull(command, forKey: .command)
+        try c.encodeOrNull(timeoutSeconds, forKey: .timeoutSeconds)
+        try c.encodeOrNull(inactivitySeconds, forKey: .inactivitySeconds)
+        try c.encodeOrNull(model, forKey: .model)
+        try c.encodeOrNull(effort, forKey: .effort)
+        try c.encodeOrNull(appendSystemPrompt, forKey: .appendSystemPrompt)
     }
 
     /// Why this task cannot run, or nil.
@@ -58,6 +80,15 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         if instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "a task needs instructions" }
         if let maxTurns, maxTurns < 1 { return "maxTurns must be at least 1" }
         if let tokenBudget, tokenBudget < 1 { return "tokenBudget must be at least 1" }
+        if let model, model.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,199}$"#, options: .regularExpression) == nil { return "model is a model's name" }
+        if let effort, !ClaudeModelGate.efforts.contains(effort) { return "effort is one of \(ClaudeModelGate.efforts.joined(separator: ", "))" }
+        if let appendSystemPrompt, let problem = SystemPrompt.problem(appendSystemPrompt) { return problem }
+        if let timeoutSeconds, timeoutSeconds != 0, !(10...7 * 86_400).contains(timeoutSeconds) {
+            return "timeoutSeconds is 0 for none, or from 10 s to 7 days"
+        }
+        if let inactivitySeconds, inactivitySeconds != 0, !(60...86_400).contains(inactivitySeconds) {
+            return "inactivitySeconds is 0 for never, or from a minute to a day"
+        }
         if let configDir, !configDir.hasPrefix("/") { return "configDir must be an absolute path" }
         if let session, session.trimmingCharacters(in: .whitespaces).isEmpty { return "session is a session id or null" }
         switch adapter {
