@@ -120,7 +120,7 @@ public struct EnvInput: Codable, Sendable, Equatable {
     static func read(_ fields: [String: Frontmatter.Value], role: String?, project: String?, file: String, _ problems: inout [String]) -> [EnvInput] {
         guard let env = fields["inputs"]?.map?["env"]?.map else { return [] }
         return env.keys.sorted().compactMap { key in
-            guard key.range(of: #"^[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) != nil else {
+            guard key.range(of: #"^[A-Za-z_][A-Za-z0-9_]*\z"#, options: .regularExpression) != nil else {
                 problems.append("\(file) input \"\(key)\" is not an environment variable's name.")
                 return nil
             }
@@ -140,8 +140,9 @@ public struct EnvInput: Codable, Sendable, Equatable {
 /// separator in it or without (`MYAPIKEY`, `AUTHTOKEN`).
 public enum SecretName {
     public static func matches(_ key: String) -> Bool {
-        let flat = key.lowercased().filter { $0 != "_" && $0 != "-" }
-        return ["apikey", "accesstoken", "authtoken", "token", "secret", "password", "passwd", "credential", "privatekey", "bearer", "jwt",
+        let lower = key.lowercased(), flat = lower.filter { $0 != "_" && $0 != "-" }
+        if lower == "key" || lower.hasSuffix("_key") || lower.hasSuffix("-key") { return true }
+        return ["apikey", "auth", "accesstoken", "authtoken", "token", "secret", "password", "passwd", "credential", "privatekey", "bearer", "jwt",
                 "cookie", "connectionstring"].contains { flat.contains($0) }
     }
 }

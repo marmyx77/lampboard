@@ -26,6 +26,14 @@ enum ArgumentsSuite {
                   ["item", "note", "--item", "q1", "--text", "x"]]),
         ("catalog", [["catalog", "check", "/tmp/nowhere", "--write"], ["catalog", "list", "/tmp/nowhere"], ["catalog", "show", "/tmp/nowhere", "--ref", "x"],
                      ["catalog", "file", "/tmp/nowhere", "--ref", "x", "--path", "y"], ["skill", "audit", "/tmp/nowhere"]]),
+        ("skill", [["skill", "list"], ["skill", "show", "--skill", "x"], ["skill", "file", "--skill", "x", "--path", "y"], ["skill", "add", "/tmp/nowhere"],
+                   ["skill", "update", "--skill", "x"], ["skill", "reset", "--skill", "x"], ["skill", "remove", "--skill", "x"], ["skill", "new", "--name", "x"],
+                   ["skill", "edit", "--skill", "x", "--version", "1"], ["skill", "rename", "--skill", "x", "--name", "y"], ["skill", "fork", "--skill", "x"],
+                   ["skill", "scan", "/tmp/nowhere"], ["team", "inputs", "--folder", "/tmp/nowhere"], ["team", "export", "--folder", "/tmp/nowhere", "--zip", "/tmp/x.zip"],
+                   ["team", "install", "/tmp/x.zip", "--folder", "/tmp/nowhere"], ["team", "chat", "--project", "shop"]]),
+        ("routine", [["routine", "new", "--project", "shop", "--title", "x"], ["routine", "list"], ["routine", "show", "--routine", "x"],
+                     ["routine", "schedule", "--routine", "x", "--cron", "c", "--zone", "z"], ["routine", "on", "--trigger", "x"], ["routine", "run", "--routine", "x"], ["routine", "tick"],
+                     ["routine", "when", "--cron", "c", "--zone", "z"]]),
         ("team", [["team", "apply", "--folder", "/tmp/nowhere", "--files", "-"], ["team", "wake", "--project", "shop"],
                   ["team", "done", "--project", "shop"]]),
         ("task", [["task", "run", "--spec", "/tmp/none.json"], ["task", "start", "--spec", "/tmp/none.json"],
@@ -50,7 +58,7 @@ enum ArgumentsSuite {
                     t.expect(refused(LampDArguments.check(verb + [odd])), "\(said) \(odd)")
                 }
                 // Help right after the verb too, before what it needs.
-                let path = verb.prefix { !$0.hasPrefix("-") }.prefix(verb.count > 1 && ["item", "voce", "team", "task", "devices", "projects", "catalog", "skill"].contains(verb[0]) ? 2 : 1)
+                let path = verb.prefix { !$0.hasPrefix("-") }.prefix(verb.count > 1 && ["item", "voce", "team", "task", "devices", "projects", "catalog", "skill", "routine"].contains(verb[0]) ? 2 : 1)
                 for help in ["--help", "-h"] { t.expect(refused(LampDArguments.check(Array(path) + [help])), "\(path) \(help)") }
             }
         }

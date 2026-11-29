@@ -44,6 +44,9 @@ public enum TeamWriter {
         if team.mode == .org, let director = team.director { lines.append("director: \(director)") }
         lines.append("account: \(team.account)")
         if let budget = team.budget { lines.append("budget: \(budget)") }
+        if let origin = team.origin {
+            lines += ["origin:", "  id: \(quote(origin.id))"] + [("key", origin.key), ("hash", origin.hash)].compactMap { name, value in value.map { "  \(name): \(quote($0))" } }
+        }
         let standard = RoleSettings()
         var roles: [String] = []
         for role in team.roles {

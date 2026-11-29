@@ -160,7 +160,7 @@ public struct SkillRow: Sendable, Equatable {
     static func repository(_ raw: String) -> String? {
         let match = raw.range(of: #"github\.com[:/][^/\s]+/[^/#?\s]+"#, options: [.regularExpression, .caseInsensitive])
         let path = match.map { String(raw[$0].dropFirst("github.com/".count)) } ?? raw
-        guard match != nil || raw.range(of: #"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil else { return nil }
+        guard match != nil || raw.range(of: #"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z"#, options: .regularExpression) != nil else { return nil }
         let parts = path.split(separator: "/").map(String.init)
         return parts.count == 2 ? "\(parts[0])/\(SkillSource.bareRepository(parts[1]))" : nil
     }

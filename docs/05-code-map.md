@@ -1,13 +1,13 @@
 # Code map
 
-~152,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~155,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  48,531 lines · 314 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  49,717 lines · 323 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  29,658 lines · 179 files   2058 cases, instantaneous
+  LampBoardTests/  30,032 lines · 181 files   2087 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         11,153 lines · 101 files   lampd: the Linux machine's service
-  LampD/              717 lines · 1 files   lampd's command line
-  LampDTests/         5,825 lines · 24 files   lampd's suite, on Linux
+  LampDKit/         12,357 lines · 108 files   lampd: the Linux machine's service
+  LampD/              729 lines · 1 files   lampd's command line
+  LampDTests/         6,658 lines · 26 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2424,6 +2424,9 @@ TestFlight upload, reading mail — goes on.
 When something runs by the clock. Pure: no timer is on, and nothing here starts anything;
 the scheduler's tick, when it comes, is the caller.
 
+### `RoutineTick.swift`
+What a schedule comes to at a moment, and what a routine's run is of (D229).
+
 ### `PlainNumber.swift`
 A number as JSON and YAML write it, and when a text is one.
 
@@ -2450,6 +2453,9 @@ beside it, stale or not.
 The skills a team asks for and what an install would do about each; the values it needs, by
 name only; found by id, key or slug; an installed team against the catalog as it is now.
 
+### `ZipArchive.swift`, `Inflate.swift`
+A zip read whole or refused, and written the same bytes every time; DEFLATE, with a limit.
+
 ### `SkillAudit.swift`
 A skill's files looked at before anything is kept: an error stops it (D226).
 
@@ -2459,18 +2465,28 @@ The skills the templates cite, as text (D227). Written by `Scripts/carry-skills.
 
 ## `Skills/`
 
-Pure, and called by nothing yet: the import and the role's picker are the callers.
+Pure: what `lampd skill` does with the disk and git is in the kit (D228).
 
 ### `SkillSource.swift`, `SkillRoster.swift`
 Where a person says a skill or a team is, read without running what they pasted, and never
 an address of the local network; and the skills a role has: a change of them, a draft that
 saves by itself and does not repeat a payload that failed, the list and its labels.
 
+### `PublicHost.swift`
+A host as bytes, however it is written, and whether it is one anybody on the internet has.
+
+### `SkillShelf.swift`, `SkillScan.swift`
+The skills kept, their versions, which role has which: kept, in conflict, edited, renamed,
+copied, removed; and where a project's own are looked for.
+
 ## `Interview/`
 
 ### `InterviewText.swift`
 What a project's first agent says before any model is called: the greeting, the persona,
 and the card with two ways to start, refused when broken. The card's ids are fixed.
+
+### `StandingChat.swift`
+The one conversation with a project's chief: what it is told, and that it is talk, not work.
 
 ## `Teams/`
 
@@ -2489,6 +2505,10 @@ The part of YAML those files and the skills' use: maps at any indent, lists, quo
 strings with YAML's escapes, block scalars with their chomping, lists and maps on one
 line, a plain text over several. Nesting stops at 64. What the writer writes the reader
 gives back as it was: the suite checks it on a thousand texts made to be hard, and on numbers.
+
+### `DotEnv.swift`, `TeamExport.swift`
+The values a team needs, by name, and the `.env` they are set in; the team as a template, with
+no value of anybody's (D228).
 
 ### `TeamFormat.swift`
 A team folder in the Agent Companies format: `TEAM.md` (name, description, schema,
@@ -3349,7 +3369,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2058 cases
+## `LampBoardTests/` — 2087 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3842,5 +3862,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and thirty-eight violations and demands two hundred and thirty-eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and forty-one violations and demands two hundred and forty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

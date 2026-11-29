@@ -192,6 +192,7 @@ enum YamlSuite {
             let hard = ["", " ", "null", "true", "~", "1", "007", "- x", "a: b", "# c", "\"q\"", "it's", "[x", "{y", "|", ">-", "café 🚀",
                         "line\nbreak", "cr\rlf\r\n", "tab\t", "\u{0}\u{7}\u{85}\u{2028}\u{FEFF}", "back\\slash", "---", "é\u{301}"]
             for s in hard { t.expectEqual(back(["k": .string(s)]), ["k": .string(s)], s.debugDescription) }
+            t.expectEqual(YamlWriter.text(.map(["a\n": .number(1)])), "\"a\\n\": 1\n")
             let value: [String: Y] = [
                 "a": .list([.string("x"), .list([.number(1), .list([])]), .map(["b": .null, "c": .map([:])]), .map(["deep": .list([.map(["d": .bool(false)])])])]),
                 "n": .number(-2.5), "odd key: #": .string("v"),

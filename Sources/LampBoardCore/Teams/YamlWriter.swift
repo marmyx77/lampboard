@@ -69,7 +69,7 @@ public enum YamlWriter {
     }
 
     static func key(_ name: String) -> String {
-        name.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_.-]*$"#, options: .regularExpression) != nil ? name : quote(name)
+        name.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_.-]*\z"#, options: .regularExpression) != nil ? name : quote(name)
     }
 
     static func scalar(_ value: Frontmatter.Value) -> String {
@@ -81,6 +81,12 @@ public enum YamlWriter {
         case .list: return "[]"
         case .map: return "{}"
         }
+    }
+
+    /// A text that needs no quotes to be read back as itself, by any reader.
+    public static func isPlain(_ s: String) -> Bool {
+        s.range(of: #"^[A-Za-z]([A-Za-z0-9 ._()/-]*[A-Za-z0-9._)-])?\z"#, options: .regularExpression) != nil
+            && !["true", "false", "null", "yes", "no", "on", "off", "y", "n"].contains(s.lowercased())
     }
 
     /// In double quotes, with what would end it or break its line escaped.

@@ -7932,12 +7932,16 @@ team asks for. What it has is in `lampd`'s own state, written by the person's ye
   Registro that is not one of those that check, show or write a team's folder reads it, or
   when anything takes a setting of a role from it. Today nothing does; the day somebody does,
   the answer is `lampd`'s state, not one more name in the gate's list.
-- **A skill gives itself nothing.** Refused by `lampd team check` and `apply`, and by `lampd
-  skill audit`: a header that sets tools, hooks, a mode, a model, servers or the environment,
-  however it spells them; a header that is not plain keys, one a line, because Claude Code's
-  YAML may read there what this reader does not; another skill inside; a command run while the
-  skill is read (`` !` ``). A package from outside with a script, harmless or not, is refused
-  by what its own header says of its source.
+- **A skill is judged by what is allowed.** Refused by `lampd team check` and `apply`, and by
+  everything that keeps one: a header with a key that is not in a short list (what sets tools,
+  hooks, a mode, a model, servers or the environment is said for what it is), or that is not
+  plain keys, one a line, each once; a file outside a few folders and kinds, hidden, or that an
+  agent reads by its name; another skill inside; a command run while the skill is read
+  (`` !` ``); a reference to a file outside it. A package from outside with a script, harmless
+  or not, is refused by what its own header says of its source.
+- **An address is judged as bytes**, however it is written, and only what is given out on the
+  internet is taken; a name must be one anybody may have. When something is fetched, every
+  address the name resolves to is judged again, and git is held to the one that was.
 - **The person's verbs.** `lampd guard` refuses an agent `lampd team apply`, `team install`,
   `team inputs --set`, and every `lampd skill` verb that keeps, changes or gives a skill.
 - A secret has no default in a file, and a variable whose name says it is a secret is one
@@ -7969,3 +7973,37 @@ unclosed bracket over two thousand lines held `lampd team check` for forty-eight
 
 **Signal to revisit.** A team on somebody's disk refused for a skill Claude Code has and
 `lampd` does not know.
+
+## D228 · What a person keeps is in `lampd`'s state; what travels carries no value
+
+**Decided.** `lampd skill` keeps skills under its own state: the shelf, and every version's
+files by their hash, written once. An origin is read and never written; an update is asked for,
+looked at like the first time, and a hard stop at the origin does not come in with it. Only what
+was made here, or copied, is edited and renamed; a role that has it follows its new name; it is
+not removed while a role has it. A project's own skills are looked for in a few folders, and no
+link is followed. From a repository, one commit is fetched into a bare repository of its own and
+read blob by blob: nothing is checked out, nothing is run. A zip is read whole or refused.
+
+A team's values are asked by name, set all or none in the project's `.env`, where git does not
+look, and never shown. A team exported is its files with every value turned into a declaration
+and its account left out; one installed is checked before a file is written, may not run a
+command, skip permissions or bring a script, and is not applied until the person says so.
+
+What a role was given is kept and is not given to any run yet: `lampd skill assign` says so.
+
+**Why.** The project's folder is written by agents all day (D226), and a skill is text they obey.
+
+**Signal to revisit.** A skill somebody needs that its header or a file keeps out.
+
+## D229 · A routine's firing is received, and starts nothing
+
+**Decided.** `lampd routine` writes the routines, their schedules and their runs in the engine's
+store. The tick claims a schedule by compare-and-set on its next moment and receives a run for
+each tick, in one transaction; who lost writes nothing. A run keeps its words, its values and the
+names of its environment, never a value. Stopped, the tick is claimed, its run is skipped and
+nothing is replayed. No timer looks: `lampd routine tick` is asked by hand, and no item, wake or
+task comes of a run until the admission of lane 2 carries it out (`RoutineDesk.Dispatch`).
+
+**Why.** The first thing that starts by itself ships together with its brakes.
+
+**Signal to revisit.** The brakes are in.

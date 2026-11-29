@@ -74,14 +74,66 @@ enum SkillsSuite {
             t.expectEqual(SkillSource.directory(".", fallback: "x"), "", "company-skills-service :2530: '.' is the root")
         },
         TestCase("a machine of the local network is never a source, however its address is written; a path of dots neither") { t in
-            for host in ["localhost", "127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.\(64).0.1", "0.0.0.0", "[::1]", "[fd00::1]",
-                         "[::ffff:7f00:1]", "2130706433", "127.1", "nas.local", "db.internal", "printer"] {
-                t.expectEqual(refused("https://\(host)/a/b"), "Remote skill source URLs cannot name a machine of the local network.", host)
-                t.expectEqual(why { _ = try RepositoryAddress.parse("https://\(host)/a/b") }, "A source URL cannot name a machine of the local network.", host)
+            // Written so that none of them is an address in a tracked file.
+            let v4 = [[127, 0, 0, 1], [10, 1, 2, 3], [172, 16, 0, 1], [172, 31, 255, 255], [192, 168, 1, 1], [169, 254, 169, 254], [100, 64, 0, 1], [100, 65, 0, 1],
+                      [100, 127, 255, 255], [0, 0, 0, 0], [192, 0, 0, 1], [192, 0, 2, 1], [198, 18, 0, 1], [198, 19, 255, 1], [198, 51, 100, 7], [203, 0, 113, 9],
+                      [224, 0, 0, 1], [239, 1, 1, 1], [240, 0, 0, 1], [255, 255, 255, 255]]
+            var bad = v4.map { $0.map(String.init).joined(separator: ".") }
+            bad += ["0177.0.0.1", "012.1.2.3", "127.0.0.0x1", "0x7f.0.0.1", "0x7f000001", "2130706433", "017700000001", "127.1", "127.0.1", "0", "0x", "1.2.3.4.5", "256.1.1.1", "08.8.8.8", "1.2.3.0xg",
+                    "127.0.0.1.", "[::1]", "[0:0:0:0:0:0:0:1]", "[::]", "[::127.0.0.1]", "[::ffff:127.0.0.1]", "[::ffff:7f00:1]", "[64:ff9b::7f00:1]", "[fe80::1]", "[fea0::1]", "[febf::1]",
+                    "[fec0::1]", "[fc00::1]", "[fd00::1]", "[ff02::1]", "[2001:db8::1]", "[2001::1]", "[2002:7f00:1::]", "[3fff::1]", "[100::1]", "[1::2::3]", "[::1%25eth0]", "[12345::1]",
+                    "localhost", "localhost.", "a.localhost", "localhost.localdomain", "nas.local", "db.internal", "printer", "nas.lan", "nas.home", "x.home.arpa", "nas.fritz.box", "fritz.box",
+                    "mac.tail1234.ts.net", "a.corp", "a.test", "a.example", "a.invalid", "a.onion", "127.0.0.1.nip.io", "a.sslip.io", "lvh.me", "-a.com", "a-.com", "a..com", "a_b.com", "a.c", "a.com-",
+                    "a." + String(repeating: "b", count: 64) + ".com"]
+            for host in bad {
+                let one = refused("https://\(host)/a/b"), other = why { _ = try RepositoryAddress.parse("https://\(host)/a/b") }
+                t.expect(one == "Remote skill source URLs cannot name a machine of the local network." || one == "Invalid remote skill source URL.", "\(host): \(one ?? "taken")")
+                t.expect(other == "A source URL cannot name a machine of the local network." || other == "Invalid GitHub URL", "\(host): \(other ?? "taken")")
+                t.expect(!PublicHost.matches(host), host)
             }
-            t.expectNotNil(parse("https://172.32.0.1/a/b"))
+            for good in ["github.com", "www.github.com", "gitlab.com.", "git.sr.ht", "a-b.co.uk", "xn--bcher-kva.com", "a.xn--p1ai", "github.box", "8.8.8.8", "172.32.0.1", "172.15.0.1", "100.128.0.1", "[2606:4700::1]",
+                         "[::ffff:8.8.8.8]", "192.167.0.1", "223.255.255.1"] {
+                t.expect(PublicHost.matches(good), good)
+            }
             t.expectEqual(refused("https://github.com/a/../../b"), "Invalid remote skill source URL.")
+            t.expectEqual(refused("https://github.com/a/%2e%2e/b"), "Invalid remote skill source URL.")
+            t.expectEqual(refused("https://github.com/a/b%20c"), "Invalid remote skill source URL.")
             t.expectEqual(parse("../..")?.source, "../..", "not a repository")
+            t.expectEqual(parse("a/b\n/c")?.source, "a/b\n/c", "a name with a line break is no repository's")
+        },
+        TestCase("an address is its bytes, whatever it looks like") { t in
+            for (host, bytes) in [("8.8.8.8", [8, 8, 8, 8]), ("0x08.010.8.8", [8, 8, 8, 8]), ("127.1", [127, 0, 0, 1]), ("1.2.772", [1, 2, 3, 4]), ("16909060", [1, 2, 3, 4])] as [(String, [UInt8])] {
+                t.expectEqual(HostBytes.read(host), bytes, host)
+            }
+            t.expectEqual(HostBytes.read("[2001:db8::a.b]"), [])
+            t.expectEqual(HostBytes.read("::1")?.last, 1)
+            t.expectEqual(HostBytes.read("1:2:3:4:5:6:1.2.3.4"), [0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 1, 2, 3, 4])
+            t.expectNil(HostBytes.read("github.com"))
+            t.expectNil(HostBytes.read("1password.com"))
+            for nothing in ["1.2.3.4.5", "256.1.1.1", "1:2", "::g", "1::2::3"] { t.expectEqual(HostBytes.read(nothing), [], nothing) }
+        },
+        TestCase("what a person pastes: a port is kept, a gist and a raw file are no repository, a page's .git is dropped, the skill asked for is kept") { t in
+            t.expectEqual(parse("https://git.example.org:8443/a/b")?.source, "https://git.example.org:8443/a/b")
+            t.expectEqual(parse("HTTPS://GitHub.com/A/B")?.source, "https://github.com/a/b")
+            t.expectEqual(parse("https://gist.github.com/Someone/0123")?.source, "https://gist.github.com/Someone/0123")
+            t.expectEqual(parse("https://raw.githubusercontent.com/A/B/main/x")?.source, "https://raw.githubusercontent.com/A/B/main/x")
+            t.expectEqual(parse("https://example.org/Docs/Skill.md")?.source, "https://example.org/Docs/Skill.md")
+            t.expectEqual(parse("https://skills.sh/A/B.git")?.source, "https://github.com/a/b")
+            t.expectEqual(parse("npx skills add https://skills.sh/a/b --skill c"), SkillSource(source: "https://github.com/a/b", skill: "c", page: "https://skills.sh/a/b"))
+            t.expectEqual(refused("https://github.com/a/b?x=1"), "Remote skill source URLs cannot include credentials, query parameters, or fragments.")
+        },
+        TestCase("company-skills :127 :369 :166 by paths alone: a few roots, the ones named, and the root's own folders") { t in
+            let paths = ["SKILL.md", "skills/a/SKILL.md", ".claude/skills/b/SKILL.md", "src/x/SKILL.md", "skills/a/deep/SKILL.md", "x/skills/c/SKILL.md", "skills/SKILL.md", "skills/d/NOTSKILL.md"]
+            t.expectEqual(SkillScan.find(paths).map(\.folder), [".", ".claude/skills/b", "skills/a"])
+            t.expectEqual(SkillScan.find(paths, named: ["src/x"]).map { "\($0.root) \($0.folder)" }, [". .", ".claude/skills .claude/skills/b", "skills skills/a", "src src/x"])
+            let all = ["SKILL.md": Data(), "references/r": Data(), "src/s": Data(), "referencesx/y": Data()]
+            t.expectEqual(SkillScan.files(.init(folder: ".", root: ".", isRoot: true), all).keys.sorted(), ["SKILL.md", "references/r"])
+            t.expectEqual(SkillScan.files(.init(folder: "src", root: ".", isRoot: false), all).keys.sorted(), ["s"])
+        },
+        TestCase("a skill's folder never leaves its repository") { t in
+            for (raw, wanted) in [("../SKILL.md", "fb"), ("..", "fb"), ("/a/../b", "b"), ("a/../../b", "fb"), ("a/../SKILL.md", ""), ("a\\..\\b/SKILL.md", "b"), ("/", ""), ("a/./b/", "a/b")] {
+                t.expectEqual(SkillSource.directory(raw, fallback: "fb"), wanted, raw)
+            }
         },
 
         // MARK: server/src/__tests__/company-portability.test.ts
@@ -126,6 +178,9 @@ enum SkillsSuite {
             t.expectEqual(try? change("add", ["lampboard"], had: ["stale/removed"]).missing, ["stale/removed"])
             t.expectEqual(try? change("remove", ["stale/removed"], had: ["stale/removed"]).skills, [])
             t.expectEqual(why { _ = try change("add", ["nothing"], had: []) }, "\"nothing\" is no skill.")
+            // Taking away what nobody knows takes nothing away, and is no mistake.
+            t.expectEqual(try? change("remove", ["never-there"], had: ["p/keep"]).skills, ["p/keep"])
+            t.expectEqual(try? change("remove", ["p/keep", "lampboard"], had: ["p/keep", "x/y", core]).skills, ["x/y"])
         },
         TestCase("agent-skills-routes :1326 :1384 :1406 a director's own skills, joined with those asked; nobody else's") { t in
             t.expectEqual(SkillRoster.initial(isDirector: true, asked: [], directorSkills: ["a", "b"]), ["a", "b"])
@@ -158,12 +213,16 @@ enum SkillsSuite {
             t.expect(!out.skipsSave, "the edits are still to be saved")
             out = SkillDraft(draft: ["a", "mine"], saved: ["a", "mine"], loaded: true).applying(["a", "mine"])
             t.expect(out.skipsSave, "saved")
+            // A failure is remembered over a snapshot; a draft in another order than what was saved is an edit that has not been saved.
+            t.expectEqual(SkillDraft(draft: ["a", "x"], saved: ["a"], failed: ["a", "x"], loaded: true).applying(["a"]).state.failed, ["a", "x"])
+            t.expectEqual(SkillDraft(draft: ["b", "a"], saved: ["a", "b"], loaded: true).applying(["c"]).state.draft, ["b", "a"])
         },
         TestCase("agent-skills-state :130 :141 :152 somebody else's skill is read only; ours in conflict is not") { t in
             t.expect(SkillRow(key: "x", name: "x", managed: false, external: true, origin: .userInstalled).isReadOnly(library: ["lampboard"]), "installed by hand")
             t.expect(!SkillRow(key: "lampboard", name: "l", managed: false, external: true, origin: .managed).isReadOnly(library: ["lampboard"]), "ours")
             t.expect(SkillRow(key: "old", name: "o", managed: false, external: true).isReadOnly(library: []), "an old snapshot")
             t.expect(!SkillRow(key: "new", name: "n").isReadOnly(library: []), "managed")
+            t.expect(SkillRow(key: "x", name: "x", managed: true, external: false, origin: .unknown).isReadOnly(library: []), "nobody knows whose")
         },
 
         // MARK: ui/src/pages/agent-skills
@@ -183,6 +242,11 @@ enum SkillsSuite {
             t.expectEqual(SkillRow.sourceLabel(.github, label: "https://github.com/acme/review-skill/tree/main/skills/review"), "GitHub · acme/review-skill")
             t.expectEqual(SkillRow.sourceLabel(.github, label: nil, locator: "git@github.com:acme/x.git"), "GitHub · acme/x")
             t.expectEqual(SkillRow.sourceLabel(.github, label: "/srv/x/y"), "GitHub")
+            t.expectEqual(SkillRow.sourceLabel(.skillsSh, label: "https://github.com/acme/skills"), "skills.sh · acme/skills")
+            t.expectEqual(SkillRow.sourceLabel(.skillsSh, label: nil), "skills.sh")
+            t.expectEqual(SkillRow.sourceLabel(.url, label: nil, locator: "https://example.org/x.md"), "example.org")
+            t.expectEqual(SkillRow.sourceLabel(.url, label: nil), "URL")
+            t.expectEqual(SkillRow.sourceLabel(.agentPackage, label: " "), "Catalog")
             t.expectEqual(SkillRow.sourceLabel(.localPath, label: "/srv/work/skills/private-review"), "Local folder")
             t.expectEqual(SkillRow.sourceLabel(.localPath, label: "Shop App / Engineering workspace"), "Shop App / Engineering workspace")
             t.expectEqual(SkillRow.sourceLabel(.catalog, label: "/srv/state/catalog/briefs--68f7"), "Catalog")

@@ -34,6 +34,8 @@ public struct TeamPackage: Sendable, Equatable {
     public var recurring: Int
     /// The team's budget, in tokens a week, when the sidecar says one.
     public var budget: Int? = nil
+    /// Where it came from, when it says so: a catalog's entry, as it was then.
+    public var origin: CatalogOrigin? = nil
 
     public func role(_ slug: String) -> TeamRole? { roles.first { $0.slug == slug } }
 }
@@ -119,8 +121,8 @@ public enum TeamFormat {
     /// How deep a chart may go: more is a mistake, or a loop.
     public static let maxLevels = 8
 
-    static let slugPattern = #"^[a-z0-9]+(?:-[a-z0-9]+)*$"#
-    static let accountPattern = #"^[A-Za-z0-9][A-Za-z0-9._@+-]*$"#
+    static let slugPattern = #"^[a-z0-9]+(?:-[a-z0-9]+)*\z"#
+    static let accountPattern = #"^[A-Za-z0-9][A-Za-z0-9._@+-]*\z"#
 
     static func isSlug(_ s: String) -> Bool { s.range(of: slugPattern, options: .regularExpression) != nil }
 
@@ -188,7 +190,7 @@ public enum TeamFormat {
                 if !isSlug(parts[1]) { problem(path, "the skill's folder \"\(parts[1])\" is not a lowercase slug") }
                 // Claude Code reads these from a skill: a line of a file an agent writes would be a permission (D226).
                 let head = SkillAudit.header(files[path]!)
-                for key in head.grants { problem(path, "a skill may not set \(key) for itself") }
+                for key in head.refused { problem(path, SkillAudit.isGrant(key) ? "a skill may not set \(key) for itself" : "\(key) is not a key a skill's header may have") }
                 if doc.hasFrontmatter, !head.readable { problem(path, "the header must be plain keys, one a line: what cannot be read is refused") }
                 skills.append(parts[1])
             case "PROJECT.md":
@@ -307,10 +309,15 @@ public enum TeamFormat {
         var director: String?
         var account = ""
         var budget: Int?
+        var origin: CatalogOrigin?
         if let sidecarText = files[sidecar] {
             let fields = Frontmatter.yaml(sidecarText)
-            for key in fields.keys.sorted() where !["schema", "mode", "director", "account", "budget", "roles"].contains(key) {
-                problem(sidecar, "\(key) is not a setting here (schema, mode, director, account, budget, roles)")
+            for key in fields.keys.sorted() where !["schema", "mode", "director", "account", "budget", "origin", "roles"].contains(key) {
+                problem(sidecar, "\(key) is not a setting here (schema, mode, director, account, budget, origin, roles)")
+            }
+            if let raw = fields["origin"] {
+                origin = CatalogOrigin(raw)
+                if origin == nil { problem(sidecar, "origin needs the id of what it came from") }
             }
             if let raw = fields["budget"] {
                 if let n = raw.int, n > 0 { budget = n } else { problem(sidecar, "budget must be a whole number of tokens a week") }
@@ -366,7 +373,7 @@ public enum TeamFormat {
         guard problems.isEmpty else { return TeamCheck(team: nil, problems: problems, notes: notes) }
         let package = TeamPackage(slug: slug, name: name!, description: description!, summary: team.body, manager: manager,
                                   roles: built, mode: mode, director: director, account: account,
-                                  localSkills: skills.sorted(), tasks: tasks.count, recurring: recurring, budget: budget)
+                                  localSkills: skills.sorted(), tasks: tasks.count, recurring: recurring, budget: budget, origin: origin)
         return TeamCheck(team: package, problems: [], notes: notes)
     }
 

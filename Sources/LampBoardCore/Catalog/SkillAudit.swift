@@ -22,29 +22,58 @@ public struct SkillAudit: Sendable, Equatable {
         findings.contains { $0.severity == .error } ? .fail : findings.isEmpty ? .pass : .warning
     }
 
-    /// What a header may not give its own skill: only the person gives it. Spelled
-    /// without case, dashes or underscores, as a reader of it might take it.
+    /// What a header may say, and nothing else: a key nobody here knows may be one
+    /// Claude Code reads tomorrow.
+    static let allowedKeys: Set<String> = ["name", "description", "key", "slug", "title", "category", "tags", "recommendedForRoles", "requires", "version", "license", "author",
+                                           "homepage", "metadata", "when_to_use", "compatibility"]
+    /// What only the person gives; named apart, so that it is said for what it is.
     static let granting: Set<String> = ["allowedtools", "tools", "hooks", "permissions", "permissionmode", "model", "env", "mcpservers"]
+    /// The files a skill is made of: these folders, and these kinds.
+    static let folders: Set<String> = ["references", "assets", "scripts", "templates", "examples"]
+    static let extensions: Set<String> = ["md", "mdx", "txt", "json", "yaml", "yml", "csv", "tsv", "svg", "html", "css", "png", "jpg", "jpeg", "gif", "webp", "pdf", "sh", "py", "js", "ts", "rb"]
+    /// Files an agent or its program reads by their name, wherever they are.
+    static let readByName: Set<String> = ["claude.md", "agents.md", "gemini.md", "settings.json", "settings.local.json", "hooks.json", "plugin.json", "mcp.json", "package.json"]
 
-    /// The keys of a header that grant something, as they are written; and
-    /// whether the header is one this reads whole. What it cannot read it refuses:
-    /// Claude Code's YAML may read there what this does not.
-    static func header(_ markdown: String) -> (grants: [String], readable: Bool) {
+    /// A header's keys that are not allowed, and whether it is one this reads
+    /// whole: plain keys at the margin, each once, and their values under them.
+    static func header(_ markdown: String) -> (refused: [String], readable: Bool) {
         let text = markdown.replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
         let lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { Substring($0) }
         guard let close = lines.dropFirst().firstIndex(of: "---"), lines.first.map(isFence) == true else { return ([], false) }
         var readable = true
+        var keys: [String] = []
         for line in lines[1..<close] {
+            if line.unicodeScalars.contains(where: { $0.value < 0x20 || $0 == "\u{85}" || $0 == "\u{2028}" || $0 == "\u{2029}" }) { readable = false }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if line.unicodeScalars.contains("\t") || line.unicodeScalars.contains("\r") { readable = false }
             if trimmed.isEmpty || trimmed.hasPrefix("#") || line.hasPrefix(" ") || line.hasPrefix("- ") || line == "-" { continue }
-            // A line at the margin is one plain key, and nothing else: no `? key`, no quotes, no merge, no flow, no tag, no anchor.
-            if line.range(of: #"^[A-Za-z][A-Za-z0-9_-]*:( |$)"#, options: .regularExpression) == nil { readable = false }
-            if line.range(of: #":[ ]+[&*!][^ ]"#, options: .regularExpression) != nil { readable = false }
+            // At the margin, one plain key and nothing else: no `? key`, no quotes, no merge, no flow, no tag, no anchor.
+            guard line.range(of: #"^[A-Za-z][A-Za-z0-9_-]*:( |$)"#, options: .regularExpression) != nil else {
+                readable = false
+                continue
+            }
+            if line.range(of: #":[ ]+[&*!]"#, options: .regularExpression) != nil { readable = false }
+            keys.append(String(line[..<line.firstIndex(of: ":")!]))
         }
-        let fields = Frontmatter.parse(text).fields
-        let grants = fields.keys.filter { granting.contains($0.lowercased().filter { $0 != "-" && $0 != "_" }) }
-        return (grants.sorted(), readable)
+        if Set(keys).count != keys.count { readable = false }
+        // What the reader found too, however it came to it.
+        let all = Set(keys).union(Frontmatter.parse(text).fields.keys)
+        return (all.filter { !allowedKeys.contains($0) }.sorted(), readable)
+    }
+
+    static func isGrant(_ key: String) -> Bool { granting.contains(key.lowercased().filter { $0 != "-" && $0 != "_" }) }
+
+    /// Why a file is none of a skill's, or nil.
+    static func refusal(file path: String) -> String? {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        if path.isEmpty || path.contains("\\") || parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) { return "A path leaves the skill." }
+        if path == "SKILL.md" { return nil }
+        if parts.contains(where: { $0.hasPrefix(".") }) { return "A hidden file or folder is none of a skill's." }
+        let name = parts.last!.lowercased()
+        if name.hasSuffix("skill.md") { return "A skill may not carry another one inside." }
+        if readByName.contains(name) { return "A file an agent reads by its name is none of a skill's." }
+        if parts.count > 1, !folders.contains(parts[0]) { return "A skill's folders are \(folders.sorted().joined(separator: ", "))." }
+        guard let dot = name.lastIndex(of: "."), extensions.contains(String(name[name.index(after: dot)...])) else { return "A file of this kind is none of a skill's." }
+        return nil
     }
 
     private static func isFence(_ line: Substring) -> Bool { line == "---" || line == "\u{FEFF}---" }
@@ -71,6 +100,8 @@ public struct SkillAudit: Sendable, Equatable {
         (code, severity, message, try! NSRegularExpression(pattern: ascii(regex), options: [.caseInsensitive]))
     }
 
+    static let outside = try! NSRegularExpression(pattern: #"(?:^|[\s(`'\"])@(?:~|/|\.\./)[^\s]*"#, options: [.anchorsMatchLines])
+
     static let shellEval = try! NSRegularExpression(
         pattern: #"(?:^|[;&|(){}!\n]|\b(?:if|then|else|elif|while|until|do|time)\b)[ \t]*(?:(?:command|builtin)[ \t]+)*["']?eval["']?(?:\s|;|$)"#,
         options: [.caseInsensitive])
@@ -87,7 +118,10 @@ public struct SkillAudit: Sendable, Equatable {
                 find("invalid_frontmatter", .error, "SKILL.md must contain valid frontmatter with a name.", "SKILL.md")
             }
             let head = header(String(decoding: markdown, as: UTF8.self))
-            for key in head.grants { find("grants_itself", .error, "A skill may not set \(key) for itself.", "SKILL.md") }
+            for key in head.refused {
+                if isGrant(key) { find("grants_itself", .error, "A skill may not set \(key) for itself.", "SKILL.md") }
+                else { find("unknown_key", .error, "\(key) is not a key a skill's header may have.", "SKILL.md") }
+            }
             if doc.hasFrontmatter, !head.readable {
                 find("unreadable_header", .error, "The header must be plain keys, one a line: what cannot be read is refused.", "SKILL.md")
             }
@@ -112,7 +146,7 @@ public struct SkillAudit: Sendable, Equatable {
             out.append(Finding(code: code, severity: severity, message: message, path: path))
         }
         let kind = CatalogInventory.kind(of: path)
-        if path.hasPrefix("/") || path.contains("\\") || path.split(separator: "/").contains("..") { find("invalid_path", .error, "A path leaves the skill.") }
+        if let why = refusal(file: path) { find("file_not_allowed", .error, why) }
         if data.count > CatalogInventory.maxBytes { find("oversized_file", .error, "Skill file exceeds \(CatalogInventory.maxBytes) bytes.") }
         let text = data.contains(0) ? nil : String(data: data, encoding: .utf8)
         guard kind == .asset || text != nil else {
@@ -122,10 +156,11 @@ public struct SkillAudit: Sendable, Equatable {
         if [.asset, .script, .other].contains(kind) { find("\(kind.rawValue)_trust", .warning, "Skill includes a \(kind.rawValue) file.") }
         // A text asset is read too: a folder's name must not hide what it says.
         guard let text else { return out }
-        if path != "SKILL.md", path.lowercased().hasSuffix("skill.md") { find("nested_skill", .error, "A skill may not carry another one inside.") }
         // Claude Code runs what stands between !` and ` before the skill is read.
         if text.contains("!`") || text.contains("```!") { find("inline_command", .error, "A command run while the skill is read is not allowed.") }
         let all = NSRange(text.startIndex..., in: text)
+        // A file of the machine's taken into the text as it is read.
+        if outside.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil { find("outside_reference", .error, "A reference to a file outside the skill is not allowed.") }
         for p in patterns where p.regex.firstMatch(in: text, range: all) != nil { find(p.code, p.severity, p.message) }
         if kind == .script, shellEval.firstMatch(in: text, range: all) != nil, !out.contains(where: { $0.code == "remote_fetch_exec" }) {
             find("remote_fetch_exec", .error, "Remote-fetch or dynamic execution pattern is not allowed.")

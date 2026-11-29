@@ -57,17 +57,18 @@ public struct SkillSource: Sendable, Equatable {
             throw Problem("Remote skill source URLs cannot include credentials, query parameters, or fragments.")
         }
         guard scheme == "https" else { throw Problem("Remote skill sources must use HTTPS") }
-        guard !PrivateHost.matches(host) else { throw Problem("Remote skill source URLs cannot name a machine of the local network.") }
-        let segments = url.path.split(separator: "/").map(String.init)
-        guard !segments.contains(where: { $0 == ".." || $0 == "." }) else { throw Problem("Invalid remote skill source URL.") }
+        guard PublicHost.matches(host) else { throw Problem("Remote skill source URLs cannot name a machine of the local network.") }
+        // As it is written: nothing in a path is decoded into another letter.
+        let segments = url.percentEncodedPath.split(separator: "/").map(String.init)
+        guard !segments.contains(where: { $0 == ".." || $0 == "." || $0.contains("%") }) else { throw Problem("Invalid remote skill source URL.") }
         let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         if bare == "skills.sh", (2...3).contains(segments.count), segments.allSatisfy(isName) {
-            let repository = "https://github.com/\(segments[0].lowercased())/\(segments[1].lowercased())"
+            let repository = "https://github.com/\(segments[0].lowercased())/\(bareRepository(segments[1]).lowercased())"
             let page = "https://skills.sh/" + segments.joined(separator: "/")
             return SkillSource(source: repository, skill: segments.count == 3 ? slug(segments[2]) : skill, page: page)
         }
         guard segments.count >= 2, !host.hasSuffix(".githubusercontent.com"), host != "gist.github.com", !url.path.hasSuffix(".md") else {
-            return SkillSource(source: url.string ?? raw, skill: skill, page: nil)
+            return SkillSource(source: "https://" + host + (url.port.map { ":\($0)" } ?? "") + url.percentEncodedPath, skill: skill, page: nil)
         }
         let name = (bare == "github.com" ? bare : host) + (url.port.map { ":\($0)" } ?? "")
         let path = [segments[0].lowercased(), bareRepository(segments[1]).lowercased()] + segments.dropFirst(2)
@@ -83,7 +84,7 @@ public struct SkillSource: Sendable, Equatable {
     }
 
     static func isName(_ s: String) -> Bool {
-        s.range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil && s.contains { $0 != "." }
+        s.range(of: #"^[A-Za-z0-9_.-]+\z"#, options: .regularExpression) != nil && s.contains { $0 != "." }
     }
 
     static func slug(_ s: String) -> String? {
@@ -95,31 +96,18 @@ public struct SkillSource: Sendable, Equatable {
 
     /// A skill's folder in a repository, from what a person pasted or an old record kept.
     public static func directory(_ raw: String, fallback: String) -> String {
-        let parts = raw.replacingOccurrences(of: "\\", with: "/").split(separator: "/").map(String.init).filter { $0 != "." }
+        var parts: [String] = []
+        for part in raw.replacingOccurrences(of: "\\", with: "/").split(separator: "/").map(String.init) where part != "." {
+            guard part == ".." else {
+                parts.append(part)
+                continue
+            }
+            // Out of the repository is nowhere.
+            guard !parts.isEmpty else { return fallback }
+            parts.removeLast()
+        }
         if parts.last?.lowercased() == "skill.md" { return parts.dropLast().joined(separator: "/") }
         return parts.isEmpty ? (raw.isEmpty ? fallback : "") : parts.joined(separator: "/")
-    }
-}
-
-/// An address of this machine or of its network: nothing is ever asked of one
-/// because a file or a pasted line named it.
-public enum PrivateHost {
-    public static func matches(_ raw: String) -> Bool {
-        let host = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]."))
-        if host == "localhost" || [".localhost", ".local", ".internal", ".lan", ".home.arpa"].contains(where: { host.hasSuffix($0) }) { return true }
-        if host.contains(":") {
-            return host == "::1" || host == "::" || host.hasPrefix("fe8") || host.hasPrefix("fe9") || host.hasPrefix("fea") || host.hasPrefix("feb")
-                || host.hasPrefix("fc") || host.hasPrefix("fd") || host.hasPrefix("::ffff:")
-        }
-        // A number alone is an address too, written another way.
-        if !host.contains(".") { return true }
-        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.allSatisfy({ $0.first?.isNumber == true }) else { return false }
-        guard parts.count == 4, let a = Int(parts[0]), let b = Int(parts[1]), Int(parts[2]) != nil, Int(parts[3]) != nil else {
-            return parts.last.map { !$0.contains(where: \.isLetter) } ?? true
-        }
-        return [0, 10, 127].contains(a) || (a == 169 && b == 254) || (a == 172 && (16...31).contains(b)) || (a == 192 && b == 168)
-            || (a == 100 && (64...127).contains(b)) || a >= 224
     }
 }
 
@@ -145,7 +133,7 @@ public struct RepositoryAddress: Sendable, Equatable {
         guard let url = URLComponents(string: raw), let host = url.host?.lowercased(), !host.isEmpty else { throw SkillSource.Problem("Invalid GitHub URL") }
         guard url.scheme?.lowercased() == "https" else { throw SkillSource.Problem("GitHub source URL must use HTTPS") }
         guard url.user == nil, url.password == nil else { throw SkillSource.Problem("A source URL cannot include credentials.") }
-        guard !PrivateHost.matches(host) else { throw SkillSource.Problem("A source URL cannot name a machine of the local network.") }
+        guard PublicHost.matches(host) else { throw SkillSource.Problem("A source URL cannot name a machine of the local network.") }
         let parts = url.path.split(separator: "/").map(String.init)
         guard parts.count >= 2 else { throw SkillSource.Problem("Invalid GitHub URL") }
         func query(_ name: String) -> String { url.queryItems?.first { $0.name == name }?.value?.trimmingCharacters(in: .whitespaces) ?? "" }

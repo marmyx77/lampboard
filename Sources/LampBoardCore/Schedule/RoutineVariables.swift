@@ -152,7 +152,7 @@ public enum RoutineVariables {
 
     /// A real day, written YYYY-MM-DD.
     public static func isDate(_ s: String) -> Bool {
-        guard s.utf8.count == 10, s.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) != nil else { return false }
+        guard s.utf8.count == 10, s.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}\z"#, options: .regularExpression) != nil else { return false }
         let parts = s.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, (1...12).contains(parts[1]) else { return false }
         let leap = (parts[0] % 4 == 0 && parts[0] % 100 != 0) || parts[0] % 400 == 0

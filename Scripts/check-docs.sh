@@ -1046,8 +1046,10 @@ python3 - <<'GRANTS' || STATUS=$?
 import glob, os, re, sys
 
 # Where a team's folder may be read at all: what checks it, shows it or writes it.
-READERS = {"CatalogCommand.swift", "CatalogFolder.swift", "TeamCommand.swift", "SkillCommand.swift", "SkillStore.swift", "SkillStore+Edit.swift",
-           "TeamInputs.swift", "TeamExportCommand.swift"}
+READERS = {"CatalogCommand.swift", "CatalogFolder.swift", "TeamCommand.swift", "SkillCommand.swift", "SkillCommand+Make.swift", "SkillStore.swift",
+           "GitSource.swift", "TeamFolderCommand.swift"}
+# What a team from outside asks for, read to refuse it.
+REFUSED = {"TeamFolderCommand.swift": "$0.settings.agent == .command || $0.settings.permissions == .skip"}
 FOLDER = re.compile(r"\b(TeamFolder|TeamFormat|TeamPackage|TeamRole|RoleSettings|Frontmatter|YamlReader)\b|lampboard\.yaml|TEAM\.md|AGENTS\.md")
 GRANT = re.compile(r"\bsettings\.(permissions|tokens|agent|runs|host)\b")
 # The three lines of `team check` that show a role as its folder says it.
@@ -1064,6 +1066,7 @@ for path in sorted(files):
         if FOLDER.search(line):
             seen += 1
             if name not in READERS: problems.append(f"{path}:{number} reads the team's folder where work is run: what a run may do is lampd's own state")
+        if name in REFUSED and REFUSED[name] in line: continue
         if GRANT.search(line):
             grants += 1
             if grants > SHOWN.get(name, 0): problems.append(f"{path}:{number} takes a grant from the team's folder: it is lampd's own state (D226)")

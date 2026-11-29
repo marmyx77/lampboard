@@ -28,6 +28,8 @@ let suites: [TestSuite] = [
     TaskRunnerSuite.suite,
     TeamSuite.suite,
     CatalogVerbSuite.suite,
+    SkillVerbSuite.suite,
+    RoutineSuite.suite,
     ArgumentsSuite.suite,
     ExecutorSuite.suite,
     StoreSuite.suite,

@@ -65,6 +65,9 @@ import Darwin
 //                                     (a turn already running is not interrupted)
 //   lampd catalog check|list|show|file <folder>              a folder of teams and skills, read and judged
 //   lampd skill audit <folder>                               a skill's files before anything is kept
+//   lampd skill list|show|file|add|update|reset|remove|new|edit|rename|fork|scan|assign   the skills kept here (SkillCommand)
+//   lampd routine new|list|show|schedule|reschedule|on|off|pause|resume|archive|restore|run|tick|when   received, never started (D229)
+//   lampd team inputs|export|install|chat                    what a team needs, takes with it, brings in (TeamFolderCommand)
 //   lampd stop | resume --project p   the same for one team: its wakes, its tasks' resumes, its deadlines and its guard;
 //                                     the others go on, and a turn already running is not interrupted
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
@@ -94,7 +97,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | catalog | skill audit | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | catalog | skill | routine | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -393,8 +396,14 @@ case "round":
         let events = try RegistroRound(paths: paths).run(now: Date())
         print("\(events.count) event\(events.count == 1 ? "" : "s")")
     } catch { fail("\(error)", code: 1) }
+case "routine":
+    let output = RoutineCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() })
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
 case "catalog", "skill":
-    let output = CatalogCommand.run(arguments)
+    let output = arguments.first == "catalog" || (arguments.count > 1 && arguments[1] == "audit") ? CatalogCommand.run(arguments)
+        : SkillCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() })
     if output.code == 2 { fail(output.text) }
     print(output.text)
     exit(output.code)
@@ -404,7 +413,7 @@ case "team":
     switch rest.first {
     case "check":
         guard rest.count >= 2, !rest[1].hasPrefix("--") else { fail("team check <folder>") }
-        output = TeamCommand.check(folder: rest[1])
+        output = TeamCommand.check(folder: rest[1], skills: SkillStore(paths: paths).known())
     case "wake":
         guard let project = option("project") else { fail("team wake needs --project") }
         let trigger = option("trigger").map { WakeBrake.Trigger(rawValue: $0) }
@@ -434,6 +443,9 @@ case "team":
     case "files":
         guard let folder = option("folder") else { fail("team files needs --folder") }
         output = TeamCommand.files(folder: folder)
+    case "inputs", "export", "install", "chat":
+        output = TeamFolderCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() })
+            ?? TeamCommand.Output(text: "no such verb", code: 2)
     default:
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
              + " | apply --folder f [--files -] | live | files --folder f")

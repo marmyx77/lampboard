@@ -79,7 +79,7 @@ public struct NewProject: Sendable, Equatable {
         if !parent.hasPrefix("/") || parent.split(separator: "/").contains("..") {
             out.append("The folder goes in an absolute path, on this Mac or on the machine.")
         }
-        if account.range(of: #"^[A-Za-z0-9][A-Za-z0-9._@+-]*$"#, options: .regularExpression) == nil {
+        if account.range(of: #"^[A-Za-z0-9][A-Za-z0-9._@+-]*\z"#, options: .regularExpression) == nil {
             out.append("The account is a name: letters, digits, . _ @ + -")
         }
         if let fallback, fallback == account { out.append("The fallback is another account, or none.") }

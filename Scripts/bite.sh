@@ -738,10 +738,10 @@ PY
 
 # A line of markdown that would be a permission.
 protect Sources/LampBoardCore/Catalog/SkillAudit.swift
-attack_swift "a skill that grants itself tools let in" "gives itself tools, hooks or a mode" 1 <<'PY'
+attack_swift "a skill's header let say what it likes" "gives itself tools, hooks or a mode" 1 <<'PY'
 p = "Sources/LampBoardCore/Catalog/SkillAudit.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("for key in granting where", "for key in granting.prefix(1) where", 1))
+open(p, "w").write(s.replace("all.filter { !allowedKeys.contains($0) }.sorted()", "all.filter { isGrant($0) && $0 == \"hooks\" }.sorted()", 1))
 PY
 
 # An outside source that moves under who trusted it.
@@ -766,6 +766,30 @@ attack_swift "an agent let apply its own team" "what a team or a skill may do is
 p = "Sources/LampBoardCore/Registro/OnlyYouGuard.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("\\blampd\\s+team\\s+(apply|", "\\blampd\\s+team\\s+(", 1))
+PY
+
+# An address of the machine's own network, written another way.
+protect Sources/LampBoardCore/Skills/PublicHost.swift
+attack_swift "a local address in octal taken for a public one" "however its address is written" 1 <<'PY'
+p = "Sources/LampBoardCore/Skills/PublicHost.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if s.hasPrefix(\"0\"), s.count > 1 { return UInt64(s, radix: 8) }", "", 1))
+PY
+
+# A secret's value in a template to take elsewhere.
+protect Sources/LampBoardCore/Teams/TeamExport.swift
+attack_swift "a team exported with a secret in it" "travels as a declaration" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamExport.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if secret { left += given == nil ? 0 : 1 } else if let given", "if secret { left += given == nil ? 0 : 1 }; if let given", 1))
+PY
+
+# A zip cut short and closed again by hand.
+protect Sources/LampBoardCore/Catalog/ZipArchive.swift
+attack_swift "a partial zip taken for a whole one" "re-terminated with a forged end" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/ZipArchive.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard start <= at, start + size == at else", "guard start <= at, size >= 0 else", 1))
 PY
 
 chapter "One protocol, every source"

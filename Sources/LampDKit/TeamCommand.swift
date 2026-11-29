@@ -206,7 +206,7 @@ extension TeamCommand {
         }
         let name = (folder as NSString).lastPathComponent
         let applied = TeamFolder.apply(folder: folder, files: change?.files, removing: change?.remove ?? [],
-                                       keep: paths.stateDirectory + "/removed-roles", skills: CarriedSkills.slugs, now: now)
+                                       keep: paths.stateDirectory + "/removed-roles", skills: SkillStore(paths: paths).known(), now: now)
         guard let team = applied.team else {
             let tail = change != nil && !applied.wrote ? "nothing written in \(folder)" : "\(applied.problems.count) problems in \(folder)"
             return Output(text: (applied.problems.map { "✗ \($0)" } + [tail]).joined(separator: "\n"), code: 1)

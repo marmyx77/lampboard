@@ -184,6 +184,7 @@ enum CatalogSuite {
             t.expectEqual(CatalogInventory.make(["/a": Data(), "../b": Data(), "a\\b": Data(), "SKILL.md": Data()], entry: "SKILL.md", prefix: "p").problems.count, 3)
         },
         TestCase("catalog-builder.ts: duplicates inside a team, a recurring task with no project, references that leave") { t in
+            has(t, build([skill("optional", "x", "s\n", ["name: S", "description: d"])]).problems, ["has invalid slug \"s\n\""])
             let (_, problems) = build([team("optional", "x", "t", ["name: T", "description: d", "schema: agentcompanies/v1",
                 "manager: ../../agents/lead/AGENTS.md", "includes:", "  - /etc/x", "  - gone.md"], [
                     "agents/lead/AGENTS.md": md(["name: L"]), "agents/other/AGENTS.md": md(["name: L", "slug: lead"]),
@@ -226,6 +227,9 @@ enum CatalogSuite {
                 EnvInput(key: "PORT", role: "lead", project: nil, kind: .plain, required: false, defaultValue: "8080"),
                 EnvInput(key: "REGION", role: "lead", project: nil, kind: .plain, required: false, defaultValue: "eu")])
             has(t, made.problems, ["input \"MYAPIKEY\" is a secret: it has no default in a file", "\"bad key\" is not an environment variable's name"])
+            var said: [String] = []
+            build([team("optional", "x", "t", ["name: T"], ["agents/a/AGENTS.md": md(["name: A", "inputs: {env: {\"A_KEY\\n\": {kind: plain}}}"])])]).problems.forEach { said.append($0) }
+            has(t, said, ["is not an environment variable's name"])
         },
 
         // MARK: server/src/__tests__/teams-catalog-service.test.ts
@@ -336,14 +340,27 @@ enum CatalogSuite {
                 t.expectEqual(codes(["SKILL.md": "---\nname: G\n\(key)\n---\n"]), ["grants_itself"], key)
             }
             // Valid YAML that this reader does not read is refused, not passed over.
-            for head in ["? allowed-tools\n: Bash", "\"allowed-tools\": Bash", "'hooks': {}", "<<: {hooks: {}}", "{name: G, hooks: {}}", "allowed-tools : Bash", "x: &a [Bash]",
+            // What nobody here knows is not let through: it may be a key Claude Code reads.
+            for key in ["context: fork", "agent: x", "disable-model-invocation: true", "user-invocable: false", "argument-hint: x", "shell: bash", "paths: x", "new-key: y", "Name: other"] {
+                t.expectEqual(codes(["SKILL.md": "---\nname: G\n\(key)\n---\n"]), ["unknown_key"], key)
+            }
+            for path in [".mcp.json", ".claude/settings.json", "references/.hidden.md", "CLAUDE.md", "references/AGENTS.md", "hooks/hooks.json", "assets/settings.json", "commands/x.md", "agents/x.md",
+                         "x.exe", "noextension", "references/x.so", "references//a.md", "a/./b.md", "plugin.json"] {
+                t.expect(codes(["SKILL.md": ok, path: "x"]).contains("file_not_allowed"), path)
+            }
+            for path in ["references/a.md", "assets/a.svg", "templates/t.txt", "examples/e.json", "notes.md"] {
+                t.expect(!codes(["SKILL.md": ok, path: "x"]).contains("file_not_allowed"), path)
+            }
+            for text in ["See @/etc/passwd", "(@~/.ssh/config)", "@../x"] { t.expectEqual(codes(["SKILL.md": ok + text]).filter { $0 == "outside_reference" }, ["outside_reference"], text) }
+            t.expect(!codes(["SKILL.md": ok + "Write to a@b.example, or @mention; npm i @scope/pkg."]).contains("outside_reference"), "an address is none")
+            for head in ["name: other", "? allowed-tools\n: Bash", "\"allowed-tools\": Bash", "'hooks': {}", "<<: {hooks: {}}", "{name: G, hooks: {}}", "allowed-tools : Bash", "x: &a [Bash]",
                          "x: !!str y", "\thooks: {}", "hooks:{}", "...", "--- "] {
                 t.expect(SkillAudit.run(["SKILL.md": Data("---\nname: G\n\(head)\n---\n".utf8)]).verdict == .fail, head)
             }
             t.expectEqual(codes(["SKILL.md": "---\nname: Good\n# why\ndescription: >-\n  Many: words, \"quoted\" & more\n  here\nmetadata:\n  sources:\n    - kind: x\ntags:\n- a\n---\n"]), [])
             // Another one inside, and a command run while it is read.
-            t.expectEqual(codes(["SKILL.md": ok, "sub/SKILL.md": ok]), ["nested_skill"])
-            t.expectEqual(codes(["SKILL.md": ok, "sub/skill.md": ok]), ["nested_skill"])
+            t.expectEqual(codes(["SKILL.md": ok, "sub/SKILL.md": ok]), ["file_not_allowed"])
+            t.expectEqual(codes(["SKILL.md": ok, "references/skill.md": ok]), ["file_not_allowed"])
             t.expectEqual(codes(["SKILL.md": ok + "Now: !`date`"]), ["inline_command"])
             t.expectEqual(codes(["SKILL.md": ok, "references/a.md": "```!\ndate\n```"]), ["inline_command"])
         },
@@ -426,9 +443,10 @@ enum CatalogSuite {
             }
             for no in ["lampd team apply --folder /srv/shop", "cd x; ~/.local/bin/lampd team apply --folder .", "lampd team inputs --folder f --set -",
                        "lampd team install https://github.com/a/b", "lampd skill add a/b/c", "lampd skill assign --project p --role r --mode add x",
-                       "lampd skill edit --skill x", "lampd skill scan f --import a"] { t.expect(!verdict(no), no) }
+                       "lampd skill edit --skill x", "lampd skill scan f --import a", "lampd routine new --project p --title t",
+                       "lampd routine schedule --routine r --cron c --zone z", "lampd routine on --trigger t", "lampd routine run --routine r", "lampd routine tick"] { t.expect(!verdict(no), no) }
             for yes in ["lampd team check .", "lampd team inputs --folder f", "lampd team live", "lampd skill audit .", "lampd skill list", "lampd skill scan f",
-                        "lampd catalog check . --write"] { t.expect(verdict(yes), yes) }
+                        "lampd catalog check . --write", "lampd routine list", "lampd routine when --cron c --zone z", "lampd routine pause --routine r", "lampd team chat --project p"] { t.expect(verdict(yes), yes) }
         },
 
         // MARK: the team folder itself (F04)
@@ -444,6 +462,11 @@ enum CatalogSuite {
                 "projects/a/tasks/u/TASK.md: must start with a YAML header between two --- lines",
                 "projects/b/PROJECT.md: another project of this team is called \"a\"",
                 "projects/a/tasks/t/TASK.md: recurs, so it must name the project it belongs to"])
+            // A name that ends in a line break is no slug, whatever the pattern's end thinks of it.
+            files = TeamsSuite.minimal()
+            files["agents/qa\n/AGENTS.md"] = TeamsSuite.role("qa", reportsTo: "lead")
+            files["skills/s\n/SKILL.md"] = "---\nname: s\ndescription: d\n---\n"
+            t.expectEqual(TeamsSuite.check(files).problems.filter { $0.message.contains("is not a lowercase slug") }.count, 2, "\(TeamsSuite.said(TeamsSuite.check(files)))")
             files = TeamsSuite.minimal()
             files["projects/a/PROJECT.md"] = "---\nname: A\nslug: Bad_Slug\nleadAgent: ghost\n---\n"
             files["projects/a/tasks/t/TASK.md"] = "---\nname: T\nslug: Bad Task\n---\n"
