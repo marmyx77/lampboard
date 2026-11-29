@@ -13,7 +13,7 @@ extension ItemDesk {
     func requestPatterns(_ action: RegistroAction, device: String, now: Date) throws -> ItemRefusal? {
         guard action.verb == .respond, let response = action.response else { return nil }
         let desk = RequestDesk(paths: paths)
-        guard case .go(_, _, _, let checks) = try desk.judge(action.item, response, device: device, now: now),
+        guard case .go(_, _, _, let checks) = try desk.judge(action.item, response, device: device, look: false, now: now),
               let why = desk.patterns(checks) else { return nil }
         return ItemRefusal(item: action.item, why: why, code: .invalid)
     }

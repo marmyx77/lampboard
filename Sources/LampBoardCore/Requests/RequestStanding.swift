@@ -12,6 +12,7 @@ public enum RequestStanding {
     /// A task as a request sees it.
     public enum Task: Sendable, Equatable { case open, done, cancelled }
 
+    // theirs: server/src/services/issue-question-context.ts#historicalQuestionCondition at dadbc495
     /// An ordinary question older than the person's newer word on it: still answerable, no
     /// reminder, and nothing waits for it. A yes, a list, a verdict or work proposed keeps its
     /// gate whatever is said: only its own answer decides it.
@@ -41,6 +42,7 @@ public enum RequestStanding {
         }
     }
 
+    // theirs: server/src/services/issue-question-context.ts#activeIssueInteractionCondition at dadbc495
     /// The requests that still hold a task: pending, not history, not set aside.
     public static func gates(_ pending: [(item: String, kind: Engine.RequestKind, historical: Bool, dismissed: Bool)]) -> [String] {
         pending.filter { !$0.historical && !$0.dismissed }.map(\.item)

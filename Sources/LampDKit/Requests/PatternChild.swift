@@ -14,6 +14,7 @@ public enum PatternChild {
     nonisolated(unsafe) private static var running = 0
     private static let lock = NSLock()
 
+    // theirs: server/src/services/question-pattern-validation.ts#validateQuestionPatterns at dadbc495
     /// Why the answers are not taken, or nil. No checks, no child.
     public static func refusal(_ checks: [PatternCheck], tool: String = own, deadline: TimeInterval = deadline) -> String? {
         guard !checks.isEmpty else { return nil }

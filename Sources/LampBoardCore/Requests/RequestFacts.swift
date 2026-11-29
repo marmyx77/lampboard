@@ -17,9 +17,13 @@ public struct RequestFacts: Codable, Sendable, Hashable {
     public var result: Engine.JSON?
     /// Something was left out or cut: the whole is `item.request`'s.
     public var cut: Bool?
+    /// What it is about, at the version it was asked of: a list of `place` and `target`.
+    public var bound: Engine.JSON?
+    /// The run that asks is still at work: a yes is not taken yet, and a no is.
+    public var preparing: Bool?
 
     public init(v: Int = RequestFacts.version, kind: String, state: String, title: String? = nil, summary: String? = nil, payload: Engine.JSON? = nil,
-                result: Engine.JSON? = nil, cut: Bool? = nil) {
+                result: Engine.JSON? = nil, cut: Bool? = nil, bound: Engine.JSON? = nil, preparing: Bool? = nil) {
         self.v = v
         self.kind = kind
         self.state = state
@@ -28,6 +32,8 @@ public struct RequestFacts: Codable, Sendable, Hashable {
         self.payload = payload
         self.result = result
         self.cut = cut
+        self.bound = bound
+        self.preparing = preparing
     }
 
     /// Set aside by the person: out of the way, and still answerable.
@@ -40,11 +46,13 @@ public struct RequestFacts: Codable, Sendable, Hashable {
     public static let rowBudget = 24_000, textKept = 600, payloadBudget = 100_000
 
     /// The whole of a stored row (`RequestDesk`).
-    public static func whole(_ row: Engine.Request) -> RequestFacts {
+    /// - Parameter preparing: the run that asks is still at work.
+    public static func whole(_ row: Engine.Request, preparing: Bool = false) -> RequestFacts {
         guard case .object(let fields) = row.payload else { return RequestFacts(kind: row.kind.rawValue, state: row.state.rawValue) }
         func text(_ name: String) -> String? { if case .string(let value)? = fields[name] { return value }; return nil }
         return RequestFacts(kind: row.kind.rawValue, state: row.state.rawValue, title: text("title"), summary: text("summary"),
-                            payload: fields["payload"], result: row.result)
+                            payload: fields["payload"], result: row.result, bound: row.bound,
+                            preparing: preparing && row.state == .pending ? true : nil)
     }
 
     /// What travels beside a row.
@@ -54,13 +62,14 @@ public struct RequestFacts: Codable, Sendable, Hashable {
         out.cut = true
         out.payload = payload.map { Self.shortened($0) }
         out.result = result.map { Self.shortened($0) }
+        if out.size > Self.rowBudget { out.bound = nil }
         if out.size > Self.rowBudget { out.payload = nil }
         if out.size > Self.rowBudget { out.result = nil }
         return out
     }
 
     /// With no form: where the line is full.
-    public var bare: RequestFacts { RequestFacts(kind: kind, state: state, title: title, cut: true) }
+    public var bare: RequestFacts { RequestFacts(kind: kind, state: state, title: title, cut: true, preparing: preparing) }
 
     public var size: Int { (try? JSONEncoder().encode(self).count) ?? 0 }
 

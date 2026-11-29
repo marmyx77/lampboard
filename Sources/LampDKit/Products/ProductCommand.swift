@@ -55,7 +55,11 @@ public enum ProductCommand {
         }
         fields = .object(object)
         let read = ProductDraft.read(fields)
-        guard let draft = read.draft else { return .failure(problems(read.problems)) }
+        guard var draft = read.draft else { return .failure(problems(read.problems)) }
+        // A commit carries how much it changed, counted here and never as it is said.
+        if draft.type == .commit, let sha = draft.externalId, let totals = DiffReader.totals(of: sha, in: o.value("folder") ?? FileManager.default.currentDirectoryPath) {
+            draft.metadata = totals.enriched(draft.metadata)
+        }
         return said(try desk.add(draft, item: item, now: now))
     }
 
@@ -91,10 +95,21 @@ public enum ProductCommand {
         if case .object(let fields)? = row.metadata, case .object(let ref)? = fields["resourceRef"], case .string(let shown)? = ref["displayPath"] ?? ref["relativePath"] {
             out["file"] = shown
         }
+        if let totals = DiffTotals(row.metadata) { out["diff"] = totals.words }
         return out
     }
 
     private static func json(_ rows: [[String: Any]]) -> String {
         (try? JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+    }
+}
+
+/// How much a commit changed, from git on this machine.
+enum DiffReader {
+    static func totals(of sha: String, in folder: String) -> DiffTotals? {
+        guard (7...64).contains(sha.utf8.count), sha.utf8.allSatisfy({ (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }) else { return nil }
+        let words = ["git", "-C", folder, "show", "--numstat", "-z", "--format=", "--first-parent", "-m", sha, "--"]
+        guard let out = try? Command.run("/usr/bin/env", words, deadline: TargetReader.deadline, capturingStandardError: false), out.succeeded else { return nil }
+        return DiffTotals.read(numstat: out.output)
     }
 }

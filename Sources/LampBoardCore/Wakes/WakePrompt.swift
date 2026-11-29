@@ -132,6 +132,7 @@ public enum WakePrompt {
         parts.compactMap { $0?.trimmed.nilIfEmpty }.joined(separator: "\n\n")
     }
 
+    // theirs: packages/adapter-utils/src/server-utils.ts#selectPaperclipPromptSections at dadbc495
     /// Chosen at the attempt itself: one that falls back to a fresh session is chosen anew.
     public static func select(_ context: WakeContext, resumed: Bool, guidance: Bool = true) -> Sections {
         let task = brief(context, resumed: resumed, guidance: guidance)
@@ -146,10 +147,12 @@ public enum WakePrompt {
         return out
     }
 
+    // theirs: packages/adapter-utils/src/server-utils.ts#selectInitialCommunicationGuidance at dadbc495
     public static func opening(_ context: WakeContext, resumed: Bool) -> String {
         resumed ? "" : join([context.guidance, context.handoff])
     }
 
+    // theirs: packages/adapter-utils/src/server-utils.ts#selectPaperclipTaskMarkdown at dadbc495
     public static func brief(_ context: WakeContext, resumed: Bool, guidance: Bool = true) -> String {
         let full = context.brief?.trimmed ?? ""
         if full.isEmpty { return "" }
@@ -161,6 +164,7 @@ public enum WakePrompt {
 
     // MARK: the wake's own part
 
+    // theirs: packages/adapter-utils/src/server-utils.ts#renderPaperclipWakePrompt at dadbc495
     static func render(_ wake: WakeContext.Wake, resumed: Bool, ownsBrief: Bool) -> String {
         var lines = [resumed ? "## What changed" : "## Why you are woken", ""]
         lines.append(resumed ? "You go on in the same conversation. Read what is new and continue the task."

@@ -8,8 +8,12 @@ public struct RequestDesk {
     /// Checks the patterns where they can be stopped (`PatternChild`).
     let patterns: ([PatternCheck]) -> String?
 
-    public init(paths: LampDPaths, patterns: @escaping ([PatternCheck]) -> String? = { PatternChild.refusal($0) }) {
+    /// What a target is at now.
+    let reader: TargetReader
+
+    public init(paths: LampDPaths, reader: TargetReader = TargetReader(), patterns: @escaping ([PatternCheck]) -> String? = { PatternChild.refusal($0) }) {
         self.paths = paths
+        self.reader = reader
         self.patterns = patterns
     }
 
@@ -38,6 +42,17 @@ public struct RequestDesk {
                                  idempotencyKey: request.idempotencyKey, at: now)
         row.sourceComment = request.sourceComment
         let store = try Store.open(paths)
+        // The same key again is the first one's, whatever its file is at by now; a new request is
+        // bound before the write, where nothing is slow.
+        let known = try request.idempotencyKey.map { key in
+            try store.read { try !$0.all(Engine.Request.self, where: "project = ? AND idempotencyKey = ?", [.text(row.project), .text(key)]).isEmpty }
+        } ?? false
+        if !known, !request.targets.isEmpty {
+            switch bind(request) {
+            case .refused(let why): return .refused(why)
+            case .bound(let bound): row.bound = bound.json
+            }
+        }
         let filed: Filed = try store.write { tx in
             if try Self.task(of: row, tx) != .open { return .refused("its task is closed: nothing is asked for it any more") }
             if request.idempotencyKey != nil {
@@ -124,19 +139,24 @@ public struct RequestDesk {
         case go(Store, Engine.Request, RequestOutcome, checks: [PatternCheck])
     }
 
-    /// What a response comes to, before anything is written: no process, no lock.
-    func judge(_ item: String, _ response: Engine.JSON, device: String, now: Date) throws -> Judged {
+    /// What a response comes to, before it is written. What it is about is looked at, and one
+    /// that moved expires here.
+    /// - Parameter look: false for a first reading, which looks at nothing and writes nothing.
+    func judge(_ item: String, _ response: Engine.JSON, device: String, look: Bool = true, now: Date) throws -> Judged {
         guard let (store, row, request) = try load(item) else { return .no(.refused("\(item) asks nothing with a form")) }
         if row.state != .pending {
             return .no(again(item, row, request, response, device: device, now: now))
         }
         guard let entry = RegistroStore(paths: paths).state()[item], entry.isOpen else { return .no(.refused("\(item) is closed already")) }
         if try isClosedWithTask(row, entry, store) { return .no(.refused("\(item) is closed with its task: open it again to answer")) }
+        if look, let why = try targetRefusal(row, store, now: now) { return .no(.refused(why)) }
         switch request.take(response, by: device, at: now, earlier: row.result) {
         case .refused(let problems):
             return .no(.refused(problems.map(\.description).joined(separator: "\n")))
         case .taken(let outcome, let checks):
             if outcome.event == nil, outcome.resolved.isEmpty { return .no(.already) }
+            if look, let why = thingRefusal(row, outcome.resolved) { return .no(.refused(why)) }
+            if outcome.event == .accept, try store.read({ try Self.isPreparing(row, $0) }) { return .no(.refused(Self.preparingWords)) }
             return .go(store, row, outcome, checks: checks)
         }
     }
@@ -245,6 +265,8 @@ public struct RequestDesk {
             json.flatMap { try? Self.text($0) }.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8), options: [.fragmentsAllowed]) }
         }
         var out: [String: Any] = ["kind": row.kind.rawValue, "state": row.state.rawValue]
+        if let bound = plain(row.bound) { out["bound"] = bound }
+        if (try? store.read { try Self.isPreparing(row, $0) }) == true { out["preparing"] = true }
         if case .object(let fields) = row.payload, let payload = plain(fields["payload"]) { out["payload"] = payload }
         if let result = plain(row.result) { out["result"] = result }
         return out

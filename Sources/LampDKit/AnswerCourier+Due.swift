@@ -25,12 +25,12 @@ extension AnswerCourier {
         }
     }
 
-    /// The answers and undos still to carry: the person's, never delivered, never
+    /// The answers and undos still to carry, and the questions about a thing that changed: never delivered, never
     /// left unknown, under the cap, recent, and not put away.
     public static func due(_ state: RegistroState, now: Date, only: Set<String>? = nil) -> [RegistroState.Entry] {
         state.all.filter { entry in
             guard only?.contains(entry.item.id) ?? true,
-                  let closed = entry.closed, closed.reason == .answered || closed.reason == .undone else { return false }
+                  let closed = entry.closed, [.answered, .undone, .staleTarget].contains(closed.reason) else { return false }
             return now.timeIntervalSince(max(closed.at, entry.delivery.from ?? closed.at)) <= window && !entry.delivery.delivered && !entry.delivery.unknown
                 && !entry.delivery.dropped && entry.delivery.failures < maxFailures && message(entry) != nil
         }

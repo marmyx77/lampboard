@@ -206,7 +206,7 @@ public struct ItemPlace: Codable, Sendable, Hashable {
             let person = closed.reason == .answered || closed.reason == .undone
             if entry.isPending { return ItemPlace(ask, .waiting, .agent, folded: folded) }
             // Not Done: nothing of it was decided.
-            if closed.reason == .taskClosed { return ItemPlace(ask, .expired, .expired) }
+            if closed.reason == .taskClosed || closed.reason == .staleTarget { return ItemPlace(ask, .expired, .expired) }
             if [.decided, .delivered, .readyToTry].contains(entry.item.kind), !person { return ItemPlace(ask, .done, .told) }
             return ItemPlace(ask, .done, person ? .answered : .closed)
         }

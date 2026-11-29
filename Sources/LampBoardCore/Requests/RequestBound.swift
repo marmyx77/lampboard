@@ -1,0 +1,45 @@
+import Foundation
+
+/// What a request was bound to when it was asked, as the store keeps it beside the payload
+/// its author wrote (A-I09): each target at its version, and whether its bytes were kept.
+public struct RequestBound: Sendable, Equatable {
+    public struct Row: Sendable, Equatable {
+        public var place: String
+        public var target: ItemTarget
+        public var isKept: Bool
+        /// The file's size and time then: the same is not read again by a round.
+        public var stamp: String?
+
+        public init(place: String, target: ItemTarget, isKept: Bool = false, stamp: String? = nil) {
+            self.place = place
+            self.target = target
+            self.isKept = isKept
+            self.stamp = stamp
+        }
+    }
+
+    public var rows: [Row]
+    public init(rows: [Row]) { self.rows = rows }
+
+    public var whole: Row? { rows.first { $0.place == PlacedTarget.whole } }
+    public func thing(_ id: String) -> Row? { rows.first { $0.place == PlacedTarget.thing(id) } }
+
+    public var json: Engine.JSON {
+        .array(rows.map { row in
+            var out: [String: Engine.JSON] = ["place": .string(row.place), "target": row.target.json]
+            if row.isKept { out["kept"] = .bool(true) }
+            if let stamp = row.stamp { out["stamp"] = .string(stamp) }
+            return .object(out)
+        })
+    }
+
+    public init?(_ json: Engine.JSON?) {
+        guard case .array(let items)? = json else { return nil }
+        rows = items.compactMap { item in
+            guard case .object(let fields) = item, case .string(let place)? = fields["place"], let target = fields["target"].flatMap(ItemTarget.read) else { return nil }
+            var stamp: String?
+            if case .string(let text)? = fields["stamp"] { stamp = text }
+            return Row(place: place, target: target, isKept: fields["kept"] == .bool(true), stamp: stamp)
+        }
+    }
+}

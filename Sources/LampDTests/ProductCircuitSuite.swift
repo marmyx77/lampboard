@@ -58,6 +58,8 @@ enum ProductCircuitSuite {
                 .contains("already, as a pull_request"), "another type under the same id")
         },
 
+        // theirs: server/src/__tests__/work-products.test.ts › workProductService › uses a transaction when creating a new primary work product
+        // theirs: server/src/__tests__/work-products.test.ts › workProductService › uses a transaction when promoting an existing work product to primary
         TestCase("wp :166, :232: a new primary takes the place of the last in the same write, and an old one promoted too") { t in
             guard let lampd = RealLampD(t) else { return }
             item(lampd, "d1")
@@ -76,6 +78,8 @@ enum ProductCircuitSuite {
             t.expectEqual(primaries(), [a])
         },
 
+        // theirs: server/src/__tests__/work-product-workspace-validation.test.ts › work product execution workspace validation › rejects a %s workspace on create without replacing the primary
+        // theirs: server/src/__tests__/work-product-workspace-validation.test.ts › work product execution workspace validation › rejects a %s workspace on update without modifying either product
         TestCase("ws :41, :52: what is refused demotes nothing and changes nothing") { t in
             guard let lampd = RealLampD(t) else { return }
             item(lampd, "d1")
@@ -89,6 +93,7 @@ enum ProductCircuitSuite {
             t.expect(list(lampd, "d1").contains { $0["id"] as? String == a }, "the primary stands")
         },
 
+        // theirs: server/src/__tests__/work-product-workspace-validation.test.ts › work product execution workspace validation › accepts same-company execution workspaces and preserves omitted versus null updates
         TestCase("ws :65: a field left out is kept and one emptied is empty; patching the title keeps the review") { t in
             guard let lampd = RealLampD(t) else { return }
             item(lampd, "d1")

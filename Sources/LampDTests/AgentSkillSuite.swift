@@ -93,6 +93,7 @@ enum AgentSkillSuite {
             t.expectEqual(left.count, 2, "\(left): no draft is left")
         },
 
+        // theirs: server/src/__tests__/heartbeat-runtime-skills.test.ts › heartbeat runtime skill version pins › snapshots changed installed %s files for new executions and keeps resume versions
         TestCase("heartbeat-runtime-skills :151: a new run takes changed words, one taken up again keeps its version") { t in
             let home = home()
             defer { try? FileManager.default.removeItem(atPath: home) }
@@ -107,6 +108,7 @@ enum AgentSkillSuite {
             t.expectEqual(given, [one.version, one.version, two.version])
         },
 
+        // theirs: server/src/__tests__/heartbeat-runtime-skills.test.ts › heartbeat runtime skill version pins › materializes different pinned skill versions for different agents at runtime
         TestCase("heartbeat-runtime-skills :196: two conversations on two versions, each its own") { t in
             let home = home()
             defer { try? FileManager.default.removeItem(atPath: home) }
@@ -334,6 +336,7 @@ enum AgentSkillSuite {
             t.expectEqual(other, [])
         },
 
+        // theirs: server/src/__tests__/claude-local-skill-sync.test.ts › claude local skill sync › respects an explicit desired skill list without mutating a persistent home
         TestCase("claude-local-skill-sync :46: listing the skills touches nothing of the person's own") { t in
             guard let lampd = RealLampD(t) else { return }
             let own = lampd.home + "/.claude/skills/mine"
@@ -346,6 +349,9 @@ enum AgentSkillSuite {
             t.expectEqual(try? FileManager.default.subpathsOfDirectory(atPath: lampd.home + "/.claude"), before)
         },
 
+        // theirs: server/src/__tests__/paperclip-skill-utils.test.ts › paperclip skill utils › lists bundled runtime skills from ./skills without pulling in .agents/skills
+        // theirs: server/src/__tests__/paperclip-skill-utils.test.ts › paperclip skill utils › keeps the create-issue-interaction-ui guide as a maintainer-only skill
+        // theirs: server/src/__tests__/paperclip-skill-utils.test.ts › paperclip skill utils › removes stale maintainer-only symlinks from a shared skills home
         TestCase("skill-utils :240, :573 and :591: the run's skill folder holds the operational skill and nothing else") { t in
             guard let lampd = RealLampD(t) else { return }
             let path = lampd.run(["skill", "path"]).out.trimmed

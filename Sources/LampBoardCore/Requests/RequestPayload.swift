@@ -70,6 +70,8 @@ public struct Confirmation: Sendable, Equatable {
     /// What to look at before answering: a web address.
     public var href: String?
     public var hrefLabel: String?
+    /// What it is a yes of, at its version (A-I09).
+    public var target: ItemTarget?
 }
 
 /// Any of a known list, then a yes or a no (A-I06).
@@ -97,6 +99,7 @@ public struct ItemVerdicts: Sendable, Equatable {
         public var description: String?
         public var preview: String?
         public var href: String?
+        public var target: ItemTarget?
     }
 
     public var prompt: String
@@ -106,6 +109,7 @@ public struct ItemVerdicts: Sendable, Equatable {
     public var reasonOn: [Verdict]
     public var reasonLabel: String?
     public var allowBulkApprove: Bool
+    public var target: ItemTarget?
 }
 
 /// Work proposed, as a tree (A-I01's fifth kind; what accepting makes is A-I08).

@@ -63,7 +63,7 @@ extension Engine {
         public static let table = "requests"
         public static let key = ["item"]
         public static let columns: [String: Column] = [
-            "version": .int, "schemaVersion": .int, "payload": .json, "result": .json,
+            "version": .int, "schemaVersion": .int, "payload": .json, "result": .json, "bound": .json,
             "resolvedAt": .date, "createdAt": .date, "updatedAt": .date,
         ]
 
@@ -75,6 +75,8 @@ extension Engine {
         public var payload: JSON
         public var state: RequestState
         public var result: JSON?
+        /// What it is about, at the version it was asked of (`RequestBound`).
+        public var bound: JSON?
         public var continuation: Continuation
         /// Who may resolve it: `anyone`, `person`, a role.
         public var resolver: String

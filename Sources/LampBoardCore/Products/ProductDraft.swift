@@ -80,6 +80,7 @@ public struct ProductDraft: Sendable, Equatable {
     /// What a product may be born as; the others are reached by a move.
     public static let births: [ProductState] = [.draft, .active, .readyForReview]
 
+    // theirs: packages/shared/src/validators/work-product.ts#createIssueWorkProductSchema at dadbc495
     /// Read and checked: every problem.
     public static func read(_ json: Engine.JSON, strict: Bool = true) -> (draft: ProductDraft?, problems: [RequestProblem]) {
         var problems: [RequestProblem] = []

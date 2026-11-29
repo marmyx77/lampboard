@@ -1,13 +1,13 @@
 # Code map
 
-~161,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~162,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  50,754 lines · 336 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  51,061 lines · 339 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,166 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  31,164 lines · 186 files   2084 cases, instantaneous
+  LampBoardTests/  31,268 lines · 186 files   2084 cases, instantaneous
   LampBoardE2E/    7,370 lines · 29 files   246 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         13,387 lines · 124 files   lampd: the Linux machine's service
-  LampD/              793 lines · 1 files   lampd's command line
-  LampDTests/         8,638 lines · 38 files   lampd's suite, on Linux
+  LampDKit/         13,848 lines · 127 files   lampd: the Linux machine's service
+  LampD/              798 lines · 1 files   lampd's command line
+  LampDTests/         9,202 lines · 40 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2203,6 +2203,9 @@ was chosen and is nowhere said as missing, a skill the person installed read-onl
 
 ## `Products/`
 
+### `DiffTotals.swift`
+How much a commit changed, as git counts it.
+
 ### `ProductDraft.swift`
 What the work made as it is written (A-W01): `ProductDraft`, `ProductPatch` — a field left
 out is not a field emptied —, `FileRef`, a file inside its folder, and `RunProducts`, what a
@@ -2253,6 +2256,12 @@ The plain options of a request, for a page with no form, and what a press of one
 
 ### `RequestStanding.swift`
 A request overtaken by a newer word of the person's, and what its task's end does to it.
+
+### `ItemTarget.swift`
+What a request is about: a file, a commit, a page or a named thing, with its version.
+
+### `RequestBound.swift`
+The targets of a request at the version it was asked of, as the store keeps them.
 
 ### `RequestFacts.swift`
 A request as an app reads it beside its row, cut to fit, and whole in pieces (docs/10).
@@ -3822,8 +3831,8 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `RegistroCommand+Stats.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `item stats`; `--name value` read |
-| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a form's patterns in a child of `lampd` that is killed at its second (D237) |
-| `ProductDesk.swift` · `ProductCommand.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end |
+| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a form's patterns in a child of `lampd` that is killed at its second (D237) |
+| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
 | `Caller.swift` | who runs a command, the person or an agent (D232) |
 | `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |
@@ -3968,5 +3977,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and sixty-one violations and demands two hundred and sixty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and sixty-three violations and demands two hundred and sixty-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

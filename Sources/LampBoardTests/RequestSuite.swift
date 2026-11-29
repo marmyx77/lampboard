@@ -49,6 +49,8 @@ enum RequestSuite {
 
     static let reading: [TestCase] = [
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › derives every legacy question from a complete mixed canonical form
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › normalizes a canonical-only mixed question form at the HTTP boundary
         TestCase("sh :21 and routes :847: a mixed form is read whole: text, one, many, a written alternative") { t in
             guard let request = read(mixed).request, case .questions(let set) = request.payload else { return t.fail("\(read(mixed).problems)") }
             t.expectEqual(set.questions.map(\.id), ["repo", "scope", "hosting"])
@@ -60,6 +62,7 @@ enum RequestSuite {
             t.expectEqual(request.continuation, .wakeAssignee)
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › rejects canonical-only forms with invalid modes or missing questions
         TestCase("sh :41: no questions, a text question with options, no form at all: each refused, with where") { t in
             refuses(t, form(""), "payload.questionSet.questions: needs at least 1")
             refuses(t, form(#"{"id":"repo","prompt":"R?","required":true,"answerMode":"text","options":[{"id":"a","label":"A"}]}"#), "text questions cannot define options")
@@ -67,6 +70,7 @@ enum RequestSuite {
             refuses(t, form(#"{"id":"q","prompt":"Q?","required":true,"answerMode":"single_select"}"#), "select questions require options")
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › preserves canonical display whitespace while deriving trimmed storage fields
         TestCase("sh :49: a label's and a prompt's spaces are kept as written, and shown trimmed") { t in
             let text = form(#"{"id":"scope","prompt":"  Review scope? \n","required":true,"answerMode":"single_select","options":[{"id":"all","label":" All changes "}]}"#)
             guard let request = read(text).request, case .questions(let set) = request.payload else { return t.fail("not read") }
@@ -77,6 +81,9 @@ enum RequestSuite {
             t.expectEqual(request.plainOptions.map(\.label), ["All changes"])
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › rejects dual choice forms that disagree about written alternatives
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › rejects creation of a form that hides required questions, while retaining historical readability
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › rejects conflicting canonical %s at creation
         TestCase("sh :61, :354, :369: one form only; a second one beside it, partial or at odds, is refused whole") { t in
             // Theirs takes two forms and compares them. Here there is one: nothing can hide a required question.
             for extra in [#""questions":[{"id":"scope","prompt":"S?","required":true,"selectionMode":"single","options":[]}]"#, #""questions":[]"#] {
@@ -86,6 +93,7 @@ enum RequestSuite {
             }
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › defines canonical resolver policies and normalizes compatibility aliases
         TestCase("sh :74 and the aliases: only the person answers a request; any other resolver is refused") { t in
             t.expect(read(confirm(#","prompt":"Proceed?""#, #","resolver":"person""#)).request != nil, "person")
             for who in ["anyone", "not_creator", "board_or_agents", "ceo"] {
@@ -93,6 +101,7 @@ enum RequestSuite {
             }
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › retains canonical runner question sets without narrowing their public bounds
         TestCase("sh :316: a form keeps its bounds: sixty-four questions, a hundred and twenty-eight options, a hundred thousand characters") { t in
             func questions(_ n: Int) -> String { (0..<n).map { #"{"id":"q\#($0)","prompt":"Q?","required":false,"answerMode":"text"}"# }.joined(separator: ",") }
             t.expect(read(form(questions(64))).request != nil, "64")
@@ -164,6 +173,7 @@ enum RequestSuite {
             t.expectEqual(read(with(#","continuationPolicy":"wake_assignee_on_accept""#)).request?.continuation, .wakeAssigneeOnAccept)
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › parses request_confirmation payloads with default no-wake continuation
         TestCase("sh :103: a confirmation, whole, and with no wake of its own") { t in
             let text = confirm(#","prompt":"Apply this plan?","acceptLabel":"Apply","rejectLabel":"Revise","rejectRequiresReason":true,"rejectReasonLabel":"What needs to change?","declineReasonPlaceholder":"Optional","detailsMarkdown":"As it is.""#)
             guard let request = read(text).request, case .confirmation(let ask) = request.payload else { return t.fail("\(read(text).problems)") }
@@ -173,6 +183,8 @@ enum RequestSuite {
             t.expect(request.plainOptions.isEmpty, "a no that needs a reason is not a button")
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › rejects unsafe request_confirmation target hrefs
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › rejects unsafe request_checkbox_confirmation target hrefs
         TestCase("sh :385 and :510: an address that a device of the person's does not open is refused") { t in
             // Theirs takes its own site's paths and fragments too: there is no such site here.
             for href in ["javascript:alert(1)", "data:text/html,hi", "//evil.example/path", "file:///tmp/x", "mailto:user@example.com",
@@ -186,6 +198,7 @@ enum RequestSuite {
             }
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › parses request_checkbox_confirmation payloads with checkbox defaults
         TestCase("sh :423: checkboxes with their defaults") { t in
             let text = boxes(#","options":[{"id":"item-1","label":"Draft report"},{"id":"item-2","label":"Old screenshot","description":"Captured during QA."}],"defaultSelectedOptionIds":["item-2"],"minSelected":0,"maxSelected":2,"acceptLabel":"Archive selected""#)
             guard let request = read(text).request, case .checkbox(let box) = request.payload else { return t.fail("not read") }
@@ -195,6 +208,7 @@ enum RequestSuite {
             t.expect(box.ask.allowDeclineReason, "allowed unless said")
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › rejects invalid request_checkbox_confirmation option references and bounds
         TestCase("sh :459: options twice, a default that is none, bounds that cannot hold") { t in
             let two = #","options":[{"id":"item-1","label":"A"},{"id":"item-2","label":"B"}]"#
             refuses(t, boxes(#","options":[{"id":"item-1","label":"A"},{"id":"item-1","label":"B"}]"#), "Option ids must be unique within one checkbox confirmation")
@@ -209,6 +223,8 @@ enum RequestSuite {
             refuses(t, boxes(two + #","minSelected":"1""#), "minSelected: is a whole number")
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › parses request_item_verdicts payloads with defaults
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › accepts request_item_verdicts defer when enabled explicitly
         TestCase("sh :550 and :574: verdicts with their defaults, and defer when it is enabled") { t in
             guard let request = read(three).request, case .verdicts(let list) = request.payload else { return t.fail("not read") }
             t.expectEqual(list.verdicts, [.approve, .reject])
@@ -220,6 +236,7 @@ enum RequestSuite {
             t.expectEqual(with.reasonOn, [.reject, .defer])
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › rejects invalid request_item_verdicts item and reason references
         TestCase("sh :595: no things, a thing twice, two hundred and one, a reason on a verdict that is not there") { t in
             refuses(t, verdicts(#","items":[]"#), "needs at least 1")
             refuses(t, verdicts(#","items":[{"id":"api","label":"A"},{"id":"api","label":"B"}]"#), "Item ids must be unique within one item verdict request")
@@ -230,6 +247,9 @@ enum RequestSuite {
             refuses(t, verdicts(#","items":[{"id":"a","label":"A"}],"verdicts":["approve","defer"]"#), "verdicts must include approve and reject")
         },
 
+        // theirs: ui/src/lib/item-verdict-links.test.ts › review output links › pins the exact document owner and revision ahead of a supplied display URL
+        // theirs: ui/src/lib/item-verdict-links.test.ts › review output links › opens the immutable attachment in its owning task
+        // theirs: ui/src/lib/item-verdict-links.test.ts › review output links › keeps safe legacy links and rejects unsafe custom URLs
         TestCase("item-verdict-links :6, :11, :15: a thing's link is a safe address of the person's, or nothing") { t in
             // Their two bound targets are their documents and attachments (A-I09); what is left of the rule is that nothing unsafe is opened.
             let text = verdicts(#","items":[{"id":"a","label":"A","href":"https://example.com/v2"},{"id":"b","label":"B"}]"#)
@@ -252,6 +272,7 @@ enum RequestSuite {
 
     static let answering: [TestCase] = [
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › persists and answers a canonical-only mixed question form
         TestCase("svc :309: a mixed form answered: what is needed is needed, and all of it is one answer") { t in
             t.expect(why(take(mixed, #"{"answers":[{"questionId":"repo","otherText":"https://example.com/repo"}]}"#)).contains("Question scope requires an answer"), "scope is needed")
             let out = outcome(take(mixed, #"{"answers":[{"questionId":"repo","otherText":"https://example.com/repo"},{"questionId":"scope","optionIds":["all"]},{"questionId":"hosting","optionIds":["existing","new"]}]}"#))
@@ -259,6 +280,7 @@ enum RequestSuite {
             t.expectEqual(fields(out?.result)["answers"], json(#"[{"questionId":"repo","optionIds":[],"otherText":"https://example.com/repo"},{"questionId":"scope","optionIds":["all"]},{"questionId":"hosting","optionIds":["existing","new"]}]"#))
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › rejects canonical text and custom answers that violate constraints before resolution
         TestCase("svc :339: a written answer that breaks its rule is refused with the reason, before anything is resolved") { t in
             func one(_ rule: String) -> String { form(#"{"id":"value","prompt":"Value?","required":true,"answerMode":"text","textValidation":{\#(rule)}}"#) }
             func said(_ rule: String, _ text: String) -> ItemRequest.Answered { take(one(rule), #"{"answers":[{"questionId":"value","optionIds":[],"otherText":"\#(text)"}]}"#) }
@@ -276,6 +298,8 @@ enum RequestSuite {
             t.expectEqual(outcome(take(custom, #"{"answers":[{"questionId":"scope","otherText":"abc"}]}"#))?.event, .answer)
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › accepts existing custom-answer IDs in compatible dual forms
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › keeps historical pending written-answer paths usable with their text constraints
         TestCase("svc :368 and :381: a written alternative is taken where the question has one, and its rule holds") { t in
             let custom = form(#"{"id":"scope","prompt":"Scope?","required":true,"answerMode":"single_select","options":[{"id":"all","label":"All"}],"customAnswer":{"enabled":true},"textValidation":{"minLength":3}}"#)
             let out = outcome(take(custom, #"{"answers":[{"questionId":"scope","optionIds":[],"otherText":"  Specific files "}]}"#))
@@ -290,6 +314,8 @@ enum RequestSuite {
             t.expectEqual(checks.map(\.pattern), ["^(a+)+$"])
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › persists validated answers for ask_user_questions interactions
+        // theirs: server/src/services/issue-thread-interactions.test.ts › issueThreadInteractionService › answerQuestions normalizes duplicate option ids and persists answered results
         TestCase("svc :1485 and service :241: ids folded and in order, text kept, what is not there refused, twice refused") { t in
             let two = form("""
             {"id":"scope","prompt":"Choose the scope","required":true,"answerMode":"single_select","options":[{"id":"phase-1","label":"Phase 1"},{"id":"phase-2","label":"Phase 2"}],"customAnswer":{"enabled":true}},
@@ -313,6 +339,7 @@ enum RequestSuite {
             t.expect(why(take(code, #"{"answers":[{"questionId":"code","otherText":"   "}]}"#)).contains("requires an answer"), "spaces alone")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › accepts request_confirmation interactions without creating child issues
         TestCase("svc :2327: a yes, a no, and a no that needs its reason") { t in
             let plain = confirm(#","prompt":"Apply this plan?""#)
             t.expectEqual(outcome(take(plain, #"{"decision":"accept"}"#))?.result, json(#"{"version":1,"outcome":"accepted"}"#))
@@ -326,6 +353,8 @@ enum RequestSuite {
             t.expect(!why(take(plain, #"{}"#)).isEmpty, "nothing said is not a yes")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › accepts request_checkbox_confirmation interactions with selected option ids
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › accepts empty checkbox selections and rejects duplicate selected option ids
         TestCase("svc :2641 and sh :540: the ids chosen in the form's order; none is a choice; none said is the defaults") { t in
             t.expectEqual(outcome(take(boxed, #"{"decision":"accept","selectedOptionIds":["file-c","file-a"]}"#))?.result,
                           json(#"{"version":1,"outcome":"accepted","selectedOptionIds":["file-a","file-c"]}"#))
@@ -334,6 +363,7 @@ enum RequestSuite {
             t.expect(why(take(boxed, #"{"decision":"accept","selectedOptionIds":["file-a","file-a"]}"#)).contains("selectedOptionIds must be unique"), "twice")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › enforces request_checkbox_confirmation selected option references and bounds
         TestCase("svc :2694: too few, not there, too many") { t in
             let text = boxes(#","options":[{"id":"one","label":"One"},{"id":"two","label":"Two"},{"id":"three","label":"Three"}],"defaultSelectedOptionIds":["one"],"minSelected":1,"maxSelected":2"#)
             for (ids, sentence) in [("[]", "Select at least 1 checkbox confirmation option(s)"), (#"["missing"]"#, "Unknown checkbox confirmation optionId: missing"),
@@ -342,6 +372,7 @@ enum RequestSuite {
             }
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › submits request_item_verdicts partially and completes when all items are resolved
         TestCase("svc :2828: verdicts in two sittings; the first of a thing stands; all of them is the answer") { t in
             let first = outcome(take(three, #"{"verdicts":[{"id":"docs","verdict":"reject","reason":"Missing examples"}]}"#))
             t.expectNil(first?.event)
@@ -363,6 +394,8 @@ enum RequestSuite {
             t.expectEqual(rows, [(#"string("api") string("approve")"#), (#"string("docs") string("reject")"#), (#"string("tests") string("reject")"#)], "in the list's order")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › enforces request_item_verdicts ids, enabled verdicts, and required reasons
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › rejects duplicate request_item_verdicts submit ids
         TestCase("svc :2955 and sh :648: a thing that is not there, a verdict not enabled, no reason, the same thing twice") { t in
             for (v, sentence) in [(#"{"id":"missing","verdict":"approve"}"#, "Unknown item verdict id: missing"), (#"{"id":"api","verdict":"defer"}"#, "Verdict defer is not enabled"),
                                   (#"{"id":"docs","verdict":"reject"}"#, "A reason is required when verdict is reject"),
@@ -371,6 +404,7 @@ enum RequestSuite {
             }
         },
 
+        // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › accepts run-attributed agent item verdict results and rejects missing runs
         TestCase("sh :192: a verdict says who gave it: a device of the person's, and when") { t in
             let out = outcome(take(three, #"{"verdicts":[{"id":"api","verdict":"approve"}]}"#))
             guard case .array(let items)? = fields(out?.result)["items"] else { return t.fail("no items") }
@@ -411,6 +445,8 @@ enum RequestSuite {
 
     static let words: [TestCase] = [
 
+        // theirs: server/src/__tests__/question-response-delivery.test.ts › question response delivery › formats text, select labels, multi-select, and custom answers in order
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › renders answered questions after stale coalesced comments for legacy adapters
         TestCase("delivery :1227 and prompt :2187: text, labels, many, a written alternative, in the form's order") { t in
             let text = form("""
             {"id":"purpose","header":"Purpose","prompt":"What is it for?","required":true,"answerMode":"text"},
@@ -428,6 +464,8 @@ enum RequestSuite {
             """)
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › renders resolved checkbox selections in scoped wake prompts
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › renders accepted empty checkbox selections explicitly
         TestCase("prompt :2408 and :2462: what was checked, by id, label and description; nothing checked is said") { t in
             t.expectEqual(outcome(take(boxed, #"{"decision":"accept","selectedOptionIds":["file-b"]}"#))?.words,
                           "Accepted: Which files?\nSelected:\n- file-b (b.txt) - Generated build output")
@@ -451,6 +489,8 @@ enum RequestSuite {
                           "Verdicts given now, 2 still to come:\n- docs (Docs): reject — No examples")
         },
 
+        // theirs: ui/src/components/task-chat/question-validation-pattern.test.ts › matchSafeQuestionValidationPattern › matches the bounded fixed-width subset without a dynamic RegExp
+        // theirs: ui/src/components/task-chat/question-validation-pattern.test.ts › matchSafeQuestionValidationPattern › rejects provider patterns that can trigger backtracking
         TestCase("a pattern of fixed width, matched by hand (validation-pattern :5, :14)") { t in
             t.expectEqual(QuestionPattern.match("^#[0-9A-F][0-9A-F]$", "#2F"), .match)
             t.expectEqual(QuestionPattern.match("^#[0-9A-F][0-9A-F]$", "#GG"), .noMatch)

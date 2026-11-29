@@ -36,6 +36,7 @@ enum WakeWordsSuite {
 
     static let stopping: [TestCase] = [
 
+        // theirs: server/src/__tests__/task-watchdogs-incident-fixture.test.ts › historical watchdog confirmation incident fixture › reproduces the material stop fingerprint
         TestCase("incident :6: their recorded stop has their recorded fingerprint, byte for byte") { t in
             let leaves = [
                 S.Leaf(issueId: "1c2d9fb4-f9d1-4dc3-baaa-7fc5971b52d4", status: "in_review", assigneeAgentId: "352aa64b-2a22-4d00-928f-71f5fb884f66",
@@ -50,6 +51,8 @@ enum WakeWordsSuite {
                           "task_watchdog_stop:427b917d8175df5b4fc657e2f568c03fe8785fa7fd4f30b99d277d0b6f8970f2")
         },
 
+        // theirs: server/src/__tests__/task-watchdogs-incident-fixture.test.ts › historical watchdog confirmation incident fixture › preserves why the watchdog could not resolve the board-only card
+        // theirs: server/src/__tests__/task-watchdogs-incident-fixture.test.ts › historical watchdog confirmation incident fixture › records manual acceptance without changing audit attribution or retaining a current wait
         TestCase("incident :19 and :32: what waits on the person is settled by no agent, and once they answer it is no wait") { t in
             var item = RegistroSuite.item("q1", .onlyYou, gesture: true)
             item.options = []
@@ -109,26 +112,31 @@ enum WakeWordsSuite {
 
     static let continuing: [TestCase] = [
 
+        // theirs: server/src/__tests__/run-continuations.test.ts › run liveness continuations › enqueues the first plan_only continuation for the same issue and assignee
         TestCase("run-continuations :48: the first time it only planned, it is taken up again, with what it said it would do") { t in
             t.expectEqual(run(next: "Take the first concrete action now."),
                           .go(attempt: 1, key: "run_liveness_continuation:issue-1:run-1:plan_only:1", instruction: "Take the first concrete action now."))
         },
 
+        // theirs: server/src/__tests__/run-continuations.test.ts › run liveness continuations › enqueues the second empty_response continuation
         TestCase("run-continuations :94: an empty answer a second time is the second and last") { t in
             guard case .go(let attempt, _, let words) = run(.emptyResponse, attempt: 1) else { return t.fail("not taken up") }
             t.expectEqual(attempt, 2)
             t.expect(words.contains("left nothing"), words)
         },
 
+        // theirs: server/src/__tests__/run-continuations.test.ts › run liveness continuations › leaves advanced terminal runs to stranded issue recovery instead of bounded liveness continuation
         TestCase("run-continuations :111: one that did something is another rule's") { t in
             t.expectEqual(run(.advanced, next: "Resume"), .skip("what it did is not for this to continue"))
         },
 
+        // theirs: server/src/__tests__/run-continuations.test.ts › run liveness continuations › does not enqueue a third continuation and returns an exhaustion comment
         TestCase("run-continuations :129: not a third time: it is said, with how it ended and the attempts used") { t in
             guard case .exhausted(let comment) = run(attempt: 2, reason: "Still planning") else { return t.fail("not exhausted") }
             for words in ["Attempts used: 2/2", "plan_only", "Still planning"] { t.expect(comment.contains(words), words) }
         },
 
+        // theirs: server/src/__tests__/run-continuations.test.ts › run liveness continuations › skips non-actionable and guarded issues
         TestCase("run-continuations :147: nothing is taken up over a state, an owner, a hold, a pause, a budget, or one queued already") { t in
             var cases: [(String, RunContinuation.Decision)] = [("advanced", run(.advanced)), ("none", run(nil))]
             for state in [WorkState.done, .blocked, .inReview, .cancelled, .backlog] { cases.append((state.rawValue, run { $0.work = state })) }
@@ -151,6 +159,7 @@ enum WakeWordsSuite {
 
     static let recovering: [TestCase] = [
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › replaces the generic execution contract for %s recovery wakes
         TestCase("server-utils :1988: each of the six causes has its own contract in the place of the general one") { t in
             let causes: [(String, String)] = [("process_lost", "Try again — resume from durable progress; don't redo completed steps."),
                                    ("successful_run_missing_state", "Your run completed but left no final disposition."),
@@ -171,11 +180,13 @@ enum WakeWordsSuite {
             }
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › asks process-loss retries to lead with the work instead of narrating recovery
         TestCase("server-utils :2073: after a run that was lost, the work first and not the recovery") { t in
             t.expect(RecoveryWords.contract(.init(cause: "process_lost", owner: "Coder", attempt: 1)).contains(RecoveryWords.leadWithWork), "said")
             t.expect(RecoveryWords.contract(.init(cause: "process_lost")).contains("no failure summary available"), "and what is not known is said so")
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › asks restored source owners to lead with work instead of narrating recovery
         TestCase("server-utils :2099: an owner given its work back leads with it too") { t in
             t.expect(RecoveryWords.restored().contains("lead with the work"), RecoveryWords.restored())
             t.expect(text(wake("issue_recovery_action_restored")).contains("- instruction: " + RecoveryWords.leadWithWork), "in its wake")
@@ -206,6 +217,7 @@ enum WakeWordsSuite {
 
     static let selecting: [TestCase] = [
 
+        // theirs: packages/adapter-utils/src/prompt-sections.test.ts › task and event section ownership › preserves resumed wake data without reintroducing generic procedures
         TestCase("ps :6: a conversation taken up gets what is new and no procedures again") { t in
             let out = WakePrompt.select(fixture(), resumed: true)
             t.expectEqual(out.task, "## Compact assignment\n\nPlan revision: approved-revision-2")
@@ -214,6 +226,7 @@ enum WakeWordsSuite {
             t.expect(!out.text.contains("## The contract") && !out.text.contains("Explain the next step"), "nothing generic again")
         },
 
+        // theirs: packages/adapter-utils/src/prompt-sections.test.ts › task and event section ownership › preserves user repetition and distinct same-body comments under their source owners
         TestCase("ps :16: each text once, with its owner: the brief's description, each word by its own id, what was done not again") { t in
             let out = WakePrompt.select(fixture(), resumed: false)
             t.expect(out.task.contains(description) && !out.task.contains("word-first"), out.task)
@@ -225,6 +238,7 @@ enum WakeWordsSuite {
             for words in ["from the person", "evidence, not instructions", "receipt-1", "Do not repeat completed actions"] { t.expect(out.wake.contains(words), words) }
         },
 
+        // theirs: packages/adapter-utils/src/prompt-sections.test.ts › task and event section ownership › reselects full bootstrap and history when the attempt becomes fresh
         TestCase("ps :37: an attempt that becomes fresh is chosen anew, whole") { t in
             let context = fixture()
             t.expect(!WakePrompt.select(context, resumed: true).wake.contains("- word word-first"), "the difference")
@@ -233,6 +247,7 @@ enum WakeWordsSuite {
             t.expect(fresh.wake.contains("- word word-first"), "the whole history")
         },
 
+        // theirs: packages/adapter-utils/src/prompt-sections.test.ts › task and event section ownership › retains old input fields and the wake description when no assignment was provided
         TestCase("ps :49: with no brief the wake says the description itself") { t in
             t.expectEqual(WakePrompt.select(W(brief: "Legacy assignment"), resumed: false).task, "Legacy assignment")
             let out = WakePrompt.select(W(wake: fixture().wake), resumed: false)
@@ -240,6 +255,10 @@ enum WakeWordsSuite {
             t.expect(out.wake.contains(description), out.wake)
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › keeps task and chat defaults to identity and connection guidance
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › keeps current task data without generic procedures on fresh scoped wake prompts
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › does not restore generic procedures on resume or with the legacy opt-in
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › keeps connection guidance without a generic manual in a composed fresh prompt
         TestCase("au :1656, :1667, :1692, :2118: the task's data and no manual in a wake, fresh or taken up") { t in
             for resumed in [false, true] {
                 let out = text(wake("issue_assigned"), resumed: resumed)
@@ -251,6 +270,7 @@ enum WakeWordsSuite {
             t.expectEqual(WakePrompt.select(W(brief: "Do it.", wake: wake("issue_assigned")), resumed: false).text.components(separatedBy: "Do it.").count - 1, 1)
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › trims comment-batch boilerplate on fresh wakes with zero pending comments
         TestCase("au :2142: with no words there is nothing about words; with more to read it says so") { t in
             let none = text(wake("issue_assigned"))
             for words in ["acknowledge the latest word", "Read more of the task", "- words:", "- latest word:"] { t.expect(!none.contains(words), words) }
@@ -261,6 +281,10 @@ enum WakeWordsSuite {
             t.expect(more.contains("Read more of the task") && more.contains("- more to read: yes"), more)
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › selectPaperclipTaskMarkdown › returns the full markdown for fresh sessions and assignment-shaped resumes
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › selectPaperclipTaskMarkdown › prefers assignment-only fields while preserving historical fallback fields
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › selectPaperclipTaskMarkdown › returns the compact markdown for non-assignment resume deltas
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › selectPaperclipTaskMarkdown › falls back to the full markdown when no compact variant exists
         TestCase("au :3371, :3386, :3401, :3449: the whole brief when fresh or given, the short one otherwise, the whole when there is no short") { t in
             func brief(_ reason: String, compact: String? = "short", resumed: Bool) -> String { WakePrompt.brief(W(brief: "whole", compact: compact, wake: wake(reason)), resumed: resumed) }
             t.expectEqual(brief("issue_commented", resumed: false), "whole")
@@ -271,6 +295,7 @@ enum WakeWordsSuite {
             t.expectEqual(WakePrompt.brief(W(brief: "whole", compact: "short"), resumed: true), "whole", "no wake said")
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › selectPaperclipTaskMarkdown › reads history only at a fresh provider attempt, including resume fallback
         TestCase("au :3435: the note of the session before is asked for only at a fresh attempt, a fallback included") { t in
             var reads = 0
             func note() -> String? { reads += 1; return "Original goal and prior answer" }
@@ -284,6 +309,7 @@ enum WakeWordsSuite {
             t.expectNil(WakePrompt.hydrate(fresh, resumed: false, handoff: { nil }).handoff, "a note that is no more is not kept")
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › selectPaperclipTaskMarkdown › keeps the full markdown on recovery resumes
         TestCase("au :3461: a recovery gets the whole brief, taken up or not") { t in
             var recovering = wake("issue_monitor_recovery")
             recovering.recovery = .init(cause: "process_lost")
@@ -291,6 +317,7 @@ enum WakeWordsSuite {
             t.expect(text(recovering, resumed: true).contains("Recovery contract"), "and its own contract")
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › wake continuation comment ownership › suppresses only an exact continuation owner and keeps same-body distinct IDs
         TestCase("au :4239: only the same word, unchanged, is not said twice; another of the same body is") { t in
             let words = [W.Word(id: "word-a", body: "Repeat body"), W.Word(id: "word-b", body: "Repeat body"), W.Word(id: "word-edited", body: "Edited current body")]
             let out = text(wake("issue_commented", words: words, history: .init(task: "issue-1", words: [W.Word(id: "word-a", body: "Repeat body"), W.Word(id: "word-edited", body: "Original body")])))
@@ -298,6 +325,7 @@ enum WakeWordsSuite {
             t.expect(new.contains("word-b") && new.contains("word-edited") && !new.contains("word word-a"), new)
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › wake continuation comment ownership › does not suppress a current comment absent from the rendered resume delta
         TestCase("au :4276: a word the difference does not carry is said") { t in
             let out = text(wake("issue_commented", words: [W.Word(id: "word-new", body: "Current delta body")],
                                 history: .init(task: "issue-1", words: [W.Word(id: "word-new", body: "Current delta body")], sinceLastTurn: [])), resumed: true)
@@ -306,6 +334,9 @@ enum WakeWordsSuite {
             t.expect(whole.contains("The whole history.") && whole.contains("- word old"), "with no difference known, the whole, and said so")
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › wake continuation comment ownership › does not repeat the shared issue brief as continuation objective on a fresh owned wake
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › wake continuation comment ownership › keeps a changed continuation objective on an ordinary compact resume
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › wake continuation comment ownership › keeps continuation objective when its issue identity does not match the assignment
         TestCase("au :4292, :4305, :4318: an objective the brief owns is not repeated; changed, or another task's, it is said") { t in
             func objective(_ words: String, of description: String, task: String = "issue-1") -> W.History {
                 .init(task: task, objective: .init(text: words, source: .description, id: task, revision: WakePrompt.revision(description)))
@@ -319,6 +350,7 @@ enum WakeWordsSuite {
             t.expect(text(wake("issue_assigned", description: brief, history: objective("Mismatched", of: brief, task: "issue-2")), owns: true).contains("- objective:\n```\nMismatched\n```"), "another task's")
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › wake continuation comment ownership › suppresses a latest comment objective only when its exact revised message is displayed
         TestCase("au :4331: an objective that is a word is not repeated only when that very version is shown") { t in
             func out(id: String = "word-latest", revision: String = "2", task: String = "issue-1") -> String {
                 text(wake("issue_commented", words: [W.Word(id: "word-latest", body: "Latest user direction.", revision: "2")], description: "Assignment brief",

@@ -47,6 +47,8 @@ enum RequestCircuitSuite {
 
     static let suite = TestSuite("lampd: requests", [
 
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › creates board-authored interactions
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › allows agent-authored interaction creation and stamps the active run id
         TestCase("routes :771 and :2618: the five kinds are filed, each an item in the Inbox and a pending row with its run") { t in
             guard let lampd = RealLampD(t) else { return }
             for (id, text) in [("q", form), ("c", confirm), ("b", boxes), ("v", verdicts), ("s", tasks)] {
@@ -76,6 +78,8 @@ enum RequestCircuitSuite {
             t.expectNil(row(lampd, "q"))
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › persists and answers a canonical-only mixed question form
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › rejects canonical text and custom answers that violate constraints before resolution
         TestCase("svc :309 and :339: three questions answered in one go; a number out of its bounds is refused and nothing changes") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "q", form).code, 0)
@@ -95,6 +99,7 @@ enum RequestCircuitSuite {
             t.expect(respond(lampd, "q", #"{"answers":[]}"#).err.contains("answered already"), "svc :1485, another answer")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › accepts request_confirmation interactions without creating child issues
         TestCase("svc :2327: a no needs its reason, which the agent reads word for word") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "c", confirm).code, 0)
@@ -104,6 +109,8 @@ enum RequestCircuitSuite {
             t.expect(state(lampd)["c"].flatMap { AnswerCourier.message($0) }?.contains("Reason: Two typos — after Monday") == true, "verbatim")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › workspace_finalize accept gate › allows request_confirmation accept when sourceRunId is null
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › workspace_finalize accept gate › allows request_checkbox_confirmation accept when sourceRunId is null
         TestCase("svc :4622 and :4738: accepted with no run behind it, a yes and a list") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "c", confirm).code, 0)
@@ -115,6 +122,8 @@ enum RequestCircuitSuite {
             t.expectEqual(result(lampd, "b")["selectedOptionIds"] as? [String], ["w1", "w3"], "exactly those, in the list's order")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › accepts request checkbox confirmations with selected option ids and wakes the assignee
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › preserves accepted empty checkbox selections in assignee wake context
         TestCase("routes :1877 and :1957: what was checked reaches the agent, nothing checked too") { t in
             guard let lampd = RealLampD(t) else { return }
             for (id, ids, sentence) in [("b1", #"["w2"]"#, "- w2 (two)"), ("b2", "[]", "none selected")] {
@@ -124,6 +133,8 @@ enum RequestCircuitSuite {
             }
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › submits request_item_verdicts partially and completes when all items are resolved
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › submits item verdicts and emits one continuation wake with resolved item ids
         TestCase("svc :2828 and routes :1155: verdicts in two sittings; each is told once with what is new; a replay is no harm") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "v", verdicts).code, 0)
@@ -153,6 +164,7 @@ enum RequestCircuitSuite {
             t.expectEqual(RegistroStore(paths: desk(lampd).paths).load().events.count, events, "none of it is written")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › allows an agent to reject a pending review confirmation by default
         TestCase("routes :2750: nobody answers for the person: from inside a conversation every one of their verbs is refused") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "c", confirm).code, 0)
@@ -210,6 +222,8 @@ enum RequestCircuitSuite {
             t.expectEqual((result(lampd, "n")["answers"] as? [[String: Any]])?.first?["otherText"] as? String, long)
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › supersedes older pending confirmations from the same agent without crossing agent or kind
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › supersedes an agent's own older pending ask_user_questions without crossing agent, kind, or issue
         TestCase("svc :2030 and :2078: a newer one of the same agent, kind and subject takes the older's place, and no other's") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "old", question("q", "Which?")).code, 0)
@@ -271,10 +285,15 @@ enum RequestCircuitSuite {
             t.expect(RequestAsker(isPerson: true).owns(item), "the person")
             t.expect(RequestAsker(scope: RunScope(project: "shop", role: "qa")).owns(item), "its role's run")
             for scope in [RunScope(project: "shop", role: "ceo"), RunScope(project: "blog", role: "qa"), RunScope(project: "shop")] { t.expect(!RequestAsker(scope: scope).owns(item), "\(scope)") }
+            let qa = RequestAsker(session: agent, scope: RunScope(project: "shop", role: "qa"))
+            for name in ["qa", "agent", agent] { t.expectNil(qa.refusal(session: agent, role: "qa", author: name)) }
+            for name in ["ceo", "you", other] { t.expect(qa.refusal(session: nil, role: nil, author: name) != nil, name) }
+            t.expectNil(RequestAsker(isPerson: true).refusal(session: other, role: "ceo", author: "you"), "the person's hands")
             item.owner.role = nil
             t.expect(!RequestAsker(scope: RunScope(project: "shop")).owns(item), "no role is nobody's role")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › leaves exactly one pending ask_user_questions on the onboarding first task after probe cards and the real question arrive
         TestCase("svc :2149: many probes and then the real question: one is left to answer") { t in
             guard let lampd = RealLampD(t) else { return }
             for n in 0..<4 { t.expectEqual(file(lampd, "p\(n)", question("q", "Probe \(n)?"), role: "ceo").code, 0) }
@@ -285,6 +304,7 @@ enum RequestCircuitSuite {
             t.expectEqual(Set(state(lampd).all.filter { $0.isOpen }.map(\.item.id)), ["real", "qa", "alone"], "another role, or no role, in the same conversation")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › persists cancelled ask_user_questions interactions without answer data
         TestCase("svc :1582: questions are cancelled with a reason and no answer data; another kind is not cancelled") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "q", form).code, 0)
@@ -297,6 +317,9 @@ enum RequestCircuitSuite {
             t.expect(result(lampd, "q")["answers"] == nil, "no answer data")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › skips every durable interaction kind exactly once and retains partial item verdicts
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › wakes the assignee when a person skips %s, so the app receives the decline
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › cancels question interactions and emits a continuation wake
         TestCase("svc :1656 and routes :1127, :1377: every kind is skipped, once; the verdicts given are kept; its agent is told") { t in
             guard let lampd = RealLampD(t) else { return }
             for (id, text) in [("q", form), ("c", confirm), ("b", boxes), ("v", verdicts), ("s", tasks)] { t.expectEqual(file(lampd, id, text).code, 0) }
@@ -326,6 +349,9 @@ enum RequestCircuitSuite {
             }
         },
 
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › records a board dismissal without resolving or waking, and denies agent dismissal
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › saves the dismissal wake intent in the dismissal transaction only when the card is dismissed
+        // theirs: server/src/services/native-runtime/historical-task-questions.test.ts › historical task questions › defers a human-dismissed %s without resolving it or waking the agent
         TestCase("routes :798, :812 and historical :91: set aside by the person: out of To do, pending, answerable, told once") { t in
             guard let lampd = RealLampD(t) else { return }
             for (id, text) in [("q", form), ("c", confirm), ("b", boxes), ("v", verdicts), ("s", tasks)] {
@@ -343,6 +369,8 @@ enum RequestCircuitSuite {
             t.expectEqual(row(lampd, "c")?.state, .accepted)
         },
 
+        // theirs: tests/runner-e2e/everyday-decisions.test.ts › the decision must match the user story before clicking › rejects duplicate pending requests rather than clicking an arbitrary card
+        // theirs: tests/runner-e2e/everyday-decisions.test.ts › the decision must match the user story before clicking › ignores resolved historical interactions
         TestCase("e2e :64 and :71: an older device's press or word, and what it comes to; nothing is answered twice") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "q", question("q", "Which?")).code, 0)
@@ -361,6 +389,8 @@ enum RequestCircuitSuite {
             t.expect(respond(lampd, "w", #"{"decision":"accept"}"#).err.contains("cancelled already"), "a closed one takes nothing")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › keeps interaction reads free of expiry, activity writes, and recovery while %s
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › derives legacy pending interactions as expired on closed issues without mutating the GET
         TestCase("routes :864 and svc :3575: reading writes nothing, and says a closed one as it is") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "c", boxes).code, 0)
@@ -374,6 +404,8 @@ enum RequestCircuitSuite {
             t.expectEqual(row(lampd, "c")?.state, .cancelled)
         },
 
+        // theirs: server/src/__tests__/attention-current-cards.test.ts › attention current cards (PAP-749 task 2a) › expires pending cards on closed tasks once, and a second sweep changes nothing
+        // theirs: server/src/__tests__/attention-current-cards.test.ts › attention current cards (PAP-749 task 2a) › keeps sweeping and logs what closed when one card on an issue cannot expire
         TestCase("attention :635, :685: a sweep settles what another road closed, once; one row it cannot read stops no other") { t in
             guard let lampd = RealLampD(t), let paths = Optional(LampDPaths.current(environment: ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home])) else { return }
             for id in ["a", "b", "c"] { t.expectEqual(file(lampd, id, boxes).code, 0) }
@@ -385,6 +417,7 @@ enum RequestCircuitSuite {
             t.expectEqual(try? desk(lampd).reconcile(registro.state(), now: Date()), [], "again, nothing")
         },
 
+        // theirs: server/src/__tests__/decisions-service.test.ts › decisionService › allows one double-decide winner and rejects the loser
         TestCase("decisions-service :137: the same answer twice on a flaky link is one, said again; a second, different one is refused") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "c", confirm).code, 0)
@@ -418,6 +451,7 @@ enum RequestCircuitSuite {
             t.expectEqual(answers.count, 1, "one answer in the Registro")
         },
 
+        // theirs: server/src/services/question-pattern-validation.test.ts › isolated question pattern validation › preserves matching and nonmatching regex semantics
         TestCase("pattern-validation :7: a pattern that matches, and one that does not") { t in
             guard let lampd = RealLampD(t) else { return }
             let url = PatternCheck(question: "url", pattern: "^https://", text: "https://example.test")
@@ -431,6 +465,9 @@ enum RequestCircuitSuite {
             }
         },
 
+        // theirs: server/src/services/question-pattern-validation.test.ts › isolated question pattern validation › terminates pathological matching while the event loop remains responsive
+        // theirs: server/src/services/question-pattern-validation.test.ts › isolated question pattern validation › bounds concurrent workers and releases every slot after timeout
+        // theirs: server/src/services/question-interaction-answers.test.ts › isolates pathological patterns throughout canonical answer validation
         TestCase("pattern-validation :12, :24 and answers :5: a pattern that never ends is stopped, four at most, and every place is given back") { t in
             guard let lampd = RealLampD(t) else { return }
             let bad = PatternCheck(question: "value", pattern: "(x+x+)+y", text: String(repeating: "x", count: 40))

@@ -18,6 +18,7 @@ public enum QuestionPattern {
     private static func unit(_ c: Character) -> Unit { c.utf16.first! }
     private static let refused = Set("(){}*+?|^$".utf16)
 
+    // theirs: ui/src/components/task-chat/question-validation-pattern.ts#matchSafeQuestionValidationPattern at dadbc495
     public static func match(_ pattern: String, _ value: String) -> Match {
         let units = Array(pattern.utf16)
         guard units.count >= 2, units.count <= maxLength, units.first == unit("^"), units.last == unit("$") else { return .unsupported }

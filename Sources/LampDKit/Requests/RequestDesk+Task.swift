@@ -24,6 +24,7 @@ extension RequestDesk {
         return RequestStanding.closes(task, historical: RequestStanding.isHistorical(entry, kind: row.kind))
     }
 
+    // theirs: server/src/services/issue-thread-interactions.ts#expirePendingInteractionsForTerminalIssue at dadbc495
     /// The pending requests whose task ended, each closed in a write of its own: one that
     /// cannot be, stops no other. Run again, it changes nothing.
     /// - Returns: what it closed, and how many it could not.

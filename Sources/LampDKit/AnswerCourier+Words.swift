@@ -15,6 +15,10 @@ extension AnswerCourier {
             return "Undo from the person on \(entry.item.id) «\(Self.title(entry))». Put it back as it was; "
                 + "if it cannot be put back, say why with lampd item note." + late + closing(entry.item.id)
         }
+        if entry.closed?.reason == .staleTarget {
+            return "\(entry.item.id) «\(Self.title(entry))» was not answered: what it was about changed after it was asked. "
+                + "If the answer still matters, read that thing again and ask anew; what was judged before is in lampd item show --item \(entry.item.id)." + late
+        }
         guard entry.closed?.reason == .answered, let answer = entry.answer?.trimmed, !answer.isEmpty else { return nil }
         let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.id))" } ?? answer
         let title = Self.title(entry)

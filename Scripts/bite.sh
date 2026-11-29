@@ -1992,7 +1992,23 @@ protect Sources/LampBoardCore/Registro/ItemShape.swift
 attack_platform Scripts/test-lampd.sh "closed with its task, as done" "closed with its task is not Done" <<'PY'
 p = "Sources/LampBoardCore/Registro/ItemShape.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if closed.reason == .taskClosed {", "if closed.reason == .taskClosed, false {", 1))
+open(p, "w").write(s.replace("if closed.reason == .taskClosed ||", "if closed.reason == .recovered ||", 1))
+PY
+
+# A yes to a file that changed while the person read it.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "a yes to a file that changed" "the file changes while the person reads" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if look, let why = try targetRefusal", "if look, device.isEmpty, let why = try targetRefusal", 1))
+PY
+
+# The same file delivered twice, two products.
+protect Sources/LampDKit/Products/ProductDeliver.swift
+attack_platform Scripts/test-lampd.sh "a file delivered twice" "is asked again and is the same product" <<'PY'
+p = "Sources/LampDKit/Products/ProductDeliver.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\"sha256:\" + sha),", "\"sha256:\" + sha + UUID().uuidString),", 1))
 PY
 
 # A run that settles another project's items.

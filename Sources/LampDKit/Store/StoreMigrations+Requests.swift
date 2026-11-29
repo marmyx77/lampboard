@@ -8,5 +8,7 @@ extension StoreMigrations {
         DROP INDEX productsPrimary;
         CREATE UNIQUE INDEX productsPrimary ON products(item, type) WHERE isPrimary = 1;
         """),
+        // What a request is about, at the version it was asked of (A-I09).
+        StoreMigration(61, "what a request is bound to", "ALTER TABLE requests ADD COLUMN bound TEXT"),
     ]
 }

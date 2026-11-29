@@ -243,6 +243,9 @@ The engine's side of an item that asks. `payload` is what the kind adds (A-I02 t
 | `result` `resolvedBy` `resolvedAt` | the person's answer (lane 6) |
 | `createdAt` `updatedAt` | the store |
 
+Step 61 adds `bound`: what the request is about at the version it was asked of, written by
+`item new --request`, and by what finds it moved (lane 6).
+
 ### `products`
 
 | columns | who |

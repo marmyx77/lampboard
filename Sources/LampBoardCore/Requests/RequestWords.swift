@@ -14,6 +14,7 @@ public enum RequestWords {
 
     // MARK: to the agent
 
+    // theirs: server/src/services/question-response-delivery.ts#formatQuestionResponseSummary at dadbc495
     static func answered(_ set: QuestionSet, _ given: (String) -> (options: [String], text: String?)?) -> String {
         let lines = set.questions.map { question -> String in
             let answer = given(question.id)

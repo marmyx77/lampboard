@@ -65,6 +65,7 @@ extension ItemRequest {
         var text: String?
     }
 
+    // theirs: server/src/services/issue-thread-interactions.ts#normalizeQuestionAnswers at dadbc495
     private func answers(_ set: QuestionSet, _ shape: RequestShape) -> (RequestOutcome, [PatternCheck])? {
         let questions = Dictionary(set.questions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var given: [String: Given] = [:]
@@ -144,6 +145,7 @@ extension ItemRequest {
                        words: RequestWords.with(reason: reason, words), resolved: [])
     }
 
+    // theirs: server/src/services/issue-thread-interactions.ts#resolveSelectedCheckboxConfirmationOptions at dadbc495
     private func boxes(_ box: CheckboxConfirmation, _ shape: RequestShape) -> RequestOutcome? {
         guard let decision = shape.choice("decision", Decision.self, needed: true) else { return nil }
         guard decision == .accept else { return rejected(reason(box.ask, shape), RequestWords.rejected(box.ask)) }
@@ -160,6 +162,7 @@ extension ItemRequest {
 
     // MARK: one verdict each
 
+    // theirs: server/src/services/issue-thread-interactions.ts#resolveRequestItemVerdictSubmissions at dadbc495
     private func verdicts(_ list: ItemVerdicts, _ shape: RequestShape, by: String, at: Date, earlier: Engine.JSON?) -> RequestOutcome? {
         if shape.has("decision") {
             guard shape.choice("decision", Decision.self) == .reject else { shape.fail("decision", "is reject: the rest is answered thing by thing"); return nil }
@@ -216,6 +219,7 @@ extension ItemRequest {
 
     // MARK: work
 
+    // theirs: server/src/services/issue-thread-interactions.ts#resolveSelectedSuggestedTasks at dadbc495
     private func drafts(_ tasks: SuggestedTasks, _ shape: RequestShape) -> RequestOutcome? {
         guard let decision = shape.choice("decision", Decision.self, needed: true) else { return nil }
         guard decision == .accept else { return rejected(shape.text("reason", max: 4000)?.nilIfEmpty, "Rejected: \(heading)") }

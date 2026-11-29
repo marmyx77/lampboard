@@ -8136,6 +8136,12 @@ verbs, move it and post what the Registro has to say in the same write.
   history: it holds nothing, comes back to To do only with its agent's `--back`, and may be
   answered after its task is done. A cancelled task closes history too. Nothing new is asked for
   a closed task.
+- **What it is about.** A request may name a file, a commit, a page or a thing (`target`). `lampd`
+  reads a file's and a commit's version when it is asked, never as the agent says, and again when
+  it is answered: moved, the answer is refused with both versions, the request expires with the
+  verdicts given, and its agent is told to ask anew. One that cannot be looked at is neither the
+  same nor another: nothing is decided. A page and a named thing are as their author says.
+- A yes to a confirmation or a list waits for the run that asks to end; a no never does.
 - A verdict that stands is not changed by a second one, and the second is refused with what
   stands: a person told «said already» takes it for written. So is whatever comes after the end
   and is not that very answer.
@@ -8168,6 +8174,9 @@ its text names, with the run they came from.
 - An agent asks for a review and says how it ended; it does not approve its own work, and a
   state is moved by the table, never patched.
 - A file is a path inside a folder on its machine: absolute, home and `..` are refused.
+- A file is delivered from the run's own folder (`item deliver`): summed, kept to 2 MB, written in
+  one transaction and read back; the same bytes on an item are the same product. What changed in
+  a commit is counted by git on this machine.
 - **One primary a type on an item**, as Paperclip's: step 60 of the store's schema moves the
   index there from the contract's one an item.
 

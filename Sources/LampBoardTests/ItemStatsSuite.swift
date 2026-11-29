@@ -33,6 +33,7 @@ enum ItemStatsSuite {
 
     static let suite = TestSuite("Item stats", [
 
+        // theirs: server/src/__tests__/issue-thread-interactions-telemetry.test.ts › issueThreadInteractionService telemetry › emits skipped resolution telemetry for composer Skip
         TestCase("telemetry :174: cleared by the person is «rejected», with its reason and who, and no content") { t in
             let events = [asked("q1", role: nil), R.ev(1, .closed(item: "q1", reason: .archived, by: "iphone"))]
             let line = last(events)
@@ -44,6 +45,7 @@ enum ItemStatsSuite {
             clean(events, t)
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-telemetry.test.ts › issueThreadInteractionService telemetry › emits accepted suggested-task telemetry with created and skipped task counts
         TestCase("telemetry :211: a list of steps says how many there were and how many were done") { t in
             let events = [asked("q1", .onlyYou, options: [], steps: 3), R.ev(1, .ticked(item: "q1", step: 0, on: true, by: "iphone")),
                           R.ev(2, .did(item: "q1", by: "iphone"))]
@@ -55,6 +57,7 @@ enum ItemStatsSuite {
             clean(events, t)
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-telemetry.test.ts › issueThreadInteractionService telemetry › emits accepted checkbox telemetry with raw role, target, and counts
         TestCase("telemetry :268: a choice says the role that asked, how many options and how many chosen") { t in
             let events = [asked("q1"), R.ev(1, .answered(item: "q1", option: "private-b", text: nil, seq: nil, device: "iphone"))]
             let line = last(events)
@@ -66,6 +69,7 @@ enum ItemStatsSuite {
             clean(events, t)
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-telemetry.test.ts › issueThreadInteractionService telemetry › emits rejected confirmation telemetry and omits creator_agent_role for user-created interactions
         TestCase("telemetry :321: settled by an agent says so; with no role the key is absent, and so are the words") { t in
             let events = [asked("q1", role: nil), R.ev(1, .answered(item: "q1", option: nil, text: "Private needs edits", seq: nil, device: "iphone")),
                           R.ev(2, .changed(item: "q1", by: "iphone")),
@@ -80,6 +84,7 @@ enum ItemStatsSuite {
             clean(events, t)
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-telemetry.test.ts › issueThreadInteractionService telemetry › emits answered question telemetry with system resolver and legacy restriction signal
         TestCase("telemetry :371: what a rule did is a rule's, and an answer in words chose no option") { t in
             let events = [asked("q1"), R.ev(1, .deadline(item: "q1", outcome: .executed)),
                           asked("q2"), R.ev(2, .answered(item: "q2", option: nil, text: "Private free text", seq: nil, device: "iphone"))]
@@ -91,6 +96,7 @@ enum ItemStatsSuite {
             clean(events, t)
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-telemetry.test.ts › issueThreadInteractionService telemetry › emits expired question telemetry with zero answered question count
         TestCase("telemetry :441: left because a message came into the conversation: withdrawn, with nothing chosen") { t in
             var item = R.item("q1", .question, chain: ["private-session"], via: "net", options: options)
             item.title = "Private title"
@@ -102,6 +108,7 @@ enum ItemStatsSuite {
             clean(events, t)
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-telemetry.test.ts › issueThreadInteractionService telemetry › emits expired stale-target telemetry without stale target identifiers
         TestCase("telemetry :495: expired by a rule, with no identifier of what it was about") { t in
             let events = [asked("q1"), R.ev(1, .closed(item: "q1", reason: .expiredHeld, by: "lampd"))]
             t.expectEqual(last(events)?.status, .expired)
@@ -109,6 +116,7 @@ enum ItemStatsSuite {
             clean(events, t)
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-telemetry.test.ts › issueThreadInteractionService telemetry › emits superseded expiration telemetry without comment identifiers
         TestCase("telemetry :567: joined to another is withdrawn, with no pointer to it") { t in
             let events = [asked("q1"), asked("q2"), R.ev(1, .joined(item: "q1", into: "q2", by: "iphone"))]
             t.expectEqual(last(events)?.reason, .superseded)
@@ -194,6 +202,7 @@ enum ItemStatsSuite {
             t.expectEqual(ItemStats.make(events, filter: .init(role: "Backend Engineer")).total.asked, 5)
         },
 
+        // theirs: server/src/__tests__/decisions-service.test.ts › decisionService › groups rule-key stats and separates explicit dismissals from expiry
         TestCase("decisions-service :726: counts by kind of work; a dismissal and an expiry are two things") { t in
             let pick = [ItemOption(id: "assign", label: "Assign", recommended: true), ItemOption(id: "skip", label: "Skip")]
             let events = [

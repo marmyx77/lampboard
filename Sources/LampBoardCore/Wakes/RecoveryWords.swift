@@ -43,6 +43,7 @@ public enum RecoveryWords {
         }
     }
 
+    // theirs: packages/adapter-utils/src/server-utils.ts#renderPaperclipWakePrompt at dadbc495
     public static func contract(_ r: Recovery) -> String {
         let cause = Cause(r.cause), owner = r.owner ?? "who had it"
         var lines = ["Recovery contract: your job is to RECOVER this task, not to do the work. Do not produce the deliverable yourself.",

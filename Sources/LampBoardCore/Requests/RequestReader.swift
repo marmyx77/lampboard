@@ -5,6 +5,7 @@ import Foundation
 
 extension ItemRequest {
 
+    // theirs: packages/shared/src/validators/issue.ts#createIssueThreadInteractionSchema at dadbc495
     /// A request read and checked: the value when nothing is wrong, and every problem.
     /// - Parameter strict: at its writing; read back, a field of a newer lampd is let be.
     public static func read(_ json: Engine.JSON, strict: Bool = true) -> (request: ItemRequest?, problems: [RequestProblem]) {
@@ -45,6 +46,7 @@ extension ItemRequest {
 
     // MARK: the form
 
+    // theirs: packages/shared/src/validators/issue.ts#paperclipQuestionSetPayloadSchema at dadbc495
     private static func questions(_ shape: RequestShape) -> QuestionSet? {
         if !shape.has("questionSet") { shape.fail("questionSet", "is needed") }
         return shape.object("questionSet") { set in
@@ -107,6 +109,10 @@ extension ItemRequest {
         return link.url
     }
 
+    private static func target(_ shape: RequestShape) -> ItemTarget? {
+        shape.object("target") { ItemTarget.read($0) }
+    }
+
     private static func confirmation(_ shape: RequestShape) -> Confirmation? {
         Confirmation(prompt: shape.text("prompt", max: 1000, min: 1, needed: true) ?? "",
                      acceptLabel: shape.text("acceptLabel", max: 80, min: 1), rejectLabel: shape.text("rejectLabel", max: 80, min: 1),
@@ -115,9 +121,10 @@ extension ItemRequest {
                      allowDeclineReason: shape.flag("allowDeclineReason") ?? true,
                      declineReasonPlaceholder: shape.text("declineReasonPlaceholder", max: 240, min: 1),
                      details: shape.text("detailsMarkdown", max: 20_000, verbatim: true, points: false), href: href(shape),
-                     hrefLabel: shape.text("hrefLabel", max: 80, min: 1))
+                     hrefLabel: shape.text("hrefLabel", max: 80, min: 1), target: target(shape))
     }
 
+    // theirs: packages/shared/src/validators/issue.ts#requestCheckboxConfirmationPayloadSchema at dadbc495
     private static func checkbox(_ shape: RequestShape) -> CheckboxConfirmation? {
         guard let ask = confirmation(shape) else { return nil }
         let options = shape.objects("options", 1...200) { o, _ in
@@ -146,10 +153,11 @@ extension ItemRequest {
 
     // MARK: one verdict each
 
+    // theirs: packages/shared/src/validators/issue.ts#requestItemVerdictsPayloadSchema at dadbc495
     private static func verdicts(_ shape: RequestShape) -> ItemVerdicts? {
         let things = shape.objects("items", 1...200) { o, _ in
             ItemVerdicts.Thing(id: o.text("id", max: 120, min: 1, needed: true) ?? "", label: o.text("label", max: 120, min: 1, needed: true) ?? "",
-                               description: o.text("description", max: 500), preview: o.text("previewMarkdown", max: 20_000, verbatim: true, points: false), href: href(o))
+                               description: o.text("description", max: 500), preview: o.text("previewMarkdown", max: 20_000, verbatim: true, points: false), href: href(o), target: target(o))
         }
         shape.unique("items", things.map(\.id), "Item ids must be unique within one item verdict request")
         let verdicts = list(shape, "verdicts", 2...3) ?? [.approve, .reject]
@@ -160,7 +168,7 @@ extension ItemRequest {
         }
         return ItemVerdicts(prompt: shape.text("prompt", max: 1000, min: 1, needed: true) ?? "",
                             details: shape.text("detailsMarkdown", max: 20_000, verbatim: true, points: false), things: things, verdicts: verdicts, reasonOn: reasonOn,
-                            reasonLabel: shape.text("reasonLabel", max: 160, min: 1), allowBulkApprove: shape.flag("allowBulkApprove") ?? true)
+                            reasonLabel: shape.text("reasonLabel", max: 160, min: 1), allowBulkApprove: shape.flag("allowBulkApprove") ?? true, target: target(shape))
     }
 
     private static func list(_ shape: RequestShape, _ name: String, _ count: ClosedRange<Int>) -> [ItemVerdicts.Verdict]? {

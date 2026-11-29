@@ -31,6 +31,7 @@ enum AgentManualSuite {
             t.expectEqual(onDisk, AgentManual.text + "\n")
         },
 
+        // theirs: server/src/__tests__/paperclip-skill-utils.test.ts › paperclip skill utils › documents artifact uploads in the installed Paperclip skill
         TestCase("skill-utils :267: what was made is documented, and no verb that is not there is promised") { t in
             let text = flat(AgentManual.section("What you made") ?? "")
             t.expect(text.contains("--kind ready_to_try --link"), text)
@@ -39,6 +40,7 @@ enum AgentManualSuite {
             t.expect(!text.contains("upload"), "there is no upload")
         },
 
+        // theirs: server/src/__tests__/paperclip-skill-utils.test.ts › paperclip skill utils › tells agents to batch independent human-input questions into one card
         TestCase("skill-utils :297: independent questions are asked together; a dependent one waits") { t in
             let text = flat(AgentManual.section("Which item") ?? "")
             for words in ["are asked together, not one a turn", "A question that depends on an earlier answer waits",
@@ -47,6 +49,7 @@ enum AgentManualSuite {
             }
         },
 
+        // theirs: server/src/__tests__/paperclip-skill-utils.test.ts › paperclip skill utils › honors only the current scoped runtime claim without removing legacy disposition
         TestCase("skill-utils :311: a refusal is final, and work is yours by being told, not by a status") { t in
             let text = flat(AgentManual.contract)
             for words in ["A refusal is an answer: never retry one", "Nothing wakes you because you wrote", "Do the work in this run"] {
@@ -54,6 +57,7 @@ enum AgentManualSuite {
             }
         },
 
+        // theirs: server/src/__tests__/paperclip-skill-utils.test.ts › paperclip skill utils › documents governed agent interaction resolution invariants
         TestCase("skill-utils :532: only the person answers; an agent settles only after their word") { t in
             let text = flat(AgentManual.section("Which item") ?? "")
             t.expect(text.contains("Only the person answers an item"), text)
@@ -61,6 +65,7 @@ enum AgentManualSuite {
             t.expect(text.contains("only when the person's word is the last on it"), text)
         },
 
+        // theirs: server/src/__tests__/paperclip-skill-utils.test.ts › paperclip skill utils › uses the authoritative PATCH response to confirm monitor scheduling
         TestCase("skill-utils :548: a watch is one that is written, with its cadence; none is claimed otherwise") { t in
             let text = flat(AgentManual.section("Watching") ?? "")
             t.expect(text.contains("true only when a check with a cadence is written"), text)
@@ -68,6 +73,7 @@ enum AgentManualSuite {
             t.expect(text.contains("Never a watch on work that is done"), text)
         },
 
+        // theirs: server/src/__tests__/paperclip-skill-utils.test.ts › paperclip skill utils › requires issue-update writes to be verified, not inferred
         TestCase("skill-utils :558: writes are verified, not inferred") { t in
             let text = flat(AgentManual.section("After a write") ?? "")
             for words in ["Verify writes — never infer them.", "Anything else: **not** written", "Never pipe a write through `head` or `tail`",
@@ -125,27 +131,33 @@ enum AgentManualSuite {
             t.expect(AgentManual.version(a) != AgentManual.version(AgentManual.files(commands: "lampd item other")), "another binary's commands")
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › legacy adapter skill selection › keeps the operational skill selected without a stored preference
+        // theirs: server/src/__tests__/claude-local-skill-sync.test.ts › claude local skill sync › keeps the operational Paperclip skill configured when no explicit selection exists
         TestCase("server-utils :161: the operational skill with no choice stored; claude-local-skill-sync :31") { t in
             t.expectEqual(SkillSelection.desired(nil, available: ["lampboard", "reviewer"]), ["lampboard"])
             let entries = SkillSelection.snapshot(nil, available: ["lampboard", "reviewer"])
             t.expectEqual(entries.map { "\($0.key) \($0.state.rawValue)" }, ["lampboard configured", "reviewer available"])
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › legacy adapter skill selection › keeps the operational skill selected after an explicit empty replacement
         TestCase("server-utils :170: the operational skill after an explicit empty choice") { t in
             t.expectEqual(SkillSelection.desired([], available: ["lampboard", "reviewer"]), ["lampboard"])
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › legacy adapter skill selection › does not force optional skills or synthesize a missing operational entry
         TestCase("server-utils :179: an optional skill is not forced, and a missing operational one is not made up") { t in
             t.expectEqual(SkillSelection.desired(["reviewer"], available: ["lampboard", "reviewer"]), ["lampboard", "reviewer"])
             t.expectEqual(SkillSelection.desired(["reviewer"], available: ["reviewer"]), ["reviewer"])
         },
 
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › adapter skill snapshots › reports runtime-mounted adapters as configured or missing without install state
         TestCase("server-utils :466: mounted or missing is said, with no install state") { t in
             let entries = SkillSelection.snapshot(["lampboard", "missing-skill"], available: ["lampboard", "ascii-heart"])
             t.expectEqual(entries.map { "\($0.key) \($0.state.rawValue) \($0.origin?.rawValue ?? "-") \($0.desired)" },
                           ["ascii-heart available lampboard false", "lampboard configured lampboard true", "missing-skill missing unknown true"])
         },
 
+        // theirs: server/src/__tests__/claude-local-skill-sync.test.ts › claude local skill sync › shows host-level user-installed Claude skills as read-only external entries
         TestCase("claude-local-skill-sync :82: a skill the person installed is read-only, and says where it is") { t in
             let entries = SkillSelection.snapshot(nil, available: ["lampboard"], host: ["crack-python", "lampboard"], hostLocation: "~/.claude/skills")
             let host = entries.first { $0.key == "crack-python" }
@@ -155,6 +167,8 @@ enum AgentManualSuite {
             t.expectEqual(entries.count, 2, "one that is also ours is ours")
         },
 
+        // theirs: server/src/__tests__/agent-skill-contract.test.ts › agent skill contract › accepts optional provenance metadata on skill entries
+        // theirs: server/src/__tests__/agent-skill-contract.test.ts › agent skill contract › remains backward compatible with snapshots that omit provenance metadata
         TestCase("agent-skill-contract :8 and :27: an entry's provenance is optional, read with it and without") { t in
             let full = #"{"key":"crack-python","desired":false,"state":"external","origin":"user_installed","location":"~/.claude/skills","readOnly":true,"detail":"x"}"#
             let bare = #"{"key":"lampboard","desired":true,"state":"configured"}"#

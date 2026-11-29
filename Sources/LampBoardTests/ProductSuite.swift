@@ -38,6 +38,8 @@ enum ProductSuite {
             refuses(t, #"{"type":"branch","provider":"p","title":"T","reviewState":"approved"}"#, "reviewState: is not a field here")
         },
 
+        // theirs: packages/shared/src/work-product.test.ts › work product metadata with resource ref › accepts valid workspace file ref in metadata
+        // theirs: packages/shared/src/work-product.test.ts › create issue work product with resource ref › accepts work product with resourceRef in metadata
         TestCase("work-product :8, :103: a file in a folder of work, with its line and column") { t in
             let draft = read(ref(app + #","line":42,"column":10"#)).draft
             t.expectEqual(draft?.file, FileRef(workspace: .execution, folder: "/w/shop", path: "src/App.swift", line: 42, column: 10))
@@ -45,11 +47,15 @@ enum ProductSuite {
             t.expectEqual(draft?.metadata, RequestSuite.json("{\"resourceRef\":{\(app),\"line\":42,\"column\":10,\"displayPath\":\"src/App.swift:42:10\"}}"))
         },
 
+        // theirs: packages/shared/src/work-product.test.ts › work product metadata with resource ref › accepts workspace file ref without line/column
         TestCase("work-product :27: a line and a column are optional, and a column alone is not shown") { t in
             t.expectEqual(read(ref(app)).draft?.file?.display, "src/App.swift")
             t.expectEqual(read(ref(app + #","column":3"#)).draft?.file?.display, "src/App.swift")
         },
 
+        // theirs: packages/shared/src/work-product.test.ts › work product metadata with resource ref › accepts null resourceRef
+        // theirs: packages/shared/src/work-product.test.ts › work product metadata with resource ref › accepts undefined resourceRef
+        // theirs: packages/shared/src/work-product.test.ts › create issue work product with resource ref › accepts work product without resourceRef in metadata
         TestCase("work-product :43, :51, :124: no reference, or none said: the metadata is the writer's own") { t in
             for metadata in [#"{"resourceRef":null}"#, "{}", #"{"prNumber":123}"#] {
                 let draft = read(#"{"type":"pull_request","provider":"github","title":"Feature PR","metadata":\#(metadata)}"#).draft
@@ -57,6 +63,9 @@ enum ProductSuite {
             }
         },
 
+        // theirs: packages/shared/src/work-product.test.ts › work product metadata with resource ref › rejects invalid resourceRef missing kind
+        // theirs: packages/shared/src/work-product.test.ts › work product metadata with resource ref › rejects invalid workspaceKind
+        // theirs: packages/shared/src/work-product.test.ts › work product metadata with resource ref › rejects invalid issueId (not UUID)
         TestCase("work-product :57, :71, :86: no kind, another workspace, a folder that is not one") { t in
             refuses(t, ref(#""workspaceKind":"execution_workspace","folder":"/w","relativePath":"a""#), "metadata.resourceRef.kind: is needed")
             refuses(t, ref(app.replacingOccurrences(of: "execution_workspace", with: "invalid_kind")), "workspaceKind: is one of execution_workspace, project_workspace")

@@ -95,7 +95,7 @@ public struct RuleStats: Codable, Sendable, Equatable {
         let actor = ItemAudit.actor(entry.closedBy ?? "")
         switch reason {
         case .answered, .verified, .recovered: return .accepted
-        case .expiredExecuted, .expiredHeld, .taskClosed: return .expired
+        case .expiredExecuted, .expiredHeld, .taskClosed, .staleTarget: return .expired
         case .undone: return actor == .person ? .rejected : nil
         case .acceptedUnverified: return actor == .person ? .accepted : nil
         case .notNow, .archived, .done:

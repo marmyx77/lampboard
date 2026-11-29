@@ -152,6 +152,6 @@ public enum AgentCommands {
 
     /// What a headless run may call without asking: to write and read its own items,
     /// nothing of the person's.
-    static let allowed = ["new", "probe", "say", "resolve", "withdraw", "note", "show", "list", "prior", "stats", "product"].map { "Bash(lampd item \($0):*)" }
+    static let allowed = ["new", "probe", "say", "resolve", "withdraw", "note", "show", "revision", "list", "prior", "stats", "product", "deliver"].map { "Bash(lampd item \($0):*)" }
         + ["Bash(lampd skill:*)", "Skill"]
 }

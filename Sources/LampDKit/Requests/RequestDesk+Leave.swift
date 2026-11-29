@@ -111,6 +111,7 @@ extension RequestDesk {
         case .superseded: return closed("withdrawn", .cancel)
         case .expiredHeld, .expiredExecuted: return closed("expired", .expire)
         case .taskClosed: return closed(closedOutcome, .expire)
+        case .staleTarget: return closed(staleOutcome, .expire)
         default:
             // Put away by the person, settled by its agent, seen in its conversation.
             return ItemAudit.actor(entry.closedBy ?? "") == .rule ? closed("expired", .expire) : closed("skipped", .cancel)

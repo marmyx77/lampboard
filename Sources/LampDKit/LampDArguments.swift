@@ -122,6 +122,8 @@ public enum LampDArguments {
              usage: "item product add --item id --type preview_url|runtime_service|pull_request|branch|commit|artifact|document --title t [--url u] "
                  + "[--provider p] [--external id] [--summary s] [--status draft|active|ready_for_review] [--health unknown|healthy|unhealthy] [--primary] "
                  + "[--file <path in the folder> [--folder f] [--line n] [--column n]]"),
+        Verb(path: ["item", "deliver"], values: ["item", "file", "title", "summary"], repeated: ["file"], freeText: true,
+             usage: "item deliver --item id --file <path> [--file <path> …] [--title t] [--summary s]   (a file of this folder, once for its bytes)"),
         Verb(path: ["item", "product", "update"], values: ["product", "title", "url", "summary", "health"],
              flags: ["primary", "not-primary", "no-url", "no-summary"], freeText: true,
              usage: "item product update --product id [--title t] [--url u|--no-url] [--summary s|--no-summary] [--health h] [--primary|--not-primary]"),
@@ -132,6 +134,7 @@ public enum LampDArguments {
         Verb(path: ["item", "stats"], values: ["project", "role", "since"], flags: ["json", "rules"],
              usage: "item stats [--project p] [--role r] [--since <day>|<moment>|-<n>m|h|d] [--rules] [--json]   (counts, never a word of an item)"),
         Verb(path: ["item", "show"], values: ["item"], usage: "item show --item id"),
+        Verb(path: ["item", "revision"], values: ["item", "sha"], usage: "item revision --item id [--sha <sha256>]   (the bytes a request was asked of)"),
         Verb(path: ["inbox"], flags: ["json"], usage: "inbox [--json]"),
         Verb(path: ["today"], flags: ["json"], usage: "today [--json]"),
         Verb(path: ["collect"], values: ["since"], usage: "collect [--since 6h]"),

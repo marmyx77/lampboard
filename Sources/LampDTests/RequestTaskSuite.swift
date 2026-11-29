@@ -49,6 +49,7 @@ enum RequestTaskSuite {
 
     static let suite = TestSuite("lampd: a request and its task", [
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › refuses to create an interaction on a closed issue
         TestCase("svc :2305: nothing is asked for a closed task; what is not a run's is asked as ever") { t in
             guard let lampd = RealLampD(t) else { return }
             task(lampd, "done", work: .done)
@@ -65,6 +66,8 @@ enum RequestTaskSuite {
             t.expectEqual(Q.file(lampd, "person", Q.boxes).code, 0)
         },
 
+        // theirs: server/src/__tests__/attention-current-cards.test.ts › attention current cards (PAP-749 task 2a) › expires pending cards on closed tasks once, and a second sweep changes nothing
+        // theirs: server/src/services/issue-thread-interactions.test.ts › issueThreadInteractionService › expires pending interactions when the issue is terminal
         TestCase("cards :635 and unit :375: closed once with their task, a second sweep nothing; history on a done one and what is open stay") { t in
             guard let lampd = RealLampD(t) else { return }
             for id in ["cancelled", "done", "answered", "open"] { task(lampd, id) }
@@ -93,6 +96,7 @@ enum RequestTaskSuite {
             t.expectEqual(Q.respond(lampd, "h1", #"{"answers":[{"questionId":"q","optionIds":["a"]}]}"#).code, 0, "history is answered after the end")
         },
 
+        // theirs: server/src/__tests__/attention-current-cards.test.ts › attention current cards (PAP-749 task 2a) › keeps sweeping and logs what closed when one card on an issue cannot expire
         TestCase("cards :685: one that cannot be closed stops no other, and is counted") { t in
             guard let lampd = RealLampD(t) else { return }
             for id in ["a", "b"] { task(lampd, id) }
@@ -108,6 +112,7 @@ enum RequestTaskSuite {
             t.expectEqual(sweep(lampd)?.closed, ["one"], "the next one takes it")
         },
 
+        // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › derives legacy pending interactions as expired on closed issues without mutating the GET
         TestCase("svc :3575: read before any sweep it is said as it is, nothing is written, and no answer is taken") { t in
             guard let lampd = RealLampD(t) else { return }
             task(lampd, "t")
@@ -167,6 +172,8 @@ enum RequestTaskSuite {
             t.expectEqual(Q.row(lampd, "c")?.sourceRun, "t1#1", (try? String(contentsOfFile: lampd.home + "/asked", encoding: .utf8)) ?? "nothing")
         },
 
+        // theirs: server/src/services/native-runtime/historical-task-questions.test.ts › historical task questions › keeps old questions answerable without reminders or completion gates (chat=%s)
+        // theirs: server/src/services/native-runtime/historical-task-questions.test.ts › historical task questions › keeps a real current question gated without commanding another reminder
         TestCase("hist :64 and :150: overtaken by the person's word it is history: pending, answerable, unchanged, and nothing waits for it") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(Q.file(lampd, "q", Q.question("q", "Which?")).code, 0)
@@ -185,6 +192,8 @@ enum RequestTaskSuite {
             t.expectEqual(Q.respond(lampd, "q", #"{"answers":[{"questionId":"q","optionIds":["a"]}]}"#).code, 0)
         },
 
+        // theirs: server/src/services/native-runtime/historical-task-questions.test.ts › historical task questions › keeps a new input blocker active after the earlier question becomes historical
+        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › an older chat %s stays pending without gating a later reply
         TestCase("hist :286 and resolution :49: a question asked after the word still holds; a yes, a list and a verdict hold whatever is said") { t in
             let said = entry([word()])
             t.expectEqual(Engine.RequestKind.allCases.filter { RequestStanding.isHistorical(said, kind: $0) }, [.askUserQuestions], "hist :336, the four kinds")
@@ -197,6 +206,7 @@ enum RequestTaskSuite {
             t.expect(!RequestStanding.isHistorical(anew, kind: .askUserQuestions), "asked anew after it")
         },
 
+        // theirs: server/src/services/native-runtime/historical-task-questions.test.ts › historical task questions › does not mistake a %s comment for newer human direction
         TestCase("hist :299: what is not a newer direction of the person's is none: an agent's, a rule's, an answer, what is kept or taken back, earlier, another item's") { t in
             let same = Date(timeIntervalSince1970: 1_800_000_000)
             for (name, message) in [("agent", word(by: "agent")), ("rule", word(by: "rule")), ("answer", word("answer")), ("stale", word("stale")), ("takeback", word("takeback")),
@@ -221,6 +231,8 @@ enum RequestTaskSuite {
             t.expect(!RequestStanding.isHistorical(state["q"]!, kind: .askUserQuestions), "not a word on the item")
         },
 
+        // theirs: server/src/services/native-runtime/historical-task-questions.test.ts › historical task questions › expires questions on cancellation and rejects answers with stale task state (historical=%s)
+        // theirs: server/src/services/native-runtime/historical-task-questions.test.ts › historical task questions › keeps current questions and governed confirmations closed on completion
         TestCase("hist :375 and :387: a cancelled task closes history too; a done one closes what is current and every yes") { t in
             t.expect(RequestStanding.closes(.cancelled, historical: true) && RequestStanding.closes(.cancelled, historical: false), "cancelled")
             t.expect(RequestStanding.closes(.done, historical: false) && !RequestStanding.closes(.done, historical: true), "done")

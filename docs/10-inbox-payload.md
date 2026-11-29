@@ -21,7 +21,8 @@ new app reads `row.place` and nothing else:
 | `place.folded` | `true` | «no word back»: the apps fold it at the foot of its group |
 
 A fourth view, `expired` (group `expired`), is no place of the three and is drawn by no app
-until its mock is approved: an item **closed with its task** (`closeReason` `task_closed`). It is
+until its mock is approved: an item **closed with its task** (`closeReason` `task_closed`), or **whose thing changed** before
+it was answered (`stale_target`). It is
 not Done: nothing was decided. It opens again (`reopen`); its page is `inbox.done` with `view`
 `expired`; an app of 2.6 finds it in its History.
 
@@ -172,6 +173,8 @@ press there answers the form; words there close the item and are no yes and no n
 | `title`, `summary` | as the agent wrote them |
 | `payload` | the kind's own (docs/09), or absent when it would not fit |
 | `result` | what was answered; while `pending`, the verdicts so far, or `outcome` `dismissed` |
+| `bound` | what it is about, at the version it was asked of: a list of `place` (`target`, `items.<id>`) and `target` (docs/09) |
+| `preparing` | `true`: the run that asks is still at work. A yes is refused until it ends; a no is taken |
 | `cut` | `true`: a text was shortened, or the payload is absent: ask for it whole |
 
 One row's form is at most 24 KB there, and all of a list's at most 100 KB, the first rows'

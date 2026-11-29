@@ -51,7 +51,11 @@ final class RealLampD {
         // Read while it runs: a pipe may hold as little as a page.
         let read = DispatchGroup(), box = Box()
         for (pipe, key) in [(out, 0), (err, 1)] {
-            DispatchQueue.global().async(group: read) { box.put(key, pipe.fileHandleForReading.readDataToEndOfFile()) }
+            DispatchQueue.global().async(group: read) {
+                box.put(key, pipe.fileHandleForReading.readDataToEndOfFile())
+                // Two a call, over hundreds of calls, is every descriptor a process may have.
+                try? pipe.fileHandleForReading.close()
+            }
         }
         let end = Date().addingTimeInterval(20)
         while process.isRunning, Date() < end { Thread.sleep(forTimeInterval: 0.01) }

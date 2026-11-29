@@ -102,6 +102,15 @@ JSON
   key with another request is refused, and says which. Make it from what it is about.
 - A newer form, or a newer confirmation, of yours takes the older one's place; on another
   `subject` it does not, and `"parallel": true` keeps both.
+- When you ask about a thing, say which: `"target"` in a confirmation, a list or a verdict
+  request, or on one of its `items`: `{"type":"file","folder":"/abs","path":"PLAN.md"}`,
+  `{"type":"commit","folder":"/abs","ref":"main"}`, `{"type":"artifact","url":"…","version":"7"}`
+  or `{"type":"custom","key":"…","revisionId":"…"}`. `lampd` reads a file's and a commit's
+  version itself; name the one you read (`sha256`, `sha`) and an older one is refused. If it
+  changes before the answer, the request expires (`stale_target`), you are told, and you ask
+  anew. `lampd item revision --item <id>` prints a file as it was asked of.
+- A yes to a confirmation or a list waits for the run that asked it to end. Ask, then end.
+- A verdict stands: a second, different one is refused.
 - The answer comes as every answer does, and whole in `lampd item show --item <id>`, under
   `request`. `result.outcome` is what it came to: `accepted`, `rejected` with `reason`,
   `selectedOptionIds`, `answers`, `items` with a verdict each; `skipped` (decide yourself, or
@@ -143,6 +152,11 @@ address, or `--file report.md --line 40` for a file in the folder. The types: `p
 `--provider` and `--external` is the same product, brought up to date; `--primary` is the one
 to look at first. `lampd item product move --product <id> --to ready_for_review` asks for a
 look, and `merged`, `closed` or `failed` says how it ended; the verdict is the person's.
+
+A file you made goes with `lampd item deliver --item <id> --file report.md`, from the folder it
+is in: summed, kept up to 2 MB, and once for its bytes, so that the same command again is the
+same product. Exit 0 and a receipt: it is there. A commit given with `--external <id>` and
+`--folder` says how much it changed.
 
 What a run's own answer shows — the files it wrote in its folder, the pull requests its text
 names — is put on its item by `lampd`. With no item of its own, something to open is an item:
