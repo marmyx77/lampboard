@@ -16,6 +16,10 @@ enum CrewSuite {
     }
 
     static func raw(_ c: CostCircuit, _ line: String, environment: [String: String] = [:], within: Double = 25) -> [CrewAnswer] {
+        lines(c, line, environment: environment, until: { $0.contains { $0.crew != nil } }, within: within).compactMap(\.crew)
+    }
+
+    static func lines(_ c: CostCircuit, _ line: String, environment: [String: String] = [:], until enough: ([NodeToMac]) -> Bool, within: Double = 25) -> [NodeToMac] {
         signal(SIGPIPE, SIG_IGN)
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: c.binary)
@@ -28,7 +32,7 @@ enum CrewSuite {
         guard (try? process.run()) != nil else { return [] }
         let reader = LineReader(output.fileHandleForReading)
         input.fileHandleForWriting.write(Data((line + "\n").utf8))
-        _ = c.until(within) { !reader.answers.isEmpty || !process.isRunning }
+        _ = c.until(within) { enough(reader.answers) || !process.isRunning }
         try? input.fileHandleForWriting.close()
         process.terminate()
         process.waitUntilExit()
@@ -37,8 +41,8 @@ enum CrewSuite {
 
     final class LineReader: @unchecked Sendable {
         private let lock = NSLock()
-        private var rest = Data(), found: [CrewAnswer] = []
-        var answers: [CrewAnswer] { lock.withLock { found } }
+        private var rest = Data(), found: [NodeToMac] = []
+        var answers: [NodeToMac] { lock.withLock { found } }
         init(_ handle: FileHandle) {
             Thread.detachNewThread { [self] in
                 while true {
@@ -49,7 +53,7 @@ enum CrewSuite {
                         while let end = rest.firstIndex(of: 10) {
                             let line = String(decoding: rest[rest.startIndex..<end], as: UTF8.self)
                             rest = Data(rest[rest.index(after: end)...])
-                            if let answer = MacNodeLink.decode(NodeToMac.self, line)?.crew { found.append(answer) }
+                            if let said = MacNodeLink.decode(NodeToMac.self, line) { found.append(said) }
                         }
                     }
                 }
@@ -75,6 +79,23 @@ enum CrewSuite {
     static func need<T>(_ value: T?) throws -> T {
         guard let value else { throw Missing() }
         return value
+    }
+
+    /// The binary with something on its standard input.
+    static func fed(_ c: CostCircuit, _ args: [String], _ data: Data) throws -> (code: Int32, out: String, err: String) {
+        let file = c.home + "/fed-\(UUID().uuidString)"
+        try data.write(to: URL(fileURLWithPath: file))
+        let process = Process(), out = Pipe(), err = Pipe()
+        process.executableURL = URL(fileURLWithPath: c.binary)
+        process.arguments = args
+        process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "TZ": "UTC"]
+        process.standardInput = FileHandle(forReadingAtPath: file)
+        process.standardOutput = out
+        process.standardError = err
+        try process.run()
+        let said = out.fileHandleForReading.readDataToEndOfFile(), wrong = err.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, String(decoding: said, as: UTF8.self), String(decoding: wrong, as: UTF8.self))
     }
 
     static func standing(_ c: CostCircuit, _ role: String) -> RoleStanding? { (try? EngineRoleStore(Store.open(c.paths)).standing("shop/\(role)")) ?? nil }
@@ -322,7 +343,7 @@ enum CrewSuite {
                 var draft = TeamDraft(try need(TeamFolder.check(folder: c.folder).team))
                 draft.roles[draft.roles.firstIndex { $0.slug == "cto" }!].settings.tokens = tokens
                 let wire = TeamApplyWire(files: draft.files(slug: "shop"), remove: [], directorSession: nil, base: was)
-                return c.lampd(["team", "apply", "--folder", c.folder, "--files", "-"], input: try JSONEncoder().encode(wire))
+                return try fed(c, ["team", "apply", "--folder", c.folder, "--files", "-"], JSONEncoder().encode(wire))
             }
             t.expectEqual(try mac(300_000).code, 0)
             let second = try mac(900_000)

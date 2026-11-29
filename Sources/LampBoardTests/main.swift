@@ -12,6 +12,7 @@ Instrument.prove()
 let suites: [TestSuite] = [
     PathNormalizerSuite.suite,
     CrewWordsSuite.suite,
+    SpendPageSuite.suite,
     PanelPlacementSuite.suite,
     TooltipPlacementSuite.suite,
     AllowanceLinesSuite.suite,

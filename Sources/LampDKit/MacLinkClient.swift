@@ -235,6 +235,15 @@ public final class MacLinkClient: @unchecked Sendable {
             }
             return
         }
+        if let ask = line.spend {
+            let paths = self.paths, write = self.write
+            follow {
+                var answer = SpendDesk(paths: paths).answer(ask)
+                if MacNodeLink.encode(NodeToMac(spend: answer, at: line.at)) == nil { answer = SpendAnswer(id: ask.id, ok: false, words: "the answer does not fit a line: ask for less") }
+                if let text = MacNodeLink.encode(NodeToMac(spend: answer, at: line.at)) { _ = write(text) }
+            }
+            return
+        }
         // A team stopped, resumed or woken from the project page: files, as the command line writes them.
         if let team = line.team {
             let output = TeamCommand.act(paths: paths, team, now: line.at)

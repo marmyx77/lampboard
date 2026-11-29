@@ -86,7 +86,7 @@ public enum CrewChart {
                             frame: frame(state), how: ProjectPage.how(role, in: team),
                             cost: cost?.text ?? role.weekTokens.map { "\(TeamChange.tokens($0)) tokens this week" } ?? role.tokens.map { "cap \(TeamChange.tokens($0)) tokens a week" },
                             heat: cost?.heat ?? .plain, boss: CrewWords.bossPaused(mine, names: name), lost: CrewWords.lost(mine), session: role.session, isDirector: director,
-                            isRunning: mine.run?.state.isLive == true || awake[role.slug]?.lamp == .working, isHeld: !mine.holds.isEmpty, isBad: state.lamp == .stopped))
+                            isRunning: mine.run?.state.isLive == true || (mine.holds.isEmpty && awake[role.slug]?.lamp == .working), isHeld: !mine.holds.isEmpty, isBad: state.lamp == .stopped))
         }
         // Those that are leaving and are no longer in the team's files.
         for gone in crew?.roles ?? [] where !team.roles.contains(where: { $0.slug == gone.slug }) && [.terminating, .cleaningUp].contains(gone.state) {

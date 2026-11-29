@@ -55,7 +55,7 @@ public enum CrewPage {
         guard run.state.isLive else { return ended(run, clock: clock) }
         if let asked = run.stopAskedAt {
             let stuck = now.timeIntervalSince(asked) > stuckAfter
-            let who = run.stopBy.map { $0 == "lampboard" || $0 == "you" ? "you" : $0 } ?? "you"
+            let who = stopper(run)
             var card = Card(look: stuck ? .bad : .plain, title: stuck ? "It did not end" : "Stopping…", lines: [])
             card.isStopping = true
             card.isStuck = stuck

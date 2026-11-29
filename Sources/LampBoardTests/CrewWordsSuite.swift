@@ -244,7 +244,7 @@ enum CrewWordsSuite {
             for kind in RunLogEntry.Kind.allCases { _ = CrewLog.line(RunLogEntry(seq: 1, part: 0, at: t0, kind: kind, text: "x"), clock: clock) }
             let page = RunLogPage(run: "t#1", attempt: 1, state: .live, asOf: t0, keptDays: 30)
             t.expectEqual(CrewLog.foot(page, reachable: true, clock: clock), "Live, kept for 30 days.")
-            t.expectEqual(CrewLog.foot(page, reachable: false, clock: clock), "As of 09:27:00.")
+            t.expectEqual(CrewLog.foot(page, reachable: false, clock: clock), "As of 09:27.")
             t.expectEqual(CrewLog.tryLabel(2), "Second try")
             t.expectEqual(CrewLog.tryLabel(12), "Try 12")
         },

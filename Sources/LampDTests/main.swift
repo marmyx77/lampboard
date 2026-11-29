@@ -83,6 +83,7 @@ let suites: [TestSuite] = [
     BudgetAttackCircuitSuite.suite,
     BudgetRoadsSuite.suite,
     CrewSuite.suite,
+    SpendSuite.suite,
     BudgetEdgeSuite.suite,
     CostEdgeSuite.suite,
     NodeTodaySuite.suite,
