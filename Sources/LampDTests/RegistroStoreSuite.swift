@@ -444,6 +444,8 @@ enum RegistroStoreSuite {
             let agent = RegistroCollect.turns([record(home + "/work/site")], session: "s", account: "a", endsWithFile: true, home: home)
             t.expectEqual(agent.turns.count, 1)
             t.expectEqual(agent.turns.first?.project, "site")
+            let worktree = RegistroCollect.turns([record(home + "/work/site/.claude/worktrees/w-1")], session: "s", account: "a", endsWithFile: true, home: home)
+            t.expectEqual(worktree.turns.first?.project, "site", "a worktree's session belongs to its repository")
             t.expect(!RegistroCollect.isToolsOwn(home + "/work/repo/.claude/worktrees/x", home: home), "a worktree inside a project is the project's")
         },
 

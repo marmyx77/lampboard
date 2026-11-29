@@ -69,7 +69,7 @@ public enum TurnCapture {
             }
             let deadline = blocks["deadline"].flatMap { parseDeadline($0, now: turn.at) }
             out.append(RegistroEvent(at: turn.at, .created(RegistroItem(
-                id: id("q", turn), kind: .question, title: question, detail: blocks["proposal"].map { "Proposal: \($0)" },
+                id: id("q", turn), kind: .question, title: PlainText.line(question), detail: blocks["proposal"].map { "Proposal: \($0)" },
                 owner: ItemOwner(project: turn.project, chain: [turn.session]), account: turn.account,
                 author: "agent", source: ItemSource(session: turn.session, turn: turn.messageId, text: excerpt(turn.text), via: "block"),
                 createdAt: turn.at, identityKey: "q:\(turn.project):\(normal(question))",
@@ -78,7 +78,7 @@ public enum TurnCapture {
         if let problem = blocks["problem"], !problem.isEmpty {
             declared = true
             out.append(RegistroEvent(at: turn.at, .created(RegistroItem(
-                id: id("p", turn), kind: .problem, title: problem, detail: blocks["check"].map { "Checked by: \($0)" },
+                id: id("p", turn), kind: .problem, title: PlainText.line(problem), detail: blocks["check"].map { "Checked by: \($0)" },
                 owner: ItemOwner(project: turn.project, chain: [turn.session]), account: turn.account,
                 author: "agent", source: ItemSource(session: turn.session, turn: turn.messageId, text: excerpt(turn.text), via: "block"),
                 createdAt: turn.at, identityKey: problemKey(turn.project, problem),
@@ -91,15 +91,18 @@ public enum TurnCapture {
                 out.append(RegistroEvent(at: turn.at, .probe(identityKey: key, ok: true)))
             }
         }
-        if !declared, !turn.replied, !turn.askedProperly, let question = trailingQuestion(turn.text) {
+        let caught = declared || turn.replied || turn.askedProperly ? [] : trailingQuestions(turn.text)
+        for (index, question) in caught.enumerated() {
+            // The first keeps the id and the key one question always had.
+            let tail = index == 0 ? "" : "-\(index + 1)"
             out.append(RegistroEvent(at: turn.at, .created(RegistroItem(
-                id: id("n", turn), kind: .question, title: question,
+                id: id("n", turn) + tail, kind: .question, title: question,
                 owner: ItemOwner(project: turn.project, chain: [turn.session]), account: turn.account,
                 author: "agent", source: ItemSource(session: turn.session, turn: turn.messageId, text: excerpt(turn.text), via: "net"),
                 // A question from the text belongs to its conversation: two
                 // sessions' «Procedo?» are two questions.
                 createdAt: turn.at, identityKey: "q:\(turn.project):\(turn.session):\(normal(question))",
-                idempotencyKey: "turn:\(turn.messageId):n"))))
+                idempotencyKey: "turn:\(turn.messageId):n" + tail))))
         }
         return out
     }
@@ -159,16 +162,56 @@ public enum TurnCapture {
         "should i", "do you want", "would you like", "shall i", "can you", "do you prefer", "which one", "ok to",
     ]
 
+    /// What the turn's end asks the person: every question of a list that
+    /// closes it, when one of them is addressed to the person, or the last
+    /// paragraph's own question. Plain words: a title draws no Markdown.
+    static func trailingQuestions(_ text: String) -> [String] {
+        let list = closingList(text).map(PlainText.line).filter { $0.hasSuffix("?") }
+        if list.count > 1, list.contains(where: isAddressed) { return list.map(short) }
+        return trailingQuestion(text).map { [$0] } ?? []
+    }
+
+    /// A long item's own question: its last sentence.
+    private static func short(_ text: String) -> String {
+        guard text.count > 240 else { return text }
+        let sentence = text.split(whereSeparator: { ".!".contains($0) }).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? text
+        return String(sentence.prefix(240))
+    }
+
+    /// The items of the list the text ends on: numbered or with dashes, one per
+    /// line or per paragraph, a line that is not an item going on with the last.
+    static func closingList(_ text: String) -> [String] {
+        let lines = text.components(separatedBy: "\n")
+        guard let start = lines.lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty && !isItem($0) && !$0.hasPrefix(" ") && !$0.hasPrefix("\t") })
+            .map({ $0 + 1 }) ?? (lines.isEmpty ? nil : 0) else { return [] }
+        var items: [String] = []
+        for line in lines[start...] {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty { continue }
+            if isItem(line) { items.append(trimmed) } else if !items.isEmpty { items[items.count - 1] += " " + trimmed }
+        }
+        return items
+    }
+
+    private static func isItem(_ line: String) -> Bool {
+        line.range(of: #"^\s*(\*\*)?(\d{1,2}[.)]|[-*•])\s+\S|^\s*\*\*\d{1,2}[.)]\*\*\s+\S"#, options: .regularExpression) != nil
+    }
+
     /// The last paragraph's question, when it asks the person something.
     static func trailingQuestion(_ text: String) -> String? {
         let paragraphs = text.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && !$0.hasPrefix("```") }
-        guard let last = paragraphs.last else { return nil }
+        // Plain first: a sentence cut inside a bold would keep half its marks.
+        guard let last = paragraphs.last.map({ $0.components(separatedBy: "\n").map(PlainText.line).joined(separator: "\n") }) else { return nil }
         let sentences = last.split(whereSeparator: { ".!\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }
-        guard let question = sentences.last(where: { $0.hasSuffix("?") }) ?? (last.hasSuffix("?") ? last : nil) else { return nil }
-        let lower = question.lowercased()
-        guard addressed.contains(where: { lower.contains($0) }) else { return nil }
+        guard let question = sentences.last(where: { $0.hasSuffix("?") }) ?? (last.hasSuffix("?") ? last : nil),
+              isAddressed(question) else { return nil }
         return String(question.prefix(240))
+    }
+
+    static func isAddressed(_ question: String) -> Bool {
+        let lower = question.lowercased()
+        return addressed.contains { lower.contains($0) }
     }
 
     // MARK: - Helpers

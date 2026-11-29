@@ -33,6 +33,8 @@ struct PushDressing: Equatable, Sendable {
     var session: String?
     /// The news, for the tap: a finished turn opens its reading view.
     var event: String? = nil
+    /// For a news with no session: what its tap opens, «inbox» or «sessions».
+    var about: String? = nil
     /// Why it is the placeholder, for the extension's log (never shown).
     var verdict: String
 
@@ -73,19 +75,22 @@ struct PushDressing: Equatable, Sendable {
             sourceId: pair.sourceId,
             session: content.session.flatMap { V1Validation.isSessionId($0) ? $0 : nil },
             event: event.rawValue,
+            about: content.subject?.rawValue,
             verdict: "fresh"
         )
     }
 }
 
 /// The link a verified notification opens (Q4: amber opens the terminal). A
-/// summary that names no session is the Registro's (`lampd` sends each new
-/// Inbox item so): it opens the Inbox tab.
+/// summary that names no session opens what it is about: the Registro's item,
+/// the Inbox; what waits among the sessions (a Mac going to sleep, what waited
+/// while the person was in one session), the Sessions.
 enum PushLink {
     static let inbox = URL(string: "lampboard://inbox")!
+    static let sessions = URL(string: "lampboard://sessions")!
 
-    static func url(sourceId: String?, session: String?, event: String?) -> URL? {
-        if session == nil, event == PushEvent.summary.rawValue { return inbox }
+    static func url(sourceId: String?, session: String?, event: String?, about: String? = nil) -> URL? {
+        if session == nil, event == PushEvent.summary.rawValue { return about == PushAbout.inbox.rawValue ? inbox : sessions }
         guard let session, V1Validation.isSessionId(session) else { return nil }
         var components = URLComponents()
         components.scheme = "lampboard"

@@ -9,6 +9,9 @@ struct LiveTerminalScreen: View {
     let terminal: LiveTerminal
     let onSlot: (Int) -> Void
     let onNext: () -> Void
+    /// Off screen because another tab is in front (iPad, P2), and back.
+    var hidden: (@escaping () -> Void) -> Bool = { _ in false }
+    var shown: () -> Void = {}
 
     @State private var session: TerminalSession?
     private let keyboard = HardwareKeyboard.shared
@@ -57,8 +60,12 @@ struct LiveTerminalScreen: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.live")
-        .onAppear(perform: open)
+        .onAppear {
+            shown()
+            open()
+        }
         .onDisappear {
+            if let session, hidden({ session.close() }) { return }
             session?.close()
             session = nil
         }

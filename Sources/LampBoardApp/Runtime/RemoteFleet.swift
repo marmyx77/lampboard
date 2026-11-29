@@ -1,3 +1,4 @@
+import Combine
 import LampBoardCore
 import Foundation
 
@@ -46,6 +47,8 @@ final class RemoteFleet: ObservableObject {
     var onNodePreferences: (String, RowPreferences) -> Void = { _, _ in }
     /// Each node's Registro Inbox, as its `lampd` last sent it (ADR-69).
     @Published private(set) var inboxes: [String: RegistroInboxJSON.Payload] = [:]
+    /// The actions on items a node did not take, with its reason.
+    let refusals = PassthroughSubject<(host: String, refused: ItemRefusal), Never>()
     /// Each node's teams as they run, as its `lampd` last sent them (§4.3).
     @Published private(set) var teams: [String: TeamsWire] = [:]
     /// Each node's readings for the Today page, as its `lampd` last sent them (D4).
@@ -277,6 +280,8 @@ final class RemoteFleet: ObservableObject {
             onNodePreferences(host, preferences)
         case .inbox(let inbox):
             inboxes[host] = inbox
+        case .refused(let refused):
+            refusals.send((host, refused))
         case .teams(let wire):
             teams[host] = wire
         case .today(let today):

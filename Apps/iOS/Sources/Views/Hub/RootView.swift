@@ -10,6 +10,28 @@ final class SceneRouter {
     var tab: AppTab = .sessions
     var path: [Destination] = []
     var selection: Destination?
+    /// What the screen hidden by a switch of tab would have given back: run when
+    /// the window goes on to something else, dropped when the screen returns.
+    @ObservationIgnored private var onLeaving: (() -> Void)?
+
+    /// An iPad's terminal, off screen because another tab is in front, keeps its
+    /// tmux client: nobody left it (P2). True when it is kept; `giveBack` runs
+    /// if the window then leaves it for another destination.
+    func keepsAttached(compact: Bool, giveBack: @escaping () -> Void) -> Bool {
+        guard !compact, tab != .sessions else { return false }
+        onLeaving = giveBack
+        return true
+    }
+
+    /// The screen is back: nothing to give back.
+    func returned() { onLeaving = nil }
+
+    /// The window goes to another destination, or changes width.
+    func left() {
+        onLeaving?()
+        onLeaving = nil
+    }
+
     /// What needs you, worked from an iPad's keyboard (J K O A D, D74).
     var keys = KeyQueue()
 
@@ -68,6 +90,7 @@ final class SceneRouter {
     /// The window changed width (iPad split view, Slide Over, a rotation): what was open
     /// stays open, moved between the iPhone's stack and the iPad's selection.
     func carry(compact: Bool) {
+        left()
         if compact {
             if let selection, path.last != selection { path = [selection] }
         } else if let last = path.last {
@@ -160,7 +183,7 @@ struct RootView: View {
     private func page(_ tab: AppTab) -> some View {
         switch tab {
         case .sessions: sessions
-        case .inbox: InboxView()
+        case .inbox: InboxView { router.open($0, compact: compact) }
         case .today: TodayView()
         }
     }
@@ -207,6 +230,7 @@ struct RootView: View {
                     }
                 }
                 .navigationSplitViewStyle(.balanced)
+                .onChange(of: router.selection) { _, _ in router.left() }
             }
         }
     }
@@ -264,9 +288,11 @@ extension RootView {
         case .terminal(let id):
             TerminalScreen(sessionId: id, onSlot: openSlot, onNext: openNextWaiting, openReading: {
                 router.open(.reading(id), compact: compact)
-            }, openElsewhere: { router.open($0, compact: compact) })
+            }, openElsewhere: { router.open($0, compact: compact) },
+                           hidden: { router.keepsAttached(compact: compact, giveBack: $0) }, shown: { router.returned() })
         case .live(let terminal):
-            LiveTerminalScreen(terminal: terminal, onSlot: openSlot, onNext: openNextWaiting)
+            LiveTerminalScreen(terminal: terminal, onSlot: openSlot, onNext: openNextWaiting,
+                               hidden: { router.keepsAttached(compact: compact, giveBack: $0) }, shown: { router.returned() })
         case .project(let place):
             ProjectScreen(place: place) { router.open($0, compact: compact) }
         }

@@ -1,23 +1,23 @@
 # Code map
 
-~129,600 lines of Swift across fourteen targets. For each file: what it contains, why
+~133,100 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  39,270 lines · 263 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    36,896 lines · 188 files   shell: AppKit, network, windows
-  LampBoardTests/  25,930 lines · 165 files   1793 cases, instantaneous
-  LampBoardE2E/    6,488 lines · 28 files   218 cases, the real binary
+  LampBoardCore/  40,646 lines · 267 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    37,797 lines · 190 files   shell: AppKit, network, windows
+  LampBoardTests/  26,286 lines · 166 files   1812 cases, instantaneous
+  LampBoardE2E/    6,623 lines · 28 files   221 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         8,058 lines · 44 files   lampd: the Linux machine's service
-  LampD/              624 lines · 1 files   lampd's command line
-  LampDTests/         3,671 lines · 16 files   lampd's suite, on Linux
+  LampDKit/         8,479 lines · 46 files   lampd: the Linux machine's service
+  LampD/              635 lines · 1 files   lampd's command line
+  LampDTests/         3,988 lines · 17 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2048,7 +2048,7 @@ of the Mac's own `known_hosts`, read by `MacSSHFacts`, a revoked line never).
 **What you would break**: a parse that accepts a line it does not name is a
 command from the phone on the Mac.
 
-### `MacNodeLink.swift` · 261
+### `MacNodeLink.swift` · 296
 The Mac and a node's `lampd` on the tunnel's own ssh connection (W5, §2.3,
 §2.12): the tunnel runs `lampd mac-link` on the node, or a silent wait where
 there is none. Down it, one JSON line each (`MacToNode`): where the person is
@@ -2183,6 +2183,28 @@ blocked item kept for the director, a step only the person can take shown after 
 director's window, or at once with a deadline when the director is down; what
 "Clear all" may take. `RegistroInboxJSON`: the same for the apps.
 
+### `ItemFacts.swift`
+What an item's page draws and what can be done to it, worked out on the machine that
+keeps it and sent beside the row, optional for either side to predate: the owner's
+conversation, the agents it can be given to, the verbs taken now, why, step, link,
+check, the frozen act part by part, the deadline's outcome, how it closed, its
+timeline.
+
+### `ItemLog.swift`
+A line per thing that happened to an item, read off it before and after the event: a
+probe that changes nothing is not a line. `CloseText`, and `GiveTarget`, an agent an
+item can be given to.
+
+### `ItemPage.swift`
+The page as the Hub and the phone draw it: the kind line, the blocks, the buttons in
+order, the timeline, the provenance. An open item in Needs you or Broken always has a
+button that moves it forward, or says «Nothing for you to do». `ItemWords`: the
+sentences of the page and of the rows.
+
+### `PlainText.swift`
+An agent's Markdown as plain words, for a title; and `ProjectName`, the project a
+folder belongs to: a worktree's is its repository.
+
 ### `RegistroRules.swift`
 `RegistroDeadline`: a deadline counts from when the item was seen; only a reversible
 frozen act runs, where the project switched it on and once the brake exists, and
@@ -2196,8 +2218,8 @@ go to the director as `blocked`; the "director not responding" problem.
 The net over the transcripts: the directives' blocks (`DOMANDA PER <NAME>` or
 `QUESTION FOR <NAME>` with its proposal and deadline, `PROBLEMA`/`PROBLEM` with how
 it is checked, `RIENTRATO`/`RECOVERED`, a passing probe of the open problem its
-words name — never a close); a question in the last paragraph addressed to the
-person, held back as `net`; not when the agent asked properly in that turn. Labels
+words name — never a close); a question in the last paragraph, or each question of the list the turn ends on, addressed to the
+person, its title plain words, held back as `net`; not when the agent asked properly in that turn. Labels
 in capitals only: «Problema:» in a sentence is prose. A turn the person wrote after
 was seen: its questions are not asked again, its problem still stands. Two conversations' same words are
 two questions; the same block twice is one item with a counter.
@@ -2655,7 +2677,7 @@ the Dock when it was minimised (a panel's click does not activate LampBoard, and
 macOS 14 may not), redraws the sidebar when the panel changes — an order, a name,
 a mute —, and on a fake home says what it shows, for the tests.
 
-### `HubSetup.swift` · 184
+### `HubSetup.swift` · 223
 Builds the Hub and wires it to the panel, the live view and the Dock.
 
 ### `HubModel.swift` · 446
@@ -2688,14 +2710,22 @@ session), and the line that says Today never rings and never asks.
 
 ### `HubInbox.swift`
 The Registro's Inbox in the Hub (D191): `HubInboxFeed` keeps every machine's Inbox
-as one, from what their `lampd` sends on the tunnel's link; the row at the top of
-the column — the one number, and the headline, or in red that the checks stopped;
-the page at the centre — the headline and the beat, Broken, Needs you, FYI, the
-History folded, a mark, a title and one time per row — and beside it what an item
-is, what happens if the person does nothing, what the proposal does, and the buttons:
-the options, only the true default drawn as one and an only-you option never first,
-tomorrow at nine, done, clear, accept unverified; an item chosen is an item seen,
-and every gesture goes to the machine that keeps it, on the tunnel's link.
+as one, from what their `lampd` sends on the tunnel's link, and is what the list and
+the page press: an option (Touch ID first when it is only the person's), a reply, a
+gift, a date, «I did it», undo; a refusal, here or the machine's, said under the
+buttons; the mock's keys. An item chosen is an item seen. The row at the top of the
+column — the one number, what is most urgent, the whole headline as its tooltip —
+and `HubInboxHands`, what a button does outside the Registro.
+
+### `HubInboxList.swift`
+The list as the approved mock draws it: the sentence and what is being checked,
+Broken, Needs you, FYI folded by project, the History, the foot; the rows, their
+marks, and the keys.
+
+### `HubInboxPage.swift`
+An item's page as the mock draws it, from `ItemPage`: the kind, what it is, the live
+state, «If you do nothing» with the frozen act, why you, the step with its Copy, the
+buttons and what they open, the timeline, the provenance.
 
 ### `HubFilesModel.swift` · 216
 The open session's project as the Hub shows it (D156): its tree, what git and the
@@ -3114,7 +3144,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1793 cases
+## `LampBoardTests/` — 1812 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3165,6 +3195,7 @@ script, before it was split. The most important ones:
 | `TeamSheetsSuite` | the writer: each template written back checks to the same team, quotes and line breaks and a budget; the catalog file for file; a folder named with no slug; the draft: flat clears the chart, org hangs roles on the director, a role off and its task passing to the manager, blank and added roles, I11; «Change team…» in words, its heir and its owners gone; the agents offered; the folder read for the team only, written whole, a leaving role kept aside; the team as it runs, from the brake and the Registro; New project's CLAUDE.md, its problems, its team, its script |
 | `TeamWorkSuite` | the wake brake: the person's message at once, no work and the same digest skipped and written down, progress lines never a wake (P12), wakes gathered and folded, a run holding the next, the minimum interval, the cooldown and new input, STOP, a run's end and its floor, a run that never ends; the invariant: each path, the grace, the closed list, a review nobody wakes, two roles waiting on each other, an owner gone, STOP, the absence as one item |
 | `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer; the director's digest: classes only, the same fingerprint for nothing new; the handoff's bound, its long entries, the newest kept; the quota's reset read from the provider's words; a conversation's tokens, one message counted once; rotation past 150k, cold, new instructions, never mid-turn; why a run failed, in the order the checks exclude each other |
+| `ItemPageSuite` | the item's page: over every kind, hand and reach an open item has a button that moves it forward or says there is nothing to do, never only Snooze; the kind line, «If you do nothing», the options with the default in words, «I did it» with a check, with a probe, on the word, given and undone, the split, a row from an older `lampd`, a link and a check that only look |
 | `TurnCaptureSuite` | the question block with its proposal and deadline; a problem block, and a recovery that is a passing probe of the open problem it names, nothing for one not open; a question at the end of a long answer held for its agent; rhetorical, mid-answer or unaddressed questions ignored; a turn the person answered asks nothing again; two conversations' «Procedo?» two items; read twice, one write; English blocks |
 | `LampStyleSuite` | dashed while working and stuck on one tool, solid while working otherwise; hollow without the mod only when the mod is in use, the session has had two minutes, and it is on this machine (D115) |
 | `HoldSuite` | away, a destructive command held with what it does, on any line and unmasked, a cut one unread; here or harmless, it goes; the request proven for its session, command and cut, the answer signed (D116) |
@@ -3383,7 +3414,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 218 cases
+## `LampBoardE2E/` — 221 cases
 
 | Suite | Covers |
 |---|---|
@@ -3463,6 +3494,8 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the live one with its two pipes apart, a deadline, the run stopped at the line that passes the token budget, and an exit seen in `/proc` when a child left behind keeps Foundation from seeing it; the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
 | `AnswerCourier.swift` | the person's answer carried into the asking agent's conversation (§7): one message, «Answer from the person on <id> «<title>»: <answer>. Act on it; …», into the box of the owner's live session (`owner.chain.last`) — Claude Code's own (D81), found under `~/.claude/sessions/` on the terms of `PeerSender`: the process running and started when the file says (`/proc`), the file, the key and the socket the user's, never a link —; right after `item answer`, the phone's or the Mac's answer, and at each Registro round; a claim written before it goes and the result after, under a lock of its own, so it goes once and never again after a restart; a session not running gets nothing and nothing is written, until a round finds it running; a refusal noted on the item and tried again, five times at most; answers older than two weeks left |
+| `ItemDesk.swift` | what the person does to an item, carried out the same way from the Mac's link, the phone's `v1` and `lampd item`: refused with its reason, else written, then what follows — the gift or the answer carried, the item's own check run (30 s, a command that only looks), the frozen act run after «to check», the mixed act split in two items |
+| `ItemReach.swift` | who can be reached about an item from this machine: the owner's conversation, running or at rest with its folder, and the agents of the project to give it to — the team's roles with a known conversation, the director the executor wakes, the conversations running there, a worktree's under its repository; `SessionBoxes.running` |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |
 
 # The companion mod
@@ -3573,5 +3606,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits one hundred and sixty-two violations and demands one hundred and sixty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits one hundred and sixty-nine violations and demands one hundred and sixty-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

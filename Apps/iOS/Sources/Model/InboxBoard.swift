@@ -10,6 +10,12 @@ struct InboxButton: Equatable, Identifiable {
         case done
         case clear
         case acceptUnverified
+        /// «I did it», the item's own check asked now.
+        case did
+        case undo
+        /// Nothing is sent: a page in the browser, the owner's conversation.
+        case link(URL)
+        case open(String)
     }
 
     let kind: Kind
@@ -26,19 +32,28 @@ struct InboxButton: Equatable, Identifiable {
         case .done: return "done"
         case .clear: return "clear"
         case .acceptUnverified: return "acceptUnverified"
+        case .did: return "did"
+        case .undo: return "undo"
+        case .link: return "link"
+        case .open: return "open"
         }
     }
 
-    /// What the button says, an only-you option marked.
-    var title: String { onlyYou ? "\(label) · only you" : label }
+    /// What the button says: an only-you option marked, and the default in
+    /// words, never by colour alone (P3).
+    var title: String { onlyYou ? "\(label) · only you" : prominent ? "\(label) (default)" : label }
 
-    var verb: RegistroAction.Verb {
+    /// The verb sent to the machine; nil for what only opens something.
+    var verb: RegistroAction.Verb? {
         switch kind {
         case .option: return .answer
         case .snooze: return .snooze
         case .done: return .done
         case .clear: return .clear
         case .acceptUnverified: return .acceptUnverified
+        case .did: return .did
+        case .undo: return .undo
+        case .link, .open: return nil
         }
     }
 
@@ -55,15 +70,23 @@ struct InboxButton: Equatable, Identifiable {
         case .done: return "Done"
         case .clear: return "Cleared"
         case .acceptUnverified: return "Accepted unverified"
+        case .did: return "Checking…"
+        case .undo: return "Undone"
+        case .link, .open: return ""
         }
     }
 
     /// A snoozed row is hidden until then; every other gesture closes it, into History.
     var leavesForHistory: Bool { kind != .snooze }
 
+    /// Asked of a check: the row stays until the machine says what it said.
+    var stays: Bool { kind == .did }
+
     /// The buttons of a row, in order (I1): the true default first, then the
-    /// other options, an only-you option never first; then tomorrow, then Done
-    /// for a question with no options; Clear or Accept unverified in FYI.
+    /// other options, an only-you option never first; what moves a row with no
+    /// options forward; then tomorrow, then Done for a question with no options;
+    /// Clear, Undo or Accept unverified in FYI. Tomorrow is never the only one
+    /// of a broken row: with nothing to do, it has none (a swipe still puts it off).
     static func buttons(for row: RegistroInboxJSON.RowPayload) -> [InboxButton] {
         var out: [InboxButton] = []
         let snooze = InboxButton(kind: .snooze, label: "Tomorrow 9:00", prominent: false, onlyYou: false)
@@ -84,11 +107,28 @@ struct InboxButton: Equatable, Identifiable {
                 out += onlyYou
                 out.append(snooze)
             }
-            if row.section == "needsYou", options.isEmpty {
+            let did = row.facts?.verbs.contains(RegistroAction.Verb.did.rawValue) == true && row.kind != ItemKind.question.rawValue
+            if row.section == "needsYou", options.isEmpty, !did {
                 out.append(InboxButton(kind: .done, label: "Done", prominent: false, onlyYou: false))
             }
+            var forward: [InboxButton] = []
+            if options.isEmpty, did {
+                let asked = row.facts?.check?.asked != nil
+                forward.append(InboxButton(kind: .did, label: asked ? "Checking…" : "I did it", prominent: false, onlyYou: false))
+            }
+            if let link = row.facts?.link, let address = link.address {
+                forward.append(InboxButton(kind: .link(address), label: link.label, prominent: false, onlyYou: false))
+            }
+            if row.section == "broken", let session = row.facts?.session, session.live {
+                forward.append(InboxButton(kind: .open(session.id), label: "Open session", prominent: false, onlyYou: false))
+            }
+            if row.section == "broken" { out = forward.isEmpty ? out.filter { $0.kind != .snooze } : forward + out }
+            else { out = forward.filter { $0.kind == .did } + out + forward.filter { $0.kind != .did } }
         case "fyi":
             let unverified = row.kind == "delivered" && row.verified != true
+            if row.facts?.verbs.contains(RegistroAction.Verb.undo.rawValue) == true {
+                out.append(InboxButton(kind: .undo, label: "Undo", prominent: false, onlyYou: false))
+            }
             out.append(InboxButton(kind: unverified ? .acceptUnverified : .clear,
                                    label: unverified ? "Accept unverified" : "Clear", prominent: false, onlyYou: false))
         default:
@@ -163,6 +203,9 @@ struct InboxBoard: Equatable {
     }
 
     mutating func sending(_ id: String) { states[id] = .sending }
+
+    /// Taken, and the row stays: what came of it is the machine's to say.
+    mutating func settled(_ id: String) { states[id] = nil }
 
     mutating func taken(_ id: String, _ text: String) { states[id] = .taken(text) }
 

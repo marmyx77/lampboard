@@ -48,20 +48,23 @@ enum MockLine {
 struct MockButtonStyle: ButtonStyle {
     enum Kind { case plain, primary, ghost }
     var kind: Kind = .plain
+    /// A taller line, where the button holds more than its words.
+    var box: CGFloat?
 
     func makeBody(configuration: Configuration) -> some View {
-        MockButtonBody(configuration: configuration, kind: kind)
+        MockButtonBody(configuration: configuration, kind: kind, box: box)
     }
 
     private struct MockButtonBody: View {
         let configuration: ButtonStyleConfiguration
         let kind: Kind
+        let box: CGFloat?
         @Environment(\.isEnabled) private var enabled
         @State private var hovering = false
 
         var body: some View {
             configuration.label
-                .css(12)
+                .css(12, box: box)
                 .foregroundStyle(kind == .primary ? Color(hub: 0xCFE2F4) : kind == .ghost && !hovering ? HubPalette.muted : HubPalette.ink)
                 .padding(.horizontal, 11).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 7).fill(fill))

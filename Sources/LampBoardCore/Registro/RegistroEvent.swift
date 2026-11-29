@@ -52,6 +52,18 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         /// its session's message box: claimed before the send, then delivered
         /// or failed. A claim left without its result is never sent again.
         case delivery(item: String, session: String, outcome: DeliveryOutcome, detail: String?)
+        /// The same trip for an item the person gave to an agent: the item
+        /// leaves the list only when the agent's conversation has it.
+        case handed(item: String, session: String, outcome: DeliveryOutcome, detail: String?)
+        /// «I did it», the person's word: its check runs now, or its own probe
+        /// is waited for, or with neither the word closes it.
+        case did(item: String, by: String)
+        /// What the item's own check answered to «I did it»; nil, it could not run.
+        case checked(item: String, ok: Bool?)
+        /// The frozen act run by the person after «to check».
+        case ran(item: String, by: String, ok: Bool, detail: String?)
+        /// A mixed act split: the reversible parts stay, the rest is an item of its own.
+        case split(item: String, by: String)
     }
 }
 
@@ -81,6 +93,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
     public enum Verb: String, Codable, Sendable, CaseIterable {
         case seen, answer, snooze, done, give, clear
         case acceptUnverified = "accept_unverified"
+        /// «I did it», «Undo», «Run it now», «Split»: an older `lampd` refuses them.
+        case did, undo, run, split
     }
 
     public var item: String
@@ -121,8 +135,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         return nil
     }
 
-    /// The event it writes, from `device`.
-    public func event(at now: Date, device: String) -> RegistroEvent {
+    /// The event it writes, from `device`; nil for one that writes what it did after doing it.
+    public func event(at now: Date, device: String) -> RegistroEvent? {
         switch verb {
         case .seen: return RegistroEvent(at: now, .seen(item: item, device: device))
         case .answer: return RegistroEvent(at: now, .answered(item: item, option: option, text: text, seq: seq, device: device))
@@ -131,6 +145,11 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case .give: return RegistroEvent(at: now, .given(item: item, to: to ?? "you"))
         case .clear: return RegistroEvent(at: now, .closed(item: item, reason: .archived, by: device))
         case .acceptUnverified: return RegistroEvent(at: now, .closed(item: item, reason: .acceptedUnverified, by: device))
+        case .did: return RegistroEvent(at: now, .did(item: item, by: device))
+        case .undo: return RegistroEvent(at: now, .closed(item: item, reason: .undone, by: device))
+        // What ran is written after it ran; asking is not an event.
+        case .run: return nil
+        case .split: return RegistroEvent(at: now, .split(item: item, by: device))
         }
     }
 }

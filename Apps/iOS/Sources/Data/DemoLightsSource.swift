@@ -55,9 +55,14 @@ final class DemoWorld {
 
     /// The demo Inbox's rows the person answered, cleared or put off (DemoInbox).
     private(set) var inboxGone: [String: DemoInbox.Gone] = [:]
+    private(set) var inboxAsked = false
 
     func act(onInboxItem action: RegistroAction) {
-        guard inboxGone[action.item] == nil else { return }
+        guard inboxGone[action.item] == nil, action.verb != .seen else { return }
+        // The broken backup's check still fails: it stays, saying so.
+        if action.verb == .did, action.item == "backup" { inboxAsked = true; return }
+        // Given, a broken item stays until its check passes.
+        if action.verb == .give, action.item == "backup" { return }
         inboxGone[action.item] = DemoInbox.Gone(at: elapsed, toHistory: action.verb != .snooze)
     }
 
@@ -140,7 +145,7 @@ final class DemoLightsSource: LightsSource {
     /// The demo's Inbox lives on its Linux machine, as `lampd`'s does.
     func inbox() async -> RegistroInboxJSON.Payload? {
         guard machine == DemoInbox.machine else { return nil }
-        return DemoInbox.payload(start: world.start, elapsed: world.elapsed, gone: world.inboxGone)
+        return DemoInbox.payload(start: world.start, elapsed: world.elapsed, gone: world.inboxGone, asked: world.inboxAsked)
     }
 
     var takesItemActions: Bool { machine == DemoInbox.machine }

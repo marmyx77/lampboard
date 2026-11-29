@@ -7302,6 +7302,20 @@ and demands each suite fail.
 - **Not asked twice** (P16): a question the person answered, asked again with the
   same identity, is not asked again; `lampd item new` gives the answer back.
 
+- **The item's page has a way forward** (28 November 2026: «I don't understand what
+  I should do with this list if there is no call to action to resolve, only one to
+  postpone»). An open item in Needs you or Broken always has a button that moves it
+  forward, or says there is nothing to do; Snooze is never the only one. The page is
+  one value in the Core (`ItemPage`), drawn by the Hub and the phone. An agent writes
+  what it needs in fields of its own — the step, why, the link, the check — never read
+  out of prose. «Give to…» reaches the agent's conversation, once, with a claim, and
+  the item leaves only when it is there; a problem stays until its check passes,
+  whoever it was given to. «I did it» runs the item's own check; without one the
+  person's word closes it and the page says so. A refused action says why. Conservative
+  readings of the mock: no button that does nothing («Owner gone» disabled), no «I did
+  it» on a question, Reply… kept on a step with no options, Snooze… on a broken item
+  that asks a gesture, and a broken item given to an agent is not closed.
+
 **Reviewed** the same night by a second reader, in the code: fifteen findings,
 all corrected with a case each — a reply read in a later pass that left the
 question standing, a payload that could outgrow the Mac's link, an Inbox kept green

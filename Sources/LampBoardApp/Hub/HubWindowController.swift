@@ -172,6 +172,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "windowNumber": window?.windowNumber ?? 0,
             "guide": model.guideShown,
             "inboxRows": model.deps.inbox?.inbox?.rows.count ?? -1,
+            "inboxPage": model.deps.inbox?.report ?? [:],
             "inboxHeadline": model.deps.inbox?.inbox?.headline ?? NSNull(),
             "todayHeadline": model.deps.today?.today.headline ?? NSNull(),
             "todayToRead": model.deps.today?.today.toRead.count ?? -1,
@@ -523,6 +524,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         // A project's «Resume a past conversation…», by its folder on this Mac.
         if let path = wish["resumeSheet"] as? String { model.resumeAsked = path }
+        // The Inbox's page, as a click on its rows and buttons.
+        if let press = wish["inbox"] as? [String: Any], model.deps.inbox?.applyTest(press) != true { return false }
         applyTeamWish(wish)
         if wish["bringBack"] as? Bool == true { model.bringBack() }
         if let preview = wish["preview"] as? Bool, let active = model.files.active {

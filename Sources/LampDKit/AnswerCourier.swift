@@ -19,6 +19,10 @@ import Darwin
 /// answer arrives when the session next starts. A box that refuses is a failure
 /// on the item, tried again on the next round, at most `maxFailures` times. The
 /// answer itself is already in the Registro: nothing here can hold it back.
+///
+/// An undo goes the same way to the agent that decided, and an item the person
+/// gave to an agent goes to that agent's conversation, with a claim of its own
+/// (`handed`): the item leaves the list when the conversation has it.
 public struct AnswerCourier: Sendable {
 
     public static let maxFailures = 5
@@ -38,12 +42,45 @@ public struct AnswerCourier: Sendable {
 
     /// What the agent reads: the item, the answer, and what to do with it.
     public static func message(_ entry: RegistroState.Entry) -> String? {
+        if entry.closed?.reason == .undone {
+            return "Undo from the person on \(entry.item.id) «\(Self.title(entry))». Put it back as it was; "
+                + "if it cannot be put back, say why with lampd item note."
+        }
         guard entry.closed?.reason == .answered, let answer = entry.answer?.trimmed, !answer.isEmpty else { return nil }
         let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.id))" } ?? answer
-        let title = entry.item.title.split(whereSeparator: \.isNewline).joined(separator: " ")
+        let title = Self.title(entry)
         let stop = said.last.map { ".!?".contains($0) } == true ? "" : "."
         return "Answer from the person on \(entry.item.id) «\(title)»: \(said)\(stop) "
             + "Act on it; if it no longer applies, say so with lampd item note."
+    }
+
+    static func title(_ entry: RegistroState.Entry) -> String {
+        entry.item.title.split(whereSeparator: \.isNewline).joined(separator: " ")
+    }
+
+    /// What the agent an item is given to reads: the item, what it says, and
+    /// what to do with it.
+    public static func gift(_ entry: RegistroState.Entry) -> String {
+        let item = entry.item
+        var parts = ["From the person's Inbox, given to you: \(item.id) «\(title(entry))» [\(item.owner.project)]."]
+        if let detail = item.detail?.trimmed.nilIfEmpty { parts.append(String(detail.prefix(2000))) }
+        if let step = item.step { parts.append("The step: \(step)") }
+        if let link = item.link { parts.append("The link: \(link.url)") }
+        parts.append(item.kind == .problem
+            ? "It leaves the Inbox when its check passes, not on your word."
+            : "Decide it under the project's rules and write the decision in the Registro (lampd item new --kind decided); "
+                + "if only the person can, ask them with lampd item new.")
+        return parts.joined(separator: "\n")
+    }
+
+    /// The gifts still to carry: given, not delivered, not left unknown, under
+    /// the cap. A problem that came back, or an item closed meanwhile, is not.
+    public static func gifts(_ state: RegistroState, now: Date, only: Set<String>? = nil) -> [RegistroState.Entry] {
+        state.all.filter { entry in
+            only?.contains(entry.item.id) ?? true && entry.isOpen && entry.givenTo != nil && entry.givenTo != "you"
+                && !entry.gift.delivered && !entry.gift.unknown && entry.gift.failures < maxFailures
+                && now.timeIntervalSince(entry.givenAt ?? now) <= window
+        }
     }
 
     /// The answers still to carry, and to which session: answered by the
@@ -53,7 +90,7 @@ public struct AnswerCourier: Sendable {
         -> [(item: String, session: String, message: String)] {
         state.all.compactMap { entry in
             guard only?.contains(entry.item.id) ?? true,
-                  let closed = entry.closed, closed.reason == .answered, now.timeIntervalSince(closed.at) <= window,
+                  let closed = entry.closed, closed.reason == .answered || closed.reason == .undone, now.timeIntervalSince(closed.at) <= window,
                   !entry.delivery.delivered, !entry.delivery.unknown, entry.delivery.failures < maxFailures,
                   entry.ownerGoneTo == nil, let session = entry.item.owner.liveSession,
                   let message = message(entry) else { return nil }
@@ -61,38 +98,65 @@ public struct AnswerCourier: Sendable {
         }
     }
 
-    /// One pass: each due answer whose session has a box now goes, under a
-    /// lock of its own so that two processes never both send it.
+    /// One pass: each due answer and gift whose session has a box now goes,
+    /// under a lock of its own so that two processes never both send it.
     @discardableResult
     public func run(now: Date, only: Set<String>? = nil) -> [RegistroEvent] {
         let store = RegistroStore(paths: paths)
         // Nothing reachable, nothing touched: not even the lock file.
-        guard Self.due(store.state(), now: now, only: only).contains(where: { boxes.find($0.session) != nil }) else { return [] }
+        let state = store.state()
+        guard Self.due(state, now: now, only: only).contains(where: { boxes.find($0.session) != nil })
+                || giftTrips(state, now: now, only: only).contains(where: { boxes.find($0.session) != nil }) else { return [] }
         return (try? FileLock.with(store.path + ".deliver.lock") { () -> [RegistroEvent] in
             var out: [RegistroEvent] = []
             for due in Self.due(store.state(), now: now, only: only) {
-                guard let box = boxes.find(due.session),
-                      let wire = PeerBox.wire(token: box.token, content: due.message, from: Self.sender) else { continue }
-                let claim = RegistroEvent(at: now, .delivery(item: due.item, session: due.session, outcome: .sending, detail: nil))
-                guard (try? store.append(claim)) != nil else { continue }
-                out.append(claim)
-                let result: RegistroEvent
-                switch SessionBoxes.write(wire, to: box.socketPath) {
-                case .success:
-                    result = RegistroEvent(at: now, .delivery(item: due.item, session: due.session, outcome: .delivered, detail: nil))
-                case .failure(let refusal):
-                    let why = refusal.reason
-                    let tries = (store.state()[due.item]?.delivery.failures ?? 0) + 1
-                    let detail = tries >= Self.maxFailures
-                        ? "Not delivered after \(tries) tries (\(why)): the agent reads it with lampd item show."
-                        : "Not delivered yet (\(why)): tried again on the next round."
-                    result = RegistroEvent(at: now, .delivery(item: due.item, session: due.session, outcome: .failed, detail: detail))
+                out += carry(due.message, to: due.session, in: store, now: now,
+                             tries: { $0[due.item]?.delivery.failures ?? 0 }) { outcome, detail in
+                    .delivery(item: due.item, session: due.session, outcome: outcome, detail: detail)
                 }
-                // Unwritten, the claim stands: unknown, and never sent again.
-                if (try? store.append(result)) != nil { out.append(result) }
+            }
+            for trip in giftTrips(store.state(), now: now, only: only) {
+                out += carry(trip.message, to: trip.session, in: store, now: now, tries: { $0[trip.item]?.gift.failures ?? 0 },
+                             gaveUp: "give it to another agent.") { outcome, detail in
+                    .handed(item: trip.item, session: trip.session, outcome: outcome, detail: detail)
+                }
             }
             return out
         }) ?? []
+    }
+
+    /// Each gift and the conversation it goes to, when this machine knows one.
+    private func giftTrips(_ state: RegistroState, now: Date, only: Set<String>?) -> [(item: String, session: String, message: String)] {
+        let gifts = Self.gifts(state, now: now, only: only)
+        guard !gifts.isEmpty else { return [] }
+        let reach = ItemReach(paths: paths, state: state)
+        return gifts.compactMap { entry in
+            guard let to = entry.givenTo, let session = reach.conversation(of: to, project: entry.item.owner.project) else { return nil }
+            return (entry.item.id, session, Self.gift(entry))
+        }
+    }
+
+    /// One message into one box: the claim, the send, the result.
+    private func carry(_ message: String, to session: String, in store: RegistroStore, now: Date,
+                       tries: (RegistroState) -> Int, gaveUp: String = "the agent reads it with lampd item show.",
+                       _ event: (DeliveryOutcome, String?) -> RegistroEvent.Change) -> [RegistroEvent] {
+        guard let box = boxes.find(session),
+              let wire = PeerBox.wire(token: box.token, content: message, from: Self.sender) else { return [] }
+        let claim = RegistroEvent(at: now, event(.sending, nil))
+        guard (try? store.append(claim)) != nil else { return [] }
+        let result: RegistroEvent
+        switch SessionBoxes.write(wire, to: box.socketPath) {
+        case .success:
+            result = RegistroEvent(at: now, event(.delivered, nil))
+        case .failure(let refusal):
+            let why = refusal.reason
+            let count = tries(store.state()) + 1
+            result = RegistroEvent(at: now, event(.failed, count >= Self.maxFailures
+                ? "Not delivered after \(count) tries (\(why)): \(gaveUp)"
+                : "Not delivered yet (\(why)): tried again on the next round."))
+        }
+        // Unwritten, the claim stands: unknown, and never sent again.
+        return (try? store.append(result)) != nil ? [claim, result] : [claim]
     }
 }
 
@@ -144,7 +208,10 @@ public struct SessionBoxes: Sendable {
         return fields.count > 19 ? String(fields[19]) : nil
     }
 
-    private func readOwn(_ name: String, private: Bool) -> Data? {
+    /// A process of this pid is there: said from the file's name, before the file is read.
+    static func exists(_ pid: Int) -> Bool { pid > 0 && kill(pid_t(pid), 0) == 0 }
+
+    func readOwn(_ name: String, private: Bool) -> Data? {
         let path = directory + "/" + name
         var info = stat()
         guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == getuid(),

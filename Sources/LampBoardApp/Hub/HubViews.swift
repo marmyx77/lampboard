@@ -103,7 +103,7 @@ struct HubConversationView: View {
         case .reading:
             if let session = model.session { reading(session) }
         case .inbox:
-            if let feed = model.deps.inbox { HubInboxView(feed: feed) }
+            if let feed = model.deps.inbox { HubInboxView(feed: feed, sessions: model.deps.store.sessions.count) }
         case .today:
             if let feed = model.deps.today { HubTodayView(feed: feed) { id in model.openConversation(id) } }
         case .none:

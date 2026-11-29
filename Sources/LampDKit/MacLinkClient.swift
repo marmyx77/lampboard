@@ -30,6 +30,8 @@ public final class MacLinkClient: @unchecked Sendable {
     /// Where the day's readings lie (D4).
     private let readingsFolder: String
     private var ended = false
+    /// How what follows from an action runs: apart. The tests run it in place.
+    public var follow: (@escaping @Sendable () -> Void) -> Void = { work in Thread.detachNewThread(work) }
 
     /// `write` sends one line up (to standard output); `false` ends the link.
     public init(paths: LampDPaths, readingsFolder: String? = nil, write: @escaping (String) -> Bool) {
@@ -161,7 +163,7 @@ public final class MacLinkClient: @unchecked Sendable {
         }
         guard due else { return nil }
         let beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date
-        let payload = RegistroInboxJSON.payload(RegistroInbox(state: store.state(), context: .init(now: now, heartbeat: beat)))
+        let payload = RegistroInboxJSON.payload(ItemReach.inbox(paths: paths, state: store.state(), now: now, heartbeat: beat))
         lock.withLock { lastInbox = (signature, now) }
         return payload
     }
@@ -181,10 +183,19 @@ public final class MacLinkClient: @unchecked Sendable {
         // The Registro is a file of appends under its own lock: written here,
         // whether or not the service answers.
         if let action = line.item {
+            let desk = ItemDesk(paths: paths)
+            if let why = desk.refusal(action, now: line.at) {
+                FileHandle.standardError.write(Data("lampd mac-link: \(action.verb.rawValue) refused: \(why)\n".utf8))
+                // Said back, so that the page never shows «sent» for something refused.
+                if let text = MacNodeLink.encode(NodeToMac(refused: ItemRefusal(item: action.item, why: why), at: line.at)) { _ = write(text) }
+                return
+            }
             do {
-                try RegistroStore(paths: paths).append(action.event(at: line.at, device: "mac"))
-                // Then to the agent that asked, if its session runs here (§7).
-                if action.verb == .answer { AnswerCourier(paths: paths).run(now: line.at, only: [action.item]) }
+                _ = try desk.write(action, device: "mac", now: line.at)
+                // Then what follows — the agent's message, the check, the act —
+                // apart: the link's next line never waits on it (§7).
+                let paths = self.paths
+                follow { ItemDesk(paths: paths).follow(action, device: "mac", now: line.at) }
             } catch {
                 FileHandle.standardError.write(Data("lampd mac-link: not kept: \(error)\n".utf8))
             }
