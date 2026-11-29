@@ -121,7 +121,12 @@ public struct RoleDrafts {
         let before = try get(id)
         let registro = RegistroStore(paths: paths)
         if before.state == .finished {
-            guard let item = before.item, registro.state()[item] == nil else { throw Refusal("\(id) is no longer available: it is finished") }
+            guard let item = before.item else { throw Refusal("\(id) is no longer available: it is finished") }
+            if let entry = registro.state()[item] {
+                // Proposed, and cut short before its yes: that yes is said now.
+                guard entry.isOpen, RoleProposal.stage(of: entry) == .proposed, entry.thread.isEmpty else { throw Refusal("\(id) is no longer available: it is finished (\(item))") }
+                return item
+            }
         }
         let proposal = try proposal(before)
         if case .refused(let why) = proposal.admission(project: before.project, in: registro.state()) { throw Refusal(why) }

@@ -44,12 +44,57 @@ public struct RoleAssignDesk {
 
     // MARK: what is asked
 
-    /// Why the item may not be given to this one, or nil.
+    /// Whom a gift is to, read once (T-C07, T-C10).
+    enum Target: Equatable {
+        case person
+        /// A role of the item's project, as `project/role`.
+        case role(String)
+        /// A conversation of the item's project that is no role's, as `project#session`.
+        case conversation(String)
+        case refused(String)
+    }
+
     /// - Parameter to: as a gift names it: `project/role`, a role of its project, `project#session`, `you`.
-    public func refusal(give entry: RegistroState.Entry, to: String, by actor: RoleAssignment.Actor, in state: RegistroState) -> String? {
-        let target = GiveSuggestion(to, project: entry.item.owner.project)
+    func target(_ to: String, of entry: RegistroState.Entry, reach: ItemReach) -> Target {
+        let project = entry.item.owner.project
+        guard to == to.trimmed, let read = GiveSuggestion(to, project: project) else { return .refused("\(to) is nobody: a role, project/role, project#session or you") }
+        switch read {
+        case .person: return .person
+        case .role(let key):
+            let parts = key.components(separatedBy: "/")
+            return role(parts[0], parts[1], of: project)
+        case .conversation(let key):
+            let parts = key.components(separatedBy: "#")
+            guard parts.count == 2, !parts[0].contains("/") else { return .refused("\(to) is nobody: a role is project/role, a conversation project#session") }
+            guard parts[0] == project else { return .refused("\(parts[0]) is another project: \(entry.item.id) is \(project)'s") }
+            guard V1Validation.isSessionId(parts[1]), reach.isConversation(parts[1], project: project) else { return .refused("no conversation \(parts[1].prefix(8)) of \(project) is known on this machine") }
+            // A role's own conversation is the role: what holds it holds its conversation.
+            return reach.role(of: parts[1], project: project).map { role(project, $0, of: project) } ?? .conversation(key)
+        }
+    }
+
+    private func role(_ project: String, _ role: String, of own: String) -> Target {
+        guard project == own else { return .refused("\(project) is another project: the item is \(own)'s") }
+        guard let known = TeamsConfig.load(paths.teamsFile).projects[project]?.roles, !known.contains(role) else { return .role("\(project)/\(role)") }
+        // One that ended says so; one that never was is no role.
+        let over = RoleMembers.live(project, paths: paths).contains { $0.slug == role }
+        return over ? .role("\(project)/\(role)") : .refused("\(role) is not a role of the team")
+    }
+
+    /// Why the item may not be given to this one, or nil.
+    public func refusal(give entry: RegistroState.Entry, to: String, by actor: RoleAssignment.Actor, in state: RegistroState, reach: ItemReach? = nil) -> String? {
+        let target = target(to, of: entry, reach: reach ?? ItemReach(paths: paths, state: state))
         var role: String?
-        if case .role(let key) = target { role = key }
+        switch target {
+        case .refused(let why): return why
+        case .person: break
+        case .role(let key): role = key
+        case .conversation:
+            // Nobody's rules hold a conversation that is no role's: a role that gives by rule gives to roles.
+            do {
+                if actor.role != nil, try RoleSwitches.scope(paths, actor.role) != .project { return "\(actor.role ?? "it") gives work to roles, and \(to) is none. Only the person changes it (lampd role may --assign project)." }
+            } catch { return "whom \(actor.role ?? "it") may give work to cannot be read: \(error)" }
+        }
         // Back to who wrote the item itself is an answer; back to who wrote what is above it is a loop.
         if let role, let why = assign(role, by: actor, ancestors: Array(RoleAssignment.ancestors(of: entry.item.id, in: state).dropFirst())) { return why }
         return interaction(.init(actor: actor.role, operation: .assign, owner: Self.owner(entry), hasItem: true, target: role, toPerson: target == .person))

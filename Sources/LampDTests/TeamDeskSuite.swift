@@ -79,24 +79,30 @@ enum TeamDeskSuite {
             put(b, note, "b"); try changed("its bytes")
             put(b, "agents/qa/other.md", "b"); try FileManager.default.removeItem(atPath: b.folder + "/" + note); try changed("its name")
             RoleFilesSuite.put(b.folder + "/skills/x/run.bin", Data([0, 1])); try changed("what is no text")
-            t.expectNil(try d.disk()["skills/x/run.bin"]?.text)
+            t.expectNil(d.disk()["skills/x/run.bin"]?.text)
             RoleFilesSuite.put(b.folder + "/skills/x/latin.txt", Data([0x63, 0xE9])); try changed("what is no UTF-8")
-            t.expectNil(try d.disk()["skills/x/latin.txt"]?.text)
+            t.expectNil(d.disk()["skills/x/latin.txt"]?.text)
             RoleFilesSuite.put(b.folder + "/skills/x/run.bin", Data([0, 2])); try changed("its bytes too")
             _ = b.ask(.pause, "qa"); b.later(60)
             put(b, "README.md", "x"); put(b, "src/a.md", "x"); put(b, "agents/qa/.git/HEAD", "x"); put(b, "agents/.DS_Store", "x")
-            try FileManager.default.createSymbolicLink(atPath: b.folder + "/agents/qa/link.md", withDestinationPath: "/etc/hostname")
             t.expectEqual(try d.token(), seen.last!, "none of these is the team's configuration")
+            put(b, "projects/one/PROJECT.md", "x"); try changed("starter work")
+            put(b, "projects/one/PROJECT.md", "y"); try changed("its words")
+            let link = b.folder + "/agents/qa/link.md"
+            try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/etc/hostname"); try changed("a link, which is not followed")
+            t.expectNil(d.disk()["agents/qa/link.md"]?.text)
+            try FileManager.default.removeItem(atPath: link)
+            try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/etc/passwd"); try changed("where it points")
         },
         bench("a large file is told apart by its size and its time, and is never read") { t, b, d in
             let path = b.folder + "/agents/qa/big.md"
             RoleFilesSuite.put(path, Data(repeating: 65, count: TeamFormat.maxFileBytes + 1))
             let first = try d.token()
-            t.expectNil(try d.disk()["agents/qa/big.md"]?.text)
+            t.expectNil(d.disk()["agents/qa/big.md"]?.text)
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: path)
             t.expect(try d.token() != first)
             RoleFilesSuite.put(b.folder + "/agents/qa/edge.md", Data(repeating: 65, count: TeamFormat.maxFileBytes))
-            t.expectEqual(try d.disk()["agents/qa/edge.md"]?.text?.utf8.count, TeamFormat.maxFileBytes)
+            t.expectEqual(d.disk()["agents/qa/edge.md"]?.text?.utf8.count, TeamFormat.maxFileBytes)
         },
     ]
 
@@ -123,7 +129,7 @@ enum TeamDeskSuite {
         // theirs: ui/src/lib/agent-configuration/save.test.ts › complete agent configuration › does not undo a concurrent change to an unedited resource section
         // theirs: ui/src/lib/agent-configuration/save.test.ts › complete agent configuration › checks the entire plan before making any writes
         bench("lifecycle.test.ts :81, save.test.ts :248, :269 with the files as they were read: one of those it changes that is another by now refuses all of it; one it leaves alone keeps the other's change") { t, b, d in
-            let base = try d.disk().compactMapValues(\.text)
+            let base = d.disk().compactMapValues(\.text)
             put(b, "agents/cto/AGENTS.md", words(b, "By another.", "agents/cto/AGENTS.md"))
             // Sent whole, as a sheet sends it: what it did not change is what it read, and stays another's.
             var mine = base
@@ -356,7 +362,7 @@ enum TeamDeskSuite {
             let no = TeamCommand.restore(paths: b.paths, project: b.project, seq: 1, path: nil, expect: nil, caller: .agent("x"), now: b.now)
             t.expectEqual(no.code, 2); t.expect(no.text.contains("the person's to ask"), no.text)
             t.expectEqual(TeamCommand.restore(paths: b.paths, project: b.project, seq: 1, path: nil, expect: nil, caller: .person, now: b.now).code, 0)
-            t.expect(text(b, ".lampboard.yaml")?.contains("600000") == true)
+            t.expect(text(b, ".lampboard.yaml")?.contains("900000") == true, "a cap in the files stays as it is now")
             t.expectEqual(try Store.open(b.paths).write { try BudgetBook($0).policies().map(\.amount) }, [50])
             let may = try RoleSwitches.state(paths: b.paths, project: b.project, role: "qa")
             t.expect(!may.proposes && may.overrides == ["canEditOtherTasks": false])
@@ -396,18 +402,22 @@ enum TeamDeskSuite {
             for mark in ["begun", entry, note, "agents/qa/z.md"] {
                 t.expect(no { try cutting(b, at: mark).commit(edit, by: "person", source: "apply") } != nil, mark)
                 t.expectEqual(try d.token(), was, "cut at \(mark)")
-                t.expectEqual(try d.history().saves.count, 0)
+                t.expectEqual(try d.history().saves.filter { $0.state == .saved }.count, 0)
             }
             t.expectEqual(rows(b).map(\.state), [.failed, .failed, .failed, .failed])
             t.expectEqual(try d.commit(edit, by: "person", source: "apply").changed, true)
-            t.expectEqual(try d.history().saves.count, 1)
+            t.expectEqual(try d.history().saves.map(\.state), [.saved, .failed, .failed, .failed, .failed], "what came to nothing is said")
+            let said = TeamCommand.history(paths: b.paths, project: b.project, json: false).text.components(separatedBy: "\n")
+            t.expectEqual(said.filter { $0.contains("Not done: taken back.") }.count, 4)
+            t.expectNotNil(no { _ = try d.save(1) }, "nor is it one to go back to")
+            t.expectEqual(try d.history(before: 5).saves.map(\.seq), [4, 3, 2, 1])
         },
         bench("killed between the row and the files: what is all there is a save, what is half there is taken back, what is another's by now is left") { t, b, d in
             put(b, note, "old")
             _ = try d.commit(Edit(write: ["agents/cto/x.md": "x"]), by: "person", source: "apply")
             func begin(_ files: [String: String]) throws -> Int {
                 try d.locked { store in
-                    let before = try d.disk(), after = try d.applied(Edit(write: files), to: before)
+                    let before = d.disk(), after = try d.applied(Edit(write: files), to: before)
                     return try d.begin(store, files.keys.sorted(), before, after, [], "person", "apply", nil, nil)
                 }
             }
@@ -459,7 +469,7 @@ enum TeamDeskSuite {
                     let texts = Set(paths.map { text(b, $0) ?? "-" })
                     t.expectEqual(texts.count, 1, "\(n): \(texts)")
                     if texts == ["\(n)"] { landed += 1 }
-                    let last = try desk(b).history(path: paths[0], limit: 1).saves.first
+                    let last = try desk(b).history(path: paths[0]).saves.first { $0.state == .saved }
                     if let last { t.expectEqual(try desk(b).read(paths[0], at: last.seq), texts.first, "\(n): the history is the disk") }
                     t.expectEqual(rows(b).filter { $0.state == .writing }.count, 0)
                 } catch { t.fail("\(n): threw \(error)") }

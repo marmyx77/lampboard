@@ -1,11 +1,11 @@
 # Code map
 
-~167,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~169,100 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  49,708 lines · 331 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  49,771 lines · 332 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,243 lines · 207 files   shell: AppKit, network, windows
   LampBoardTests/  31,590 lines · 189 files   2092 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         17,305 lines · 144 files   lampd: the Linux machine's service
+  LampDKit/         17,844 lines · 145 files   lampd: the Linux machine's service
   LampD/              792 lines · 1 files   lampd's command line
-  LampDTests/         12,500 lines · 42 files   lampd's suite, on Linux
+  LampDTests/         12,867 lines · 43 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2581,6 +2581,11 @@ A name that is free among the roles there are; line breaks that came written out
 The roles as a list: their order, what may be done with each and why not, a copy, the
 filters, the badge of a life (`RoleBadge`).
 
+### `TeamLimits.swift`
+What a role may do and may spend, as the sidecar says them now, kept in an older sidecar
+that is put back (D270): the lines that differ, or the sidecar written anew, read again
+before it is taken. **Touching** it lets a restore give a role more than it has.
+
 ### `TeamRevision.swift`
 What changed of a team, role by role and field by field, in a line; two texts' difference.
 
@@ -3799,6 +3804,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RoleFiles.swift` · `RoleCommand+Files.swift` | a role's files on the disk (`lampd role files`, `read`, `write`, `remove`), a link anywhere on the way refused; what a fresh session of it begins with, and the fingerprint a change of them makes another; the team as a tree (`lampd role chart`) |
 | `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure |
 | `RoleHireDesk.swift` · `RoleProof.swift` | a yes to a role proposal carried out (D234): taken once with the proposal as it was, written, tested, ready or the item the person's again with why; who may propose (`lampd role may`); what a passed test is worth again |
+| `Roles/TeamKept.swift` | the bytes of a team's files that are no text, and what a save took away, whole, in `team-kept` of the state folder. **Touching** the order of keeping and taking away loses a file |
 | `Roles/TeamDesk.swift` · `Roles/TeamSaves.swift` · `RoleCommand+History.swift` | the one door to a team's files (D270): read, compared with what the writer read, checked, written and kept under one lock; `lampd team history`, `diff`, `restore`, `account`. **Touching** the order of the row and the files loses a save cut short |
 | `Roles/TeamEdits.swift` | what a run changed of its team's files, asked of the person, kept or put back (D271) |
 | `Roles/RoleMembers.swift` · `Roles/RoleAssignDesk.swift` · `RoleCommand+Roster.swift` | a team's roles as they stand; which role runs a command, whether it may give, edit or comment (D272), what giving did; `lampd role may`, `show`, `proposals`, `duplicate` |

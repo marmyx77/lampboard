@@ -368,7 +368,7 @@ enum RoleHireSuite {
             b.later(120); desk(b).round()
             t.expectEqual(words(b, item), ["Growth is not ready: why"])
             t.expectEqual(entry(b, item)?.isOpen, true)
-            try desk(b).say(failed); try desk(b).say(failed)
+            try desk(b).say(failed, engine); try desk(b).say(failed, engine)
             t.expectEqual(words(b, item), ["Growth is not ready: why"])
             t.expectEqual(b.probe.calls, [], "and nothing is tried for it")
             t.expectEqual(hire(b, item)?.state, .failed)

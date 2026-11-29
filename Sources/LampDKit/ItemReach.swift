@@ -113,6 +113,23 @@ public struct ItemReach: Sendable {
         return conversation(project: project, role: target)
     }
 
+    /// Whether this is a conversation of the project: one that runs there now, one that an
+    /// item of it was filed from, one of its team's.
+    func isConversation(_ session: String, project: String) -> Bool {
+        if let running = live(session) {
+            let home = teams.projects[project]?.folder
+            if ProjectName.of(running.cwd) == project || home.map({ running.cwd == $0 || running.cwd.hasPrefix($0 + "/") }) == true { return true }
+        }
+        return role(of: session, project: project) != nil || state.all.contains { $0.item.owner.project == project && $0.item.owner.chain.contains(session) }
+    }
+
+    /// The role whose conversation this is, or was.
+    func role(of session: String, project: String) -> String? {
+        if let team = teams.projects[project], let director = team.director, let own = team.directorSession, own == session || current(own) == current(session) { return director }
+        if let key = ran.first(where: { $0.key.hasPrefix(project + "/") && ($0.value == session || current($0.value) == current(session)) })?.key { return String(key.dropFirst(project.count + 1)) }
+        return state.all.last { $0.item.owner.project == project && $0.item.owner.role != nil && $0.item.owner.chain.contains(session) }?.item.owner.role
+    }
+
     /// Where the person's words about an item go now: its own conversation; with
     /// none, its role's; with neither, the project's director's. An owner that is
     /// gone passes to whoever its items passed to.

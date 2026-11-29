@@ -30,9 +30,7 @@ public struct RoleHiredHook {
         let team = TeamsConfig.load(paths.teamsFile).projects[hire.project]
         guard team?.roles?.contains(hire.role) == true else { return log("hired: \(hire.project)/\(hire.role) is not in the team, nothing is told") }
         guard let program = team?.onHired else { return }
-        let store = RegistroStore(paths: paths)
-        let id = "hired-\(hire.item)-\(hire.tries)"
-        guard store.state()[hire.item]?.thread.contains(where: { $0.message.id == id }) == false else { return }
+        guard !isSaid(hire) else { return }
         let said: String
         if !program.hasPrefix("/") || !FileManager.default.isExecutableFile(atPath: program) {
             said = "Your program for new roles is not executable: nothing was told."
@@ -52,7 +50,19 @@ public struct RoleHiredHook {
                 log("hired: \(ProbeDiagnostic.errorName(error) ?? "?")")
             }
         }
+        say(said, hire)
+    }
+
+    /// Cut short while it was told: whether it was is not known.
+    func unknown(_ hire: RoleHireDesk.Hire) {
+        guard TeamsConfig.load(paths.teamsFile).projects[hire.project]?.onHired != nil, !isSaid(hire) else { return }
+        say("Your program for new roles was being told when this machine stopped: what came of it is not known, and it is not told again.", hire)
+    }
+
+    private func id(_ hire: RoleHireDesk.Hire) -> String { "hired-\(hire.item)-\(hire.tries)" }
+    private func isSaid(_ hire: RoleHireDesk.Hire) -> Bool { RegistroStore(paths: paths).state()[hire.item]?.thread.contains { $0.message.id == id(hire) } != false }
+    private func say(_ words: String, _ hire: RoleHireDesk.Hire) {
         let at = max(now(), hire.updatedAt)
-        try? store.append(RegistroEvent(at: at, .said(item: hire.item, message: ItemMessage(id: id, by: "agent", name: RoleProposal.maker, text: said, at: at), back: nil)))
+        try? RegistroStore(paths: paths).append(RegistroEvent(at: at, .said(item: hire.item, message: ItemMessage(id: id(hire), by: "agent", name: RoleProposal.maker, text: words, at: at), back: nil)))
     }
 }

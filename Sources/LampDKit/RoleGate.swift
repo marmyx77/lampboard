@@ -100,7 +100,11 @@ public struct RoleGate {
         guard let team else { return nil }
         let same = team.mode == known.mode && team.director == known.director && team.account == known.account ?? "default"
             && Set(team.roles.map(\.slug)) == Set(known.roles ?? [])
-        return same ? nil : no
+        guard same else { return no }
+        // What was written by hand since the person's last word is not registered by an agent
+        // either, not even as nothing: its settings and its words are the person's (D270).
+        guard let home = known.folder else { return nil }
+        do { return try TeamDesk(paths: paths, folder: home).unsaid().isEmpty ? nil : no } catch { return no }
     }
 
     static func real(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path }

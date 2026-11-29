@@ -305,6 +305,8 @@ extension RoleProposal {
             return entry.settledAt == nil ? .revisionRequested : .withdrawn
         case .notNow: return .notNow
         case .superseded: return .withdrawn
+        // Said not ready, and ready since by the person's retry.
+        case .resolved where entry.settledBy == Self.maker: return .ready
         default: return .rejected
         }
     }

@@ -71,10 +71,10 @@ enum RoleWorkGivenSuite {
             for actor in [RoleAssignment.Actor.person, someone, cto] { t.expectNil(give(b, "i", "core-exec-team/qa", by: actor)) }
             t.expectNil(give(b, "i", "qa", by: .person), "by its bare name")
             t.expect(give(b, "i", "core-exec-team/nobody", by: .person)?.contains("is not a role of the team") == true)
-            t.expectNil(give(b, "i", "elsewhere/nobody", by: .person), "a project with no team here is nobody's to judge")
+            t.expect(give(b, "i", "elsewhere/nobody", by: .person)?.contains("elsewhere is another project") == true)
             _ = try TeamCommand.updateTeams(b.paths) { $0.projects["bare"] = TeamsConfig.Team(mode: .flat, director: nil) }
-            t.expectNil(give(b, "i", "bare/nobody", by: .person), "nor one whose roles are not known")
-            t.expectNil(give(b, "i", "core-exec-team#conversation", by: .person))
+            item(b, "bare", nil, project: "bare")
+            t.expectNil(give(b, "bare", "bare/nobody", by: .person), "one whose roles are not known is nobody's to judge")
             t.expectNil(give(b, "i", "you", by: .person))
             try life(b, "qa", .pendingApproval)
             t.expect(give(b, "i", "qa", by: .person)?.contains("waits for your yes") == true)

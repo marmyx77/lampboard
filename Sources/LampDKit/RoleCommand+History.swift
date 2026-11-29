@@ -27,7 +27,7 @@ extension TeamCommand {
 
     struct HistoryWire: Encodable {
         struct Row: Encodable {
-            let seq: Int, at: Date, by: String, source: String, run: String?, restoredFrom: Int?, summary: String, files: [String], changes: [TeamRevision.Change], item: String?
+            let seq: Int, at: Date, by: String, source: String, run: String?, restoredFrom: Int?, summary: String, done: Bool, files: [String], changes: [TeamRevision.Change], item: String?
         }
         let changes: [Row], next: Int?
     }
@@ -38,9 +38,10 @@ extension TeamCommand {
         do {
             let (saves, next) = try desk.history(path: path, role: role, before: before, limit: limit)
             let rows = try saves.map { save -> HistoryWire.Row in
-                let files = try desk.save(save.seq).files.map(\.path)
+                let files = try desk.files(of: save.seq).map(\.path)
                 return .init(seq: save.seq, at: save.at, by: save.by, source: save.source, run: save.run, restoredFrom: save.restoredFrom,
-                             summary: TeamRevision.summary(changes: save.changes, files: files, restored: save.restoredFrom != nil), files: files, changes: save.changes,
+                             summary: save.state == .failed ? "Not done: " + (save.note ?? "taken back") + ". " + TeamRevision.summary(changes: save.changes, files: files, restored: save.restoredFrom != nil)
+                                : TeamRevision.summary(changes: save.changes, files: files, restored: save.restoredFrom != nil), done: save.state == .saved, files: files, changes: save.changes,
                              item: save.item == TeamEdits.nothing ? nil : save.item)
             }
             if json {
@@ -73,14 +74,15 @@ extension TeamCommand {
         if case .agent(let why) = caller { return Output(text: "putting a team's files back is the person's to ask (\(why))", code: 2) }
         guard let desk = TeamDesk(paths: paths, project: project, now: { now }) else { return Output(text: "\(project) has no team in teams.json", code: 2) }
         do {
-            var edit = try desk.restoring(seq, path: path)
-            guard edit.write.isEmpty == false || edit.delete.isEmpty == false else { return Output(text: "nothing to put back: it is as it was", code: 0) }
+            var (edit, left) = try desk.restoring(seq, path: path)
+            let said = left.isEmpty ? "" : "\n· left as they are, not kept or not to be taken away: \(left.joined(separator: ", "))"
+            guard !(edit.write.isEmpty && edit.delete.isEmpty && edit.copy.isEmpty) else { return Output(text: "nothing to put back: it is as it was" + said, code: left.isEmpty ? 0 : 3) }
             edit.expect = expect
             try desk.commit(edit, by: "person", source: "restore", restoredFrom: seq)
-            let out = apply(paths: paths, folder: desk.folder, change: nil, now: now)
-            return out.code == 0 ? Output(text: "put back as it was after \(seq)\n" + out.text, code: 0) : out
+            let out = apply(paths: paths, folder: desk.folder, change: nil, only: .of(edit, desk), now: now)
+            return out.code == 0 ? Output(text: "put back as it was after \(seq)\n" + out.text + said, code: 0) : out
         } catch let refusal as TeamDesk.Refusal {
             return Output(text: (refusal.problems.isEmpty ? [refusal.description] : refusal.problems).joined(separator: "\n"), code: refusal.stale ? 3 : 2)
-        } catch { return Output(text: "\(error)", code: 1) }
+        } catch let unkept as TeamLimits.Unkept { return Output(text: unkept.description, code: 2) } catch { return Output(text: "\(error)", code: 1) }
     }
 }
