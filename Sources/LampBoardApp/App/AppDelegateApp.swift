@@ -102,9 +102,12 @@ extension AppDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let cause = AppQuit.cause()
-        guard let words = QuitQuestion.of(quitEndings(), cause: cause) else { return .terminateNow }
-        Diagnostics.log("quit: asks — \(words.title)")
-        return AppQuit.confirm(words) ? .terminateNow : .terminateCancel
+        if let words = QuitQuestion.of(quitEndings(), cause: cause) {
+            Diagnostics.log("quit: asks — \(words.title)")
+            guard AppQuit.confirm(words) else { return .terminateCancel }
+        }
+        AppQuit.isQuitting = true
+        return .terminateNow
     }
 
     /// What ends with LampBoard: the sessions its own terminals are (D168), and
@@ -127,7 +130,7 @@ extension AppDelegate {
     func menuState() -> AppMenus.State {
         var state = AppMenus.State()
         state.presence = Presence.current
-        state.appIsActive = NSApp.isActive
+        state.appIsActive = Presence.isFront
         state.home = panelController?.home ?? .floating
         state.onlyWaiting = preferences.showsOnlyWaiting
         hub?.columnState(&state)
@@ -185,6 +188,9 @@ extension AppDelegate {
 enum AppQuit {
     /// Set by whoever quits without a person in front of it, just before.
     static var next: QuitQuestion.Cause?
+    /// The app is going: macOS closes its windows, and the Hub was open all the
+    /// same (measured with a bundle opened by LaunchServices).
+    static var isQuitting = false
     static var endings: () -> [QuitQuestion.Ending] = { [] }
 
     static func cause() -> QuitQuestion.Cause {

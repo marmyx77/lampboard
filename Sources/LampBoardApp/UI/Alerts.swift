@@ -26,11 +26,13 @@ enum Alerts {
     /// when they next come to it — in front of them now it would take the
     /// keyboard, and behind them macOS would bounce the Dock icon (D194).
     static func tellWhenActive(title: String, message: String) {
-        guard Presence.current == .regular, !NSApp.isActive else { return tell(title: title, message: message) }
+        guard Presence.current == .regular, !Presence.isFront else { return tell(title: title, message: message) }
         waiting.append((title, message))
         guard watching == nil else { return }
         watching = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
+                // Active with a panel's keyboard is not in front: what waits goes on waiting.
+                guard Presence.isFront else { return }
                 let said = waiting
                 waiting = []
                 for (title, message) in said { tell(title: title, message: message) }

@@ -40,11 +40,16 @@ cask "lampboard" do
   # a Ruby block: Homebrew 7 warns twice on every install of a cask that still
   # uses `postflight`, and asks for a report to this tap.
   #
-  # `-g`: an upgrade must not take the keyboard from the terminal it was typed
-  # in. LampBoard comes back as it was, behind; the first time, its welcome
-  # comes in front by itself.
+  # An upgrade (the welcome was shown once) opens it with `-g`: it must not take the
+  # keyboard from the terminal it was typed in, and LampBoard comes back as it was.
+  # A first install opens it in front: macOS keeps a background app's welcome behind
+  # (measured).
   postflight_steps do
-    run "/usr/bin/open", args: ["-g", "-a", "{{appdir}}/LampBoard.app"], must_succeed: false
+    run "/bin/sh",
+        args: ["-c",
+               "defaults read com.lampboard.app setup.promptShown >/dev/null 2>&1 && exec open -g -a \"$0\"; exec open -a \"$0\"",
+               "{{appdir}}/LampBoard.app"],
+        must_succeed: false
   end
 
   uninstall quit: "com.lampboard.app"

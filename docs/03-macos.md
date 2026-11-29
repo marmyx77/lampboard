@@ -225,6 +225,15 @@ was measured again with a bundle of its own on the test Mac:
   when the app does.
 - **An active app whose only window is ordered out stays in front**, with nothing to
   type into. `NSApp.hide` gives the keyboard back.
+- **`NSApp.isActive` is not "in front".** It is true while a non-activating panel of
+  the app's own holds the keyboard over another application, and the menu bar's keys act
+  then: a ⌘Q meant for the Finder quit LampBoard. `NSWorkspace.frontmostApplication`
+  says which application is in front (`Presence.isFront`).
+- **Quitting closes the windows.** A bundle opened by LaunchServices gets
+  `windowWillClose` as it terminates: what was open is kept before that, not read then.
+- **Out of the Dock, the tile is there for an instant.** With `LSUIElement` gone and the
+  policy set before the app runs, macOS had it as a Dock application in one sample of
+  twenty milliseconds at its start, and as an accessory in every one after.
 - **Hiding the app hides its panels**, the floating one too, unless `canHide` is off;
   with it off the panel stays on screen and can be ordered out and in again without
   unhiding the app.

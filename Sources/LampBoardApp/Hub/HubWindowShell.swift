@@ -99,7 +99,7 @@ extension HubWindowController {
         shell.closedFullScreen = false
         preferences.hubPlace = window?.isMiniaturized == true ? .minimized : .open
         guard preferences.hubFullScreen, let window, !window.styleMask.contains(.fullScreen) else { return }
-        guard !quietly || NSApp.isActive else { return shell.fullScreenIsDue = true }
+        guard !quietly || Presence.isFront else { return shell.fullScreenIsDue = true }
         DispatchQueue.main.async { window.toggleFullScreen(nil) }
     }
 
@@ -120,6 +120,7 @@ extension HubWindowController {
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
+        guard !AppQuit.isQuitting else { return }
         if shell.closedFullScreen { shell.closedFullScreen = false; return }
         if shell.isLeaving { shell.isLeaving = false; putAway() } else { preferences.hubFullScreen = false }
     }
@@ -200,6 +201,7 @@ extension HubWindowController {
     }
 
     func willClose() {
+        guard !AppQuit.isQuitting else { return }
         preferences.hubPlace = .closed
         shell.isLightsOnly = false
         shell.closedFullScreen = window?.styleMask.contains(.fullScreen) ?? false

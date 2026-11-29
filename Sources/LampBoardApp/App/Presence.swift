@@ -14,6 +14,13 @@ enum Presence {
     /// How many times this run asked to come in front, for the tests.
     private(set) static var asked = 0
 
+    /// Whether LampBoard is the application in front. Not `NSApp.isActive`, which
+    /// says yes while a panel of its own holds the keyboard over another
+    /// application (measured, macOS 27: a ⌘Q meant for the Finder quit LampBoard).
+    static var isFront: Bool {
+        NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+    }
+
     /// Before the application runs: the policy holds from before the first
     /// window, and a Dock icon that is not wanted is gone as early as it can be.
     static func settle(port: UInt16, headless: Bool) {

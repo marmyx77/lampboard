@@ -7402,7 +7402,8 @@ closed (D168), a shell of the last column with a program running, a shell on ano
 machine, where LampBoard cannot look. A signal, a Mac shutting down and an update ask
 nothing; the update's own question says what it ends. While the panel holds the
 keyboard and another application is in front, ⌘Q does nothing: it was meant for that
-application, which is D138's reason, kept.
+application, which is D138's reason, kept. In front is `NSWorkspace`'s word, since
+`NSApp.isActive` says yes then (measured with a real key).
 
 **CHOSEN.**
 - The lamp in the menu bar is on unless switched off. Its switch stays, since hiding it

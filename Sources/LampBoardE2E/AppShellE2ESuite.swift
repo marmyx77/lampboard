@@ -163,6 +163,9 @@ enum AppShellE2ESuite {
                 a.expectEqual((run.app()["launch"] as? [String: Any])?["kind"] as? String, "update")
                 a.expect(run.wait { run.app()["hubVisible"] as? Bool == true }, "crashed with the Hub open: the Hub")
                 a.expectEqual(run.app()["askedFront"] as? Int, 0, "without asking to come in front")
+                run.instance.stopKeepingHome()
+                a.expect(run.relaunch(afterUpdate: true), "quit, and back")
+                a.expect(run.wait { run.app()["hubVisible"] as? Bool == true }, "quit with the Hub open: the Hub, as after the crash")
                 a.expectEqual(run.wish(["choose": ["View", "Show lights only"]]), 204)
                 a.expect(run.wait { run.app()["hubPlace"] as? String == "closed" }, "only the lights")
                 run.instance.stopKeepingHome()
@@ -170,7 +173,7 @@ enum AppShellE2ESuite {
                 Thread.sleep(forTimeInterval: 2)
                 a.expectEqual(run.app()["hubVisible"] as? Bool, false, "only the lights: \(run.app())")
                 a.expectEqual(run.app()["panelVisible"] as? Bool, true)
-                run.instance.crash()
+                run.instance.stopKeepingHome()
                 a.expect(run.relaunch(afterUpdate: false), "opened by the person")
                 a.expect(run.wait { run.app()["hubVisible"] as? Bool == true }, "the Hub, wherever it was")
             },
@@ -271,7 +274,11 @@ enum AppShellE2ESuite {
                 Thread.sleep(forTimeInterval: 2)
                 a.expectEqual(run.frontmost(), front, "in front after: \(run.frontmost() ?? -1)")
                 a.expectEqual(run.app()["askedFront"] as? Int, asked, "nor did it ask to be")
-                a.expectEqual(run.app()["active"] as? Bool, false)
+                // The panel with the keyboard, another application in front: a ⌘Q is its.
+                _ = run.wish(["hotKey": true])
+                a.expect(run.wait { run.app()["panelKey"] as? Bool == true }, "the panel has the keys")
+                a.expectEqual(run.frontmost(), front, "and nothing else")
+                a.expectEqual(run.app()["quitKeyActs"] as? Bool, false, "⌘Q does not act")
                 run.instance.crash()
                 a.expect(run.relaunch(afterUpdate: true), "back after an update")
                 a.expect(run.wait { run.app()["hubVisible"] as? Bool == true }, "with the Hub it had")
@@ -500,13 +507,8 @@ enum AppShellE2ESuite {
 
         var pid: Int { instance.processIdentifier }
 
-        /// The process in front, as LaunchServices says it; not this runner's
-        /// own copy, which is not told of changes without a run loop.
-        func frontmost() -> Int? {
-            let asn = command("/usr/bin/lsappinfo", ["front"]).trimmingCharacters(in: .whitespacesAndNewlines)
-            let info = command("/usr/bin/lsappinfo", ["info", "-only", "pid", asn])
-            return info.split(separator: "=").last.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        }
+        /// The process in front, as macOS tells the app (`NSWorkspace`).
+        func frontmost() -> Int? { app()["frontmostPid"] as? Int }
 
         func putFinderInFront() -> Int? {
             _ = command("/usr/bin/open", ["-a", "Finder"])

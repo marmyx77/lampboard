@@ -120,7 +120,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         // Hidden into the lights, the app is hidden with it.
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
         guard !quietly else {
-            if NSApp.isActive { window.makeKeyAndOrderFront(nil) } else { window.orderFront(nil) }
+            if Presence.isFront { window.makeKeyAndOrderFront(nil) } else { window.orderFront(nil) }
             return
         }
         Presence.activate()

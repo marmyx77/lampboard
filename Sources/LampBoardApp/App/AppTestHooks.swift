@@ -22,6 +22,8 @@ extension AppDelegate {
             "askedFront": Presence.asked,
             "hidden": NSApp.isHidden,
             "frontmost": NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
+            "quitKeyActs": AppMenus.say(.quit, menuState()).keyActs,
+            "frontmostPid": Int(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1),
             "launch": launch.map { ["kind": $0.kind.rawValue, "hub": "\($0.plan.hub)", "welcome": $0.plan.welcome] as [String: Any] } ?? NSNull(),
             "hubPlace": preferences.hubPlace.rawValue,
             "hubVisible": window?.isVisible ?? false,
