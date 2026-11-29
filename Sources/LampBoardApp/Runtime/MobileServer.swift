@@ -292,7 +292,7 @@ final class MobileServer: ObservableObject {
                     alert.accessoryView = stack
                 }
                 alert.addButton(withTitle: "Pair")
-                alert.addButton(withTitle: "Don\u{2019}t Pair")
+                alert.addButton(withTitle: "Cancel")
                 let yes = alert.runModal() == .alertFirstButtonReturn
                 let chosen = zip(nodes, boxes).filter { $0.1.state == .on }.map(\.0)
                 MainActor.assumeIsolated { self?.carryChoice[request.readKey] = yes ? chosen : [] }

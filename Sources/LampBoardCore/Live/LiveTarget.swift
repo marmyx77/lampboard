@@ -125,6 +125,14 @@ public enum LiveTarget: Equatable, Hashable, Sendable {
         return true
     }
 
+    /// What closing its window does, said at its edge (P45).
+    public var closingHint: String {
+        outlivesItsTerminal ? "Closing detaches: the session keeps running" : "Closing ends the session"
+    }
+
+    /// What its header says once its terminal was left.
+    public static let leftDetail = "left · open again to come back"
+
     /// A new session in `folder` on `host`, under a name tmux can take; `nil` for
     /// a folder that is not absolute or a host ssh could read as an option.
     public static func starting(host: String, folder: String, name: String,

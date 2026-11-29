@@ -61,6 +61,16 @@ enum LearnSuite {
                      "each one can be tried, turned on, or found: \(items.filter { $0.tryIt == nil && $0.setting == nil && $0.place.isEmpty }.map(\.name))")
         },
 
+        TestCase("The catalogue knows the Hub's Inbox, Today, search and teams, by the names their entries have (P46)") { t in
+            let all = Dictionary(uniqueKeysWithValues: Capabilities.groups.flatMap(\.items).map { ($0.name, $0.place) })
+            t.expectEqual(all["Inbox"], "The Hub › Inbox")
+            t.expectEqual(all["Today"], "The Hub › Today")
+            t.expectEqual(all["Teams"], "A project's page › \(ActionName.addTeam.label)")
+            t.expectEqual(all["Stop a team"], "A project's menu › \(ActionName.stopTeam.label)")
+            t.expectEqual(all["New session"], "The panel's ⋯ › \(ActionName.newSession.label)")
+            t.expectEqual(all["Search or ask"], "The Hub › Search or ask…")
+        },
+
         TestCase("What needs the helper says so; what turns on points at the setting Settings has") { t in
             let quick = Capabilities.groups.flatMap(\.items).first { $0.name == "Quick answers" }
             t.expectEqual(quick?.needsHelper, true)

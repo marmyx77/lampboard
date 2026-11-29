@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  39,393 lines · 264 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    36,193 lines · 188 files   shell: AppKit, network, windows
-  LampBoardTests/  26,128 lines · 166 files   1798 cases, instantaneous
+  LampBoardCore/  39,452 lines · 265 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    36,214 lines · 188 files   shell: AppKit, network, windows
+  LampBoardTests/  26,165 lines · 166 files   1802 cases, instantaneous
   LampBoardE2E/    6,163 lines · 27 files   207 cases, the real binary
   ProtocolConformance/  670 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -2389,6 +2389,11 @@ Flat or Org chart, the director, the account, the budget; what a role that is of
 owned passes to the manager. `TeamChange`: the diff in the sheet's words, the heir of
 a leaving role's items, and the `project/role` owners `lampd item gone` is given.
 
+### `TeamPickers.swift`
+What a role's pickers offer — when it wakes, how it runs, its permissions — in one
+vocabulary for the team's sheets and *Add role* (D193). `TeamChange.runs` and
+`TeamLive.how` keep their own words: they are sentences.
+
 ### `TeamCatalog.swift`
 The five example teams of `Tests/teams`, carried in the app as templates;
 `TeamSheetsSuite` fails when they and the folders differ.
@@ -3089,8 +3094,8 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `WelcomeWindow.swift` | 212 | the welcome (D126): seven screens on the person's own sessions, opened at the first launch whatever is installed and from Settings › About & help; `--getting-started [n]` opens it on a step. `WelcomeModel` reads the Mac every second while it is open, so a session that speaks or a permission granted moves its screen on |
 | `CapabilitiesWindow.swift` | 134 | «What LampBoard can do» (D127): the six groups, a badge for what needs the helper, *Try* doing the gesture in the real panel — the bar opened with its first characters typed, the samples, the legend — and *Turn on…* opening the switch in Settings, installing the helper first when it is the helper's |
 | `PanelTips.swift` | 70 | the tip at the top of the panel (D127): asked when the state changes and every half minute, never in the demo, only while the panel is on screen and the bar not being typed in; gone by itself when its thing is over; two lines and *Got it*, one line with a bulb in the narrow panel; remeasured, never rebuilt; shown tips kept by name with when |
-| `SettingsPanes.swift` | 439 | the sections of Settings (D125), and Look › Custom's pickers for every colour of the terminal, the sixteen ANSI colours named with their use (D167): Panel (where it lives, the lamp, its counter, width, the filter, terminal sessions, hidden projects, login), Clicks & keys (Accessibility, the VS Code tab, the bar from anywhere), Alerts (notifications, finished turns, the voice, mute, away, silenced projects with the way back, the phone), Claude Code & Codex (connect or disconnect, the helper, the band), Acting from the panel (sending, answering, the safety catch), Privacy & data (usage, updates, the search index), About & help (version and updates, Getting started, the legend, clearing the list) |
-| `OtherMacsPane.swift` | 126 | Settings › Other Macs: the machines over ssh, their tunnel and connection, Check, Connect… with the alert that says what it writes there, Disconnect, Forget |
+| `SettingsPanes.swift` | 439 | the sections of Settings (D125), and Look › Custom's pickers for every colour of the terminal, the sixteen ANSI colours named with their use (D167): Panel (where it lives, the lamp, its counter, width, the filter, terminal sessions, hidden projects, login), Clicks & keys (Accessibility, the VS Code tab, the bar from anywhere), Alerts (notifications, finished turns, the voice, mute, away, silenced projects with the way back, the phone), Claude Code & Codex (connect or disconnect, the helper, the band), Acting on sessions (sending, answering, the safety catch), Privacy & data (usage, updates, the search index), About & help (version and updates, Getting started, the legend, clearing the list) |
+| `OtherMacsPane.swift` | 126 | Settings › Other machines: the machines over ssh, their tunnel and connection, Check, Connect… with the alert that says what it writes there, Disconnect… and Forget…, which ask (D193) |
 | `MenuEntriesView.swift` | 68 | a menu built in Core drawn as SwiftUI context-menu content — a switch as a check mark before its name, ⌘ and its key where there is one, a submenu as a menu — and as an `NSMenu` for the lamp (D125) |
 | `SettingsWindowController.swift` | 124 | owns the Settings window, 880 by 560, opened on a section by `--settings <section>`; activates the app so it comes up in front. `SettingsModel` reads the panel's flags every second and runs the panel's own actions, so a switch with a dialog first — sending messages, the usage — asks it here too |
 | `LampMasterSettings.swift` | 109 | Settings › LampMaster: the switch with the sentence that says what it sends and spends, on screen before it is pressed (D60); the second switch, which lets every session ask it (D63); how often, which model, the kinds switched off — by the person or by themselves, with why (D95) — and "Suggest again", which restarts a kind's count |
@@ -3111,7 +3116,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1798 cases
+## `LampBoardTests/` — 1802 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

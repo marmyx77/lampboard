@@ -5,7 +5,7 @@ import Foundation
 /// session can be started or resumed there without another terminal or VS Code.
 public struct AttachedProject: Codable, Equatable, Hashable, Sendable, Identifiable {
     public let path: String
-    /// The machine, as in Settings › Other Macs; `nil` is this Mac.
+    /// The machine, as in Settings › Other machines; `nil` is this Mac.
     public let host: String?
     public let addedAt: Date
 

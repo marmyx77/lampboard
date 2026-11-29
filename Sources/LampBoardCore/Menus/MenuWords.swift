@@ -61,7 +61,9 @@ public enum RemoveProjectQuestion {
 
 /// The questions before a machine or a device is let go (P20, P21).
 public enum ForgetQuestion {
-    public static func disconnect(_ host: String) -> String { "Disconnect \(host)?" }
+    public static func disconnect(_ host: String) -> (title: String, message: String) {
+        ("Disconnect \(host)?", "LampBoard takes its hooks out of that machine's Claude Code settings: its sessions are no longer heard here. They go on.")
+    }
     public static func forget(machine host: String) -> (title: String, message: String) {
         ("Forget \(host)?", "Its rows leave the column. The hooks there stay until you disconnect it.")
     }

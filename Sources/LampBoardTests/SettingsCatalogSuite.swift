@@ -10,8 +10,8 @@ enum SettingsCatalogSuite {
 
         TestCase("Ten sections, in the order a person looks for things") { t in
             t.expectEqual(SettingsCatalog.sections.map(\.title), [
-                "Panel", "Clicks & keys", "Alerts", "Claude Code & Codex", "Acting from the panel",
-                "LampMaster", "Other Macs", "iPhone & iPad", "Privacy & data", "About & help",
+                "Panel", "Clicks & keys", "Alerts", "Claude Code & Codex", "Acting on sessions",
+                "LampMaster", "Other machines", "iPhone & iPad", "Privacy & data", "About & help",
             ])
         },
 
@@ -24,7 +24,15 @@ enum SettingsCatalogSuite {
         },
 
         TestCase("What acts on the sessions or leaves the Mac is marked") { t in
-            t.expectEqual(SettingsCatalog.sections.filter(\.warns).map(\.title), ["Acting from the panel", "LampMaster", "iPhone & iPad"])
+            t.expectEqual(SettingsCatalog.sections.filter(\.warns).map(\.title), ["Acting on sessions", "LampMaster", "iPhone & iPad"])
+        },
+
+        TestCase("Where another place sends a person is a section's own name (D193)") { t in
+            let titles = SettingsCatalog.sections.map(\.title)
+            t.expect(titles.contains(SettingsCatalog.otherMachines) && titles.contains(SettingsCatalog.actingOnSessions), "\(titles)")
+            t.expectEqual(SettingsCatalog.section(of: .sendMessages).title, SettingsCatalog.actingOnSessions)
+            t.expectEqual(SettingsCatalog.section(of: .otherMacs).title, SettingsCatalog.otherMachines)
+            t.expectEqual(SettingsCatalog.item(.mute).label, "Mute alerts", "the menus' own switch, with no time in it")
         },
 
         TestCase("A switch in a menu is called what Settings calls it") { t in

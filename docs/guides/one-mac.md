@@ -60,9 +60,9 @@ Everything below is off until you turn it on.
 | a notification only when a session waits for you or fails | Settings › Alerts › *Notify me when a session waits for me or fails* |
 | rows for `claude` started in a terminal no editor has open | Settings › Panel, or `lampboard terminal on` |
 | how much of your plan is left | Settings › Privacy & data › *Usage left* (it asks Anthropic, with your Claude Code sign-in) |
-| to answer permission prompts from the panel | Settings › Acting from the panel › *Answer permission prompts and questions* (needs the helper) |
-| to write to a session from ⌘K (`@name message`) | Settings › Acting from the panel › *Send messages to sessions* |
-| destructive commands held while you are away | Settings › Acting from the panel › *Safety catch while I'm away* (needs the helper) |
+| to answer permission prompts from the panel | Settings › Acting on sessions › *Answer permission prompts and questions* (needs the helper) |
+| to write to a session from ⌘K (`@name message`) | Settings › Acting on sessions › *Send messages to sessions* |
+| destructive commands held while you are away | Settings › Acting on sessions › *Safety catch while I'm away* (needs the helper) |
 
 *I'm away*, in the panel's ⋯, or three minutes with the screen locked, holds
 notifications until you are back and then says in one line what happened.
@@ -114,7 +114,7 @@ To pair:
 
 1. On the Mac: Settings › iPhone & iPad › **Show the code**. The QR code lasts two
    minutes.
-2. On the phone: **Pair a Mac**, and scan it. On the same network the phone also
+2. On the phone: **Pair a Mac…**, and scan it. On the same network the phone also
    finds the Mac by itself. Away from home, live rows need a tailnet (Tailscale)
    both can reach; without one the phone keeps notifications and the last rows,
    with their age.

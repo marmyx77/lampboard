@@ -589,7 +589,7 @@ final class LiveWindowController: NSObject, NSWindowDelegate {
     private func refreshHeaders() {
         for live in lives.values {
             let header = describe(live.target)
-            live.frame.show(header, ended: live.ended)
+            live.frame.show(header, closing: live.target.closingHint, ended: live.ended)
             if let window = live.window, window.title != header.title { window.title = header.title }
         }
     }

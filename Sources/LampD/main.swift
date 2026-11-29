@@ -36,8 +36,8 @@ import Darwin
 //                                     the projects kept in the list (JSON, as the phone reads it)
 //   lampd move [--session <id>] -- <folder> | --back
 //                                     a session moved to another project by the person (D184)
-//   lampd item <verb> … (or voce)     the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
-//                                     snooze, give, close, message, relink, note (ADR-69)
+//   lampd item <verb> …               the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
+//                                     snooze, give, gone, close, message, relink, note (ADR-69)
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd today [--json]              the Today page: the day's readings, the Inbox's news, the sessions (D4)
 //   lampd collect [--since 6h]        the net over this machine's transcripts, since the last run

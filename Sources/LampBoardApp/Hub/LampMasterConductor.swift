@@ -167,7 +167,7 @@ final class LampMasterConductor {
             return (LampMasterHands.searchResult(found, query: query, day: { $0.formatted(date: .abbreviated, time: .shortened) }), false)
         case .startSession:
             let folder = string("folder"), host = string("host").nilIfEmpty, resume = string("resume").nilIfEmpty
-            guard ProjectList.isValid(path: folder, host: host) else { return ("A folder is an absolute path, on this Mac or a machine in Settings › Other Macs.", true) }
+            guard ProjectList.isValid(path: folder, host: host) else { return ("A folder is an absolute path, on this Mac or a machine in Settings › \(SettingsCatalog.otherMachines).", true) }
             let start: NewSession.Start = resume.map { .resume(sessionId: $0) } ?? .new(sessionId: SessionLauncher.newSessionId())
             let options = LampMasterHands.startOptions(arguments)
             // Its outcome, not a guess: a start here takes tmux's word, one there ssh's.

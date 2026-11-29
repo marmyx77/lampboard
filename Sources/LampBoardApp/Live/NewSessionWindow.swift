@@ -122,7 +122,7 @@ struct NewSessionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker("Where", selection: $model.host) {
+            Picker("Machine", selection: $model.host) {
                 Text("This Mac").tag("")
                 ForEach(model.hosts, id: \.self) { Text($0).tag($0) }
             }
@@ -167,6 +167,7 @@ struct NewSessionView: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.ready == nil)
             }
+            if model.ready == nil { Text(DisabledReason.folder).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(18)
         .frame(width: 460)

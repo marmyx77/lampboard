@@ -25,9 +25,9 @@ public enum CommandBar {
             case .settings: return "Settings"
             case .gettingStarted: return "Getting started"
             case .samples: return "Practice with samples"
-            case .capabilities: return "What LampBoard can do"
+            case .capabilities: return ActionName.capabilities.title
             case .checkForUpdates: return "Check for updates"
-            case .legend: return "What the colours mean"
+            case .legend: return ActionName.legend.title
             case .week: return "This week"
             }
         }
@@ -199,7 +199,7 @@ public enum CommandBar {
         return exact.count == 1 ? exact : found
     }
 
-    static let sendingOff = "Turn on \"Send messages to sessions\" in Settings › Acting from the panel first"
+    static let sendingOff = "Turn on \"Send messages to sessions\" in Settings › \(SettingsCatalog.actingOnSessions) first"
 
     /// The selection after a move, kept inside the list.
     public static func move(_ index: Int, by step: Int, count: Int) -> Int {

@@ -56,7 +56,7 @@ struct LampMasterCardsView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
             Spacer()
-            Button("Ask now") { service.request(.asked) }
+            Button(ActionName.askLampMasterNow.label) { service.request(.asked) }
                 .disabled(service.snapshot.running)
         }
         .padding(.horizontal, 16)

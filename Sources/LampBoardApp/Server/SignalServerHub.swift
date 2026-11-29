@@ -89,7 +89,7 @@ extension SignalServer {
     /// `POST /hub/remote-check` — `{"host","root","file","query"}`: the Hub's own
     /// reads of a project on another machine, through the panel's ssh, as JSON.
     /// **Only against a fake home**: the test Mac's probe of the real ssh path,
-    /// with no machine added to Other Macs and nothing installed there.
+    /// with no machine added to Other machines and nothing installed there.
     func handleHubRemoteCheck(_ request: HTTPRequest) -> Data {
         guard AppConfig.isUsingHomeOverride else { return HTTPRequestParser.response(status: 404, reason: "Not Found") }
         guard request.method == "POST", let token, AccessToken.matches(request.header(AccessToken.headerName), expected: token)

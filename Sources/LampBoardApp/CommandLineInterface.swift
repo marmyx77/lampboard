@@ -281,11 +281,11 @@ enum CommandLineInterface {
 
         switch LaunchAtLogin.availability {
         case .available:
-            print("  Launch at login:  \(LaunchAtLogin.isEnabled ? "enabled" : "available, not enabled")")
+            print("  Open at login:    \(LaunchAtLogin.isEnabled ? "enabled" : "available, not enabled")")
         case .needsStableSignature:
-            print("  Launch at login:  BLOCKED: a stable signature is required")
+            print("  Open at login:    BLOCKED: a stable signature is required")
         case .needsBundle:
-            print("  Launch at login:  not applicable (you are running the binary, not the app)")
+            print("  Open at login:    not applicable (you are running the binary, not the app)")
         }
 
         print()
@@ -745,7 +745,7 @@ enum CommandLineInterface {
     static func reportRemoteHosts() {
         let hosts = Preferences().remoteHosts
         guard !hosts.isEmpty else {
-            print("\nRemote hosts: none configured (Settings › Other Macs)")
+            print("\nRemote hosts: none configured (Settings › Other machines)")
             return
         }
         print("\nRemote hosts (their hooks reach this Mac through the tunnel; presence read over ssh):")

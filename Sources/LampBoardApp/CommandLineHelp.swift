@@ -20,9 +20,9 @@ extension CommandLineInterface {
                                                with --dry-run it diagnoses without activating anything)
           lampboard sessions                print the column as the running app sees it
           lampboard search <words>          your conversations that say them, the best first
+          lampboard search --reset          take the search index away (the panel builds it again)
           lampboard lampmaster bench        LampMaster's last rounds replayed, compared with what you did
                                               with them (--model sonnet|opus, --last N; spends tokens)
-          lampboard search --reset          take the search index away (the panel builds it again)
           lampboard week                    the last seven days in a paragraph, from the same index
           lampboard usage                   ask Anthropic how much of the plan is used,
                                               on this Mac and on every node, and print it
@@ -30,8 +30,7 @@ extension CommandLineInterface {
           lampboard open <n>                raise the project bound to slot n
                                               (with no argument, lists what the slots address)
           lampboard new <n>                 open a new conversation in slot n's project
-          lampboard chat <n>                read slot n's conversation in its own window,
-                                              without touching the editor
+          lampboard chat <n>                open slot n's conversation in the Hub
           lampboard remote [verb] [host]    the machines whose sessions join the column:
                                               list | add | remove | check | install | uninstall
           lampboard mcp [install|uninstall|status]
@@ -63,7 +62,7 @@ extension CommandLineInterface {
 
         SLOTS
           The first \(AppConfig.maxSlots) rows are slots 1 to \(AppConfig.maxSlots). The column keeps the order you
-          gave it: drag a row by its handle, or right-click → Move up / Move down.
+          gave it: drag a row by its handle, or right-click → More → Move up / Move down,
           and never reorders itself. That is what makes `lampboard open 3` worth
           binding to a key.
 
@@ -71,7 +70,8 @@ extension CommandLineInterface {
           `lampboard remote add <host>` (a name ssh understands, key login only) and
           `lampboard remote install <host>` register the hooks over there. The panel
           keeps an ssh tunnel open so those hooks reach this Mac; a remote session
-          gets its row when it speaks, and clicking it raises its Remote-SSH window.
+          gets its row when it speaks, and clicking it opens it in the Hub, or raises its
+          Remote-SSH window.
 
         TERMINAL SESSIONS
           `lampboard terminal on` shows sessions started with `claude` in a terminal,
@@ -83,26 +83,25 @@ extension CommandLineInterface {
           its window and its folder keep theirs. `lampboard rename <folder> [name]`
           does the same from here; no name restores the original.
 
-        DECISIONS
-          `lampboard decide <repo> <text>` pins a decision for a repository; every
-          session working in it reads the board with its next prompt, through the
+        PROJECT RULES
+          `lampboard decide <repo> <text>` adds a project rule for a repository; every
+          session working in it reads the rules with its next prompt, through the
           companion mod. `lampboard decisions [repo]` lists them, numbered;
           `lampboard undecide <repo> <n>` takes one off.
 
         STATES
-          red        the session is at rest
-          yellow     Claude is working
-          amber      Claude is waiting for your permission (blinks)
-          green      there is an answer to read
+          grey ring  at rest
+          yellow     working
+          blue       paused on its own work
+          amber      needs you (blinks)
+          green      done, an answer to read
+          red        stopped without an answer
 
         READING WITHOUT SWITCHING
-          ⌘+click on a row (or `lampboard chat <n>`) opens the conversation in
-          a window of its own, one per session, leaving VS Code where it is. It is
-          read-only: the extension refuses to deliver a prompt to a session whose
-          panel is already open, so answering still happens in the editor.
+          ⌘+click on a row (or `lampboard chat <n>`) opens it in the Hub, in its own
+          terminal; a session in VS Code or the Claude app is read there.
 
-        Click a traffic light to open the corresponding VS Code window.
-        Right-click on the panel for the menu.
+        Click a row to open its session. Right-click the panel's edge, or ⋯, for the menu.
         """
     }
 }

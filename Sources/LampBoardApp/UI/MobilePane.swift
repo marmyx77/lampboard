@@ -26,10 +26,13 @@ struct MobilePane: View {
                             Text(device.actionFingerprint).font(.caption.monospaced()).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Forget") { server.forget(device.id) }
+                        Button("Forget…") {
+                            let question = ForgetQuestion.forget(device: device.name)
+                            if Alerts.confirm(title: question.title, message: question.message, confirmTitle: "Forget") { server.forget(device.id) }
+                        }
                     }
                 }
-                Button("Forget all") {
+                Button("Forget all…") {
                     if Alerts.confirm(title: "Forget every iPhone and iPad?",
                                       message: "None of them reaches this Mac again until it is paired anew.",
                                       confirmTitle: "Forget all") { server.forgetAll() }

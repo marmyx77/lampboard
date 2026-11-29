@@ -70,7 +70,7 @@ public enum Welcome {
             case .colours:
                 return "Yellow is working. Green has finished, with an answer to read. Amber is waiting for you, and it is the only thing that blinks. The other colours you will meet when they come."
             case .click:
-                return "Click a row: the window of that exact session comes forward. macOS asks once for Accessibility, so the click can choose the right window and not just the app."
+                return "Click a row: that exact session opens, in the Hub or in its own window. macOS asks once for Accessibility, so the click can choose the right window and not just the app."
             case .answer:
                 return "When a session asks «may I run this?», the question can open under its row, with Allow and Deny. It takes the helper, a small Claude Code plugin that talks only to this Mac."
             case .search:

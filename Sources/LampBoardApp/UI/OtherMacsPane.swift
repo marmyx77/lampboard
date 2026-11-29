@@ -1,7 +1,7 @@
 import LampBoardCore
 import SwiftUI
 
-/// Settings › Other Macs: the machines whose sessions reach the panel through an
+/// Settings › Other machines: the machines whose sessions reach the panel through an
 /// ssh tunnel this app opens and keeps open (D83, U3).
 struct OtherMacsPane: View {
     @ObservedObject var fleet: RemoteFleet
@@ -35,7 +35,8 @@ struct OtherMacsPane: View {
             Text("""
             A machine's sessions appear when they speak, because their hooks reach this Mac \
             through the tunnel, and leave when the machine says the process is gone. \
-            Clicking one raises its Remote-SSH window here, if one is open.
+            A click opens one in tmux in the Hub; one in an editor raises its Remote-SSH window, \
+            if one is open here.
             """)
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -56,7 +57,7 @@ struct OtherMacsPane: View {
                 + "\(HookConfigMerger.defaultEvents.count) hooks in ~/.claude/settings.json on "
                 + "\(installTarget ?? "that machine"), over ssh. A dated backup of that file is left there, "
                 + "and nothing is written if the file changes in the meantime. The panel can show that "
-                + "machine's sessions; it cannot answer them."
+                + "machine's sessions."
             )
         }
     }
@@ -64,6 +65,19 @@ struct OtherMacsPane: View {
     private func add() {
         addError = fleet.add(newHost)
         if addError == nil { newHost = "" }
+    }
+
+    /// Both ask (P20): one takes hooks off another machine, the other takes its rows off the column.
+    private func disconnect(_ host: String) {
+        let question = ForgetQuestion.disconnect(host)
+        guard Alerts.confirm(title: question.title, message: question.message, confirmTitle: "Disconnect") else { return }
+        fleet.run(.uninstall, on: host)
+    }
+
+    private func forget(_ host: String) {
+        let question = ForgetQuestion.forget(machine: host)
+        guard Alerts.confirm(title: question.title, message: question.message, confirmTitle: "Forget") else { return }
+        fleet.remove(host)
     }
 
     private func hostRow(_ host: String) -> some View {
@@ -75,15 +89,15 @@ struct OtherMacsPane: View {
                 Spacer()
                 Button("Check", action: { fleet.run(.check, on: host) })
                 if status.hooks == .installed {
-                    Button("Disconnect", action: { fleet.run(.uninstall, on: host) })
+                    Button("Disconnect…", action: { disconnect(host) })
                 } else {
                     Button("Connect…", action: { installTarget = host })
                 }
-                Button(action: { fleet.remove(host) }) {
+                Button(action: { forget(host) }) {
                     Image(systemName: "minus.circle")
                 }
                 .buttonStyle(.borderless)
-                .help("Forget this machine. Its connection stays until you disconnect it.")
+                .help("Forget this machine…: the hooks there stay until you disconnect it")
             }
             .disabled(status.busy)
 

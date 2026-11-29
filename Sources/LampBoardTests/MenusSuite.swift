@@ -292,6 +292,7 @@ enum MenusSuite {
                           "Its conversations go on and its folder stays. Its items stay in the Inbox.")
             t.expect(RemoveProjectQuestion.message(hasTeam: true).hasSuffix("Its team goes on running: stop it first with Stop this team…."),
                      "a team goes on")
+            t.expectEqual(ForgetQuestion.disconnect("devmachine").title, "Disconnect devmachine?")
             t.expectEqual(ForgetQuestion.forget(machine: "devmachine").title, "Forget devmachine?")
             t.expectEqual(ForgetQuestion.forget(device: "Phone").title, "Forget “Phone”?")
         },

@@ -57,11 +57,14 @@ public struct RowSummary: Sendable, Equatable {
     ///
     /// - Parameter revealable: whether the folder can be opened here. A session
     ///   on another machine has a path, and it is not a path on this one.
+    /// - Parameter inHub: a project row of the Hub's column, where a click opens
+    ///   the project's page.
     public static func of(
         _ row: ColumnRow,
         now: Date,
         muted: Bool = false,
         revealable: Bool = true,
+        inHub: Bool = false,
         calendar: Calendar = .current
     ) -> RowSummary {
         var fields: [Field] = [
@@ -157,7 +160,7 @@ public struct RowSummary: Sendable, Equatable {
             message: row.primary.lastMessage,
             messageIsError: row.status == .failed,
             notice: muted ? "Alerts are off for this project." : nil,
-            keys: keys(revealable: revealable && !row.workspace.isRemote)
+            keys: keys(revealable: revealable && !row.workspace.isRemote, inHub: inHub)
         )
     }
 
@@ -233,8 +236,9 @@ public struct RowSummary: Sendable, Equatable {
     /// folder this Mac cannot open. The drag handle is not named at all: it is
     /// drawn on every row, and a line explaining a thing you can see is the kind
     /// of help that pushes the figure people came for onto the next line.
-    private static func keys(revealable: Bool) -> String {
-        var parts = ["click opens", "⌘ conversations", "⌥ keeps the green"]
+    private static func keys(revealable: Bool, inHub: Bool) -> String {
+        var parts = inHub ? ["click opens the project", "⌘ its conversation", "⌥ keeps the green"]
+                          : ["click opens", "⌘ opens in the Hub", "⌥ keeps the green"]
         if revealable { parts.append("⇧ folder") }
         return parts.joined(separator: " · ")
     }

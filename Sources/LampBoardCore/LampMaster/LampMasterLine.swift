@@ -69,8 +69,8 @@ public enum LampMasterLine {
         case .open, .handoff: return "Open"
         case .ask: return action.question == nil ? "Open" : "Open with the question"
         case .reply: return action.question == nil ? "Open" : "Open with the reply"
-        case .close: return "End session…"
-        case .archive: return "Remove row"
+        case .close: return ActionName.endSession.label
+        case .archive: return ActionName.removeRow.label
         case .none: return nil
         }
     }

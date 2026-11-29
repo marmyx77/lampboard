@@ -464,7 +464,7 @@ struct TrafficLightRow: View {
         }
     }
 
-    /// The row's menu (U3): eight entries, the ways of keeping it quiet under
+    /// The row's menu (U3): the ways of keeping it quiet under
     /// Quiet and the rarer things under More, built in Core (`Menus.row`).
     @ViewBuilder
     private var menu: some View {

@@ -338,7 +338,7 @@ struct PanelRootView: View {
     private func hubButton(width: CGFloat = 15, glyph: CGFloat = Layout.footerGlyph) -> some View {
         FooterButton(
             symbol: "rectangle.split.3x1",
-            help: "Open the Hub: your sessions in their own terminals, your projects, LampMaster (⌘⇧L)",
+            help: "\(ActionName.openHub.label): your Inbox, your projects and their sessions in their own terminals (⌘⇧L)",
             width: width,
             glyph: glyph,
             action: actions.openHub
@@ -392,7 +392,7 @@ struct PanelRootView: View {
         }
     }
 
-    /// The panel's ⋯ (U3): seven entries, built in Core (`Menus.panel`).
+    /// The panel's ⋯ (U3), built in Core (`Menus.panel`).
     /// Everything that used to follow them lives in Settings.
     private var menu: some View {
         MenuEntriesView(
@@ -526,7 +526,7 @@ private struct SampleBand: View {
                         .buttonStyle(.plain)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(StatusPalette.fixTint)
-                        .accessibilityLabel("Remove the sample rows")
+                        .accessibilityLabel(ActionName.removeSamples.label)
                 }
             }
         }
