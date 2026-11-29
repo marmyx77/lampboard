@@ -67,12 +67,17 @@ public struct RoleFiles {
     }
 
     // theirs: server/src/services/agent-instructions.ts#writeFileUnversioned at dadbc495
-    /// Written whole or not at all.
-    public func write(_ path: String, _ text: String) throws {
+    /// That this may be one of its files, with these words.
+    public func writable(_ path: String, _ text: String) throws {
         guard text.utf8.count <= RoleBundle.maxBytes else { throw Refusal("\(path) is larger than \(RoleBundle.maxBytes) bytes") }
         if RoleBundle.isEntryTwin(path) { throw Refusal("\(path) is \(RoleBundle.entry) on some disks: write \(RoleBundle.entry)") }
         if path == RoleBundle.entry, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw Refusal("a role's \(path) cannot be empty") }
         try reach(path, making: true)
+    }
+
+    /// Written whole or not at all.
+    public func write(_ path: String, _ text: String) throws {
+        try writable(path, text)
         let url = URL(fileURLWithPath: root + "/" + path)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -81,9 +86,13 @@ public struct RoleFiles {
     }
 
     // theirs: server/src/services/agent-instructions.ts#deleteFileUnversioned at dadbc495
-    public func delete(_ path: String) throws {
+    public func removable(_ path: String) throws {
         if path == RoleBundle.entry || RoleBundle.isEntryTwin(path) { throw Refusal("\(path) is what the role is: it goes with the role") }
         try reach(path)
+    }
+
+    public func delete(_ path: String) throws {
+        try removable(path)
         do { try FileManager.default.removeItem(atPath: root + "/" + path) } catch { throw Refusal("\(path) could not be removed") }
     }
 

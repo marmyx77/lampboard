@@ -91,6 +91,7 @@ extension RegistroCommand {
                 item.detail = "No reset in the provider's words: the account needs looking at."
             }
         }
+        var revised: String?
         // A role proposal carries the role it proposes, and never a default (P13).
         if kind == .roleProposal {
             if let json = need("proposal") {
@@ -108,9 +109,18 @@ extension RegistroCommand {
                 case .refused(let why): return .failed("--proposal: " + why)
                 }
                 item.proposal = proposal
+                if item.steps == nil { item.steps = RoleProposal.steps }
+                // Proposed again after the person asked for changes: what they said stays beside it.
+                if let before = proposal.revises(project: project, by: role, in: state) {
+                    item.prior = ItemPrior(item: before.item.id, text: before.answer ?? before.item.title, at: before.closed?.at ?? before.openedAt)
+                    revised = before.item.id
+                }
                 item.identityKey = proposal.identity(project, routed: routed, in: state)
-                if item.detail == nil { item.detail = proposal.words }
-                if item.options.isEmpty { item.options = proposal.options }
+                // What the person reads of it, and what each answer does, are the proposal's own:
+                // words of its writer's go before them, and no option of theirs.
+                guard item.options.isEmpty else { return .failed("a role proposal has its own answers: no --option") }
+                item.options = proposal.options
+                item.detail = [item.detail, proposal.words].compactMap { $0 }.joined(separator: "\n\n")
             }
             if let why = RoleProposal.refusal(item) { return .failed(why) }
         }
@@ -131,6 +141,7 @@ extension RegistroCommand {
         }
         let echo = item.kind == .blocked && kind != .blocked ? "\(item.id) (to the director)" : item.id
         var events = [RegistroEvent(at: now, .created(item))]
+        if let revised { events.append(RegistroEvent(at: now, .resolved(item: revised, by: ItemActor.agentPrefix + item.author, result: "Proposed again, changed, as \(item.id)"))) }
         if let cause = need("cause") {
             guard state[cause]?.isOpen == true else { return .failed("--cause \(cause) is not an open item") }
             events.append(RegistroEvent(at: now, .joined(item: item.id, into: cause, by: ItemActor.agentPrefix + item.author)))

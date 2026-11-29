@@ -252,7 +252,7 @@ public struct RegistroItem: Codable, Sendable, Hashable {
 
     /// Whether its author says the person has something to do: a gesture, a
     /// step, a reason only they can, or something to open.
-    public var asksAHand: Bool { gesture || step != nil || why != nil || link != nil || steps?.isEmpty == false || slots?.isEmpty == false }
+    public var asksAHand: Bool { gesture || step != nil || why != nil || link != nil || (steps?.isEmpty == false && proposal == nil) || slots?.isEmpty == false }
 
     /// The proposal: the option marked recommended, if any.
     public var recommended: ItemOption? { options.first { $0.recommended } }

@@ -1,13 +1,13 @@
 # Code map
 
-~162,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~167,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  48,706 lines · 323 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  49,708 lines · 331 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,243 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  30,746 lines · 184 files   2026 cases, instantaneous
+  LampBoardTests/  31,575 lines · 189 files   2091 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         15,287 lines · 129 files   lampd: the Linux machine's service
-  LampD/              798 lines · 1 files   lampd's command line
-  LampDTests/         10,186 lines · 37 files   lampd's suite, on Linux
+  LampDKit/         17,305 lines · 144 files   lampd: the Linux machine's service
+  LampD/              792 lines · 1 files   lampd's command line
+  LampDTests/         12,500 lines · 42 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2454,7 +2454,7 @@ tools, a budget in tokens a week, whom it reports to, the agent, the expected sp
 Its `role_proposal` item has two options, `add` and `not_now`, neither recommended,
 no deadline and nothing to run; `refusal` turns away one that has. Its life —
 proposed, preparing, verifying (the «hello» check), ready, or failed, rejected, not
-now, withdrawn — moves only by the person for a yes or a no, by the week's rule for
+now, withdrawn, changes asked for — moves only by the person for a yes or a no, by the week's rule for
 «Not now», by an agent for its own withdrawal. Ported from Paperclip's agent
 lifecycle `transition` (MIT).
 
@@ -2556,6 +2556,33 @@ who answers for it; every change checked whole and a revision more.
 ### `RoleChain.swift`
 Who a role answers to: its managers, the team as a tree, the chain as it
 stands with what breaks it and how to mend it, the roles an end leaves alone.
+
+### `RoleEligibility.swift`
+Whether a role may be given work and may be started: its own life, then the managers
+above it (`RoleChain.health`), and why not in words (D272).
+
+### `RoleAssignment.swift`
+Who may give a role work: nobody to one that is over, an agent to none that is paused, not
+back to who handed it down, not out of its reach; the items above one.
+
+### `RoleInteraction.swift`
+The person's seven switches of one role on another's items, each on until it is off.
+
+### `AssignmentWake.swift`
+What giving an item to a role does: one wake with its key, or why it waits, or nothing.
+
+### `GiveSuggestion.swift`
+To whom an item is given first, and a gift's address read and written.
+
+### `RoleNames.swift`
+A name that is free among the roles there are; line breaks that came written out.
+
+### `RoleRoster.swift`
+The roles as a list: their order, what may be done with each and why not, a copy, the
+filters, the badge of a life (`RoleBadge`).
+
+### `TeamRevision.swift`
+What changed of a team, role by role and field by field, in a line; two texts' difference.
 
 ### `AgentChoice.swift`
 The agents a role can run: Claude Code, Antigravity, opencode, the person's own
@@ -3381,7 +3408,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2026 cases
+## `LampBoardTests/` — 2091 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3492,6 +3519,8 @@ script, before it was split. The most important ones:
 | `ProbeSafetySuite` · `ProbeTablesSuite` | a test of a role runs the trusted program with the variables named and no others; a sign-in link only of the provider's own sites; a log's fixed words |
 | `RoleProposalSuite` | a proposal's payload, when it is the same one, the words it starts from, the files it writes |
 | `RoleChainSuite` | who answers to whom: the managers, the tree, what breaks a chain and who is left alone by an end |
+| `RoleEligibilitySuite` · `RoleAssignmentSuite` · `AssignmentWakeSuite` | who may be given work, started, and by whom; the switches of one role on another's; what giving does |
+| `RoleRosterSuite` · `TeamRevisionSuite` | the roles' order, actions, badges, copies, names and filters; whom an item is given to first; what changed of a team |
 | `RoleLifecycleSuite` · `RoleWorkSuite` · `RoleEdgesSuite` | a role's table, state by command; its several holds, STOP among them and weakened by no command; the work's lease, the waits, what parks until a person, the verdict on a test. `RoleLifecycleFixtures.swift` is a role's life in memory |
 | `MacNodeSyncSuite` | the Mac's side of a node with `lampd` (W5): the tunnel's port beside `lampd`'s socket, a stranger waited for; an event forwarded twice taken once; the Mac's own routes refused through a node; the panel's choices as commands, a new row sending nothing; the migration losing to the phone's choices; read both ways, once, never a newer answer; D48 leaving the hooks of a node with `lampd`; an ask not held while away; the last word before sleep; what a node handed to the phone carries |
 | `MacNodeLinkSuite` | the Mac and `lampd` (W5): the tunnel's port goes to `lampd` after three healthy beats and comes back at the first no or after the silence; the secondary port is the next one; a line from the Mac carries one thing and never a device's focus; lines read back as written; Bypass from the start only when the Mac's mode is Bypass; the migration's merge, last written wins and a tie keeps the node's |
@@ -3770,6 +3799,11 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RoleFiles.swift` · `RoleCommand+Files.swift` | a role's files on the disk (`lampd role files`, `read`, `write`, `remove`), a link anywhere on the way refused; what a fresh session of it begins with, and the fingerprint a change of them makes another; the team as a tree (`lampd role chart`) |
 | `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure |
 | `RoleHireDesk.swift` · `RoleProof.swift` | a yes to a role proposal carried out (D234): taken once with the proposal as it was, written, tested, ready or the item the person's again with why; who may propose (`lampd role may`); what a passed test is worth again |
+| `Roles/TeamDesk.swift` · `Roles/TeamSaves.swift` · `RoleCommand+History.swift` | the one door to a team's files (D270): read, compared with what the writer read, checked, written and kept under one lock; `lampd team history`, `diff`, `restore`, `account`. **Touching** the order of the row and the files loses a save cut short |
+| `Roles/TeamEdits.swift` | what a run changed of its team's files, asked of the person, kept or put back (D271) |
+| `Roles/RoleMembers.swift` · `Roles/RoleAssignDesk.swift` · `RoleCommand+Roster.swift` | a team's roles as they stand; which role runs a command, whether it may give, edit or comment (D272), what giving did; `lampd role may`, `show`, `proposals`, `duplicate` |
+| `Roles/RoleCaps.swift` · `Roles/RoleHiredHook.swift` · `Roles/TeamAccount.swift` | the cap a role was hired with or its team's settings change; the person's program told of a new role; an account's folder (D273) |
+| `Roles/RoleTrial.swift` · `Roles/RoleDrafts.swift` · `Roles/RolePurge.swift` · `RoleCommand+Draft.swift` · `RoleVerb.swift` | a role tested before it is saved, set up, taken off the books (D274); the words of `lampd role` |
 | `RoleGate.swift` · `Caller.swift` | whether a role may be started: STOP and the project's stop from their own files before the store, then its holds; the budgets' hold, in their own transaction (`RoleGate.budget`); who runs a command, the person or an agent (D232) |
 | `TeamWaker+Director.swift` · `TeamWaker+Instructions.swift` · `TeamWaker+Absences.swift` | a director's wake, its words, the assigned-work invariant |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
@@ -3893,5 +3927,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and forty-two violations and demands two hundred and forty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and forty-eight violations and demands two hundred and forty-eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

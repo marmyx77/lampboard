@@ -152,6 +152,11 @@ enum RoleFilesSuite {
             func ask(_ ask: RoleCommand.FileAsk, _ caller: Caller = .person) -> TeamCommand.Output {
                 RoleCommand.files(paths: b.paths, project: b.project, role: "qa", ask: ask, caller: caller).output
             }
+            /// The file as `role files` names it now.
+            func token(_ path: String) -> String? {
+                let rows = (try? JSONSerialization.jsonObject(with: Data(ask(.list(json: true)).text.utf8))) as? [[String: Any]]
+                return rows?.first { $0["path"] as? String == path }?["token"] as? String
+            }
             let agent = Caller.agent("x"), entry = b.folder + "/agents/qa/AGENTS.md"
             let was = try? String(contentsOfFile: entry, encoding: .utf8)
             t.expectEqual(ask(.write("a.md", Data("x".utf8))).code, 0)
@@ -164,18 +169,33 @@ enum RoleFilesSuite {
             t.expectEqual(ask(.list(json: false), agent).code, 0)
             t.expectEqual(ask(.read("a.md"), agent).code, 0)
             for text in ["no header", "---\nname: Other\nslug: other\n---\n\nx\n", "---\nname: QA\nslug: qa\nreportsTo: nobody-there\n---\n\nx\n"] {
-                let out = ask(.write("AGENTS.md", Data(text.utf8)))
+                let out = ask(.write("AGENTS.md", Data(text.utf8), expect: token("AGENTS.md")))
                 t.expectEqual(out.code, 2, text)
                 t.expect(out.text.hasPrefix("nothing was written: "), out.text)
             }
             t.expectEqual(try? String(contentsOfFile: entry, encoding: .utf8), was)
-            t.expectEqual(ask(.write("AGENTS.md", Data((was! + "\nMore.\n").utf8))).code, 0)
+            t.expectEqual(ask(.write("AGENTS.md", Data((was! + "\nMore.\n").utf8), expect: token("AGENTS.md"))).code, 0)
             t.expectNotNil(TeamFolder.check(folder: b.folder).team)
             // A team that is wrong already may be mended.
             try? "broken".write(toFile: entry, atomically: true, encoding: .utf8)
-            t.expectEqual(ask(.write("AGENTS.md", Data(was!.utf8))).code, 0)
+            t.expectEqual(ask(.write("AGENTS.md", Data(was!.utf8), expect: token("AGENTS.md"))).code, 0)
             t.expectNotNil(TeamFolder.check(folder: b.folder).team)
-            t.expectEqual(ask(.remove("a.md")).code, 0)
+            // As it was read, and no other: another's words since, another file's token, or none.
+            let read = token("a.md")
+            t.expectEqual(ask(.write("a.md", Data("theirs".utf8), expect: read)).code, 0)
+            for stale in [read, token("AGENTS.md"), "none", "c1:0", nil] {
+                let out = ask(.write("a.md", Data("mine".utf8), expect: stale))
+                t.expectEqual(out.code, 3, stale ?? "-"); t.expect(out.text.hasPrefix("a.md") == false && out.text.contains("read"), out.text)
+                t.expectEqual(ask(.remove("a.md", expect: stale)).code, 3, stale ?? "-")
+            }
+            t.expectEqual(try? String(contentsOfFile: b.folder + "/agents/qa/a.md", encoding: .utf8), "theirs")
+            let same = ask(.write("a.md", Data("theirs".utf8)))
+            t.expectEqual(same.code, 0, "the same words are no change of anybody's"); t.expectEqual(same.text, "a.md is that already")
+            t.expectEqual(ask(.write("new.md", Data("n".utf8), expect: "c1:0")).code, 3, "what was read is not there")
+            t.expectEqual(ask(.write("new.md", Data("n".utf8), expect: "none")).code, 0)
+            t.expectEqual(ask(.remove("a.md")).code, 3, "unread, it is not taken away")
+            t.expectEqual(ask(.remove("a.md", expect: token("a.md"))).code, 0)
+            t.expect(!FileManager.default.fileExists(atPath: b.folder + "/agents/qa/a.md"))
         },
         files("what a fresh session begins with: the instructions without their header, and the other files by name") { t, f, _ in
             t.expectEqual(f.preamble(), "Who you are (agents/qa/AGENTS.md):\n\nCheck it.")
