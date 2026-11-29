@@ -75,10 +75,10 @@ enum ExecutorSuite {
         _ = FileManager.default.createFile(atPath: p.configFile, contents: Data(json.utf8))
     }
 
-    static func shop(_ p: LampDPaths, adapter command: String, director: String = "ceo", adapterKind: String = "command") {
+    static func shop(_ p: LampDPaths, adapter command: String, director: String = "ceo", adapterKind: String = "command", seeded: Bool = true) {
         TeamSuite.teams(p, #"{"shop":{"mode":"org","director":"\#(director)","account":"default","folder":"\#(folder(p))","adapter":"\#(adapterKind)","command":"\#(command)"}}"#)
         // As on a machine that had it: the first round lets what was already there (D262).
-        AgentGrants(paths: p).seed(now: t0)
+        if seeded { AgentGrants(paths: p).seed(now: t0) }
     }
 
     static let suite = TestSuite("lampd: the full executor", [

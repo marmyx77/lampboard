@@ -470,7 +470,7 @@ enum AgentRunSuite {
             let p = ExecutorSuite.home()
             defer { try? FileManager.default.removeItem(atPath: p.home) }
             let script = TaskRunnerSuite.script(in: p.home, "adapter", "exit 0")
-            ExecutorSuite.shop(p, adapter: script)
+            ExecutorSuite.shop(p, adapter: script, seeded: false)
             func why(_ command: String) -> String? {
                 AgentGrants(paths: p).refusal(TaskSpec(id: "t", adapter: .command, folder: "/w", instructions: "x", command: command), project: "shop", role: "ceo")
             }
