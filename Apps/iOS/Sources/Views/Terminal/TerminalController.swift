@@ -45,6 +45,12 @@ final class TerminalSession {
     @ObservationIgnored var onDroppedFiles: (([NSItemProvider]) -> Void)?
     @ObservationIgnored private var dropsTaken = false
     @ObservationIgnored private var appliedLook: LiveAppearance?
+    /// A line the person sent with keys of this terminal's own (D199): never one with
+    /// a paste, a file or an answer's button in it.
+    @ObservationIgnored var onLine: (() -> Void)? {
+        didSet { line = SpokeWatch() }
+    }
+    @ObservationIgnored private var line = SpokeWatch()
     /// When the attach asked from the foreground (or from a parked terminal shown
     /// again) drew its first bytes: «<count> <milliseconds>», for the UI tests.
     private(set) var firstFrame = ""
@@ -190,7 +196,16 @@ final class TerminalSession {
         case .typed: break
         }
         if controlArmed { controlArmed = false }
+        heard(bytes)
         deliver(bytes)
+    }
+
+    /// What the person's own key was, for the line they are writing.
+    private func heard(_ bytes: [UInt8]) {
+        switch TypedKey.of(bytes) {
+        case .foreign: line.wrote()
+        case .key(let key): if line.press(key) { onLine?() }
+        }
     }
 
     func press(_ key: BarKey) {
@@ -206,6 +221,7 @@ final class TerminalSession {
             controlArmed = false
             view?.controlModifier = false
         }
+        heard(bytes)
         deliver(bytes)
     }
 
@@ -224,6 +240,7 @@ final class TerminalSession {
             controlArmed = false
             view?.controlModifier = false
         }
+        line.wrote()
         deliver(answer.bytes)
         if answer == .no, let view, !view.isFirstResponder {
             keyboardShown = view.becomeFirstResponder()
@@ -255,6 +272,7 @@ final class TerminalSession {
     /// mention. Claude Code asks for bracketed paste; before the screen has said
     /// so, it is assumed, as it is the session's own prompt that will read it.
     func paste(_ text: String) {
+        line.wrote()
         let bracketed = view?.terminalStateSnapshot().bracketedPasteMode ?? true
         deliver(LiveSurfaceText.bytes(text, bracketed: bracketed))
     }

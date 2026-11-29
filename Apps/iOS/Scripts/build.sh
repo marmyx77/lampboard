@@ -24,6 +24,10 @@
 # is set: the invitation link, in base64, of `MacSourceTests serve-phone` running
 # on the test Mac's loopback (Scripts/mac-phone-serve.sh starts it).
 #
+# The Inbox's tests against lampd (InboxNodeUITests) also need LAMPBOARD_INBOX_CONTROL,
+# the line `lampd-node.sh control` prints: they file items there, cut the node off,
+# and read what its conversation's box took.
+#
 # The UI tests against lampd (LampDNodeUITests) run when the variables
 # Scripts/lampd-node.sh prints are set (LAMPBOARD_LAMPD_NODE_*): two fake
 # machines with lampd, its service running on one and stopped on the other.
@@ -95,7 +99,7 @@ for name in LAMPBOARD_FAKE_NODE_HOST LAMPBOARD_FAKE_NODE_PORT LAMPBOARD_FAKE_NOD
             LAMPBOARD_FAKE_NODE_FINGERPRINT LAMPBOARD_LAMPD_NODE_HOST LAMPBOARD_LAMPD_NODE_LIVE_PORT \
             LAMPBOARD_LAMPD_NODE_FILES_PORT LAMPBOARD_LAMPD_NODE_USER LAMPBOARD_LAMPD_NODE_READ_KEY \
             LAMPBOARD_LAMPD_NODE_ACTION_KEY LAMPBOARD_LAMPD_NODE_FINGERPRINT LAMPBOARD_PUSH_RELAY LAMPBOARD_PUSH_TOKEN \
-            LAMPBOARD_MAC_INVITE_B64; do
+            LAMPBOARD_MAC_INVITE_B64 LAMPBOARD_INBOX_CONTROL; do
     value="${!name:-}"
     case "$value" in *[!A-Za-z0-9@._:/+=-]*) echo "build: invalid $name"; exit 2 ;; esac
     [ -n "$value" ] && FAKE="$FAKE $name='$value'"

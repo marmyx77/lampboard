@@ -6,7 +6,8 @@ not know, an older `lampd` leaves it out, and a reader treats an absent field as
 said», never as «no». Every word that names a state travels as a string, so that one a
 reader does not know is skipped and does not refuse the row.
 
-**Status.** In the code since D196 and D197, Core and `lampd`.
+**Status.** In the code since D196 and D197, Core and `lampd`; the Mac's page since D201, the
+iPhone's since D203.
 
 ## Where a row stands
 
@@ -179,6 +180,12 @@ Kept for good. `rows` carries the last week as today; the rest is asked a page a
 (`done`, or `waiting`). Over the Mac's link
 `MacToNode.done` and `NodeToMac.done`; over `v1` the op `inbox.done`; `lampd item done` for a
 terminal. A page that does not fit a line of the link comes shorter, with its `next`. The answer has `rows`, `next` (the cursor, when there is more) and `total`.
+
+## The notification
+
+An alert about an item names it (`PushContent.item`, inside the sealed envelope, D203): its tap
+opens the item, `lampboard://inbox/<source>/<item>`. Absent, it opens the Inbox. An agent's reply
+to the person's words is an alert of its own, once for each reply, in place of the item's.
 
 ## The language
 

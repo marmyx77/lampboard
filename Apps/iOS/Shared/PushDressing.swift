@@ -35,6 +35,8 @@ struct PushDressing: Equatable, Sendable {
     var event: String? = nil
     /// For a news with no session: what its tap opens, «inbox» or «sessions».
     var about: String? = nil
+    /// The Registro's item it is about, when its machine named it (D203).
+    var item: String? = nil
     /// Why it is the placeholder, for the extension's log (never shown).
     var verdict: String
 
@@ -76,6 +78,7 @@ struct PushDressing: Equatable, Sendable {
             session: content.session.flatMap { V1Validation.isSessionId($0) ? $0 : nil },
             event: event.rawValue,
             about: content.subject?.rawValue,
+            item: content.subject == .inbox ? content.item.flatMap { V1Validation.isSessionId($0) ? $0 : nil } : nil,
             verdict: "fresh"
         )
     }
@@ -89,8 +92,13 @@ enum PushLink {
     static let inbox = URL(string: "lampboard://inbox")!
     static let sessions = URL(string: "lampboard://sessions")!
 
-    static func url(sourceId: String?, session: String?, event: String?, about: String? = nil) -> URL? {
-        if session == nil, event == PushEvent.summary.rawValue { return about == PushAbout.inbox.rawValue ? inbox : sessions }
+    static func url(sourceId: String?, session: String?, event: String?, about: String? = nil, item: String? = nil) -> URL? {
+        if session == nil, event == PushEvent.summary.rawValue {
+            guard about == PushAbout.inbox.rawValue else { return sessions }
+            // The item itself, when its machine named it; the Inbox when not.
+            guard let sourceId, let item, V1Validation.isSessionId(sourceId), V1Validation.isSessionId(item) else { return inbox }
+            return inbox.appendingPathComponent(sourceId).appendingPathComponent(item)
+        }
         guard let session, V1Validation.isSessionId(session) else { return nil }
         var components = URLComponents()
         components.scheme = "lampboard"

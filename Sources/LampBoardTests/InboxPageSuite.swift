@@ -303,7 +303,8 @@ enum InboxPageSuite {
             drafts.text["m/a"] = "and more"
             drafts.local["m/a"] = InboxLocal(InboxSay(.words, text: "Why?", files: ["p.png"], pressed: R.t0, to: "d"), .held)
             drafts.local["m/b"] = InboxLocal(InboxSay(.option, text: "Drop it", choice: "a", pressed: R.t0, to: "d"), .held)
-            drafts.local["m/c"] = InboxLocal(InboxSay(.words, text: "Sent", pressed: R.t0, to: "d"), .sent)
+            drafts.local["m/c"] = InboxLocal(InboxSay(.words, text: "Sent", pressed: R.t0, to: "d"), .sent, at: R.t0)
+            drafts.local["m/e"] = InboxLocal(InboxSay(.words, text: "Leaving", pressed: R.t0, to: "d"), .sent, known: ["m1"])
             drafts.local["m/d"] = InboxLocal(InboxSay(.give, text: "Take it", choice: "x", pressed: R.t0, to: "d"), .uploading)
             let back = drafts.recovered()
             t.expectEqual(back.text["m/a"], "Why?\nand more")
@@ -312,6 +313,9 @@ enum InboxPageSuite {
             t.expectEqual(back.local["m/b"]?.stage, .kept)
             t.expectEqual(back.local["m/c"], nil)
             t.expectEqual(back.local["m/d"]?.stage, .kept)
+            t.expectEqual(back.local["m/e"], InboxLocal(InboxSay(.words, text: "Leaving", pressed: R.t0, to: "d"), .kept, known: ["m1"], maybe: true),
+                          "leaving when the app died: it may have gone, and is not put back in the field as if it had not")
+            t.expectEqual(back.recovered().local["m/e"]?.maybe, true, "and still so at the next start")
             t.expect(back.local.values.allSatisfy { $0.stage == .kept }, "nothing leaves by itself")
             t.expectEqual(back.kept, ["p.png"])
         },
@@ -337,6 +341,48 @@ enum InboxPageSuite {
             let stale = item([R.ev(0, .created(again)), R.ev(5, .created(anew)),
                               R.ev(6, .answered(item: "q", option: "a", text: nil, seq: nil, device: "mac", version: 1))], 7)!
             t.expect(stale.thread.contains { $0.state.contains("kept, not sent") && ids($0.buttons) == ["again"] }, "\(stale.thread.map(\.state))")
+        },
+
+        TestCase("What was said here and what its machine shows: heard by what is new in the conversation, never by a clock") { t in
+            let before = rows([question(), M.you("w", 2, "Why?")], 3)[0]
+            let known = InboxLocal.messages(of: before)
+            t.expectEqual(known, ["w"])
+            let words = InboxLocal(InboxSay(.words, text: "Why?", pressed: R.at(3), to: "director"), .sent, known: known)
+            t.expectEqual(words.heard(in: before), false, "the same words said before are not these")
+            t.expectEqual(words.heard(in: rows([question(), M.you("w", 2, "Why?"), M.you("w2", 4, "Why?")], 5)[0]), true)
+            let option = InboxLocal(InboxSay(.option, text: "Drop it", choice: "a", pressed: R.at(3), to: "director"), .held, known: [])
+            let dropped = rows([question(), R.ev(4, .answered(item: "q", option: "a", text: nil, seq: nil, device: "phone"))], 5)[0]
+            t.expectEqual(option.heard(in: dropped), true)
+            t.expectEqual(option.answeredElsewhere(in: dropped), false)
+            let paid = rows([question(), R.ev(4, .answered(item: "q", option: "b", text: nil, seq: nil, device: "mac"))], 5)[0]
+            t.expectEqual(option.heard(in: paid), false)
+            t.expectEqual(option.answeredElsewhere(in: paid), true, "another device answered first")
+            let give = InboxLocal(InboxSay(.give, text: "Please take this one.", choice: "exit/builder", pressed: R.at(3), to: "builder"), .sent)
+            t.expectEqual(give.heard(in: rows([task()] + [R.ev(4, .given(item: "t", to: "exit/builder"))], 5)[0]), true)
+            t.expectEqual(give.heard(in: rows([task()], 5)[0]), false)
+            // Kept where it may have arrived: said as that, with a way to send it again.
+            let maybe = InboxLocal(words.say, .kept, known: known, maybe: true)
+            t.expectEqual(item([question(), M.you("w", 2, "Why?")], 3, local: maybe)!.thread.last!.state, "08:03, kept here: it may have arrived")
+            // Leaving: no stage is drawn as reached.
+            let leaving = item([question()], 3, local: words)!.boxes[0]
+            t.expectEqual(leaving.title, "Sending to director")
+            t.expect(leaving.rail.allSatisfy { $0.tone == .none }, "\(leaving.rail)")
+        },
+
+        TestCase("On a phone: what starts, opens and is said there, and nothing that cannot be") { t in
+            func on(_ route: ItemRoute?, opens: Bool = true, starts: Bool = true, local: InboxLocal? = nil) -> InboxItem {
+                let row = rows([question()], 5, route: route)[0]
+                return InboxItem(row, here: .init(now: R.at(5), calendar: ItemPageSuite.utc, can: can, local: local, startable: starts, opens: opens, device: .phone))
+            }
+            t.expectEqual(on(M.live).conversation?.title, "Conversation")
+            t.expectNil(on(M.live, opens: false).conversation, "a conversation this phone has no row for")
+            t.expectEqual(on(resting).goes.button?.title, "Start it now")
+            t.expectNil(on(resting, starts: false).goes.button)
+            t.expectEqual(on(nobody).goes.button?.title, "Start one")
+            t.expectEqual(on(nobody).conversation?.act, .start)
+            t.expectNil(on(nobody, starts: false).goes.button)
+            let said = on(M.live, local: InboxLocal(InboxSay(.words, text: "ok", pressed: R.at(5), to: "director"), .held))
+            t.expectEqual(said.thread.last?.state, "08:05 from iPhone, sending")
         },
 
         TestCase("A reply that has not been looked at is new; looked at, it is not; what the net read is no reply") { t in

@@ -1293,6 +1293,46 @@ s = open(p).read()
 open(p, "w").write(s.replace('return .init(name.1, now: waiting && index == reached + 1)', 'return .init(name.1 + " " + words.when(here.now), .on)', 1))
 PY
 
+# What was leaving when the app died may have gone: it is not put back as if it had not (D203).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "words that may have gone, back in the field to be sent twice" "it may have gone, and is not put back" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if held.isLeaving {', 'if held.isLeaving, held.say.kind != .words {', 1))
+PY
+
+# The same words said before are not the ones just said (D203).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "an earlier message taken for the one that left" "the same words said before are not these" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let known = Set(known ?? [])', 'let known = Set<String>()', 1))
+PY
+
+# An answer given from another device is seen to be another (D203).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "another device's answer not seen" "another device answered first" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('$0.message.what == "answer" }\n    }', '$0.message.what == "none" }\n    }', 1))
+PY
+
+# Nothing is offered on a phone that the phone cannot do (D203).
+protect Sources/LampBoardCore/Registro/InboxItem.swift
+attack_platform Scripts/test-linux.sh "a conversation offered that this phone cannot open" "a conversation this phone has no row for" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxItem.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if here.opens, let session = facts?.session {', 'if let session = facts?.session {', 1))
+PY
+
+# Only a folder made for a picture is emptied and removed (D203).
+protect Sources/LampBoardCore/Live/NodeActions.swift
+attack_platform Scripts/test-linux.sh "any folder taken for a picture's own" "not a folder made for a picture" <<'PY'
+p = "Sources/LampBoardCore/Live/NodeActions.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return path.range(of: #"/lampboard-picture\\.[A-Za-z0-9]{8}$"#, options: .regularExpression) != nil', 'return true', 1))
+PY
+
 # The language chosen last wins between machines (D201).
 protect Sources/LampBoardCore/Registro/AgentLanguage.swift
 attack_platform Scripts/test-linux.sh "an older choice of language told over a newer one" "the machine's is newer" <<'PY'
@@ -1791,6 +1831,14 @@ attack_platform Scripts/test-lampd.sh "an answer that did not arrive and is neve
 p = "Sources/LampBoardCore/Registro/ItemRoute.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("let stuck = waited > patience &&", "let stuck = false && waited > patience &&", 1))
+PY
+
+# An agent's reply rings once, with its words, and its tap opens the item (D203).
+protect Sources/LampDKit/RegistroRound.swift
+attack_platform Scripts/test-lampd.sh "a reply that rings nobody" "each reply rings" <<'PY'
+p = "Sources/LampDKit/RegistroRound.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('RegistroPushLine(id: row.id + "#" + reply.id,', 'RegistroPushLine(id: row.id,', 1))
 PY
 
 # Picked up is our message in the transcript and work after it (D197), never the

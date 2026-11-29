@@ -275,7 +275,7 @@ public final class NodePushes: @unchecked Sendable {
                     guard fresh.contains(line.id), rings else { continue }
                     guard !holds.holds(.alert, at: now) else { held += 1; continue }
                     let content = next(PushContent(source: identity.name, journal: state.journal, seq: 0, at: now, title: line.title,
-                                                   body: line.body, session: nil, event: .summary, counts: counts, about: .inbox))
+                                                   body: line.body, session: nil, event: .summary, counts: counts, about: .inbox, item: line.item))
                     if let request = seal(content, kind: .alert, urgent: false, to: id, registration,
                                           capability: registration.capability, token: registration.token, key: key, now: now) {
                         work.append((id, request, .alert, .summary))
@@ -287,7 +287,7 @@ public final class NodePushes: @unchecked Sendable {
                     guard !holds.holds(.alert, at: now) else { held += 1; continue }
                     let content = next(PushContent(source: identity.name, journal: state.journal, seq: 0, at: now, title: line.title,
                                                    body: line.body, session: nil, event: .summary, counts: counts,
-                                                   quiet: known == nil ? nil : true, about: .inbox))
+                                                   quiet: known == nil ? nil : true, about: .inbox, item: line.item))
                     if let request = seal(content, kind: .alert, urgent: false, to: id, registration,
                                           capability: registration.capability, token: registration.token, key: key, now: now,
                                           collapseId: PushCollapse.id(item: line.id, secret: secret)) {

@@ -68,7 +68,7 @@ public enum NotificationText {
             .first { !$0.isEmpty }
     }
 
-    static func clipped(_ text: String) -> String {
+    public static func clipped(_ text: String) -> String {
         text.count <= bodyLimit ? text : String(text.prefix(bodyLimit - 1)) + "…"
     }
 }

@@ -181,8 +181,8 @@ final class PairedMachineTests: XCTestCase {
         let store = LightsStore(defaults: defaults, launch: LaunchOptions(frozenAt: 30, forceNoDemo: true),
                                 extraSources: [source])
         store.start()
-        let inbox = await store.inbox()
-        XCTAssertEqual(inbox?.rows.map(\.title), ["Ship it?"], "the machine's own Inbox, not the extension's nil")
+        await store.loadInbox()
+        XCTAssertEqual(store.inboxDesk.payload?.rows.map(\.title), ["Ship it?"], "the machine's own Inbox, not the extension's nil")
     }
 
     /// 25 October 2026: the demo, tried from an empty column while the machines

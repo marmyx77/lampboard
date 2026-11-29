@@ -39,6 +39,9 @@ extension InboxItem {
         case .uploading:
             return InboxTripBox(title: "Sending its pictures to \(to)", buttons: [nextButton],
                                 rail: [.init("Sent", now: true), .init("Delivered"), .init("Picked up"), .init("Done")])
+        case .sent where local.isLeaving:
+            return InboxTripBox(title: "Sending to \(to)", buttons: [nextButton],
+                                rail: [.init("Sent", now: true), .init("Delivered"), .init("Picked up"), .init("Done")])
         case .sent, .kept:
             let at = local.at ?? local.say.pressed
             return InboxTripBox(title: "On its way to \(to)", buttons: [nextButton],
@@ -92,7 +95,7 @@ extension InboxItem {
         return InboxTripBox(title: title, buttons: buttons, rail: rail(trip))
     }
 
-    private var canResume: Bool { here.device == .mac && facts?.session?.folder != nil }
+    private var canResume: Bool { here.startable && facts?.session?.folder != nil }
 
     private var stuckBox: InboxTripBox {
         let why = trip?.why ?? facts?.delivery?.why ?? ""

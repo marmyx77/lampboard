@@ -7720,3 +7720,42 @@ a page that could not be answered in words (D196, D197).
 
 **Signal to revisit.** A draft found again that nobody wrote; a `spoke` for a line the person
 did not press; somebody looking for a thing of the old page that is under Details.
+
+## D203 · The iPhone's Inbox: the same three views, and nothing sent twice
+
+**Decided.** The iPhone and the iPad draw the Inbox of D201 as the phone of the same mock, from
+the same Core (`InboxList`, `InboxItem`): one at a time on an iPhone, list and item side by side
+in a wide window. What the phone adds is what a phone needs.
+
+- **The way there is looked at when it is pressed**, and Face ID asked then if it has to be:
+  the person is there, and what leaves six seconds later goes on a link known to be up. The
+  machines are read again at once, so that a question that changed, or an answer given from
+  another device, stops the held one and gives its words back.
+- **A press is written down before anything else.** Killed in the six seconds, nothing was sent
+  and the words are in their field. **Put away in the six seconds, the words go**, in the time
+  iOS gives; if iOS takes it back first they are kept, and said to be. What is kept never leaves
+  by itself.
+- **What may have arrived is never sent again unseen.** An action is asked once. Written down as
+  leaving before it leaves; if the link goes, or the phone dies, it is kept as *it may have
+  arrived* and looked for in the conversation, by the messages that were not there when it left,
+  never by a clock. Found, it is the machine's; not found by a read asked after, it is not sent,
+  and one press sends it.
+- **An answer the machine did not take is said.** A second answer to an answered item is
+  accepted by `lampd` and changes nothing: the phone sees another answer in its place, says so
+  and gives the words back. A refusal's reason reaches the phone (`2>&1`), where it read *the
+  machine did not take it*.
+- **Pictures** are chosen with the system's own pickers, dropped or pasted. A photo (HEIC, JPEG)
+  is made again as a JPEG: an agent can read it, and its place and date stay on the phone. The
+  caps are said before anything is sent. They go up by SFTP into a folder of their own and
+  `lampd item attach`, which checks them.
+- **A notification opens its item** (`PushContent.item`), and an agent's reply rings once, with
+  its words; a source one version behind opens the Inbox.
+- **A machine that does not answer keeps its rows**, said to be old; the composer says before
+  anything is written that it will be kept.
+- **`spoke`** is sent for single keys typed in the app's own terminal. Several letters at once (a
+  paste, a completed word, dictation) cannot be told apart and are not told.
+
+**Why.** A phone is put away in the middle of everything, and its link is the one that goes.
+
+**Signal to revisit.** A message found twice in a conversation; a held answer lost to a phone
+that was put away; somebody asking where an answer under a row of the list went (a long press).

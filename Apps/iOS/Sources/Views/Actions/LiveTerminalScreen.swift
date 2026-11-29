@@ -12,6 +12,8 @@ struct LiveTerminalScreen: View {
     /// Off screen because another tab is in front (iPad, P2), and back.
     var hidden: (@escaping () -> Void) -> Bool = { _ in false }
     var shown: () -> Void = {}
+    /// A line of the person's own sent here (D199).
+    var spoke: () -> Void = {}
 
     @State private var session: TerminalSession?
     private let keyboard = HardwareKeyboard.shared
@@ -75,6 +77,7 @@ struct LiveTerminalScreen: View {
         guard session == nil, let transport = store.makeTerminal(terminal) else { return }
         let made = TerminalSession(transport: transport)
         made.recordsScreen = store.launch.showSentBytes
+        made.onLine = spoke
         session = made
     }
 }
