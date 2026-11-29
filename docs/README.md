@@ -25,6 +25,7 @@ It depends on why you are here.
 | **touch windows, permissions, signing** | [03 macOS](03-macos.md) |
 | **add or trust an automated check** | [08 gates](08-gates.md) |
 | **write to the Registro as an agent** | [09 the Registro, for the agents](09-registro-for-agents.md) |
+| **draw the Inbox on an app** | [10 the Inbox, as the apps read it](10-inbox-payload.md) |
 
 ## The documents
 
@@ -72,6 +73,10 @@ weeks printing a green tick.
 **[09 · The Registro, for the agents](09-registro-for-agents.md)**
 What an agent writes so that the person sees it — a question with its proposal and
 deadline, a problem as a state — and how it reads the answer back (D191).
+
+**[10 · The Inbox, as the apps read it](10-inbox-payload.md)**
+The payload, the trip of the person's words and what proves each stage, the verbs, the
+pictures, the history by the page, the language.
 
 ## Other documents in the project
 
