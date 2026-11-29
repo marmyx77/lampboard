@@ -90,7 +90,10 @@ class InboxCase: XCTestCase {
     func reach(_ found: XCUIElement, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let page = element("inbox.item.scroll")
         _ = found.waitForExistence(timeout: 4)
-        for turn in 0..<8 where !(found.exists && found.isHittable) { if turn < 5 { page.swipeUp(velocity: .slow) } else { page.swipeDown() } }
+        // Over the field, which stays at the foot: what is under it cannot be pressed.
+        let foot = element("inbox.field")
+        func there() -> Bool { found.exists && found.isHittable && (!foot.exists || found.frame.midY < foot.frame.minY - 24) }
+        for turn in 0..<8 where !there() { if turn < 5 { page.swipeUp(velocity: .slow) } else { page.swipeDown() } }
         XCTAssertTrue(found.exists, "\(name) is not on the page", file: file, line: line)
     }
 

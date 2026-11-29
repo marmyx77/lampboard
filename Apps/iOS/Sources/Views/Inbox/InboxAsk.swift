@@ -125,11 +125,13 @@ private struct InboxOption: View {
     let marked: Bool
     let press: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
 
     var body: some View {
         Button(action: press) {
-            HStack(alignment: .center, spacing: 10) {
-                if let key = option.key { InboxKey(key) }
+            HStack(alignment: .top, spacing: 10) {
+                // On the title's own line, as the mock's grid has it.
+                if let key = option.key { InboxKey(key).frame(height: 13.5 * 1.4 * unit) }
                 VStack(alignment: .leading, spacing: 0) {
                     let beside = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
                     beside {
@@ -288,7 +290,7 @@ private struct InboxSlots: View {
             ForEach(item.slots) { slot in
                 if slot.index > 0 { Rectangle().fill(InboxInk.line).frame(height: 1) }
                 InboxStepLine {
-                    InboxTick(text: "\(slot.index + 1)", done: slot.file != nil).disabled(true).accessibilityHidden(true)
+                    InboxTick(text: "\(slot.index + 1)", done: slot.file != nil).allowsHitTesting(false).accessibilityHidden(true)
                 } words: {
                     Text(slot.text).strikethrough(slot.file != nil).ink(13.5, line: 1.45)
                         .foregroundStyle(slot.file != nil ? InboxInk.faint : InboxInk.ink).frame(minHeight: 20, alignment: .top)

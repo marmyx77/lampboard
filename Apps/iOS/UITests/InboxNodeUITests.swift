@@ -215,6 +215,28 @@ final class InboxNodeUITests: LampDNodeCase {
         shot("inbox-node-picture")
     }
 
+    /// The conversation opened from an item: a line typed there is told to its machine,
+    /// with the way back over it.
+    func testALineTypedInTheConversationIsTold() {
+        ask("file \(tag)")
+        inbox()
+        open("s")
+        waitFor("inbox.item.conversation").tap()
+        waitFor("terminal.view", timeout: 30)
+        waitFor("inbox.back")
+        // Keys one at a time, as a thumb presses them: several at once are not told.
+        let view = element("terminal.view")
+        _ = view.waitForExistence(timeout: 5)
+        Thread.sleep(forTimeInterval: 2)
+        for key in ["o", "k"] { app.typeText(key) }
+        waitFor("key.enter").tap()
+        eventually("the line was not told", timeout: 30) { self.ask("show \(self.tag)-s").contains("wrote in your conversation") }
+        shot("inbox-node-conversation")
+        waitFor("inbox.back").tap()
+        XCTAssertEqual(waitFor("inbox.item.title").label, "Keep the retry policy?")
+        waitFor("inbox.message.rule", toSay: "you wrote in the conversation", timeout: 20)
+    }
+
     /// The steps' own check: not yet, in the machine's words.
     func testACheckSaysNotYet() {
         ask("file \(tag)")

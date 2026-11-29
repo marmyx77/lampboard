@@ -98,6 +98,7 @@ enum DemoInbox {
             $0.options = options([("cap", "Cap at 60 $", "The director cuts the extra logs and the home page's writes"), ("ok", "Accept 115 $", "Everything stays on, the alarm closes")])
             $0.estimate = 1
             $0.ifNothing = "It goes on at 3.82 $ a day and the cost alarm stays on. The site is not at risk."
+            $0.identityKey = "spend"
             $0.why = "It is a spend."
         }
         add(21, "login", .onlyYou, "blog", "Log the dashboard in again", "The agent that refreshes ads and bank, on the node, has no account any more.") {

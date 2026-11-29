@@ -44,7 +44,6 @@ struct InboxItemView: View {
         }
         .background(InboxInk.window.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar(wide ? .automatic : .hidden, for: .tabBar)
         .background(wide ? nil : InboxSwipeBack())
         .sheet(isPresented: $starting) {
             NewSessionView(sourceId: InboxDesk.split(id)?.source, folder: row?.facts?.route?.folder ?? row?.facts?.session?.folder) { destination in
@@ -95,12 +94,18 @@ struct InboxItemView: View {
             }
             Spacer(minLength: 8)
             if let row, let button = item?.conversation {
+                let words = wide && button.act == .conversation ? "Open conversation" : button.title
                 Button { press(button, row) } label: {
-                    HStack(spacing: 6) {
+                    // Its icon alone where the word has no line of its own.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            InboxIconView(.terminal)
+                            Text(words).lineLimit(1).fixedSize()
+                        }
                         InboxIconView(.terminal)
-                        Text(wide && button.act == .conversation ? "Open conversation" : button.title)
                     }
                 }
+                .accessibilityLabel(words)
                 .buttonStyle(InboxButtonStyle()).accessibilityIdentifier("inbox.item.conversation")
             }
         }
@@ -364,10 +369,7 @@ struct InboxDetailsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { open.toggle() } label: {
                 HStack(spacing: 4) {
-                    Path { p in
-                        p.move(to: .zero); p.addLine(to: CGPoint(x: 6.6, y: 3.9)); p.addLine(to: CGPoint(x: 0, y: 7.8)); p.closeSubpath()
-                    }
-                    .fill().frame(width: 6.6, height: 7.8).rotationEffect(.degrees(open ? 90 : 0))
+                    InboxDisclosure(open: open)
                     Text("Details").ink(12)
                 }
                 .foregroundStyle(InboxInk.faint).contentShape(Rectangle().inset(by: -14))
@@ -385,7 +387,7 @@ struct InboxDetailsView: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
-                .accessibilityIdentifier("inbox.item.details.list")
+                .accessibilityElement(children: .contain).accessibilityIdentifier("inbox.item.details.list")
             }
         }
         .padding(.top, 22)

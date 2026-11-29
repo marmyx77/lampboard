@@ -55,7 +55,7 @@ extension LightsStore {
         reach.opens = { [weak self] row, source in
             guard let self, let session = row.facts?.session else { return false }
             if self.session(session.id) != nil { return true }
-            return session.folder != nil && !session.live && self.actions(forSource: source) != nil
+            return session.folder != nil && !session.live && (self.actions(forSource: source) != nil || self.isDemo)
         }
         reach.starts = { [weak self] id in self?.actions(forSource: id) != nil || self?.isDemo == true }
         return reach

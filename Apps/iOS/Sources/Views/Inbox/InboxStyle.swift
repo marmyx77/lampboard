@@ -45,15 +45,17 @@ private struct InkText: ViewModifier {
     let line: CGFloat
     let mono: Bool
     @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
+    @Environment(\.displayScale) private var scale
 
     func body(content: Content) -> some View {
         let size = size * unit
         let natural = mono ? UIFont.monospacedSystemFont(ofSize: size, weight: .regular).lineHeight : UIFont.systemFont(ofSize: size).lineHeight
-        let extra = size * line - natural
+        // A text is as tall as a whole number of pixels: what is added to it is not counted on top.
+        let drawn = (natural * scale).rounded(.up) / scale
         content
             .font(.system(size: size, weight: weight, design: mono ? .monospaced : .default))
-            .lineSpacing(max(0, extra))
-            .padding(.vertical, extra / 2)
+            .lineSpacing(max(0, size * line - natural))
+            .padding(.vertical, (size * line - drawn) / 2)
     }
 }
 
@@ -257,6 +259,18 @@ struct InboxLamp: View {
             }
         }
         .frame(width: 9, height: 9)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The browser's own disclosure triangle.
+struct InboxDisclosure: View {
+    let open: Bool
+    var body: some View {
+        Path { p in
+            p.move(to: .zero); p.addLine(to: CGPoint(x: 6.6, y: 3.9)); p.addLine(to: CGPoint(x: 0, y: 7.8)); p.closeSubpath()
+        }
+        .fill().frame(width: 6.6, height: 7.8).rotationEffect(.degrees(open ? 90 : 0)).frame(width: 7, height: 8, alignment: .leading)
         .accessibilityHidden(true)
     }
 }

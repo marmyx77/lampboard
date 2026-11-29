@@ -149,7 +149,7 @@ final class InboxDesk {
         case .held, .uploading:
             // What they were written for is not what it asks now: they do not leave (D200).
             if local.say.changed(row) {
-                takeBack(row.id, "The question changed after you read it: nothing was sent. Your words are back in the field.")
+                takeBack(row.id, Self.questionChanged)
             } else if local.answeredElsewhere(in: row) {
                 takeBack(row.id, "You answered it from another device meanwhile: nothing was sent. Your words are back in the field.")
             }
@@ -171,6 +171,8 @@ final class InboxDesk {
             if !can(row.id).contains("trip"), atSend[row.id] != row, askedAt > at { forget(row.id) }
         }
     }
+
+    static let questionChanged = "The question changed after you read it: nothing was sent. Your words are back in the field."
 
     /// How long a command may still be running on a machine whose link went.
     static let settleAfter: TimeInterval = 5
@@ -392,6 +394,7 @@ final class InboxDesk {
         // Undone, or stopped, while the way there was being looked at.
         guard var local = kept.local[id], local.stage == .held else { return }
         guard var row = find(id) else { return keep(id, "It is not in the Inbox any more: nothing was sent.") }
+        if local.say.changed(row) { return takeBack(id, Self.questionChanged) }
         var files: [String] = []
         if !local.say.files.isEmpty {
             change { $0.local[id] = InboxLocal(local.say, .uploading, known: local.known) }

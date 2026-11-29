@@ -4,7 +4,8 @@
 A test on the simulator asks, one line each way; this runs it in the fake node's
 container, never on this machine:
 
-    <token> file <name>        three items of the project `docs`, named <name>-q, -t, -p
+    <token> file <name>        three items of the project `docs`, named <name>-q, -t, -p,
+                               and one of `api`, <name>-s
     <token> anew <name>        <name>-q asked again, with other options
     <token> answer <name> <o>  answered from the Mac
     <token> say <name> <text>  its agent writes back, and it is the person's turn
@@ -22,6 +23,7 @@ if ADDRESS in ("", "0.0.0.0") or not re.fullmatch(r"lampboard-lampd-[a-z0-9-]+",
     sys.exit("inbox-control: only a fake node's, on an address of this machine")
 TOKEN = secrets.token_hex(16)
 BOX = "b2000000-0000-4000-8000-000000000001"
+PANE = "a1000000-0000-4000-8000-000000000001"
 NAME = re.compile(r"[a-z0-9-]{1,40}$")
 with open(KEPT, "w") as handle:
     handle.write(f"{ADDRESS}:{PORT}:{TOKEN}\n")
@@ -68,7 +70,10 @@ def ask(line):
                  "--closes-when", "the new key answers", "--if-nothing", "The old key stays.",
                  "--do", json.dumps({"text": "Make a key", "command": "openssl rand -hex 32"}), "--do", json.dumps({"text": "Save it"})),
             item("--kind", "only_you", "--title", "Send a screenshot of the docs", "--id", f"{name}-p", "--why", "Only you see it.",
-                 "--if-nothing", "The page stays as it is.", "--ask-file", "The front page")])
+                 "--if-nothing", "The page stays as it is.", "--ask-file", "The front page"),
+            # Its conversation runs in tmux: a phone can open its terminal.
+            lampd("item", "new", "--project", "api", "--session", PANE, "--kind", "question", "--title", "Keep the retry policy?", "--id", f"{name}-s",
+                  "--option", "keep=Keep it", "--option", "drop=Drop it", "--if-nothing", "It stays.")])
     if verb == "anew":
         return question(name, [("ship", "Ship it tonight"), ("never", "Never")], again=True)
     if verb == "answer" and len(rest) == 2 and NAME.fullmatch(rest[1]):

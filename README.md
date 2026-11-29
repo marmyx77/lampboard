@@ -720,8 +720,11 @@ Dock. It opens as a page in three views, **To do**, **Waiting** and **Done**
 - *Open conversation* brings the agent's own conversation to the centre, with the item over
   it and *Back to Inbox*. The keys: `j` `k` move, `1`–`9` choose, `r` write, `d` done, `o` open, `n` next.
 
-The phone shows the same items, in its **Inbox** tab. *Language agents write to you in*, in
-Settings › General, is what they are asked to write in.
+The iPhone and the iPad show the same three views, in their **Inbox** tab: what you press waits
+its six seconds there, goes even if you put the phone away, and is kept and said when there is no
+link ([D203](docs/04-decisions.md#d203--the-iphones-inbox-the-same-three-views-and-nothing-sent-twice)).
+*Language agents write to you in*, in Settings › General and in the phone's Settings, is what they
+are asked to write in.
 
 The items live in `lampd`'s Registro on a Linux machine; agents write to it with
 `lampd item`, and `lampd guard`, as Claude Code's `PreToolUse` hook, holds the steps

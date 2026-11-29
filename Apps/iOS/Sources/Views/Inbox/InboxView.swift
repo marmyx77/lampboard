@@ -7,7 +7,6 @@ import SwiftUI
 struct InboxView: View {
     @Environment(LightsStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.scenePhase) private var scenePhase
     @Bindable var router: SceneRouter
     /// A conversation of an item, opened on the Sessions tab.
     var open: (Destination) -> Void = { _ in }
@@ -34,19 +33,28 @@ struct InboxView: View {
                 NavigationStack(path: path) {
                     InboxListView(router: router, wide: false)
                         .navigationDestination(for: String.self) { id in
-                            InboxItemView(id: id, router: router, wide: false, open: open)
+                            // The whole screen is the item's: its field keeps the foot, as in the mock.
+                            InboxItemView(id: id, router: router, wide: false, open: open).toolbar(.hidden, for: .tabBar)
                         }
                 }
             }
         }
         .background(InboxInk.window.ignoresSafeArea())
+        // Opened by a link, too, the whole screen is the item's.
+        .toolbar(!wide && router.inbox.chosen != nil ? .hidden : .automatic, for: .tabBar)
         // What waits now, and where what was said is, while the Inbox is in front.
-        .task(id: scenePhase == .active) {
-            guard scenePhase == .active else { return }
+        .task {
             while !Task.isCancelled {
-                await store.loadInbox(fresh: true)
-                settle()
-                try? await Task.sleep(nanoseconds: UInt64(desk.pace * 1_000_000_000))
+                // The scenes' own word: this app has UIKit's life cycle, and SwiftUI's phase does not move in it.
+                if store.isAppActive {
+                    await store.loadInbox(fresh: true)
+                    settle()
+                }
+                // A press in the meantime makes the next read sooner.
+                let read = Date()
+                repeat {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                } while !Task.isCancelled && Date().timeIntervalSince(read) < desk.pace
             }
         }
         .onChange(of: desk.loadedOnce) { _, _ in settle() }
@@ -84,13 +92,14 @@ struct InboxListView: View {
     @Bindable var router: SceneRouter
     let wide: Bool
     @State private var picking = false
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
 
     private var desk: InboxDesk { store.inboxDesk }
 
     var body: some View {
         let list = desk.list(router.inbox)
         VStack(alignment: .leading, spacing: 0) {
-            Text("Inbox").tracking(-0.52).inkLine(26, .bold).foregroundStyle(InboxInk.ink)
+            Text("Inbox").tracking(-0.52).inkLine(26, .bold).foregroundStyle(InboxInk.ink).offset(y: 0.5)
                 .padding(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                 .accessibilityAddTraits(.isHeader)
             InboxTabs(list: list, router: router) { show($0) }
@@ -144,7 +153,7 @@ struct InboxListView: View {
                 Text(router.inbox.project ?? "All projects").inkLine(12)
                 InboxIconView(.chevron, size: 10).rotationEffect(.degrees(90))
             }
-            .foregroundStyle(InboxInk.muted).contentShape(Rectangle().inset(by: -12))
+            .foregroundStyle(InboxInk.muted).padding(.vertical, 2).contentShape(Rectangle().inset(by: -12))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("inbox.project").accessibilityValue(picking ? "expanded" : "collapsed")
@@ -195,7 +204,7 @@ struct InboxListView: View {
                     .buttonStyle(.plain).accessibilityLabel("Clear the search")
             }
         }
-        .padding(.horizontal, 9).padding(.vertical, 7)
+        .padding(.horizontal, 10).frame(height: 33.5 * unit)
         .inboxBox(InboxInk.panel, InboxInk.line, radius: 8)
         .padding(EdgeInsets(top: 10, leading: 16, bottom: 2, trailing: 16))
         InboxFlow(spacing: 5, lineSpacing: 5) {
@@ -291,10 +300,10 @@ struct InboxListView: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Text(section.open ? "▾" : "▸")
-                Text(section.title)
+                InboxDisclosure(open: section.open)
+                Text(section.title).ink(12)
             }
-            .ink(12).foregroundStyle(InboxInk.faint)
+            .foregroundStyle(InboxInk.faint)
             .padding(EdgeInsets(top: 12, leading: 16, bottom: 6, trailing: 16))
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }
@@ -327,18 +336,21 @@ private struct InboxTabs: View {
     let list: InboxList
     let router: SceneRouter
     let show: (ItemPlace.View) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(list.tabs, id: \.view) { tab in
                 let selected = router.inbox.view == tab.view
                 Button { show(tab.view) } label: {
-                    HStack(spacing: 7) {
-                        Text(tab.title).inkLine(13, selected ? .semibold : .medium)
+                    // The largest letters have the number under the word: three of them fit no line.
+                    let beside = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 7))
+                    beside {
+                        Text(tab.title).inkLine(13, selected ? .semibold : .medium).minimumScaleFactor(0.7)
                         if tab.count > 0 { number(tab, selected) }
                     }
                     .foregroundStyle(selected ? InboxInk.ink : InboxInk.muted)
-                    .padding(EdgeInsets(top: 12, leading: 6, bottom: 10, trailing: 6))
+                    .padding(EdgeInsets(top: 12, leading: 6, bottom: 12, trailing: 6))
                     .frame(maxWidth: .infinity)
                     .overlay(alignment: .bottom) { Rectangle().fill(selected ? InboxInk.accent : .clear).frame(height: 2) }
                     .contentShape(Rectangle())
@@ -374,7 +386,7 @@ private struct InboxSectionHead: View {
             Text(section.title.uppercased()).tracking(0.55).ink(11, .semibold).foregroundStyle(ink)
             if !section.note.isEmpty { Text(section.note).ink(11, .medium).foregroundStyle(InboxInk.faint) }
         }
-        .padding(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 3.9, trailing: 16))
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("inbox.section.\(section.id)")
@@ -401,7 +413,7 @@ struct InboxRowView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             InboxIconView(InboxIcon.of(line.icon)).foregroundStyle(icon).padding(.top, 2).frame(width: 18 * unit, alignment: .leading)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(title).ink(14.5, line.gone ? .medium : .semibold).foregroundStyle(line.gone ? InboxInk.muted : InboxInk.ink)
                 VStack(alignment: .leading, spacing: 0) {
                     if let said = line.said, !said.isEmpty { Text(said).ink(12).foregroundStyle(InboxInk.ink2) }
@@ -414,7 +426,8 @@ struct InboxRowView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if !typeSize.isAccessibilitySize { right.padding(.top, 1) }
         }
-        .padding(EdgeInsets(top: 11, leading: 14, bottom: 11, trailing: 16))
+        // A row of a list is a whole number of pixels: a tenth less, and it is the mock's sixty points.
+        .padding(EdgeInsets(top: 11, leading: 14, bottom: 10.9, trailing: 16))
         .background(chosen ? InboxInk.soft : Color.clear)
         .contentShape(Rectangle())
     }

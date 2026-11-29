@@ -179,7 +179,7 @@ final class DemoRegistro {
         }
         if action?.verb == .give, let words = DemoInbox.given[id] { return said(words, back: true) }
         if asked { return said("I am looking and will answer here. The item stays open.", back: true) }
-        let option = action?.option.map { $0.split(separator: "@").first.map(String.init) ?? $0 }
+        let option = (action?.option ?? entry.answer).map { $0.split(separator: "@").first.map(String.init) ?? $0 }
         let result = option.flatMap { DemoInbox.results[id]?[$0] } ?? DemoInbox.words[id] ?? "Got it, going ahead. I am closing the item."
         said(result, back: false)
         write(.resolved(item: id, by: name, result: result))

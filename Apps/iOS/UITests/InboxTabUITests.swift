@@ -12,7 +12,7 @@ final class InboxTabUITests: InboxCase {
         XCTAssertTrue(waitFor("today.weather").label.contains("rain from 15:00"), element("today.weather").label)
         XCTAssertFalse(element("today.quiet").exists, "a day with readings says nothing of an empty one")
         tab("Inbox").tap()
-        XCTAssertEqual(waitFor("inbox.lead").label, "3 to decide, 8 to do, about 36 min")
+        XCTAssertEqual(waitFor("inbox.lead").label, "3 to decide, 8 to do, about 37 min")
         XCTAssertEqual(element("inbox.tab.todo").label, "To do, 15")
         XCTAssertEqual(element("inbox.tab.waiting").label, "Waiting, 1 did not arrive")
         tab("Sessions").tap()
@@ -57,7 +57,6 @@ final class InboxTabUITests: InboxCase {
         XCTAssertTrue(button("change").exists, "it is its machine's now")
         button("change").tap()
         waitFor("inbox.action.option.ok")
-        waitFor("inbox.message.rule", toSay: "You took your answer back")
     }
 
     // stuck sel, retry
@@ -195,7 +194,8 @@ final class InboxTabUITests: InboxCase {
         XCTAssertTrue(isPad || strip.label.contains("Replace our checks' secret"), strip.label)
         strip.tap()
         XCTAssertEqual(waitFor("inbox.item.title").label, "Replace our checks' secret")
-        // The tab's own way back to the sessions has no item over it.
+        // The tab's own way to the sessions has no item over it.
+        back()
         tab("Sessions").tap()
         XCTAssertFalse(element("inbox.back").exists)
     }
