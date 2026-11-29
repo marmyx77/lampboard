@@ -4,7 +4,7 @@ import Foundation
 /// role, what its cap says of it.
 extension Pocket {
 
-    public enum Lamp: String, Sendable { case idle, working, awaiting, waiting, paused, stopped, ghost, off }
+    public enum Lamp: String, Sendable { case idle, working, awaiting, waiting, paused, stopped, ghost, off, ready }
     public enum Tone: String, Sendable { case plain, held, working, awaiting, failed }
     public enum Heat: String, Sendable { case plain, hot, over }
 

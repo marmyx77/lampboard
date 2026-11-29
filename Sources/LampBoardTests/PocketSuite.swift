@@ -143,7 +143,10 @@ enum PocketSuite {
             let ended = role { $0.run = nil; $0.ended = .init("Stopped by you at 09:27") }
             t.expectEqual(page(ended).run?.title, "Stopped by you at 09:27")
             t.expectEqual(page(ended).run?.text, "Not started again by itself.")
-            t.expectEqual(page(ended).run?.buttons.map(\.title), ["Run it again"])
+            t.expectEqual(page(ended).run?.buttons.map(\.title), ["Run it again"], "no run named, no log to read")
+            let logged = role { $0.run = nil; $0.ended = .init("Stopped by you at 09:27", run: "t1#1") }
+            t.expectEqual(page(logged).run?.buttons.map(\.verb), [.runNow("coder"), .log(run: "t1#1")])
+            t.expectEqual(page(logged).run?.buttons.last?.look, .ghost)
             t.expectEqual(page(role { $0.run = nil; $0.ended = .init("x"); $0.holds = [.cap] }).run?.buttons.first?.off, "Weekly cap reached")
             t.expectNil(page(role { $0.run = nil }).run)
         },

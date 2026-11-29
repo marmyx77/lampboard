@@ -20,6 +20,7 @@ enum PocketInk {
         case .waiting, .paused: return hex(0x6BA8FA)
         case .stopped: return hex(0xE14B42)
         case .ghost: return InboxInk.accent
+        case .ready: return hex(0x33D96B)
         }
     }
 

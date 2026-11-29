@@ -88,7 +88,7 @@ struct LightsScreen: View {
                 }
             } else {
                 LightsColumn(selectedSessionId: selectedSessionId, query: query, editing: editing, open: open,
-                             showLegend: { sheet = .legend },
+                             showLegend: { sheet = .legend }, wideColumn: !showsJump,
                              onScreen: { id, shown in
                                  // Only real changes: a write per cell would redraw the screen as it scrolls.
                                  if shown, !rowsOnScreen.contains(id) { rowsOnScreen.insert(id) }

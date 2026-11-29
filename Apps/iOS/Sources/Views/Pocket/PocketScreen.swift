@@ -1,5 +1,6 @@
 import LampBoardCore
 import SwiftUI
+import UIKit
 
 /// One of a project's pages, with what comes over it: a sheet, a question, the face,
 /// what was said. On an iPhone it is a screen of the stack; on an iPad the right side.
@@ -32,7 +33,9 @@ struct PocketScreen: View {
         .background(InboxInk.window.ignoresSafeArea())
         .environment(\.pocketWide, wide)
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar(sheet == nil || wide ? .visible : .hidden, for: .tabBar)
+        // A sheet takes the foot of an iPhone, as in the mock; SwiftUI's own way of
+        // hiding the bar does not follow a change while the page is shown (pictures, 30 Nov).
+        .background(PocketTabBar(hidden: sheet != nil && !wide))
         .background(wide ? nil : InboxSwipeBack())
         .alert(desk.question?.text ?? "", isPresented: Binding(get: { desk.question != nil }, set: { if !$0 { desk.question = nil } })) {
             Button("Pause", role: .destructive) { desk.confirm() }.accessibilityIdentifier("pocket.confirm")
@@ -194,5 +197,35 @@ struct PocketRowHeading: View {
         .padding(.top, 3)
         .accessibilityLabel("\(head.name), the project's page" + (head.percent.map { ", its goal at \($0)" } ?? ""))
         .accessibilityIdentifier("pocket.head.\(head.name)")
+    }
+}
+
+/// The tab bar hidden from UIKit, while a sheet is up on an iPhone, and given back.
+private struct PocketTabBar: UIViewControllerRepresentable {
+    let hidden: Bool
+
+    func makeUIViewController(context: Context) -> Probe { Probe() }
+    func updateUIViewController(_ probe: Probe, context: Context) { probe.set(hidden) }
+
+    final class Probe: UIViewController {
+        private var hid = false
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.isUserInteractionEnabled = false
+            view.isHidden = true
+        }
+
+        func set(_ hidden: Bool) {
+            guard hidden != hid, let bar = tabBarController else { return }
+            hid = hidden
+            if #available(iOS 18.0, *) { bar.setTabBarHidden(hidden, animated: true) } else { bar.tabBar.isHidden = hidden }
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            // Only what this hid is given back.
+            set(false)
+        }
     }
 }

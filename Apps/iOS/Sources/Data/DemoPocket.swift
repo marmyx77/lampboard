@@ -179,7 +179,7 @@ final class DemoPocket: PocketSource {
                 if how.contains("noend") {
                     edit(slug) { $0.run?.didNotEnd = true }
                 } else {
-                    edit(slug) { $0.run = nil; $0.ended = .init("Stopped by you at \(clock.hm(now))") }
+                    edit(slug) { $0.ended = .init("Stopped by you at \(clock.hm(now))", run: $0.run?.id); $0.run = nil }
                 }
                 changed?()
             }

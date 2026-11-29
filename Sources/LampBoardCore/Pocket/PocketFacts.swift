@@ -61,7 +61,9 @@ public enum Pocket {
     /// Its last run, when it did not end by itself.
     public struct Ended: Equatable, Sendable {
         public var title: String
-        public init(_ title: String) { self.title = title }
+        /// The run it was, whose log can still be read.
+        public var run: String?
+        public init(_ title: String, run: String? = nil) { self.title = title; self.run = run }
     }
 
     public struct Cap: Equatable, Sendable {

@@ -107,7 +107,8 @@ extension Pocket {
         guard let run = role.run else {
             guard let ended = role.ended else { return nil }
             return RunCard(bad: false, title: ended.title, text: "Not started again by itself.",
-                           buttons: [Button("Run it again", .runNow(role.slug), off: off(.runNow(role.slug)) ?? noRun(role))])
+                           buttons: [Button("Run it again", .runNow(role.slug), off: off(.runNow(role.slug)) ?? noRun(role))]
+                               + (ended.run.map { [Button("Log", .log(run: $0), .ghost)] } ?? []))
         }
         let log = Button("Log", .log(run: run.id))
         let stop = Verb.stop(task: run.task)

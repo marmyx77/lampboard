@@ -22,6 +22,8 @@ struct LightsColumn: View {
     var editing = false
     let open: (Destination) -> Void
     let showLegend: () -> Void
+    /// The iPad's column beside its detail: its own size class is compact.
+    var wideColumn = false
     /// A row of the column came on screen (true) or left it (false): the jump bar
     /// never repeats a waiting row the person can already see.
     var onScreen: (String, Bool) -> Void = { _, _ in }
@@ -197,7 +199,7 @@ struct LightsColumn: View {
         let radius = (answerable ? 8 : 6) * m.scale
         return VStack(spacing: 0) {
             if let head = store.pocket?.head(row: row.id), !editing {
-                PocketRowHeading(head: head, wide: sizeClass == .regular) { open(.pocket(.project(head.name))) }.padding(.bottom, 2)
+                PocketRowHeading(head: head, wide: wideColumn) { open(.pocket(.project(head.name))) }.padding(.bottom, 2)
             }
             cellBody(row, now: now, visible: visible, answerable: answerable, radius: radius)
         }

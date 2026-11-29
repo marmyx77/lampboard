@@ -14,6 +14,7 @@ struct PocketNumberSheet: View {
         let entry = Pocket.reading(text, goal)
         PocketField(name: goal.measure ?? "Where it stands") {
             TextField(goal.current.map(Pocket.number) ?? "", text: $text).keyboardType(.decimalPad).pocketInput().accessibilityIdentifier("pocket.number.field")
+                .onAppear { if text.isEmpty { text = goal.current.map(Pocket.number) ?? "" } }
         }
         if case .refused(let why) = entry { Text(why).pocketError().accessibilityIdentifier("pocket.number.error") }
         Button("Save") {

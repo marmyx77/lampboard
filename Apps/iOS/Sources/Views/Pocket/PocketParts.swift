@@ -129,9 +129,10 @@ struct PocketMeter: View {
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 4).fill(InboxInk.soft)
                 RoundedRectangle(cornerRadius: 4).fill(color).frame(width: box.size.width * min(1, max(0, share)))
-                if let warnAt {
-                    RoundedRectangle(cornerRadius: 1).fill(InboxInk.ink2).frame(width: 2, height: 14).offset(x: box.size.width * warnAt)
-                }
+            }
+            .frame(height: 8)
+            .overlay(alignment: .leading) {
+                if let warnAt { RoundedRectangle(cornerRadius: 1).fill(InboxInk.ink2).frame(width: 2, height: 14).offset(x: box.size.width * warnAt - 1) }
             }
         }
         .frame(height: 8)

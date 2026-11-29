@@ -66,6 +66,8 @@ enum DemoPocketData {
         "events": [.init(id: "events", name: "events", text: "Off-by-one-hour fix", lamp: .working, mark: "D", session: "demo-events-03"),
                    .init(id: "calendar", name: "calendar sync", text: "Yesterday", lamp: .idle, mark: "D", session: "demo-events-03"),
                    .init(id: "reminders", name: "reminders", text: "Retries", lamp: .working, mark: "L", session: "demo-evtz-0010")],
+        "invoices": [.init(id: "invoices", name: "invoices", text: "Answer to read", lamp: .ready, mark: "L", session: "demo-billing-6"),
+                     .init(id: "rates", name: "tax rates", text: "2 d ago", lamp: .idle, mark: "L", session: "demo-billing-6")],
     ]
 
     // MARK: - Usage
