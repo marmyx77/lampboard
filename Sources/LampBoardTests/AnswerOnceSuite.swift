@@ -73,8 +73,12 @@ enum AnswerOnceSuite {
             let fork = TurnCapture.events(from: turn(road: "other", session: "s9", minutes: 1))
             t.expectEqual(RegistroState(events: first + [answered(item.id, 2)] + fork).all.map { [$0.isOpen ? 1 : 0, $0.count] }, [[0, 1]], "a fork")
             let arrived = R.ev(2.5, .delivery(item: item.id, session: "s1", outcome: .delivered, detail: nil))
-            let state = RegistroState(events: first + [answered(item.id, 2), arrived] + other)
-            t.expectEqual(state.all.map(\.isOpen), [true], "one that arrived: the same item, as ever")
+            let held = RegistroState(events: first + [answered(item.id, 2), arrived] + other)
+            t.expectEqual(held.all.map(\.isOpen), [false, true], "one that arrived, with its agent still: it stays there (D197)")
+            t.expectEqual([held[item.id]?.answer, held[item.id]?.item.owner.chain.first], ["blue", "s1"])
+            let settled = R.ev(2.7, .resolved(item: item.id, by: "agent"))
+            let state = RegistroState(events: first + [answered(item.id, 2), arrived, settled] + other)
+            t.expectEqual(state.all.map(\.isOpen), [true], "one its agent settled: the same item, as ever")
         },
 
         TestCase("Q1: what a session asked properly is judged when its words were said: answered before they are read, it was asked all the same") { t in

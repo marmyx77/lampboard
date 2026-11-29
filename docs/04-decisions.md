@@ -7954,6 +7954,8 @@ takes back no answer.
   nothing and takes nothing back.
 - An answer to what the item asked before is refused before it is written and while it is
   written, and when the last answer did not arrive too; its words are kept.
+- **On its way** is D197's: another conversation's same words are a question of their own until
+  the answer is settled by the agent that has it, not only until it arrives.
 - An answer's retry carries the same pictures. Another picture is another answer.
 
 **Why.** The loops bench of 29 November 2026, on 2.6.1: a director's question answered one

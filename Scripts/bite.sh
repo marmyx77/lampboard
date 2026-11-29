@@ -1192,6 +1192,14 @@ s = open(p).read()
 open(p, "w").write(s.replace('if takesAnswer(seq: seq, at: at), isOpen || stuck {', 'if isOpen || stuck || closed != nil {', 1))
 PY
 
+# An answer with its agent, not settled: another conversation's words must not take the item (D197, D206).
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "another conversation's words taking an item its agent has" "do not void an answer still on its way" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(undelivered(entry) || entry.isPending)', 'undelivered(entry)', 1))
+PY
+
 # 2.6.2's numbers in the options' ids (D206) and the versions (D200): the page 2.6.2
 # drew must not press the next question's option.
 protect Sources/LampBoardCore/Registro/ItemVersion.swift

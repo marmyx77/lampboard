@@ -19,10 +19,10 @@ extension RegistroState {
     }
 
     /// Whether another conversation says the words of a question whose answer is
-    /// still on its way to the one that asked: it is a question of its own, and
-    /// that answer goes on.
+    /// still on its way to the one that asked, or with it and not settled (D197):
+    /// it is a question of its own, and that answer goes on.
     static func owedElsewhere(_ entry: Entry, _ item: RegistroItem) -> Bool {
-        item.caught && !sameConversation(entry.item, item) && undelivered(entry) && !entry.delivery.dropped
+        item.caught && !sameConversation(entry.item, item) && !entry.delivery.dropped && (undelivered(entry) || entry.isPending)
     }
 
     /// What a conversation had asked properly (`lampd item new`) when it said its
