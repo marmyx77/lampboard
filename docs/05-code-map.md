@@ -1,13 +1,13 @@
 # Code map
 
-~150,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~150,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  47,339 lines · 310 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  47,686 lines · 312 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  29,130 lines · 178 files   2003 cases, instantaneous
+  LampBoardTests/  29,323 lines · 179 files   2030 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -2450,6 +2450,15 @@ name only; found by id, key or slug; an installed team against the catalog as it
 ### `SkillAudit.swift`
 A skill's files looked at before anything is kept: an error stops it (D226).
 
+## `Skills/`
+
+Pure, and called by nothing yet: the import and the role's picker are the callers.
+
+### `SkillSource.swift`, `SkillRoster.swift`
+Where a person says a skill or a team is, read without running what they pasted, and never
+an address of the local network; and the skills a role has: a change of them, a draft that
+saves by itself and does not repeat a payload that failed, the list and its labels.
+
 ## `Interview/`
 
 ### `InterviewText.swift`
@@ -3333,7 +3342,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2003 cases
+## `LampBoardTests/` — 2030 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

@@ -93,6 +93,7 @@ let suites: [TestSuite] = [
     InterviewSuite.suite,
     YamlSuite.suite,
     CatalogSuite.suite,
+    SkillsSuite.suite,
     CronSuite.suite,
     RoutineVariablesSuite.suite,
     TeamWorkSuite.suite,
