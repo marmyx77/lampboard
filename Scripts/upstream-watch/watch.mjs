@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Follows the project LampBoard ported pieces from (D269).
+// Follows the project LampBoard ported pieces from (D282).
 //
 //   watch.mjs verify  --mirror DIR                 the register's hashes against the mirror
 //   watch.mjs hash    --mirror DIR path#name       a hook for a register line, as JSON

@@ -724,7 +724,7 @@ verdict "$PORTED" \
 
 head_ "What was taken from Paperclip is in the register"
 
-# D267: every behaviour of theirs that was taken, refused or left for later is a line
+# D280: every behaviour of theirs that was taken, refused or left for later is a line
 # of Ported/paperclip/register.jsonl, with the declarations it comes from and what
 # became of each of their cases. Red when a ported file or a case naming theirs is in
 # no line, a line names a symbol or a case of ours that is gone, a line is gone, or a

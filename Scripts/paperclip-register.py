@@ -2,7 +2,7 @@
 """The register of what LampBoard took from Paperclip, refused, or left for later.
 
 Ported/paperclip/register.jsonl: a first line about the register itself, then one line
-per behaviour. docs/06-working-here.md says how it is used; D267 why it is so.
+per behaviour. docs/06-working-here.md says how it is used; D280 why it is so.
 
   paperclip-register.py check            the gate (Scripts/check-docs.sh runs it)
   paperclip-register.py scan [--row ID]  fill the lines from the `// theirs:` comments
@@ -130,6 +130,12 @@ def cases_of(line):
             yield group["file"], case
 
 
+def plain(title):
+    """A title as it is compared: a name that may not be written is one mark, whichever
+    way it was left out (three dots, an ellipsis, «that adapter»)."""
+    return re.sub(r"\[that adapter\]|…|•••|\bPAPERCLIP_", "~", re.sub(r"\s+", " ", title)).strip()
+
+
 # ── the gate ────────────────────────────────────────────────────────────────────
 
 def problems_of_shape(head, lines):
@@ -236,10 +242,12 @@ def problems_of_tree(head, lines):
     case_files = set()
     for line in lines:
         for file, case in cases_of(line):
-            by_title[(file, case["title"])].update(case.get("ours", []))
+            # A row of a table, named by the title it runs under, is its table's case.
+            for title in [case["title"], *case.get("rows", [])]:
+                by_title[(file, plain(title))].update(case.get("ours", []))
             case_files.update(ref.partition(SEP)[0] for ref in case.get("ours", []))
     for path, ours, file, title, _ in named_cases():
-        refs = by_title.get((file, title))
+        refs = by_title.get((file, plain(title)))
         if refs is None:
             out.append(f"{path}: «{ours[:50]}» names {file}{SEP}{title[:60]}, which is in no line of the register")
         elif f"{path}{SEP}{ours}" not in refs:
@@ -327,10 +335,11 @@ def scan(args):
     index = collections.defaultdict(list)
     for line in lines:
         for file, case in cases_of(line):
-            index[(file, case["title"])].append((line, case))
+            for title in [case["title"], *case.get("rows", [])]:
+                index[(file, plain(title))].append((line, case))
     written, lost = 0, []
     for path, ours, file, title, adapted in named_cases():
-        hits = index.get((file, title))
+        hits = index.get((file, plain(title)))
         if not hits:
             lost.append(f"{path}: {file}{SEP}{title}")
             continue

@@ -74,6 +74,21 @@ describe("wait", () => {
   }
 });
 `,
+  "src/table.test.ts": `import { describe, expect, it } from "vitest";
+import { pack } from "./pack";
+const ROWS = [{ name: "one second", ms: 1000 }, { name: "two", ms: 2000 }];
+describe("pack", () => {
+  for (const row of ROWS) {
+    it(\`packs: \${row.name}\`, () => { expect(pack(row.ms).ms).toBe(row.ms); });
+  }
+  it.each([{ name: "a", ms: 1 }, { name: "b", ms: 2 }])("by name $name", ({ ms }) => { expect(pack(ms).ms).toBe(ms); });
+  describe("again", () => {
+    const ROWS = [{ name: "its own", ms: 5 }];
+    for (const row of ROWS) it(\`inside \${row.name}\`, () => { expect(pack(row.ms).ms).toBe(5); });
+  });
+  it.each([["x", 1], ["y", 2]])("by place %s", (_n, ms) => { expect(pack(ms as number).ms).toBe(ms); });
+});
+`,
   "src/refused.test.ts": `import { it, expect } from "vitest";
 it("talks to several people", () => { expect(1).toBe(1); });
 `,
@@ -114,7 +129,7 @@ export function registerFor(reader, commit) {
       line("T-A1", "ported", "delivered", [hook("src/throttle.ts#wait"), hook("src/throttle.ts#LIMIT"), hook("src/throttle.ts#Gate.check"), hook("src/throttle.ts#default"), hook("src/throttle.ts#Shape")], [cases("src/throttle.test.ts", "same")]),
       line("T-A2", "adapted", "delivered", [hook("src/service.ts#makeService.update")], []),
       line("T-A3", "adapted", "delivered", [hook("src/routes.ts#routes.POST /things")], []),
-      line("T-A4", "ported", "delivered", [hook("src/twice.ts#one.value"), hook("src/pack.ts#pack")], []),
+      line("T-A4", "ported", "delivered", [hook("src/twice.ts#one.value"), hook("src/pack.ts#pack")], [cases("src/table.test.ts", "same")]),
       line("T-A5", "ported", "delivered", [hook("docs/manual.md#Asking")], []),
       line("T-R1", "not-taken", "refused", [hook("src/refused.ts#multiTenant")], [cases("src/refused.test.ts", "not-ported")]),
       line("T-L1", "later", "to do", [hook("src/later.ts#notYet")], []),

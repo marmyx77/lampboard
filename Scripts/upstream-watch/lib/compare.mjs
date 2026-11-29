@@ -130,10 +130,19 @@ function lookAtCase(c, reader, from, to, renamed, places) {
   const gone = old.filter((o) => !now.some((n) => n.hash === o.hash));
   if (!gone.length) return onlyMoved(moved);
   const fresh = now.filter((n) => !old.some((o) => o.hash === n.hash));
-  if (fresh.length) return { class: EXPECTED[stand], ...moved };
+  if (fresh.length) return { class: EXPECTED[stand], ...moved, ...rowsChanged(gone[0], fresh[0]) };
   const place = places.testCase(c.path, gone[0]);
   if (place) return place.exact ? { class: "moved only", to: place.to } : { class: EXPECTED[stand], to: place.to };
   return { class: "gone" };
+}
+
+// Of a table written out in the file: which of its rows are new, changed or gone.
+function rowsChanged(old, now) {
+  if (!old.rows || !now.rows) return {};
+  const was = new Map(old.rows.map((r) => [r.title, r.hash])), is = new Map(now.rows.map((r) => [r.title, r.hash]));
+  const table = [...[...is].filter(([t, h]) => was.get(t) !== h).map(([t]) => `${was.has(t) ? "changed" : "new"}: ${t}`),
+    ...[...was].filter(([t]) => !is.has(t)).map(([t]) => `gone: ${t}`)];
+  return table.length ? { table } : {};
 }
 
 // Where a thing that is not at home any more may have gone: the files this change touched.

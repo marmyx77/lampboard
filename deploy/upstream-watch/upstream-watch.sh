@@ -1,5 +1,5 @@
 #!/bin/bash
-# Once a week: what happened upstream to what LampBoard took from it (D269).
+# Once a week: what happened upstream to what LampBoard took from it (D282).
 # Not installed by anything, and switched on by nobody but the person.
 #
 # It fetches a private bare mirror, compares, writes a report, and leaves at most one

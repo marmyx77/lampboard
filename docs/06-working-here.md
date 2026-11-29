@@ -109,7 +109,7 @@ what each one claims, which tier it belongs to, and what proves it.
 ## What comes from Paperclip
 
 Every behaviour of theirs that was taken, refused or left for later is a line of
-`Ported/paperclip/register.jsonl` (D267). When you port one:
+`Ported/paperclip/register.jsonl` (D280). When you port one:
 
 1. beside each case: `// theirs: path/x.test.ts › describe › full title` (`theirs (adapted):` when the fixture changed);
 2. at the head of the file: *Ported from Paperclip (…), `path`, `declaration` at …*, and the row's id in a comment;
@@ -119,7 +119,7 @@ Every behaviour of theirs that was taken, refused or left for later is a line of
 6. after a lane arrives: `Scripts/paperclip-register.py arrived`.
 
 The hashes need a mirror: `PAPERCLIP_MIRROR=<bare clone> Scripts/check-docs.sh`, with `npm ci --ignore-scripts` in `Scripts/upstream-watch`.
-Following upstream: `node Scripts/upstream-watch/watch.mjs follow --mirror … --to …`, then `report`, then `advance` when nothing is open (D269).
+Following upstream: `node Scripts/upstream-watch/watch.mjs follow --mirror … --to …`, then `report`, then `advance` when nothing is open (D282).
 
 ## Checking the contract with Claude Code
 

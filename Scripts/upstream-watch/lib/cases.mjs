@@ -10,7 +10,7 @@ const APPLIED = new Set(["each", "for", "skipIf", "runIf", "extend", "extends"])
 export function testCases(ts, source) {
   const found = [];
   const aliases = new Map();
-  const values = new Map();
+  const named = new Set();
   const line = (p) => source.getLineAndCharacterOfPosition(p).line + 1;
 
   // What an expression is: a group of cases, a case, or neither; and the tables it was
@@ -44,18 +44,32 @@ export function testCases(ts, source) {
     if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
       const kind = role(n.initializer)?.kind;
       if (kind && !BASE[n.name.text]) aliases.set(n.name.text, kind);
-      else if (!values.has(n.name.text)) values.set(n.name.text, n.initializer);
+      else named.add(n.name.text);
     }
     if (ts.isImportSpecifier(n) && n.propertyName && BASE[n.propertyName.text]) aliases.set(n.name.text, BASE[n.propertyName.text]);
     ts.forEachChild(n, names);
   };
   names(source);
 
+  // What a name holds where it is used: the declaration of the nearest block around it.
+  const valueOf = (id) => {
+    if (!named.has(id.text)) return null;
+    for (let n = id.parent; n; n = n.parent) {
+      for (const s of n.statements ?? []) {
+        if (!ts.isVariableStatement(s)) continue;
+        const d = s.declarationList.declarations.find((x) => ts.isIdentifier(x.name) && x.name.text === id.text && x.initializer);
+        if (d && !(d.pos <= id.pos && id.end <= d.end)) return d.initializer;
+      }
+    }
+    return null;
+  };
+
   // A table named and written elsewhere in the file belongs to the case.
   const tableText = (e) => {
     let text = canonical(ts, e);
     const look = (n) => {
-      if (ts.isIdentifier(n) && values.has(n.text)) text += ` ${n.text}=${canonical(ts, values.get(n.text))}`;
+      const v = ts.isIdentifier(n) ? valueOf(n) : null;
+      if (v) text += ` ${n.text}=${canonical(ts, v)}`;
       else ts.forEachChild(n, look);
     };
     if (!ts.isArrayLiteralExpression(e)) look(e);
@@ -77,12 +91,16 @@ export function testCases(ts, source) {
 
   const walk = (n, path, loops, tables) => {
     if (ts.isForOfStatement(n) || ts.isForInStatement(n)) {
-      return ts.forEachChild(n, (c) => walk(c, path, c === n.statement ? [...loops, n.expression] : loops, tables));
+      const name = ts.isVariableDeclarationList(n.initializer) && ts.isIdentifier(n.initializer.declarations[0].name) ? n.initializer.declarations[0].name.text : null;
+      return ts.forEachChild(n, (c) => walk(c, path, c === n.statement ? [...loops, { over: n.expression, name }] : loops, tables));
     }
     if (ts.isCallExpression(n)) {
       const callee = n.expression;
       const loop = ts.isPropertyAccessExpression(callee) && callee.name.text === "forEach" ? callee.expression : null;
-      if (loop && n.arguments.length) return n.arguments.forEach((a) => walk(a, path, [...loops, loop], tables));
+      if (loop && n.arguments.length) return n.arguments.forEach((a) => {
+        const p = a.parameters?.[0]?.name;
+        walk(a, path, [...loops, { over: loop, name: p && ts.isIdentifier(p) ? p.text : null }], tables);
+      });
       const r = role(callee) ?? (ts.isPropertyAccessExpression(callee) && callee.name.text === "test" && ts.isIdentifier(callee.expression)
         && callee.expression.text === "t" ? { kind: "case", tables: [], modifiers: [] } : null);
       const body = n.arguments.find((a) => ts.isFunctionExpression(a) || ts.isArrowFunction(a));
@@ -101,15 +119,70 @@ export function testCases(ts, source) {
     return ts.forEachChild(n, (c) => walk(c, path, loops, tables));
   };
 
-  const entry = (n, here, t, r, loops, tables) => {
-    let hash;
+  // The rows of a table written out in the file, each with the title it runs under:
+  // `it.each([{ name: "a" }])("$name")`, `for (const c of CASES) it(c.name)`. Null when
+  // a row or a title is not all literals: then the table is one thing.
+  const rowsOf = (n, t, r, loops, tables, path) => {
+    const last = [...tables, ...loops.map((l) => l.over)].at(-1);
+    if (!last || tables.length + loops.length !== 1) return null;
+    const list = arrayOf(last);
+    if (!list) return null;
+    const rows = list.elements.map((e) => ({ title: rowTitle(n.arguments[0], t, e, loops[0]?.name), hash: digest(canonical(ts, e)) }));
+    return rows.every((x) => x.title !== null) ? rows.map((x) => ({ title: [...path, x.title].join(SEPARATOR), hash: x.hash })) : null;
+  };
+  const unwrap = (e) => (ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isParenthesizedExpression(e) ? unwrap(e.expression) : e);
+  const arrayOf = (e) => {
+    const x = unwrap(e);
+    if (ts.isArrayLiteralExpression(x)) return x;
+    const v = ts.isIdentifier(x) && valueOf(x);
+    return v && ts.isArrayLiteralExpression(unwrap(v)) ? unwrap(v) : null;
+  };
+  const literal = (e) => {
+    const x = e && unwrap(e);
+    if (!x) return null;
+    if (ts.isStringLiteralLike(x) || ts.isNumericLiteral(x)) return x.text;
+    return x.kind === ts.SyntaxKind.TrueKeyword ? "true" : x.kind === ts.SyntaxKind.FalseKeyword ? "false" : null;
+  };
+  const field = (row, name) => {
+    const x = unwrap(row);
+    if (!ts.isObjectLiteralExpression(x)) return null;
+    const p = x.properties.find((q) => ts.isPropertyAssignment(q) && q.name.getText(source).replace(/["']/g, "") === name);
+    return p ? literal(p.initializer) : null;
+  };
+  const rowTitle = (first, t, row, loopName) => {
+    if (t.literal) { // .each: $name, and %s by position
+      let out = t.text, ok = true;
+      out = out.replace(/\$([A-Za-z_]\w*)/g, (m, name) => { const v = field(row, name); if (v === null) ok = false; return v ?? m; });
+      const cells = ts.isArrayLiteralExpression(unwrap(row)) ? unwrap(row).elements : [row];
+      let at = 0;
+      out = out.replace(/%([sdij])/g, (m, kind) => { const v = literal(cells[at]); at += 1; if (v === null || kind === "j") ok = false; return v ?? m; });
+      return ok && out !== t.text ? out : null;
+    }
+    if (!loopName) return null;
+    const value = (e) => {
+      if (ts.isIdentifier(e)) return e.text === loopName ? literal(row) : null;
+      return ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === loopName ? field(row, e.name.text) : null;
+    };
+    if (!ts.isTemplateExpression(first)) return value(first);
+    let out = first.head.text;
+    for (const span of first.templateSpans) {
+      const v = value(span.expression);
+      if (v === null) return null;
+      out += v + span.literal.text;
+    }
+    return out;
+  };
+
+  const entry = (n, here, t, r, loops, tables, path) => {
+    let hash, rows;
     return {
+      get rows() { return rows === undefined ? (rows = rowsOf(n, t, r, loops, tables, path)) : rows; },
       title: here.join(SEPARATOR), name: t.text, literal: t.literal, node: n,
       each: r.modifiers.includes("each") || r.modifiers.includes("for"), loop: loops.length > 0,
       off: r.modifiers.some((m) => ["skip", "todo", "fixme"].includes(m)),
       start: line(n.getStart(source)), end: line(n.end),
       get hash() {
-        const parts = [...tables, ...loops].map(tableText);
+        const parts = [...tables, ...loops.map((l) => l.over)].map(tableText);
         // The title is the name, not the behaviour: everything after it.
         hash ??= digest([...parts, ...r.modifiers.filter((m) => m === "skip" || m === "todo"), ...n.arguments.slice(1).map((a) => canonical(ts, a))].join(" "));
         return hash;

@@ -7901,7 +7901,7 @@ team of a Mac that has none.
 **Signal to revisit.** A key that gains a reader: its setter opens in the change that brings
 the reader. A control that does nothing in a way none of the three sees.
 
-## D267 · What is taken from Paperclip is a line of a register, and what is refused too
+## D280 · What is taken from Paperclip is a line of a register, and what is refused too
 
 **Decided.** `Ported/paperclip/register.jsonl` holds one line for each behaviour of theirs that
 was weighed: taken, refused, or left for later. A line says how it was taken, names the
@@ -7923,7 +7923,7 @@ hundred and forty. What was refused is followed as what was taken: a refusal may
 
 **Signal to revisit.** A line that takes longer to write than the case it is about.
 
-## D268 · The gate reads the tree, and says when it did not look at the hashes
+## D281 · The gate reads the tree, and says when it did not look at the hashes
 
 **Decided.** *What was taken from Paperclip is in the register* is red when a ported file or a
 case naming theirs is in no line, a line names a symbol or a case of ours that is gone, a line is
@@ -7936,7 +7936,7 @@ matches.
 
 **Signal to revisit.** The register's own counts being wrong while the gate is green.
 
-## D269 · Upstream is followed by what a declaration does, not by its files
+## D282 · Upstream is followed by what a declaration does, not by its files
 
 **Decided.** `Scripts/upstream-watch` compares two commits of a mirror it only reads, declaration
 by declaration and case by case, on the syntax tree without comments, formatting, types on values

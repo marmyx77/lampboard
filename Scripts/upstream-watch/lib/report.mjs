@@ -21,7 +21,7 @@ export function groups(findings) {
     const key = `${f.class}\t${f.path}`;
     if (!map.has(key)) map.set(key, { class: f.class, path: f.path, names: [], rows: new Set(), commits: new Set() });
     const g = map.get(key);
-    g.names.push(f.name + (f.via ? ` (through ${f.via})` : "") + (f.to ? ` → ${f.to}` : ""));
+    g.names.push(f.name + (f.via ? ` (through ${f.via})` : "") + (f.to ? ` → ${f.to}` : "") + (f.table ? ` [${f.table.slice(0, 6).join("; ")}]` : ""));
     (f.rows.length ? f.rows : f.folder ?? []).forEach((r) => g.rows.add(r));
     (f.commits ?? []).forEach((c) => g.commits.add(c));
   }

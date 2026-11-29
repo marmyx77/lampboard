@@ -85,6 +85,16 @@ found("a refused case", edit("src/refused.test.ts", "toBe(1)", "toBe(2)"), ["ref
 found("a new case beside refused ones", { "src/refused.test.ts": `${BASE["src/refused.test.ts"]}it("talks to more", () => { expect(2).toBe(2); });\n` }, ["refused changed: src/refused.test.ts › talks to more"]);
 found("a test file born for a file we follow", { "src/service.test.ts": "import { it, expect } from \"vitest\";\nit(\"updates\", () => { expect(1).toBe(1); });\n" }, ["new case: src/service.test.ts#1 cases in a new file"]);
 
+const TB = "src/table.test.ts";
+found("one row of a loop's table, told by its name", edit(TB, "ms: 2000", "ms: 3000"), [`expectation changed: ${TB} › pack › packs: \${row.name}`], (f) => assert.deepEqual(f[0].table, ["changed: pack › packs: two"]));
+found("a row added to a table of names", edit(TB, "{ name: \"b\", ms: 2 }", "{ name: \"b\", ms: 2 }, { name: \"c\", ms: 3 }"), [`expectation changed: ${TB} › pack › by name $name`], (f) => assert.deepEqual(f[0].table, ["new: pack › by name c"]));
+found("a row taken from a table by place", edit(TB, ", [\"y\", 2]", ""), [`expectation changed: ${TB} › pack › by place %s`], (f) => assert.deepEqual(f[0].table, ["gone: pack › by place y"]));
+
+test("the rows of a table are its titles, where they are all literals", () => {
+  const { used } = planted({}, { use: ({ reader, from }) => reader.view(from, TB).cases.map((c) => c.rows?.map((r) => r.title)) });
+  assert.deepEqual(used, [["pack › packs: one second", "pack › packs: two"], ["pack › by name a", "pack › by name b"], ["pack › again › inside its own"], ["pack › by place x", "pack › by place y"]]);
+});
+
 test("a helper of the cases is told apart from them", () => {
   const { findings, setup } = planted(edit(T, "expect(wait(s)).toBe(ms)", "expect(wait(s)).toBeLessThan(ms)"));
   assert.deepEqual(said(findings), []);
