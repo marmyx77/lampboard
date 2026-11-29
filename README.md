@@ -704,8 +704,8 @@ the **History** of what closed and why
 - Nothing is capped: the noise goes by rule — duplicates merge, answered questions
   are not asked again, a question you already wrote back to is not repeated.
 - Choosing an item marks it seen; its buttons answer with an option (only the true
-  default is drawn as one, and a step only you can take is never first), park it to
-  tomorrow, or clear it. The phone shows the same Inbox, in its **Inbox** tab.
+  default is drawn as one, and a step only you can take is never first), say you did
+  it, give it to an agent, put it off, or clear it. The phone shows the same Inbox, in its **Inbox** tab.
 
 The items live in `lampd`'s Registro on a Linux machine; agents write to it with
 `lampd item`, and `lampd guard`, as Claude Code's `PreToolUse` hook, holds the steps

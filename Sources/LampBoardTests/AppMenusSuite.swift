@@ -106,8 +106,8 @@ enum AppMenusSuite {
             t.expect(enabled(end) && end.why == nil, "\(end)")
             let vscode = SelectionMenus.session(row(elsewhere: "VS Code", move: true, end: false))
             t.expectEqual(vscode.map(\.title).prefix(3), ["Open in the Hub", "Show in VS Code", "Move to LampBoard…"])
-            t.expect(enabled(vscode[2]) && !enabled(vscode.first { $0.title == "End session…" }!), "each by what it can")
-            t.expect(enabled(vscode.first { $0.title == "Skipping permissions" }!.inner[0]), "a fork inside, offered as outside")
+            t.expect(enabled(vscode[2]) && vscode.first { $0.title == "End session…" }.map(enabled) == false, "each by what it can")
+            t.expect(vscode.first { $0.title == "Skipping permissions" }?.inner.first.map(enabled) == true, "a fork inside, offered as outside")
         },
 
         TestCase("The first and the last of their project cannot go further, and a manager stays first (P2)") { t in

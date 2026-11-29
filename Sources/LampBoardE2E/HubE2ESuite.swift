@@ -439,6 +439,18 @@ enum HubE2ESuite {
                 _ = choose("p1")
                 a.expectEqual(press(#"{"refuse":{"item":"q1","why":"it is closed already"}}"#), 204)
                 a.expectEqual(page()["notice"] as? String, "Not done on «Raise the preview cap to 150 $?»: it is closed already.")
+                // See in Inbox: only that project's, until «show all»; an item of another, opened, is not hidden by it.
+                let all = page()["list"] as? [String] ?? []
+                a.expectEqual(press(#"{"only":"nowhere"}"#), 204)
+                a.expectEqual(page()["list"] as? [String], [], "none of a project with none")
+                a.expectEqual(page()["only"] as? String, "nowhere")
+                _ = choose("q1")
+                a.expect(page()["only"] is NSNull, "opened from elsewhere, an item is not hidden by the filter")
+                a.expectEqual(page()["list"] as? [String], all, "and everything is listed again")
+                a.expectEqual(press(#"{"only":"site"}"#), 204)
+                a.expectEqual(page()["list"] as? [String], all, "its own items")
+                a.expectEqual(press(#"{"only":""}"#), 204)
+                a.expect(page()["only"] is NSNull, "show all")
                 // FYI: Undo; History: how it left.
                 a.expectEqual(press(#"{"group":"site"}"#), 204)
                 body = choose("f1")

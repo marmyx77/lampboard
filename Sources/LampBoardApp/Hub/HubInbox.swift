@@ -287,7 +287,7 @@ final class HubInboxFeed: ObservableObject {
 
     /// What the Inbox shows, for the tests (fake home only).
     var report: [String: Any] {
-        var out: [String: Any] = ["chosen": chosen ?? NSNull(), "list": listed.map(\.id), "opened": opened?.rawValue ?? NSNull(),
+        var out: [String: Any] = ["chosen": chosen ?? NSNull(), "list": listed.map(\.id), "only": project ?? NSNull(), "opened": opened?.rawValue ?? NSNull(),
                                   "sent": sent ?? NSNull(), "notice": notice ?? NSNull(), "copied": copied, "went": went, "history": historyShown,
                                   "pressed": pressed.map { "\($0.verb.rawValue) \($0.item)" + [$0.option, $0.text, $0.to].compactMap { $0 }.map { " " + $0 }.joined() }]
         if let page {
@@ -305,9 +305,11 @@ final class HubInboxFeed: ObservableObject {
     }
 
     /// A test's press, as a click on the same button: `{"press": id}`, `{"give": name}`,
-    /// `{"snooze": n}`, `{"reply": words}`, `{"copy": true}`, `{"key": k}`, `{"choose": id}`, `{"group": project}`.
+    /// `{"snooze": n}`, `{"reply": words}`, `{"copy": true}`, `{"key": k}`, `{"choose": id}`, `{"group": project}`,
+    /// `{"only": project}` as «See in Inbox», `{"only": ""}` as «show all».
     func applyTest(_ wish: [String: Any]) -> Bool {
         if let id = wish["choose"] as? String { chosen = id }
+        if let only = wish["only"] as? String { showOnly(only.isEmpty ? nil : only) }
         if let group = wish["group"] as? String { groups.formSymmetricDifference([group]) }
         // A machine's refusal, as its link would bring it.
         if let refusal = wish["refuse"] as? [String: String], let item = refusal["item"], let why = refusal["why"] {

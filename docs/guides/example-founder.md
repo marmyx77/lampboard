@@ -533,10 +533,10 @@ lost: `lampd resume` gives each passed deadline a new one.
 - **Not yet:** a morning summary push. What arrives is what rang during the night,
   one summary each time something entered Needs you or Broken.
 
-Open the Inbox from the tray at the top. Broken first, then Needs you, then FYI.
-Choosing an item marks it seen (and starts its deadline). Hold or swipe a row to
-answer with one of its options, write a few words, park it to tomorrow, mark it
-done or clear it.
+Open the **Inbox** tab. Broken first, then Needs you, then FYI. A row's buttons answer
+with one of its options, say *I did it*, or put it off (*Tomorrow 9:00*, a swipe too); a
+tap opens its page, which marks it seen (and starts its deadline) and has the rest:
+*Reply…*, *Give to…*, *Snooze…*, *Undo*, *Clear*.
 
 **At the desk.**
 
@@ -546,9 +546,9 @@ lampd away off      # on node
 
 and `lampd resume` if STOP was pulled. On the Mac, the Inbox is the first row of
 the Hub's column, with the count of what needs you, also on the Dock; it shows
-every machine's items together. Its buttons are the phone's: an option, *Tomorrow
-9:00*, *Done*, *Clear*, a reply with *Send*, *Accept unverified* for delivered work
-nobody checked. **History** shows what closed and why. In a terminal on the node,
+every machine's items together. Its page has the same buttons: an option, *I did it*,
+*Reply…*, *Give to…*, *Snooze…*, *Undo*, *Clear*, *Accept unverified* for delivered work
+nobody checked. *See in Inbox*, on a project's page, lists only its items. **History** shows what closed and why. In a terminal on the node,
 `lampd inbox` prints the same Inbox.
 
 **During the day**, the panel does the rest: amber asks, green has an answer,
