@@ -114,6 +114,14 @@ public struct MacNodeSettings: Codable, Equatable, Sendable {
         self.palette = palette
     }
 
+    /// The mode a session the phone starts begins in: the Mac's, Auto where
+    /// none is known (D202). Bypass is never a default on the phone: it is
+    /// chosen there, each time, where the Mac allows it.
+    public var startMode: NewSession.Permissions {
+        let mode = NewSession.Permissions.named(permissionMode)
+        return mode == .bypass ? .auto : mode
+    }
+
     /// Whether a session may start in Bypass on the node.
     public var bypassAllowed: Bool { permissionMode == NewSession.Permissions.bypass.rawValue }
 }

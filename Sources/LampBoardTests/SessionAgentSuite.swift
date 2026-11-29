@@ -83,10 +83,10 @@ enum SessionAgentSuite {
             t.expectNil(AgentRoster.parse("lampd: command not found"), "no answer is not an empty machine")
         },
 
-        TestCase("Each agent's start runs its own program; Claude Code's is today's, untouched") { t in
+        TestCase("Each agent's start runs its own program; Claude Code's is its own, in its mode") { t in
             t.expectEqual(NewSession.line(.agent(.opencode, sessionId: id)), "opencode")
             t.expectEqual(NewSession.line(.agent(.antigravity, sessionId: id.uppercased())), "agy")
-            t.expectEqual(NewSession.line(.new(sessionId: id)), "claude --session-id \(id)")
+            t.expectEqual(NewSession.line(.new(sessionId: id)), "claude --session-id \(id) --permission-mode auto")
             t.expectNil(NewSession.line(.agent(.claudeCode, sessionId: id)), "Claude Code starts as .new, with its id")
             t.expectNil(NewSession.line(.agent(.opencode, sessionId: "x; rm -rf ~")), "only LampBoard's id")
             t.expectNil(NewSession.claudeLine(.agent(.opencode, sessionId: id)))

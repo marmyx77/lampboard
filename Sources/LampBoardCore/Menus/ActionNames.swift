@@ -27,6 +27,7 @@ public enum ActionName: String, CaseIterable, Sendable {
     case keepsRunning = "Start a session that keeps running"
     case endsWhenClosed = "Start a session that ends when closed"
     case fork = "Fork this conversation"
+    case inAuto = "In Auto"
     case skippingPermissions = "Skipping permissions"
     case newSessionHere = "New session here…"
     case newInVSCode = "New conversation in VS Code"

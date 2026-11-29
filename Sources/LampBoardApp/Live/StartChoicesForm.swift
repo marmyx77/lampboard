@@ -10,17 +10,13 @@ struct StartChoices: Equatable {
     var agent = SessionAgent.claudeCode
     /// In tmux, where it outlives the Hub; else it ends when its terminal closes (D168).
     var keepsRunning = true
-    /// No permission asked, for this one (D185).
-    var skipping = false
+    /// The permission mode, for this one (D185, D202).
+    var permissions: NewSession.Permissions
     /// The account's folder, `""` for the default (D187).
     var account = ""
 
-    /// Settings' choice to begin with: skipping when Settings skips.
-    init(settings: NewSession.Permissions) { skipping = settings == .bypass }
-
-    func permissions(settings: NewSession.Permissions) -> NewSession.Permissions {
-        NewSession.Permissions.chosen(skipping: skipping, settings: settings)
-    }
+    /// Settings' choice to begin with.
+    init(settings: NewSession.Permissions) { permissions = settings }
 
     var chosenAccount: NewSession.Account? { agent.isClaudeCode ? NewSession.Account(folder: account) : nil }
 
@@ -28,7 +24,7 @@ struct StartChoices: Equatable {
     var chosenAgent: SessionAgent? { agent.isClaudeCode ? nil : agent }
 
     func plan(_ kind: StartPlan.Kind = .new) -> StartPlan {
-        StartPlan(kind: kind, keepsRunning: keepsRunning, skipping: skipping, account: chosenAccount)
+        StartPlan(kind: kind, keepsRunning: keepsRunning, permissions: permissions, account: chosenAccount)
     }
 }
 
@@ -63,7 +59,6 @@ struct StartChoicesForm: View {
             // Another agent runs in tmux, as itself: nothing of Claude Code's applies.
             guard !agent.isClaudeCode else { return }
             choices.keepsRunning = true
-            choices.skipping = false
             choices.account = ""
         }
     }
@@ -121,9 +116,12 @@ struct StartChoicesForm: View {
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Toggle("Skip permissions", isOn: $choices.skipping)
-                    .accessibilityIdentifier("\(id).skipPermissions")
-                Text("Claude Code runs any command and edits any file without asking. Only this session; Settings › \(SettingsCatalog.actingOnSessions) keeps the rest.")
+                Picker("Permissions", selection: $choices.permissions) {
+                    ForEach(NewSession.Permissions.allCases, id: \.self) { Text($0 == .bypass ? "Skip permissions" : $0.name).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("\(id).permissions")
+                Text(choices.permissions.detail + " Only this session; Settings › \(SettingsCatalog.actingOnSessions) keeps the rest.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -123,12 +123,15 @@ public struct RowMenuState: Equatable, Sendable {
     public let conversation: String?
     /// The other accounts a start can sign in with (D187, D188).
     public let accounts: [NewSession.Account]
+    /// The mode Settings start a session in (D169, D202).
+    public let startsIn: NewSession.Permissions
 
     public init(isRemote: Bool, compact: Bool, alias: String?, folder: String, status: SessionStatus,
                 isHidden: Bool, isCalm: Bool, isMuted: Bool, isFocused: Bool, notificationsEnabled: Bool,
                 hostsNewConversation: Bool, repository: String?, pinned: [String], attachCommand: String?,
                 modelOffer: String?, canMoveHere: Bool = false, elsewhere: String? = nil, canEnd: Bool = false,
-                canFork: Bool = false, conversation: String? = nil, accounts: [NewSession.Account] = []) {
+                canFork: Bool = false, conversation: String? = nil, accounts: [NewSession.Account] = [],
+                startsIn: NewSession.Permissions = .auto) {
         self.isRemote = isRemote
         self.compact = compact
         self.alias = alias
@@ -150,6 +153,7 @@ public struct RowMenuState: Equatable, Sendable {
         self.canFork = canFork
         self.conversation = conversation
         self.accounts = accounts
+        self.startsIn = startsIn
     }
 }
 
@@ -223,7 +227,7 @@ public enum Menus {
         if state.canMoveHere { entries.append(.item(.moveHere, named("Move to LampBoard…", "Move %@ to LampBoard…", state))) }
         // What starts in its folder, as a project in the Hub offers it (D188); a
         // copy of the conversation goes on as a new one, the original stays (D186).
-        entries += starts([.keepsRunning, .endsWhenClosed] + (state.canFork ? [.fork] : []), accounts: state.accounts)
+        entries += starts([.keepsRunning, .endsWhenClosed] + (state.canFork ? [.fork] : []), accounts: state.accounts, startsIn: state.startsIn)
         if state.hostsNewConversation { entries.append(.item(.newConversation, "New conversation in VS Code")) }
         // Ended here, wherever it runs: a session in tmux leaves no shell behind (D168).
         if state.canEnd { entries.append(.item(.endSession, named("End session…", "End %@…", state))) }

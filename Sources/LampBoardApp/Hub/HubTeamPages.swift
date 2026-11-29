@@ -441,7 +441,7 @@ struct HubTeamPageSwitch<Content: View>: View {
                               model.revealTeam?(ref)
                               if let start {
                                   model.startSession(folder: path, host: host, keepsRunning: start.keepsRunning,
-                                                     permissions: start.permissions(settings: Preferences().sessionPermissions),
+                                                     permissions: start.permissions,
                                                      account: start.chosenAccount, agent: start.chosenAgent)
                               }
                           })

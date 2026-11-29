@@ -49,7 +49,7 @@ struct ProjectMenuContext {
         let team: ProjectMenuState.Team = teams.team(ref).map { found in
             found.live.projectStopped == true ? .stopped(teams.reach(ref)) : .running(teams.reach(ref))
         } ?? .none
-        return ProjectMenuState(
+        var state = ProjectMenuState(
             host: ref.host, accounts: NewSession.Account.found(in: AppConfig.homeDirectory.path), conversations: conversations, team: team,
             isAttached: attached, alias: RowNames.name(of: key, in: preferences.rowNames), folder: workspace.name,
             isHidden: preferences.hiddenWorkspaces.contains(key), isMuted: preferences.mutedWorkspaces.contains(key),
@@ -58,6 +58,8 @@ struct ProjectMenuContext {
             repository: repository, pinned: repository.map { panel.decisionBoard?.current.decisions(for: $0).map(\.text) ?? [] } ?? [],
             // Its window's, not one conversation's: said here while there is no list to say it in.
             hostsNewConversation: row.map { $0.count == 1 && $0.hostsNewConversation } ?? false)
+        state.startsIn = preferences.sessionPermissions
+        return state
     }
 
     var entries: [MenuEntry] { Menus.project(state) }

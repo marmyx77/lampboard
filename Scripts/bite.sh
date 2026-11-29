@@ -871,6 +871,101 @@ s = open(p).read()
 open(p, "w").write(s.replace("        if not take():\n", "        if False:\n", 1))
 PY
 
+# The permission mode of a start (D169, D202). Each way a start could lose it,
+# or take one the person did not choose, must turn the suite red.
+protect Sources/LampBoardCore/Live/NewSession.swift
+attack_swift "a start nobody gave a mode left in Claude Code's own" "Nothing stored is Auto" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/NewSession.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard let raw else { return .auto }", "guard let raw else { return .ask }", 1))
+PY
+
+protect Sources/LampBoardCore/Live/NewSession.swift
+attack_swift "a stored value nobody knows read as Auto" "one nobody knows asks" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/NewSession.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return Permissions(rawValue: raw) ?? .ask", "return Permissions(rawValue: raw) ?? .auto", 1))
+PY
+
+protect Sources/LampBoardCore/Live/NewSession.swift
+attack_swift "an explicit Ask left to the machine's own settings" "an explicit Ask is said to Claude Code" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/NewSession.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .ask: return "manual"', "case .ask: return nil", 1).replace(
+    'case .auto, .ask: return "--permission-mode " + (mode ?? "")', 'case .auto, .ask: return mode.map { "--permission-mode " + $0 } ?? "--verbose"', 1))
+PY
+
+protect Sources/LampBoardCore/Live/NewSession.swift Sources/LampBoardCore/Live/StartLine.swift
+attack_swift "a mode given to another agent" "No other agent is given a mode" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/NewSession.swift"
+s = open(p).read()
+s = s.replace("agent.isClaudeCode ? permissions.mode : nil", "permissions.mode", 1)
+open(p, "w").write(s)
+p = "Sources/LampBoardCore/Live/StartLine.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let bare = claudeLine(start, saysMode: false) else", "let bare = Optional(line) else", 1))
+PY
+
+# A Claude Code that does not know the mode ends before it starts: the flag goes
+# only to one whose help lists it, wherever else the word appears.
+protect Sources/LampBoardCore/Live/StartLine.swift
+attack_swift "the mode said to a Claude Code that does not offer it" "does not offer the mode" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/StartLine.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("END{exit 1-y}", "END{exit 0}", 1))
+PY
+
+protect Sources/LampBoardCore/Live/StartLine.swift
+attack_swift "the help read past the choices of --permission-mode" "does not offer the mode" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/StartLine.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("/^ *-/{f=0} ", "", 1))
+PY
+
+protect Sources/LampBoardCore/Live/StartLine.swift
+attack_swift "a start without its mode that says nothing" "one line says so" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/StartLine.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('else echo \\"\\(notice)\\"; \\(bare); fi', 'else \\(bare); fi', 1))
+PY
+
+protect Sources/LampBoardCore/Live/LiveTarget.swift
+attack_swift "a session that ends when closed started with no mode" "ends when closed and one in the background" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/LiveTarget.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("start.saidMode == nil else", "true else", 1))
+PY
+
+protect Sources/LampBoardCore/Live/LiveLaunch.swift
+attack_swift "a background start with no mode" "ends when closed and one in the background" 1 <<'PY'
+p = "Sources/LampBoardCore/Live/LiveLaunch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let word = permissions.mode {", "if let word = permissions.mode, word.isEmpty {", 1))
+PY
+
+protect Sources/LampBoardCore/V1/MacNodeLink.swift
+attack_swift "the phone starting in Bypass unasked" "never in Bypass unasked" 1 <<'PY'
+p = "Sources/LampBoardCore/V1/MacNodeLink.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return mode == .bypass ? .auto : mode", "return mode", 1))
+PY
+
+protect Sources/LampBoardCore/Menus/StartMenus.swift
+attack_swift "a menu with no Auto where Settings start in another mode" "every start has Auto beside skipping" 1 <<'PY'
+p = "Sources/LampBoardCore/Menus/StartMenus.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("startsIn == .auto ? []", "true ? []", 1))
+PY
+
+# A session whose Auto paused to ask waits for the person, whatever its mode says.
+protect Sources/LampBoardCore/Reducer/StateReducer.swift
+attack_swift "a paused Auto that does not wait" "whose Auto paused to ask waits" 1 <<'PY'
+p = "Sources/LampBoardCore/Reducer/StateReducer.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            case .permissionPrompt, .agentNeedsInput, .elicitationDialog:\n                return .awaiting",
+                             "            case .permissionPrompt, .agentNeedsInput, .elicitationDialog:\n                return signal.permissionMode == \"auto\" ? nil : .awaiting", 1))
+PY
+
 # Resume only what no process holds (H1.4-7, R5-3): a second writer forks the
 # conversation. A check that always finds it free must turn the suite red.
 protect Sources/LampBoardCore/Live/NodeActions.swift

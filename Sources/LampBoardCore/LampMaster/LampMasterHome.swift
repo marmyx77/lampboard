@@ -25,8 +25,8 @@ public enum LampMasterHome {
           the folder and the machine, then offer to open it.
         - To open one: `start_session` with its folder, its machine as `host` and, for a past conversation, its id as
           `resume`. `keepsRunning` true runs it in tmux, where it outlives LampBoard; false, in the Hub's own terminal,
-          ending when closed. `permissions` is `ask`, `allowBypass` or `bypass` (no prompts at all): use the one the
-          person names, or leave it out for their Settings. Then `open_in_hub` if they want to see it.
+          ending when closed. `permissions` is `auto`, `ask`, `allowBypass` or `bypass` (no prompts at all): use the one
+          the person names, or leave it out for their Settings. Then `open_in_hub` if they want to see it.
         - Act only when the person asks: `send_to_session`, `stop_session`, `start_session`, `open_in_hub`. LampBoard
           asks the person before each of them runs. Never send a session something it did not need: say what you
           would send, and why, first.

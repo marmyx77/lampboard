@@ -6220,7 +6220,8 @@ started, never went away by itself.
 **Permissions in sessions LampBoard starts**, picks the mode of every session
 LampBoard starts or resumes. That covers a project's start or resume in the Hub,
 LampMaster, and Move to LampBoard. There are three choices:
-- **Ask, as Claude Code does** adds no flag. It is the default.
+- **Ask, as Claude Code does** adds no flag. It is the default. (Since
+  [D202](#d202--auto-is-the-permission-mode-of-a-session-lampboard-starts) Auto is, and Ask is said by name.)
 - **Bypass on Shift+Tab** adds `--allow-dangerously-skip-permissions`: bypass
   joins the modes Shift+Tab cycles, but the session does not start in it.
 - **Bypass: never ask** adds `--dangerously-skip-permissions`.
@@ -7039,6 +7040,9 @@ look; a session moved by mistake by a Claude that ran `lampd move` unasked.
 
 ## D185 · Skip permissions is chosen at each start, where the start is asked for
 
+**Amended by [D202](#d202--auto-is-the-permission-mode-of-a-session-lampboard-starts)**: a form's box is now a
+choice of the mode, with Skip permissions among them; the menus keep theirs.
+
 **Decided.** Wherever the person starts or resumes a session on the Mac, they can
 choose there, for that session only, to skip permissions
 (`--dangerously-skip-permissions`):
@@ -7615,3 +7619,75 @@ the real binary, a session's box, an item filed for a role, an answer down the M
 
 **Signal to revisit.** An answer said delivered that its agent never saw; an answer
 brought back for a conversation the person keeps closed on purpose.
+## D202 · Auto is the permission mode of a session LampBoard starts
+
+**Decided** (29 November 2026). A session LampBoard starts, resumes or forks begins
+in Claude Code's Auto unless the person chose otherwise. It amends D169 and D185.
+**Permissions in sessions LampBoard starts** has four choices:
+- **Auto** passes `--permission-mode auto`. It is the default.
+- **Ask** passes `--permission-mode manual`, Claude Code's word for the mode that
+  asks. It used to pass nothing, and nothing is whatever that machine's settings say:
+  bypass where they say bypass, Auto where they say nothing (Claude Code 2.1.283 and
+  later). Allow rules still allow without asking, and the words on screen say so.
+- **Bypass on Shift+Tab** and **Bypass: never ask** pass what they passed. The first
+  starts in Claude Code's own mode, and no longer claims to start asking.
+
+**What is stored is the person's.** Only Settings' picker writes `sessions.permissions`,
+when a choice is made in it; nothing registers a default, migrates it or writes it at
+launch. So a missing value is a choice never made and reads as Auto, and a stored `ask`
+is a choice made and stays Ask. Someone who never opened that picker finds Auto there;
+someone who chose finds their choice. A value nobody knows reads as Ask, never as a
+wider mode.
+
+**One start.** The forms (New session, Attach a project, Resume) choose among the same
+four, beginning with Settings', in place of D185's box: there, bypass is still called
+**Skip permissions**, and the choice is for that session only. A menu keeps **Skipping
+permissions ▸**, and has **In Auto ▸** beside it where Settings start in another mode;
+where they start in Auto, its own starts are that already. LampMaster's `start_session`
+takes `auto`; LampMaster itself still starts in Ask, now said by name. A start whose
+code names no mode starts in Auto (`NewSession.Start`), and a tmux start on another
+machine always carries one: it used to leave it out when nothing was chosen there.
+
+**The phone** starts, resumes and moves in the mode the Mac stored, Auto where it does
+not know it. Bypass is never its default: it is picked there, where the Mac allows it.
+Before, its resumes and moves passed nothing.
+
+**Never a start broken.** A Claude Code that does not know a mode ends before it
+starts. So what starts it first reads `--help` of the `claude` about to run, on that
+machine and in the person's own shell, alias and PATH included, and passes the flag
+only where `--permission-mode` lists the mode (`StartLine.swift`). Not listed, no
+answer, or a shell the check is not written for (it is written for bash, zsh, ksh and
+fish): it starts without, and one line in its terminal says that LampBoard could not
+see that this Claude Code offers the mode. A background start has no terminal yet, and
+the line is in LampBoard's log. The answer is not kept: asking costs 0.08 s on the
+Linux node, in a shell that starts anyway, and an answer kept would need the same shell
+to know which `claude` it is about, or be wrong after a downgrade and break the start.
+
+**Auto refused later.** Anthropic's page on permission modes says that a session whose
+account, model or settings do not allow Auto starts in Manual, and that after 3 blocks
+in a row or 20 in all Auto pauses and asks. Both end in Claude Code's own dialog, and
+the notification of that dialog is what turns the row amber, whatever its mode says:
+the Hub, the node and the phone read that one status. A refused Auto reports `default`
+in its hooks, so the panel's card may answer its asks again. A paused one still reports
+`auto`, so the panel puts up no card (D139) and the answer is given in its terminal.
+
+**Not part of it.** A task of the Registro runs with the permissions its plan gives it
+(`acceptEdits` and a short list of tools, D191). Another agent (D192) has no mode of
+LampBoard's. The commands offered to copy are the person's to run as they are.
+
+**Why.** The person, 29 November 2026: Auto is the default unless they ask to skip.
+They work in many sessions at once and do not want to sit by each one's prompts.
+
+**Measured** by `StartModeSuite`: every line run for real in bash, and in zsh and fish
+where the machine has them, with a `claude` that offers the mode, one older whose help
+says "auto" elsewhere, one whose help fails; here, over there, ending when closed, in
+the background; the pane's shell left after a failure. `claude --help` of 2.1.332 read
+by the same check. `Scripts/test-lampd.sh` starts one in a real tmux pane over ssh.
+
+**Not measured:** a real session refused Auto by its account, and one paused by its
+blocks. What Claude Code does there is its documentation's word, and its 2.1.332 says
+the same ("falling back to default"). A turn Auto's own check stopped for want of a
+verdict ends as a turn does: whether its row should read otherwise needs one seen.
+
+**Signal to revisit:** a start that shows the line on a Claude Code that has Auto (the
+help changed its shape); a row green over a session that Auto stopped.

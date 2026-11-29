@@ -103,7 +103,8 @@ leaves Projects, or a machine or a device is let go.
 What a start menu offers, in one shape wherever a session starts from a menu
 (D188): a project in the Hub, a row, a conversation under a row. Its starts
 (`StartOffer`: kept running, ended when closed, a fork), the same skipping
-permissions (D185), the same in each other account and skipping there (D187),
+permissions (D185) and, where Settings start in another mode, in Auto (D202), the
+same again in each other account (D187),
 then «New session here…». Each entry carries a `StartPlan`: what it starts, how,
 in which account.
 
@@ -1753,7 +1754,7 @@ citation `@path#La-b` as Claude Code's prompt reads it, the file the agent is
 on (a file tool's whole path inside the folder), the lines a selection covers,
 and what the preview shows of a file.
 
-### `NewSession.swift` · 323
+### `NewSession.swift` · 369
 Starting a session from LampBoard (D133, D163): the folders a machine's sessions
 worked in, a tmux name made from a folder's, and the commands that start Claude
 Code in a new tmux session, on this Mac or on another machine, picking a free
@@ -1761,7 +1762,7 @@ name there and turning tmux's status line off. A new conversation gets an id
 LampBoard chose (`--session-id`), a past one is taken up by its own
 (`--resume`); only an id is ever written into the script. The permission mode
 chosen in Settings travels with the start and adds Claude Code's flag (D169), or
-the one chosen at that start (`Permissions.chosen`, D185). A fork resumes its
+the one chosen at that start (D185): Auto when nobody chose (D202). A fork resumes its
 original into a new id LampBoard chose (`--fork-session --session-id`, D186).
 Another account (`Account`, D187) is a `~/.claude-<name>` folder carrying the
 marker `Scripts/claude-account.sh` leaves: the line names it in `CLAUDE_CONFIG_DIR`
@@ -1769,6 +1770,15 @@ only where it exists, and both scripts stop and say so where it does not.
 Another agent (`Start.agent`, D192) runs its own line in the same pane, the
 person's quotes kept as one word, and its tmux session is tagged with the agent
 and LampBoard's id (`@lampboard-agent`, `@lampboard-session`) for its row.
+
+### `StartLine.swift` · 77
+The permission mode said to Claude Code by name, only to one that offers it
+(D202): the awk that reads `--permission-mode`'s choices in `claude --help`, the
+`if` around the line in the person's shell (bash and its kin, fish; any other
+starts without), the same for a background start, and the one line shown when the
+mode was left out. **What you would break**: a single quote or a backslash in a
+line, which fish reads differently once quoted for tmux; a flag passed unasked,
+which ends an older Claude Code before it starts.
 
 ### `SessionAgent.swift` · 179
 The agent a session starts with (D192): Claude Code, Codex, opencode, Antigravity
@@ -2095,7 +2105,8 @@ The Mac and a node's `lampd` on the tunnel's own ssh connection (W5, §2.3,
 §2.12): the tunnel runs `lampd mac-link` on the node, or a silent wait where
 there is none. Down it, one JSON line each (`MacToNode`): where the person is
 (`MacPresence`, Q8), the Mac's settings the phone needs for the node
-(`MacNodeSettings`: permission mode, *Send messages*, palette), a panel's
+(`MacNodeSettings`: permission mode, the one the phone's starts begin in (D202),
+*Send messages*, palette), a panel's
 low-power change to a node's row, and once the panel's own choices to merge.
 Up it (`NodeToMac`): a heartbeat every 0.3 s and the node's choices when they
 change. `MacNodeLinkWatch` turns the beats into the tunnel's port — the next
@@ -2690,8 +2701,8 @@ session here…» in a project's or a row's menu, with its machine and folder.
 ### `StartChoicesForm.swift` · 199
 What every form that starts a session asks, drawn alike (D188): the agent, only
 the ones that machine has, with what its lamp can say (D192); then, for Claude
-Code only, kept running or ended when closed (D168), the account (D187), skipping
-permissions (D185), with Settings' permissions to begin with. Another agent keeps
+Code only, kept running or ended when closed (D168), the account (D187), the
+permission mode (D185, D202), with Settings' to begin with. Another agent keeps
 running in tmux, as itself. Used by New session, Attach a project and Resume,
 where the agent is said and not chosen: the conversations are Claude Code's. And `RemoteFolderBrowser`, another machine's folders one level at a time,
 for New session and Attach a project.
@@ -3247,6 +3258,7 @@ script, before it was split. The most important ones:
 | Suite | Covers |
 |---|---|
 | `StateReducerSuite` · `ReducerFixesSuite` | the state machine, including the four semantic corrections |
+| `StartModeSuite` | the permission mode of a start (D202): what is read from Settings, the line each kind of start runs, run for real in the shells the machine has with a `claude` that offers the mode, one that does not and one that does not say; no mode for another agent; a paused Auto that waits |
 | `SessionAgentSuite` | choosing the agent (D192): the roster and `lampd agents`' line taken on no trust, each agent's start line and tags, a command's own quotes run through a shell, another agent's tmux session as a row, opencode's state from `Tests/opencode/`, the probe for real under `python3` on a fake tmux and an `opencode.db`, and a real tmux tagging a start |
 | `RemoteActivitySuite` | the probe run for real under `python3`: a remote session is dated by its own tail's last timestamp, never by a neighbour's file or bookkeeping |
 | `IdleCompactionSuite` | the morning a conversation compacted while idle stayed yellow, and the session file's `idle` that rests a yellow nothing will end (D177) |

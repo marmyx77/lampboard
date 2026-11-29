@@ -268,6 +268,7 @@ final class LiveWindowController: NSObject, NSWindowDelegate {
                                           environment: environment)
             let output = result?.output ?? ""
             let job = result?.succeeded == true ? LiveLaunch.jobId(fromBackgroundOutput: output) : nil
+            if let unsaid = NewSession.unoffered(in: output) { Diagnostics.log(unsaid) }
             DispatchQueue.main.async {
                 if let job, self?.show(.job(job)) == true { return }
                 failed(LiveLaunch.startFailure(fromOutput: output).message)
@@ -332,6 +333,7 @@ final class LiveWindowController: NSObject, NSWindowDelegate {
                                           directory: URL(fileURLWithPath: process.cwd), environment: environment)
             let output = result?.output ?? ""
             let job = result?.succeeded == true ? LiveLaunch.jobId(fromBackgroundOutput: output) : nil
+            if let unsaid = NewSession.unoffered(in: output) { Diagnostics.log(unsaid) }
             let outcome: MoveHere.Outcome
             if let job { outcome = .started(job: job) }
             else if let result, !result.succeeded, !output.isEmpty { outcome = .refused(LiveLaunch.startFailure(fromOutput: output).message) }

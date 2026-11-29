@@ -102,6 +102,21 @@ final class ActionsTests: XCTestCase {
         XCTAssertTrue(link.commands.last?.contains("--allow-dangerously-skip-permissions") == true)
     }
 
+    /// What nobody chose on the phone (D202): the Mac's own mode, Auto where none
+    /// is known, and never Bypass, which is picked each time.
+    func testAStartBeginsInTheMacsModeAndNeverInBypassUnasked() async {
+        let link = FakeActionLink { _ in ok("api\n") }
+        var settings: MacNodeSettings?
+        let actions = MachineActions(machineName: "build", link: link) { settings }
+        XCTAssertEqual(actions.startMode, .auto, "nothing said")
+        for (stored, mode) in [("ask", NewSession.Permissions.ask), ("auto", .auto), ("allowBypass", .allowBypass), ("bypass", .auto)] {
+            settings = MacNodeSettings(permissionMode: stored)
+            XCTAssertEqual(actions.startMode, mode, stored)
+        }
+        _ = try? await actions.start(folder: "/home/dev/work/api", name: nil, start: .resume(sessionId: id, permissions: actions.startMode))
+        XCTAssertTrue(link.commands.last?.contains("--permission-mode auto") == true, "said by name")
+    }
+
     func testAResumeOfAHeldConversationIsSaidAsSuch() async {
         let link = FakeActionLink { _ in ok("lampboard:held\n", 4) }
         do {

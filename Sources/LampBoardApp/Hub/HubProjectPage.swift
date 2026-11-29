@@ -185,7 +185,7 @@ struct HubProjectPage: View {
                     Menu {
                         MenuEntriesView(entries: Menus.starts([.keepsRunning, .endsWhenClosed],
                                                               accounts: NewSession.Account.found(in: AppConfig.homeDirectory.path),
-                                                              on: ref.host)) { command in
+                                                              on: ref.host, startsIn: Preferences().sessionPermissions)) { command in
                             switch command {
                             case .start(let plan):
                                 model.startSession(folder: ref.root, host: ref.host, keepsRunning: plan.keepsRunning,
