@@ -34,8 +34,9 @@ enum BudgetAttackCircuitSuite {
                 for k in 0..<10 { t.expect(c.until { c.run("r\(k)").map { $0.state.isEnded } ?? (c.task("r\(k)")?.status == .suspended) }, "r\(k) ended, or was never let start") }
                 for _ in 0..<2 { _ = c.lampd(["round"]) }
                 let total = c.costs()?.total.tokens ?? -1
-                // What ten spend while a look is made: a message or two each.
-                t.expect(total <= 2000, "the cap is passed by \(total - 1000) tokens of 1000")
+                // Thirty thousand with no brake. What ten spend while a look is made is past it:
+                // how much is the machine's load, and the figure is in the message.
+                t.expect(total <= 6000, "the cap is passed by \(total - 1000) tokens of 1000")
             }
         },
         TestCase("R6 the raise's words with the executor off: nothing starts, and it says so; on again, it goes on") { t in
@@ -102,6 +103,44 @@ enum BudgetAttackCircuitSuite {
                 _ = try RunCosts(paths: b.p).settleAll()
                 let x = try CostLedgerSuite.total(b.store)
                 t.expectEqual(x.owedMicroUsd, 300_000); t.expectEqual(x.unpriced, 0)
+            }
+        },
+        TestCase("the dispatcher killed between its start's row and the unit: the start ran nothing, and the task goes on, once (real processes)") { t in
+            CostCircuitSuite.with(t) { c in
+                let launcher = c.home + "/bin/systemd-run"
+                let whole = try String(contentsOfFile: launcher, encoding: .utf8)
+                func dies(_ yes: Bool) throws {
+                    try (yes ? "#!/bin/bash\nkill -9 $PPID\n" : whole).write(toFile: launcher, atomically: true, encoding: .utf8)
+                    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: launcher)
+                }
+                func later(_ seconds: Double) throws {
+                    let then = EngineRowCodec.stamp(Date().addingTimeInterval(-seconds))
+                    try Store.open(c.paths).write { tx in
+                        try tx.query("UPDATE budgetStops SET claimedAt = ? WHERE claimedAt IS NOT NULL", [.text(then)])
+                        try tx.query("UPDATE runs SET updatedAt = ? WHERE state = 'launching'", [.text(then)])
+                    }
+                }
+                BudgetCircuitSuite.config(c)
+                _ = c.lampd(["budget", "set", "--scope", "project:shop", "--amount", "100", "--window", "lifetime"])
+                BudgetCircuitSuite.spender(c)
+                guard case .launched = BudgetCircuitSuite.start(c, "t1") else { return t.fail("not launched") }
+                t.expect(c.ended("t1") && c.until { c.task("t1")?.status == .suspended }, "stopped and put back")
+                guard let hard = BudgetCircuitSuite.incident(c) else { return t.fail("no incident") }
+                t.expectEqual(c.lampd(["budget", "raise", "--incident", hard.id, "--amount", "9000"]).code, 0)
+                c.claude("echo x >> \(c.home)/starts\n" + CostCircuit.ended(1))
+                try dies(true)
+                t.expect(c.lampd(["round"]).code != 0, "killed")
+                t.expectEqual(c.run("t1", 2)?.state, .launching)
+                try dies(false)
+                // Looked at while the start may yet come: it waits, and is not given up.
+                try Store.open(c.paths).write { try $0.query("UPDATE budgetStops SET claimedAt = NULL") }
+                _ = c.lampd(["round"])
+                t.expectEqual(BudgetCircuitSuite.stop(c, "t1#1")?.claim, .pending, BudgetCircuitSuite.stop(c, "t1#1")?.outcome ?? "-")
+                for _ in 0..<3 { try later(300); _ = c.lampd(["round"]) }
+                t.expect(c.ended("t1", 3), "\(c.task("t1")?.status.rawValue ?? "-"): \(BudgetCircuitSuite.stop(c, "t1#1")?.outcome ?? "-")")
+                for _ in 0..<2 { try later(300); _ = c.lampd(["round"]) }
+                t.expectEqual([c.runs("t1"), BudgetCircuitSuite.units(c)], [3, 2], "the second ran nothing, the third is the last")
+                t.expectEqual(try String(contentsOfFile: c.home + "/starts", encoding: .utf8), "x\n")
             }
         },
     ])

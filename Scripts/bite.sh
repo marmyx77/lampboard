@@ -2823,20 +2823,12 @@ s = open(p).read()
 open(p, "w").write(s.replace("f.alreadyFailed = reasons.contains { PointlessContinuation.isContinuation($0) }", "f.alreadyFailed = false", 1))
 PY
 
-# A start that may be under way is no proof that the work went on.
-protect Sources/LampDKit/Budgets/BudgetBook+Stops.swift
-attack_platform Scripts/test-lampd.sh "a claim closed while its start is under way" "looked at while its start may be under way the claim waits" <<'PY'
-p = "Sources/LampDKit/Budgets/BudgetBook+Stops.swift"
-s = open(p).read()
-open(p, "w").write(s.replace('laterRun: try later("\\(failed) AND NOT (\\(starting))")', 'laterRun: try later(failed)', 1))
-PY
-
 # The ledger and the brakes (D255-D260).
 protect Sources/LampDKit/Costs/TranscriptCosts.swift
 attack_platform Scripts/test-lampd.sh "a run's own messages counted beside its receipt" "a run's own messages are in its receipt" <<'PY'
 p = "Sources/LampDKit/Costs/TranscriptCosts.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if let said = message.headless { return said }", "if message.headless != nil { return false }", 1))
+open(p, "w").write(s.replace("if try isARuns(message, source: source, tx: tx) {", "if try message.at < .distantPast && isARuns(message, source: source, tx: tx) {", 1))
 PY
 
 protect Sources/LampDKit/Budgets/BudgetBook+Stops.swift
@@ -2851,6 +2843,28 @@ attack_platform Scripts/test-lampd.sh "a run that goes on past its cap" "a run i
 p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if stopping { return true }", "if stopping { return false }", 1))
+PY
+
+# A cap's card is lampd's alone (D258): the fence, from its three sides.
+protect Sources/LampDKit/Budgets/BudgetItems.swift
+attack_platform Scripts/test-lampd.sh "an amount nobody offered taken from a card" "the raise of a card may be any amount" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetItems.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("entry.item.options.contains(where: { $0.id == said }) else", "!entry.item.options.isEmpty else", 1))
+PY
+
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent answering a cap's card" "every word of an agent's on a cap's card is refused" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let why = PersonOnly.refusal(caller(), to: \"answer for a cap\")", "let why = PersonOnly.refusal(caller(), to: \"answer for a cap\"), why.isEmpty", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetBook.swift
+attack_platform Scripts/test-lampd.sh "«keep stopped» that leaves a raise to go" "keep" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetBook.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("try stay(policy, incident)", "", 1))
 PY
 
 fi

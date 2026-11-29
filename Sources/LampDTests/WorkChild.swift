@@ -82,7 +82,7 @@ enum WorkChild {
         ex.control = Control(home: p.home)
         ex.bootId = "boot-1"
         // The brakes a check says are there (`WorkCrashSuite`, with the switch on).
-        if FileManager.default.fileExists(atPath: p.home + "/brakes") { ex.brakes = Set(RetrySwitch.Brake.allCases) }
+        if FileManager.default.fileExists(atPath: p.home + "/brakes") { ex.brakes = Set(RetrySwitch.Brake.allCases); RecoveryDesk.allowance = RecoverySuite.hourly }
         return ex
     }
 

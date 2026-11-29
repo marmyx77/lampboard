@@ -15,7 +15,17 @@ extension RecoverySuite {
         WorkF.switchOn(p)
         let m = Machine(p)
         m.executor.brakes = Set(RetrySwitch.Brake.allCases)
+        RecoveryDesk.allowance = hourly
         return m
+    }
+    /// The brake of these checks, in lane A's place: six in an hour, and 2, 4, 8, 15 minutes between two.
+    static let hourly: RecoveryDesk.Brake = { tx, project, item in
+        let mine = try tx.query("SELECT at FROM recoveryClaims WHERE project = ? AND item = ? AND outcome <> 'not_started' AND at > ? ORDER BY at DESC",
+                                [.text(project), .text(item), .text(EngineRowCodec.stamp(tx.at.addingTimeInterval(-3600)))]).compactMap { $0["at"]?.text.flatMap(EngineRowCodec.date) }
+        if mine.count >= 6 { return mine[5].addingTimeInterval(3600) }
+        guard let last = mine.first else { return nil }
+        let next = last.addingTimeInterval(min(15 * 60, 120 * pow(2, Double(mine.count - 1))))
+        return next > tx.at ? next : nil
     }
     static func off(_ p: LampDPaths) -> Machine { WorkF.shop(p); return Machine(p) }
 
@@ -53,6 +63,22 @@ extension RecoverySuite {
             }
         },
 
+        TestCase("with no brake put, nothing passes, though the retries are on: not the sweep, not a run's end, not a missing word") { t in
+            WorkF.with(t) { p in
+                let m = on(p)
+                RecoveryDesk.allowance = RecoveryDesk.noBrake
+                problem(p, "p1", at: t0 - 600)
+                guard case .capped = sweep(m, t0)["p1"] else { return t.fail("\(sweep(m, t0))") }
+                _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, text: "Look.", now: t0 + 1)
+                m.look(t0 + 2)
+                _ = m.run(t0 + 5, failure: odd)
+                for s in [10.0, 200, 4000] { round(m, t0 + s) }
+                t.expectEqual([claims(m), mine(m)], [[], []])
+                t.expectEqual(m.launcher.units.count, 1)
+                t.expectEqual(absent(m, "p1"), true, "and it is said")
+            }
+        },
+
         // theirs: server/src/__tests__/assigned-work-invariant.test.ts › assigned-work invariant sweep › a deploy-interrupted in_progress task with nothing pending gets exactly one continuation; the stranded sweep leaves it
         TestCase("E-R4: an item with no path while another of its role runs: one wake of its own, one run, no absence; its words without a code") { t in
             WorkF.with(t) { p in
@@ -80,6 +106,7 @@ extension RecoverySuite {
             }
         },
 
+        // theirs: server/src/__tests__/issue-recovery-actions.test.ts › preserves a concurrent %s decision when stale stranded recovery waits for the issue lock
         // theirs: server/src/__tests__/assigned-work-invariant.test.ts › assigned-work invariant sweep › re-runs the predicate under the row lock: a question asked after the first read stops the repair
         TestCase("E-R5: the facts are read again under the lock: what came between the look and the claim stops it") { t in
             WorkF.with(t) { p in
@@ -125,9 +152,7 @@ extension RecoverySuite {
         TestCase("E-R7: a role that cannot start: tried again after 2, 4, 8 minutes, six hours at most, and said; the moment it can, it goes") { t in
             WorkF.with(t) { p in
                 let m = on(p)
-                let kept = RecoveryDesk.allowance
                 RecoveryDesk.allowance = { _, _, _ in nil }
-                defer { RecoveryDesk.allowance = kept }
                 problem(p, "p1", at: t0 - 600)
                 // The folder it would work in is gone: no start can be.
                 let folder = ExecutorSuite.folder(p)
@@ -179,6 +204,10 @@ extension RecoverySuite {
             }
         },
 
+        // theirs: server/src/__tests__/assigned-work-invariant.test.ts › assigned-work invariant sweep › leaves a run owned by another live server alone, and settles one whose owner is proven gone
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › does not mistake a recycled PID for the old writer
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › keeps the task workspace when the old local writer is proven gone
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › leaves a task waiting on $title for the person
         TestCase("E-R2: the person's Stop of its run is a wait: it is not taken up again; nor a process that is not proven gone") { t in
             WorkF.with(t) { p in
                 let m = on(p)
@@ -187,7 +216,7 @@ extension RecoverySuite {
                 let run = m.runs()[0]
                 sql(p, "UPDATE runs SET state = 'cancelled', startedAt = ?, endedAt = ?, stopRequestedAt = ?, stopSource = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + 70)), .text(EngineRowCodec.stamp(t0 + 80)), .text(EngineRowCodec.stamp(t0 + 75)), .text(RunCancellation.Source.operator.rawValue), .text(run.id)])
                 for s in [300.0, 600, 4000] { t.expectEqual(sweep(m, t0 + s)["p1"], .ok, "\(s)"); m.look(t0 + s + 1) }
-                t.expectEqual(m.runs().count, 1, "\(mine(m))")
+                t.expectEqual(m.runs().count, 1, "\(m.said()) \(m.runs().map { "\($0.id) \($0.state) \($0.lane?.rawValue ?? "-") \($0.createdAt.timeIntervalSince(t0))" })")
                 // Lost, and its process recorded in another space of numbers: nobody is sure.
                 sql(p, "UPDATE runs SET state = 'failed', errorCode = 'process_lost', stopRequestedAt = NULL, stopSource = NULL, bootId = 'boot-1', pid = 4, processStart = '1 pid:[1] 00000000-0000-4000-8000-000000000000' WHERE id = ?", [.text(run.id)])
                 let boot = RunIdentity.spaceNow().flatMap(RunIdentity.parts)?.boot ?? ""

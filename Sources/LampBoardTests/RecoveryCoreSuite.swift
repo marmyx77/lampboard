@@ -55,7 +55,7 @@ enum RecoveryCoreSuite {
         TestCase("E-R2: each wait is a fact of its own, and a limit only while it is known when it ends") { t in
             let waits: [(A.Wait, (inout A.ItemFacts) -> Void)] = [
                 (.question, { $0.questions = 1 }), (.approval, { $0.approvals = 1 }), (.dependency, { $0.blockers = 1 }), (.dependency, { $0.children = 1 }),
-                (.review, { $0.reviewPending = true }), (.budget, { $0.budgetStop = true }), (.projectPaused, { $0.projectStopped = true }), (.rolePaused, { $0.paused = true }),
+                (.review, { $0.reviewPending = true }), (.budget, { $0.budgetStop = true }), (.userStop, { $0.projectStopped = true }), (.rolePaused, { $0.paused = true }),
                 (.rolePaused, { $0.invokable = false }), (.userStop, { $0.latest?.stoppedByPerson = true }), (.providerLimit, { $0.limitUntil = t0 + 600 }),
                 (.providerLimit, { $0.action = .init(cause: .providerQuota, ownerIsPerson: true, resumeAt: t0 + 600) }),
                 (.credential, { $0.action = .init(cause: .configuration, ownerIsPerson: true) }), (.credential, { $0.action = .init(cause: .signIn, ownerIsPerson: true) }),
@@ -138,6 +138,7 @@ enum RecoveryCoreSuite {
                 let one = ContinuationClass.of(code)
                 t.expect(one == .transient && one.attempts == 3 && one.base == 60, code)
             }
+            // theirs: server/src/__tests__/issue-recovery-actions.test.ts › does not retry %s errors
             for code in ["login_required", "account_action", "quota_action", "model_not_found", "max_budget", "refusal", "denied", "configuration", "queued_run_claim_rejected", "role_ended", "budget"] {
                 t.expect(ContinuationClass.of(code) == .never && ContinuationClass.never.attempts == 0, code)
             }
@@ -321,6 +322,9 @@ enum RecoveryCoreSuite {
             let calls = FreshContinuation.unverified([use("a", "Read", #"{"file_path":"/w/x"}"#), result("a"), "not json", use("b", "Bash", #"{"command":"git push origin main\nsecond line"}"#), #"{"type":"system"}"#])
             t.expectEqual(calls, [.init(id: "b", name: "Bash", detail: "git push origin main")])
             // theirs: server/src/services/fresh-continuation-fallback.test.ts › tells the agent the previous attempt was cut off and which actions are unverified
+            // theirs: server/src/services/fresh-continuation-fallback.test.ts › names the subtasks, comments and documents the cut-off run already created, so the fresh run does not repeat them
+            // theirs: server/src/services/fresh-continuation-fallback.test.ts › names the follow-up the cut-off run had read and its own final comment, so the agent answers once (t003)
+            // theirs: server/src/services/fresh-continuation-fallback.test.ts › does not list a follow-up edited after the cut-off run read it as already read; it is marked as changed
             let note = FreshContinuation.note(run: "r#1", unverified: calls, left: .init(read: ["«now»"], changed: ["«later»"], items: ["q1"], notes: ["b1"]))
             for words in ["run r#1) was cut off", "Bash «git push origin main»", "first check whether it took effect", "Answer each once", "never saw them: «later»", "wrote items q1; left notes on b1", "Do not write them again"] {
                 t.expect(note.contains(words), words)
@@ -334,6 +338,8 @@ enum RecoveryCoreSuite {
 
     static let said = TestSuite("Recovery: what is said of it", [
 
+        // theirs: server/src/__tests__/issue-recovery-actions.test.ts › enforces maxAttempts once and removes every automatic recovery path
+        // theirs: server/src/__tests__/issue-recovery-actions.test.ts › preserves legacy recovery ownership when new evidence is folded into an active action
         TestCase("E-R21: one record for a cause and what it depends on; the tries are spent once; who was made its owner keeps it") { t in
             let first = RecoveryAction(id: "a1", project: "shop", item: "i", role: "qa", cause: .stranded, fingerprint: "f", owner: .lampd, nextAction: "n", maxAttempts: 3, run: "r#1", at: t0)
             var same = first; same.updatedAt = t0 + 5
@@ -351,6 +357,7 @@ enum RecoveryCoreSuite {
             for owner in [RecoveryAction.Owner.person, .lampd, .role("qa")] { t.expectEqual(RecoveryAction.Owner(word: owner.word), owner) }
         },
 
+        // theirs: server/src/__tests__/issue-recovery-actions.test.ts › routes %s recovery through the cause-keyed playbook
         TestCase("E-R21: each cause has its words: what happened, the next step, and no code of ours") { t in
             for cause in RecoveryAction.Cause.allCases {
                 let seed = RecoveryNotice.seed(cause, title: "Ship it", role: "qa", attempts: 3, why: "exit 1\nsecond line")
@@ -418,6 +425,7 @@ enum RecoveryCoreSuite {
                 // theirs: server/src/services/recovery/successful-run-handoff.test.ts › successful run handoff decision › does not queue for a run woken by source_scoped_recovery_action
                 ("recovery action run owns its own follow-up path", { $0.reasons = [.recoveryRestored] }),
                 // theirs: server/src/services/recovery/successful-run-handoff.test.ts › successful run handoff decision › does not queue when the issue already has a valid disposition
+                // theirs: server/src/services/recovery/successful-run-handoff.test.ts › successful run handoff decision › does not queue when a successful run records an accepted next-action path
                 ("item status done is a valid disposition", { $0.status = .done }),
                 // theirs: server/src/services/recovery/successful-run-handoff.test.ts › successful run handoff decision › does not loop from a corrective handoff run
                 ("source run is already a corrective handoff run", { $0.reasons = [.successHandoff] }),

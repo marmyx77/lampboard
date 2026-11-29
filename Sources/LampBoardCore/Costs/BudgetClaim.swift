@@ -36,8 +36,8 @@ public struct BudgetStop: Codable, Sendable, Equatable {
         /// The execution still waits where the cap left it.
         public var parkedHere: Bool
         public var laterRun: Bool
-        /// A run after it that is not proven to have started, nor not to: a start of ours whose process was killed, maybe.
-        public var laterStarting = false
+        /// A start of it is on its way, or its dispatcher died in the middle of it.
+        public var starting: Bool
         /// The person's pause, STOP: what holds it besides.
         public var holds: [Engine.RoleHold]
         /// A cap that holds it still.
@@ -45,11 +45,11 @@ public struct BudgetStop: Codable, Sendable, Equatable {
         /// Where its role stands; nil for one that keeps no life.
         public var role: RoleState?
         /// Nothing holds it but a cap.
-        public var isCappedAlone: Bool { !byPerson && !laterRun && !laterStarting && parkedHere && holds.allSatisfy { $0 == .budget } && (role == nil || role == .ready) && run.map { $0.isEnded } ?? true && run != .succeeded }
+        public var isCappedAlone: Bool { !byPerson && !laterRun && parkedHere && holds.allSatisfy { $0 == .budget } && (role == nil || role == .ready) && run.map { $0.isEnded } ?? true && run != .succeeded }
 
-        public init(run: RunState?, byPerson: Bool = false, parkedHere: Bool = true, laterRun: Bool = false, holds: [Engine.RoleHold] = [], capped: Bool = false, role: RoleState? = nil) {
+        public init(run: RunState?, byPerson: Bool = false, parkedHere: Bool = true, laterRun: Bool = false, starting: Bool = false, holds: [Engine.RoleHold] = [], capped: Bool = false, role: RoleState? = nil) {
             self.run = run; self.byPerson = byPerson; self.parkedHere = parkedHere
-            self.laterRun = laterRun; self.holds = holds; self.capped = capped; self.role = role
+            self.laterRun = laterRun; self.starting = starting; self.holds = holds; self.capped = capped; self.role = role
         }
     }
 
@@ -67,7 +67,7 @@ public struct BudgetStop: Codable, Sendable, Equatable {
     public static func next(_ f: Facts) -> Next {
         if f.byPerson { return .abandon("stopped_by_person") }
         if f.laterRun { return .abandon("work_continued_or_task_changed") }
-        if f.laterStarting { return .wait("a start of it is under way") }
+        if f.starting { return .wait("its start is not told yet") }
         if let run = f.run {
             if run.isLive || run == .queued || run == .scheduled { return .wait("its stop is being delivered") }
             if run == .succeeded { return .abandon("run_not_stopped") }

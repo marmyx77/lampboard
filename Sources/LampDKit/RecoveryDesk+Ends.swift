@@ -53,9 +53,13 @@ extension RecoveryDesk {
         let budget = one.record.team.map { TaskExecutor.budgetBlocks(paths, project: $0.project, role: $0.role, account: TaskExecutor.accountKey(one.record.spec)) != nil } ?? false
         let stopped = RegistroSwitches(paths: paths).stopped(project: TaskExecutor.project(one.record))
         let gone = gone(one.run.id, executor)
+        let item = one.wakes.compactMap(\.item).first ?? one.record.id
+        if on, ((try? Store.open(paths, now: { now }).read { try Self.allowance($0, TaskExecutor.project(one.record), item) }) ?? nil) != nil { return false }
         let note = on && one.run.state != .succeeded && !one.successor ? cutNote(run: one.run.id, state: state) : nil
         return (try? TaskLedger(paths: paths).transact(now: now) { tx -> Bool in
             guard try tx.query("SELECT 1 FROM recoveryRuns WHERE run = ?", [.text(one.run.id)]).isEmpty else { return false }
+            // Over every road, the same brake: what it holds back is looked at again.
+            if on, try Self.allowance(tx, TaskExecutor.project(one.record), one.wakes.compactMap(\.item).first ?? one.record.id) != nil { return false }
             if one.run.errorCode == "process_lost" { try noteLoss(tx, one, executor: executor) }
             let judged = try decide(tx, one, state: state, budget: budget, stopped: stopped, note: note, gone: gone)
             var verdict = "", wakeId: String?, asked = false

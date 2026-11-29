@@ -11,18 +11,12 @@ struct RecoveryDesk {
     /// How far back an ended run is looked at.
     static let endsWindow: TimeInterval = 86_400
 
-    /// Whether an item may be taken up again by itself now; nil when it may, else when.
-    /// Lane A's cap over every automatic road takes its place (E-T9, E-R6); until then this
-    /// one, over what recovery itself started, and as strict.
-    nonisolated(unsafe) package static var allowance: (StoreTransaction, _ project: String, _ item: String) throws -> Date? = { tx, project, item in
-        let hour = tx.at.addingTimeInterval(-3600)
-        let mine = try tx.query("SELECT at FROM recoveryClaims WHERE project = ? AND item = ? AND outcome <> 'not_started' AND at > ? ORDER BY at DESC",
-                                [.text(project), .text(item), .text(EngineRowCodec.stamp(hour))]).compactMap { $0["at"]?.text.flatMap(EngineRowCodec.date) }
-        if mine.count >= 6 { return mine[5].addingTimeInterval(3600) }
-        guard let last = mine.first else { return nil }
-        let next = last.addingTimeInterval(min(15 * 60, 120 * pow(2, Double(mine.count - 1))))
-        return next > tx.at ? next : nil
-    }
+    /// Whether an item may be taken up by itself now: nil when it may, else when it is looked at
+    /// again. The cap over every automatic road together (E-T9, E-R6) is lane A's, and is put
+    /// here; while nobody has put one, nothing passes.
+    typealias Brake = (StoreTransaction, _ project: String, _ item: String) throws -> Date?
+    static let noBrake: Brake = { tx, _, _ in tx.at.addingTimeInterval(3600) }
+    nonisolated(unsafe) static var allowance: Brake = noBrake
 
     // MARK: actions
 

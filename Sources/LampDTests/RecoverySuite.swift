@@ -43,7 +43,7 @@ enum RecoverySuite {
                 // The claim is stale, and the start may still be under way.
                 sql(c, "UPDATE budgetStops SET claimedAt = ?", [ago(BudgetStop.claimStale + 5)])
                 c.lampd(["round"])
-                t.expectEqual(BudgetCircuitSuite.stop(c, "t1#1").map { "\($0.claim.rawValue) \($0.outcome ?? "-")" }, "pending a start of it is under way", "not closed as work that went on")
+                t.expectEqual(BudgetCircuitSuite.stop(c, "t1#1").map { "\($0.claim.rawValue) \($0.outcome ?? "-")" }, "pending its start is not told yet", "not closed as work that went on")
                 // Past any launch: proven never to have been.
                 sql(c, "UPDATE runs SET updatedAt = ? WHERE id = 't1#2'", [ago(TaskExecutor.launchLost + 5)])
                 c.lampd(["round"])

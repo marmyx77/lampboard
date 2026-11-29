@@ -84,14 +84,16 @@ enum TeamWorkSuite {
             let v = verdicts(events)
             t.expectEqual(v["q"], .waiting(.question))
             t.expectEqual(v["o"], .waiting(.approval))
-            t.expectEqual(v["x"], .violation(.noPendingPath), "a limit nobody knows the end of is no wait")
-            t.expectEqual(verdicts(events, roles: ["coder": with { $0.limitUntil = at(60) }])["x"], .waiting(.providerLimit))
+            t.expectEqual(v["x"], .waiting(.providerLimit))
+            t.expectEqual(verdicts(events, roles: ["coder": with { $0.limitUntil = at(1) }])["x"], .violation(.noPendingPath), "known to be over, it is no wait")
             t.expectEqual(v["r"], .waiting(.review))
             t.expectEqual(v["w"], .waiting(.credential))
             t.expectEqual(v["u"], .violation(.unknownBlock))
             t.expectEqual(v["p"], .violation(.noPendingPath), "a problem with no probe and nobody on it")
         },
 
+        // theirs: server/src/services/recovery/assigned-work-invariant.ts#AssignedWorkFacts at dadbc495 (activeRuns: «for this task»), as in
+        // theirs: server/src/__tests__/assigned-work-invariant.test.ts › assigned-work invariant sweep › a recovery block whose task already has a queued run is lifted without a second run
         TestCase("E-R1: a run, or a wake, of one item is no path for another of the same role") { t in
             let events = created(item("mine", .problem, role: "qa"), item("other", .problem, role: "qa"), item("woken", .problem, role: "qa"))
             let v = verdicts(events, items: ["mine": running("run-1"), "woken": with { $0.pendingWakes = 1 }], roles: ["qa": running("run-1")])
@@ -121,6 +123,7 @@ enum TeamWorkSuite {
             t.expectEqual(say, "b (coder): blocked, it says on dependency, and nothing here is that")
         },
 
+        // theirs: server/src/__tests__/issue-recovery-actions.test.ts › does not create nested recovery artifacts when issue-backed fallback work itself fails
         TestCase("E-R24: what lampd wrote is a notice, not work: an absence of a whole day breeds no other; given to a role, it is that role's") { t in
             guard let one = AssignedWork.violations(RegistroState(events: created(item("x", .problem, role: "qa"))), project: "shop", facts: .init(now: at(10))).first else { return t.fail("no absence") }
             let absence = AssignedWork.problem(one, project: "shop", account: "default", now: at(0))
@@ -170,7 +173,7 @@ enum TeamWorkSuite {
 
         TestCase("Piece 3: with STOP on, everything waits on the person; an absence becomes one item with its identity") { t in
             let events = created(item("u", .blocked, role: "qa"))
-            t.expectEqual(verdicts(events, stopped: true)["u"], .waiting(.projectPaused))
+            t.expectEqual(verdicts(events, stopped: true)["u"], .waiting(.userStop))
             guard let finding = AssignedWork.violations(RegistroState(events: events), project: "shop", facts: .init(now: at(10))).first
             else { return t.fail("no absence") }
             let problem = AssignedWork.problem(finding, project: "shop", account: "default", now: at(10))

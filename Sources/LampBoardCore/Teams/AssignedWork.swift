@@ -111,7 +111,8 @@ public enum AssignedWork {
         case .onlyYou, .roleProposal: f.approvals += persons ? 1 : 0
         case .readyToTry: f.reviewPending = true
         case .delivered: f.reviewPending = entry.givenTo != nil
-        case .quotaExhausted: break
+        // The card is the wait, unless it is known that the window is open again.
+        case .quotaExhausted: f.limitUntil = f.limitUntil ?? .distantFuture
         case .blocked:
             f.status = .blocked
             f.blockedAt = f.blockedAt ?? entry.openedAt

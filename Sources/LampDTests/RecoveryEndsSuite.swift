@@ -48,6 +48,9 @@ extension RecoverySuite {
 
         // theirs: server/src/modules/wake-queue/application/use-cases.test.ts › carries the chain's retry accounting into an immediate continuation
         // theirs: server/src/modules/wake-queue/application/use-cases.test.ts › escalates through the recovery port for a blocked outcome, after the transaction resolves
+        // theirs: server/src/__tests__/issue-recovery-actions.test.ts › escalates stranded assigned work into a source action instead of a recovery issue
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › continues a task whose run ended with $errorCode in exactly one fresh run from saved work
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › falls back for a failure code nobody has classified yet
         TestCase("E-W12: a run that fails for its own fault: one continuation, told what was cut; that one fails too: one card with the cause and the next step, and nothing more") { t in
             WorkF.with(t) { p in
                 let m = on(p)
@@ -75,6 +78,9 @@ extension RecoverySuite {
         },
 
         // theirs: server/src/modules/wake-queue/application/use-cases.test.ts › does not re-queue or escalate a run a person stopped (%s)
+        // theirs: server/src/__tests__/issue-recovery-actions.test.ts › stands down while the latest run was cancelled by a board operator
+        // theirs: server/src/__tests__/issue-recovery-actions.test.ts › stands down after an operator interrupt cancellation
+        // theirs: server/src/__tests__/issue-recovery-actions.test.ts › classifies model lookup failures as configuration incomplete without waking a recovery owner
         TestCase("E-W12: not after the person's Stop, nor a cap's, nor for what wants a hand; after a control-plane end, yes") { t in
             for (code, asked) in [(#"{"category":"loginRequired","detail":"sign in","resetsAt":null}"#, false), (#"{"category":"modelNotFound","detail":"no model","resetsAt":null}"#, false)] {
                 WorkF.with(t) { p in
@@ -95,6 +101,7 @@ extension RecoverySuite {
                 t.expectEqual(mine(m), [], "a person stopped it")
                 t.expectEqual(m.launcher.units.count, 1)
             }
+            // theirs: server/src/__tests__/issue-recovery-actions.test.ts › still recovers system-cancelled runs with no operator attribution
             // theirs: server/src/modules/wake-queue/application/use-cases.test.ts › still recovers a control-plane cancelled run that no person stopped
             WorkF.with(t) { p in
                 let m = on(p)
@@ -170,6 +177,7 @@ extension RecoverySuite {
             }
         },
 
+        // theirs: server/src/__tests__/assigned-work-invariant.test.ts › assigned-work invariant sweep › a running run whose owner is proven gone is settled first, then the task gets its continuation within the bound
         TestCase("E-R12, E-R10: the machine starts again in the middle of a run: proven dead at the first look, with what is known of it, and gone on with once") { t in
             WorkF.with(t) { p in
                 let m = on(p)
@@ -190,6 +198,8 @@ extension RecoverySuite {
             }
         },
 
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › starts no run for a task that finished while its continuation was pending
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › relies on saved input only while it still holds an undelivered message (already taken by the cut-off run: %s)
         TestCase("E-W24: a retry that waits, and its item closed meanwhile: cancelled, «item closed»; with the person's answer on it, the answer is read all the same") { t in
             for answered in [false, true] {
                 WorkF.with(t) { p in
@@ -265,6 +275,7 @@ extension RecoverySuite {
             }
         },
 
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › delivers a committed continuation after a crash before its run was created
         TestCase("E-R5, E-W12: killed -9 at each point of the claim and of a run's end, a hundred times: no item without its run, none with two at once, no claim left open") { t in
             WorkF.with(t) { p in
                 _ = on(p)
@@ -336,6 +347,7 @@ extension RecoverySuite {
             }
         },
 
+        // theirs: server/src/services/fresh-continuation-fallback.test.ts › continues an interrupted governed action as a fresh run, never a replay, and keeps the audit trail
         TestCase("E-R22: killed -9 in the middle of a git push: the run that goes on is told of that push, to look before it does it again; what had a result is not in it") { t in
             with(t) { c in
                 func use(_ id: String, _ command: String) -> String {
@@ -362,6 +374,7 @@ extension RecoverySuite {
                 var executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary, windows: { _ in .none },
                                             environment: ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
                 executor.brakes = Set(RetrySwitch.Brake.allCases)
+                RecoveryDesk.allowance = hourly
                 executor.control = SystemctlControl(tool: c.home + "/bin/systemctl")
                 sql(c, "DELETE FROM recoveryRuns")
                 EngineCircuitSuite.agent(c, [CostCircuit.ended(1)])

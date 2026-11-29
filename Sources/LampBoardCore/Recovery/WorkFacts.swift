@@ -33,7 +33,6 @@ extension AssignedWork {
         case providerLimit = "provider_limit"
         case budget, credential
         case rolePaused = "role_paused"
-        case projectPaused = "project_paused"
         case userStop = "user_stop"
         case declaredBlock = "declared_block"
         case confirmation
@@ -232,7 +231,8 @@ extension AssignedWork {
         if f.blockers > 0 || f.children > 0 { return .dependency }
         if f.reviewPending { return .review }
         if f.budgetStop { return .budget }
-        if f.projectStopped { return .projectPaused }
+        // STOP, the machine's or the project's: the person's, and nobody else's.
+        if f.projectStopped { return .userStop }
         if f.paused || !f.invokable { return .rolePaused }
         if f.latest?.stoppedByPerson == true { return .userStop }
         // A limit is a wait only while it is known when it ends.

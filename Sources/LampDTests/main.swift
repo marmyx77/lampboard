@@ -64,6 +64,7 @@ let suites: [TestSuite] = [
     RecoverySuite.sweeps,
     RecoverySuite.endings,
     RecoverySuite.circuit,
+    RecoverySuite.actionsKept,
     StoreSuite.suite,
     StoreImportSuite.suite,
     StoreCrashSuite.suite,
