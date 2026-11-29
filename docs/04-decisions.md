@@ -8528,3 +8528,41 @@ An account is its folder's name in the home, and its name with where it is outsi
 folders of one name are two accounts and two files.
 
 **Signal to revisit.** A provider with no such endpoint.
+
+## D331 · An item is in one run's hands, and the engine keeps one lock where Paperclip keeps two
+
+**Decided.** `work.run` is the one hold on an item: written in the transaction that asks, by a
+compare-and-set on the row read in it; let go in the same write that ends the run. Paperclip's
+checkout run and execution run are one here, so there is no second look after a lost update.
+A hold whose run has ended, or is not there, is taken over by its own role and said so. Where
+an item stands after its run is what its agent said (`in_review`, `blocked`, back to be done);
+a run in which nothing worked gives it back by itself. What is *done* is the Registro's word
+alone: a piece of work follows the item it is (`CheckoutDesk.follow`), so there is one truth.
+
+**Why.** Two roles on one item, or one role twice, is work done twice and paid twice; two
+places that say «done» end by saying two things.
+
+**Signal to revisit.** Two runs that must share an item.
+
+## D332 · Who works is the process, and no team's work reaches another's
+
+**Decided.** `lampd work take|release|review|block` is a run's alone. Which run is told by the
+processes above whoever asks (the one its exec recorded, by its number and its start) and by the
+unit it is in; a program that shed both is in no run and takes nothing. Whose work an item is
+(`assign`, `depends`, `part`) is the person's word, or that team's director's from its own run.
+What waits for what, and what is part of what, stays within one project, and never in a ring.
+
+**Why.** A word, a variable or a file is written by whoever wants to; a wake across teams by a
+trigger an agent can write was twenty runs in seventy-three seconds.
+
+**Signal to revisit.** The person's verbs signed by a device.
+
+## D333 · lampd runs the roles of a team only behind a word of its own, off
+
+**Decided.** `RoleSwitch` (`rolesRun` in the store): with it off, as it is, lampd starts a team's
+director and nobody else, as before; the receipts of the other roles' wakes are written and
+wait. No verb, no socket and no configuration writes the word.
+
+**Why.** An update that began to start roles would be something automatic switched on by nobody.
+
+**Signal to revisit.** The owner's yes, with retries' brakes in.
