@@ -109,7 +109,7 @@ extension RegistroCommand {
         case .accepted(let accepted): item = accepted
         case .toDirector(let blocked): item = blocked
         }
-        let lacks = ItemFormat.lacks(item)
+        let lacks = ItemFormat.lacks(item, form: o.flag("form"))
         if !lacks.isEmpty, format == .enforce {
             return .failed(([language.map { "not written. \($0)" } ?? "not written."] + lacks).joined(separator: "\n  "))
         }

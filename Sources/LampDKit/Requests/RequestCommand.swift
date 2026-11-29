@@ -16,6 +16,7 @@ public enum RequestCommand {
         var words = args
         if let at = words.firstIndex(of: "--request") { words.removeSubrange(at...(at + 1)) }
         if words.first.map({ $0.hasPrefix("--") }) ?? true { words.insert("new", at: 0) }
+        words.append("--form")
         func add(_ name: String, _ value: String?) {
             guard let value, !value.isEmpty, o.value(name) == nil else { return }
             words += ["--\(name)", value.hasPrefix("--") ? " " + value : value]

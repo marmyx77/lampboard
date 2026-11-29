@@ -53,8 +53,9 @@ public enum RecoveryWords {
         }
         lines.append("In order of preference: (1) send it back to \(owner) with what to do again; (2) fix the runtime, the adapter or the folder, then send it back; "
                      + "(3) give it to another role with the right work; (4) hand it to the person, as an item.")
-        lines += ["- recovery cause: \(r.cause)", "- failure summary: \(r.failure ?? "unknown")", "- original owner: \(owner)",
-                  "- recovery attempt: \(r.attempt.map(String.init) ?? "unknown")\(r.maxAttempts.map { "/\($0)" } ?? "")", "- next action: \(r.nextAction ?? "unknown")"]
+        let line = WakePrompt.line
+        lines += ["- recovery cause: \(line(r.cause))", "- failure summary: \(line(r.failure ?? "unknown"))", "- original owner: \(line(owner))",
+                  "- recovery attempt: \(r.attempt.map(String.init) ?? "unknown")\(r.maxAttempts.map { "/\($0)" } ?? "")", "- next action: \(line(r.nextAction ?? "unknown"))"]
         return lines.joined(separator: "\n")
     }
 

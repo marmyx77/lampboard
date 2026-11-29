@@ -8136,6 +8136,10 @@ verbs, move it and post what the Registro has to say in the same write.
   history: it holds nothing, comes back to To do only with its agent's `--back`, and may be
   answered after its task is done. A cancelled task closes history too. Nothing new is asked for
   a closed task.
+- A verdict that stands is not changed by a second one, and the second is refused with what
+  stands: a person told «said already» takes it for written. So is whatever comes after the end
+  and is not that very answer.
+- A length is counted as Paperclip's is, in units, or code points in the form.
 - The phone and the Mac read a form beside its row (`facts.request`, versioned, docs/10) and
   answer it in the desk's own step, the one the terminal takes; what is slow in it — a form's
   patterns — is done before the step. An app that knows no forms reads what it always read.
@@ -8177,9 +8181,16 @@ then noise.
 **Decided.** The executor tells a run's process whose it is (`LAMPBOARD_RUN_PROJECT`, and the
 role of its team). Inside one, `lampd` takes a command on an item of that project, or given to
 that role; every other is refused with the reason, and so is `item list`, `stats` or `prior`
-with no `--project`. The verbs that are the person's or the machine's — an answer, a closing,
-a gift, STOP, *away* — are refused whole.
+with no `--project`. The rest of `lampd` is refused whole, by a list of what a run may call and
+not of what it may not: a verb added tomorrow is not a run's until somebody says it is. So a run
+reads no other project's Inbox, Today or transcripts, and starts, resumes or carries out no
+other run. Its own hooks (`guard`, `skill`) run inside it whoever it is.
 
+- It signs with its own name, its own role and its own conversation. Nowhere does an agent sign
+  as the person.
+- A newer question takes the place of an older one only when whoever runs `item new` owns both:
+  its conversation is read from what the nearest agent's program gave its child, its role from
+  its run, never from `--session` or `--role`.
 - The person at a terminal, the Mac and the phone carry no scope and keep what they have.
 - A conversation somebody opened carries none either: what it may do is as before.
 - Whose a run is, is read as D232 reads who runs a command: the unit in the cgroup, whose task

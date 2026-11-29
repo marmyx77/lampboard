@@ -46,22 +46,26 @@ final class RequestShape {
 
     func has(_ name: String) -> Bool { raw(name) != nil }
 
-    /// Text. Trimmed unless it is kept as written; its length counted in characters as
-    /// the person sees them.
-    func text(_ name: String, max: Int, min: Int = 0, needed: Bool = false, verbatim: Bool = false) -> String? {
+    /// Text. Trimmed unless it is kept as written; its length counted as theirs is, in UTF-16
+    /// units, or in code points where theirs counts those (the form): one letter may carry any
+    /// number of marks, and they are all on the page.
+    func text(_ name: String, max: Int, min: Int = 0, needed: Bool = false, verbatim: Bool = false, points: Bool? = nil) -> String? {
         guard let value = raw(name) else {
             if needed { fail(name, "is needed") }
             return nil
         }
         guard case .string(let written) = value else { fail(name, "is not text"); return nil }
         let text = verbatim ? written : written.trimmed
-        if text.count < min { fail(name, min == 1 ? "is empty" : "is shorter than \(min) characters"); return nil }
-        if text.count > max { fail(name, "is longer than \(max) characters"); return nil }
+        let count = points ?? verbatim ? text.unicodeScalars.count : text.utf16.count
+        if count < min || (min > 0 && text.trimmed.isEmpty) { fail(name, min == 1 ? "is empty" : "is shorter than \(min) characters"); return nil }
+        if count > max { fail(name, "is longer than \(max) characters"); return nil }
         return text
     }
 
     func flag(_ name: String) -> Bool? {
-        guard let value = raw(name) else { return nil }
+        let value = raw(name)
+        if value == nil, fields[name] != nil { fail(name, "is true or false: left out when it is neither") }
+        guard let value else { return nil }
         guard case .bool(let flag) = value else { fail(name, "is true or false"); return nil }
         return flag
     }
@@ -113,7 +117,7 @@ final class RequestShape {
         guard let items = list(name, count) else { return nil }
         var out: [String] = []
         for (index, item) in items.enumerated() {
-            guard case .string(let text) = item, !text.trimmed.isEmpty, text.trimmed.count <= max else {
+            guard case .string(let text) = item, !text.trimmed.isEmpty, text.trimmed.utf16.count <= max else {
                 problems.append(RequestProblem("\(place(name))[\(index)]", "is text of at most \(max) characters"))
                 continue
             }

@@ -107,8 +107,8 @@ extension ItemRequest {
 
     /// What a written answer lacks of its question's rule, its pattern apart.
     static func problem(_ text: String, _ rule: QuestionSet.Validation) -> String? {
-        if let min = rule.minLength, text.count < min { return "needs at least \(min) characters" }
-        if let max = rule.maxLength, text.count > max { return "takes at most \(max) characters" }
+        if let min = rule.minLength, text.unicodeScalars.count < min { return "needs at least \(min) characters" }
+        if let max = rule.maxLength, text.unicodeScalars.count > max { return "takes at most \(max) characters" }
         guard let input = rule.input, input != .text else { return bounds(Double(text.trimmed), rule, asked: false) }
         guard let n = Double(text.trimmed), n.isFinite else { return "takes a number" }
         if input == .integer, n.rounded() != n { return "takes a whole number" }
@@ -173,8 +173,15 @@ extension ItemRequest {
             let verdict = v.choice("verdict", ItemVerdicts.Verdict.self, needed: true)
             let reason = v.text("reason", max: 4000)?.nilIfEmpty
             guard list.things.contains(where: { $0.id == id }) else { v.fail("id", "Unknown item verdict id: \(id)"); return id }
-            // The first verdict of a thing is the one that stands.
-            guard let verdict, !before.contains(id) else { return id }
+            guard let verdict else { return id }
+            // The first verdict of a thing is the one that stands: the same again is no harm, and
+            // another is refused, so that nobody takes it for written.
+            if before.contains(id) {
+                if let stands = Self.stands(rows[id]), stands.verdict != verdict.rawValue || (reason != nil && reason != stands.reason) {
+                    v.fail("verdict", "\(id) is judged already: \(stands.verdict)")
+                }
+                return id
+            }
             if !list.verdicts.contains(verdict) { v.fail("verdict", "Verdict \(verdict.rawValue) is not enabled for this item verdict request") }
             if list.reasonOn.contains(verdict), reason == nil { v.fail("reason", "A reason is required when verdict is \(verdict.rawValue)") }
             var row: [String: Engine.JSON] = ["id": .string(id), "verdict": .string(verdict.rawValue), "by": .string(by),
@@ -190,6 +197,12 @@ extension ItemRequest {
         let complete = ordered.count == list.things.count
         let result = Self.result("resolved", ["complete": .bool(complete), "items": .array(ordered)])
         return RequestOutcome(event: complete ? .answer : nil, result: result, words: RequestWords.verdicts(list, rows: rows, new: new, complete: complete), resolved: new)
+    }
+
+    private static func stands(_ row: Engine.JSON?) -> (verdict: String, reason: String?)? {
+        guard case .object(let fields)? = row, case .string(let verdict)? = fields["verdict"] else { return nil }
+        if case .string(let reason)? = fields["reason"] { return (verdict, reason) }
+        return (verdict, nil)
     }
 
     /// The verdicts given so far, by thing.

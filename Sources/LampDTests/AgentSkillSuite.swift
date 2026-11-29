@@ -200,6 +200,13 @@ enum AgentSkillSuite {
                 "item note --item open --text hi", "item new --project blog --kind question --title x", "item new --project shop --kind question --title y --with open",
                 "item probe --project blog --identity k --ok", "item product add --item theirs --type branch --title x", "item product move --product \(theirs) --to merged",
                 "item product list --item theirs", "item product add --item mine --type branch --title x", "item resolve --item mine --result done", "item new --project shop --kind question --title mine-too --id mine2",
+                "item new --project shop --kind question --title c --cause open", "item new --project shop --kind question --title p --prior open", "item done", "item digest --project shop",
+                "item new --project shop --kind question --title s --session 2f9a1b2c-3d4e-4f50-8a61-72839405a6b7", "item new --project shop --kind question --title a --author person",
+                "item new --project shop --kind question --title r --role qa", "item say --item mine --text hi --by you", "item say --item mine --text hi --by ceo", "item new --project shop --kind question --title m --author marketing",
+                // Nothing else of lampd is a run's: not what reads every project, and not what starts another run.
+                "inbox", "inbox --json", "today", "status", "rows", "doctor", "agents", "collect", "handoff --session \(session)", "tokens --session \(session)",
+                "task run --spec $HOME/blog.json", "task start --spec $HOME/blog.json", "task resume --id t1", "task exec --id t1 --run 1", "task list", "round",
+                "team check $HOME/blog", "team apply --folder $HOME/blog --files -", "team wake --project blog", "team done --project blog", "team log --project blog", "team live",
                 "item answer --item open --text yes --device phone", "item close --item open --reason done", "item respond --item open --response {}", "stop", "away on", "item give --item mine --to blog",
             ]
             var script = ["#!/bin/bash", "cat > /dev/null", "echo '{\"type\":\"system\",\"session_id\":\"\(session)\"}'"]
@@ -215,7 +222,7 @@ enum AgentSkillSuite {
                 t.expectEqual(text("rc.\(n)"), taken.contains(line) ? "0" : "1", "\(line): \(text("err.\(n)"))")
                 if !taken.contains(line) {
                     let why = text("err.\(n)")
-                    t.expect(["another project", "say --project shop", "is not a run's", "is not one a run uses"].contains { why.contains($0) }, "\(line): \(why)")
+                    t.expect(["another project", "say --project shop", "is not a run's", "is not one a run uses", "not a run's", "another conversation", "its own name", "no role's", "unknown"].contains { why.contains($0) }, "\(line): \(why)")
                 }
             }
             let state = RegistroStore(paths: paths(lampd.home)).state()
@@ -263,6 +270,42 @@ enum AgentSkillSuite {
             t.expectEqual(lampd.run(["item", "withdraw", "--item", "theirs"]).code, 0, "the person's, from a terminal")
         },
 
+        TestCase("the run's own hooks run inside it: the guard still says no, and the manual is still read") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let call = #"{"tool_name":"Bash","cwd":"/w/shop","tool_input":{"command":"lampd item answer --item q --text yes --device phone"}}"#
+            t.expectEqual(lampd.run(["stop"]).code, 0)
+            func guarded(_ environment: String) -> RealLampD.Out { RealLampD.run("/bin/bash", ["-c", "\(environment) exec \(lampd.binary) guard"], home: lampd.home, input: call) }
+            let outside = guarded(""), inside = guarded("LAMPBOARD_RUN_PROJECT=shop"), unknown = guarded("LAMPBOARD_RUN_PROJECT=")
+            t.expect(outside.out.contains("deny"), "the case needs a call it refuses: \(outside.out)\(outside.err)")
+            t.expectEqual([inside.code, unknown.code], [0, 0], inside.err)
+            t.expectEqual(inside.out, outside.out)
+            let scope = RunScope(project: "")
+            for args in [["guard"], ["skill"], ["skill", "hook"], ["version"]] { t.expectNil(scope.refusal(args, state: { RegistroState() }, product: { _ in nil }), "\(args)") }
+        },
+
+        TestCase("a verb added to lampd is no run's until it is put on its list: every verb of the table, one by one") { t in
+            let scope = RunScope(project: "shop"), theirs: Set<String> = ["guard", "skill", "version", "--version"]
+            for verb in LampDArguments.verbs where verb.path.first != "item" {
+                let why = scope.refusal(verb.path, state: { RegistroState() }, product: { _ in nil })
+                t.expectEqual(why == nil, theirs.contains(verb.path.first ?? ""), "\(verb.path): \(why ?? "let in")")
+            }
+            let named = RunScope.byItem.union(RunScope.byProject).union(["product"])
+            for verb in LampDArguments.verbs where verb.path.first == "item" && !named.contains(verb.path.dropFirst().first ?? "") {
+                t.expect(scope.refusal(verb.path + ["--item", "q", "--project", "shop"], state: { RegistroState() }, product: { _ in nil }) != nil, "\(verb.path)")
+            }
+        },
+
+        TestCase("the executor's step is its own unit's: not another's, and not a run's") { t in
+            func refusal(_ task: String, _ unit: String, _ above: [[String: String]] = []) -> String? {
+                RunScope.execRefusal(task: task, cgroup: unit.isEmpty ? "" : "0::/user.slice/lampboard-task-\(unit).service\n", above: above)
+            }
+            t.expectNil(refusal("shop-1", "shop-1"))
+            t.expectNil(refusal("shop-1", ""), "started by hand, outside any run")
+            t.expect(refusal("blog-1", "shop-1") != nil, "another's")
+            t.expect(refusal("shop-1", "shop-1", [[:], ["LAMPBOARD_RUN_PROJECT": "shop"]]) != nil, "from inside its run")
+            t.expect(refusal("blog-1", "", [["LAMPBOARD_RUN_PROJECT": "shop"]]) != nil, "from inside a run with no unit")
+        },
+
         TestCase("what is given to its role is a run's, and to another role's is not; whose it is comes from its team, else from its folder") { t in
             let asked = RegistroEvent(at: Date(), .created(RegistroItem(id: "q", kind: .question, title: "q", owner: ItemOwner(project: "blog"), account: "a", author: "x",
                                                                        source: ItemSource(text: "q", via: "lampd item"), createdAt: Date())))
@@ -271,6 +314,10 @@ enum AgentSkillSuite {
             t.expectNil(refusal(RunScope(project: "shop", role: "qa")))
             t.expectNil(refusal(RunScope(project: "blog")))
             for scope in [RunScope(project: "shop"), RunScope(project: "shop", role: "ceo")] { t.expect(refusal(scope) != nil, "\(scope)") }
+            let gone = RegistroState(events: [asked, RegistroEvent(at: Date(), .ownerGone(owner: "blog", to: "shop/qa"))])
+            func passed(_ scope: RunScope) -> String? { scope.refusal(["item", "say", "--item", "q", "--text", "x"], state: { gone }, product: { _ in nil }) }
+            t.expectNil(passed(RunScope(project: "shop", role: "qa")), "passed to it when its owner was gone")
+            t.expect(passed(RunScope(project: "shop", role: "ceo")) != nil, "and to no other")
             t.expectNil(RunScope(environment: [:]), "the person's has none")
             let inner = Inner()
             _ = try? SkilledProcess(inner, skill: AgentSkill(paths: paths("/nowhere")), selfPath: nil, scope: RunScope(project: "shop", role: "qa")) { _ in }.run(invocation(), deadline: 1) { _ in false }

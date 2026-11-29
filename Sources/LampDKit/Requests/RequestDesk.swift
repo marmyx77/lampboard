@@ -25,7 +25,8 @@ public struct RequestDesk {
 
     /// - Parameters:
     ///   - events: what `item new` would have written, its item first.
-    public func file(_ request: ItemRequest, item: RegistroItem, events: [RegistroEvent], now: Date) throws -> Filed {
+    ///   - asker: who runs it: only its own older ones are replaced, whatever the item says of its owner.
+    public func file(_ request: ItemRequest, item: RegistroItem, events: [RegistroEvent], by asker: RequestAsker, now: Date) throws -> Filed {
         let registro = RegistroStore(paths: paths).state()
         // The same item again by its identity is the Registro's own rule: the request is
         // the first one's, and a second row would have no item of its own.
@@ -52,7 +53,7 @@ public struct RequestDesk {
                 try tx.insert(row)
             }
             for event in events { try tx.post(event) }
-            return .written(replaced: try replace(request, by: item, in: registro, tx, now: now))
+            return .written(replaced: try replace(request, by: item, of: asker, in: registro, tx, now: now))
         }
         _ = try? store.flush([.registro])
         return filed
@@ -75,13 +76,13 @@ public struct RequestDesk {
     static let replaceable: Set<Engine.RequestKind> = [.askUserQuestions, .requestConfirmation]
 
     /// The older pending ones of the same owner, kind and subject, expired with a pointer.
-    private func replace(_ request: ItemRequest, by item: RegistroItem, in state: RegistroState, _ tx: StoreTransaction, now: Date) throws -> [String] {
+    private func replace(_ request: ItemRequest, by item: RegistroItem, of asker: RequestAsker, in state: RegistroState, _ tx: StoreTransaction, now: Date) throws -> [String] {
         guard Self.replaceable.contains(request.kind), !request.parallel else { return [] }
         let older = try tx.all(Engine.Request.self, where: "project = ? AND kind = ? AND state = 'pending' AND item <> ?",
                                [.text(item.owner.project), .text(request.kind.rawValue), .text(item.id)], order: "createdAt, item")
         var out: [String] = []
         for row in older {
-            guard let entry = state[row.item], entry.isOpen, Self.sameOwner(entry.item, item),
+            guard let entry = state[row.item], entry.isOpen, Self.sameOwner(entry.item, item), asker.owns(entry.item),
                   let asked = Self.request(row), !asked.parallel, asked.subject == request.subject else { continue }
             let outcome = request.kind == .askUserQuestions ? "superseded_by_newer_interaction" : "superseded_by_newer_request"
             let result = ItemRequest.result(outcome, ["supersededBy": .string(item.id)])
@@ -127,12 +128,7 @@ public struct RequestDesk {
     func judge(_ item: String, _ response: Engine.JSON, device: String, now: Date) throws -> Judged {
         guard let (store, row, request) = try load(item) else { return .no(.refused("\(item) asks nothing with a form")) }
         if row.state != .pending {
-            // A sheet of verdicts sent twice is one; and so is any answer sent twice on a
-            // link that breaks. Another answer is refused: the first is the one.
-            if row.state == .answered, request.kind == .requestItemVerdicts { return .no(.already) }
-            if case .taken(let again, _) = request.take(response, by: device, at: now), again.result == row.result,
-               again.event.map({ RequestState.pending.after($0) }) == .to(row.state) { return .no(.already) }
-            return .no(.refused("\(item) is \(row.state.rawValue) already"))
+            return .no(again(item, row, request, response, device: device, now: now))
         }
         guard let entry = RegistroStore(paths: paths).state()[item], entry.isOpen else { return .no(.refused("\(item) is closed already")) }
         if try isClosedWithTask(row, entry, store) { return .no(.refused("\(item) is closed with its task: open it again to answer")) }
@@ -142,6 +138,19 @@ public struct RequestDesk {
         case .taken(let outcome, let checks):
             if outcome.event == nil, outcome.resolved.isEmpty { return .no(.already) }
             return .go(store, row, outcome, checks: checks)
+        }
+    }
+
+    /// An answer that comes when there is one: the very same, sent again on a link that broke,
+    /// is taken as said. Another is refused, and so is what is no answer: nothing was written.
+    private func again(_ item: String, _ row: Engine.Request, _ request: ItemRequest, _ response: Engine.JSON, device: String, now: Date) -> Answered {
+        // A sheet is compared thing by thing: it is given in as many sittings as the person likes.
+        let sheet = request.kind == .requestItemVerdicts && row.state == .answered
+        switch request.take(response, by: device, at: now, earlier: sheet ? row.result : nil) {
+        case .taken(let again, _) where sheet && again.event != .reject: return .already
+        case .taken(let again, _) where again.result == row.result && again.event.map({ RequestState.pending.after($0) }) == .to(row.state): return .already
+        case .refused(let problems) where sheet: return .refused("\(item) is answered already\n" + problems.map(\.description).joined(separator: "\n"))
+        default: return .refused("\(item) is \(row.state.rawValue) already")
         }
     }
 

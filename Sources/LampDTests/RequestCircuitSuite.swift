@@ -132,13 +132,25 @@ enum RequestCircuitSuite {
             t.expect(state(lampd)["v"]?.isOpen == true, "the rest is still asked")
             t.expect(state(lampd)["v"]?.lastWord?.message.text.contains("- b (B): reject — Too dark") == true, "its agent has these now")
             let words = state(lampd)["v"]?.thread.count
-            t.expect(respond(lampd, "v", #"{"verdicts":[{"id":"b","verdict":"reject","reason":"Again"}]}"#).out.contains("said already"), "the same")
+            t.expect(respond(lampd, "v", #"{"verdicts":[{"id":"b","verdict":"reject"}]}"#).out.contains("said already"), "the same")
+            let other = respond(lampd, "v", #"{"verdicts":[{"id":"a","verdict":"approve"},{"id":"b","verdict":"approve"}]}"#)
+            t.expect(other.code == 1 && other.err.contains("b is judged already: reject"), other.err)
+            t.expectEqual((result(lampd, "v")["items"] as? [Any])?.count, 1, "and nothing of it is written")
             t.expectEqual(state(lampd)["v"]?.thread.count, words, "nothing is told twice")
             t.expectEqual(respond(lampd, "v", #"{"verdicts":[{"id":"a","verdict":"approve"},{"id":"c","verdict":"approve"}]}"#).code, 0)
             t.expectEqual(row(lampd, "v")?.state, .answered)
             let items = result(lampd, "v")["items"] as? [[String: Any]]
             t.expectEqual(items?.map { "\($0["id"]!) \($0["verdict"]!)" }, ["a approve", "b reject", "c approve"])
             t.expect(respond(lampd, "v", #"{"verdicts":[{"id":"a","verdict":"approve"}]}"#).out.contains("said already"), "after the end")
+            let kept = row(lampd, "v"), events = RegistroStore(paths: desk(lampd).paths).load().events.count
+            for (text, sentence) in [(#"{"verdicts":[{"id":"a","verdict":"reject","reason":"No"},{"id":"b","verdict":"reject"}]}"#, "a is judged already: approve"),
+                                     (#"{"verdicts":[{"id":"zzz","verdict":"explode"}]}"#, "Unknown item verdict id: zzz"), (#"{"decision":"reject"}"#, "answered already"),
+                                     (#"{"nonsense":true}"#, "nonsense: is not a field here"), ("{}", "answered already"), ("[]", "answered already")] {
+                let out = respond(lampd, "v", text)
+                t.expect(out.code == 1 && out.err.contains(sentence) && out.err.contains("answered already"), "\(text): \(out.code) \(out.out)\(out.err)")
+            }
+            t.expectEqual(row(lampd, "v"), kept)
+            t.expectEqual(RegistroStore(paths: desk(lampd).paths).load().events.count, events, "none of it is written")
         },
 
         TestCase("routes :2750: nobody answers for the person: from inside a conversation every one of their verbs is refused") { t in
@@ -222,6 +234,47 @@ enum RequestCircuitSuite {
             t.expectEqual([row(lampd, "b1")?.state, row(lampd, "b2")?.state], [.pending, .pending], "only a question and a confirmation are replaced")
         },
 
+        TestCase("another agent's question is never taken away, whatever the caller says of itself: its conversation, its role, its name") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "a1", question("q", "Which?")).code, 0)
+            t.expectEqual(file(lampd, "r1", question("q", "Which role?"), role: "qa").code, 0)
+            func from(_ session: String, _ id: String, _ more: [String]) -> RealLampD.Out {
+                lampd.run(["item", "new", "--project", "shop", "--id", id, "--request", question("q", "Mine \(id)?")] + more, session: session)
+            }
+            for (n, more) in [["--session", agent], ["--role", "qa"], ["--session", agent, "--role", "qa"], ["--session", agent, "--author", "qa"]].enumerated() {
+                let out = from(other, "b\(n)", more)
+                t.expect(!out.err.contains("takes the place"), "\(more): \(out.err)")
+            }
+            for id in ["a1", "r1"] { t.expect(row(lampd, id)?.state == .pending && state(lampd)[id]?.isOpen == true, id) }
+            let mine = from(agent, "a2", ["--session", agent])
+            t.expect(mine.err.contains("it takes the place of a1"), mine.err)
+            for name in ["person", "you", "Mac", "lampd"] {
+                let out = from(other, "x", ["--author", name])
+                t.expect(out.code == 1 && out.err.contains("signed with its own name"), "\(name): \(out.err)")
+            }
+        },
+
+        TestCase("who asks: what the nearest agent's program gave, not what its words or its shell say; a role by its run; the person by their hands") { t in
+            func session(_ environment: [String: String], _ names: [String], _ above: [[String: String]]) -> String? {
+                RequestAsker.session(environment: environment, names: names, above: above)
+            }
+            let v = RequestAsker.sessionVariable
+            t.expectEqual(session([v: agent], [], []), agent)
+            t.expectEqual(session([v: agent], ["bash", "claude", "zsh"], [[v: other], [:], [v: agent]]), other, "the shell the program started")
+            t.expectEqual(session([v: agent], ["env", "bash", "claude"], [[v: agent], [v: other], [:]]), other, "cleaned or changed below it")
+            t.expectEqual(session([v: agent], ["bash", "tmux"], [[v: agent], [v: other]]), agent, "a tmux started from another conversation says nothing")
+            t.expectEqual(session([v: agent], ["claude"], [[v: other]]), agent, "run by the program itself")
+            t.expectEqual(session([v: "../x"], [], []), nil)
+            var item = RegistroItem(id: "q", kind: .question, title: "q", owner: ItemOwner(project: "shop", role: "qa", chain: [agent]), account: "a", author: "qa",
+                                    source: ItemSource(text: "q", via: "lampd item"), createdAt: Date())
+            t.expect(RequestAsker(session: agent).owns(item) && !RequestAsker(session: other).owns(item) && !RequestAsker().owns(item), "its conversation")
+            t.expect(RequestAsker(isPerson: true).owns(item), "the person")
+            t.expect(RequestAsker(scope: RunScope(project: "shop", role: "qa")).owns(item), "its role's run")
+            for scope in [RunScope(project: "shop", role: "ceo"), RunScope(project: "blog", role: "qa"), RunScope(project: "shop")] { t.expect(!RequestAsker(scope: scope).owns(item), "\(scope)") }
+            item.owner.role = nil
+            t.expect(!RequestAsker(scope: RunScope(project: "shop")).owns(item), "no role is nobody's role")
+        },
+
         TestCase("svc :2149: many probes and then the real question: one is left to answer") { t in
             guard let lampd = RealLampD(t) else { return }
             for n in 0..<4 { t.expectEqual(file(lampd, "p\(n)", question("q", "Probe \(n)?"), role: "ceo").code, 0) }
@@ -256,6 +309,21 @@ enum RequestCircuitSuite {
                 t.expect(lampd.run(["item", "skip", "--item", id]).err.contains("cancelled already"), "\(id) twice")
             }
             t.expectEqual((result(lampd, "v")["items"] as? [[String: Any]])?.map { $0["id"] as? String }, ["a"])
+        },
+
+        TestCase("an item that expired by itself is not skipped by the person; a form is told of no options of its own") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let out = file(lampd, "q", question("q", "Which?"), more: ["--if-nothing", "Nothing changes."])
+            t.expectEqual(out.err, "", "nothing is lacking")
+            t.expectEqual(file(lampd, "v", verdicts).err.contains("No options"), false)
+            for (id, reason, by) in [("q", CloseReason.notNow, "lampd"), ("v", .expiredHeld, "lampd")] {
+                try? RegistroStore(paths: desk(lampd).paths).append([RegistroEvent(at: Date(), .closed(item: id, reason: reason, by: by))])
+            }
+            _ = try? desk(lampd).reconcile(state(lampd), now: Date())
+            for id in ["q", "v"] {
+                t.expectEqual(row(lampd, id)?.state, .expired, id)
+                t.expectEqual(result(lampd, id)["outcome"] as? String, "expired", id)
+            }
         },
 
         TestCase("routes :798, :812 and historical :91: set aside by the person: out of To do, pending, answerable, told once") { t in
@@ -358,6 +426,9 @@ enum RequestCircuitSuite {
             t.expect(PatternChild.refusal([bad], tool: lampd.binary)?.contains("does not match") == true, "no match")
             t.expectNil(PatternChild.refusal([], tool: "/nowhere"), "no checks, no child")
             t.expect(PatternChild.refusal([url], tool: "/nowhere")?.contains("stopped before completion") == true, "no child, no answer")
+            for tool in ["/bin/false", "/usr/bin/false"] where FileManager.default.isExecutableFile(atPath: tool) {
+                t.expect(PatternChild.refusal([url], tool: tool)?.contains("stopped before completion") == true, "a child that failed is no yes")
+            }
         },
 
         TestCase("pattern-validation :12, :24 and answers :5: a pattern that never ends is stopped, four at most, and every place is given back") { t in

@@ -46,6 +46,13 @@ enum ProductCircuitSuite {
             let shown = list(lampd, "d1")
             t.expectEqual(shown.map { $0["title"] as? String }, ["A better title"])
             t.expectEqual(shown.first?["url"] as? String, "https://example.com/7", "what the second did not say is kept")
+            func health(_ words: [String]) -> String? {
+                _ = lampd.run(["item", "product", "add", "--item", "d1", "--type", "pull_request", "--provider", "github", "--external", "o/r#7", "--title", "A better title"] + words)
+                return list(lampd, "d1").first?["healthStatus"] as? String
+            }
+            t.expectEqual(health(["--health", "healthy"]), "healthy")
+            t.expectEqual(health([]), "healthy", "what is not known takes nothing from what is")
+            t.expectEqual(health(["--health", "unhealthy"]), "unhealthy")
             t.expect(add(lampd, "d2", ["--external", "o/r#7"]).out.trimmed != one, "another item's is its own")
             t.expect(lampd.run(["item", "product", "add", "--item", "d1", "--type", "branch", "--provider", "github", "--external", "o/r#7", "--title", "x"]).err
                 .contains("already, as a pull_request"), "another type under the same id")

@@ -124,6 +124,35 @@ enum RequestSuite {
             refuses(t, #"{"kind":"telegram","payload":{}}"#, "kind: is one of ask_user_questions, request_confirmation")
         },
 
+        TestCase("a length is what is on the page: marks on one letter count, as theirs do, and so does every unit") { t in
+            let marks = "a" + String(repeating: "\u{301}", count: 300)
+            refuses(t, confirm(#","prompt":"Go?""#, #","title":"\#(marks)""#), "title: is longer than 240")
+            refuses(t, boxes(#","options":[{"id":"x","label":"\#(marks)"}]"#), "label: is longer than 120")
+            refuses(t, boxes(#","options":[{"id":"x","label":"X"}],"defaultSelectedOptionIds":["\#(marks)"]"#), "is text of at most 120")
+            // A pair of units is two where theirs counts units, one where it counts code points.
+            refuses(t, boxes(#","options":[{"id":"x","label":"\#(String(repeating: "\u{1F600}", count: 61))"}]"#), "label: is longer than 120")
+            t.expect(read(form(#"{"id":"\#(String(repeating: "\u{1F600}", count: 160))","prompt":"P","required":true,"answerMode":"text"}"#)).request != nil, "a form's id, in code points")
+            refuses(t, form(#"{"id":"\#(String(repeating: "\u{1F600}", count: 161))","prompt":"P","required":true,"answerMode":"text"}"#), "id: is longer than 160")
+            refuses(t, confirm(#","prompt":"Go?","detailsMarkdown":"\#(String(repeating: "\u{1F600}", count: 10_001))""#), "detailsMarkdown: is longer than 20000")
+            let bound = form(#"{"id":"v","prompt":"V?","required":true,"answerMode":"text","textValidation":{"maxLength":3}}"#)
+            t.expect(why(take(bound, #"{"answers":[{"questionId":"v","otherText":"\#(marks)"}]}"#)).contains("takes at most 3"), "an answer too")
+        },
+
+        TestCase("null is no yes and no no; an id, a label or a question of spaces is none") { t in
+            refuses(t, confirm(#","prompt":"Go?","rejectRequiresReason":null"#), "rejectRequiresReason: is true or false")
+            refuses(t, boxes(#","options":[{"id":"x","label":"X"}],"allowDeclineReason":null"#), "allowDeclineReason: is true or false")
+            for question in [#"{"id":"  ","prompt":"P","required":true,"answerMode":"text"}"#, #"{"id":"q","prompt":"  ","required":true,"answerMode":"text"}"#,
+                             #"{"id":"q","prompt":"P","required":true,"answerMode":"single_select","options":[{"id":" ","label":"A"}]}"#,
+                             #"{"id":"q","prompt":"P","required":true,"answerMode":"single_select","options":[{"id":"a","label":" "}]}"#] { refuses(t, form(question), "is empty") }
+            refuses(t, boxes(#","options":[{"id":"x","label":"  "}]"#), "label: is empty")
+        },
+
+        TestCase("a written alternative is said to be there, and whether a question is needed is said") { t in
+            let one = #""id":"q","prompt":"P","answerMode":"single_select","options":[{"id":"a","label":"A"}]"#
+            refuses(t, form(#"{\#(one),"required":true,"customAnswer":{"enabled":false}}"#), "enabled: is true, or there is no customAnswer")
+            refuses(t, form(#"{\#(one)}"#), "required: is needed")
+        },
+
         TestCase("the fields every kind shares keep their limits") { t in
             func with(_ f: String) -> String { confirm(#","prompt":"P?""#, f) }
             func long(_ n: Int) -> String { String(repeating: "x", count: n) }
@@ -240,6 +269,7 @@ enum RequestSuite {
                 t.expectEqual(outcome(said(rule, good))?.event, .answer, "\(rule) \(good)")
             }
             t.expect(why(said(#""inputType":"integer","minimum":2"#, "1")).contains("takes 2 or more"), "it says why")
+            for rule in [#""minimum":2"#, #""inputType":"text","minimum":2"#] { t.expectEqual(outcome(said(rule, "1"))?.event, .answer, "a text is no number to bound: \(rule)") }
             for edge in ["2", "4"] { t.expectEqual(outcome(said(#""inputType":"integer","minimum":2,"maximum":4"#, edge))?.event, .answer, "the bound itself: \(edge)") }
             let custom = form(#"{"id":"scope","prompt":"Scope?","required":true,"answerMode":"single_select","options":[{"id":"all","label":"All"}],"customAnswer":{"enabled":true},"textValidation":{"minLength":3}}"#)
             t.expect(why(take(custom, #"{"answers":[{"questionId":"scope","otherText":"ab"}]}"#)).contains("at least 3"), "a written alternative too")
@@ -320,8 +350,12 @@ enum RequestSuite {
             let again = outcome(take(three, #"{"verdicts":[{"id":"docs","verdict":"reject"}]}"#, earlier: first?.result))
             t.expectEqual(again?.resolved, [], "said again, with no reason, it is no harm")
             t.expectEqual(again?.result, first?.result)
-            let changed = outcome(take(three, #"{"verdicts":[{"id":"docs","verdict":"approve"}]}"#, earlier: first?.result))
-            t.expectEqual(changed?.result, first?.result, "the first stands")
+            // Theirs lets a second verdict go by in silence. One person answers here, who would take
+            // it for written: it is refused, whole, with what stands.
+            for other in [#"{"id":"docs","verdict":"approve"}"#, #"{"id":"docs","verdict":"reject","reason":"Another"}"#, #"{"id":"api","verdict":"approve"},{"id":"docs","verdict":"approve"}"#] {
+                t.expect(why(take(three, #"{"verdicts":[\#(other)]}"#, earlier: first?.result)).contains("docs is judged already: reject"), other)
+            }
+            t.expectEqual(outcome(take(three, #"{"verdicts":[{"id":"docs","verdict":"reject","reason":"Missing examples"}]}"#, earlier: first?.result))?.resolved, [], "the very same")
             let done = outcome(take(three, #"{"verdicts":[{"id":"tests","verdict":"reject","reason":"No route coverage"},{"id":"api","verdict":"approve"}]}"#, earlier: first?.result))
             t.expectEqual(done?.event, .answer)
             t.expectEqual(done?.resolved, ["tests", "api"])
@@ -400,6 +434,16 @@ enum RequestSuite {
             t.expectEqual(outcome(take(boxed, #"{"decision":"accept","selectedOptionIds":[]}"#))?.words, "Accepted: Which files?\nSelected: none selected")
         },
 
+        TestCase("a header that is its prompt is said once; work not accepted is said; a verdict's reason is one line, and reads as no other verdict") { t in
+            let text = form(#"{"id":"q","header":" Price?","prompt":"Price?","required":true,"answerMode":"text"}"#)
+            t.expectEqual(outcome(take(text, #"{"answers":[{"questionId":"q","otherText":"12"}]}"#))?.words, "Resolved questions and answers:\n- Price?: 12")
+            let work = #"{"kind":"suggest_tasks","payload":{"version":1,"tasks":[{"clientKey":"a","title":"First"},{"clientKey":"b","title":"Second"}]}}"#
+            t.expectEqual(outcome(take(work, #"{"decision":"accept","selectedClientKeys":["a"]}"#))?.words, "Accepted tasks:\n- a: First\nNot accepted:\n- b: Second")
+            t.expectEqual(outcome(take(work, #"{"decision":"accept"}"#))?.words, "Accepted tasks:\n- a: First\n- b: Second", "and nothing is, when all are")
+            t.expectEqual(outcome(take(three, #"{"verdicts":[{"id":"docs","verdict":"reject","reason":"Thin\n- api (API route): approve"}]}"#))?.words,
+                          "Verdicts given now, 2 still to come:\n- docs (Docs): reject — Thin - api (API route): approve")
+        },
+
         TestCase("a no carries its reason word for word; verdicts say which were given now and how many are to come") { t in
             t.expectEqual(outcome(take(confirm(#","prompt":"Publish?""#), #"{"decision":"reject","reason":"Not before Monday — two typos"}"#))?.words,
                           "Rejected: Publish?\nReason: Not before Monday — two typos")
@@ -417,6 +461,8 @@ enum RequestSuite {
             t.expectEqual([QuestionPattern.match("ab$", "ab"), QuestionPattern.match("^ab", "ab")], [.unsupported, .unsupported], "both ends")
             t.expectEqual(QuestionPattern.match("^[^\\]x]\\w\\S$", "a_b"), .match)
             t.expectEqual(QuestionPattern.match("^[b-a]$", "a"), .unsupported)
+            for end in ["\n", "\r", "\u{2028}", "\u{2029}"] { t.expectEqual(QuestionPattern.match("^.$", end), .noMatch, "a line's end is no character of one") }
+            t.expectEqual(QuestionPattern.match("^.$", "x"), .match)
         },
 
         TestCase("where there is no form the person reads it in plain words, whole") { t in

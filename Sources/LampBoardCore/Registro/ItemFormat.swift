@@ -11,7 +11,8 @@ public enum ItemFormat {
 
     /// What it lacks, each as a sentence that says what to write. Empty for what
     /// is not for the person to act on, and for what the net or a rule wrote.
-    public static func lacks(_ item: RegistroItem) -> [String] {
+    /// - Parameter form: it asks with a form, which holds its own choices.
+    public static func lacks(_ item: RegistroItem, form: Bool = false) -> [String] {
         guard ["lampd item", "ask_person", "cli"].contains(item.source.via) else { return [] }
         var out: [String] = []
         let words = item.title.split(whereSeparator: \.isWhitespace).count
@@ -22,7 +23,7 @@ public enum ItemFormat {
         }
         switch ItemAsk.of(item) {
         case .decide:
-            if item.options.isEmpty, item.kind != .roleProposal { out.append("No options: give each choice with --option id=label.") }
+            if item.options.isEmpty, !form, item.kind != .roleProposal { out.append("No options: give each choice with --option id=label.") }
         case .do:
             if (item.steps ?? []).isEmpty, (item.slots ?? []).isEmpty, item.step == nil, item.link == nil {
                 out.append("No steps: say what to do with --do, in order, or ask for pictures with --ask-file.")

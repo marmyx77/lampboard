@@ -47,6 +47,19 @@ public struct RunScope: Sendable, Equatable {
         return of(environment: environment, cgroup: cgroup, above: { Self.above(ProcessInfo.processInfo.processIdentifier) }, task: task)
     }
 
+    /// Why this process may not be the executor's own step of a task, or nil: the unit runs it,
+    /// and what a run starts is inside that run.
+    public static func execRefusal(task: String?, cgroup: String, above: [[String: String]]) -> String? {
+        if let unit = unit(in: cgroup), unit != task { return "task exec is the unit's of \(task ?? "no task"): this is \(unit)'s" }
+        if above.contains(where: { RunScope(environment: $0) != nil }) { return "task exec is the unit's, not a run's" }
+        return nil
+    }
+
+    public static func execRefusal(task: String?) -> String? {
+        execRefusal(task: task, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? "",
+                    above: above(ProcessInfo.processInfo.processIdentifier))
+    }
+
     /// The task whose unit a process is in.
     static func unit(in cgroup: String) -> String? {
         for part in cgroup.split(whereSeparator: { $0 == "/" || $0 == "\n" }) where part.hasPrefix(TaskExecutor.unitPrefix) && part.hasSuffix(".service") {
@@ -76,6 +89,9 @@ public struct RunScope: Sendable, Equatable {
     public var variables: [String: String?] { [Self.projectVariable: project, Self.roleVariable: role, Self.runVariable: run] }
 
     /// What an agent's commands must name: an item, a project, a product.
+    /// What a run may call: the rest of `lampd` is the person's or the machine's, and a command
+    /// added to it is refused here until it is put here.
+    static let machine: Set<String> = ["guard", "skill", "version", "--version"]
     static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show"]
     static let byProject: Set<String> = ["new", "probe", "list", "prior", "stats"]
 
@@ -86,9 +102,12 @@ public struct RunScope: Sendable, Equatable {
     public func refusal(_ arguments: [String], state: () -> RegistroState, product: (String) -> String?) -> String? {
         guard let (verb, rest) = LampDArguments.find(arguments) else { return nil }
         let name = verb.path.joined(separator: " ")
+        // Its own hooks run inside it, whoever it is.
+        if let first = verb.path.first, Self.machine.contains(first) { return nil }
         if project.isEmpty { return "this run is not known here: nothing of the Registro is its own" }
-        if AgentCommands.notTheirs.contains(name) { return "\(name) is not a run's: it is the person's, or the machine's" }
-        guard verb.path.first == "item" else { return nil }
+        guard verb.path.first == "item", !AgentCommands.notTheirs.contains(name) else {
+            return "\(name) is not a run's: it is the person's, or the machine's"
+        }
         let o = Options(rest), what = verb.path.dropFirst().first ?? ""
         if what == "product" {
             let item = o.value("item") ?? o.value("product").flatMap(product)

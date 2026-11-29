@@ -114,7 +114,7 @@ extension ItemRequest {
                      rejectReasonLabel: shape.text("rejectReasonLabel", max: 160, min: 1),
                      allowDeclineReason: shape.flag("allowDeclineReason") ?? true,
                      declineReasonPlaceholder: shape.text("declineReasonPlaceholder", max: 240, min: 1),
-                     details: shape.text("detailsMarkdown", max: 20_000, verbatim: true), href: href(shape),
+                     details: shape.text("detailsMarkdown", max: 20_000, verbatim: true, points: false), href: href(shape),
                      hrefLabel: shape.text("hrefLabel", max: 80, min: 1))
     }
 
@@ -149,7 +149,7 @@ extension ItemRequest {
     private static func verdicts(_ shape: RequestShape) -> ItemVerdicts? {
         let things = shape.objects("items", 1...200) { o, _ in
             ItemVerdicts.Thing(id: o.text("id", max: 120, min: 1, needed: true) ?? "", label: o.text("label", max: 120, min: 1, needed: true) ?? "",
-                               description: o.text("description", max: 500), preview: o.text("previewMarkdown", max: 20_000, verbatim: true), href: href(o))
+                               description: o.text("description", max: 500), preview: o.text("previewMarkdown", max: 20_000, verbatim: true, points: false), href: href(o))
         }
         shape.unique("items", things.map(\.id), "Item ids must be unique within one item verdict request")
         let verdicts = list(shape, "verdicts", 2...3) ?? [.approve, .reject]
@@ -159,7 +159,7 @@ extension ItemRequest {
             shape.fail("requireReasonOn", "requireReasonOn must reference enabled verdicts: \(verdict.rawValue)")
         }
         return ItemVerdicts(prompt: shape.text("prompt", max: 1000, min: 1, needed: true) ?? "",
-                            details: shape.text("detailsMarkdown", max: 20_000, verbatim: true), things: things, verdicts: verdicts, reasonOn: reasonOn,
+                            details: shape.text("detailsMarkdown", max: 20_000, verbatim: true, points: false), things: things, verdicts: verdicts, reasonOn: reasonOn,
                             reasonLabel: shape.text("reasonLabel", max: 160, min: 1), allowBulkApprove: shape.flag("allowBulkApprove") ?? true)
     }
 

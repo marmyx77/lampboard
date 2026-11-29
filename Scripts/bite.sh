@@ -1963,6 +1963,38 @@ s = open(p).read()
 open(p, "w").write(s.replace("entry.isOpen, Self.sameOwner(entry.item, item),", "entry.isOpen,", 1))
 PY
 
+# The same, said of itself: an agent that names another's conversation.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent taken at its word" "another agent's question is never taken away" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("Self.sameOwner(entry.item, item), asker.owns(entry.item),", "Self.sameOwner(entry.item, item),", 1))
+PY
+
+# Another verdict after the end, told as written.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "a second verdict told as written" "verdicts in two sittings" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return .no(again(item,", "if row.state == .answered, request.kind == .requestItemVerdicts { return .no(.already) }\n            return .no(again(item,", 1))
+PY
+
+# A run whose own hook is refused: the guard would fail open.
+protect Sources/LampDKit/RunScope.swift
+attack_platform Scripts/test-lampd.sh "the guard refused inside a run" "the run's own hooks run inside it" <<'PY'
+p = "Sources/LampDKit/RunScope.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\"guard\", \"skill\"", "\"skill\"", 1))
+PY
+
+# What its task's end closed, put among the done.
+protect Sources/LampBoardCore/Registro/ItemShape.swift
+attack_platform Scripts/test-lampd.sh "closed with its task, as done" "closed with its task is not Done" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemShape.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if closed.reason == .taskClosed {", "if closed.reason == .taskClosed, false {", 1))
+PY
+
 # A run that settles another project's items.
 protect Sources/LampD/main.swift
 attack_platform Scripts/test-lampd.sh "a run with no scope" "its own project's items and what its role was given" <<'PY'

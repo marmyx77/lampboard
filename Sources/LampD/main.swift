@@ -111,6 +111,7 @@ if case .refused(let why, let code) = LampDArguments.check(arguments) {
 
 // Inside a run the executor started: its own project's items, and nothing of the person's.
 // `task exec` is the unit's own command, not the run's.
+if arguments.prefix(2) == ["task", "exec"], let why = RunScope.execRefusal(task: option("id")) { fail(why, code: 1) }
 if arguments.prefix(2) != ["task", "exec"],
    let scope = RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }),
    let why = scope.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }) {
@@ -238,6 +239,9 @@ case "item", "voce":
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
         exit(0)
     }
+    let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
+    if RequestAsker.signing.contains(arguments.dropFirst().first ?? ""),
+       let why = asker.refusal(session: option("session"), role: option("role"), author: option("author") ?? option("by")) { fail(why, code: 1) }
     let teams = TeamsConfig.load(paths.teamsFile)
     let store = RegistroStore(paths: paths)
     let filer: (String, String?) -> String? = { project, role in
@@ -251,8 +255,7 @@ case "item", "voce":
         case .success(let read):
             (asked, words) = (read.request, read.words)
             // From inside a run, the run it is.
-            let scope = RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) })
-            if let run = scope?.run { asked?.sourceRun = run }
+            if let run = asker.scope?.run { asked?.sourceRun = run }
         }
     }
     switch RegistroCommand.voce(words, now: Date(), teams: teams, inSession: mine != nil, state: store.state(),
@@ -268,7 +271,7 @@ case "item", "voce":
         }.first
         if let asked, case .created(let item)? = events.first?.change {
             // The request and its item in one write; the same key twice is one.
-            switch Result(catching: { try RequestDesk(paths: paths).file(asked, item: item, events: events, now: Date()) }) {
+            switch Result(catching: { try RequestDesk(paths: paths).file(asked, item: item, events: events, by: asker, now: Date()) }) {
             case .failure(let error): fail("not written: \(error)", code: 1)
             case .success(.refused(let why)): fail("not written: \(why)", code: 1)
             case .success(.again(let id)):
