@@ -17,6 +17,7 @@ import Darwin
 /// The real process (D216): at the head of a group of its own, its streams read
 /// as they come and never held whole, stopped whole — with what it started —
 /// when its time, its budget or its activity is over, or when it is asked to.
+// theirs: packages/adapter-utils/src/server-utils.ts#runChildProcess at dadbc495
 public struct LiveTaskProcess: TaskProcess {
 
     /// What was asked of this process: the run is stopped and says so, instead of

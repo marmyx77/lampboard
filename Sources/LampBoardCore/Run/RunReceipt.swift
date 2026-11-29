@@ -22,6 +22,7 @@ public struct RunReceipt: Codable, Sendable, Equatable {
     /// The result's per-model ledger, as receipts: all of them or none. A model
     /// with no price, or a counter that is no number, makes the whole unknown,
     /// never a smaller total.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#claudeModelReceipts at dadbc495
     public static func read(_ modelUsage: Any?) -> [RunReceipt]? {
         guard let byModel = modelUsage as? [String: Any], !byModel.isEmpty else { return nil }
         var out: [RunReceipt] = []
@@ -71,6 +72,9 @@ public struct RunBilling: Codable, Sendable, Equatable {
     /// - Parameters:
     ///   - environment: what the run's process got.
     ///   - keySource: Claude Code's `apiKeySource`, when its `init` said one.
+    // theirs: packages/adapters/claude-local/src/server/execute.ts#resolveClaudeBillingType at dadbc495
+    // theirs: packages/adapters/claude-local/src/server/execute.ts#isBedrockAuth at dadbc495
+    // theirs: packages/adapter-utils/src/api-billing-type.ts#apiKeyBillingType at dadbc495
     public static func claude(_ environment: [String: String], keySource: String? = nil) -> RunBilling {
         func set(_ key: String) -> Bool { environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
         let bedrock = ["1", "true"].contains(environment["CLAUDE_CODE_USE_BEDROCK"] ?? "") || set("ANTHROPIC_BEDROCK_BASE_URL")

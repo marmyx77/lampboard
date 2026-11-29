@@ -22,6 +22,8 @@ enum ItemRefusalSuite {
     static let suite = TestSuite("lampd: an action not taken, and words of others", [
 
         TestCase("A-A11: the first answer wins; the second device is told by whom, when and what, its words are kept and go nowhere (attention-close.test.ts:73, :262)") { t in
+            // theirs: ui/src/lib/attention-close.test.ts › attention close helpers (PAP-749 task 2c) › reads the 409 and says "Already answered by @x"
+            // theirs: server/src/__tests__/attention-close.test.ts › attention close, transfer and approval cancel (PAP-749 task 2b) › returns the recorded outcome when the original addressee claims a closed request
             let h = A.home()
             let id = question(h, "Which host?")
             t.expectNil(take(h, RegistroAction(item: id, verb: .answer, option: "a"), "mac", t0 + 1))
@@ -120,6 +122,8 @@ enum ItemRefusalSuite {
         },
 
         TestCase("A-I35: a line that cannot be read keeps its item in the list, with nothing that runs, and one problem says so (issue-thread-interactions-service.test.ts:3463, :3527)") { t in
+            // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › lists interactions whose stored result predates the current schema without throwing (LOOA-629)
+            // theirs: server/src/__tests__/issue-thread-interactions-service.test.ts › issueThreadInteractionService › keeps invalid stored target structure protected: %j
             let h = A.home()
             let id = question(h, "Which host?"), fine = question(h, "And this?")
             let text = (try? String(contentsOfFile: h.paths.registroFile, encoding: .utf8)) ?? ""

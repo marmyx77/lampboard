@@ -7,6 +7,8 @@ import Foundation
 
 /// An action on an item that was not taken: why, in words for the person, and a
 /// code that stays the same when the words change (A-I34).
+// theirs: server/src/services/attention-already-closed.ts#attentionAlreadyClosedError at dadbc495
+// theirs: ui/src/lib/attention-close.ts#attentionAlreadyClosedText at dadbc495
 public struct ItemRefusal: Codable, Equatable, Sendable {
 
     public enum Code: String, Codable, Sendable, CaseIterable {

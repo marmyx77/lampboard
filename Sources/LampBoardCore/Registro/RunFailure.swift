@@ -76,12 +76,14 @@ public enum RunFailure {
 
     /// A result that says success is a success, whatever the process exited
     /// with: a hook, a child or a signal after the last word undoes no work (E27).
+    // theirs: packages/adapters/claude-local/src/server/execute.ts#parsedSucceeded at dadbc495
     public static func succeeded(_ result: [String: Any]?) -> Bool {
         guard let result else { return false }
         return lowered(result, ["subtype"]) == ["success"] && (result["is_error"] as? Bool) != true
     }
 
     /// The result itself says it failed.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#claudeResultIndicatesAuthFailure at dadbc495
     static func saysFailed(_ result: [String: Any]) -> Bool {
         if succeeded(result) { return false }
         return (result["is_error"] as? Bool) == true || lowered(result, ["subtype"])[0].hasPrefix("error")
@@ -190,6 +192,11 @@ public enum RunFailure {
     /// error's, when there are any; standard error and the output's plain lines
     /// only when there are none and nothing had been done: an MCP server's «401
     /// Unauthorized» is not the provider speaking.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#detectClaudeLoginRequired at dadbc495
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeProviderQuotaError at dadbc495
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeTransientUpstreamError at dadbc495
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeModelNotFoundError at dadbc495
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#extractClaudeRetryNotBefore at dadbc495
     static func byWords(_ trace: RunTrace, own: [String], evidence: ClaudeErrorEvidence, now: Date, local: TimeZone) -> RunDiagnosis? {
         var said = own
         if !evidence.text.isEmpty { said.append(evidence.text) }

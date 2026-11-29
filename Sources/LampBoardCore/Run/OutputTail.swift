@@ -13,6 +13,7 @@ public struct OutputTail {
 
     public init(cap: Int) { self.cap = max(1, cap) }
 
+    // theirs: packages/adapter-utils/src/server-utils.ts#appendWithByteCap at dadbc495
     public mutating func append(_ more: ArraySlice<UInt8>) {
         total += more.count
         bytes.append(contentsOf: more)

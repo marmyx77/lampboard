@@ -33,6 +33,10 @@ enum RunInvocationSuite {
         },
 
         TestCase("E-E6: the model passed (claude-local-execute.test.ts:421; execute.remote.test.ts:728-749)") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › passes the resolved model to the CLI for %j
+            // theirs: packages/adapters/claude-local/src/server/execute.remote.test.ts › claude remote execution › CLI-lane model pass-through › passes %s as --model on the CLI lane
+            // theirs: packages/adapters/claude-local/src/server/execute.remote.test.ts › claude remote execution › CLI-lane model pass-through › passes the Bedrock-native Fable 5.1 ID as --model under Bedrock auth
+            // theirs: packages/adapters/claude-local/src/server/execute.remote.test.ts › claude remote execution › CLI-lane model pass-through › skips --model for a direct Anthropic ID under Bedrock auth
             // :421 — theirs passes a model of its own when none is said; here none is, and the account's default holds.
             for said in [nil, "", "  "] as [String?] { t.expectNil(ClaudeModelGate.model(said, environment: [:]), ":421") }
             t.expectEqual(ClaudeModelGate.model("claude-sonnet-4-5", environment: [:]), "claude-sonnet-4-5", ":421")
@@ -46,6 +50,8 @@ enum RunInvocationSuite {
         },
 
         TestCase("E-E6: an installed Claude Code too old is refused before a process and before a token (execute.remote.test.ts:758, :786)") { t in
+            // theirs: packages/adapters/claude-local/src/server/execute.remote.test.ts › claude remote execution › CLI-lane model pass-through › rejects %s before launch below CLI %s
+            // theirs: packages/adapters/claude-local/src/server/execute.remote.test.ts › claude remote execution › CLI-lane model pass-through › leaves Fable compatibility to explicitly configured custom CLI wrappers
             for (model, minimum, detected) in [("claude-fable-5-1", "2.1.251", "2.1.247"), ("claude-opus-5-5", "2.1.280", "2.1.279"), ("claude-sonnet-5-5", "2.1.284", "2.1.283"),
                                                ("claude-fable-5-2", "2.1.321", "2.1.320")] {
                 let why = ClaudeModelGate.refusal(model: model, command: "/opt/claude") { detected }
@@ -67,6 +73,8 @@ enum RunInvocationSuite {
         },
 
         TestCase("E-E6, for real: an old claude is asked its version and nothing else; a slow one is waited for, one that never answers is not (cli-capabilities.test.ts:31, :37)") { t in
+            // theirs: packages/adapters/claude-local/src/server/cli-capabilities.test.ts › Claude CLI capability probe budgets › allows a slow version and effort probe with an unlimited run timeout
+            // theirs: packages/adapters/claude-local/src/server/cli-capabilities.test.ts › Claude CLI capability probe budgets › retains an explicit shorter positive timeout
             let folder = FakeClaude.folder()
             defer { try? FileManager.default.removeItem(atPath: folder) }
             let old = TaskRunnerSuite.script(in: folder, "claude", "echo \"$@\" >> '\(folder)/calls'\ncase \"$1\" in --version) echo '2.1.247 (Claude Code)'; exit 0;; esac\n" + RunProcessSuite.finished)
@@ -85,6 +93,7 @@ enum RunInvocationSuite {
         },
 
         TestCase("E-E13: what was started is on the run: the command, the folder, HOME and the account's folder, the variables by name (claude-local-execute.test.ts:831)") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › logs HOME, CLAUDE_CONFIG_DIR, and the resolved executable path in invocation metadata
             let p = RunHealSuite.home()
             let ex = RunHealSuite.executor(p)
             setenv("SHOP_API_TOKEN", "opaque-inherited-value", 1)

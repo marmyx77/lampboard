@@ -11,6 +11,7 @@ import Foundation
 ///
 /// A line ends at a newline (`\n`, with a `\r` before it or not) and at nothing
 /// else: U+2028 and U+0085 are characters of a JSON string (E22).
+// theirs: packages/adapters/claude-local/src/server/parse.ts#createClaudeStreamParser at dadbc495
 public struct ClaudeStreamReader {
 
     /// The assistant's words kept for a run that writes no result.
@@ -52,6 +53,7 @@ public struct ClaudeStreamReader {
     public init(folder: String) { self.folder = folder }
 
     /// A whole output, fed line by line.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#parseClaudeStreamJson at dadbc495
     public static func read(_ stdout: String, folder: String) -> ClaudeStreamReader {
         var reader = ClaudeStreamReader(folder: folder)
         for line in lines(of: stdout) { reader.feed(line) }

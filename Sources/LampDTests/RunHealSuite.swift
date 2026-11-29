@@ -59,6 +59,7 @@ enum RunHealSuite {
         },
 
         TestCase("E-E24, E-E26: a fresh one that fails the same way is not tried again, and no dead id is kept (claude-local-execute.test.ts:1942)") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › forces clearSession when the recovery retry also reports a poisoned previous_message_id
             let p = home()
             let ex = executor(p)
             let always = FakeClaude.say(FakeClaude.result(poison, error: true, session: "fffff111-0000-4000-8000-000000000003")) + "\nexit 1"

@@ -83,6 +83,7 @@ public enum ClaudeTaskRun {
     /// alone and undercounts a run with sub-agents (six times over, measured on
     /// a real run); the per-message ledger misses them too. Nil when absent.
     /// The cache written stays apart from the input (Paperclip adds it in).
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#claudeModelUsageTotals at dadbc495
     static func modelUsageTotals(_ modelUsage: Any?, calls: Int) -> TaskTokens? {
         guard let byModel = modelUsage as? [String: Any] else { return nil }
         var out = TaskTokens(calls: calls)
@@ -141,6 +142,7 @@ public enum ClaudeTaskRun {
         TaskFailure(code: .overBudget, detail: (spec.tokenBudget.map { "token budget of \($0) exceeded" } ?? "its cap stopped it") + ": \(tokens.total) spent")
     }
 
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#describeClaudeFailure at dadbc495
     static func describe(_ found: RunDiagnosis, stream: ClaudeStreamReader, stderr: String, exitCode: Int32, signal: Int32?, known: [String]) -> TaskFailure {
         // What the person reads: the provider's words, else whatever was said, but
         // never Claude Code's own diagnostic, which it keeps to itself.

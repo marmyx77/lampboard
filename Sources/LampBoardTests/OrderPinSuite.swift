@@ -12,6 +12,13 @@ enum OrderPinSuite {
     static let suite = TestSuite("The list's order", [
 
         TestCase("inboxOrderPin.test.ts:59-186") { t in
+            // theirs: ui/src/lib/inboxOrderPin.test.ts › inboxOrderPin › keeps a parent, its group, and neighboring groups in place when a child is archived
+            // theirs: ui/src/lib/inboxOrderPin.test.ts › inboxOrderPin › removes a group in place when its last row is archived
+            // theirs: ui/src/lib/inboxOrderPin.test.ts › inboxOrderPin › restores an archived row to its original position within the tombstone grace window
+            // theirs: ui/src/lib/inboxOrderPin.test.ts › inboxOrderPin › treats a row restored after the grace window as a new algorithmic insertion
+            // theirs: ui/src/lib/inboxOrderPin.test.ts › inboxOrderPin › inserts new rows and groups algorithmically without reordering existing entries
+            // theirs: ui/src/lib/inboxOrderPin.test.ts › inboxOrderPin › uses fresh row content while retaining the pinned order
+            // theirs: ui/src/lib/inboxOrderPin.test.ts › inboxOrderPin › pins approval, failed-run, and join-request rows by their stable keys
             // :59 — keeps a parent, its group, and neighboring groups in place when a child is archived. No children of a row here: the row and the groups.
             var pin = OrderPin.capture([s("parent-group", ["parent", "child"]), s("neighbor-group", ["neighbor"])])
             t.expectEqual(pin.reconcile([s("neighbor-group", ["neighbor"]), s("parent-group", ["parent"])], now: t0).shown,
@@ -68,6 +75,13 @@ enum OrderPinSuite {
         },
 
         TestCase("useInboxSortAttention.test.tsx:79-164") { t in
+            // theirs: ui/src/hooks/useInboxSortAttention.test.tsx › useInboxSortAttention › commits after the visible inbox is idle for the threshold
+            // theirs: ui/src/hooks/useInboxSortAttention.test.tsx › useInboxSortAttention › keeps committing every interval while the inbox stays idle
+            // theirs: ui/src/hooks/useInboxSortAttention.test.tsx › useInboxSortAttention › resets the idle threshold on inbox interaction
+            // theirs: ui/src/hooks/useInboxSortAttention.test.tsx › useInboxSortAttention › commits after a long hide but not after a brief hide
+            // theirs: ui/src/hooks/useInboxSortAttention.test.tsx › useInboxSortAttention › always commits when remounted
+            // theirs: ui/src/hooks/useInboxSortAttention.test.tsx › useInboxSortAttention › commits for tab, filter, and group-by identity changes
+            // theirs: ui/src/hooks/useInboxSortAttention.test.tsx › useInboxSortAttention › always commits on manual refresh
             func fresh() -> OrderAttention { OrderAttention(view: "a", now: t0) }
             // :79 — commits after the visible inbox is idle for the threshold
             var a = fresh()
