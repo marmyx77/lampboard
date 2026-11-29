@@ -349,6 +349,28 @@ enum WorkSuite {
                 t.expect(m.run(t0 + 6010)?.contains("b1") == true, "read")
                 t.expect(m.said().contains("item_blocked:b1 delivered"), "\(m.said())")
             }
+            // The verbs through which somebody speaks as the person are the person's alone.
+            let closed = [["mac-link"], ["v1-stdio", "--device", "d", "--role", "action"], ["devices", "add"], ["devices", "revoke"], ["resume"], ["resume", "--project", "shop"], ["away", "off"]]
+            for verb in closed {
+                t.expect(PersonOnly.gate(verb, caller: { .agent("x") })?.hasPrefix("only the person may ") == true, verb.joined(separator: " "))
+                t.expectNil(PersonOnly.gate(verb, caller: { .person }))
+            }
+            for verb in [["stop"], ["status"], ["task", "list"], ["item", "new"], ["devices", "list"], ["v1-stdio", "--device", "d", "--role", "read"]] { t.expectNil(PersonOnly.gate(verb, caller: { .agent("x") })) }
+            // Nor does an agent end a run nobody can prove, nor start a retry before its time.
+            for state in [RunState.unknown, .launchUnsure, .scheduled] {
+                WorkF.with(t) { p in
+                    let m = Machine(p)
+                    let record = TaskRecord(id: "u", spec: RunSuite.spec(p, "u"), origin: .person, status: .unknown, at: t0)
+                    try m.executor.ledger.transact(now: t0) { tx in
+                        try tx.put(record)
+                        var run = try TaskExecutor.queue(tx, record, by: "t")
+                        run.state = state
+                        try tx.save(run)
+                    }
+                    t.expectEqual(m.executor.resume(id: "u", now: t0 + 900, byPerson: false), .refused("u#1 is \(state.rawValue): the person's to start again"))
+                    t.expectEqual(m.launcher.units.count, 0)
+                }
+            }
             // A role wakes itself alone, and who it is, is read from its unit.
             WorkF.with(t) { p in
                 WorkF.shop(p)

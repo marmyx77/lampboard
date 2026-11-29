@@ -15,6 +15,11 @@ extension TaskExecutor {
            Self.stoppedByPerson(last) {
             return .refused("\(id) was stopped by the person: theirs to start again")
         }
+        // Nor ends for them a run nobody can prove, nor starts a retry before its time.
+        if !byPerson, let open = (try? Store.open(paths).read({ tx in
+            try tx.all(Engine.Run.self, where: "execution = ? AND state IN ('unknown', 'launch_unsure', 'scheduled')", [.text(id)]).last })) ?? nil {
+            return .refused("\(open.id) is \(open.state.rawValue): the person's to start again")
+        }
         // A run given up without proof is ended by the person's word, not by a guess of ours.
         if let onlyIf, known.status != onlyIf { return .refused("\(id) is \(known.status.rawValue)") }
         settleUnsure(id, now: now)

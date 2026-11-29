@@ -6,16 +6,20 @@ import LampBoardCore
 extension TaskExecutor {
 
     /// Called by `end`, before it writes: what the plan says of a run that did not end well.
-    func planned(after event: RunState.Event, _ result: TaskResult?, chain: [RetryPlan.Link], now: Date) -> RetryPlan.Verdict {
+    func planned(after event: RunState.Event, _ result: TaskResult?, run: Engine.Run, record: TaskRecord?, chain: [RetryPlan.Link], now: Date) -> RetryPlan.Verdict {
         RetryPlan.after(Self.ending(event, result), chain: chain, now: now, sample: dice(), notBefore: result?.failure?.resetsAt)
     }
 
-    /// Called by `end`, once it has won.
-    func noteRetry(_ verdict: RetryPlan.Verdict, of run: Engine.Run, scheduled: Bool, by: String, store: Store) {
-        _ = try? store.write { tx in
-            try tx.note(run: run.id, kind: Self.retryKind(verdict, scheduled: scheduled), by: by, payload: Self.payload(verdict))
-        }
+    /// Called in the end's own write, once it has won: what was planned is written down.
+    func retryEnded(_ tx: StoreTransaction, _ run: Engine.Run, verdict: RetryPlan.Verdict, successor: Engine.Run?, record: TaskRecord?, by: String) throws {
+        try tx.note(run: run.id, kind: Self.retryKind(verdict, scheduled: successor != nil), by: by, payload: Self.payload(verdict))
     }
+
+    /// What the Registro is told of an end, with what is said of its retry.
+    func retryTold(_ events: [RegistroEvent], run: Engine.Run, record: TaskRecord?, result: TaskResult?, verdict: RetryPlan.Verdict?, scheduled: Bool, now: Date) -> [RegistroEvent] { events }
+
+    /// Called in the launch's transaction: why a queued run waits; nil when it may go.
+    func startHeld(_ tx: StoreTransaction, _ run: Engine.Run, _ record: TaskRecord) throws -> String? { nil }
 
     /// Called at each look, before what is queued is dispatched.
     func dueRetries(_ store: Store, now: Date) {

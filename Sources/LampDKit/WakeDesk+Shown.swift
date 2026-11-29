@@ -92,7 +92,7 @@ extension WakeDesk {
                 let scope = Scope(project: String(key[..<slash]), role: String(key[key.index(after: slash)...]))
                 for wake in ledger.pending where upTo.map({ wake.at > $0 }) ?? true {
                     let one = Self.make(scope, WakeReason(trigger: wake.trigger), source: wake.trigger == .timer ? .timer : .onDemand,
-                                        by: wake.trigger == .message ? .person : .adapter, Self.beforeFile,
+                                        by: .adapter, Self.beforeFile,
                                         key: WakeKey.before(key, wake.trigger.rawValue, at: wake.at), at: wake.at)
                     if try Self.request(tx, one).made { taken += 1 }
                 }

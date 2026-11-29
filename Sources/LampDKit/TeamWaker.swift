@@ -68,6 +68,7 @@ public struct TeamWaker {
         for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where enabled.contains(project) {
             if team.mode == .org, let director = team.director { wakes[project] = wake(project: project, team: team, director: director, now: now) }
         }
+        wakes.merge(roles(now: now, enabled: enabled, teams: teams, stopped: stopped, projectStopped: projectStopped)) { director, _ in director }
         executor.recover(now: now, enabled: enabled, teams: teams, stopped: stopped)
         return wakes
     }

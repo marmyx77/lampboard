@@ -103,6 +103,12 @@ func fail(_ message: String, code: Int32 = 2) -> Never {
     exit(code)
 }
 
+func said(_ output: TeamCommand.Output) -> Never {
+    if output.code != 0 { fail(output.text, code: output.code) }
+    print(output.text)
+    exit(0)
+}
+
 func option(_ name: String, in list: [String] = arguments) -> String? {
     guard let index = list.firstIndex(of: "--\(name)"), index + 1 < list.count else { return nil }
     return list[index + 1]
@@ -125,6 +131,8 @@ if case .refused(let why, let code) = LampDArguments.check(arguments) {
     FileHandle.standardError.write(Data("lampd: \(why)\n".utf8))
     exit(code)
 }
+
+if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
 
 switch arguments.first {
 case "serve":
@@ -414,6 +422,7 @@ case "task":
         let executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "",
                                     settings: config.caps, windows: { _ in .unknown })
         print(executor.listLines().joined(separator: "\n"))
+    case "retry", "cap": exit(RetryCommand(paths: paths, environment: environment).run(arguments[1], Array(arguments.dropFirst(2)), executor: executor))
     case "live", "log", "quiet":
         // A run followed, and the person's word on one that is quiet (E-E19, E-Q18, E-M2).
         signal(SIGPIPE, SIG_IGN)
@@ -423,6 +432,9 @@ case "task":
     default:
         fail("task run --spec f | start --spec f [--auto] | resume --id t | stop --id t | list | live | log --id t | quiet --id t")
     }
+
+case "work": exit(WorkCommand.main(arguments, paths: paths))
+case "folder": exit(FolderCommand.main(arguments, paths: paths, environment: environment))
 
 case "costs", "budget":
     let said = CostsVerb.run(arguments, paths: paths, environment: environment)
@@ -536,22 +548,12 @@ case "guard":
     exit(0)
 
 case "stop":
-    if let project = option("project") {
-        let output = TeamCommand.stop(paths: paths, project: project, now: Date())
-        if output.code != 0 { fail(output.text, code: output.code) }
-        print(output.text)
-        exit(0)
-    }
+    if let project = option("project") { said(TeamCommand.stop(paths: paths, project: project, now: Date())) }
     do { try RegistroSwitches(paths: paths).setStopped(true) } catch { fail("\(error)", code: 1) }
     print("STOP is on: every new step is held; a turn already running is not interrupted. lampd resume to go on.")
 
 case "resume":
-    if let project = option("project") {
-        let output = TeamCommand.resume(paths: paths, project: project, now: Date())
-        if output.code != 0 { fail(output.text, code: output.code) }
-        print(output.text)
-        exit(0)
-    }
+    if let project = option("project") { said(TeamCommand.resume(paths: paths, project: project, now: Date())) }
     let store = RegistroStore(paths: paths)
     do {
         // The new deadlines first, then STOP off: no round may find a passed
@@ -564,8 +566,8 @@ case "resume":
     } catch { fail("\(error)", code: 1) }
 
 case "away":
-    let on = arguments.dropFirst().first == "on"
-    guard on || arguments.dropFirst().first == "off" else { fail("away on|off") }
+    guard ["on", "off"].contains(arguments.dropFirst().first) else { fail("away on|off") }
+    let on = arguments[1] == "on"
     do { try RegistroSwitches(paths: paths).setAway(on) } catch { fail("\(error)", code: 1) }
     print(on ? "away: destructive commands wait for you" : "back")
 
@@ -592,8 +594,6 @@ case "release":
 case "v1-stdio":
     guard let device = option("device"), V1Validation.isSessionId(device) else { fail("v1-stdio needs --device <id>") }
     let role = option("role").flatMap(V1Role.init(rawValue:)) ?? .read
-    // An action key's command is sshd's to run, for the person's phone: not an agent's.
-    if role == .action, let why = PersonOnly.refusal(.current(environment: environment), to: "act as a device") { fail(why, code: 1) }
     exit(LampDStdio.run(paths: paths, config: config, version: version, device: device, role: role,
                         asked: environment["SSH_ORIGINAL_COMMAND"] ?? ""))
 

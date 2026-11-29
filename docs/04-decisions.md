@@ -8235,8 +8235,19 @@ person's answer to it always is.
 **Why.** A director whose run failed would be woken by «its run failed», for ever, with the
 retries off (found when lane 1's items met lane 2's wakes). The same for a run past its cap.
 
-**Signal to revisit.** A failure that the role could have repaired, and nobody told it.
+**And who asks is who asks (D232).** A wake is the person's when `Caller` reads a person, and a
+role's when it reads an agent, whatever `--trigger` calls it: an agent's asks for nothing new
+(`role_asked`), is slowed by the throttle, skipped with nothing to read, and is its own role's
+alone, as its unit says. What the person stopped is lifted by the person's word and by nothing
+else: no other cause takes it up, no resume by an agent or by a raise, no `team-wakes.json`. An
+agent neither ends a run nobody can prove nor starts a retry before its time; and the verbs
+through which somebody speaks as the person (`mac-link`, `v1-stdio` with the action key, a
+device's key, `resume`, `away`) are refused to it.
 
+**Why.** With `CLAUDECODE` set, `team wake --trigger message` lifted the Stop of the person who
+had just stopped it, and one director ran twenty times in seventy-three seconds.
+
+**Signal to revisit.** A failure that the role could have repaired, and nobody told it.
 
 ## D249 · One run, whoever holds it: whose Stop it is says what its wakes wait for
 
