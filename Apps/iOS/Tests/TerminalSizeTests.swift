@@ -31,6 +31,23 @@ final class TerminalSizeTests: XCTestCase {
                        "the attach's size is the drawn one; resizes after it: \(transport.resized)")
     }
 
+    /// Off screen the keyboard is given back, so that the next controller of a kept
+    /// terminal moves a view nobody types in.
+    func testOffScreenTheKeyboardIsGivenBack() {
+        let session = TerminalSession(transport: RecordingTransport())
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 430, height: 932))
+        window.rootViewController = TerminalController(session: session)
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        defer { window.isHidden = true }
+        XCTAssertTrue(session.terminalView.becomeFirstResponder())
+        session.giveKeyboardBack()
+        XCTAssertFalse(session.terminalView.isFirstResponder)
+        let next = TerminalController(session: session)
+        next.loadViewIfNeeded()
+        XCTAssertTrue(session.terminalView.superview === next.view)
+    }
+
     // MARK: - The transport
 
     /// The view resizes (its first layout, then the keyboard) while the attach is
