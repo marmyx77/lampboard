@@ -163,6 +163,9 @@ public enum NodeAction: Equatable, Sendable {
         }
     }
 
+    /// The device the phone's words over the action key name.
+    public static let device = "phone"
+
     /// `lampd item`'s words for an action, each quoted.
     public static func itemArguments(_ action: RegistroAction) -> String {
         let q = NewSession.shellQuoted

@@ -5,7 +5,7 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  42,056 lines · 275 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  42,059 lines · 275 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    39,580 lines · 202 files   shell: AppKit, network, windows
   LampBoardTests/  27,024 lines · 169 files   1853 cases, instantaneous
   LampBoardE2E/    7,237 lines · 29 files   240 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,666 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         8,577 lines · 46 files   lampd: the Linux machine's service
+  LampDKit/         8,583 lines · 46 files   lampd: the Linux machine's service
   LampD/              652 lines · 1 files   lampd's command line
-  LampDTests/         4,106 lines · 17 files   lampd's suite, on Linux
+  LampDTests/         4,121 lines · 17 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 

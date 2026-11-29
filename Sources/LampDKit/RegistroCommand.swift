@@ -184,7 +184,13 @@ public enum RegistroCommand {
                 return .failed("item close needs --item and --reason")
             }
             // Never «you»: the person closes from their devices.
-            let by = need("by").map { ItemActor.agentPrefix + $0 } ?? (inSession ? ItemActor.agentPrefix + "an agent" : "lampd item")
+            // The phone does it with this very command, over its action key.
+            let by: String
+            if let said = need("by") {
+                by = said == NodeAction.device && !inSession ? said : ItemActor.agentPrefix + said
+            } else {
+                by = inSession ? ItemActor.agentPrefix + "an agent" : "lampd item"
+            }
             return .wrote([RegistroEvent(at: now, .closed(item: item, reason: reason, by: by))], echo: item)
 
         case "message":

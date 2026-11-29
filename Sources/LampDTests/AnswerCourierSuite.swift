@@ -315,6 +315,21 @@ enum AnswerCourierSuite {
             t.expectEqual(closing.map(\.change), [.closed(item: "x", reason: .archived, by: "agent:an agent")], "an agent's closing is never «you»")
         },
 
+        TestCase("The iPhone's own closing is the person's: its words over the action key, read back as theirs") { t in
+            func by(_ verb: RegistroAction.Verb, inSession: Bool) -> ItemActor? {
+                // The very words the phone runs, as a shell splits them.
+                let words = NodeAction.itemArguments(RegistroAction(item: "x", verb: verb)).split(separator: " ")
+                    .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }
+                guard case .wrote(let events, _) = RegistroCommand.voce(words, now: t0, inSession: inSession),
+                      case .closed(_, _, let by)? = events.first?.change else { return nil }
+                return ItemActor(by)
+            }
+            for verb in [RegistroAction.Verb.done, .clear, .acceptUnverified] {
+                t.expectEqual(by(verb, inSession: false), .person("phone"), verb.rawValue)
+                t.expectEqual(by(verb, inSession: true), .agent("phone"), "inside a conversation it is an agent's word, whatever it says")
+            }
+        },
+
         TestCase("An agent that reads the answer from the command line has it: nothing carries it again") { t in
             let h = home()
             guard let fake = FakeBox(path: h.socket) else { return t.fail("no fake box") }
