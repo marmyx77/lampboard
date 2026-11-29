@@ -189,6 +189,8 @@ enum RunErrorTablesSuite {
             t.expectEqual(limited("Too many requests", kind: nil, event: warning)?.cls, .busy, "a window that only warned")
             let rejected = #"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1795032600}}"#
             t.expectEqual(limited("no", event: rejected)?.resetsAt, RunErrorSuite.at("2026-11-18T20:10:00Z"))
+            t.expectEqual(limited("no words", event: warning)?.cls, .quotaAction, "a refusal, and a window that only warned: its date is not the refusal's")
+            t.expectEqual(limited("no words", event: warning)?.resetsAt, nil)
             t.expectEqual(limited("You've hit your limit", kind: nil, event: warning)?.resetsAt, nil, "a warning's date is not the limit's")
         },
 

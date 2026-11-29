@@ -104,10 +104,21 @@ extension RunFailure {
         for match in url.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let range = Range(match.range, in: text) else { continue }
             let cleaned = String(text[range]).replacingOccurrences(of: #"[\])}.!,?;:'"]+$"#, with: "", options: .regularExpression)
-            guard let parsed = URL(string: cleaned), parsed.scheme?.lowercased() == "https", parsed.user == nil,
-                  let host = parsed.host?.lowercased() else { continue }
-            if ["claude.ai", "claude.com", "anthropic.com"].contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return cleaned }
+            if isProvider(cleaned) { return cleaned }
         }
         return nil
+    }
+
+    /// An address of the provider's own site: https, nobody's name or port before
+    /// its host, the host itself or one under it. `evilclaude.ai` ends with the
+    /// name and is not under it.
+    static func isProvider(_ address: String) -> Bool {
+        guard !address.contains("\\"), address.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7F }),
+              let parsed = URLComponents(string: address), parsed.scheme?.lowercased() == "https",
+              parsed.user == nil, parsed.password == nil, parsed.port == nil, let host = parsed.host?.lowercased() else { return false }
+        // The authority as it is written, whatever a parser makes of it.
+        let authority = address.dropFirst("https://".count).prefix { !"/?#".contains($0) }.lowercased()
+        guard authority == host else { return false }
+        return ["claude.ai", "claude.com", "anthropic.com"].contains { host == $0 || host.hasSuffix("." + $0) }
     }
 }

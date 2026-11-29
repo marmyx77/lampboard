@@ -83,6 +83,20 @@ enum RunHealSuite {
             t.expectEqual(FakeClaude.calls(p.home).count, 2)
         },
 
+        TestCase("E-E24: the second start has the time that was left, not the whole again") { t in
+            let p = home()
+            let ex = executor(p)
+            let slow = "case \"$*\" in *--resume*) sleep 1.2; " + FakeClaude.say(unknown) + "; exit 1;; esac\nsleep 60"
+            let spec = TaskSpec(id: "d1", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x", session: FakeClaude.session)
+            let begin = Date()
+            let r = TaskRunner.run(spec, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, slow), home: p.home, deadline: 2.5, limits: ex.limits)
+            let took = Date().timeIntervalSince(begin)
+            t.expectEqual(r.failure?.code, .timeout)
+            t.expectEqual(FakeClaude.calls(p.home).count, 2)
+            t.expect(took >= 2.4 && took < 3.5, "2.5 s in all: \(took)")
+            t.expectEqual(r.run?.replacedSession, FakeClaude.session)
+        },
+
         TestCase("E-E26: after max turns the next start of the task is fresh") { t in
             let p = home()
             let ex = executor(p)
@@ -140,6 +154,28 @@ enum RunHealSuite {
             t.expectEqual(items.first?.item.gesture, true)
             t.expect(items.first?.item.title.contains("needs you") == true, "what it says now is the latest: \(items.first?.item.title ?? "")")
             t.expectEqual(open(p, "executor:quota:").count, 0, "nothing waits for a reset there is not")
+        },
+
+        TestCase("E-F8: a model's own limit holds the task, with an item that says another model goes; another adapter's quota with no reset is the person's too") { t in
+            let p = home()
+            let ex = executor(p)
+            let r = exec(p, ex, id: "m1", FakeClaude.say(FakeClaude.result("You've reached your Fable limit. Switch to another model.", error: true)) + "\nexit 1")
+            t.expectEqual(r?.failure?.code, .modelQuota)
+            t.expectEqual(ExecutorSuite.task(p, "m1")?.status, .suspended)
+            let item = open(p, "executor:account:").first?.item
+            t.expectEqual(item?.title, "default reached a model's limit: another model, or credits")
+            t.expectEqual(item?.kind, .onlyYou)
+            t.expectEqual(item?.link?.url, "https://claude.ai/settings/usage")
+            t.expectEqual(open(p, "executor:failed:").count, 0, "one item is enough")
+            for (id, resets, key) in [("a1", "null", "executor:account:"), ("a2", "\"2027-01-16T02:00:00Z\"", "executor:quota:")] {
+                _ = ex.start(ExecutorSuite.spec(p, id: id), origin: .person, now: ExecutorSuite.t0)
+                let spent = #"{"category":"quotaExhausted","detail":"spent","resetsAt":\#(resets)}"#
+                ex.exec(id: id, run: 1, process: TaskRunnerSuite.FakeProcess(lines: [ExecutorSuite.answer(id, outcome: "fail", failure: spent)]), claude: nil, home: p.home,
+                        now: { ExecutorSuite.t0 + 30 })
+                t.expectEqual(ExecutorSuite.task(p, id)?.status, .suspended, id)
+                t.expectEqual(open(p, key + "command:").count, 1, "\(id): \(key)")
+            }
+            t.expectNil(open(p, "executor:account:command:").first?.item.link, "another provider's page is not Claude's")
         },
 
         TestCase("E-E29, E-F1: a signed-out account leaves one item, with the address to open or the command to run") { t in

@@ -49,7 +49,7 @@ enum TaskContractSuite {
             t.expectEqual(short.adapter, .command)
             t.expectEqual(short.command, "/opt/x/run-task")
             let written = (try? JSONSerialization.jsonObject(with: TaskContract.encoder.encode(short))) as? [String: Any] ?? [:]
-            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command", "timeoutSeconds"])
+            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command", "timeoutSeconds", "inactivitySeconds", "model", "effort"])
             t.expect(written["session"] is NSNull, "a missing value is written as null")
         },
 
@@ -63,6 +63,14 @@ enum TaskContractSuite {
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","maxTurns":0}"#), "maxTurns must be at least 1")
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","timeoutSeconds":5}"#), "timeoutSeconds is 0 for none, or from 10 s to 7 days")
             t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","timeoutSeconds":0}"#))
+            t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","inactivitySeconds":5}"#), "inactivitySeconds is 0 for never, or from a minute to a day")
+            t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","inactivitySeconds":0}"#))
+            for bad in ["--dangerously-skip-permissions", "a b", "", "-x"] {
+                t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","model":"\#(bad)"}"#), "model is a model's name", bad)
+            }
+            t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","model":"us.anthropic.claude-sonnet-4-5-20250929-v2:0"}"#))
+            t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","model":"claude-sonnet-5[1m]","effort":"xhigh"}"#))
+            t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","effort":"a lot"}"#), "effort is one of low, medium, high, xhigh, max")
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","configDir":"rel"}"#), "configDir must be an absolute path")
             t.expectEqual(refused(#"{"id":"t","adapter":"codex","folder":"/w","instructions":"x"}"#), "the spec is not a task: adapter is not one of the values it takes")
             t.expectEqual(refused(#"{"id":"t","adapter":"command","folder":"/w","instructions":"x"}"#), "the command adapter needs command, an absolute path")

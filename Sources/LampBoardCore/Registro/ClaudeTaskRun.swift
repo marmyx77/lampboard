@@ -20,6 +20,8 @@ public enum ClaudeTaskRun {
         case couldNotStart(String, cause: String? = nil)
         case timedOut(seconds: Int)
         case overBudget
+        /// Not started: the Claude Code installed does not know the model.
+        case wrongVersion(String)
         /// No output and no work for so long.
         case inactive(seconds: Int)
         /// The runner itself was told to stop.
@@ -106,6 +108,8 @@ public enum ClaudeTaskRun {
         switch interruption {
         case .couldNotStart(let why, let cause):
             return (.cantTell, TaskFailure(code: .couldNotStart, detail: "the run could not start: \(why)", cause: cause))
+        case .wrongVersion(let why):
+            return (.fail, TaskFailure(code: .configuration, detail: why, cause: "claude_cli_version_incompatible"))
         case .timedOut(let seconds) where !done:
             return (.cantTell, TaskFailure(code: .timeout, detail: "no answer within \(seconds) s: stopped, its work unknown"))
         case .inactive(let seconds) where !done:

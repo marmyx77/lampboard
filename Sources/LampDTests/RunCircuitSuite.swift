@@ -93,6 +93,8 @@ enum RunCircuitSuite {
             t.expectEqual(run?.evidence?.model, "claude-opus-4-5")
             t.expect(FakeClaude.pid(m.home + "/server").map { FakeClaude.gone($0, within: 2) } == true, "the server is gone")
             t.expectEqual(try? String(contentsOfFile: m.home + "/stdin", encoding: .utf8), "Tidy the notes.")
+            let kept = (try? FileManager.default.contentsOfDirectory(atPath: m.paths.stateDirectory + "/task-usage")) ?? []
+            t.expectEqual(kept, [], "what it spent so far is on its row now, and its file is gone")
             let list = m.call(["task", "list"]).out
             t.expect(list.contains("ok  done  run 1 finished") && list.contains("pass") && list.contains("stopped sleep"), list)
             let unit = (try? String(contentsOfFile: m.home + "/units", encoding: .utf8)) ?? ""
@@ -151,9 +153,27 @@ enum RunCircuitSuite {
             t.expectEqual(run?.phase, .lost)
             t.expectEqual(run?.tokens?.total, 1130)
             t.expectEqual(run?.evidence?.usageComplete, false)
+            t.expectEqual(run?.evidence?.model, "claude-opus-4-5")
             t.expectEqual(run?.session, FakeClaude.session, "and its session, to go on from")
             t.expectEqual(run?.spend?.tokens, 1130, "a cap counts them")
             t.expect(m.call(["task", "list"]).out.contains("1130 tokens so far"), m.call(["task", "list"]).out)
+        },
+
+        TestCase("E-E21: a run killed after its last word and before its row was written keeps its cost, and a whole count") { t in
+            guard let m = machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            _ = m.start("cost", FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.assistant("Done.")) + "\n"
+                        + FakeClaude.say(FakeClaude.result("Done.", more: #","total_cost_usd":0.25,"usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":20}"#))
+                        + "\necho $$ > '\(m.home)/claude.pid'\nsleep 300")
+            guard let claude = FakeClaude.pid(m.home + "/claude.pid"), let unit = FakeClaude.pid(m.home + "/unit.pid") else { return t.fail("not running") }
+            usleep(300_000)
+            kill(unit, SIGKILL)
+            kill(-claude, SIGKILL)
+            let ex = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none })
+            t.expectEqual(ex.reap(now: Date() + 3600 + TaskExecutor.lostAfter + 60), ["cost"])
+            t.expectEqual(m.run("cost")?.costUsd, 0.25)
+            t.expectEqual(m.run("cost")?.evidence?.usageComplete, true, "its result had come")
+            t.expectEqual(m.run("cost")?.spend?.usd, 0.25)
         },
 
         TestCase("A task's own timeout holds, whatever the executor's hour") { t in

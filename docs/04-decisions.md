@@ -7921,6 +7921,11 @@ its own, one problem of its account with the evidence, taken back by the next ru
 - **The words are the provider's.** Standard error and plain output are read only when the
   run's own records say nothing: an MCP server's «401 Unauthorized» signs nobody out.
 - **A 429 alone is neither a throttle nor a limit**; the window's refusal, or the words, say.
+- **The order** is not Paperclip's, which has login before all: the result's own stop (turns,
+  dollars, shape, start-up) and the conversation's errors come first, because they are the
+  result's and a login is read in words. The cause puts the provider's status before the family.
+- A success past its token budget is still «over budget»: the budget is the person's, and it is
+  no exit.
 - A limit that names its reset is waited for. One that does not is the person's, as Paperclip
   has it: one item an account (`executor:account:`), with a link, and nothing is tried again.
 - **No failed task is silent.** One that holds nothing leaves one problem, of its role or of the
@@ -7949,7 +7954,9 @@ SIGKILL.
   Paperclip waits for a pipe a child holds, with no end; here a run whose process is gone is
   over, since nobody is left to say a result.
 - Thirty minutes with no output and no work of its own (CPU, disk, processes) is inactivity,
-  for every adapter. Paperclip has it for one.
+  for every adapter. Paperclip has it for one, and a run that waits on something elsewhere (a
+  long sleep, a check on another machine) is stopped by it: a task, or a team, that waits so says
+  `inactivitySeconds`, 0 for never.
 - A task, or a team's wake, may say how long it takes (`timeoutSeconds`); 0 is no end. The
   hour stays when nothing is said: Paperclip's is none, and here nobody watches a run.
 - SIGTERM to `lampd task exec` stops the run and writes its end. The unit kills its whole group.

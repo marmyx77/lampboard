@@ -30,6 +30,13 @@ enum RunStreamSuite {
             t.expectEqual(one.tokens, TaskTokens(input: 90, cacheWrite: 2_000, cacheRead: 300_000, output: 77_000), ":538")
             t.expectEqual(one.costUsd, 1.25, ":538")
             t.expectEqual(read([event()]).tokens, TaskTokens(input: 10, cacheRead: 20, output: 1_800), ":560 — the result's own usage when there is no ledger")
+            // A result whose own count is less than what was seen is not the count.
+            let seen = #"{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":500,"output_tokens":9000}}}"#
+            t.expectEqual(read([seen, event()]).tokens, TaskTokens(input: 500, output: 9_000, calls: 1))
+            t.expectEqual(read([seen, event(["usage": ["input_tokens": 500, "output_tokens": 9_001]])]).tokens.output, 9_001)
+            for cost in [-1.0, -0.0001] { t.expectNil(read([event(["total_cost_usd": cost])]).costUsd, "a negative cost is none said") }
+            t.expectEqual(read([event(["total_cost_usd": 0])]).costUsd, 0, "zero is said")
+            t.expectNil(read([event(["total_cost_usd": "free"])]).costUsd)
             let partial = read([
                 #"{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":40,"output_tokens":3}}}"#,
                 #"{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":40,"output_tokens":7}}}"#,
@@ -53,6 +60,13 @@ enum RunStreamSuite {
             t.expectEqual(torn.model, "claude-opus-4-5", "the model, from init")
             t.expectEqual(torn.session, "sess-1")
             t.expectEqual(read(["not json", RunErrorCorpus.opening]).plain, ["not json"])
+            // The session is the run's own: a hook's system record names another.
+            let hook = #"{"type":"system","subtype":"hook_response","session_id":"another"}"#
+            t.expectEqual(read([RunErrorCorpus.opening, hook]).session, "s-1", "a system record that is not init")
+            t.expectNil(read([hook]).session)
+            t.expectNil(read([#"{"type":"user","session_id":"another","message":{"content":[]}}"#]).session)
+            t.expectEqual(read([RunErrorCorpus.opening, #"{"type":"system","subtype":"init","session_id":"","model":""}"#]).session, "s-1", "an empty one changes nothing")
+            t.expectEqual(read([RunErrorCorpus.opening, #"{"type":"assistant","session_id":"s-2","message":{}}"#]).session, "s-2")
         },
 
         TestCase("E-E22: the summary is the result's text, or the assistant's words joined; what is kept is bounded") { t in
