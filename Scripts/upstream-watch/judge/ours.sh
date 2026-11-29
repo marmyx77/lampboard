@@ -3,7 +3,7 @@
 # whatever builds there. Nothing of the branch is touched.
 set -euo pipefail
 B=$1 PART=$2 T=$3 H=$(cd "$(dirname "$0")" && pwd)
-mkdir -p "$T"; git -C "$(git -C "$H" rev-parse --show-toplevel)" archive "$B" | tar -x -C "$T"
+mkdir -p "$T"; git -C "$(git -C "$H" rev-parse --show-toplevel)" archive "$B" | tar -xi -C "$T"
 mkdir -p "$T/Sources/Judge"; rm -f "$T"/Sources/Judge/*.swift; cp "$H/swift/Common.swift" "$H/swift/$PART.swift" "$T/Sources/Judge/"
 python3 - "$T/Package.swift" <<'PY'
 import sys

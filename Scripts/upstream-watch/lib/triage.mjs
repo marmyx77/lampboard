@@ -1,0 +1,116 @@
+// Who reads a finding: nobody, when a fact closes it; an agent, that proposes; or the
+// person, for four things only: we now differ, an expectation changed, a refused thing
+// changed, a new capability near ours. What a fact closes keeps its reason, is listed,
+// and one line opens it again ({"path", "name", "reopen": true} in the dispositions).
+import { QUIET } from "./compare.mjs";
+import { disposition } from "./advance.mjs";
+import { isCode, isTest } from "./snapshot.mjs";
+
+// So many distinct inputs of a function, answered alike, before a change to it is closed.
+export const ENOUGH = 5;
+
+export const emptyFacts = () => ({ cases: {}, functions: {} });
+
+export function triage(result, { facts = emptyFacts(), usedBy = null, dispositions = [], register = null } = {}) {
+  const ours = casesOf(register);
+  return result.findings.filter((f) => !QUIET.has(f.class)).map((f) => {
+    const told = disposition(dispositions, f);
+    if (told) return { ...f, reader: "decided", why: `${told.disposition}: ${told.why}` };
+    const said = read(f, facts, usedBy, ours);
+    const again = said.reader === "closed" && dispositions.some((d) => d.reopen && d.path === f.path && (!d.name || d.name === f.name));
+    return { ...f, ...(again ? { reader: "agent", why: `opened again by hand (it was closed: ${said.why})` } : said) };
+  });
+}
+
+const closed = (why, as = "no-effect") => ({ reader: "closed", why, as });
+const agent = (why) => ({ reader: "agent", why });
+const person = (why) => ({ reader: "person", why });
+
+// What each case became for the rows that have it: `path › title` → "same", "later"…
+function casesOf(register) {
+  const map = new Map();
+  for (const line of register?.lines ?? []) for (const g of line.cases) for (const c of g.of) {
+    const k = `${g.file} › ${c.title}`;
+    map.set(k, [...(map.get(k) ?? []), c.became]);
+  }
+  return map;
+}
+
+function read(f, facts, usedBy, ours) {
+  if (f.class === "cannot be read") return person("the tool cannot read it: nothing can be said of it");
+  if (f.class === "refused changed" || f.stand === "refused") return person("a refused thing changed: what refuses it may not hold any more");
+  if (f.stand === "later") return closed("we have not built it: whoever does reads it as it is then", "later");
+  if (f.kind === "case" || f.kind === "file" && f.class === "new case") return readCase(f, facts, ours);
+  if (f.class === "code changed") return readFunction(f, facts);
+  if (f.class === "new near") return readNew(f, usedBy);
+  return agent(f.class === "gone" ? "it is not there any more: where its behaviour went is to be found" : "to be read");
+}
+
+function readCase(f, facts, ours) {
+  const key = f.to?.includes(" › ") ? f.to : `${f.to ?? f.path} › ${f.name}`;
+  const fact = facts.cases[key];
+  if (fact?.says === "differs") return person(`we now differ: ${fact.how ?? "our code answers its input otherwise"}`);
+  if (fact?.says === "same") return closed(`our code answers it the same (${fact.calls} calls)`);
+  const became = ours.get(`${f.path} › ${f.name}`) ?? [];
+  if (!f.isNew && became.length && became.every((b) => b === "not-ported" || b === "later")) {
+    return became.includes("later") ? closed("a case we left for later", "later") : closed("a case of something we have not");
+  }
+  if (f.class === "expectation changed") return person("an expectation changed, and no fact says ours holds it");
+  if (fact?.says === "no news") return closed("it passes on their code as it was when we took it");
+  return agent(f.class === "gone" ? "a case we took is not there any more" : "a new case beside ours: the same, or something we have not");
+}
+
+function readFunction(f, facts) {
+  const fact = facts.functions[`${f.path}#${f.name}`] ?? facts.functions[f.to ?? ""];
+  if (fact?.says === "differs") return person(`we now differ: on ${fact.differ} of ${fact.inputs} of its recorded inputs`);
+  if (fact?.says === "same" && fact.inputs >= ENOUGH) return closed(`as it is now it answers like ours on ${fact.inputs} recorded inputs`);
+  return agent("what we took was changed");
+}
+
+function readNew(f, usedBy) {
+  // `router.get("/x")`, a command, a job: something that can be done now and could not.
+  if (f.kind === "declaration" && /(\.|^)(get|post|put|patch|delete|command|on|schedule)[("'`:]/.test(f.name)) return person("a new capability near ours");
+  if (f.kind === "file") return usedBy && !usedBy.has(key(f)) ? agent("a new file that nothing names yet") : person("a new capability near ours: a new file");
+  if (usedBy && !usedBy.has(key(f))) return closed("an inner piece: nothing outside its file names it");
+  return agent("a new function near ours");
+}
+
+const key = (f) => `${f.path}#${f.name}`;
+
+// Which of the new things are named by the code of another file. What is new can only be
+// named by a file that changed with it; a name met by chance counts, so that a doubt is read.
+export function namedElsewhere(mirror, from, to, findings) {
+  const fresh = findings.filter((f) => f.class === "new near" && f.stand === "taken");
+  const lastOf = (n) => n.split(".").pop(), plain = (n) => /^[A-Za-z_$][\w$]*$/.test(n);
+  const words = new Map();
+  for (const f of fresh) for (const n of f.name.split(", ").map(lastOf)) if (plain(n)) words.set(n, [...(words.get(n) ?? []), f]);
+  const out = new Set(fresh.filter((f) => !f.name.split(", ").map(lastOf).some(plain)).map(key));
+  if (!words.size) return out;
+  const paths = mirror.changes(from, to).filter((c) => c.status !== "D" && isCode(c.path) && !isTest(c.path)).map((c) => c.path);
+  mirror.load(to, paths);
+  for (const path of paths) {
+    for (const word of new Set(mirror.text(to, path).match(/[A-Za-z_$][\w$]*/g) ?? [])) {
+      for (const f of words.get(word) ?? []) if (f.path !== path) out.add(key(f));
+    }
+  }
+  return out;
+}
+
+// What is put before somebody: a refused thing is one line, whatever part of it changed;
+// anything else is one line for each file.
+export function shown(list, reader) {
+  const map = new Map();
+  for (const f of list.filter((x) => x.reader === reader)) {
+    const group = f.class === "refused changed" || f.stand === "refused" ? `refused\t${f.rows.join(" ")}` : `${f.why.split(":")[0]}\t${f.path}`;
+    if (!map.has(group)) map.set(group, { why: f.why, paths: new Set(), names: [], rows: new Set(), commits: new Set() });
+    const g = map.get(group);
+    g.paths.add(f.path); g.names.push(f.name);
+    (f.rows.length ? f.rows : f.folder ?? []).forEach((r) => g.rows.add(r));
+    (f.commits ?? []).forEach((c) => g.commits.add(c));
+  }
+  return [...map.values()];
+}
+
+// What facts closed, as dispositions: `advance` reads them like any other.
+export const closings = (list) => list.filter((f) => f.reader === "closed")
+  .map((f) => ({ path: f.path, class: f.class, name: f.name, disposition: f.as, why: f.why, by: "a fact" }));

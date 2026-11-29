@@ -24,7 +24,11 @@ private func receipt(_ r: J) throws -> CostReceipt {
     let u = r["usage"] as? J
     let cw = num(u?["cacheWriteTokens"]), cr = num(u?["cachedInputTokens"]), input = num(u?["inputTokens"])
     for n in [cw, cr, input, num(u?["outputTokens"])] { if let n, n != n.rounded() || n.magnitude > 9e15 { throw Skip("a count that is no integer") } }
-    let tokens = u.map { _ in TaskTokens(input: Int((input ?? 0) - (cw ?? 0)), cacheRead: Int(cr ?? 0), cacheWrite: Int(cw ?? 0), output: Int(num(u?["outputTokens"]) ?? 0)) }
+    var tokens: TaskTokens?
+    if u != nil {
+        let written = Int(cw ?? 0), whole = Int(input ?? 0), said = Int(num(u?["outputTokens"]) ?? 0)
+        tokens = TaskTokens(input: whole - written, cacheWrite: written, cacheRead: Int(cr ?? 0), output: said)
+    }
     let billing: Engine.BillingType
     switch str(r["billingType"]) {
     case "api", "metered_api": billing = .meteredApi
@@ -38,7 +42,7 @@ private func receipt(_ r: J) throws -> CostReceipt {
     if has(r["usageByModel"]), let l = r["usageByModel"] as? [Any], !l.isEmpty { throw Skip("a split per model") }
     return CostReceipt(complete: yes(r["complete"]), basis: basis, provider: str(r["provider"]) ?? CostReceipt.unknown, biller: str(r["biller"]) ?? CostReceipt.unknown,
         billing: billing, model: str(r["model"]) ?? CostReceipt.unknown, tokens: tokens, cacheSaid: cw != nil && cr != nil,
-        microUsd: micro(r["costUsdExact"]) ?? micro(r["costUsd"]), billedMicroUsd: micro(r["cacheAdjustedCostUsd"]), serviceTier: str(pc?["serviceTier"]), contextTier: str(pc?["contextTier"]))
+        microUsd: micro(r["costUsdExact"]) ?? micro(r["costUsd"]), billedMicroUsd: micro(r["cacheAdjustedCostUsd"]), serviceTier: str(pc?["serviceTier"]), contextTier: str(pc?["contextTier"]), estimated: str(r["costStatus"]) == "estimated")
 }
 private func cancellation(_ x: Any?) throws -> RunCancellation? {
     guard let c = x as? J else { return nil }
@@ -46,6 +50,15 @@ private func cancellation(_ x: Any?) throws -> RunCancellation? {
     guard let s = str(d["source"]) else { return nil }
     guard let source = RunCancellation.Source(rawValue: s), let by = RunCancellation.Initiator(rawValue: str(d["initiator"]) ?? str(d["initiatorType"]) ?? "") else { throw Skip("not a cancellation here: \(s)") }
     return RunCancellation(source: source, expected: yes(d["expected"]), initiator: by, by: str(d["initiatorId"]), reason: str(d["reason"]) ?? "", at: date(d["requestedAt"]) ?? date(d["at"]) ?? Date(timeIntervalSince1970: 0))
+}
+
+private func said(_ c: RunCancellation) -> J { ["source": c.source.rawValue, "expected": c.expected, "initiator": c.initiator.rawValue] }
+private func row(_ x: J) throws -> QueueLine.Run {
+    let why = str(x["wakeReason"])
+    let known = why.flatMap { WakeReason(rawValue: $0) }
+    if why != nil, known == nil, why == "External chat message received" { throw Skip("no chat here") }
+    return QueueLine.Run(id: str(x["id"]) ?? "", createdAt: date(x["createdAt"]) ?? Date(timeIntervalSince1970: 0), reason: known, byPerson: yes(x["requestedByUser"]), sourceEndedAt: date(x["sourceEndedAt"]),
+        readiness: Int(num(x["readinessRank"]) ?? 0), priority: Int(num(x["priorityRank"]) ?? 0), shareDeferred: yes(x["shareDeferred"]), personTask: yes(x["personTask"]), cleanContinuation: yes(x["cleanContinuation"]))
 }
 
 func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
@@ -75,7 +88,8 @@ func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
         f.reconciliation = has(i["executionReconciliationRequired"]) && yes(i["executionReconciliationRequired"])
         let p = i["reviewParticipant"] as? J ?? [:]
         f.reviewer = .init(inReview: yes(p["isInReview"]), exists: yes(p["participantExists"]) || has(p["currentParticipant"]), isRole: yes(p["participantIsAgent"]), role: str(p["participantAgentId"]))
-        return QueuedRun.stale(f).map { $0.rawValue.replacingOccurrences(of: "item_", with: "issue_") } ?? "wanted"
+        if i["executionReconciliationRequired"] == nil, f.reconciliation { throw Skip("no such fact there") }
+        return QueuedRun.stale(f).map { $0 == .ownerChanged ? "issue_assignee_changed" : $0.rawValue.replacingOccurrences(of: "item_", with: "issue_") } ?? "wanted"
     // 4. active-run-watchdog/domain/policy.ts
     case "silenceStartedAt", "silenceAgeMs":
         let m = RunSilence.Moments(lastOutput: date(i["lastOutputAt"]), processStarted: date(i["processStartedAt"]), started: date(i["startedAt"]), created: date(i["createdAt"]))
@@ -117,11 +131,16 @@ func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
     // 6. issue-rewake-throttle.ts
     case "computeIssueRewakeCooldownMs": return RewakeThrottle.cooldown(streak: Int(num(a[0])!)) * 1000
     case "evaluateIssueRewakeThrottle":
-        let runs = (i["recentRuns"] as? [J] ?? i["runs"] as? [J] ?? []).map { RewakeThrottle.Sample(id: str($0["id"]) ?? "", succeeded: str($0["status"]) == "succeeded", finishedAt: date($0["finishedAt"]),
-            progress: yes($0["progressed"]) || yes($0["hasProgress"]) || (has($0["livenessState"]) && ["advanced", "completed"].contains(str($0["livenessState"]) ?? ""))) }
-        switch RewakeThrottle.decide(runs, newInput: yes(i["hasNewInputSinceLastRun"]) || yes(i["hasNewInput"]), now: date(i["now"]) ?? now) {
-        case .go(let n): return ["throttle": false, "streak": n] as J
-        case .wait(let n, let c, _): return ["throttle": true, "streak": n, "cooldown": c * 1000] as J }
+        let moved = Set(((i["runIdsWithIssueProgress"] as? J)?["__set"] as? [Any] ?? []).compactMap { $0 as? String })
+        let runs = (i["recentTerminalRuns"] as? [J] ?? []).map { RewakeThrottle.Sample(id: str($0["id"]) ?? "", succeeded: str($0["status"]) == "succeeded", finishedAt: date($0["finishedAt"]), progress: moved.contains(str($0["id"]) ?? "")) }
+        switch RewakeThrottle.decide(runs, newInput: yes(i["hasNewIssueInputSinceLastRun"]), now: date(i["now"]) ?? now) {
+        case .go(let n): return ["blocked": false, "streak": n] as J
+        case .wait(let n, let c, _): return ["blocked": true, "streak": n, "cooldown": c * 1000] as J }
+    case "isThrottleCandidateIssueRewake":
+        let actors: [String: RewakeThrottle.Actor] = ["agent": .role, "user": .person, "system": .lampd]
+        guard let who = actors[str(i["requestedByActorType"]) ?? "system"] else { throw Skip("no such actor") }
+        if has(i["declaredContinuationKind"]) { throw Skip("a declared continuation is not here") }
+        return RewakeThrottle.applies(reason: try reason(i["reason"]), comment: has(i["wakeCommentId"]), by: who, freshSession: yes(i["forceFreshSession"]), resume: yes(i["hasExplicitResume"]))
     // 7. provider-quota-reset.ts
     case "parseProviderQuotaClockReset": return out(QuotaReset.parse(str(a[0]) ?? "", now: date(a[1]) ?? now))
     // 8. agent-lifecycle
@@ -136,6 +155,8 @@ func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
         guard let stage = RoleFailure.Stage(rawValue: ["verify": "host", "host_verification": "host"][str(i["stage"]) ?? ""] ?? str(i["stage"]) ?? "") else { throw Skip("no such stage: \(str(i["stage"]) ?? "")") }
         let ctx = RoleFailure.Context(stage: stage, phase: RoleState(rawValue: str(i["phase"]) ?? ""), failures: num(i["verificationFailures"]).map { Int($0) } ?? num(i["failures"]).map { Int($0) })
         let e = a[1] as? J ?? [:]
+        if let code = str(e["code"]), RoleFailure(rawValue: code) == nil { throw Skip("a failure that is not here: \(code)") }
+        if e["code"] == nil || has(e["status"]) { throw Skip("an error told by its status") }
         let error: Error = RoleFailure(rawValue: str(e["code"]) ?? "") ?? CocoaError(.fileNoSuchFile)
         return name == "lifecycleFailureMessage" ? ["words": RoleFailure.message(ctx, error)] as J : RoleFailure.parks(ctx, error)
     // 9. claude-local/parse.ts
@@ -157,10 +178,10 @@ func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
     // 10. anthropic-pricing.ts, 11. budget-live-usage.ts
     case "priceAnthropicReceipt":
         let r = try receipt(i), p = RateCard.priced(r)
-        return ["micro": opt(p.knownMicroUsd), "estimated": p.estimated, "rates": opt(p.price?.rates), "version": opt(p.price?.version)] as J
-    case "liveRunUsageCostCents": return opt(LiveSpend.microUsd(try receipt(i)).map { $0 / 10_000 })
+        return ["micro": opt(p.knownMicroUsd), "estimated": p.estimated] as J
+    case "liveRunUsageCostCents": return opt(LiveSpend.microUsd(try receipt(i)))
     case "resolveCacheAdjustedCostUsd", "resolveLedgerCostStatus":
-        let r = CostReceipt(complete: true, tokens: nil, microUsd: num(i["costUsd"]).map { Int(($0 * 1e6).rounded()) }, billedMicroUsd: num(i["cacheAdjustedCostUsd"]).map { Int(($0 * 1e6).rounded()) })
+        let r = CostReceipt(complete: true, tokens: nil, microUsd: CostReceipt.micro(num(i["costUsd"])), billedMicroUsd: CostReceipt.micro(num(i["cacheAdjustedCostUsd"])))
         return name == "resolveLedgerCostStatus" ? r.state.rawValue : opt(r.knownMicroUsd)
     // 12. heartbeat.ts, heartbeat/queue.ts
     case "isZombieRun", "filterZombieCoalesceTarget":
@@ -176,17 +197,45 @@ func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
     case "shouldDeferFollowupWakeForSameIssue":
         return WakeJoin.defers(behind: RunState(rawValue: str(i["activeRunStatus"]) ?? ""), sameRole: yes(i["isSameExecutionAgent"]), comment: has(i["wakeCommentId"]), freshSession: yes(i["forceFreshSession"]))
     case "shouldQueueFollowupForRunningIssueWake":
-        return WakeJoin.followsUp(reason: try reason(i["wakeReason"] ?? i["reason"]), comment: has(i["wakeCommentId"]), interactionAnswered: has(i["interactionId"]) || yes(i["isResolvedInteraction"]))
+        return WakeJoin.followsUp(reason: try reason((i["contextSnapshot"] as? J)?["wakeReason"]), comment: has(i["wakeCommentId"]), interactionAnswered: has((i["contextSnapshot"] as? J)?["interactionId"]))
     // 13. run-cancellation.ts
     case "requestedRunCancellation":
-        let who = str(i["initiator"]) ?? str(i["initiatorType"]) ?? str((i["actor"] as? J)?["type"])
-        let c = RunCancellation.requested(by: who.flatMap { RunCancellation.Initiator(rawValue: $0) }, id: str(i["initiatorId"]), message: str(i["source"]) == "queued_message" || yes(i["queuedMessage"]), reason: str(i["reason"]) ?? "", at: now)
-        return ["source": c.source.rawValue, "expected": c.expected, "initiator": c.initiator.rawValue] as J
+        let person = has(i["cancelledByUserId"]), type = str(i["cancelledByActorType"]) ?? str(i["interruptedByActorType"])
+        let who: RunCancellation.Initiator? = type.flatMap { RunCancellation.Initiator(rawValue: $0) } ?? (person ? .user : nil)
+        let c = RunCancellation.requested(by: who, id: str(i["cancelledByUserId"]), message: has(i["queuedCommentInterruptQueueId"]), reason: (a.count > 1 ? str(a[1]) : nil) ?? "", at: now)
+        return said(c)
+    case "controllerLeaseLossCancellation": return said(RunCancellation.leaseLost(str(a.first) ?? "", at: now))
     case "isUnexpectedRunCancellation":
-        throw Skip("their row, read by hand")
+        guard str(i["status"]) == "cancelled" else { return false }
+        if ((i["resultJson"] as? J)?["executionRecovery"] as? J)?["providerWorkStarted"] as? Bool == false { return RunCancellation.unexpected(try cancellation(i["resultJson"]), started: has(i["startedAt"]), workNeverStarted: true) }
+        return RunCancellation.unexpected(try cancellation(i["resultJson"]), started: has(i["startedAt"]))
+    case "cancellationResultJson":
+        guard a.count > 2, has(i["status"]) else { throw Skip("no row") }
+        let code = a.count > 3 ? str(a[3]) : str(i["errorCode"]), json = a[2] as? J ?? [:]
+        let old = i["resultJson"] as? J ?? [:]
+        let byProvider: Bool = (str(json["status"]) ?? "") == "cancelled" && (str(a[1]) ?? "") == "cancelled"
+        let gates: Set<String> = ["dependency_gate", "stale_queued_run_gate"]
+        let gate = gates.contains(str(json["timeoutSource"]) ?? "") || gates.contains(str(old["timeoutSource"]) ?? "")
+        if has(json["adapterCancellation"]) || has(json["cancelledBy"]) { throw Skip("an adapter's own word") }
+        return said(RunCancellation.settle(previous: try cancellation(i["resultJson"]), brought: try cancellation(json), .init(errorCode: code, detail: str(i["error"]), started: has(i["startedAt"]), providerCancelled: byProvider, queueGate: gate), at: now))
     // 14. probe-diagnostics.ts
     case "normalizeClaudeLoginUrl": return opt(SafeLoginURL.normalized(str(a.first)))
     case "buildClaudeLoginRequiredHint": return SafeLoginURL.hint(str(a.first))
+    // 16. queued-run-dispatch-order.ts, 17. agent-harness-verification.ts
+    case "isPersonRequestedRun": return try row(i).isPersonRequested
+    case "hasQueuedRunAged": return try row(i).aged(date(a[1])!)
+    case "orderQueuedRunsForDispatch":
+        let o = a.count > 1 ? a[1] as? J ?? [:] : [:]
+        return QueueLine.order(try (a[0] as? [J] ?? []).map(row), now: date(o["now"]) ?? now, sinceRecovery: Int(num(o["startsSinceRecovery"]) ?? 0), sinceOldest: Int(num(o["startsSinceOldest"]) ?? 0)).map(\.id)
+    case "assertHarnessTestPassed":
+        let checks = try (i["checks"] as? [J] ?? []).map { c -> EnvironmentCheck in
+            if let code = str(c["code"]), code.range(of: "^(claude|codex|opencode|adapter|test)_", options: .regularExpression) == nil { throw Skip("a check of an agent that is not here: \(code)") }
+            guard let l = EnvironmentCheck.Level(rawValue: str(c["level"]) ?? "") else { throw Skip("level") }
+            return EnvironmentCheck(str(c["code"]) ?? "", l, str(c["message"]) ?? "", retryable: c["retryable"] as? Bool)
+        }
+        let t = EnvironmentTest(agent: "claude", checks: checks, testedAt: now, ran: true)
+        if t.status.rawValue != str(i["status"]) { throw Skip("a status the checks do not say: \(t.status.rawValue)") }
+        return t.verdict?.rawValue ?? "passed"
     // 15. teams frontmatter
     case "parseFrontmatterMarkdown":
         let d = Frontmatter.parse(str(a[0]) ?? "")

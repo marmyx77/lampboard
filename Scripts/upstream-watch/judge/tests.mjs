@@ -1,9 +1,10 @@
-// tests.mjs <modules.json>: the test files of /app that import one of the modules, by the module's name, and open no database
-import fs from "node:fs"; import { execSync } from "node:child_process";
-const mods = Object.keys(JSON.parse(fs.readFileSync(process.argv[2], "utf8"))).map((m) => m.split("/").pop().replace(/\.tsx?$/, ""));
-const files = execSync("cd /app && find packages server ui cli -path '*/node_modules' -prune -o \\( -name '*.test.ts' -o -name '*.test.tsx' \\) -print", { encoding: "utf8", maxBuffer: 1e8 }).trim().split("\n");
-for (const f of files) {
-  const t = fs.readFileSync("/app/" + f, "utf8");
-  if (/embedded-postgres|startEmbedded|createTestDb|getEmbeddedPostgres|@vitest-environment jsdom/.test(t)) continue;
-  if (mods.some((m) => new RegExp(`from\\s+["'][^"']*(^|/)${m.replace(/[-.]/g, "\\$&")}(\\.js|\\.ts)?["']`).test(t))) console.log(f);
+// tests.mjs <modules.json> <judged.json>…: the test files of the pure cases that call one of the modules. A file most of whose cases
+// open a database is left out: to run it takes minutes and its calls are no case's of ours.
+import fs from "node:fs";
+const [, , modules, ...lists] = process.argv, known = new Set(Object.keys(JSON.parse(fs.readFileSync(modules, "utf8"))));
+const cases = lists.flatMap((l) => JSON.parse(fs.readFileSync(l, "utf8"))), count = new Map();
+for (const c of cases) {
+  const n = count.get(c.path) ?? { pure: 0, db: 0, calls: false };
+  count.set(c.path, { pure: n.pure + (c.can !== "no" ? 1 : 0), db: n.db + (c.can === "no" && /database/.test(c.why ?? "") ? 1 : 0), calls: n.calls || (c.can !== "no" && (c.calls ?? []).some((k) => known.has(k.split("#")[0]))) });
 }
+for (const [f, n] of [...count].sort()) if (n.calls && n.pure > n.db) process.stdout.write(f + "\n");

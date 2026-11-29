@@ -8,14 +8,17 @@ func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
     case "buildCodexExecArgs":
         let o = a.count > 1 ? a[1] as? J ?? [:] : [:]
         func list(_ k: String) -> [String]? { (i[k] as? [Any])?.compactMap { $0 as? String } }
-        let c = CodexInvocation.make(model: str(i["model"]), effort: str(i["modelReasoningEffort"]) ?? str(i["reasoningEffort"]), search: yes(i["search"]), fast: yes(i["fastMode"]),
-            network: has(o["networkAccess"]) ? yes(o["networkAccess"]) : true, bypass: (i["dangerouslyBypassApprovalsAndSandbox"] ?? i["dangerouslyBypassSandbox"]) as? Bool,
-            extra: (list("extraArgs") ?? []).isEmpty ? list("args") ?? [] : list("extraArgs")!, resume: str(o["resumeSessionId"]), insideRepository: !yes(o["skipGitRepoCheck"]))
+        let extra = (list("extraArgs") ?? []).isEmpty ? list("args") ?? [] : list("extraArgs")!, network = has(o["networkAccess"]) ? yes(o["networkAccess"]) : true
+        // Decided: our sandbox is on unless asked, theirs is off. Their default is put in here, so that the rest is compared.
+        let restricted = extra.contains { $0.range(of: #"^(?:(?:--config=|-c=?)\s*)?(?:approval_policy\s*=|sandbox_workspace_write\.network_access\s*=\s*false)"#, options: .regularExpression) != nil }
+        let asked = ["dangerouslyBypassApprovalsAndSandbox", "dangerouslyBypassSandbox"].compactMap { i[$0] as? Bool }.first
+        let c = CodexInvocation.make(model: str(i["model"]), effort: str(i["modelReasoningEffort"]) ?? str(i["reasoningEffort"]), search: yes(i["search"]), fast: yes(i["fastMode"]), network: network,
+            bypass: asked ?? (!CodexInvocation.policy(extra: extra, bypass: nil).explicitSandbox && !restricted && network), extra: extra, resume: str(o["resumeSessionId"]), insideRepository: !yes(o["skipGitRepoCheck"]))
         return ["args": c.arguments, "model": c.model, "fast": c.fastApplied] as J
     case "parseCodexJsonl":
         let r = CodexStreamReader.read(str(a[0]) ?? ""), t = r.tokens
         return ["session": opt(r.session), "summary": r.summary, "error": opt(r.errorMessage), "sawEvent": r.sawEvent, "terminal": r.terminal != nil, "reported": r.usageReported, "complete": r.usageComplete,
-                "input": t.input + t.cacheRead, "cached": t.cacheRead, "output": t.output] as J
+                "input": t.input, "cached": t.cacheRead, "output": t.output] as J
     case "isCodexHarnessCrash":
         guard has(i["exitCode"]) else { return false }
         return Int32(num(i["exitCode"]) ?? 0) != 0 && yes(i["sawProtocolEvent"]) && !yes(i["sawProtocolTerminalEvent"])

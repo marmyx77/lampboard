@@ -8,4 +8,4 @@ git -C "$M" diff --name-only --diff-filter=A --no-renames "$C" "$AT" -- server p
 git -C "$M" diff --name-only --diff-filter=MD --no-renames "$C" "$AT" -- server packages ui cli skills tests | { grep -vE "$P" || true; } > "$OUT/old.txt"
 docker cp -q "$OUT/gone.txt" "$N":/tmp/gone.txt
 docker exec "$N" sh -c 'cd /app && tr "\n" "\0" < /tmp/gone.txt | xargs -0 -r rm -f'
-[ ! -s "$OUT/old.txt" ] || xargs -a "$OUT/old.txt" git -C "$M" archive "$C" | docker exec -i "$N" tar -x -C /app
+[ ! -s "$OUT/old.txt" ] || xargs -a "$OUT/old.txt" git -C "$M" archive "$C" | docker exec -i "$N" tar -xi -C /app

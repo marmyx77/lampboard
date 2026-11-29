@@ -12,8 +12,18 @@ func out(_ d: Date?) -> Any { d.map { iso.string(from: $0) as Any } ?? NSNull() 
 func opt(_ x: Any?) -> Any { x ?? NSNull() }
 func str(_ x: Any?) -> String? { x as? String }
 func yes(_ x: Any?) -> Bool { (x as? Bool) == true }
-func num(_ x: Any?) -> Double? { x is Bool ? nil : (x as? NSNumber)?.doubleValue }
+/// A number and no boolean: on Linux 1 is also a Bool.
+func num(_ x: Any?) -> Double? {
+    guard let n = x as? NSNumber, !["c", "B"].contains(String(cString: n.objCType)) else { return nil }
+    return n.doubleValue
+}
 func has(_ x: Any?) -> Bool { !(x == nil || x is NSNull || (x as? J)?["__undefined"] != nil) }
+
+/// What was undefined there is not there at all.
+func defined(_ x: Any) -> Any {
+    if let d = x as? J { return d.filter { ($0.value as? J)?["__undefined"] == nil }.mapValues(defined) }
+    return (x as? [Any])?.map(defined) ?? x
+}
 
 @main struct Judge {
     static func main() throws {
@@ -24,7 +34,7 @@ func has(_ x: Any?) -> Bool { !(x == nil || x is NSNull || (x as? J)?["__undefin
             guard let c = try JSONSerialization.jsonObject(with: Data(line)) as? J, let fn = c["fn"] as? String else { continue }
             var answer: J = ["i": i]
             do {
-                guard let o = try ours(fn, c["args"] as? [Any] ?? [], date(c["now"]) ?? Date()) else { continue }
+                guard let o = try ours(fn, (c["args"] as? [Any] ?? []).map(defined), date(c["now"]) ?? Date()) else { continue }
                 answer["out"] = o
             } catch let s as Skip { answer["skip"] = s.why }
             buf.append(try JSONSerialization.data(withJSONObject: answer, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])); buf.append(10); n += 1

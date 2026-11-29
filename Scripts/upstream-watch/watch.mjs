@@ -7,6 +7,7 @@
 //   watch.mjs follow  --mirror DIR [--from A] --to B [--per-commit] [--json FILE]
 //   watch.mjs report  --json FILE [--dispositions FILE] [--out FILE]     for a person
 //   watch.mjs judge   --mirror DIR --json FILE [--out FILE]   which cases can be run against ours
+//   watch.mjs triage  --mirror DIR --json FILE [--facts FILE] [--dispositions FILE] [--closed FILE] [--out FILE]   who reads what
 //   watch.mjs advance --mirror DIR --json FILE --dispositions FILE       only with none open
 //
 // The mirror is a bare clone this tool only reads: it fetches nothing.
@@ -24,6 +25,7 @@ import { judgeCase } from "./lib/judge.mjs";
 import { hookFor, verify } from "./lib/verify.mjs";
 import { reportText } from "./lib/report.mjs";
 import { advance, readDispositions } from "./lib/advance.mjs";
+import { closings, namedElsewhere, shown, triage } from "./lib/triage.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -137,6 +139,20 @@ const commands = {
     return 0;
   },
 
+  // What a fact closes, what an agent reads, what the person does.
+  triage(args) {
+    const { mirror, register } = open(args);
+    const result = JSON.parse(readFileSync(args.json, "utf8"));
+    const facts = args.facts ? JSON.parse(readFileSync(args.facts, "utf8")) : undefined;
+    const list = triage(result, { facts, register, dispositions: readDispositions(args.dispositions), usedBy: namedElsewhere(mirror, mirror.resolve(result.from ?? result.A), mirror.resolve(result.to ?? result.B), result.findings) });
+    if (args.closed) writeFileSync(args.closed, closings(list).map((d) => JSON.stringify(d)).join("\n") + "\n");
+    if (args.out) writeFileSync(args.out, JSON.stringify(list));
+    const by = {};
+    for (const f of list) by[f.reader] = (by[f.reader] ?? 0) + 1;
+    console.log(JSON.stringify({ findings: list.length, ...by, linesForThePerson: shown(list, "person").length, linesForTheAgent: shown(list, "agent").length }));
+    return 0;
+  },
+
   advance(args) {
     const all = open(args);
     const result = JSON.parse(readFileSync(args.json, "utf8"));
@@ -170,5 +186,5 @@ function blindSpots(register, follow, reader, commit) {
 
 const args = parseArgs(process.argv.slice(3));
 const command = commands[process.argv[2]];
-if (!command) { console.error("watch.mjs verify | hash | case | follow | report | judge | advance"); process.exit(3); }
+if (!command) { console.error("watch.mjs verify | hash | case | follow | report | judge | triage | advance"); process.exit(3); }
 process.exitCode = command(args);
