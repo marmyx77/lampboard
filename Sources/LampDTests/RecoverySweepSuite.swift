@@ -34,7 +34,7 @@ extension RecoverySuite {
                                 source: ItemSource(text: id, via: "lampd item"), createdAt: at, waiting: waiting)
         try? RegistroStore(paths: p).append([RegistroEvent(at: at, .created(item))])
     }
-    static func close(_ p: LampDPaths, _ id: String, at: Date) { try? RegistroStore(paths: p).append([RegistroEvent(at: at, .closed(item: id, reason: .done, by: "qa"))]) }
+    static func close(_ p: LampDPaths, _ id: String, at: Date) { try? RegistroStore(paths: p).append([RegistroEvent(at: at, .closed(item: id, reason: .recovered, by: "lampd"))]) }
     static func claims(_ m: Machine) -> [String] {
         ((try? Store.open(m.p).read { try $0.query("SELECT item, violation, outcome FROM recoveryClaims ORDER BY at, rowid") }) ?? []).map { "\($0["item"]?.text ?? "?") \($0["violation"]?.text ?? "?") \($0["outcome"]?.text ?? "?")" }
     }

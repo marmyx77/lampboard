@@ -102,7 +102,7 @@ extension RecoverySuite {
                 close(p, "unknown", at: t0 + 5)
                 m.look(t0 + 10); m.look(t0 + 200); m.look(t0 + 4000)
                 t.expectEqual(claims(m).count, 1)
-                t.expectEqual(m.launcher.units.count, 0, "closed before it started: \(mine(m))")
+                t.expectEqual(m.runs().filter { $0.role == "writer" }.count, 0, "closed before it started: \(mine(m))")
             }
         },
 
@@ -133,6 +133,7 @@ extension RecoverySuite {
                 try RegistroSwitches(paths: p).setStopped(true)
                 guard case .queued = m.executor.start(ExecutorSuite.spec(p, id: "t1"), origin: .person, now: t0) else { return t.fail("not queued") }
                 func cards() -> [RegistroState.Entry] { m.registro().all.filter { $0.isOpen && $0.item.identityKey == RecoveryDesk.stalledKey("t1") } }
+                func starts() -> Int { m.launcher.units.filter { $0.name.hasSuffix("-t1") }.count }
                 // No waker: nothing here can start anything.
                 func bare(_ s: Double) { _ = try? RegistroRound(paths: p, waker: nil).run(now: t0 + s) }
                 for s: Double in [60, 4000, 8000] { bare(s) }
@@ -144,9 +145,9 @@ extension RecoverySuite {
                 for s: Double in [11_601, 11_700, 20_000] { bare(s) }
                 t.expectEqual(cards().map { "\($0.item.title) \($0.count)" }, ["Task t1 keeps being passed over 1"], "once")
                 round(m, t0 + 20_100)
-                t.expectEqual(m.launcher.units.count, 1, "it is back")
+                t.expectEqual(starts(), 1, "it is back")
                 round(m, t0 + 20_200); round(m, t0 + 20_300)
-                t.expectEqual([cards().count, m.launcher.units.count], [0, 1])
+                t.expectEqual([cards().count, starts()], [0, 1])
             }
         },
 
@@ -173,7 +174,7 @@ extension RecoverySuite {
                 // Each verb is a lampd of its own: the one that launched the unit has ended already.
                 EngineCircuitSuite.round(c)
                 guard EngineCircuitSuite.going(c), let run = EngineCircuitSuite.runs(c).first else { return t.fail("not running") }
-                let log = c.lampd(["task", "log", "--id", run.id])
+                let log = c.lampd(["task", "log", "--id", run.execution])
                 t.expect(log.out.contains("m1") || log.out.contains("x"), "its log, while it goes: \(log.out.prefix(200)) \(log.err.prefix(200))")
                 EngineCircuitSuite.round(c, 2)
                 t.expectEqual(EngineCircuitSuite.runs(c).map(\.state), [.running], "nobody takes it for lost")
