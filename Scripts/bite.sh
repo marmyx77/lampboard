@@ -1586,6 +1586,14 @@ s = open(p).read()
 open(p, "w").write(s.replace("rest.insert(path, at: at)\n        } else if let last", "rest.insert(path, at: min(at + 1, rest.count))\n        } else if let last", 1))
 PY
 
+# The panel drawing more than it is tall.
+protect Sources/LampBoardCore/Models/PanelMetrics.swift
+attack_platform Scripts/test-linux.sh "a panel shorter than its lines" "as tall as what it draws" <<'PY'
+p = "Sources/LampBoardCore/Models/PanelMetrics.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("? sizes.slim : sizes.line", "? sizes.slim : sizes.slim", 1))
+PY
+
 # A role's cap shown as what it spent: until 28 November 2026 nothing counted a
 # role's week, and the only figure about tokens was the cap.
 protect Sources/LampDKit/TeamCommand.swift
@@ -1973,14 +1981,6 @@ attack_platform Scripts/test-hub-column-e2e.sh "two clicks on the panel's headin
 p = "Sources/LampBoardApp/UI/FloatingPanel.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if event.clickCount > 1, !(contentView?.hitTest(event.locationInWindow) is PanelHeadingHandle.HandleView) {", "if event.clickCount > 1 {", 1))
-PY
-
-# The panel drawing more than it is tall.
-protect Sources/LampBoardCore/Models/PanelMetrics.swift
-attack_platform Scripts/test-linux.sh "a panel shorter than its lines" "as tall as what it draws" <<'PY'
-p = "Sources/LampBoardCore/Models/PanelMetrics.swift"
-s = open(p).read()
-open(p, "w").write(s.replace("? sizes.slim : sizes.line", "? sizes.slim : sizes.slim", 1))
 PY
 
 # The last session to die without a word, its row kept for twelve hours.
