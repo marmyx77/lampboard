@@ -153,7 +153,7 @@ struct HubConversationLine: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .top, spacing: 8) {
                     HStack(spacing: 0) {
-                        Text(member.name).css(12.5, .medium).truncationMode(.tail)
+                        Text(member.name).css(12.5, .medium).truncationMode(.tail).drawn("l.name:\(member.name)")
                         marks(card)
                         dots
                     }
@@ -162,7 +162,7 @@ struct HubConversationLine: View {
                     HubLineTime(session: session)
                 }
                 HStack(spacing: 4) {
-                    Text(HubProjectRow.line(session)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
+                    Text(HubProjectRow.line(session)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail).drawn("l.sub:\(member.name)")
                     grip
                 }
             }
@@ -174,7 +174,7 @@ struct HubConversationLine: View {
             MockLamp(status: session.status, size: 10, ring: 1.5).padding(.horizontal, 1).frame(width: 16, alignment: .leading)
             HStack(spacing: 8) {
                 HStack(spacing: 0) {
-                    Text(member.name).css(12).truncationMode(.tail).foregroundStyle(HubPalette.muted)
+                    Text(member.name).css(12, .medium).truncationMode(.tail).foregroundStyle(HubPalette.muted).drawn("l.name:\(member.name)")
                     marks(card)
                     dots
                 }
@@ -188,7 +188,7 @@ struct HubConversationLine: View {
 
     /// The name's line: made taller by the hidden «…» beside it, as the mock's is.
     private static let nameBox: CGFloat = 19.19
-    private static let slimBox: CGFloat = 18.94
+    private static let slimBox: CGFloat = 18.47
 
     /// The grip in its agent's colour: on hover, and always when the agent is not Claude Code.
     @ViewBuilder private var grip: some View {
@@ -246,6 +246,7 @@ struct HubLineTime: View {
             Text(HubProjectRow.clock(session)).css(11).monospacedDigit()
         }
         .foregroundStyle(HubPalette.faint).fixedSize()
+        .drawn("l.tm:\(session.id.prefix(8))")
         .tooltip((session.workspace.host ?? "This Mac") + " · " + HubConversationView.surface(session))
     }
 }

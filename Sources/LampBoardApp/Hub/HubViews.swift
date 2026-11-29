@@ -17,20 +17,19 @@ struct HubSidebarView: View {
                 HubInboxRow(feed: feed, selected: model.selected == HubModel.inboxId) {
                     model.choose(HubModel.inboxId)
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 6).padding(.bottom, 6)
             }
             // Today under it (D4, the Today mock): what to read, never what to do.
             if let feed = model.deps.today {
                 HubTodayRow(feed: feed, selected: model.selected == HubModel.todayId) {
                     model.choose(HubModel.todayId)
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 6).padding(.bottom, 6)
             }
             // LampMaster has no row here, as in the mock: it is «Search or ask…», and
             // what it has for the person (cards, a failed round) comes in the band over the centre.
-            Color.clear.frame(height: 6)
-            // The mock's `.sep`: inset, a little above, more below.
-            Rectangle().fill(HubPalette.line).frame(height: 1).padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 6)
+            // The mock's `.sep`, inset.
+            Rectangle().fill(HubPalette.line).frame(height: 1).drawn("sep").padding(.horizontal, 14).padding(.bottom, 6)
             // One scroll, as the mock's `.rows`: the label, the projects with their
             // conversations (the panel's own rows, drawn as the mock draws them),
             // the hidden ones, those with no session.

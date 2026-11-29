@@ -99,7 +99,8 @@ struct HubColumnList: View {
             if list.hiddenCount > 0 {
                 HubMockHiddenRow(list: list, context: context, actions: actions, reveal: reveal)
             }
-            if !list.noSession.isEmpty { foot }
+            // The margins of the mock's blocks are the larger of the two, not their sum.
+            if !list.noSession.isEmpty { foot.padding(.top, list.hiddenCount > 0 ? 8 : 5) } else if list.hiddenCount > 0 { Color.clear.frame(height: 6) }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
@@ -113,12 +114,14 @@ struct HubColumnList: View {
     }
 
     /// `.nosess` and `.ph.none`: the projects with no living session.
-    @ViewBuilder private var foot: some View {
+    private var foot: some View {
+        VStack(alignment: .leading, spacing: 0) {
         HubNoSessionRow(count: list.noSession.count, open: noneShown) { noneShown.toggle() }
         if noneShown {
             ForEach(list.noSession) { entry in
                 HubHeading(ref: entry.ref, name: context.name(entry), group: nil, isNone: true, context: context, actions: actions, now: now)
             }
+        }
         }
     }
 
@@ -267,7 +270,6 @@ struct HubNoSessionRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: toggle)
-        .padding(.top, 8)
         .tooltip("Projects where no session runs. Click to " + (open ? "fold them." : "list them."))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("No session, \(count) projects")
@@ -298,7 +300,7 @@ struct HubMockHiddenRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 8).fill(hovering ? Color.white.opacity(0.035) : .clear))
-        .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 6)
+        .padding(.horizontal, 8)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { show() }

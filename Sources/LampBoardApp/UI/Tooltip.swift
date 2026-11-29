@@ -44,6 +44,17 @@ enum Tooltip {
     private static var watchdog: Timer?
 
     /// What a tooltip can be: a sentence, or a row's whole second layer.
+    /// The same with where each is drawn, from the top left of `view`, for what is measured beside the mock.
+    static func boxes(under view: NSView, in root: NSView? = nil) -> [[String: Any]] {
+        let root = root ?? view
+        var own: [[String: Any]] = []
+        if let passive = view as? TooltipAnchor.Passive, !passive.words.isEmpty {
+            let box = passive.convert(passive.bounds, to: root)
+            own = [["words": passive.words, "x": box.minX, "y": root.isFlipped ? box.minY : root.bounds.height - box.maxY, "w": box.width, "h": box.height]]
+        }
+        return own + view.subviews.flatMap { boxes(under: $0, in: root) }
+    }
+
     /// The first drawn view whose words begin so, for a test's click on it.
     static func anchor(under view: NSView?, startingWith words: String) -> NSView? {
         guard let view else { return nil }
