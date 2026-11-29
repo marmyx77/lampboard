@@ -188,6 +188,25 @@ enum StopSuite {
             }
         },
 
+        TestCase("its own exec wrote the end and something of its unit is still there: not proven yet, and done when it is not") { t in
+            WorkF.with(t) { p in
+                guard let (m, run, record) = RunSuite.running(p, t) else { return }
+                let result = RunSuite.result(p, ExecutorSuite.answer("t1", outcome: "fail", failure: WorkF.busy))
+                var clock = t0 + 10
+                let first = m.executor.stop(id: "t1", RunSuite.stop(), now: { clock }, patience: 3) {
+                    clock += 1
+                    if RunSuite.get(p, run.id)?.state == .stopping { m.executor.finish(run, record, result, now: clock) }
+                }
+                t.expectEqual(RunSuite.get(p, run.id)?.state, .cancelled, "its end is written"); t.expectEqual(first, .pending("t1#1"))
+                clock = t0 + 100
+                guard let (n, _, _) = { () -> (Machine, Engine.Run, TaskRecord)? in
+                    _ = m.executor.start(RunSuite.spec(p, "t2"), origin: .person, now: t0)
+                    return m.executor.claim(id: "t2", run: 1, now: t0 + 5).map { (m, $0.0, $0.1) }
+                }() else { return t.fail("not claimed") }
+                t.expectEqual(n.executor.stop(id: "t2", RunSuite.stop(), now: { clock }, patience: 5) { clock += 1; n.control.other = .inactive }, .done("t2#1"))
+            }
+        },
+
         TestCase("a run that had not started is stopped with nothing to kill, and its wakes wait for the person") { t in
             WorkF.with(t) { p in
                 WorkF.shop(p)

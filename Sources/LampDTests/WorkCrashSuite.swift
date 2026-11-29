@@ -37,8 +37,21 @@ enum WorkCrashSuite {
     static let suite = TestSuite("lampd: work and wakes, killed", [
 
         TestCase("kill -9 at every point between the cause, the receipt, the launch, the claim and the end, two hundred times: nothing lost, nothing delivered twice") { t in
+            storm(t, kills: kills, retries: false)
+        },
+
+        TestCase("the same with the retries on, sixty times: a run that died is followed by one successor, and the person does nothing") { t in
+            storm(t, kills: 60, retries: true)
+        },
+    ])
+
+    static func storm(_ t: Assertions, kills: Int, retries: Bool) {
             WorkF.with(t) { p in
                 WorkF.shop(p)
+                if retries {
+                    WorkF.switchOn(p)
+                    _ = FileManager.default.createFile(atPath: p.home + "/brakes", contents: nil)
+                }
                 try LampDPaths.makeDirectory(WorkChild.units(p.home))
                 // The look's points, and the unit's: each in its turn, at its first time and at later ones.
                 let inLook = ["cause", "receipt", "admitted", "launching", "launched", "begun", "firstStatement", "beforeCommit", "committed", "outboxBeforeAppend", "outboxAppended"]
@@ -69,10 +82,10 @@ enum WorkCrashSuite {
                     now += 3000
                 }
                 t.expect(killed + unitsBefore >= kills, "killed \(killed) looks and \(unitsBefore) units")
-                for point in inLook + ["claimed", "answered", "kept", "exited", "ended"].map({ "unit " + $0 }) { t.expect(reached.contains(point), "never killed at \(point)") }
+                if !retries { for point in inLook + ["claimed", "answered", "kept", "exited", "ended"].map({ "unit " + $0 }) { t.expect(reached.contains(point), "never killed at \(point)") } }
                 // Nothing is killed any more: what is left is finished, the last of it by the person's «Run now».
                 for _ in 0..<6 { _ = look(p, now); settle(p.home); now += 1000 }
-                _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, now: now)
+                if !retries { _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, now: now) }
                 for _ in 0..<6 { _ = look(p, now); settle(p.home); now += 1000 }
 
                 let store = try Store.open(p)
@@ -107,10 +120,14 @@ enum WorkCrashSuite {
                 let notes = RegistroStore(paths: p).load().events.compactMap { event -> String? in
                     if case .directorNote(let item, _) = event.change { return item }; return nil
                 }
+                if retries {
+                    let after = try store.read { try $0.query("SELECT predecessor, count(*) AS n FROM runs WHERE predecessor IS NOT NULL GROUP BY predecessor HAVING count(*) > 1") }
+                    t.expectEqual(after.count, 0, "one successor each")
+                    t.expect(try store.read { try !$0.query("SELECT 1 FROM runs WHERE lane = 'restart'").isEmpty }, "and some were followed")
+                }
                 let told = Dictionary(grouping: notes, by: { $0 })
                 t.expect(told.allSatisfy { $0.value.count == 1 }, "told twice: \(told.filter { $0.value.count > 1 }.keys.sorted().prefix(5))")
                 t.expectEqual(Set(told.keys), Set(written), "each item's note")
             }
-        },
-    ])
+    }
 }

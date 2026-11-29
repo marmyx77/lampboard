@@ -305,6 +305,24 @@ enum WorkSuite {
             }
         },
 
+        TestCase("what happened before the last run that read, or two weeks ago, is no wake; what stands always is") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = Machine(p)
+                func delivered(_ id: String, at: Date) { TeamSuite.write(p, ["new", "--kind", "delivered", "--project", "shop", "--role", "qa", "--title", id, "--id", id], at: at) }
+                delivered("old", at: t0 - 15 * 86_400); delivered("recent", at: t0 - 13 * 86_400)
+                WorkF.item(p, "stands", at: t0 - 30 * 86_400)
+                m.look(t0)
+                t.expectEqual(Set(m.said()), ["item_delivered:recent held(gathering)", "item_blocked:stands held(gathering)"])
+                m.look(t0 + 60)
+                _ = m.run(t0 + 70)
+                // Written with a moment before that run began, by a machine whose clock was late.
+                delivered("late", at: t0 + 40); delivered("next", at: t0 + 80)
+                m.look(t0 + 300)
+                t.expect(!m.said().contains { $0.hasPrefix("item_delivered:late") } && m.said().contains("item_delivered:next held(gathering)"), "\(m.said())")
+            }
+        },
+
         TestCase("what its role reads first is in a director's prompt, read when the run starts") { t in
             WorkF.with(t) { p in
                 let m = woken(p, t)

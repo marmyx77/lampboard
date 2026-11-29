@@ -75,6 +75,8 @@ enum WorkChild {
         var ex = TaskExecutor(paths: p, launcher: launcher, selfPath: "/opt/lampd", windows: { _ in .none })
         ex.control = Control(home: p.home)
         ex.bootId = "boot-1"
+        // The brakes a check says are there (`WorkCrashSuite`, with the switch on).
+        if FileManager.default.fileExists(atPath: p.home + "/brakes") { ex.brakes = Set(RetrySwitch.Brake.allCases) }
         return ex
     }
 

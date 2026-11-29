@@ -285,6 +285,16 @@ enum RunSuite {
                     t.expectEqual(m.executor.dispatch("b#1", now: t0 + 2), .refused("b#1 waits for a#1 to end"), state)
                 }
                 try Store.open(p).write { try $0.query("UPDATE runs SET state = 'succeeded' WHERE id = 'a#1'") }
+                // The same task's own, with no role to ask.
+                try m.executor.ledger.transact(now: t0) { tx in
+                    let record = TaskRecord(id: "c", spec: spec(p, "c"), origin: .person, status: .ready, at: t0)
+                    try tx.put(record)
+                    for _ in 1...2 { _ = try TaskExecutor.queue(tx, record, by: "t") }
+                }
+                t.expectEqual(m.executor.dispatch("c#2", now: t0 + 2), .refused("c#2 waits for c#1 to end"), "behind one that waits")
+                try Store.open(p).write { try $0.query("UPDATE runs SET state = 'stopping' WHERE id = 'c#1'") }
+                t.expectEqual(m.executor.dispatch("c#2", now: t0 + 2), .refused("c#2 waits for c#1 to end"))
+                try Store.open(p).write { try $0.query("UPDATE runs SET state = 'cancelled' WHERE id LIKE 'c#%'") }
                 // The window filled while it waited: cancelled, with the cap that did it; a project that is not lampd's is not started.
                 t.expectEqual(m.executor.dispatchDue(now: t0 + 3, enabled: ["blog"]), [:])
                 m.executor.windows = { _ in .read(session: .init(percent: 85, resetsAt: t0 + 3600), week: nil) }
