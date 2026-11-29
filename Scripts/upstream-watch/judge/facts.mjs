@@ -17,7 +17,7 @@ export function caseFacts(judged, answers) {
     const of = (byFile.get(c.path) ?? []).filter((a) => is(a.title));
     const differ = of.filter((a) => a.says === "differs");
     const named = new Set(of.map((a) => a.fn));
-    const whole = calls.length && calls.every((k) => named.has(k)) && of.every((a) => a.says === "same");
+    const whole = calls.length && calls.every((k) => named.has(k)) && of.some((a) => a.says === "same") && of.every((a) => a.says === "same" || a.says === "differed already");
     if (differ.length) out[`${c.path} › ${c.title}`] = { says: "differs", calls: of.length, how: `${differ[0].fn.split("#")[1]} answers ${short(differ[0].ours)}, theirs ${short(differ[0].theirs)}` };
     else if (whole) out[`${c.path} › ${c.title}`] = { says: "same", calls: of.length };
   }

@@ -2,6 +2,7 @@
 // done about each, and what was not looked at.
 import { disposition } from "./advance.mjs";
 import { QUIET } from "./compare.mjs";
+import { shown } from "./triage.mjs";
 
 const ORDER = ["cannot be read", "expectation changed", "code changed", "gone", "new case", "new near", "later changed", "refused changed", "type changed", "set up otherwise", "moved only"];
 const MEANING = {
@@ -31,13 +32,33 @@ export function groups(findings) {
   return [...map.values()].sort((a, b) => ORDER.indexOf(a.class) - ORDER.indexOf(b.class) || (a.path < b.path ? -1 : 1));
 }
 
-export function reportText(result, register, dispositions = []) {
+// First what the person decides; then what waits for an agent's word; then what was closed,
+// by what, so that any of it can be opened again.
+function readers(list, register) {
+  const out = [];
+  const lines = (title, reader, most) => {
+    const of = shown(list, reader, register);
+    out.push(`## ${title} (${of.length} lines, ${list.filter((f) => f.reader === reader).length} findings)`, "");
+    for (const g of of.slice(0, most)) out.push(`- ${g.why}`, `  ${[...g.paths].slice(0, 6).map((p) => `\`${p}\``).join(", ")}${g.paths.size > 6 ? `, and ${g.paths.size - 6} more` : ""}: ${g.names.slice(0, 6).join("; ")}${g.names.length > 6 ? `; and ${g.names.length - 6} more` : ""}`, `  rows ${[...g.rows].sort().slice(0, 10).join(" ") || "none"}; ${[...g.commits].slice(0, 3).join(" | ") || "commits not looked at"}`);
+    if (of.length > most) out.push(`- and ${of.length - most} more lines`);
+    out.push("");
+  };
+  lines("For the person", "person", 60);
+  lines("For an agent to propose", "agent", 200);
+  const closed = list.filter((f) => f.reader === "closed"), by = new Map();
+  for (const f of closed) { const k = `${f.by ?? "a fact"}: ${f.why.replace(/\d+/g, "n")}`; by.set(k, [...(by.get(k) ?? []), f]); }
+  out.push(`## Closed (${closed.length}): a line with "reopen" in the dispositions opens one again`, "", ...[...by].map(([k, v]) => `- ${v.length} by ${k}`), "");
+  return out;
+}
+
+export function reportText(result, register, dispositions = [], triaged = null) {
   const list = groups(result.findings);
   const out = [`# Upstream, ${result.from.slice(0, 8)} to ${result.to.slice(0, 8)} (${result.at.slice(0, 10)})`, "",
     `${result.commits} commits. Followed: ${result.followed.hooks} declarations and ${result.followed.cases} cases of ${register.lines.length} behaviours. ` +
     `${result.findings.length} findings in ${list.length} groups.`, ""];
   const open = result.findings.filter((f) => !QUIET.has(f.class) && !disposition(dispositions, f)).length;
   out.push(`Open: ${open}.`, "");
+  if (triaged) out.push(...readers(triaged, register), "# Every finding", "");
   for (const cls of ORDER) {
     const of = list.filter((g) => g.class === cls);
     if (!of.length) continue;

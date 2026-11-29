@@ -8186,6 +8186,14 @@ and by the digest of the file it loads; the product does not have it.
 Nothing is switched on: `deploy/upstream-watch` holds a weekly unit nobody installs. At most one
 item a week, none when there is nothing to decide.
 
+Who reads a finding is decided by `triage`. A fact closes it, with its reason: we have not built
+that, it speaks of a case we did not take, nothing outside its file names it, or our code answers
+the same. An agent reads the rest and proposes. The person reads four things: we now differ, an
+expectation changed, a refused thing changed, a new capability near ours. What a fact or an agent
+closed is listed, and one line opens it again. The judge (`judge/`) runs their tests on their code
+with each call of sixty functions written down, gives the same inputs to ours, and says where the
+answers part; `known.json` holds where they did when we took it, so that what it reports is new.
+
 **Why.** Their repository moves by seventy commits a day. A week of it (19 to 26 November,
 346 commits) is 374 findings in 169 groups, 46 of them in what was taken; read at random,
 two in five ask for nothing, and they cost a line each. Whether ours now differs is asked of

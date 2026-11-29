@@ -5,9 +5,9 @@
 //   watch.mjs hash    --mirror DIR path#name       a hook for a register line, as JSON
 //   watch.mjs case    --mirror DIR 'path › title'  a case for a register line, as JSON
 //   watch.mjs follow  --mirror DIR [--from A] --to B [--per-commit] [--json FILE]
-//   watch.mjs report  --json FILE [--dispositions FILE] [--out FILE]     for a person
+//   watch.mjs report  --json FILE [--triage FILE] [--dispositions FILE] [--out FILE]     for a person
 //   watch.mjs judge   --mirror DIR --json FILE [--out FILE]   which cases can be run against ours
-//   watch.mjs triage  --mirror DIR --json FILE [--facts FILE] [--dispositions FILE] [--closed FILE] [--out FILE]   who reads what
+//   watch.mjs triage  --mirror DIR --json FILE [--facts FILE] [--proposals FILE] [--dispositions FILE] [--closed FILE] [--out FILE]   who reads what
 //   watch.mjs advance --mirror DIR --json FILE --dispositions FILE       only with none open
 //
 // The mirror is a bare clone this tool only reads: it fetches nothing.
@@ -117,7 +117,7 @@ const commands = {
   },
 
   report(args) {
-    const text = reportText(JSON.parse(readFileSync(args.json, "utf8")), readRegister(args.register ?? join(root, "Ported/paperclip/register.jsonl")), readDispositions(args.dispositions));
+    const text = reportText(JSON.parse(readFileSync(args.json, "utf8")), readRegister(args.register ?? join(root, "Ported/paperclip/register.jsonl")), readDispositions(args.dispositions), args.triage ? JSON.parse(readFileSync(args.triage, "utf8")) : null);
     if (args.out) writeFileSync(args.out, text); else console.log(text);
     return 0;
   },
@@ -144,12 +144,12 @@ const commands = {
     const { mirror, register } = open(args);
     const result = JSON.parse(readFileSync(args.json, "utf8"));
     const facts = args.facts ? JSON.parse(readFileSync(args.facts, "utf8")) : undefined;
-    const list = triage(result, { facts, register, dispositions: readDispositions(args.dispositions), usedBy: namedElsewhere(mirror, mirror.resolve(result.from ?? result.A), mirror.resolve(result.to ?? result.B), result.findings) });
+    const list = triage(result, { facts, register, proposals: readDispositions(args.proposals), dispositions: readDispositions(args.dispositions), usedBy: namedElsewhere(mirror, mirror.resolve(result.from ?? result.A), mirror.resolve(result.to ?? result.B), result.findings) });
     if (args.closed) writeFileSync(args.closed, closings(list).map((d) => JSON.stringify(d)).join("\n") + "\n");
     if (args.out) writeFileSync(args.out, JSON.stringify(list));
     const by = {};
     for (const f of list) by[f.reader] = (by[f.reader] ?? 0) + 1;
-    console.log(JSON.stringify({ findings: list.length, ...by, linesForThePerson: shown(list, "person").length, linesForTheAgent: shown(list, "agent").length }));
+    console.log(JSON.stringify({ findings: list.length, ...by, linesForThePerson: shown(list, "person", register).length, linesForTheAgent: shown(list, "agent", register).length }));
     return 0;
   },
 

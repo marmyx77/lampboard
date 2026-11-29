@@ -119,8 +119,8 @@ Every behaviour of theirs that was taken, refused or left for later is a line of
 6. after a lane arrives: `Scripts/paperclip-register.py arrived`.
 
 The hashes need a mirror: `PAPERCLIP_MIRROR=<bare clone> Scripts/check-docs.sh`, with `npm ci --ignore-scripts` in `Scripts/upstream-watch`.
-The watch's own suite and its bite, which nothing else runs: `npm test` and `npm run bite` there.
-Following upstream: `node Scripts/upstream-watch/watch.mjs follow --mirror … --to …`, then `report`, then `advance` when nothing is open (D282).
+The watch's own suite and its bite are a job of their own in CI: `npm test` and `npm run bite` there.
+Following upstream: `node Scripts/upstream-watch/watch.mjs follow --mirror … --to …`, then `triage`, then `report --triage`, then `advance` with what was closed and decided, when nothing is open (D282).
 
 ## Checking the contract with Claude Code
 

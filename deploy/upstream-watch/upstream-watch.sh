@@ -13,6 +13,7 @@
 #   UPSTREAM_PROJECT  the project of the item (default: lampboard)
 #   UPSTREAM_REF      the branch followed (default: master)
 #   LAMPD             the lampd to file with (default: lampd)
+#   UPSTREAM_FACTS    what the judge found (judge/facts.mjs), when it was run
 #   UPSTREAM_OFFLINE  set: fetch nothing (a rehearsal)
 set -uo pipefail
 
@@ -48,7 +49,11 @@ node "$WATCH" verify --mirror "$UPSTREAM_MIRROR" --register "$REGISTER" > "$UPST
     || could_not_look "the register does not match what it was last looked at: $(tail -1 "$UPSTREAM_STATE/verify.log")"
 node "$WATCH" follow --mirror "$UPSTREAM_MIRROR" --register "$REGISTER" --to "$TO" --json "$JSON" > "$UPSTREAM_STATE/follow.log" 2>&1 \
     || could_not_look "$(tail -1 "$UPSTREAM_STATE/follow.log")"
-node "$WATCH" report --register "$REGISTER" --json "$JSON" --out "$REPORT" || could_not_look "the report could not be written"
+# Who reads what: facts close what they can, an agent reads most of the rest, the person four things.
+TRIAGE="$UPSTREAM_STATE/${TO:0:8}.triage.json"
+node "$WATCH" triage --mirror "$UPSTREAM_MIRROR" --register "$REGISTER" --json "$JSON" ${UPSTREAM_FACTS:+--facts "$UPSTREAM_FACTS"} \
+    --closed "$UPSTREAM_STATE/${TO:0:8}.closed.jsonl" --out "$TRIAGE" > "$UPSTREAM_STATE/triage.log" 2>&1 || could_not_look "$(tail -1 "$UPSTREAM_STATE/triage.log")"
+node "$WATCH" report --register "$REGISTER" --json "$JSON" --triage "$TRIAGE" --out "$REPORT" || could_not_look "the report could not be written"
 touch "$UPSTREAM_STATE/looked"
 
 # Published security advisories, where gh is there: public data, nothing of ours is sent.
@@ -64,16 +69,12 @@ if [ -z "${UPSTREAM_OFFLINE:-}" ] && command -v gh > /dev/null; then
     fi
 fi
 
-# What asks for a decision in what was taken; the rest is in the report, and waits for
-# whoever reads it.
-read -r TAKEN LATER OTHER < <(node -e '
-const r = JSON.parse(require("fs").readFileSync(process.argv[1]));
-const asks = r.findings.filter((f) => !["moved only", "set up otherwise", "type changed"].includes(f.class));
-const taken = asks.filter((f) => (f.stand === "taken" && f.class !== "new near") || f.class === "cannot be read").length;
-const later = asks.filter((f) => f.stand === "later" && f.class !== "new near").length;
-console.log(taken, later, asks.length - taken - later);
-' "$JSON")
-echo "$(date -u +%FT%TZ) ${TO:0:8}: $TAKEN in what was taken, $LATER in what waits, $OTHER near or refused, $ADVISORIES advisories" | tee -a "$UPSTREAM_STATE/log"
-[ $((TAKEN + ADVISORIES)) -gt 0 ] || exit 0
-item "Paperclip changed $TAKEN things we took" \
-    "$TAKEN in what was taken, $LATER in what waits, $OTHER near it or refused; $ADVISORIES new security advisories. Report: $REPORT"
+# What the triage left to somebody. Nothing of it is decided here.
+read -r PERSON AGENT CLOSED < <(node -e '
+const said = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").trim().split("\n").pop());
+console.log(said.linesForThePerson, said.linesForTheAgent, said.closed ?? 0);
+' "$UPSTREAM_STATE/triage.log")
+echo "$(date -u +%FT%TZ) ${TO:0:8}: $PERSON for the person, $AGENT for an agent to read, $CLOSED findings closed, $ADVISORIES advisories" | tee -a "$UPSTREAM_STATE/log"
+[ $((PERSON + AGENT + ADVISORIES)) -gt 0 ] || exit 0
+item "Paperclip: $PERSON for you, $AGENT for an agent to read" \
+    "$PERSON lines for you, $AGENT for an agent to read and propose, $CLOSED findings closed with their reason; $ADVISORIES new security advisories. Report: $REPORT"

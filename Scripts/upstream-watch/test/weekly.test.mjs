@@ -40,11 +40,18 @@ test("nothing changed: no item", { skip }, () => {
   assert.deepEqual(told, []);
 });
 
-test("something refused or left for later changed: kept in the report, no item", { skip }, () => {
-  const { run, told, log } = rehearse({ ...edit("src/refused.ts", "-tenant", "-x"), ...edit("src/later.ts", "a - 1", "a - 2") });
+test("what we left for later changed: closed with its reason, no item", { skip }, () => {
+  const { run, told, log } = rehearse(edit("src/later.ts", "a - 1", "a - 2"));
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(told, []);
-  assert.match(log, /0 in what was taken, 1 in what waits, 1 near or refused/);
+  assert.match(log, /0 for the person, 0 for an agent to read, 1 findings closed/);
+});
+
+test("a refused thing changed: the person's, one item", { skip }, () => {
+  const { run, told } = rehearse(edit("src/refused.ts", "-tenant", "-x"));
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(told.length, 1);
+  assert.match(told[0], /--title Paperclip: 1 for you, 0 for an agent to read/);
 });
 
 test("what was taken changed: one item, and the same one the week after", { skip }, () => {
@@ -52,7 +59,7 @@ test("what was taken changed: one item, and the same one the week after", { skip
   assert.equal(run.status, 0, run.stderr);
   assert.equal(told.length, 2);
   for (const line of told) {
-    assert.match(line, /item new --kind question --project lampboard --identity paperclip-upstream --title Paperclip changed 1 things we took/);
+    assert.match(line, /item new --kind question --project lampboard --identity paperclip-upstream --title Paperclip: 0 for you, 1 for an agent to read/);
     assert.match(line, /--recommended leave --deadline \+6d/);
   }
 });
