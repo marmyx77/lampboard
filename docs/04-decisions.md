@@ -7763,3 +7763,24 @@ The one problem per item that 2.6.1 wrote gets a passing check, and closes.
 
 **Signal to revisit.** A blocked item nobody looked at for a day with no signal; a signal
 that stays with nothing under it.
+## D208 · On a node, an ask of a session in Auto is nobody's to answer
+
+**Decided** (29 November 2026). `lampd` keeps the mode each session's hooks last said,
+as the Mac does (D139). A `/check` of a session in `auto`, `dontAsk` or
+`bypassPermissions` gets the unsigned `ask` at once: its own decider decides. The Mac is
+not asked, the row does not turn amber, nothing is written in the journal. A mode not
+heard yet, and the modes that ask, are as before. A question the agent puts (`/question`)
+is the person's in every mode.
+
+**Why.** The Mac answered such an ask at once, and the node did not know it: it turned
+the row amber with the command's text until the answer came back. On the phone's terminal
+the question came up and went at every command. Measured on a session in Auto with
+subagents: 779 ambers in 47 minutes, every one shorter than fifteen seconds, none of them
+a person's; and each command waited the round trip before its classifier was asked.
+
+**The limit** is D139's: a subagent whose definition gives it a mode of its own is judged
+by the last mode its session reported. A wrong guess ends in the session's own dialog,
+whose notification turns the row amber.
+
+**Signal to revisit:** an ask a person should have seen in the panel, sent to its terminal
+because the mode kept was old.

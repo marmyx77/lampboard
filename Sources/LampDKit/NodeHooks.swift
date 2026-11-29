@@ -32,6 +32,8 @@ public final class NodeHooks: @unchecked Sendable {
     private var state = TrafficLightState.empty
     private var ledger = ModLedger()
     private var held: [String: Held] = [:]
+    /// The permission mode each session's hooks last said (D139, D208).
+    private var modes: [String: String] = [:]
     /// Whether the reconciliation with the files runs. Always on; the suite's
     /// bite turns it off to show the idle compaction's yellow staying.
     let reconcilesWithFiles: Bool
@@ -45,6 +47,7 @@ public final class NodeHooks: @unchecked Sendable {
     /// A hook's signal, as the Mac's `SignalServer` decodes and reduces it.
     public func signal(_ signal: HookSignal, at now: Date) {
         locked {
+            if let mode = signal.permissionMode { modes[signal.sessionId] = mode }
             state = StateReducer.reduce(state, action: .signal(signal, workspace: Workspace(path: signal.cwd), origin: .editor), now: now)
         }
     }
@@ -68,6 +71,13 @@ public final class NodeHooks: @unchecked Sendable {
                 }
             }
         }
+    }
+
+    /// Whether an ask of `session` is put to a person, as the Mac judges it
+    /// (D139): in Auto the classifier decides, and nobody is being waited for.
+    /// A mode not heard yet is the person's.
+    public func asksPerson(_ session: String) -> Bool {
+        PermissionGate.isPersons(mode: locked { modes[session] })
     }
 
     /// The Mac has a question for `request.sessionId`; returns what to call
@@ -113,7 +123,10 @@ public final class NodeHooks: @unchecked Sendable {
                                 turnIsOpen: session.turnIsOpen, readAt: now), at: now)
             }
             let alive = Set(sessions.map(\.sessionId))
-            if !alive.isEmpty { apply(.reconcile(alive: alive), at: now) }
+            if !alive.isEmpty {
+                apply(.reconcile(alive: alive), at: now)
+                modes = modes.filter { alive.contains($0.key) }
+            }
         }
     }
 
