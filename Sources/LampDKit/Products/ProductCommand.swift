@@ -21,7 +21,8 @@ public enum ProductCommand {
                 return said(try desk.move(id, event, by: o.value("by") ?? "agent"))
             case "list":
                 guard let item = o.value("item") else { return .failure(.invalid("item product list needs --item")) }
-                return .success(json(try desk.list(item: item).map(plain)))
+                let rows = try desk.list(item: item)
+                return .success(json((o.flag("live") ? LiveProductReader().read(rows) : rows).map(plain)))
             default:
                 return .failure(.invalid("item product add | update | move | list"))
             }
@@ -96,6 +97,8 @@ public enum ProductCommand {
             out["file"] = shown
         }
         if let totals = DiffTotals(row.metadata) { out["diff"] = totals.words }
+        // Of a pull request, what its host said of it.
+        if row.type == .pullRequest, case .object(let fields)? = row.metadata, case .string(let state)? = fields["state"] { out["pullRequest"] = state }
         return out
     }
 

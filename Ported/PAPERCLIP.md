@@ -54,6 +54,7 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampDKit/Requests/PatternChild.swift` | `server/src/services/question-pattern-validation.ts` | a process of `lampd` instead of a worker thread; the same second and the same four at once |
 | `Sources/LampBoardCore/Products/ProductDraft.swift` | `packages/shared/src/validators/work-product.ts` and `workspace-file-resource.ts` | a folder on its machine instead of workspace and task ids; the review read from the state; a path out of its folder refused at writing |
 | `Sources/LampDKit/Products/ProductDeliver.swift` | `skills/paperclip/scripts`, the upload helper of a deliverable | no upload: a file of the folder, summed and written in one transaction; one a bytes on an item, whatever the run |
+| `Sources/LampBoardCore/Products/LiveProduct.swift` | `server/src/services/work-products.ts`, the pull request and the runtime service | one machine; a service is what answers at its own port |
 | `Sources/LampBoardCore/Products/DiffTotals.swift` | `server/src/services/work-products.ts`, the diff summary | read from git's count, not from an event or a provider |
 | `Sources/LampDKit/Products/ProductDesk.swift` | `server/src/services/work-products.ts`, create, update and list | no telemetry, no workspaces table; the end of a run writes too |
 | `Sources/LampBoardCore/Wakes/StopClassifier.swift` | `server/src/services/task-watchdogs.ts`, `classifyTaskWatchdogSubtree` | no companies; the depth found by walking; the fingerprint byte for byte |

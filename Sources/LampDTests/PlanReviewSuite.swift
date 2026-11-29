@@ -131,6 +131,12 @@ enum PlanReviewSuite {
             p.write("v1")
             guard let id = p.created(p.ended(1)) else { return t.fail("none") }
             t.expectEqual(Q.respond(p.lampd, "rename", #"{"decision":"accept"}"#).code, 0)
+            // Another file of the very same bytes, approved: it is not the plan.
+            guard let q = Plan(t) else { return }
+            RequestTargetSuite.write("v1", q.spec.folder + "/COPY.md")
+            t.expectEqual(Q.file(q.lampd, "copy", RequestTargetSuite.confirm(RequestTargetSuite.file(q.spec.folder, "COPY.md")), role: "ceo").code, 0)
+            t.expectEqual(Q.respond(q.lampd, "copy", #"{"decision":"accept"}"#).code, 0)
+            t.expect(q.created(q.run(1, "v1")) != nil, "another file's yes")
             t.expectEqual(Q.row(p.lampd, id)?.state, .pending)
             t.expectEqual(p.ended(1), .pending(id))
         },

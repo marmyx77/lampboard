@@ -164,7 +164,8 @@ look, and `merged`, `closed` or `failed` says how it ended; the verdict is the p
 A file you made goes with `lampd item deliver --item <id> --file report.md`, from the folder it
 is in: summed, kept up to 2 MB, and once for its bytes, so that the same command again is the
 same product. Exit 0 and a receipt: it is there. A commit given with `--external <id>` and
-`--folder` says how much it changed.
+`--folder` says how much it changed. `lampd item product list --item <id> --live` says what each
+pull request and each preview of this machine is at now, and changes nothing.
 
 What a run's own answer shows — the files it wrote in its folder, the pull requests its text
 names — is put on its item by `lampd`. With no item of its own, something to open is an item:

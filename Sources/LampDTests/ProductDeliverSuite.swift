@@ -153,6 +153,95 @@ enum ProductDeliverSuite {
             t.expectEqual(add(String(head.prefix(10))), "3 files +3 −1")
             for bad in ["0000000000000000000000000000000000000000", "main", "abc"] { t.expectEqual(add(bad), nil, bad) }
         },
+
+        // theirs: server/src/__tests__/work-products.test.ts › workProductService › refreshes pull-request state without mutating the stored work product
+        // theirs: server/src/__tests__/work-products.test.ts › workProductService › refreshes a PR whose identity is stored only in metadata: %j
+        // theirs: server/src/__tests__/work-products.test.ts › workProductService › retains the saved PR when the provider cannot access it
+        TestCase("wp :82, :128, :142: a pull request as its host has it, over what is kept, which stays; named by its metadata alone; kept as it is when its host says nothing") { t in
+            func product(_ url: String?, _ metadata: Engine.JSON?) -> Engine.Product {
+                var row = Engine.Product(id: "p", item: "d1", project: "shop", type: .pullRequest, provider: "github", title: "PR", at: Date())
+                row.url = url
+                row.metadata = metadata
+                return row
+            }
+            let kept = Q.json(#"{"repo":"o/r","number":42,"additions":17,"deletions":5,"changedFiles":3,"state":"open","draft":false}"#)
+            var asked: [LiveProduct.PullRequest] = []
+            let details = LiveProduct.Details(state: "merged", base: "master", head: "feature/rich-cards", additions: 20, deletions: 7, changedFiles: 4)
+            let row = product("https://github.com/o/r/pull/42/files?x=1#top", kept)
+            let now = LiveProduct.refreshed(row) { asked.append($0); return details }
+            t.expectEqual(asked, [.init(owner: "o", repo: "r", number: 42)])
+            t.expectEqual(now.metadata, Q.json(#"{"repo":"o/r","number":42,"additions":20,"deletions":7,"changedFiles":4,"state":"merged","draft":false,"baseRef":"master","headRef":"feature/rich-cards"}"#))
+            t.expectEqual(row.metadata, kept, "the kept one is as it was")
+            for metadata in [#"{"url":"https://github.com/example/private-repo/pull/42"}"#, #"{"repository":"example/private-repo","number":42}"#] {
+                asked = []
+                let now = LiveProduct.refreshed(product(nil, Q.json(metadata))) { asked.append($0); return .init(state: "merged") }
+                t.expectEqual(asked, [.init(owner: "example", repo: "private-repo", number: 42)])
+                if case .object(let fields)? = now.metadata { t.expectEqual([fields["state"], fields["repo"], fields["number"]], [.string("merged"), .string("example/private-repo"), .number(42)]) }
+                t.expectEqual(LiveProduct.refreshed(product(nil, Q.json(metadata))) { _ in nil }.metadata, Q.json(metadata), "its host says nothing")
+            }
+            for none in [nil, "https://github.com/o/r/issues/4", "https://github.com/o/r/pull/x", "o/r#0", "../..#1", "o/r", "https://github.com/o/../pull/4"] { t.expect(LiveProduct.PullRequest(none) == nil, none ?? "nil") }
+        },
+
+        TestCase("a pull request merged on its host: the list says so when it is asked, with a real gh's words, asked once for two products of it, and nothing is written") { t in
+            guard let (lampd, folder) = setUp(t) else { return }
+            let bin = lampd.home + "/bin"
+            try? FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
+            let script = "#!/bin/bash\necho \"$@\" >> $HOME/asked\n[ -e $HOME/down ] && exit 1\necho '{\"state\":\"MERGED\",\"isDraft\":false,\"baseRefName\":\"main\",\"headRefName\":\"x\",\"additions\":3,\"deletions\":1,\"changedFiles\":2}'\n"
+            _ = FileManager.default.createFile(atPath: bin + "/gh", contents: Data(script.utf8), attributes: [.posixPermissions: 0o755])
+            for id in ["1", "2"] { t.expectEqual(lampd.run(["item", "product", "add", "--item", "d1", "--type", "pull_request", "--title", id, "--external", id, "--url", "https://github.com/o/r/pull/7"]).code, 0) }
+            func live(_ flag: [String] = ["--live"]) -> [[String: Any]] {
+                let out = RealLampD.run(lampd.binary, ["item", "product", "list", "--item", "d1"] + flag, home: lampd.home, path: bin + ":/usr/bin:/bin", cwd: folder)
+                return ((try? JSONSerialization.jsonObject(with: Data(out.out.utf8))) as? [[String: Any]]) ?? []
+            }
+            t.expectEqual(live().map { $0["pullRequest"] as? String }, ["merged", "merged"])
+            t.expectEqual(live().first?["diff"] as? String, "2 files +3 −1")
+            t.expectEqual((try? String(contentsOfFile: lampd.home + "/asked", encoding: .utf8))?.split(separator: "\n").count, 2, "once a look")
+            t.expectEqual(live([]).map { $0["pullRequest"] as? String }, [nil, nil], "nothing is written")
+            t.expectEqual((try? String(contentsOfFile: lampd.home + "/asked", encoding: .utf8))?.split(separator: "\n").count, 2, "and nobody asks when it is not asked")
+            _ = FileManager.default.createFile(atPath: lampd.home + "/down", contents: Data())
+            t.expectEqual(live().map { $0["title"] as? String }.compactMap { $0 }.sorted(), ["1", "2"], "its host is away: the kept ones")
+        },
+
+        // theirs: server/src/services/work-products.ts#reconcileRuntimeServiceWorkProducts at dadbc495 (no case of theirs names it)
+        TestCase("a service: what answers now wins; nothing there is closed and unhealthy with its address kept; another machine's is not looked at") { t in
+            func service(_ url: String?, _ type: Engine.ProductType = .runtimeService) -> Engine.Product {
+                var row = Engine.Product(id: "p", item: "d1", project: "shop", type: type, provider: "agent", title: "S", at: Date())
+                row.url = url
+                row.state = .active
+                row.health = "healthy"
+                return row
+            }
+            func read(_ row: Engine.Product, _ live: LiveProduct.Service??) -> [String?] {
+                let now = LiveProduct.reconciled(row) { _ in live }
+                return [now.state.rawValue, now.health, now.url]
+            }
+            let row = service("http://127.0.0.1:1")
+            t.expectEqual(read(row, .some(nil)), ["closed", "unhealthy", "http://127.0.0.1:1"], "gone")
+            t.expectEqual(read(row, LiveProduct.Service(isRunning: true, isHealthy: true, url: "http://127.0.0.1:2")), ["active", "healthy", "http://127.0.0.1:2"], "moved")
+            t.expectEqual(read(row, LiveProduct.Service(isRunning: true, isHealthy: false)), ["active", "unhealthy", "http://127.0.0.1:1"], "there, and not well")
+            t.expectEqual(read(row, LiveProduct.Service(isRunning: false, isHealthy: true)), ["closed", "unhealthy", "http://127.0.0.1:1"])
+            t.expectEqual(read(row, nil), ["active", "healthy", "http://127.0.0.1:1"], "not looked at")
+            t.expectEqual(read(service("http://127.0.0.1:1", .branch), .some(nil)), ["active", "healthy", "http://127.0.0.1:1"], "a branch is no service")
+            for url in ["https://example.com", "http://192.0.2.1:80", nil] { t.expect(LiveProductReader.service(url) == nil, url ?? "none") }
+            // A real one, started and stopped.
+            guard let (lampd, folder) = setUp(t), let python = ["/usr/bin/python3"].first(where: FileManager.default.isExecutableFile) else { return t.fail("python3 is needed") }
+            let process = Process(), out = Pipe()
+            process.executableURL = URL(fileURLWithPath: python)
+            process.arguments = ["-u", "-c", "import http.server,socketserver\nclass H(http.server.SimpleHTTPRequestHandler):\n    def log_message(self,*a): pass\ns=socketserver.TCPServer(('127.0.0.1',0),H)\nprint(s.server_address[1])\ns.serve_forever()"]
+            process.currentDirectoryURL = URL(fileURLWithPath: folder)
+            process.standardOutput = out
+            guard (try? process.run()) != nil, let port = Int(String(decoding: out.fileHandleForReading.availableData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) else { return t.fail("not started") }
+            t.expectEqual(lampd.run(["item", "product", "add", "--item", "d1", "--type", "preview_url", "--title", "Preview", "--url", "http://127.0.0.1:\(port)/"]).code, 0)
+            func shown() -> [String?] {
+                let row = (try? JSONSerialization.jsonObject(with: Data(lampd.run(["item", "product", "list", "--item", "d1", "--live"]).out.utf8))) as? [[String: Any]]
+                return [row?.first?["status"] as? String, row?.first?["healthStatus"] as? String]
+            }
+            t.expectEqual(shown(), ["active", "healthy"])
+            process.terminate()
+            process.waitUntilExit()
+            t.expectEqual(shown(), ["closed", "unhealthy"], "stopped")
+            t.expectEqual(P.list(lampd, "d1").first?["status"] as? String, "active", "and nothing is written")
+        },
     ])
 
     typealias Q = RequestCircuitSuite

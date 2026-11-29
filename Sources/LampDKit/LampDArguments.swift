@@ -130,7 +130,7 @@ public enum LampDArguments {
              usage: "item product update --product id [--title t] [--url u|--no-url] [--summary s|--no-summary] [--health h] [--primary|--not-primary]"),
         Verb(path: ["item", "product", "move"], values: ["product", "to", "by"],
              usage: "item product move --product id --to active|ready_for_review|merged|closed|failed|archived|reopened"),
-        Verb(path: ["item", "product", "list"], values: ["item"], usage: "item product list --item id"),
+        Verb(path: ["item", "product", "list"], values: ["item"], flags: ["live"], usage: "item product list --item id [--live]   (live: each pull request and service as it is now)"),
         Verb(path: ["pattern"], usage: "pattern   (lampd's own: a form's patterns on standard input, in a process that can be stopped)"),
         Verb(path: ["item", "stats"], values: ["project", "role", "since"], flags: ["json", "rules"],
              usage: "item stats [--project p] [--role r] [--since <day>|<moment>|-<n>m|h|d] [--rules] [--json]   (counts, never a word of an item)"),

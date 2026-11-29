@@ -486,7 +486,7 @@ enum DecisionCircuitSuite {
             half("e")
             half("f", by: "NULL")
             half("g", chosen: "'gone'")
-            sql(lampd, "UPDATE decisions SET updatedAt = '2999-01-01T00:00:00.000Z' WHERE item = 'e'")
+            sql(lampd, "UPDATE decisions SET updatedAt = '\(EngineRowCodec.stamp(Date().addingTimeInterval(-20)))' WHERE item = 'e'")
             let first = try? desk(lampd).recover(now: Date())
             t.expectEqual(first?.finished.sorted(), ["d", "f", "g"])
             t.expectEqual(said(lampd, "target"), ["two"], "the first was done already")
