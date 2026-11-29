@@ -7949,7 +7949,9 @@ and by the digest of the file it loads; the product does not have it.
 Nothing is switched on: `deploy/upstream-watch` holds a weekly unit nobody installs. At most one
 item a week, none when there is nothing to decide.
 
-**Why.** Their repository moves by seventy commits a day. By file it is noise; by declaration it
-is a few things a week, and whether ours now differs is asked of ours, on the bench.
+**Why.** Their repository moves by seventy commits a day. A week of it (19 to 26 November,
+346 commits) is 374 findings in 169 groups, 46 of them in what was taken; read at random,
+two in five ask for nothing, and they cost a line each. Whether ours now differs is asked of
+ours, on a bench, where the bench has the function: today that is little.
 
 **Signal to revisit.** A change of theirs that mattered and was in no report.

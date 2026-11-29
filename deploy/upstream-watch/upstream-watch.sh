@@ -64,12 +64,14 @@ if [ -z "${UPSTREAM_OFFLINE:-}" ] && command -v gh > /dev/null; then
     fi
 fi
 
-# What asks for a decision: not what only moved, and not what was refused and changed
-# while nobody's refusal named it.
+# What asks for a decision in what was taken; the rest is in the report, and waits for
+# whoever reads it.
 read -r TAKEN LATER OTHER < <(node -e '
 const r = JSON.parse(require("fs").readFileSync(process.argv[1]));
-const of = (...c) => r.findings.filter((f) => c.includes(f.class)).length;
-console.log(of("expectation changed", "code changed", "gone", "cannot be read") + of("new case") , of("later changed"), of("new near", "refused changed"));
+const asks = r.findings.filter((f) => !["moved only", "set up otherwise", "type changed"].includes(f.class));
+const taken = asks.filter((f) => (f.stand === "taken" && f.class !== "new near") || f.class === "cannot be read").length;
+const later = asks.filter((f) => f.stand === "later" && f.class !== "new near").length;
+console.log(taken, later, asks.length - taken - later);
 ' "$JSON")
 echo "$(date -u +%FT%TZ) ${TO:0:8}: $TAKEN in what was taken, $LATER in what waits, $OTHER near or refused, $ADVISORIES advisories" | tee -a "$UPSTREAM_STATE/log"
 [ $((TAKEN + ADVISORIES)) -gt 0 ] || exit 0
