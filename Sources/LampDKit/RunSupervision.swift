@@ -87,7 +87,8 @@ struct RunSupervision {
             sampledAt = now
             if activity.worked(table.sample()) { still?.worked(at: now) }
         }
-        still?.wrote(at: shared.lastOutputAt)
+        let lastOutputAt = shared.lastOutputAt
+        still?.wrote(at: lastOutputAt)
         return still?.isOver(now: now) ?? false
     }
 
