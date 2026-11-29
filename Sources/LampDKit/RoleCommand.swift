@@ -37,7 +37,10 @@ public enum RoleCommand {
             let gate = RoleGate(paths: keeper.paths)
             let all = try keeper.standings(project)
             guard !all.isEmpty else { return .init(text: "\(project) has no roles", code: 3) }
-            guard json else { return .init(text: all.map { line($0, gate) }.joined(separator: "\n"), code: 0) }
+            guard json else {
+                let waiting = keeper.proposed(project).map { "\(project)/\($0.role): proposed, waits for your yes (\($0.item))" }
+                return .init(text: (all.map { line($0, gate) } + waiting).joined(separator: "\n"), code: 0)
+            }
             struct Wire: Encodable {
                 let role: String, state: RoleState, shown: RoleLifecycle.Status, holds: [RoleHold], version: Int, error: String?, startable: Bool
             }

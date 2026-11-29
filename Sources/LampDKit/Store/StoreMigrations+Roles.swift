@@ -14,5 +14,18 @@ extension StoreMigrations {
                 PRIMARY KEY (run, role)
             ) STRICT;
             """),
+        StoreMigration(31, "what a test proved, who may propose, what a yes began", """
+            CREATE TABLE roleProofs (
+                id TEXT PRIMARY KEY NOT NULL, digest TEXT NOT NULL, at TEXT NOT NULL
+            ) STRICT;
+            CREATE TABLE roleMays (
+                id TEXT PRIMARY KEY NOT NULL, proposes INTEGER NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL
+            ) STRICT;
+            CREATE TABLE roleHires (
+                item TEXT PRIMARY KEY NOT NULL, role TEXT NOT NULL, project TEXT NOT NULL, answeredAt TEXT NOT NULL, proposal TEXT NOT NULL,
+                tries INTEGER NOT NULL, state TEXT NOT NULL, reason TEXT, updatedAt TEXT NOT NULL
+            ) STRICT;
+            CREATE TABLE roleHiresSince (one INTEGER PRIMARY KEY CHECK (one = 1), at TEXT NOT NULL) STRICT;
+            """),
     ]
 }

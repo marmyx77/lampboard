@@ -280,7 +280,23 @@ role that leaves passes its open items on, as `lampd item gone` does, and its fo
 is kept under the state directory's `removed-roles/`, never deleted.
 `lampd team live` prints every team as it runs, which the Mac draws in the Hub.
 
-To propose a new role, write a `role_proposal` with what the person needs to decide:
+### Propose a role
+
+1. **Who you are**: your project and your role. A role may propose another until the person
+   says no (`lampd role may`). Told that it is final, do not ask in another way: say in your
+   report what is not getting done.
+2. **What there is**: `lampd role chart --project <folder>` and `lampd role list`. A role that
+   could do it already is not a new one.
+3. **Its words**: one short paragraph of who it is and what it owns. `lampd role template` has
+   four to start from (`"template":"qa"` in the proposal takes one); with neither words nor a
+   template it gets the standard ones. No manual of work: the project's files and its skills
+   are that.
+4. **How it runs**: it wakes for a task and is denied what it would have to ask, unless the
+   proposal says otherwise. A timer, `permissions: skip`, a skill or a tool that reaches out
+   of the folder: say why in `why`.
+5. **Look it over**: the name says what it owns; `reportsTo` is a role that is there; no key
+   or password in its words; `from` names the items it comes from.
+6. **Send it**, once:
 
 ```sh
 lampd item new --kind role_proposal --project <folder> --role <you> --title "Add a role: Growth" \
@@ -289,9 +305,16 @@ lampd item new --kind role_proposal --project <folder> --role <you> --title "Add
                "reportsTo":"ceo","estimatedTokens":120000}'
 ```
 
-It has no default and no deadline: nothing happens unless the person adds it, and
-after seven days unanswered it becomes «Not now». In an org chart a role's proposal
-goes to the director first, like its questions.
+   The fields: `role` `name` `why` `tokens`, and when needed `instructions` or `template`,
+   `title` `reportsTo` `agent` `skills` `tools` `wake` `every` `runs` `permissions` `host`
+   `estimatedTokens` `from`. One it does not know is refused, and each thing wrong is said.
+7. **The same words again** are the same proposal, and answer with its item. Other words for
+   the same role are refused while the first is open: withdraw it (`lampd item withdraw`).
+8. **What comes of it**: nothing is written until the person says yes, from any device; you do
+   not answer it. A yes writes the role, starts its agent once to say hello, and settles the
+   item when the role is ready; when it is not, the item is the person's again with why. It
+   has no default and no deadline: after seven days unanswered it becomes «Not now». In an
+   org chart a role's proposal goes to the director first, like its questions.
 
 Whatever wakes a director asks the brake first:
 `lampd team wake --project <folder> --trigger message|blocked|digest|timer`. It

@@ -39,6 +39,10 @@ as New project's templates, in `Sources/LampBoardCore/Teams/TeamCatalog.swift`.
 | `Sources/LampBoardCore/Teams/RoleChain.swift` | `server/src/services/agents.ts` (the tree, the chain of command), `agent-invokability.ts`, `packages/shared/src/agent-eligibility.ts`, `getAgentOrgChainHealth` | over a team's roles |
 | `Sources/LampBoardCore/Teams/RoleBundle.swift` · `Sources/LampDKit/RoleFiles.swift` | `server/src/services/agent-instructions.ts`, `agent-instruction-files.ts`, `ui/src/pages/agent-detail/instruction-file-date.ts` | the role's folder is the only root; a link on the way refused in reading too |
 | `Sources/LampBoardCore/Teams/ProjectGoal.swift` | `server/src/services/goals.ts`, `packages/shared/src/runner-goal.ts` (the bounds) | one measurable goal a project, no hierarchy |
+| `Sources/LampBoardCore/Teams/RoleProposal+Payload.swift` | `packages/shared/src/validators/agent.ts`, `createAgentHireSchema`, and the hire's fingerprint of `server/src/routes/agents.ts` | a role of a team; the same words are the same proposal whoever says them |
+| `Sources/LampBoardCore/Teams/RoleTemplate.swift` | `skills/paperclip-create-agent/references/agents/*.md`, `baseline-role-guide.md`, `server/src/onboarding-assets/default/AGENTS.md` | a role of a project; what it is told of the person added |
+| `Sources/LampDKit/RoleHireDesk.swift` | `server/src/modules/agent-lifecycle/adapters/approvals.ts`, `server/src/services/approvals.ts` | the approval is the Registro's answer; a failure opens the item again |
+| `Sources/LampDKit/RoleProof.swift` | `server/src/services/agent-harness-verification.ts`, `harnessVerificationDigest` | one machine; the sign-in file by its time and size |
 
 Rules taken as rules, not as code (the design is Paperclip's, the code is not):
 the status-card fingerprint before a model call (`RegistroDigest`), the closed list

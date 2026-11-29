@@ -29,6 +29,8 @@ let suites: [TestSuite] = [
     RoleProbeSuite.suite,
     AgentProbesSuite.suite,
     RoleKeeperSuite.suite,
+    RoleKillSuite.suite,
+    RoleHireSuite.suite,
     RoleFilesSuite.suite,
     GoalSuite.suite,
     TeamSuite.suite,

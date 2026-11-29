@@ -62,13 +62,22 @@ public struct SystemdRoleRuns: RoleRuns {
     }
 }
 
+/// A role's test, and what a pass of it would be of, now: nil when a pass proves nothing
+/// afterwards.
+struct Trial {
+    var test: () -> EnvironmentTest
+    var proof: () -> String?
+}
+
 /// What each phase of a role's life does on this machine.
 struct RoleDriverLive: RoleDriver {
     let store: Store
     let runs: RoleRuns
     /// The roles of a project and what each answers to; nil when its folder cannot be read.
     let team: (String) -> [TeamRole]?
-    let test: (String, String) -> EnvironmentTest?
+    /// The role's test and what a pass of it would prove, both of one reading of its
+    /// settings: a change of them meanwhile is another test's. Nil when it cannot be read.
+    let trial: (String, String) -> Trial?
     let over: (String) throws -> Set<String>
     var readied: (RoleStanding) throws -> Void = { _ in }
 
@@ -78,8 +87,19 @@ struct RoleDriverLive: RoleDriver {
             guard let roles = team(role.project), roles.contains(where: { $0.slug == role.role }) else { throw RoleFailure.folderInvalid }
             return .complete
         case .verifying:
-            guard let test = test(role.project, role.role) else { throw RoleFailure.environmentUnavailable }
+            guard let trial = trial(role.project, role.role) else { throw RoleFailure.environmentUnavailable }
+            let before = trial.proof()
+            // Passed already, with everything as it is now: not paid for twice.
+            if let before, try store.read({ try $0.get(RoleProof.self, role.id)?.digest }) == before { return .complete }
+            let test = trial.test()
             if let failure = test.verdict { throw failure }
+            // Something the test used changed while it ran: what passed is not known.
+            if let before, trial.proof() == before {
+                try store.write { tx in
+                    guard try EngineRoleStore.read(tx, role.id)?.version == role.version else { return }
+                    try tx.save(RoleProof(id: role.id, digest: before, at: tx.at))
+                }
+            }
             return .complete
         case .pausing: return try stopped(role, others: [])
         case .terminating, .cleaningUp:

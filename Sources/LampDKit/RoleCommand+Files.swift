@@ -25,6 +25,15 @@ extension RoleCommand {
         return .init(text: lines(tree, 0).joined(separator: "\n"), code: 0)
     }
 
+    /// The words a new role starts from, or which there are.
+    public static func template(_ name: String?, as role: String, project: String) -> TeamCommand.Output {
+        guard let name else {
+            return .init(text: RoleTemplate.allCases.map { "\($0.rawValue)  \($0.title): \($0.capabilities)" }.joined(separator: "\n"), code: 0)
+        }
+        guard let found = RoleTemplate(rawValue: name) else { return .init(text: "template is one of \(RoleTemplate.allCases.map(\.rawValue).joined(separator: ", "))", code: 2) }
+        return .init(text: found.instructions(name: role, project: project), code: 0)
+    }
+
     public enum FileAsk: Equatable { case list(json: Bool), read(String), write(String, Data), remove(String) }
 
     /// A role's files. Read by anybody; changed by the person (D232).

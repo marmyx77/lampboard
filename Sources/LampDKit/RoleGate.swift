@@ -67,6 +67,19 @@ public struct RoleGate {
         }
     }
 
+    /// Why this change of a team may not be applied by who asks it, or nil: a role more
+    /// in a team that is there is the person's yes, not an agent's (T-H02). A team made
+    /// new, and a change of the roles there are, are not a hire.
+    public static func applyRefusal(paths: LampDPaths, folder: String, files: [String: String]?, caller: Caller) -> String? {
+        guard case .agent(let why) = caller else { return nil }
+        let project = (folder as NSString).lastPathComponent
+        guard let known = TeamsConfig.load(paths.teamsFile).projects[project]?.roles else { return nil }
+        let team = files.map { TeamFormat.check(files: $0, folder: project).team } ?? TeamFolder.check(folder: folder).team
+        let new = (team?.roles.map(\.slug) ?? []).filter { !known.contains($0) }
+        guard !new.isEmpty else { return nil }
+        return "\(new.joined(separator: ", ")): a new role is the person's to add (\(why)): propose it (lampd item new --kind role_proposal)"
+    }
+
     /// The budgets' hold, put or taken away in the transaction of the cost that spent
     /// it, or of the raise (T-L02). A role that keeps no life yet begins one with it.
     /// Nil when nothing changed.

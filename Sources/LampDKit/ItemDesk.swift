@@ -12,6 +12,8 @@ public struct ItemDesk {
     /// not run. Injected by the tests.
     var check: (String) -> Bool?
     var act: (FrozenAct) -> ActRunner.Outcome
+    /// A yes to a role proposal carried out.
+    public var hire: (String) -> Void
 
     public static let checkDeadline: TimeInterval = 30
 
@@ -19,6 +21,10 @@ public struct ItemDesk {
         self.paths = paths
         self.check = check
         self.act = act
+        hire = { item in
+            guard RegistroStore(paths: paths).state()[item]?.item.kind == .roleProposal else { return }
+            RoleHireDesk.live(paths).run(item)
+        }
     }
 
     /// The item's own check, as `ItemCheck` lets it be: exit 0, done.
@@ -137,7 +143,10 @@ public struct ItemDesk {
         let store = RegistroStore(paths: paths)
         switch action.verb {
         case .answer, .give, .undo, .say, .change, .retry:
-            return AnswerCourier(paths: paths).run(now: now, only: [action.item])
+            let carried = AnswerCourier(paths: paths).run(now: now, only: [action.item])
+            // A yes to a role proposal makes the role (D234).
+            if action.verb == .answer { hire(action.item) }
+            return carried
         case .did:
             guard let entry = store.state()[action.item], entry.isOpen, entry.checkAskedAt != nil, let command = entry.item.check else { return [] }
             let ok = check(command)

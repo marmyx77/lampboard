@@ -68,6 +68,10 @@ import Darwin
 //                                     process of it is still there
 //   lampd role chart --project p [--role r] [--json]   the team as a tree, or who one role answers to
 //   lampd role files|read|write|remove --project p --role r [--path f]   a role's files: read by anybody, changed by the person
+//   lampd role approve|reject --project p --role r   your answer to the proposal of that role: a yes writes it, tests it, and
+//                                     only then it is ready (the test starts its agent once and spends)
+//   lampd role may --project p --role r --propose on|off   whether a role may propose another: the person's to say
+//   lampd role template [--name coder|qa|security|ux] [--as <name>] [--project p]   the words a new role starts from
 //   lampd goal show|set --project p [--text t] [--measure m --target n --current n] [--by day] [--status s] [--owner r]
 //                                     a project's one goal, the person's to set; an agent may say --current
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
@@ -200,6 +204,8 @@ case "item", "voce":
         FileHandle.standardOutput.write(data)
         exit(0)
     }
+    // A role proposal is not an agent's to answer, nor a role's to write that may not (D232).
+    if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment)) { fail(why, code: 1) }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst()), inSession: mine != nil) {
         // What the person does from a phone or a terminal, carried out here and now.
@@ -232,6 +238,10 @@ case "item", "voce":
         }.first
         do { try store.append(events) } catch { fail("\(error)", code: 1) }
         if let refused { fail(refused, code: 1) }
+        // Answered here, a role proposal is carried out here.
+        for event in events {
+            if case .answered(let item, _, _, _, _, _) = event.change { ItemDesk(paths: paths).hire(item) }
+        }
         // A write that merged into an existing item answers with that item's id,
         // so that «item show» finds it.
         let state = store.state()
@@ -431,6 +441,7 @@ case "team":
             }
             change = read
         }
+        if let why = RoleGate.applyRefusal(paths: paths, folder: folder, files: change?.files, caller: .current(environment: environment)) { fail(why, code: 1) }
         output = TeamCommand.apply(paths: paths, folder: folder, change: change, now: Date())
     case "live":
         output = TeamCommand.liveJSON(paths: paths, now: Date())
@@ -458,17 +469,16 @@ case "role":
     case "list", "pause", "resume", "terminate", "retry":
         let verb = arguments[1]
         guard let project = option("project") else { fail("role \(verb) needs --project") }
-        guard let runs = SystemdRoleRuns(paths: paths, environment: environment) else { fail("no systemctl on this machine", code: 1) }
-        let log: (String) -> Void = { FileHandle.standardError.write(Data("lampd: \($0)\n".utf8)) }
-        let probe = RoleProbe(process: LiveTaskProcess(), trusted: RunSurroundings.live(paths: paths, environment: environment).environment,
-                              log: { log($0.line) })
-        let keeper = RoleKeeper(paths: paths, runs: runs, probe: probe, log: log)
-        if verb == "list" {
-            output = RoleCommand.list(project: project, json: arguments.contains("--json"), keeper: keeper)
-        } else {
-            guard let role = option("role"), let command = RoleLifecycle.Command(rawValue: verb) else { fail("role \(verb) needs --role") }
-            output = RoleCommand.ask(command, project: project, role: role, caller: .current(environment: environment), keeper: keeper)
-        }
+        guard let said = RoleCommand.life(verb, paths: paths, project: project, role: option("role"), json: arguments.contains("--json"), environment: environment) else { fail("role \(verb) needs --role") }
+        output = said
+    case "approve", "reject":
+        guard let project = option("project"), let role = option("role") else { fail("role \(arguments[1]) --project p --role r") }
+        output = RoleHireDesk.live(paths, environment: environment).answer(project: project, role: role, yes: arguments[1] == "approve", caller: .current(environment: environment))
+    case "may":
+        guard let project = option("project"), let role = option("role"), let word = option("propose"), ["on", "off"].contains(word) else { fail("role may --project p --role r --propose on|off") }
+        output = RoleMay.set(paths: paths, project: project, role: role, proposes: word == "on", caller: .current(environment: environment))
+    case "template":
+        output = RoleCommand.template(option("name"), as: option("as") ?? "", project: option("project") ?? "this project")
     case "chart":
         guard let project = option("project") else { fail("role chart needs --project") }
         output = RoleCommand.chart(paths: paths, project: project, role: option("role"), json: arguments.contains("--json"))
@@ -487,7 +497,7 @@ case "role":
         }
         output = said
     default:
-        fail("role test|list|pause|resume|terminate|retry|chart|files|read|write|remove --project p [--role r]")
+        fail("role test|list|pause|resume|terminate|retry|approve|reject|may|chart|files|read|write|remove --project p [--role r] | template")
     }
     if output.code == 2 { fail(output.text) }
     print(output.text)

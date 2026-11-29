@@ -51,6 +51,18 @@ public struct EngineRoleStore: RoleStore {
         try store.write { try Self.update($0, id, body) }
     }
 
+    /// A role's life begun: where there is none, or where the one there was is over.
+    /// What its name proved and was stopped for before is not its own.
+    func begin(_ standing: RoleStanding) throws {
+        try store.write { tx in
+            if let found = try tx.get(Engine.Role.self, standing.id) {
+                guard found.state.mayBePurged else { return }
+                for table in ["roles", "roleWork", "roleProofs"] { try tx.query("DELETE FROM \(table) WHERE id = ?", [.text(standing.id)]) }
+            }
+            _ = try Self.update(tx, standing.id) { $0 == nil ? standing : nil }
+        }
+    }
+
     /// The same, in a transaction of the caller's: a budget's hold is written with
     /// the cost that spent it.
     static func update(_ tx: StoreTransaction, _ id: String, _ body: (RoleStanding?) -> RoleStanding?) throws -> RoleStanding? {

@@ -333,7 +333,7 @@ enum RoleKeeperSuite {
             t.expectEqual(b.ask(.terminate, "cto").code, 0, "ended twice is ended")
         },
         bench("verification-retry.test.ts :302 an end goes on when the role's test needs a person") { t, b in
-            _ = try b.keeper.add(project: b.project, role: "new")
+            _ = try b.keeper.hire(project: b.project, role: "new")
             t.expectEqual(b.ask(.terminate, "new").code, 0)
             t.expectEqual(b.role("new")?.state, .terminated)
         },
@@ -363,7 +363,7 @@ enum RoleKeeperSuite {
             try FileManager.default.createDirectory(atPath: b.folder + "/agents/new", withIntermediateDirectories: true)
             for name in ["TEAM.md", ".lampboard.yaml"] { t.expect(FileManager.default.fileExists(atPath: b.folder + "/" + name)) }
             // qa begun again as a new role: its files are there.
-            _ = try b.keeper.add(project: b.project, role: "qa")
+            _ = try b.keeper.hire(project: b.project, role: "qa")
             t.expectEqual(b.gate("qa"), .no("qa is not ready yet"))
             try b.keeper.pass()
             t.expectEqual(b.role("qa")?.state, .verifying, "the round prepares it and goes no further")
@@ -382,14 +382,14 @@ enum RoleKeeperSuite {
             t.expectEqual(b.gate("qa"), .go)
         },
         bench("a role whose folder is not in the team does not get past being prepared") { t, b in
-            _ = try b.keeper.add(project: b.project, role: "ghost")
+            _ = try b.keeper.hire(project: b.project, role: "ghost")
             try b.keeper.pass()
             t.expectEqual(b.role("ghost")?.state, .preparing)
             t.expect(b.role("ghost")?.error?.contains("working directory") == true, b.role("ghost")?.error ?? "")
         },
         bench("a pause and a resume of a role being tried are no yes to the test; with nobody to test it, it is not ready") { t, b in
             b.probe.fake(stdout: [RoleProbeSuite.initLine, RoleProbeSuite.hello])
-            _ = try b.keeper.add(project: b.project, role: "qa")
+            _ = try b.keeper.hire(project: b.project, role: "qa")
             try b.keeper.pass()
             _ = b.ask(.pause, "qa"); b.later(5); try b.keeper.pass()
             t.expectEqual(b.role("qa")?.state, .paused)
@@ -404,11 +404,11 @@ enum RoleKeeperSuite {
         },
         bench("a role that stands is not begun again by being added") { t, b in
             _ = b.ask(.pause, "qa")
-            t.expectEqual(try b.keeper.add(project: b.project, role: "qa").state, .paused)
+            t.expectEqual(try b.keeper.hire(project: b.project, role: "qa").state, .paused)
         },
         bench("STOP holds the test of a role as it holds its runs") { t, b in
             b.probe.fake(stdout: [RoleProbeSuite.initLine, RoleProbeSuite.hello])
-            _ = try b.keeper.add(project: b.project, role: "qa")
+            _ = try b.keeper.hire(project: b.project, role: "qa")
             try b.keeper.pass()
             try RegistroSwitches(paths: b.paths).setStopped(project: b.project, true)
             _ = b.ask(.retry, "qa")
@@ -457,7 +457,7 @@ enum RoleKeeperSuite {
         bench("a role that is over takes no wake; one being prepared keeps it") { t, b in
             _ = b.ask(.terminate, "qa")
             t.expectEqual(TeamCommand.queueWake(paths: b.paths, project: b.project, role: "qa", now: b.now).code, 3)
-            _ = try b.keeper.add(project: b.project, role: "new")
+            _ = try b.keeper.hire(project: b.project, role: "new")
             t.expectEqual(TeamCommand.queueWake(paths: b.paths, project: b.project, role: "new", now: b.now).code, 0)
         },
         bench("STOP at every instant: written before, during and after a role's every move, no look at the gate says go") { t, b in

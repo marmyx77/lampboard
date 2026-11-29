@@ -7993,3 +7993,37 @@ the reason, and the round asks again, 2 s doubling to 60.
 nobody above it and nobody saw it.
 
 **Signal to revisit.** A role that stays pausing with no process of its own.
+
+## D234 · A yes to a role proposal is carried out by the node, once, as it was asked
+
+**Decided.** «Add», from the Mac, a phone or `lampd role approve`, is one answer in the
+Registro. The node that keeps it makes the role: the hire is a row (`roleHires`) taken with
+the proposal as it was when the yes came, then the role's files, its life, its name in
+`teams.json`, one hello, ready. Each step found done is not done again; a hello that was
+begun and cut short is not begun again by itself.
+
+- **Only the role's own `AGENTS.md` and the sidecar are written**, the sidecar added to as it
+  stands, and only when the team read back is the old one with that role and no other change.
+- The role's life begins before its name is in `teams.json`: a role nobody tried never stands
+  as one of before.
+- **A failure opens the item again with the reason**, and the next yes is another try. A role
+  whose test failed stays in the team, not startable.
+- In an org chart a role's proposal waits for its director, and is not the person's; the
+  director's, word for word the same, is another item, and only a yes to that one makes a role.
+- STOP holds a yes before anything is written; the round carries it when STOP is lifted. The
+  hello is spent on the person's yes, once.
+- **An agent answers no proposal**, by any verb, and adds no role to a team that is there
+  (`team apply`). Paperclip lets an agent with a grant hire without approval; here none.
+- **The same words are one proposal** whoever says them, where Paperclip makes «Sam 2» for
+  another run: one person reads both. Other words for the same role are refused while the
+  first is open, and are another item afterwards: a new proposal never takes the place of the
+  words the person read.
+- A yes said before this machine first looked is not carried: it was the Mac's to write.
+- **A passed test is worth the same again** (`roleProofs`) while everything it used is as it
+  was: environment, program, account, its sign-in file by time and size, folder, words, under
+  a key of the machine's. A credential that cannot be named makes no proof.
+
+**Why.** The Mac answered first and wrote after, so a phone's yes added nothing and a refused
+write lost the proposal.
+
+**Signal to revisit.** A role written twice, or one ready that never said hello.

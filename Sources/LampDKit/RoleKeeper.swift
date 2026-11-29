@@ -40,6 +40,12 @@ public struct RoleKeeper {
         return (kept + legacy.map { .legacy("\(project)/\($0)", at: now()) }).sorted { $0.id < $1.id }
     }
 
+    /// The roles proposed and not answered: inert, nothing of them written (T-H02).
+    public func proposed(_ project: String) -> [(role: String, item: String)] {
+        RegistroStore(paths: paths).state().all.filter { $0.isOpen && $0.item.kind == .roleProposal && $0.item.owner.project == project }
+            .compactMap { entry in entry.item.proposal.map { ($0.role, entry.item.id) } }.sorted { $0.0 < $1.0 }
+    }
+
     func standing(_ project: String, _ role: String, in store: EngineRoleStore) throws -> RoleStanding {
         if let found = try store.standing("\(project)/\(role)") { return found }
         guard TeamsConfig.load(paths.teamsFile).projects[project]?.roles?.contains(role) == true else {
@@ -76,17 +82,20 @@ public struct RoleKeeper {
         return try written ?? standing(project, role, in: store)
     }
 
-    /// A role that comes to the team: kept still until it is ready (T-L05).
-    public func add(project: String, role: String) throws -> RoleStanding {
+    /// A role that comes to the team by the person's yes: it waited for one, and is
+    /// prepared. One that ended, under the same name, begins again as another; one that
+    /// stands is not begun again.
+    @discardableResult
+    public func hire(project: String, role: String) throws -> RoleStanding {
         let id = "\(project)/\(role)"
         let store = EngineRoleStore(try Store.open(paths))
-        let written = try store.update(id) { found in
-            if let found, !found.state.mayBePurged { return nil }
-            var out = RoleStanding(id: id, state: .preparing, version: 1, operation: RoleOperation(id: newId()), updatedAt: now())
-            out.operation?.resumeState = .preparing
-            return found == nil ? out : nil
+        let begun = RoleStanding(id: id, state: .pendingApproval, operation: RoleOperation(id: newId()), updatedAt: now())
+        try store.begin(begun)
+        try store.update(id) { found in
+            guard let found, found.state == .pendingApproval else { return nil }
+            return found.changed(.approve, .init(operationId: newId()), now: now()).standing
         }
-        guard let standing = try written ?? store.standing(id) else { throw Refusal("\(role) could not be kept") }
+        guard let standing = try store.standing(id) else { throw Refusal("\(role) could not be kept") }
         return standing
     }
 
@@ -127,9 +136,14 @@ public struct RoleKeeper {
         let paths = self.paths
         let driver = RoleDriverLive(
             store: store, runs: runs, team: { roles($0) },
-            test: { project, role in
+            trial: { project, role in
                 guard let probe, case .success(let found) = RoleCommand.config(paths: paths, project: project, role: role) else { return nil }
-                return probe.test(found.config)
+                let config = found.config
+                return Trial(test: { probe.test(config) }, proof: {
+                    guard let key = try? RoleProof.machineKey(paths) else { return nil }
+                    return RoleProof.digest(config, trusted: probe.trusted, key: key,
+                                            instructions: RoleFiles.fingerprint(folder: config.folder, role: role), program: probe.runtime("claude"))
+                })
             },
             over: { project in Set(try kept.all().filter { $0.project == project && $0.state.isEnding }.map(\.role)) })
         try releaseDead(kept)

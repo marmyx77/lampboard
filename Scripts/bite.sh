@@ -716,6 +716,20 @@ s = open(p).read()
 open(p, "w").write(s.replace("            if over.contains(slug) { broke(.terminated, slug) }\n", "", 1))
 PY
 
+protect Sources/LampBoardCore/Teams/RoleProposal+Payload.swift
+attack_swift "other words for a role taken for the words the person read" "other words for the same role" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/RoleProposal+Payload.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return entry.item.proposal == self ? .same(entry.item.id)\n", "return true ? .same(entry.item.id)\n", 1))
+PY
+
+protect Sources/LampDKit/RoleHireDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent answering its own proposal" "an agent answers no proposal" <<'PY'
+p = "Sources/LampDKit/RoleHireDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard case .agent(let why) = caller, answers.contains(verb)", "guard case .agent(let why) = caller, answers.isEmpty, answers.contains(verb)", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract
