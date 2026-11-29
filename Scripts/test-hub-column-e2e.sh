@@ -20,4 +20,9 @@ PORT="${LAMPBOARD_COLUMN_PORT:-9887}"
 
 swift build --product LampBoardE2E > /dev/null 2>&1 && swift build --product LampBoardApp > /dev/null 2>&1 \
     || { echo "it does not build"; exit 1; }
-.build/debug/LampBoardE2E --port "$PORT" "the Hub's column" && .build/debug/LampBoardE2E --port "$PORT" "column says on hover" && .build/debug/LampBoardE2E --port "$PORT" "no cards and no failed round"
+# Every part, whatever the one before it said: each is the gate of its own mutations.
+code=0
+for part in "the Hub's column" "column says on hover" "no cards and no failed round"; do
+    .build/debug/LampBoardE2E --port "$PORT" "$part" || code=1
+done
+exit $code

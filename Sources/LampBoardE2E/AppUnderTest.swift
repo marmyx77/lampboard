@@ -49,6 +49,12 @@ final class AppUnderTest {
         process.waitUntilExit()
     }
 
+    /// Every instance started, so that none outlives the run: a filter that takes one case
+    /// leaves out its suite's last one, which closes the instance.
+    nonisolated(unsafe) private static var started: [AppUnderTest] = []
+
+    static func stopAll() { started.forEach { $0.stop() } }
+
     /// A new one for each start: a process runs once.
     private var process = Process()
     private let binaryURL: URL
@@ -97,6 +103,7 @@ final class AppUnderTest {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
 
+        Self.started.append(self)
         try process.run()
         try waitUntilHealthy()
         token = readToken()
@@ -119,6 +126,7 @@ final class AppUnderTest {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
 
+        Self.started.append(self)
         try process.run()
         try waitUntilHealthy()
         token = readToken()

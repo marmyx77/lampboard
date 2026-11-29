@@ -133,7 +133,7 @@ enum HubColumnE2ESuite {
                 a.expect(seen.contains { $0.hasPrefix("In focus") }, "the focus: \(seen)")
                 a.expect(seen.contains("Alerts are off for this project."), "muted: \(seen)")
                 a.expect(seen.contains { $0.hasPrefix("The prompt cache stays warm 60") || $0.hasPrefix("The prompt cache stays warm 59") }, "the cache's minutes: \(seen)")
-                a.expect(seen.contains { $0.lowercased().contains("also wrote") }, "a file two sessions wrote: \(seen)")
+                a.expect(seen.contains { $0.hasPrefix("Two sessions on the same file: routes.ts") }, "a file two sessions wrote: \(seen)")
                 let golf = (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "golf" }
                 a.expect((golf?["line"] as? String)?.hasPrefix("Talk 7 · ") == true, "a project is named as its page is, its one conversation on its line: \(golf ?? [:])")
                 a.expect(seen.contains { $0.hasPrefix("ring:") }, "the context's ring: \(seen)")

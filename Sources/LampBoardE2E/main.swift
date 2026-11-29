@@ -109,4 +109,5 @@ let suites: [TestSuite] = [
 
 let code = TestRunner.runAndReport(suites, filter: filter)
 app.stop()
+AppUnderTest.stopAll()
 exit(code)

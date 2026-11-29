@@ -1937,6 +1937,7 @@ open(p, "w").write(s.replace("blinks && status.shouldBlink && !still", "false", 
 PY
 
 # A hidden project that asks, with its line dark.
+protect Sources/LampBoardApp/Hub/HubColumnRows.swift
 attack_platform Scripts/test-hub-column-e2e.sh "a hidden project that asks with no light" "lights its line up when it asks" <<'PY'
 p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
 s = open(p).read()

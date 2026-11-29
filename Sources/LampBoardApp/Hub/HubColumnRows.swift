@@ -181,6 +181,11 @@ struct HubMockBlock: View {
         }
     }
 
+    private var crowded: Bool {
+        (!open && row.count > 1) || row.unreadBadge != nil || flags.conflict != nil || flags.isFocused
+            || (row.status.isWaitingOnPerson && CacheClock.minutesLeft(row.context, now: now) != nil)
+    }
+
     /// The director's conversation first, the others in the row's order.
     private var ordered: [RowSession] {
         let ids = ProjectPage.conversations(shown.map(\.id), director: director)
@@ -235,12 +240,15 @@ struct HubMockBlock: View {
                             .buttonStyle(.plain).onHover { hoveringFolder = $0 }.padding(.leading, 4)
                             .tooltip("Show in Finder" + (context.isAttached(row) ? " · kept in Projects" : "")).accessibilityLabel("Show in Finder").accessibilityIdentifier("hub.project.folder.\(row.workspace.name)")
                         }
+                        // Beside marks its place is the name's until the pointer is there.
+                        if hovering || !crowded {
                         Menu { menu } label: { MockDots() }
                             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                             .foregroundStyle(HubPalette.faint).padding(.leading, 4).padding(.horizontal, 2)
                             .opacity(hovering ? 1 : 0)
                             .accessibilityLabel("Menu")
                             .accessibilityIdentifier("hub.project.menu.\(row.workspace.name)")
+                        }
                     }
                     .frame(height: HubProjectRow.nameBox, alignment: .top)
                     Spacer(minLength: 0)
