@@ -26,5 +26,9 @@ extension StoreMigrations {
         CREATE TABLE itemLinks (item TEXT PRIMARY KEY NOT NULL, parent TEXT NOT NULL, project TEXT NOT NULL, createdAt TEXT NOT NULL) STRICT;
         CREATE INDEX itemLinksByParent ON itemLinks(parent);
         """),
+        // What a task's plan was when each of its runs began and ended (A-I43).
+        StoreMigration(63, "a plan's versions by run", """
+        CREATE TABLE planRuns (execution TEXT NOT NULL, n INTEGER NOT NULL, path TEXT NOT NULL, before TEXT, after TEXT, wrote TEXT, PRIMARY KEY (execution, n)) STRICT;
+        """),
     ]
 }

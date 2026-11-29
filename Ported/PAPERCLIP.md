@@ -44,6 +44,7 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampDKit/Decisions/DecisionSigning.swift` | `server/src/services/decision-signing.ts` | the key in lampd's state folder |
 | `Sources/LampDKit/Decisions/DecisionDesk.swift`, `DecisionDesk+Run.swift`, `DecisionEffects.swift`, `BundleCommand.swift` | `server/src/services/decisions.ts`, `decision-effect-recovery.ts` | an effect is one transaction with its rows, its lines and its outcome; no members; strict past its own earlier effects |
 | `Sources/LampDKit/Decisions/DecisionDesk+Expiry.swift` | `server/src/services/decision-expiry.ts`, `decision-targets.ts` | a look of the round in pages, no queue of hints |
+| `Sources/LampDKit/Requests/PlanReview.swift` | `server/src/services/native-runtime/native-plan-review-card.ts` | a plan is a file; whose a version is, read from what it was when each run began and ended |
 | `Sources/LampBoardCore/Requests/Multiline.swift` | `packages/shared/src/validators/text.ts` | none |
 | `Sources/LampDKit/Requests/RequestDesk+Again.swift` | `server/src/services/approvals.ts`, `resubmit` | the same item, its words in its conversation |
 | `Sources/LampBoardCore/Requests/ItemTarget.swift` | `packages/shared/src/validators/issue.ts`, `requestConfirmationTargetSchema` | a file, a commit, a page or a named thing; a document and an attachment of an issue there |

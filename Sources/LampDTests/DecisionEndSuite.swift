@@ -23,7 +23,7 @@ enum DecisionEndSuite {
     static func told(_ lampd: RealLampD, _ item: String) -> [String] { AnswerCourier.messages(Q.state(lampd), now: Date(), only: [item]).map { $0.word.message.text } }
     static let tells = #","tellsOrigin":true"#
 
-    static let suite = TestSuite("lampd: decisions nobody took, and killed ones", [
+    static let suite = TestSuite("lampd: the end of a decision", [
 
         // theirs: server/src/__tests__/decision-target-work.test.ts › decision target work › stays quiet with valid open decisions and wakes from the real terminal update
         // theirs: server/src/__tests__/decisions-service.test.ts › decisionService › expires strict decisions whose targets completed after they were proposed
