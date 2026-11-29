@@ -38,8 +38,9 @@ public struct RequestDesk {
         row.sourceComment = request.sourceComment
         let store = try Store.open(paths)
         let filed: Filed = try store.write { tx in
+            if try Self.task(of: row, tx) != .open { return .refused("its task is closed: nothing is asked for it any more") }
             if request.idempotencyKey != nil {
-                let same = ["kind", "payload", "continuation", "resolver", "schemaVersion", "sourceRun", "sourceComment"]
+                let same = ["kind", "payload", "continuation", "resolver", "schemaVersion", "sourceComment"]
                 switch try tx.insertOnce(row, unique: ["project", "idempotencyKey"], same: same) {
                 case .inserted: break
                 case .same(let known): return .again(item: known.item)
@@ -133,7 +134,8 @@ public struct RequestDesk {
                again.event.map({ RequestState.pending.after($0) }) == .to(row.state) { return .no(.already) }
             return .no(.refused("\(item) is \(row.state.rawValue) already"))
         }
-        guard RegistroStore(paths: paths).state()[item]?.isOpen == true else { return .no(.refused("\(item) is closed already")) }
+        guard let entry = RegistroStore(paths: paths).state()[item], entry.isOpen else { return .no(.refused("\(item) is closed already")) }
+        if try isClosedWithTask(row, entry, store) { return .no(.refused("\(item) is closed with its task: open it again to answer")) }
         switch request.take(response, by: device, at: now, earlier: row.result) {
         case .refused(let problems):
             return .no(.refused(problems.map(\.description).joined(separator: "\n")))
@@ -193,8 +195,8 @@ public struct RequestDesk {
     }
 
     /// A row as its item stands, whether or not a round has settled it yet.
-    static func settled(_ row: Engine.Request, as entry: RegistroState.Entry) -> Engine.Request {
-        guard row.state == .pending, let reason = entry.closed?.reason else { return row }
+    static func settled(_ row: Engine.Request, as entry: RegistroState.Entry, closed: Bool = false) -> Engine.Request {
+        guard row.state == .pending, let reason = entry.closed?.reason ?? (closed ? .taskClosed : nil) else { return row }
         var out = row
         let (event, result) = read(entry, reason, row)
         out.state = RequestState.pending.after(event).state ?? row.state
@@ -228,8 +230,8 @@ public struct RequestDesk {
     /// What `item show` says of it: as its item stands, whether or not a round has settled
     /// the row. Reading writes nothing.
     public func shown(_ entry: RegistroState.Entry) -> [String: Any]? {
-        guard let kept = (try? load(entry.item.id))?.row else { return nil }
-        let row = Self.settled(kept, as: entry)
+        guard let (store, kept, _) = try? load(entry.item.id) else { return nil }
+        let row = Self.settled(kept, as: entry, closed: (try? isClosedWithTask(kept, entry, store)) == true)
         func plain(_ json: Engine.JSON?) -> Any? {
             json.flatMap { try? Self.text($0) }.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8), options: [.fragmentsAllowed]) }
         }

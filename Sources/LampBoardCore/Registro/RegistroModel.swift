@@ -114,6 +114,8 @@ public enum CloseReason: String, Codable, Sendable {
     case seenInConversation = "seen_in_conversation"
     /// Given by the person to an agent, whose conversation has it.
     case given
+    /// Its task ended, and it with it: not done, not answered. It opens again.
+    case taskClosed = "task_closed"
 }
 
 /// Why a role waits: a closed list (Paperclip's assigned-work invariant). Open

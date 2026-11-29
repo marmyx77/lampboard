@@ -171,6 +171,7 @@ public enum CloseText {
         case .undone: return "Undone"
         case .seenInConversation: return "Seen in the conversation"
         case .given: return "Given to an agent"
+        case .taskClosed: return "Closed with its task"
         }
     }
 }

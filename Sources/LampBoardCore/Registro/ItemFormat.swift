@@ -144,7 +144,7 @@ public struct DoneQuery: Codable, Sendable, Equatable {
     public var problem: String? {
         if (query ?? "").count > 200 { return "a search is at most 200 characters" }
         if let by, !["all", "you", "others"].contains(by) { return "by is all, you or others" }
-        if let view, !["done", "waiting"].contains(view) { return "view is done or waiting" }
+        if let view, !["done", "waiting", "expired"].contains(view) { return "view is done, waiting or expired" }
         if let before, DonePage.cursor(before) == nil { return "not a cursor" }
         return nil
     }

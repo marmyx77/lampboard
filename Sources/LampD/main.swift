@@ -248,7 +248,11 @@ case "item", "voce":
     if option("request") != nil {
         switch RequestCommand.read(words, input: { FileHandle.standardInput.readDataToEndOfFile() }) {
         case .failure(let error): fail("\(error)", code: 1)
-        case .success(let read): (asked, words) = (read.request, read.words)
+        case .success(let read):
+            (asked, words) = (read.request, read.words)
+            // From inside a run, the run it is.
+            let scope = RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) })
+            if let run = scope?.run { asked?.sourceRun = run }
         }
     }
     switch RegistroCommand.voce(words, now: Date(), teams: teams, inSession: mine != nil, state: store.state(),

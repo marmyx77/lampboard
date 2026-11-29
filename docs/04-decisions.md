@@ -8129,6 +8129,13 @@ verbs, move it and post what the Registro has to say in the same write.
   (`parallel` keeps both). Another agent's, another kind's or another subject's is not touched.
 - Only the person resolves a request: `lampd guard` refuses the three verbs, and so does
   `lampd` from inside a conversation. Who else may is A-I20's, and a decision of the owner's.
+- **Closed with its task.** A request filed by a run carries that run. When the task it was for
+  ends, what it still asked goes to the Expired place — not to Done, where only a word or a check
+  sends — each with its line, and opens again. A question overtaken by a newer word of the
+  person's on it (*said*, or written in its conversation; never a transcript that grew) is
+  history: it holds nothing, comes back to To do only with its agent's `--back`, and may be
+  answered after its task is done. A cancelled task closes history too. Nothing new is asked for
+  a closed task.
 - The phone and the Mac read a form beside its row (`facts.request`, versioned, docs/10) and
   answer it in the desk's own step, the one the terminal takes; what is slow in it — a form's
   patterns — is done before the step. An app that knows no forms reads what it always read.

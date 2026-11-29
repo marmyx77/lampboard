@@ -11,18 +11,22 @@ import LampBoardCore
 public struct RunScope: Sendable, Equatable {
     public static let projectVariable = "LAMPBOARD_RUN_PROJECT"
     public static let roleVariable = "LAMPBOARD_RUN_ROLE"
+    public static let runVariable = "LAMPBOARD_RUN_ID"
 
     public var project: String
     public var role: String?
+    /// Which run it is, `<task>#<n>`, when its unit says.
+    public var run: String?
 
-    public init(project: String, role: String? = nil) {
+    public init(project: String, role: String? = nil, run: String? = nil) {
         self.project = project
         self.role = role
+        self.run = run
     }
 
     public init?(environment: [String: String]) {
         guard let project = environment[Self.projectVariable], !project.isEmpty else { return nil }
-        self.init(project: project, role: environment[Self.roleVariable]?.nilIfEmpty)
+        self.init(project: project, role: environment[Self.roleVariable]?.nilIfEmpty, run: environment[Self.runVariable]?.nilIfEmpty)
     }
 
     /// This process's, read as `Caller` reads who runs it: the unit of a run in the cgroup,
@@ -69,7 +73,7 @@ public struct RunScope: Sendable, Equatable {
         return out
     }
 
-    public var variables: [String: String?] { [Self.projectVariable: project, Self.roleVariable: role] }
+    public var variables: [String: String?] { [Self.projectVariable: project, Self.roleVariable: role, Self.runVariable: run] }
 
     /// What an agent's commands must name: an item, a project, a product.
     static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show"]
@@ -122,7 +126,9 @@ public struct RunScope: Sendable, Equatable {
 extension RunScope {
     /// Whose a task is: its team's role, else its folder's project.
     public static func of(task id: String, paths: LampDPaths) -> RunScope? {
-        guard let record = TaskLedger(paths: paths).snapshot().tasks[id] else { return nil }
-        return record.team.map { RunScope(project: $0.project, role: $0.role) } ?? RunScope(project: ProjectName.of(record.spec.folder))
+        let snapshot = TaskLedger(paths: paths).snapshot()
+        guard let record = snapshot.tasks[id] else { return nil }
+        let run = snapshot.lastRun(id).map { Engine.Run.id(id, $0.run) }
+        return RunScope(project: record.team?.project ?? ProjectName.of(record.spec.folder), role: record.team?.role, run: run)
     }
 }

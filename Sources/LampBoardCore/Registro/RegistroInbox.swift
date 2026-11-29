@@ -168,7 +168,9 @@ public struct RegistroInbox: Sendable {
 
     private static func dress(_ row: inout Row, _ entry: RegistroState.Entry, _ context: Context, route: ItemRoute?) {
         let trip = ItemTrip.of(entry, route: route, now: context.now)
-        row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live, now: context.now)
+        let asked = context.request(entry).flatMap { Engine.RequestKind(rawValue: $0.kind) }
+        row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live,
+                                 historical: asked.map { RequestStanding.isHistorical(entry, kind: $0) } ?? false, now: context.now)
         row.facts = ItemFacts.of(entry, row: row, context, route: route, trip: trip)
     }
 

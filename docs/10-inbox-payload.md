@@ -20,6 +20,11 @@ new app reads `row.place` and nothing else:
 | `place.group` | todo: the kind; waiting: `stuck`, `agent`, `check`, `later`; done: `answered`, `closed`, `told` | its section in the view |
 | `place.folded` | `true` | «no word back»: the apps fold it at the foot of its group |
 
+A fourth view, `expired` (group `expired`), is no place of the three and is drawn by no app
+until its mock is approved: an item **closed with its task** (`closeReason` `task_closed`). It is
+not Done: nothing was decided. It opens again (`reopen`); its page is `inbox.done` with `view`
+`expired`; an app of 2.6 finds it in its History.
+
 `payload.more` holds the rows no section of 2.6 holds (put off, for one): a new app shows
 `rows` and `more` together; waiting rows older than
 the history carried are at most eighty there, the folded last, and the rest are asked by the
@@ -208,7 +213,7 @@ prints the file's id. Down: `MacToNode.fetch` (`item`, `file`, `offset`) answere
 Kept for good. `rows` carries the last week as today; the rest is asked a page at a time:
 `query` (words, in any order, in what was asked, said or done), `by` (`all`, `you`,
 `others`), `project`, `before` (a cursor), `limit` (at most 100), `view`
-(`done`, or `waiting`). Over the Mac's link
+(`done`, `waiting`, or `expired`). Over the Mac's link
 `MacToNode.done` and `NodeToMac.done`; over `v1` the op `inbox.done`; `lampd item done` for a
 terminal. A page that does not fit a line of the link comes shorter, with its `next`. The answer has `rows`, `next` (the cursor, when there is more) and `total`.
 
