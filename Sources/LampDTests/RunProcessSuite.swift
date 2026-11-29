@@ -59,6 +59,23 @@ enum RunProcessSuite {
             }
         },
 
+        TestCase("E-E14: the grace is a grace: one that needs a second to save has it, and is not killed; the last word said in time is not cut by the deadline") { t in
+            t.expectEqual([RunLimits().grace, RunLimits().terminalGrace, RunLimits().inactivity ?? -1], [20, 5, 1800], "what holds when nothing is said")
+            with { folder in
+                let begin = Date()
+                let r = FakeClaude.run(folder, "trap 'sleep 1; echo saved > \"\(folder)/saved\"; exit 0' TERM\n" + FakeClaude.say(FakeClaude.opening())
+                                       + "\nwhile :; do sleep 0.1; done", deadline: 0.7, limits: RunLimits(grace: 4, terminalGrace: 0.3))
+                t.expectEqual(r.failure?.code, .timeout)
+                t.expect(FileManager.default.fileExists(atPath: folder + "/saved"), "it saved")
+                t.expectEqual(r.run?.cleanup?.killed, false, "and was not killed")
+                t.expect(Date().timeIntervalSince(begin) < 4, "nor waited for longer than it took")
+                // Said at half a second, gone by itself after the deadline and within the cleanup's own time.
+                let late = FakeClaude.run(folder, "sleep 0.4\n" + finished + "\nsleep 0.9", deadline: 0.8, limits: RunLimits(grace: 2, terminalGrace: 3))
+                t.expectEqual(late.outcome, .pass, late.failure?.detail ?? "")
+                t.expectNil(late.run?.cleanup, "nothing of it was stopped")
+            }
+        },
+
         TestCase("E-E14: a child that left the group, led a session of its own and ignores SIGTERM is stopped by the run's mark (server-utils.test.ts:914, adapted)") { t in
             // Theirs is the fallback for a child with no group; here there is
             // always one, and what escapes it is a tool's own session.
@@ -73,7 +90,9 @@ enum RunProcessSuite {
 
         TestCase("E-E4: no variable of a Claude session or of systemd reaches a run, inherited or given (server-utils.test.ts:798)") { t in
             let names = ["NOTIFY_SOCKET", "LISTEN_FDS", "LISTEN_PID", "LISTEN_FDNAMES", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION",
-                         "CLAUDE_CODE_PARENT_SESSION", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID"]
+                         "CLAUDE_CODE_PARENT_SESSION", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID",
+                         "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_CHILD_NOTES_DIR",
+                         "CLAUDE_CODE_EXECPATH", "CLAUDE_PID"]
             for name in names { setenv(name, "inherited", 1) }
             defer { for name in names { unsetenv(name) } }
             with { folder in
@@ -189,6 +208,12 @@ enum RunProcessSuite {
                 let busy = FakeClaude.run(folder, FakeClaude.say(FakeClaude.opening()) + "\nend=$(( $(date +%s) + 4 )); while [ $(date +%s) -lt $end ]; do :; done\n" + finished,
                                           limits: limits)
                 t.expectEqual(busy.outcome, .pass, "it computed, silent, for longer than the limit: \(busy.failure?.detail ?? "")")
+                // A task that waits on something elsewhere says so.
+                let claude = FakeClaude.write(in: folder, "sleep 2\n" + finished)
+                var waits = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: "x", inactivitySeconds: 0)
+                t.expectEqual(TaskRunner.run(waits, process: LiveTaskProcess(), claude: claude, home: "/home/dev", limits: limits).outcome, .pass, "0 is never")
+                waits.inactivitySeconds = 60
+                t.expectEqual(TaskRunner.run(waits, process: LiveTaskProcess(), claude: claude, home: "/home/dev", limits: limits).outcome, .pass, "its own, over the executor's")
                 let off = FakeClaude.run(folder, "sleep 2\n" + finished, limits: RunLimits(grace: 1, terminalGrace: 0.3, inactivity: nil))
                 t.expectEqual(off.outcome, .pass, "nil is off")
             }
@@ -204,6 +229,12 @@ enum RunProcessSuite {
                 let none = TaskRunner.run(spec, process: LiveTaskProcess(), claude: folder + "/not-there", home: "/home/dev")
                 t.expectEqual(none.failure?.code, .couldNotStart)
                 t.expect(none.failure?.detail.contains("No such file") == true, none.failure?.detail ?? "")
+                t.expectEqual(none.failure?.cause, "ENOENT", "the code of the error, not its words")
+                _ = FileManager.default.createFile(atPath: folder + "/plain", contents: Data("x".utf8), attributes: [.posixPermissions: 0o644])
+                t.expectEqual(TaskRunner.run(spec, process: LiveTaskProcess(), claude: folder + "/plain", home: "/home/dev").failure?.cause, "EACCES")
+                let command = TaskSpec(id: "t1", adapter: .command, folder: folder + "/work", instructions: "x", command: TaskRunnerSuite.script(in: folder, "bad", "exit 0"))
+                _ = FileManager.default.createFile(atPath: folder + "/bad", contents: Data([0x7F, 0x45, 0x4C, 0x46, 0]), attributes: [.posixPermissions: 0o755])
+                t.expectEqual(TaskRunner.run(command, process: LiveTaskProcess(), claude: nil, home: "/home/dev").failure?.cause, "ENOEXEC", "a command's too")
                 // Instructions nobody reads hold nobody.
                 var long = spec
                 long.instructions = String(repeating: "word ", count: 200_000)

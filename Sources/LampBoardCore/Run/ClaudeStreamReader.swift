@@ -73,7 +73,9 @@ public struct ClaudeStreamReader {
     private mutating func take(_ record: [String: Any], line: String) {
         let type = record["type"] as? String ?? ""
         // The latest non-empty id wins: init, then each record, then the result.
-        if type == "system" || type == "assistant" || type == "result", let id = record["session_id"] as? String, !id.isEmpty { session = id }
+        // Not another system record's: a hook's names a session of its own.
+        let ours = type == "system" ? record["subtype"] as? String == "init" : type == "assistant" || type == "result"
+        if ours, let id = record["session_id"] as? String, !id.isEmpty { session = id }
         switch type {
         case "system":
             if record["subtype"] as? String == "init", let said = record["model"] as? String, !said.isEmpty { model = said }

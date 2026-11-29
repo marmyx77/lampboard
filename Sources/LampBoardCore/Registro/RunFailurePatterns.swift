@@ -104,10 +104,18 @@ extension RunFailure {
         for match in url.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let range = Range(match.range, in: text) else { continue }
             let cleaned = String(text[range]).replacingOccurrences(of: #"[\])}.!,?;:'"]+$"#, with: "", options: .regularExpression)
-            guard let parsed = URL(string: cleaned), parsed.scheme?.lowercased() == "https", parsed.user == nil,
-                  let host = parsed.host?.lowercased() else { continue }
-            if ["claude.ai", "claude.com", "anthropic.com"].contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return cleaned }
+            if isProvider(cleaned) { return cleaned }
         }
         return nil
+    }
+
+    /// An address of the provider's own site, as it is written and whatever a
+    /// parser would make of it: https, then the host and nothing else — no name
+    /// before it, no port after it — which is the provider's or one under it.
+    static let providerAddress = rx(#"^https://(?:[a-z0-9-]+\.)*(?:claude\.ai|claude\.com|anthropic\.com)(?:[/?#][\x21-\x5B\x5D-\x7E]*)?$"#)
+
+    static func isProvider(_ address: String) -> Bool {
+        guard let providerAddress else { return false }
+        return providerAddress.firstMatch(in: address, range: NSRange(address.startIndex..., in: address))?.range.length == address.utf16.count
     }
 }

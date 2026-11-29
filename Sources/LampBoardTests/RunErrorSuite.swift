@@ -123,8 +123,8 @@ enum RunErrorSuite {
             main["parent_tool_use_id"] = NSNull()
             let recovered = run([RunErrorCorpus.opening, RunErrorCorpus.json(main),
                                  #"{"type":"assistant","message":{"id":"m2","content":[{"type":"text","text":"Going on."}]}}"#,
-                                 RunErrorCorpus.json(["type": "result", "subtype": "error_max_turns", "is_error": true])])
-            t.expectEqual(recovered.failure?.code, .maxTurns)
+                                 RunErrorCorpus.json(["type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["boom"]])])
+            t.expectEqual(recovered.failure?.code, .unclassified, "not the login it came back from")
         },
 
         TestCase("E-E27: a result that says success is a success whatever the exit, and its words are nobody's login") { t in
@@ -140,6 +140,15 @@ enum RunErrorSuite {
             t.expectEqual(run([RunErrorCorpus.opening, fixed], exit: 1).outcome, .pass, "a good run never signs the account out")
             t.expectEqual(run([RunErrorCorpus.opening, fixed], stderr: "hook: Not logged in · Please run /login", exit: 143, signal: 15).outcome, .pass,
                           "killed after its last word")
+            // A signal with nothing said is a failure, whatever number is beside it.
+            t.expectEqual(run([], exit: 0, signal: 9).failure?.code, .killed)
+            t.expectEqual(run([], exit: 0, signal: 9).outcome, .fail)
+            // The budget is the person's: a success past it is over budget, and says so.
+            var tight = spec
+            tight.tokenBudget = 1
+            let over = ClaudeTaskRun.result(spec: tight, stdout: RunErrorCorpus.json(["type": "result", "subtype": "success", "is_error": false, "result": "Done.", "usage": ["input_tokens": 5]]) + "\n",
+                                            stderr: "", exitCode: 0, startedAt: at("2026-11-27T10:00:00Z"), endedAt: at("2026-11-27T10:00:00Z"))
+            t.expectEqual(over.failure?.code, .overBudget)
             // The success rule needs the result's word, not the exit's.
             t.expectEqual(run([RunErrorCorpus.opening], exit: 0).outcome, .cantTell)
             t.expectEqual(run([RunErrorCorpus.opening, RunErrorCorpus.json(["type": "result", "subtype": "success", "is_error": true, "result": "boom"])], exit: 0).outcome, .fail)
@@ -204,6 +213,28 @@ enum RunErrorSuite {
             t.expectEqual(diagnose(nil, stderr: said + "\nsee https://status.example.com then https://console.anthropic.com/login!")?.link, "https://console.anthropic.com/login")
             t.expectNil(diagnose(nil, stderr: said + "\nOpen https://auth.claude.ai.example.com/login")?.link, "an address that only looks like it")
             t.expectNil(diagnose(nil, stderr: said + "\nOpen http://claude.ai/login")?.link, "not in clear")
+            // Nobody else's site in front of the person, however it is dressed.
+            for address in ["https://evilclaude.ai/login", "https://claude.ai.evil.example/login", "https://notanthropic.com/x", "https://claude.ai@evil.example/login",
+                            "https://claude.ai:443@evil.example/", "https://user@claude.ai/login", "https://user:pass@claude.ai/login", "https://claude.ai:8443/login",
+                            "https://evil.example/https://claude.ai/login", "https://evil.example/?next=https://claude.ai/", "https://evil.example#claude.ai",
+                            "https://claude.ai\\@evil.example/login", "https://claude.ai%2eevil.example/", "https://xn--claud-fsa.ai/login", "https://cl\u{0430}ude.ai/login",
+                            "https://claude.ai\u{2024}evil.example/", "https://claudeXai/login", "https://ai/claude.ai", "ftp://claude.ai/login", "javascript://claude.ai/%0aalert(1)",
+                            "https:claude.ai/login", "https:///claude.ai"] {
+                t.expectNil(diagnose(nil, stderr: said + "\nOpen \(address)")?.link, address)
+                let kept = try? TaskContract.decoder.decode(TaskFailure.self, from: Data(RunErrorCorpus.json(["category": "loginRequired", "detail": "x", "link": address]).utf8))
+                t.expectEqual(kept?.detail, "x", "read")
+                t.expectNil(kept?.link, "kept on a row: \(address)")
+            }
+            // A row's link is checked whole: nothing hides after a good beginning.
+            for address in ["https://claude.ai/\nhttps://evil.example", "https://claude.ai/ x", "https://claude.ai/\u{202E}x", "https://claude.ai/a\\b", " https://claude.ai/", "https://claude.ai/x\n"] {
+                let kept = try? TaskContract.decoder.decode(TaskFailure.self, from: Data(RunErrorCorpus.json(["category": "loginRequired", "detail": "x", "link": address]).utf8))
+                t.expectNil(kept?.link, "kept: \(address.debugDescription)")
+            }
+            for address in ["https://claude.ai", "https://claude.ai?x=1", "https://claude.ai/login", "https://CLAUDE.AI/login", "https://platform.claude.com/oauth/code?x=1#y", "https://console.anthropic.com/", "https://a.b.anthropic.com/z"] {
+                t.expectEqual(diagnose(nil, stderr: said + "\nOpen \(address)")?.link, address, address)
+            }
+            // The first of the provider's, past the others.
+            t.expectEqual(diagnose(nil, stderr: said + "\nhttps://evilclaude.ai/a https://claude.ai/b https://claude.com/c")?.link, "https://claude.ai/b")
             t.expectNil(diagnose(["is_error": true, "result": "API Error: 503, see https://claude.ai/status"])?.link, "only a login has one")
         },
 

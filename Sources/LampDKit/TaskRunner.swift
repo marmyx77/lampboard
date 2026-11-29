@@ -17,10 +17,14 @@ public enum TaskRunner {
     /// adapter sends them: an instruction that starts with a dash is not read as
     /// an option, a long one meets no argument limit, and `ps` does not show it.
     /// A session that is no Claude Code id is never resumed (S4).
-    public static func invocation(_ spec: TaskSpec, claude: String, tools: [String] = defaultTools, limits: RunLimits = RunLimits()) -> TaskInvocation {
+    public static func invocation(_ spec: TaskSpec, claude: String, tools: [String] = defaultTools, limits: RunLimits = RunLimits(),
+                                  environment inherited: [String: String] = [:]) -> TaskInvocation {
         var arguments = ["-p", "--output-format", "stream-json", "--verbose",
                          "--permission-mode", "acceptEdits", "--allowedTools", tools.joined(separator: ",")]
         if let session = SessionId.resumable(spec.session, adapter: .claude) { arguments += ["--resume", session] }
+        if let model = ClaudeModelGate.model(spec.model, environment: inherited) { arguments += ["--model", model] }
+        if let effort = spec.effort { arguments += ["--effort", effort] }
+        if let prompt = spec.appendSystemPrompt { arguments += ["--append-system-prompt", prompt] }
         if let turns = spec.maxTurns { arguments += ["--max-turns", String(turns)] }
         var environment: [String: String?] = [:]
         if let configDir = spec.configDir { environment["CLAUDE_CONFIG_DIR"] = configDir }
@@ -50,16 +54,35 @@ public enum TaskRunner {
         spec.configDir.map { ($0 as NSString).lastPathComponent }.flatMap { $0.isEmpty ? nil : $0 } ?? "default"
     }
 
+    static let versionDeadline: TimeInterval = 20
+
+    /// What `claude --version` says: asked each time, since the person may have
+    /// updated it since.
+    public static func installedVersion(_ claude: String) -> String? {
+        guard let said = try? Command.run(claude, ["--version"], deadline: versionDeadline), said.succeeded else { return nil }
+        return ClaudeModelGate.version(in: said.output)
+    }
+
     /// How long the spec's run may take, when it says so; seconds, 0 for no end.
     public static func deadline(_ spec: TaskSpec, else fallback: TimeInterval) -> TimeInterval {
         spec.timeoutSeconds.map { TimeInterval($0) } ?? fallback
     }
 
+    /// How long it may stand still, when the spec says so.
+    static func limits(_ spec: TaskSpec, else limits: RunLimits) -> RunLimits {
+        guard let seconds = spec.inactivitySeconds else { return limits }
+        var out = limits
+        out.inactivity = seconds == 0 ? nil : TimeInterval(seconds)
+        return out
+    }
+
     public static func run(_ spec: TaskSpec, process: TaskProcess, claude: String?, home: String, deadline: TimeInterval = defaultDeadline,
                            limits: RunLimits = RunLimits(), checkpoint: ((UsageCheckpoint) throws -> Void)? = nil,
+                           installed: @escaping (String) -> String? = TaskRunner.installedVersion,
                            now: @escaping () -> Date = Date.init) -> TaskResult {
         let started = now()
         let deadline = Self.deadline(spec, else: deadline)
+        let limits = Self.limits(spec, else: limits)
         func unrun(_ why: String) -> TaskResult {
             ClaudeTaskRun.result(spec: spec, stdout: "", stderr: "", exitCode: -1, startedAt: started, endedAt: now(),
                                  interruption: .couldNotStart(why), account: account(spec))
@@ -79,6 +102,6 @@ public enum TaskRunner {
         }
         guard let claude else { return unrun("no claude on this machine") }
         return ClaudeRunner(spec: spec, process: process, claude: claude, deadline: deadline, limits: limits, started: started, now: now,
-                            checkpoint: checkpoint).run()
+                            checkpoint: checkpoint, installed: installed).run()
     }
 }

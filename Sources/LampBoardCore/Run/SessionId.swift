@@ -40,10 +40,13 @@ public enum SessionContinuity {
         public var session: String?
         public var code: RunErrorClass?
         public var dropped: String?
-        public init(session: String?, code: RunErrorClass? = nil, dropped: String? = nil) {
+        /// The fingerprint of the text its system prompt was given.
+        public var prompt: String?
+        public init(session: String?, code: RunErrorClass? = nil, dropped: String? = nil, prompt: String? = nil) {
             self.session = session
             self.code = code
             self.dropped = dropped
+            self.prompt = prompt
         }
     }
 
@@ -58,8 +61,17 @@ public enum SessionContinuity {
         }
     }
 
-    /// - Parameter runs: the newest first. A run that said nothing of a session
-    ///   changes nothing; one that dropped it ends the line.
+    /// - Parameters:
+    ///   - runs: the newest first. A run that said nothing of a session changes
+    ///     nothing; one that dropped it ends the line.
+    ///   - prompt: the fingerprint of the text the next run's system prompt is
+    ///     given: a session given another never hears it, and is left behind.
+    public static func next(_ runs: [Run], prompt: String?) -> Next? {
+        guard let next = next(runs) else { return nil }
+        guard let session = next.resume, runs.first(where: { $0.session == session })?.prompt != prompt else { return next }
+        return Next(dropped: session)
+    }
+
     public static func next(_ runs: [Run]) -> Next? {
         for run in runs {
             if let code = run.code, code.dropsSession { return Next(dropped: run.dropped ?? run.session) }

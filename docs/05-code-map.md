@@ -1,13 +1,13 @@
 # Code map
 
-~157,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~159,000 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  48,749 lines · 319 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  49,292 lines · 325 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  30,159 lines · 182 files   2006 cases, instantaneous
+  LampBoardTests/  30,653 lines · 185 files   2021 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         13,379 lines · 120 files   lampd: the Linux machine's service
-  LampD/              726 lines · 1 files   lampd's command line
-  LampDTests/         8,044 lines · 33 files   lampd's suite, on Linux
+  LampDKit/         13,499 lines · 121 files   lampd: the Linux machine's service
+  LampD/              722 lines · 1 files   lampd's command line
+  LampDTests/         8,506 lines · 35 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2387,6 +2387,15 @@ that refused (`ClaudeRateLimit`), and the class they decide alone, or nil.
 A failure's cause as one closed token (`provider_http_429`, `signal_SIGKILL`,
 `exit_code_1`), from codes, statuses and exits only. Ported from Paperclip.
 
+### `ClaudeModelGate.swift`
+Which model a run is started with (the spec's, the environment's, Bedrock's own names alone
+under Bedrock) and the Claude Code it needs: one too old is refused before a process and
+before a token (E6). Ported from Paperclip.
+
+### `SystemPrompt.swift`
+The text added to Claude Code's system prompt: its limit, and the fingerprint by which a
+session given another is left for a fresh one (D217).
+
 ### `ClaudeStreamReader.swift`
 A run's stream read line by line, once, with nothing kept that grows with it: the session,
 the model, the result, the API error and the limit it ended on, the tokens, the receipts,
@@ -2486,6 +2495,22 @@ dollars alone, and its tokens (~157k and ~1.65 M a point) count only when no cos
 is known, so a cheap model's millions of cached tokens at a few cents pass. All of
 it is configurable (`caps`). A hold says why and when it lifts: a quota or a
 sign-in on the account, or the task past its own cap.
+
+### `ItemRefusal.swift`
+Why an action on an item was not taken: a code that stays, a sentence, and, when another was
+first, who, when and what (A-I34, A-A11). Ported from Paperclip.
+
+### `RegistroUnreadable.swift`
+What stands for a line that cannot be read: its item listed with nothing that runs, and one
+problem with how many (A-I35).
+
+### `Untrusted.swift`
+Words of others as an agent reads them: control characters out, one line, or between fences
+longer than any inside (A-M19). Ported from Paperclip.
+
+### `OrderPin.swift`
+The order of a list held while the person has their hand on it, and when it may change
+(A-U09). Ported from Paperclip. No app calls it yet.
 
 ### `OnlyYouGuard.swift`
 The brake, as Claude Code's `PreToolUse` hook answers: everything while STOP is on;
@@ -3370,7 +3395,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2006 cases
+## `LampBoardTests/` — 2021 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3745,6 +3770,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the run's own deadline (`timeoutSeconds`); the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
 | `TaskProcess.swift` · `TaskRunner+Command.swift` | the process a run starts, injected; the `command` adapter's run |
 | `LiveTaskProcess.swift` · `RunSupervision.swift` · `RunSpawn.swift` · `RunProcessTable.swift` · `RunLimits.swift` · `RunEnvironment.swift` | the real process (D216): `posix_spawn` at the head of a group, its streams read as they come and not held, the reason first and then SIGTERM, the grace, SIGKILL to the group and to what carries the run's mark; the cleanup after the last record, the inactivity monitor from `/proc`; what of the environment a run gets |
+| `RunStartFailure.swift` | a process that could not be started, with the system's code under it |
 | `ClaudeRunner.swift` | one Claude Code run read while it goes, and started once more on a fresh session when the one it was to go on from is dead and nothing was done (D217) |
 | `TaskExecutor+Failure.swift` | what a failed run leaves the person: one item an account for a sign-in, for what no reset brings back, for a window, and one problem for a failure nobody can name (D215); the session the next run goes on from |
 | `Store/Store+RunEvidence.swift` | a run's evidence (`RunEvidence`) in a table of its own beside `runs`, step 15 |

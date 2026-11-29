@@ -48,7 +48,8 @@ public enum CommandTaskRun {
         }
 
         switch interruption {
-        case .couldNotStart(let why): return verdict(.cantTell, nil, failure: TaskFailure(code: .couldNotStart, detail: "the run could not start: \(why)"))
+        case .couldNotStart(let why, let cause):
+            return verdict(.cantTell, nil, failure: TaskFailure(code: .couldNotStart, detail: "the run could not start: \(why)", cause: cause))
         case .timedOut(let seconds):
             return verdict(.cantTell, nil, failure: TaskFailure(code: .timeout, detail: "no answer within \(seconds) s: stopped, its work unknown"))
         case .inactive(let seconds):
@@ -56,7 +57,7 @@ public enum CommandTaskRun {
         case .asked(let signal):
             return verdict(.cantTell, nil, failure: TaskFailure(code: .killed, detail: "stopped from outside (\(RunFailureCause.signalName(signal))), its work unknown",
                                                                 cause: "signal_\(RunFailureCause.signalName(signal))"))
-        case .overBudget, nil: break
+        case .overBudget, .wrongVersion, nil: break
         }
 
         let answer: Answer

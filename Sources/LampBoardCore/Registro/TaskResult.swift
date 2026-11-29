@@ -98,7 +98,7 @@ public struct TaskFailure: Codable, Sendable, Equatable {
         // A word this version does not know is left out, not a row lost.
         source = (try? c.decodeIfPresent(RunDiagnosis.Source.self, forKey: .source)) ?? nil
         cause = RunFailureCause.normalize(try c.decodeIfPresent(String.self, forKey: .cause))
-        link = try c.decodeIfPresent(String.self, forKey: .link).flatMap { RunFailure.providerLink(in: $0) }
+        link = try c.decodeIfPresent(String.self, forKey: .link).flatMap { RunFailure.isProvider($0) ? $0 : nil }
     }
 
     public func encode(to encoder: Encoder) throws {

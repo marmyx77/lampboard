@@ -24,13 +24,20 @@ extension TaskExecutor {
         var run = claimedRun
 
         let checkpoints = RunCheckpoints(paths: paths)
+        let (spec, left) = Self.heard(record.spec, in: ledger.snapshot())
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
-                                   plain: record.spec.adapter == .command)
+                                   plain: spec.adapter == .command)
         recorder.start()
-        let result = TaskRunner.run(record.spec, process: process.tapped(by: recorder), claude: claude, home: home, deadline: deadline, limits: limits,
+        var result = TaskRunner.run(spec, process: process.tapped(by: recorder), claude: claude, home: home, deadline: deadline, limits: limits,
                                     checkpoint: { try checkpoints.save($0, task: id, run: n) }, now: now)
         // Closed before anything says the run ended: its last words are in it.
         recorder.finish()
+        if let left {
+            var evidence = result.run ?? RunEvidence()
+            evidence.replacedSession = left
+            evidence.note("«\(left)» was given another system prompt: a fresh session")
+            result.run = evidence
+        }
         let end = now()
         keep(result, run: n)
 

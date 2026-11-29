@@ -73,8 +73,7 @@ public struct LiveTaskProcess: TappedTaskProcess {
         do {
             child = try RunSpawn.start(invocation.tool, invocation.arguments, directory: invocation.directory, environment: environment)
         } catch let failure as RunSpawn.Failure {
-            throw Command.Failure.couldNotStart(tool: invocation.tool, reason: "\(String(cString: strerror(failure.code))) "
-                                                + "(in \(invocation.directory), PATH \(environment["PATH"] ?? "not set"))")
+            throw RunStartFailure(tool: invocation.tool, code: failure.code, directory: invocation.directory, path: environment["PATH"])
         }
         let shared = Shared(tail: limits.outputTail)
         tap?.began(invocation, pid: child.pid)

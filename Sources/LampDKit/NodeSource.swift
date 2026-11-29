@@ -255,12 +255,8 @@ public final class NodeSource: V1Source, @unchecked Sendable {
     /// Written to the Registro's file at once, with the device that did it.
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
         let desk = ItemDesk(paths: paths)
-        if let why = desk.refusal(action, now: now) {
-            desk.keep(action, device: peer.device, now: now)
-            return V1Failure(.badRequest, why)
-        }
         do {
-            _ = try desk.write(action, device: peer.device, now: now)
+            if let refused = try desk.take(action, device: peer.device, now: now) { return V1Failure(.badRequest, refused.why, refusal: refused) }
             // Kept: the phone has its reply. The agent's message, the check and
             // the act follow apart, so a slow one never holds the phone (§7).
             let device = peer.device

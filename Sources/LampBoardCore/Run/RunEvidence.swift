@@ -1,5 +1,37 @@
 import Foundation
 
+/// The command of a run, as it was started: enough to explain it afterwards. The
+/// variables by their names alone, the prompt by its length: neither is kept.
+public struct RunInvocation: Codable, Sendable, Equatable {
+    public var tool: String
+    public var arguments: [String]
+    public var directory: String
+    public var variables: [String]
+    public var home: String?
+    public var configDir: String?
+    public var promptCharacters: Int
+
+    /// The arguments as they are kept: the text of the system prompt by its
+    /// length, and whatever is a secret out.
+    public static func kept(_ arguments: [String]) -> [String] {
+        var out: [String] = []
+        for argument in arguments {
+            out.append(out.last == "--append-system-prompt" ? "<\(argument.count) characters>" : SecretRedaction.text(argument, known: []))
+        }
+        return out
+    }
+
+    public init(tool: String, arguments: [String], directory: String, variables: [String], home: String?, configDir: String?, promptCharacters: Int) {
+        self.tool = tool
+        self.arguments = arguments
+        self.directory = directory
+        self.variables = variables
+        self.home = home
+        self.configDir = configDir
+        self.promptCharacters = promptCharacters
+    }
+}
+
 /// What a run left beside its answer: the facts the next run, the caps and the
 /// person's «why» read. Written on the run's row and in its kept result; every
 /// field is optional, so that a row of any version reads.
@@ -18,6 +50,10 @@ public struct RunEvidence: Codable, Sendable, Equatable {
     /// What each model took, when every one of them says it; who it is owed to.
     public var receipts: [RunReceipt]?
     public var billing: RunBilling?
+    /// The fingerprint of the text added to the system prompt of its session.
+    public var systemPrompt: String?
+    /// What was started, as it was (E13).
+    public var invocation: RunInvocation?
     /// What the runner did of its own accord, a line each.
     public var notes: [String]?
 

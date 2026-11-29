@@ -363,6 +363,9 @@ public struct V1Device: Codable, Equatable, Sendable {
 public struct V1Failure: Codable, Equatable, Sendable, Error {
     public let code: Code
     public let message: String
+    /// For an action on an item: its own code, who and when (A-I34). An older
+    /// client reads the message alone.
+    public let refusal: ItemRefusal?
 
     public enum Code: String, Codable, Sendable {
         /// Not a JSON object with an `op`.
@@ -383,8 +386,9 @@ public struct V1Failure: Codable, Equatable, Sendable, Error {
         case unavailable
     }
 
-    public init(_ code: Code, _ message: String) {
+    public init(_ code: Code, _ message: String, refusal: ItemRefusal? = nil) {
         self.code = code
         self.message = message
+        self.refusal = refusal
     }
 }
