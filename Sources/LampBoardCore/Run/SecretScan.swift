@@ -28,19 +28,34 @@ struct SecretScan {
 
     private func at(_ i: Int) -> UInt8? { i >= 0 && i < bytes.count ? bytes[i] : nil }
     private static func space(_ b: UInt8) -> Bool { b == 0x20 || (b >= 0x09 && b <= 0x0D) }
+
+    /// How many bytes of white space begin at `i`: JavaScript's `\s`, the whole of
+    /// Unicode's White_Space in UTF-8 (a no-break space too), and the byte-order mark.
+    private func spaceLength(_ i: Int) -> Int {
+        guard let b = at(i) else { return 0 }
+        if Self.space(b) { return 1 }
+        guard let c = at(i + 1) else { return 0 }
+        if b == 0xC2, c == 0xA0 { return 2 }
+        guard let d = at(i + 2) else { return 0 }
+        switch (b, c, d) {
+        case (0xE1, 0x9A, 0x80), (0xE3, 0x80, 0x80), (0xEF, 0xBB, 0xBF), (0xE2, 0x81, 0x9F): return 3
+        case (0xE2, 0x80, let e) where e <= 0x8A || e == 0xA8 || e == 0xA9 || e == 0xAF: return 3
+        default: return 0
+        }
+    }
     private static func quote(_ b: UInt8) -> Bool { b == 0x22 || b == 0x27 }
     /// A byte of a bare value: no space, quote or backtick.
     private static func bare(_ b: UInt8) -> Bool { !space(b) && !quote(b) && b != 0x60 }
 
     private func skipSpace(_ i: Int) -> Int {
         var i = i
-        while let b = at(i), Self.space(b) { i += 1 }
+        while case let n = spaceLength(i), n > 0 { i += n }
         return i
     }
 
     private func bareEnd(_ i: Int) -> Int {
         var i = i
-        while let b = at(i), Self.bare(b) { i += 1 }
+        while let b = at(i), Self.bare(b), spaceLength(i) == 0 { i += 1 }
         return i
     }
 
