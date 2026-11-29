@@ -1156,6 +1156,28 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard mode == .org, let director,", "guard mode == .flat, let director,", 1))
 PY
 
+# D224: a blank line or a margin comment ending a role's block, which then went to the role above.
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "a leaving role's rights given to the role above it" "· Team merge › A role that leaves gives its rights to nobody" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("loose(line) ? goesOn[i] : inside(line) {", "loose(line) ? goesOn[i] && false : inside(line) {", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "a save that reads back as another team let through" "· Team merge › The second wall" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        let check = TeamFormat.check(files: files, folder: folder)\n        let tail", "        if !files.isEmpty { return nil }\n        let check = TeamFormat.check(files: files, folder: folder)\n        let tail", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "the old manager left out of the includes" "· Team merge › TEAM.md's own keys keep their blocks" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("team.role(old.manager) != nil { new.insert(old.manager) }", "team.role(old.manager) == nil { new.insert(old.manager) }", 1))
+PY
+
 chapter "LampBoard as an app (D194)"
 
 protect Sources/LampBoardCore/App/AppLaunch.swift

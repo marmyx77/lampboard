@@ -69,7 +69,88 @@ enum TeamMergeSuite {
         TeamFormat.check(files: files, folder: "shop").team.map { TeamDraft($0, files: files) }
     }
 
+    /// QA's block with a blank line or a comment at the margin inside it, and after it.
+    static func gapped(_ gap: String, role: String = "qa") -> [String: String] {
+        var f = files
+        f[".lampboard.yaml"] = "schema: lampboard/v1\nmode: org\ndirector: lead\naccount: studio\nroles:\n  lead:\n    tokens: 5\n  qa:\n    wake: timer\n    every: 120\n\(gap)    permissions: skip\n    tokens: 900000000\n"
+        return f
+    }
+
     static let suite = TestSuite("Team merge", [
+        TestCase("A role that leaves gives its rights to nobody: a blank line or a comment at the margin inside its block is its own (D224)") { t in
+            for gap in ["\n", "# at the margin\n", "\n# and a blank\n\n", "  # at the roles' own depth\n", "\t\n", "    \n"] {
+                let f = gapped(gap)
+                guard let before = TeamFormat.check(files: f, folder: "shop").team, var d = draft(f) else { return t.fail("\(gap.debugDescription) is not a team") }
+                t.expectEqual(before.role("qa")?.settings.permissions, .skip, gap.debugDescription)
+                d.roles[d.roles.firstIndex { $0.slug == "qa" }!].on = false
+                let check = TeamFormat.check(files: d.files(slug: "shop"), folder: "shop")
+                t.expectEqual(check.team?.role("lead")?.settings, before.role("lead")?.settings, "\(gap.debugDescription): \(check.problems) \(d.files(slug: "shop")[".lampboard.yaml"] ?? "")")
+                t.expectNil(d.refusal(slug: "shop"), gap.debugDescription)
+            }
+        },
+
+        TestCase("Where a role's block ends is where YAML says: first, last, between, at the margin, a tab, CRLF (D224)") { t in
+            let qa = "  qa:\n    wake: timer\n\n# margin\n    every: 120\n\t\n    permissions: skip\n"
+            let lead = "  lead:\n    tokens: 5\n"
+            let between = "  # about lead, at the roles' depth\n\n# and at the margin\n"
+            let shapes: [(String, String, String)] = [
+                ("QA first", "roles:\n" + qa + between + lead, "roles:\n" + between + lead),
+                ("QA last, then the margin's end", "roles:\n" + lead + between + qa + "# the end\n\n", "roles:\n" + lead + between + "# the end\n\n"),
+                ("QA alone in the middle", "roles:\n" + lead + qa + "  writer:\n    runs: tmux\n", "roles:\n" + lead + "  writer:\n    runs: tmux\n"),
+            ]
+            for windows in [false, true] {
+                for (name, roles, left) in shapes {
+                    var f = files
+                    let head = "schema: lampboard/v1\nmode: org\ndirector: lead\naccount: studio\n"
+                    f[".lampboard.yaml"] = head + roles
+                    if name.contains("middle") {
+                        f["agents/writer/AGENTS.md"] = "---\nname: Writer\nreportsTo: lead\n---\n\nYou write.\n"
+                        f["TEAM.md"] = entry.replacingOccurrences(of: "  - skills/till/SKILL.md\n", with: "  - skills/till/SKILL.md\n  - agents/writer/AGENTS.md\n")
+                    }
+                    if windows { f = f.mapValues { $0.replacingOccurrences(of: "\n", with: "\r\n") } }
+                    guard let team = TeamFormat.check(files: f, folder: "shop").team, var d = draft(f) else {
+                        return t.fail("\(name): \(TeamFormat.check(files: f, folder: "shop").problems)")
+                    }
+                    d.roles[d.roles.firstIndex { $0.slug == "qa" }!].on = false
+                    let out = d.files(slug: "shop")[".lampboard.yaml"]
+                    let want = head + left
+                    t.expectEqual(out, windows ? want.replacingOccurrences(of: "\n", with: "\r\n") : want, "\(name), CRLF \(windows)")
+                    t.expectEqual(TeamFormat.check(files: d.files(slug: "shop"), folder: "shop").team?.role("lead")?.settings, team.role("lead")?.settings, name)
+                    t.expectNil(d.refusal(slug: "shop"), "\(name), CRLF \(windows)")
+                }
+            }
+        },
+
+        TestCase("TEAM.md's own keys keep their blocks: a block scalar with a blank line, anchors, a tab; another manager writes only its lines") { t in
+            var f = files
+            f["TEAM.md"] = entry.replacingOccurrences(of: "license: MIT\n", with: "license: MIT\nnotes: |\n  one\n\n  manager: two\nmeta: &m shared\nagain: *m\n#\tby hand\n")
+            guard var d = draft(f) else { return t.fail("\(TeamFormat.check(files: f, folder: "shop").problems)") }
+            d.director = "qa"
+            let out = d.files(slug: "shop")["TEAM.md"] ?? ""
+            t.expectEqual(out, f["TEAM.md"]!.replacingOccurrences(of: "manager: ./agents/lead/AGENTS.md\n", with: "manager: agents/qa/AGENTS.md\n")
+                .replacingOccurrences(of: "  - agents/qa/AGENTS.md   \n", with: "").replacingOccurrences(of: "  - skills/till/SKILL.md\n", with: "  - skills/till/SKILL.md\n  - agents/lead/AGENTS.md\n"),
+                          "the old manager is in the includes, the new one is not")
+            t.expectNil(d.refusal(slug: "shop"))
+        },
+
+        TestCase("The second wall: files that read back as another team are refused, and say which role (D224)") { t in
+            guard let d = draft() else { return t.fail("no draft") }
+            let team = d.package(slug: "shop")
+            var out = d.files(slug: "shop")
+            t.expectNil(TeamMerge.refusal(out, says: team, folder: "shop"))
+            out[".lampboard.yaml"] = sidecar.replacingOccurrences(of: "    permissions: deny\n", with: "    permissions: skip\n")
+            t.expectEqual(TeamMerge.refusal(out, says: team, folder: "shop"),
+                          "The save would change Lead (permissions deny → skip), which is not what the sheet says. Nothing was written.")
+            out[".lampboard.yaml"] = sidecar.replacingOccurrences(of: "budget: 3000000\n", with: "")
+            t.expect(TeamMerge.refusal(out, says: team, folder: "shop")?.contains("its budget") == true, "the team's own")
+            out[".lampboard.yaml"] = sidecar + "nonsense: 1\n"
+            t.expect(TeamMerge.refusal(out, says: team, folder: "shop")?.hasPrefix("The save would leave the team's files with a problem") == true, "a file that does not read")
+            // The sheets refuse it the same way: a draft whose save would not read back says so in its problems.
+            var broken = d
+            broken.source[".lampboard.yaml"] = sidecar.replacingOccurrences(of: "  lead:\n", with: "  lead:\n  # \n")
+            t.expectNil(broken.refusal(slug: "shop"), "a comment changes nothing")
+        },
+
 
         TestCase("Nothing edited: every file is as it was, whatever it holds — tags, requiredSkills, owner, model, comments, order, blank lines") { t in
             guard let d = draft() else { return t.fail("\(TeamFormat.check(files: files, folder: "shop").problems)") }

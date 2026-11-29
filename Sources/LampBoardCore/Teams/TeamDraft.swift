@@ -143,18 +143,27 @@ public struct TeamDraft: Sendable, Equatable {
         let team = package(slug: slug)
         let slugs = Set(team.roles.map(\.slug))
         var out = before.map { TeamMerge.files(team, old: $0, source: source) } ?? TeamWriter.files(team)
-        // The template's skills and starter work; what a role that is off
-        // owned passes to the manager, as its open items would (P14).
+        // The template's skills and starter work; what a role that is off owned passes to
+        // the manager, as its open items would (P14). A file's own line ends stay: Swift
+        // reads "\r\n" as one character, which a cut at "\n" never finds.
         for (path, text) in extra where path.hasPrefix("skills/") || path.hasPrefix("projects/") {
             let doc = Frontmatter.parse(text)
-            var lines = text.components(separatedBy: "\n")
-            for key in ["assignee", "owner", "leadAgent"] {
-                guard let named = doc.fields[key]?.text, !slugs.contains(named) else { continue }
-                if let i = lines.firstIndex(where: { $0.hasPrefix(key + ":") }) { lines[i] = "\(key): \(team.manager)" }
+            let passed = ["assignee", "owner", "leadAgent"].filter { key in doc.fields[key]?.text.map { !slugs.contains($0) } ?? false }
+            out[path] = passed.isEmpty ? text : TeamMerge.lines(text) { lines in
+                passed.reduce(lines) { lines, key in
+                    guard let i = lines.firstIndex(where: { $0.hasPrefix(key + ":") }) else { return lines }
+                    return Array(lines[..<i]) + ["\(key): \(team.manager)"] + Array(lines[(i + 1)...])
+                }
             }
-            out[path] = lines.joined(separator: "\n")
         }
         return out
+    }
+
+    /// Why its files may not be saved, or nil: written over the files it came from, they
+    /// must read back as the draft, every role nobody edited included (D224).
+    public func refusal(slug: String) -> String? {
+        guard before != nil else { return nil }
+        return TeamMerge.refusal(files(slug: slug), says: package(slug: slug), folder: slug)
     }
 
     /// What the format says of the draft, written into `folder`.
@@ -174,6 +183,7 @@ public struct TeamDraft: Sendable, Equatable {
         if mode == .org, !on.contains(where: { $0.slug == director }) { out.append("An org chart needs its manager: choose one of the roles on.") }
         guard !on.isEmpty else { return out }
         out += check(folder: "team").problems.map(\.message)
+        if out.isEmpty, let before, let why = refusal(slug: before.slug) { out.append(why) }
         return out
     }
 }

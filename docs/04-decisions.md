@@ -7900,3 +7900,24 @@ team of a Mac that has none.
 
 **Signal to revisit.** A key that gains a reader: its setter opens in the change that brings
 the reader. A control that does nothing in a way none of the three sees.
+
+## D224 · A role's block ends where YAML ends it, and a save must read back as the sheet
+
+**Decided** (29 November 2026). Writing a team over its files (D223) cuts the sidecar and the
+headers where YAML cuts them: a block is every line deeper than its key. A blank line or a
+comment no deeper than the keys stays with the block it stands inside — a deeper line follows
+it — and otherwise between two keys, where it is kept. Then a second wall: before anything is
+written, the files are read back as the engine reads them, and every role, setting, report,
+the shape, the account and the budget must be what the sheet says, the roles nobody edited
+included. Otherwise nothing is written, and the sheet says which role would have changed.
+
+**Why.** The merge ended a block at a blank line or a comment at the margin. Taking a role off
+removed its lines down to that point, and the rest — `permissions: skip`, a cap — stayed under
+the role above it, most often the manager; the team still checked and nothing was said. Found
+by the third verifier on 29 November 2026.
+
+**Measured.** A thousand teams written in every way the format allows, changed by the sheets:
+with the earlier cut, 96 read back otherwise (each refused by the wall); with this one, none.
+
+**Signal to revisit:** a save refused that the person did not expect; a YAML form the reader
+takes and the cut does not (a flow map over lines, a multi-line string with a key's indent).
