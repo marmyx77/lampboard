@@ -86,7 +86,7 @@ test("the recorder: a call written down with its throw, once wrapped and no twic
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 test("every function of the list that has a projection has an adapter in Swift", () => {
-  const swift = ["Work", "Agents", "Catalog", "Requests"].map((p) => readFileSync(join(judge, "swift", `${p}.swift`), "utf8")).join("\n");
+  const swift = ["Work", "Run", "Agents", "Catalog", "Requests"].map((p) => readFileSync(join(judge, "swift", `${p}.swift`), "utf8")).join("\n");
   const text = readFileSync(join(judge, "compare.mjs"), "utf8");
   const projected = [...text.slice(text.indexOf("THEIRS = {"), text.indexOf("};", text.indexOf("THEIRS = {"))).matchAll(/([a-z]\w+): (?:\(|unmark|date|none|kind|cents|micro|said|o )/g)].map((m) => m[1]).filter((n) => Object.values(JSON.parse(readFileSync(join(judge, "modules.json"), "utf8"))).flat().includes(n));
   assert.ok(projected.length > 60, String(projected.length));

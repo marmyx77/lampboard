@@ -294,7 +294,9 @@ def problems_of_ledger(lines, path):
         for row in handle:
             if row.strip():
                 row = json.loads(row)
-                last[row["row"]] = row
+                # A screen with no road behind it says nothing of the behaviour.
+                if row["state"] in STATES:
+                    last[row["row"]] = row
     known = {line["id"]: line for line in lines}
     out = []
     for row, said in last.items():

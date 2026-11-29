@@ -25,7 +25,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampBoardCore/Teams/TeamFormat.swift` | packages/teams-catalog/src/catalog-builder.ts, the team checks of `buildCatalogTeam`, `validateLocalReferences`, `resolveTeamReference`, `readSlug` | files handed in, no disk; a role is the folder it sits in; no skill catalog; external includes refused; the reporting chain checked for loops and depth; the sidecar is `.lampboard.yaml`, with its own rules | T-F01, T-F04, T-F05 |
 | `Sources/LampBoardCore/Teams/WakeBrake.swift` | server/src/services/issue-rewake-throttle.ts, `computeIssueRewakeCooldownMs` and `evaluateIssueRewakeThrottle`, with its constants | a director's wakes in place of an issue's re-wakes; «no actionable work» (`skipTimerWhenNoActionableWork`, heartbeat/timer-policy.ts) is an empty digest or the same fingerprint; wakes coalesced and gathered in a ledger; a minimum interval; every skip kept with its reason | E-W20, E-W21 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 68, later 292, not-taken 18, ours 1, ported 148, rewritten 34; delivered or engine only 251. Of their cases: adapted 938, later 4071, not-ported 2762, same 1074, unknown 27.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 86, later 244, not-taken 18, ours 1, ported 175, rewritten 37; delivered or engine only 299. Of their cases: adapted 970, later 3744, not-ported 2979, same 1119, unknown 60.
 
 <!-- end of what is generated -->
 

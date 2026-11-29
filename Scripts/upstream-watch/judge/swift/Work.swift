@@ -1,8 +1,6 @@
 import Foundation
 @testable import LampBoardCore
 
-private let mark = "[MARK]"
-private func unmarked(_ s: String) -> String { s.replacingOccurrences(of: SecretRedaction.redacted, with: mark) }
 private func state(_ s: Any?) throws -> WorkState? {
     guard let s = str(s) else { return nil }
     guard let w = WorkState(rawValue: s) else { throw Skip("no such state here: \(s)") }
@@ -12,13 +10,6 @@ private func reason(_ s: Any?) throws -> WakeReason? {
     guard let s = str(s) else { return nil }
     guard let r = WakeReason(rawValue: s) else { throw Skip("no such reason here: \(s)") }
     return r
-}
-private func trace(_ i: J) -> RunTrace {
-    let parsed = i["parsed"] as? J
-    let r = ClaudeStreamReader.read(str(i["stdout"]) ?? "", folder: "/w")
-    var t = RunTrace(result: parsed ?? r.result, error: r.error, limit: r.limit, plain: r.plain, stderr: str(i["stderr"]) ?? "", exitCode: 1, worked: r.worked, modelText: r.modelText)
-    if let e = str(i["errorMessage"]), !e.isEmpty { t.plain.append(e) }
-    return t
 }
 private func receipt(_ r: J) throws -> CostReceipt {
     let u = r["usage"] as? J
@@ -64,16 +55,6 @@ private func row(_ x: J) throws -> QueueLine.Run {
 func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
     let parts = fn.split(separator: "#"); let name = String(parts[1]); let i = a.first as? J ?? [:]
     switch name {
-    // 1. command-redaction.ts, 2. redaction.ts
-    case "redactCommandText", "redactDiagnosticText", "redactSensitiveText":
-        if a.count > 1, let l = a[1] as? J, has(l["sensitiveValues"]) || has(l["secrets"]) { throw Skip("with values of its own") }
-        guard let s = str(a.first) else { throw Skip("not a text") }
-        return unmarked(name == "redactCommandText" ? SecretRedaction.command(s) : SecretRedaction.diagnostic(s))
-    case "looksLikeCredentialJwt": return SecretRedaction.looksLikeJWT(str(a[0]) ?? "")
-    case "collectDiagnosticEnvironmentSecrets":
-        var env: [String: String] = [:]
-        for (k, v) in i { guard let s = v as? String else { continue }; env[k] = s }
-        return SecretRedaction.secrets(of: env).sorted()
     // 3. run-dispatch/domain/policy.ts
     case "decideQueuedRunStaleness":
         var f = QueuedRun.Facts(run: str(i["runId"]) ?? "", role: str(i["runAgentId"]) ?? "")
@@ -141,8 +122,6 @@ func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
         guard let who = actors[str(i["requestedByActorType"]) ?? "system"] else { throw Skip("no such actor") }
         if has(i["declaredContinuationKind"]) { throw Skip("a declared continuation is not here") }
         return RewakeThrottle.applies(reason: try reason(i["reason"]), comment: has(i["wakeCommentId"]), by: who, freshSession: yes(i["forceFreshSession"]), resume: yes(i["hasExplicitResume"]))
-    // 7. provider-quota-reset.ts
-    case "parseProviderQuotaClockReset": return out(QuotaReset.parse(str(a[0]) ?? "", now: date(a[1]) ?? now))
     // 8. agent-lifecycle
     case "transition":
         guard let s = RoleState(rawValue: str(a[0]) ?? str(i["phase"]) ?? "") else { throw Skip("no such phase") }
@@ -159,22 +138,6 @@ func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
         if e["code"] == nil || has(e["status"]) { throw Skip("an error told by its status") }
         let error: Error = RoleFailure(rawValue: str(e["code"]) ?? "") ?? CocoaError(.fileNoSuchFile)
         return name == "lifecycleFailureMessage" ? ["words": RoleFailure.message(ctx, error)] as J : RoleFailure.parks(ctx, error)
-    // 9. claude-local/parse.ts
-    case "isClaudeProviderQuotaError", "isClaudeTransientUpstreamError", "detectClaudeLoginRequired", "isClaudeModelNotFoundError", "isClaudeRefusalResult", "isClaudeMaxTurnsResult", "isClaudeUnknownSessionError",
-         "isClaudePoisonedPreviousMessageIdError", "isClaudeImageProcessingError", "extractClaudeRetryNotBefore":
-        let whole = ["isClaudeRefusalResult", "isClaudeMaxTurnsResult", "isClaudeUnknownSessionError", "isClaudePoisonedPreviousMessageIdError", "isClaudeImageProcessingError"].contains(name)
-        if whole, !(a.first is J) { throw Skip("no result at all") }
-        let d = RunFailure.diagnose(whole ? RunTrace(result: i, exitCode: 1) : trace(i), now: a.count > 1 ? date(a[1]) ?? now : now, local: TimeZone(identifier: "UTC")!)
-        if name == "extractClaudeRetryNotBefore" { return out(d?.resetsAt) }
-        let want: [String: Set<RunErrorClass>] = ["isClaudeProviderQuotaError": [.quota, .quotaAction, .modelQuota], "isClaudeTransientUpstreamError": [.busy, .connection], "detectClaudeLoginRequired": [.loginRequired],
-            "isClaudeModelNotFoundError": [.modelNotFound], "isClaudeRefusalResult": [.refusal], "isClaudeMaxTurnsResult": [.maxTurns], "isClaudeUnknownSessionError": [.unknownSession],
-            "isClaudePoisonedPreviousMessageIdError": [.poisonedSession], "isClaudeImageProcessingError": [.imageProcessing]]
-        let is_ = d.map { want[name]!.contains($0.cls) } ?? false
-        if name == "detectClaudeLoginRequired" { return ["requires": is_, "link": is_ ? opt(d?.link) : NSNull()] as J }
-        return is_
-    case "parseClaudeStreamJson":
-        let r = ClaudeStreamReader.read(str(a[0]) ?? "", folder: "/w"); let t = r.tokens
-        return ["session": opt(r.session), "text": (r.result?["result"] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? r.text, "input": t.input + t.cacheWrite, "cached": t.cacheRead, "output": t.output] as J
     // 10. anthropic-pricing.ts, 11. budget-live-usage.ts
     case "priceAnthropicReceipt":
         let r = try receipt(i), p = RateCard.priced(r)
@@ -241,6 +204,6 @@ func ours(_ fn: String, _ a: [Any], _ now: Date) throws -> Any? {
         let d = Frontmatter.parse(str(a[0]) ?? "")
         func v(_ x: Frontmatter.Value) -> Any { switch x { case .string(let s): return s; case .number(let n): return n; case .bool(let b): return b; case .null: return NSNull(); case .list(let l): return l.map(v); case .map(let m): return m.mapValues(v) } }
         return ["has": d.hasFrontmatter, "body": d.body, "fields": d.fields.mapValues(v)] as J
-    default: return nil
+    default: return try run(fn, a, now)
     }
 }
