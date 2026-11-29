@@ -259,3 +259,24 @@ extension LiveLaunch {
         }
     }
 }
+
+/// What a window of a session says of its own closing, and of itself once left
+/// (D130, D168): a session that ends when closed is not ended by a window, which
+/// puts its terminal back in the Hub.
+public struct LiveWords: Equatable, Sendable {
+    public let closing: String
+    public let left: String
+
+    public init(closing: String, left: String) {
+        self.closing = closing
+        self.left = left
+    }
+
+    public static func of(_ target: LiveTarget) -> LiveWords {
+        switch target {
+        case .job: return LiveWords(closing: "Closing detaches · the session keeps running", left: "left · the session goes on in the background")
+        case .tmux, .newTmux: return LiveWords(closing: "Closing detaches · the session keeps running in tmux", left: "left · open again to come back")
+        case .direct: return LiveWords(closing: "Closing puts it back in the Hub · the session goes on", left: "ended")
+        }
+    }
+}
