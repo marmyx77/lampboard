@@ -56,7 +56,7 @@ extension RequestCard {
         var out: [String] = []
         if let help = q.help?.trimmed.nilIfEmpty { out.append(help) }
         else if q.mode == .multi { out.append("Choose one or more.") }
-        if q.mode == .text, !isNumber(q), let max = q.validation?.maxLength { out.append("At most \(max) characters.") }
+        if out.isEmpty, q.mode == .text, !isNumber(q), let max = q.validation?.maxLength { out.append("At most \(max) characters.") }
         return out.isEmpty ? nil : out.joined(separator: " ")
     }
 

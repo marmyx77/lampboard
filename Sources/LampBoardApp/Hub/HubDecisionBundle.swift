@@ -14,24 +14,15 @@ struct HubDecisionBundle: View {
             VStack(spacing: 0) {
                 ForEach(Array(bundle.members.enumerated()), id: \.element.id) { index, member in
                     if index > 0 { CardLine() }
-                    HStack(alignment: .center, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(member.title).words(13).foregroundStyle(HubPalette.ink)
-                            if bundle.isTogether { Text(member.detail).words(12).foregroundStyle(HubPalette.muted) }
+                    // Beside its name where both fit, else under it: no word is broken and nothing is cut.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .center, spacing: 10) {
+                            words(member).frame(minWidth: 130, maxWidth: .infinity, alignment: .leading)
+                            HStack(spacing: 6) { buttons(member) }.fixedSize()
                         }
-                        // As wide as a long word: a browser breaks none.
-                        .frame(minWidth: 84, maxWidth: .infinity, alignment: .leading)
-                        if bundle.isTogether {
-                            HStack(spacing: 6) {
-                                ForEach(member.options) { option in
-                                    Button(option.title) { feed.pick(option.id, of: member.id) }
-                                        .buttonStyle(CardButtonStyle(kind: member.picked == option.id ? .on : .plain, size: .small)).disabled(option.off != nil)
-                                        .accessibilityIdentifier("hub.card.bundle.\(member.id).\(option.id)")
-                                        .accessibilityAddTraits(member.picked == option.id ? .isSelected : [])
-                                }
-                            }
-                        } else if member.id != feed.chosen {
-                            Button("Open") { feed.open(member.id) }.buttonStyle(InboxLinkStyle(size: 12)).accessibilityIdentifier("hub.card.bundle.open.\(member.id)")
+                        VStack(alignment: .leading, spacing: 6) {
+                            words(member).frame(maxWidth: .infinity, alignment: .leading)
+                            MockFlow(spacing: 6) { buttons(member) }
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
@@ -49,6 +40,26 @@ struct HubDecisionBundle: View {
                 Text(bundle.line).ink(12).foregroundStyle(HubPalette.muted)
             }
             .padding(.top, 14)
+        }
+    }
+
+    private func words(_ member: CardBundle.Member) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(member.title).words(13).foregroundStyle(HubPalette.ink)
+            if bundle.isTogether { Text(member.detail).words(12).foregroundStyle(HubPalette.muted) }
+        }
+    }
+
+    @ViewBuilder private func buttons(_ member: CardBundle.Member) -> some View {
+        if bundle.isTogether {
+            ForEach(member.options) { option in
+                Button(option.title) { feed.pick(option.id, of: member.id) }
+                    .buttonStyle(CardButtonStyle(kind: member.picked == option.id ? .on : .plain, size: .small)).disabled(option.off != nil)
+                    .accessibilityIdentifier("hub.card.bundle.\(member.id).\(option.id)")
+                    .accessibilityAddTraits(member.picked == option.id ? .isSelected : [])
+            }
+        } else if member.id != feed.chosen {
+            Button("Open") { feed.open(member.id) }.buttonStyle(InboxLinkStyle(size: 12)).accessibilityIdentifier("hub.card.bundle.open.\(member.id)")
         }
     }
 }
