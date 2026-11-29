@@ -35,9 +35,10 @@ enum ProjectPageSuite {
             t.expectEqual(nodes.map(\.level), [1, 2, 3])
             t.expectEqual(nodes.map(\.badge), ["manager · Claude Code", "Claude Code", "opencode"])
             t.expectEqual(nodes.map(\.stateText), ["working · Weekly plan", "needs you · Which staging host?", "resting"])
-            t.expectEqual(nodes.map(\.how), ["lampd wakes it on a class change, if set to", "nothing starts it yet · reports to Director",
-                                             "nothing starts it yet · reports to Builder"], "what starts it, never what its file asks for (D220)")
-            t.expectEqual(ProjectPage.nodes(team(mode: .flat)).map(\.how).first, "nothing starts it yet", "a flat team's first role too")
+            t.expectEqual(nodes.map(\.how), ["lampd wakes it on a class change, if set to", "nothing starts it by itself yet · reports to Director",
+                                             "nothing starts it by itself yet · reports to Builder"], "what starts it, never what its file asks for (D220)")
+            t.expectEqual(ProjectPage.nodes(team(mode: .flat)).map(\.how).first, "nothing starts it by itself yet", "a flat team's first role too")
+            t.expectEqual(ProjectPage.nodes(team(), lampd: false).first?.how, "no lampd holds this team: nothing wakes it", "read from a Mac's disk")
             t.expectEqual(nodes.map(\.cost), ["1.5 M tokens this week", nil, "600k tokens this week"])
             t.expectEqual(nodes.map(\.isDirector), [true, false, false])
             t.expectEqual(ProjectPage.nodes(team(mode: .flat)).map(\.level), [1, 1, 1], "a flat team has no levels")
@@ -46,7 +47,7 @@ enum ProjectPageSuite {
 
         TestCase("The headings: the team's, You, the items that wait") { t in
             t.expectEqual(ProjectPage.teamHeading(team()), "Team · org chart · live")
-            t.expectEqual(ProjectPage.teamHeading(team(mode: .flat), lampd: false), "Team · flat · from its files, no lampd runs it")
+            t.expectEqual(ProjectPage.teamHeading(team(mode: .flat), lampd: false), "Team · flat · from its files")
             t.expectEqual(ProjectPage.teamHeading(nil), "Team · only your conversations · live")
             t.expectEqual(ProjectPage.you(needs: 2, team: false, conversations: 1), "1 conversation", "no team: how many conversations")
             t.expectEqual(ProjectPage.you(needs: 0, team: false, conversations: 3), "3 conversations")

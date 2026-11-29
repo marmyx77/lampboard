@@ -41,14 +41,14 @@ struct HubProjectPageData {
     let rules: [(label: String, value: String)]
 
     init(teams: HubTeams, store: StateStore, inbox: HubInboxFeed?, ref: HubProjectRef, charter: ProjectPage.Charter) {
-        let live = teams.team(ref)?.live
+        let found = teams.team(ref), live = found?.live, lampd = found?.host != nil
         let rows = (inbox?.inbox?.rows ?? []).filter { $0.project == ref.name }
         let needs = rows.filter { $0.section == "needsYou" }
         let broken = rows.filter { $0.section == "broken" }
         meta = ProjectPage.meta(host: ref.host, team: live, account: charter.account, folder: ref.root,
                                 home: ref.host == nil ? AppConfig.homeDirectory.path : nil)
         goal = charter.goal
-        teamHeading = ProjectPage.teamHeading(live, lampd: teams.team(ref)?.host != nil)
+        teamHeading = ProjectPage.teamHeading(live, lampd: lampd)
         hasTeam = live != nil
         let here = store.state.sessions.values.filter { $0.workspace.path == ref.root && $0.workspace.host == ref.host }
             .sorted { $0.updatedAt > $1.updatedAt }
@@ -60,7 +60,7 @@ struct HubProjectPageData {
             .map { Conversation(id: $0.id, name: $0.displayName, status: $0.status,
                                 line: live == nil ? ProjectPage.state($0.status) : HubProjectRow.line($0), mine: live != nil) }
         nodes = live.map { live in
-            ProjectPage.nodes(live).map { node in
+            ProjectPage.nodes(live, lampd: lampd).map { node in
                 // The director's node is its conversation while it runs, as the mock draws it.
                 let id = node.isDirector ? live.directorSession : live.roles.first { $0.slug == node.slug }?.session
                 let session = id.flatMap { store.state.sessions[$0] }

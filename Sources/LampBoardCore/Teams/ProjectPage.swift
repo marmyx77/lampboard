@@ -23,7 +23,7 @@ public enum ProjectPage {
     ///   is read from its files, and nothing runs it.
     public static func teamHeading(_ team: TeamLive?, lampd: Bool = true) -> String {
         guard let team else { return "Team · only your conversations · live" }
-        return "Team · " + (team.mode == .org ? "org chart" : "flat") + (lampd ? " · live" : " · from its files, no lampd runs it")
+        return "Team · " + (team.mode == .org ? "org chart" : "flat") + (lampd ? " · live" : " · from its files")
     }
 
     /// The «You» node's line: what waits here, or, with no team, how many conversations.
@@ -76,12 +76,12 @@ public enum ProjectPage {
         public var isDirector: Bool
     }
 
-    public static func nodes(_ team: TeamLive) -> [Node] {
+    public static func nodes(_ team: TeamLive, lampd: Bool = true) -> [Node] {
         team.roles.map { role in
             let director = team.mode == .org && role.slug == team.director
             return Node(slug: role.slug, level: team.mode == .org ? team.level(role) + 1 : 1, name: role.name,
                         badge: TeamStanding.badge(role, in: team), state: role.state, stateText: state(role),
-                        how: how(role, in: team), cost: role.weekTokens.map { "\(TeamChange.tokens($0)) tokens this week" },
+                        how: how(role, in: team, lampd: lampd), cost: role.weekTokens.map { "\(TeamChange.tokens($0)) tokens this week" },
                         isDirector: director)
         }
     }
@@ -98,9 +98,9 @@ public enum ProjectPage {
 
     /// What starts it today, then whom it reports to; what its file says of when and
     /// how it runs is not repeated as if it were so (D220).
-    public static func how(_ role: TeamLive.Role, in team: TeamLive) -> String {
+    public static func how(_ role: TeamLive.Role, in team: TeamLive, lampd: Bool = true) -> String {
         let boss = role.reportsTo.flatMap { slug in team.roles.first { $0.slug == slug }?.name }
-        let start = team.mode == .org && role.slug == team.director ? TeamStanding.manager : TeamStanding.notStarted
+        let start = team.mode == .org && role.slug == team.director ? TeamStanding.manager(lampd: lampd) : TeamStanding.notStarted
         return start + (boss.map { " · reports to \($0)" } ?? "")
     }
 

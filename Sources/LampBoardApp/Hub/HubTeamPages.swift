@@ -114,7 +114,7 @@ struct HubInactive: View {
         Text(value).font(.system(size: 12)).foregroundStyle(HubPalette.muted).lineLimit(1)
             .padding(.horizontal, 8).frame(minWidth: 64, minHeight: 22, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 5).fill(HubPalette.window))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(HubPalette.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(HubPalette.line2, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
             .opacity(0.7)
             .help(setting.sentence)
             .accessibilityElement(children: .ignore)

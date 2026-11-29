@@ -270,7 +270,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
                 let host = found.host, live = found.live
                 out["column"] = [
                     "from": host ?? "this Mac", "project": live.project, "header": HubTeamText.header(live, lampd: host != nil),
-                    "roles": HubTeamText.lines(live), "proposals": live.proposals.map(\.role),
+                    "roles": HubTeamText.lines(live, lampd: host != nil), "proposals": live.proposals.map(\.role),
                     "brake": live.brake, "absences": live.absences, "problems": live.problems,
                 ] as [String: Any]
             } else {

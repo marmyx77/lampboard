@@ -6,7 +6,7 @@ enum HubTeamText {
 
     static func state(_ role: TeamLive.Role) -> String { ProjectPage.state(role) }
 
-    static func how(_ role: TeamLive.Role, in team: TeamLive) -> String { ProjectPage.how(role, in: team) }
+    static func how(_ role: TeamLive.Role, in team: TeamLive, lampd: Bool) -> String { ProjectPage.how(role, in: team, lampd: lampd) }
 
     static func cost(_ role: TeamLive.Role) -> String? {
         let cap = role.tokens.map { "cap \(TeamChange.tokens($0)) tokens a week, not enforced yet" }
@@ -23,9 +23,9 @@ enum HubTeamText {
     }
 
     /// One line a role, as the column draws it: for the tests' report.
-    static func lines(_ team: TeamLive) -> [String] {
+    static func lines(_ team: TeamLive, lampd: Bool) -> [String] {
         team.roles.map { role in
-            String(repeating: "  ", count: team.level(role)) + "\(role.name) [\(badge(role, in: team))] \(state(role)) · \(how(role, in: team))"
+            String(repeating: "  ", count: team.level(role)) + "\(role.name) [\(badge(role, in: team))] \(state(role)) · \(how(role, in: team, lampd: lampd))"
                 + (cost(role).map { " · \($0)" } ?? "")
         }
     }
@@ -126,7 +126,7 @@ struct HubTeamColumn: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("hub.team.problems")
         }
-        ForEach(team.roles, id: \.slug) { role in node(role, in: team) }
+        ForEach(team.roles, id: \.slug) { role in node(role, in: team, lampd: host != nil) }
         legend
         HStack(spacing: 8) {
             Button("+ Add role") { addRole(ref) }.buttonStyle(HubButtonStyle()).accessibilityIdentifier("hub.team.addRole")
@@ -151,7 +151,7 @@ struct HubTeamColumn: View {
         }
     }
 
-    private func node(_ role: TeamLive.Role, in team: TeamLive) -> some View {
+    private func node(_ role: TeamLive.Role, in team: TeamLive, lampd: Bool) -> some View {
         let level = team.mode == .org ? team.level(role) + 1 : 1
         return HStack(alignment: .top, spacing: 8) {
             Group {
@@ -167,7 +167,7 @@ struct HubTeamColumn: View {
                     + Text("  " + HubTeamText.badge(role, in: team)).font(.system(size: 11)).foregroundColor(HubPalette.faint))
                     .lineLimit(1).truncationMode(.tail)
                 Text(HubTeamText.state(role)).font(.system(size: 11.5)).foregroundStyle(HubTeamText.color(role.state)).lineLimit(2)
-                Text(HubTeamText.how(role, in: team)).font(.system(size: 10.5)).foregroundStyle(HubPalette.faint).lineLimit(2)
+                Text(HubTeamText.how(role, in: team, lampd: lampd)).font(.system(size: 10.5)).foregroundStyle(HubPalette.faint).lineLimit(2)
                 if let cost = HubTeamText.cost(role) {
                     Text(cost).font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(role.weekTokens == nil ? HubPalette.greenInk : HubPalette.amberInk)

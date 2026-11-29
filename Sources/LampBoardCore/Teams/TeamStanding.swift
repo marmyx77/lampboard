@@ -46,9 +46,11 @@ public enum TeamStanding {
         + "They are kept in the team's file. No role starts by itself; in an org chart lampd wakes the manager, \(wakesWhere)."
 
     /// Beside a role nothing starts.
-    public static let notStarted = "nothing starts it yet"
-    /// Beside the manager of an org chart a lampd holds.
-    public static let manager = "lampd wakes it on a class change, if set to"
+    public static let notStarted = "nothing starts it by itself yet"
+    /// Beside the manager of an org chart a lampd holds, and of one read from its files.
+    public static func manager(lampd: Bool) -> String {
+        lampd ? "lampd wakes it on a class change, if set to" : "no lampd holds this team: nothing wakes it"
+    }
 
     /// A template's pieces that are written and have no effect: the skills its roles
     /// name and it does not carry, and its starter tasks.

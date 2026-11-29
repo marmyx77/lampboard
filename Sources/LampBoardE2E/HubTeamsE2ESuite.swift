@@ -88,8 +88,8 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(c["header"] as? String, "Team · org chart · live")
                 a.expectEqual(c["roles"] as? [String], [
                     "CEO [manager · Claude Code] working · Weekly priorities · lampd wakes it on a class change, if set to · cap 400k tokens a week, not enforced yet",
-                    "  CTO [opencode] needs you · Which staging host? · nothing starts it yet · reports to CEO · 1.2 M tokens this week · cap 1.5 M tokens a week, not enforced yet",
-                    "    QA [Claude Code] resting · nothing starts it yet · reports to CTO · cap 600k tokens a week, not enforced yet",
+                    "  CTO [opencode] needs you · Which staging host? · nothing starts it by itself yet · reports to CEO · 1.2 M tokens this week · cap 1.5 M tokens a week, not enforced yet",
+                    "    QA [Claude Code] resting · nothing starts it by itself yet · reports to CTO · cap 600k tokens a week, not enforced yet",
                 ])
                 a.expectEqual(c["proposals"] as? [String], ["growth"])
                 a.expectEqual(c["absences"] as? [String], ["Release notes (qa): blocked, and nothing says why"])
@@ -118,7 +118,7 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(check.team?.role("senior-coder")?.settings.permissions, .skip)
                 a.expectEqual(wish(["projectPage": ["root": folder]]), 204)
                 a.expect(wait(6) { (teams()["project"] as? [String: Any])?["goal"] as? String == "Ten shops" }, "the page shows the goal: \(teams()["project"] ?? "")")
-                a.expectEqual((teams()["project"] as? [String: Any])?["teamHeading"] as? String, "Team · org chart · from its files, no lampd runs it")
+                a.expectEqual((teams()["project"] as? [String: Any])?["teamHeading"] as? String, "Team · org chart · from its files")
                 a.expectEqual(wish(["teamColumn": ["root": folder]]), 204)
                 a.expectEqual(entry("atlas-shop")["folder"] as? String, folder)
                 a.expectEqual(entry("atlas-shop")["roles"] as? [String], ["cto", "qa", "senior-coder"])

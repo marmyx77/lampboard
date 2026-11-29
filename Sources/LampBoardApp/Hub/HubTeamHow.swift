@@ -18,7 +18,7 @@ struct HubTeamHowPage: View {
         + "waiting: never the roles' questions in its place. In Flat mode there is no manager, so a role's \"only you\" comes straight to you."
 
     var body: some View {
-        let live = teams.team(ref)?.live
+        let live = teams.team(ref)?.live, lampd = teams.team(ref)?.host != nil
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text("\(ref.name) · Team").css(13, .semibold)
@@ -36,7 +36,7 @@ struct HubTeamHowPage: View {
                     Text("Who reports to whom").css(18, .bold)
                     Text(Self.lead).css(12.5, lines: nil).foregroundStyle(HubPalette.muted).frame(maxWidth: 640, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 4).padding(.bottom, 14)
-                    if let live { tree(live).padding(.bottom, 16) }
+                    if let live { tree(live, lampd: lampd).padding(.bottom, 16) }
                     policy(live).padding(.bottom, 12)
                     if let live { measure(ProjectPage.measured(live)).id("measure") }
                 }
@@ -62,10 +62,10 @@ struct HubTeamHowPage: View {
     }
 
     /// `.tree` of `.node`s: you, the manager, the roles under it.
-    private func tree(_ live: TeamLive) -> some View {
+    private func tree(_ live: TeamLive, lampd: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             node(level: 0, you: true, lamp: nil, name: "You", right: "board", sub: "Needs you, Broken and FYI come to your Inbox", hot: false)
-            ForEach(ProjectPage.nodes(live), id: \.slug) { n in
+            ForEach(ProjectPage.nodes(live, lampd: lampd), id: \.slug) { n in
                 node(level: min(n.level, 2), you: false, lamp: HubTeamText.lamp(n.state), name: n.name + (n.isDirector ? " · manager" : ""),
                      right: cost(n, live), sub: n.badge.replacingOccurrences(of: "manager · ", with: "") + " · " + n.how, hot: n.isDirector)
             }
@@ -203,7 +203,7 @@ struct HubRoleRunPage: View {
     let slug: String
 
     var body: some View {
-        let live = teams.team(ref)?.live
+        let found = teams.team(ref), live = found?.live, lampd = found?.host != nil
         let role = live?.roles.first { $0.slug == slug }
         let director = live?.director == slug && live?.mode == .org
         // STOP and an unreachable machine hold it; a role that is not the manager is not started by anything.
@@ -237,7 +237,7 @@ struct HubRoleRunPage: View {
             Rectangle().fill(HubPalette.line).frame(height: 1)
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Self.lines(role: role, live: live) + (now.enabled ? [] : [now.words + "."]), id: \.self) { line in
+                    ForEach(Self.lines(role: role, live: live, lampd: lampd) + (now.enabled ? [] : [now.words + "."]), id: \.self) { line in
                         Text("⏺ " + line).font(.system(size: 12, design: .monospaced)).foregroundStyle(HubPalette.faint)
                             .lineSpacing(12 * 0.55 - 2).fixedSize(horizontal: false, vertical: true)
                     }
@@ -246,7 +246,7 @@ struct HubRoleRunPage: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .background(Color(hub: 0x101418))
-            Text("Read only: a role at rest has no live session. \(director ? "Next: \(TeamStanding.manager)" : "Next: \(TeamStanding.notStarted)").")
+            Text("Read only: a role at rest has no live session. \(director ? "Next: \(TeamStanding.manager(lampd: lampd))" : "Next: \(TeamStanding.notStarted)").")
                 .font(.system(size: 12.5, design: .monospaced)).foregroundStyle(HubPalette.muted)
                 .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 9).fill(Color(hub: 0x101418)))
@@ -262,9 +262,9 @@ struct HubRoleRunPage: View {
     }
 
     /// What the machine said of the role: who it is, its state, the wakes its brake skipped.
-    static func lines(role: TeamLive.Role?, live: TeamLive?) -> [String] {
+    static func lines(role: TeamLive.Role?, live: TeamLive?, lampd: Bool) -> [String] {
         guard let role, let live else { return ["This role is not in the team any more."] }
-        var out = ["\(role.name) · \(role.agentLabel) · \(ProjectPage.how(role, in: live))", "State: \(ProjectPage.state(role))"]
+        var out = ["\(role.name) · \(role.agentLabel) · \(ProjectPage.how(role, in: live, lampd: lampd))", "State: \(ProjectPage.state(role))"]
         if let spent = role.weekTokens { out.append("\(TeamChange.tokens(spent)) tokens this week") }
         let skips = live.brake.filter { $0.contains(" · \(role.slug) · ") }
         out += skips.isEmpty ? ["Its runs are not shown here yet: lampd sends the team's state, not its runs. `lampd task list` has them on its machine."] : skips
