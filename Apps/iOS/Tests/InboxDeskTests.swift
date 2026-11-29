@@ -199,6 +199,8 @@ final class InboxDeskTests: XCTestCase {
     /// It dies while the answer leaves: it may have gone, and it is not sent again unseen.
     func testAKillWhileItLeavesIsLookedForBeforeItIsSentAgain() async throws {
         let wrote = expectation(description: "leaving")
+        // The press below sends again: once is what is waited for here.
+        wrote.assertForOverFulfill = false
         source.onAct = { _ in wrote.fulfill() }
         try held()
         wait(6.1)
