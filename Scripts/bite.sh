@@ -2233,7 +2233,8 @@ protect Sources/LampBoardApp/App/ConversationMenu.swift
 attack_platform Scripts/test-hub-column-e2e.sh "a menu SwiftUI keeps from when it was first made" "its menu still says what holds now" <<'PY'
 p = "Sources/LampBoardApp/App/ConversationMenu.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("MenuEntriesView(entries: entries)", "MenuEntriesView(entries: context.entries)", 1))
+open(p, "w").write(s.replace("MenuEntriesView(entries: entries)", "MenuEntriesView(entries: context.entries)", 1)
+                    .replace("entries = context?.entries ?? []", "entries = []", 1))
 PY
 
 chapter "The Mac's parity holds through the sweeps"
