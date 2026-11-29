@@ -198,7 +198,7 @@ public struct RoutineChange: Codable, Equatable, Sendable {
 /// right more, and answers with the same `ask`.
 public struct RoutineAction: Codable, Equatable, Sendable {
     public enum Verb: String, Codable, Sendable, CaseIterable {
-        case history, create, reschedule, pause, resume, archive, restore, run
+        case list, history, create, reschedule, pause, resume, archive, restore, run
         // Asked by the screens; a machine whose `lampd` does not do one says so in `RoutinesWire.can`.
         case edit, stop, back, key, test, live, call, offer
     }
@@ -256,7 +256,7 @@ public struct RoutineAction: Codable, Equatable, Sendable {
             guard let draft else { return "nothing to make" }
             return TeamAction.isName(draft.project) ? nil : "a routine names its project by its folder's name"
         case .reschedule: return trigger == nil || cron == nil ? "a time names its trigger and its expression" : nil
-        case .offer: return nil
+        case .offer, .list: return nil
         default: return routine == nil ? "a routine action names its routine" : nil
         }
     }

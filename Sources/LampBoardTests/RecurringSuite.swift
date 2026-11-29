@@ -17,7 +17,7 @@ enum RecurringSuite {
                     triggers: cron.map { [RoutineTriggerWire(id: "trigger-00000000-0000-4000-8000-" + String(format: "%012d", n), cron: $0, zone: "Europe/Rome", next: at("2026-11-30T08:00:00Z"))] } ?? [],
                     last: last.map { RoutineRunWire(id: "run", state: $0, at: at("2026-11-27T08:00:00Z"), why: why) })
     }
-    static let can = ["history", "create", "reschedule", "pause", "resume", "archive", "restore", "run"]
+    static let can = ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run"]
     static func machine(_ routines: [RoutineWire], host: String = "lab", reachable: Bool = true, at: Date = now, timer: Bool = true, can: [String] = can,
                         stopped: [String] = [], broken: String? = nil) -> RecurringMachine {
         RecurringMachine(host: host, wire: RoutinesWire(at: at, can: can, timer: timer, carries: timer, routines: routines, stopped: stopped, broken: broken), reachable: reachable)
@@ -187,7 +187,7 @@ enum RecurringSuite {
             let r = routine(last: .notStarted, why: "docs has no boss in the team")
             let p = page(machine([r], stopped: ["docs-site"]), r)
             t.expectEqual(p.notes.map(\.note.title), ["Cannot be given to docs", "Project paused"])
-            t.expectEqual(p.notes.first?.note.text, "Docs has no boss in the team.")
+            t.expectEqual(p.notes.first?.note.text, "docs has no boss in the team.")
             t.expectEqual(p.notes.first?.button?.title, "Choose another")
         },
         TestCase("Running is said only of a run whose task was made, with the sentence that says so") { t in

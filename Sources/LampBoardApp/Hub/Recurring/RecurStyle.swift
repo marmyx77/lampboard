@@ -193,7 +193,7 @@ enum RecPath {
 /// `.btn` and its kinds: at rest, in `.acts` (12.5 points, 7×12), small (11.5, 3×8).
 struct RecButtonStyle: ButtonStyle {
     enum Kind { case plain, primary, ghost, danger, on }
-    enum Size { case acts, small }
+    enum Size { case acts, base, small }
     var kind: Kind = .plain
     var size: Size = .acts
 
@@ -207,9 +207,9 @@ struct RecButtonStyle: ButtonStyle {
         @State private var hovering = false
 
         var body: some View {
-            configuration.label.css(size == .small ? 11.5 : 12.5)
+            configuration.label.css(size == .small ? 11.5 : size == .base ? 12 : 12.5)
                 .foregroundStyle(ink)
-                .padding(.horizontal, size == .small ? 9 : 13).padding(.vertical, size == .small ? 4 : 8)
+                .padding(.horizontal, size == .small ? 9 : size == .base ? 11 : 13).padding(.vertical, size == .small ? 4 : size == .base ? 7 : 8)
                 .background(RoundedRectangle(cornerRadius: 7).fill(fill))
                 .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(stroke, lineWidth: 1))
                 .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
@@ -309,7 +309,7 @@ struct RecNote<Buttons: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).wraps(12.5, .semibold).foregroundStyle(ink)
                 if !text.isEmpty { Text(text).wraps(12).foregroundStyle(HubPalette.muted) }
-                HStack(spacing: 6) { buttons() }.padding(.top, Buttons.self == EmptyView.self ? 0 : 6)
+                if Buttons.self != EmptyView.self { HStack(spacing: 6) { buttons() }.padding(.top, 6) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

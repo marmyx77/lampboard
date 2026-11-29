@@ -61,11 +61,11 @@ struct RecurChanges: View {
 
     var body: some View {
         let past = recurring.past[ref]
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
             if let changes = past?.changes {
                 RecBox {
                     ForEach(Array(changes.enumerated()), id: \.element.revision) { index, change in
-                        if index > 0 { RecRule() }
+                        if index > 0, recurring.openChange != changes[index - 1].revision { RecRule() }
                         row(change, first: index == 0)
                         if recurring.openChange == change.revision { diff(change) }
                     }
@@ -85,7 +85,7 @@ struct RecurChanges: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(change.what).wraps(13)
-                Text("\(change.by), \(RecurringWords.past(change.at, now: recurring.now, zone: .current).lowercasedFirst)").css(12).foregroundStyle(HubPalette.muted)
+                Text("\(change.by), \(RecurringWords.day(change.at, now: recurring.now, zone: .current))").css(12).foregroundStyle(HubPalette.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("See") { recurring.openChange = recurring.openChange == change.revision ? nil : change.revision }
@@ -184,7 +184,7 @@ struct RecurEdit: View {
     private var variables: some View {
         RecBox {
             ForEach(Array(form.lines.enumerated()), id: \.element.id) { index, line in
-                if index > 0 { RecRule() }
+                if index > 0, form.lines[index - 1].wrong == nil { RecRule() }
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(line.name).css(13)
@@ -222,7 +222,7 @@ struct RecurEdit: View {
             }
             if form.repeats == .month { RecField(label: "Day") { RecInput(text: bind(\.monthDay), width: 70, id: "hub.routine.monthDay") } }
             if form.repeats == .own {
-                RecField(label: "Minute, hour, day, month, weekday") { RecInput(text: bind(\.own), width: 170, wrong: wrong != nil, mono: true, id: "hub.routine.own") }
+                RecField(label: "Minute, hour, day, month, weekday") { RecInput(text: bind(\.own), width: 170, wrong: RecurringWords.next(form.cron, zone: form.zone, count: 1, after: now) == nil, mono: true, id: "hub.routine.own") }
             } else {
                 RecField(label: "At") { RecInput(placeholder: "09:00", text: bind(\.at), width: 84, wrong: form.repeats != .month && wrong != nil, id: "hub.routine.at") }
             }
@@ -231,7 +231,7 @@ struct RecurEdit: View {
                     .why(fixed)
             }
         }
-        if let wrong { RecWrong(text: wrong).padding(.top, 4).accessibilityIdentifier("hub.routine.wrong") } else { RecChips(form.moments(now: now)) }
+        if let wrong { RecWrong(text: wrong).padding(.top, 4).accessibilityIdentifier("hub.routine.wrong") } else { RecChips(form.moments(now: now)).padding(.top, 8) }
         if let jump = form.jump(now: now) { RecHint(jump).padding(.top, 6) }
     }
 
@@ -373,7 +373,7 @@ struct HubRecurringSwitch: View {
                     recurring.opened(nil)
                     recurring.form = RecurringForm(copyOf: r, zone: TimeZone.current.identifier)
                     teams.page = .newRoutine
-                })
+                }, openRun: { r in openRun(r, ref.host) })
                 .id(ref)
             case .newRoutine?:
                 HubNewRoutinePage(recurring: recurring, projects: projects(recurring), roles: roles, list: { teams.page = .recurring }, saved: { open($0, recurring) })
@@ -387,6 +387,11 @@ struct HubRecurringSwitch: View {
     private func open(_ ref: RecurringRef, _ recurring: HubRecurring) {
         recurring.opened(ref)
         teams.page = .routine(ref)
+    }
+
+    private func openRun(_ r: RoutineWire, _ host: String) -> (() -> Void)? {
+        guard let role = r.role, let team = teams.nodes[host]?.teams.first(where: { $0.project == r.project }), team.roles.contains(where: { $0.slug == role }) else { return nil }
+        return { teams.page = .roleRun(HubProjectRef(root: team.folder, host: host == HubRecurringTestMachine.host ? nil : host), role) }
     }
 
     private func start(_ recurring: HubRecurring) {

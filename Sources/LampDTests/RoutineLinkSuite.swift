@@ -77,7 +77,7 @@ enum RoutineLinkSuite {
         TestCase("What it does is said: what is not in it answers that it is not there yet, and nothing starts by itself") { t in
             let p = TeamSuite.home()
             let wire = link(p).wire()
-            t.expectEqual(wire.can, ["history", "create", "reschedule", "pause", "resume", "archive", "restore", "run"])
+            t.expectEqual(wire.can, ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run"])
             t.expectEqual(wire.timer, false)
             t.expectEqual(wire.carries, false)
             let made = link(p).act(ask(.create, draft: draft()))
@@ -212,6 +212,9 @@ enum RoutineLinkSuite {
             link.say(MacToNode(routine: ask(.run, made?.routine, name: "go"), at: Date()))
             t.expectEqual(link.next { $0.routine?.ask == "go" }?.routine?.runs?.first?.state, .received)
             t.expectEqual(link.next { $0.routines != nil }?.routines?.routines.first?.last?.state, .received)
+            link.say(MacToNode(routine: ask(.list, name: "again"), at: Date()))
+            t.expectNil(link.next { $0.routine?.ask == "again" }?.routine?.why)
+            t.expectEqual(link.next { $0.routines != nil }?.routines?.routines.count, 1, "the whole, said again without a change")
             link.say(MacToNode(routine: ask(.edit, made?.routine, name: "no"), at: Date()))
             t.expectEqual(link.next { $0.routine?.ask == "no" }?.routine?.why, "lampd on this machine does not do this yet")
         },

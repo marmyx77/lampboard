@@ -9,7 +9,7 @@ public struct RoutineLink {
 
     /// What this machine's engine does when it is asked. A verb that is not here
     /// is drawn off on the screen; the lane that writes it adds it here.
-    static let can: [RoutineAction.Verb] = [.history, .create, .reschedule, .pause, .resume, .archive, .restore, .run]
+    static let can: [RoutineAction.Verb] = [.list, .history, .create, .reschedule, .pause, .resume, .archive, .restore, .run]
     static let most = 500
     static let history = 50
 
@@ -108,6 +108,8 @@ public struct RoutineLink {
     public func act(_ action: RoutineAction) -> RoutineAnswer {
         var answer = RoutineAnswer(ask: action.ask, routine: action.routine)
         if let problem = action.problem { answer.why = problem; return answer }
+        // Said again, whole, at the link's next beat: nothing is opened to ask for it.
+        if action.verb == .list { return answer }
         guard Self.can.contains(action.verb) else { answer.why = "lampd on this machine does not do this yet"; return answer }
         do { try act(action, try RoutineDesk(paths: paths, now: now), &answer) } catch { answer.why = "\(error)" }
         return answer
@@ -135,6 +137,7 @@ public struct RoutineLink {
             let given = (a.values ?? [:]).mapValues { RoutineValue.text($0) }
             // The question's name is the run's key: a line sent twice is one run.
             answer.runs = [Self.run(try desk.fire(id, key: "mac-" + a.ask, given: given, by: "you"))]
+        case .list: break
         case .edit, .stop, .back, .key, .test, .live, .call, .offer: answer.why = "lampd on this machine does not do this yet"
         }
     }

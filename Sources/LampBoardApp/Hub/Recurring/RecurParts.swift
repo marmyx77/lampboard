@@ -26,6 +26,7 @@ struct RecInput: View {
     var mono = false
     var id = ""
     @FocusState private var focused: Bool
+    @Environment(\.isEnabled) private var enabled
     var body: some View {
         TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(RecInk.faint))
             .textFieldStyle(.plain).font(.system(size: 13, design: mono ? .monospaced : .default)).foregroundStyle(HubPalette.ink)
@@ -36,6 +37,7 @@ struct RecInput: View {
             .background(RoundedRectangle(cornerRadius: 7).fill(HubPalette.window))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(wrong ? HubPalette.red : HubPalette.line2, lineWidth: 1))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(HubPalette.accent, lineWidth: focused ? 2 : 0).padding(-1))
+            .opacity(enabled ? 1 : 0.6)
             .accessibilityIdentifier(id).accessibilityLabel(placeholder)
     }
 }
@@ -46,6 +48,7 @@ struct RecArea: View {
     var lines = 3
     var id = ""
     @FocusState private var focused: Bool
+    @Environment(\.isEnabled) private var enabled
     var body: some View {
         TextEditor(text: $text).font(.system(size: 13)).foregroundStyle(HubPalette.ink).scrollContentBackground(.hidden).focused($focused)
             .lineSpacing(3)
@@ -54,6 +57,7 @@ struct RecArea: View {
             .background(RoundedRectangle(cornerRadius: 7).fill(HubPalette.window))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(HubPalette.line2, lineWidth: 1))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(HubPalette.accent, lineWidth: focused ? 2 : 0).padding(-1))
+            .opacity(enabled ? 1 : 0.6)
             .accessibilityIdentifier(id)
     }
 }
@@ -86,7 +90,7 @@ struct RecSelect<Value: Hashable>: View {
             .contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: !wide, vertical: true)
-        .opacity(enabled ? 1 : 0.45)
+        .opacity(enabled ? 1 : 0.75)
         .accessibilityIdentifier(id).accessibilityLabel(title)
     }
 }

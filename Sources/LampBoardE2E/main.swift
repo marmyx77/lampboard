@@ -97,6 +97,7 @@ let suites: [TestSuite] = [
     LiveViewE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 8),
     HubE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 9),
     HubTeamsE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 11),
+    HubRecurringE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 41),
     HubColumnE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 12),
     AppShellE2ESuite.suite(binaryURL: binaryURL, port: testPort &+ 13),
     // iPhone & iPad (W5): the app's own ssh server, its ssh port 2000 above.

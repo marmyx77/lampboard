@@ -19,7 +19,7 @@ struct HubRecurringPage: View {
                     Text("Recurring work").tracking(-0.2).css(20, .bold)
                     RecHint("Work that comes back by itself, across all projects.")
                     ForEach(list.notes) { note in
-                        RecNote(note) { if note.again { Button("Try again") { recurring.say("Asked again at its next word") }.buttonStyle(RecButtonStyle()) } }
+                        RecNote(note) { if note.again { Button("Try again") { recurring.readAgain() }.buttonStyle(RecButtonStyle()) } }
                             .padding(.top, 12)
                     }
                     switch list.shape {
@@ -49,29 +49,46 @@ struct HubRecurringPage: View {
                 .accessibilityIdentifier("hub.recurring.newFirst")
         }
         .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity, minHeight: 260)
+        .frame(maxWidth: .infinity, minHeight: 252)
     }
 
     private func filters(_ list: RecurringList) -> some View {
-        HubFlow(spacing: 6, lineSpacing: 6) {
-            RecInput(placeholder: "Search", text: $recurring.look.query, width: 140, id: "hub.recurring.search")
-            RecSelect(options: [(value: String?.none, title: "All projects")] + list.projects.map { (value: String?.some($0), title: $0) },
-                      value: $recurring.look.project, id: "hub.recurring.project")
-            ForEach(RecurringList.Filter.allCases, id: \.self) { filter in
-                Button(filter.title) { recurring.look.filter = filter }
-                    .buttonStyle(RecButtonStyle(kind: recurring.look.filter == filter ? .on : .plain, size: .small))
-                    .padding(.vertical, 4)
-                    .accessibilityIdentifier("hub.recurring.filter.\(filter.rawValue)")
-                    .accessibilityAddTraits(recurring.look.filter == filter ? .isSelected : [])
+        // New and Pause all at the end of the line, or under when it is too narrow.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                narrow(list)
+                Spacer(minLength: 6)
+                all
             }
-            Button("New", action: create).buttonStyle(RecButtonStyle(kind: .primary, size: .small)).padding(.vertical, 4)
-                .accessibilityIdentifier("hub.recurring.new")
-            Button(recurring.allPaused ? "Resume all" : "Pause all") { recurring.allPaused ? recurring.resumeAll() : recurring.pauseAll() }
-                .buttonStyle(RecButtonStyle(size: .small)).padding(.vertical, 4)
-                .disabled(!recurring.allPaused && RecurringList.toPause(recurring.machines, now: recurring.now).isEmpty)
-                .accessibilityIdentifier("hub.recurring.all")
+            .frame(maxWidth: .infinity)
+            HubFlow(spacing: 6, lineSpacing: 6) {
+                narrow(list)
+                all
+            }
         }
-        .padding(.top, 12).padding(.bottom, 8)
+        .padding(.top, 12)
+    }
+
+    @ViewBuilder private func narrow(_ list: RecurringList) -> some View {
+        RecInput(placeholder: "Search", text: $recurring.look.query, width: 140, id: "hub.recurring.search")
+        RecSelect(options: [(value: String?.none, title: "All projects")] + list.projects.map { (value: String?.some($0), title: $0) },
+                  value: $recurring.look.project, id: "hub.recurring.project")
+        ForEach(RecurringList.Filter.allCases, id: \.self) { filter in
+            Button(filter.title) { recurring.look.filter = filter }
+                .buttonStyle(RecButtonStyle(kind: recurring.look.filter == filter ? .on : .plain, size: .small))
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("hub.recurring.filter.\(filter.rawValue)")
+                .accessibilityAddTraits(recurring.look.filter == filter ? .isSelected : [])
+        }
+    }
+
+    @ViewBuilder private var all: some View {
+        Button("New", action: create).buttonStyle(RecButtonStyle(kind: .primary, size: .small)).padding(.vertical, 4)
+            .accessibilityIdentifier("hub.recurring.new")
+        Button(recurring.allPaused ? "Resume all" : "Pause all") { recurring.allPaused ? recurring.resumeAll() : recurring.pauseAll() }
+            .buttonStyle(RecButtonStyle(size: .small)).padding(.vertical, 4)
+            .disabled(!recurring.allPaused && RecurringList.toPause(recurring.machines, now: recurring.now).isEmpty)
+            .accessibilityIdentifier("hub.recurring.all")
     }
 
     @ViewBuilder private func rows(_ list: RecurringList) -> some View {
@@ -152,7 +169,7 @@ struct RecRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text(row.next).css(12, .medium).foregroundStyle(HubPalette.inkSoft)
+                    if !row.next.isEmpty { Text(row.next).css(12, .medium).foregroundStyle(HubPalette.inkSoft) }
                     Text(row.last).css(12).foregroundStyle(row.tone == .good ? HubPalette.muted : RecInk.tone(row.tone)).truncationMode(.tail)
                 }
                 .layoutPriority(1)

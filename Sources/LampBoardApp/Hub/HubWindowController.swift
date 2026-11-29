@@ -572,7 +572,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let path = wish["resumeSheet"] as? String { model.resumeAsked = path }
         // The Inbox's page, as a click on its rows and buttons.
         if let press = wish["inbox"] as? [String: Any], model.deps.inbox?.applyTest(press) != true { return false }
-        if let press = wish["recurring"] as? [String: Any], model.deps.recurring?.applyTest(press, open: { model.openRecurring($0) }) != true { return false }
+        if let press = wish["recurring"] as? [String: Any], model.deps.recurring?.applyTest(press, open: { [model] in model.openRecurring($0) }) != true { return false }
         applyTeamWish(wish)
         if wish["bringBack"] as? Bool == true { model.bringBack() }
         if let preview = wish["preview"] as? Bool, let active = model.files.active {

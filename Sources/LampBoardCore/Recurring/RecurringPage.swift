@@ -88,7 +88,7 @@ public struct RecurringPage: Sendable, Equatable {
         if r.isDraft {
             out.notes.append(Note(note: .init(tone: .warn, icon: .know, title: "No role does it", text: "Choose who does it before it can run."), button: Button("Choose", .edit)))
         } else if let run = r.last, run.state == .notStarted, let why = run.why {
-            out.notes.append(Note(note: .init(tone: .bad, icon: .know, title: "Cannot be given to \(r.role ?? "its role")", text: RecurringWords.upper(why) + (why.hasSuffix(".") ? "" : ".")),
+            out.notes.append(Note(note: .init(tone: .bad, icon: .know, title: "Cannot be given to \(r.role ?? "its role")", text: why + (why.hasSuffix(".") ? "" : ".")),
                                   button: Button("Choose another", .edit)))
         }
         if stopped {

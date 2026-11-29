@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import LampBoardCore
@@ -75,6 +76,7 @@ final class HubRecurringTestMachine {
             let run = RoutineRunWire(id: "run-\(a.ask)", state: .received, at: Date(), by: "hand", values: a.values ?? [:])
             answer.runs = [run]
             change(a.routine) { $0.last = run }
+        case .list: wire.value?.at = Date()
         case .edit, .stop, .back, .key, .test, .live, .call, .offer: answer.why = "lampd on this machine does not do this yet"
         }
     }
@@ -113,6 +115,8 @@ extension HubRecurring {
     /// `{"payload": {…}, "offline": bool, "refuse": words, "silent": bool, "age": seconds}`.
     func applyTest(_ wish: [String: Any], open: @escaping (HubTeamPage) -> Void) -> Bool {
         let test = HubRecurringTestMachine.shared
+        if let size = wish["size"] as? [Double], size.count == 2 { Self.window?.setContentSize(NSSize(width: size[0], height: size[1])) }
+        if let name = wish["picture"] as? String, !Self.draw(name) { return false }
         if let payload = wish["payload"], let data = try? JSONSerialization.data(withJSONObject: payload), !test.take(data) { return false }
         if let offline = wish["offline"] as? Bool { test.healthy.value = offline ? [] : [HubRecurringTestMachine.host] }
         if let why = wish["refuse"] as? String { test.refuses = why }
@@ -154,5 +158,22 @@ extension HubRecurring {
         if let only = wish["only"] as? String { self.only = only.isEmpty ? nil : only }
         if wish["toast"] as? Bool == false { toast = nil }
         return true
+    }
+
+    /// The Hub as it is drawn, in a picture beside the fake home's own files: a
+    /// screen nobody may record, or that is locked, is no matter.
+    private static var window: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue == HubWindowController.windowId } }
+
+    private static func draw(_ name: String) -> Bool {
+        guard TeamAction.isName(name), let window, let view = window.contentView else { return false }
+        // Twice the points, whatever the screen is.
+        let size = view.bounds.size
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
+                                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { return false }
+        bitmap.size = size
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else { return false }
+        return (try? png.write(to: AppConfig.homeDirectory.appendingPathComponent(".lampboard/" + name))) != nil
     }
 }

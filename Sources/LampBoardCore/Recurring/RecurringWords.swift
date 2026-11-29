@@ -62,6 +62,20 @@ public enum RecurringWords {
         return (p.month == n.month ? day : "\(day) \(months[p.month! - 1])") + ", \(at)"
     }
 
+    /// `12 November`, and its year when it is another.
+    public static func day(_ date: Date, now: Date, zone: TimeZone) -> String {
+        let p = parts(date, zone), n = parts(now, zone)
+        return "\(p.day!) \(fullMonths[p.month! - 1])" + (p.year == n.year ? "" : " \(p.year!)")
+    }
+
+    /// When something last called, in a sentence: `Last called today at 08:58.`
+    public static func called(_ date: Date?, refused: Int, now: Date, zone: TimeZone) -> String {
+        guard let date else { return "Not called yet." + (refused > 0 ? " \(refused) refused." : "") }
+        let said = past(date, now: now, zone: zone)
+        let when = said.hasPrefix("Today ") || said.hasPrefix("Yesterday ") ? lower(said).replacingOccurrences(of: "day ", with: "day at ") : said
+        return "Last called \(when)." + (refused > 0 ? " \(refused) \(refused == 1 ? "call" : "calls") refused." : "")
+    }
+
     /// The clock alone, as it is here: `09:24`.
     public static func time(_ date: Date, zone: TimeZone) -> String {
         let p = parts(date, zone)
@@ -103,7 +117,7 @@ public enum RecurringWords {
     }
 
     /// What came of it last, and how it reads.
-    public static func last(_ r: RoutineWire) -> (text: String, tone: Tone) {
+    public static func last(_ r: RoutineWire, here: TimeZone = .current) -> (text: String, tone: Tone) {
         guard let run = r.last else { return (r.isDraft ? "No role yet" : r.state == .paused ? "Paused" : "", .plain) }
         let tone = tone(run.state)
         switch run.state {
@@ -116,7 +130,7 @@ public enum RecurringWords {
         case .notStarted: return (run.why.map { "Not started: \(lower($0))" } ?? "Not started", tone)
         case .refused: return (run.why.map { "Refused: \(lower($0))" } ?? "Refused", tone)
         case .test: return ("Test received", tone)
-        case .nothingNeeded: return ("Nothing needed", tone)
+        case .nothingNeeded: return ("Nothing needed, \(time(run.at, zone: here))", tone)
         case .acted: return (run.why ?? "Acted", tone)
         case .silent: return ("Did not report", tone)
         }

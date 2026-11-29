@@ -12,6 +12,8 @@ struct HubRoutinePage: View {
     let open: (RecurringRef) -> Void
     /// The sheet that makes another like this.
     let duplicate: (RoutineWire) -> Void
+    /// The role's own last run, where a team here has it.
+    let openRun: (RoutineWire) -> (() -> Void)?
     @State private var more = false
     private let tick = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
@@ -61,16 +63,16 @@ struct HubRoutinePage: View {
         HubFlow(spacing: 10, lineSpacing: 4) { ForEach(p.meta, id: \.self) { Text($0).css(12.5).foregroundStyle(HubPalette.muted) } }
             .padding(.top, 4).padding(.bottom, 10)
         if p.gone {
-            notes(p)
+            notes(p).padding(.top, -10)
         } else {
             actions(r, p)
             if let refused = recurring.refused, refused.ref == ref, recurring.tab != .edit { RecNote(refused.note).padding(.top, 12) }
             notes(p)
             if recurring.running == ref { RecurRunBox(recurring: recurring, ref: ref, routine: r) }
             RecTabs(tabs: RecurringPage.Tab.allCases.map { (value: $0, title: $0.title) }, value: $recurring.tab)
-                .padding(.top, 12).padding(.bottom, 4)
+                .padding(.top, 12)
             switch recurring.tab {
-            case .now: RecurNow(recurring: recurring, ref: ref, machine: m, routine: r, page: p)
+            case .now: RecurNow(recurring: recurring, ref: ref, machine: m, routine: r, page: p, openRun: openRun(r))
             case .edit: RecurEdit(recurring: recurring, host: ref.host, roles: roles(r.project), cancel: { recurring.opened(ref) }, saved: { open($0) })
             case .history: RecurHistory(recurring: recurring, ref: ref)
             case .changes: RecurChanges(recurring: recurring, ref: ref, machine: m)
@@ -87,7 +89,7 @@ struct HubRoutinePage: View {
             Button(p.toggle.title) { press(p.toggle) }.buttonStyle(RecButtonStyle()).why(p.toggle.why).accessibilityIdentifier("hub.routine.toggle")
             Menu {
                 Button(p.copy.title) { duplicate(r) }.disabled(!p.copy.enabled)
-                Button("Open the last run") {}.disabled(true).help("A run's own page is with its role")
+                Button("Open the last run") { openRun(r)?() }.disabled(openRun(r) == nil)
                 Divider()
                 Button(p.put.title, role: .destructive) { press(p.put) }.disabled(!p.put.enabled)
             } label: { MockDots() }
@@ -145,9 +147,9 @@ struct RecurRunBox: View {
             .padding(.horizontal, 12).padding(.vertical, 10)
             RecRule()
             HStack(spacing: 8) {
-                Button("Run it") { recurring.run(ref) }.buttonStyle(RecButtonStyle(kind: .primary))
+                Button("Run it") { recurring.run(ref) }.buttonStyle(RecButtonStyle(kind: .primary, size: .base))
                     .disabled(!RecurringPage.ready(routine, recurring.values)).accessibilityIdentifier("hub.routine.runIt")
-                Button("Cancel") { recurring.askRun(ref) }.buttonStyle(RecButtonStyle(kind: .ghost))
+                Button("Cancel") { recurring.askRun(ref) }.buttonStyle(RecButtonStyle(kind: .ghost, size: .base))
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
         }
@@ -163,6 +165,7 @@ struct RecurNow: View {
     let machine: RecurringMachine
     let routine: RoutineWire
     let page: RecurringPage
+    let openRun: (() -> Void)?
 
     var body: some View {
         if let live = page.live {
@@ -172,6 +175,7 @@ struct RecurNow: View {
                     Text("Running now").css(13, .semibold)
                     RecHint(live.since)
                     Spacer(minLength: 8)
+                    Button("Open") { openRun?() }.buttonStyle(RecButtonStyle(size: .small)).why(openRun == nil ? "No team here has this role" : nil)
                     Button("Stop") { recurring.perform(ref, .stop) }.buttonStyle(RecButtonStyle(kind: .danger, size: .small))
                         .why(RecurringPage.why(machine, .stop, now: recurring.now))
                 }
@@ -229,7 +233,6 @@ struct RecChips: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(HubPalette.line2, lineWidth: 1))
             }
         }
-        .padding(.top, 8)
     }
 }
 
@@ -268,8 +271,7 @@ struct RecurHook: View {
 
     var body: some View {
         RecHeading("Called from outside")
-        RecHint((hook.lastCall.map { "Last called \(RecurringWords.past($0, now: now, zone: .current).lowercasedFirst)." } ?? "Not called yet.")
-            + (hook.refused > 0 ? " \(hook.refused) \(hook.refused == 1 ? "call" : "calls") refused." : ""))
+        RecHint(RecurringWords.called(hook.lastCall, refused: hook.refused, now: now, zone: .current))
         if hook.test {
             RecNote(tone: .plain, icon: .know, title: "Test mode", text: "Calls are received and shown here. Nothing starts.") {
                 Button("Send a test") {}.buttonStyle(RecButtonStyle()).why(RecurringPage.why(machine, .call, now: now))
@@ -297,8 +299,4 @@ struct RecMono: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 8).fill(RecInk.terminal))
     }
-}
-
-extension String {
-    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }

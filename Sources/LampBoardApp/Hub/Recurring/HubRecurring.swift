@@ -138,9 +138,12 @@ final class HubRecurring: ObservableObject {
         refused = nil
         ask(ref.host, action) { [weak self] answer in
             guard let why = answer.why else { return done(answer) }
-            self?.refused = Refused(ref: ref, note: .init(tone: .bad, icon: .know, title: title, text: RecurringWords.upper(why)))
+            self?.refused = Refused(ref: ref, note: .init(tone: .bad, icon: .know, title: title, text: Self.sentence(why, ref.host)))
         }
     }
+
+    /// The machine's words as a sentence; a machine's own name stays as it is written.
+    private static func sentence(_ why: String, _ host: String) -> String { why.hasPrefix(host) ? why : RecurringWords.upper(why) }
 
     private static func notDone(_ verb: RoutineAction.Verb) -> String {
         switch verb {
@@ -174,6 +177,13 @@ final class HubRecurring: ObservableObject {
     private func bringBack(_ ref: RecurringRef, as state: RoutineWire.State) {
         does(ref, RoutineAction(verb: .restore, routine: ref.id), title: Self.notDone(.restore)) { [weak self] _ in
             if state == .active { self?.perform(ref, .resume) }
+        }
+    }
+
+    /// «Try again»: the machine says the whole again.
+    func readAgain() {
+        for m in machines where m.reachable && m.wire?.broken != nil {
+            ask(m.host, RoutineAction(verb: .list)) { [weak self] answer in if let why = answer.why { self?.say(why) } }
         }
     }
 
@@ -263,7 +273,7 @@ final class HubRecurring: ObservableObject {
             let note = RecurringList.Note(tone: .warn, icon: .know, title: "Changed while you were editing", text: "Nothing of yours is saved.")
             refused = Refused(ref: ref, note: note, conflict: true)
         } else {
-            refused = Refused(ref: ref, note: RecurringList.Note(tone: .bad, icon: .know, title: "Not saved", text: RecurringWords.upper(why)))
+            refused = Refused(ref: ref, note: RecurringList.Note(tone: .bad, icon: .know, title: "Not saved", text: ref.map { Self.sentence(why, $0.host) } ?? why))
         }
     }
 

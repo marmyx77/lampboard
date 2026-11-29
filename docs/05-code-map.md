@@ -1,23 +1,23 @@
 # Code map
 
-~159,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~160,100 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  50,928 lines · 328 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    42,341 lines · 214 files   shell: AppKit, network, windows
+  LampBoardCore/  50,942 lines · 328 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    42,396 lines · 214 files   shell: AppKit, network, windows
   LampBoardTests/  30,392 lines · 182 files   2114 cases, instantaneous
-  LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
+  LampBoardE2E/    7,510 lines · 30 files   255 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         12,552 lines · 109 files   lampd: the Linux machine's service
+  LampDKit/         12,555 lines · 109 files   lampd: the Linux machine's service
   LampD/              729 lines · 1 files   lampd's command line
-  LampDTests/         6,882 lines · 27 files   lampd's suite, on Linux
+  LampDTests/         6,885 lines · 27 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3669,7 +3669,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 245 cases
+## `LampBoardE2E/` — 255 cases
 
 | Suite | Covers |
 |---|---|
