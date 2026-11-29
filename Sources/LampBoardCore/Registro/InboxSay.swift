@@ -88,7 +88,8 @@ public struct InboxLocal: Codable, Sendable, Equatable {
         case kept
         /// Its pictures are on their way to the machine.
         case uploading
-        /// Sent, and the machine has not said so yet.
+        /// Sent, and the machine has not said so yet. With no date it is still
+        /// leaving: an app that dies then cannot say whether it went.
         case sent
     }
 
@@ -97,12 +98,51 @@ public struct InboxLocal: Codable, Sendable, Equatable {
     /// When it left, or why it did not.
     public var at: Date?
     public var why: String?
+    /// The person's messages its machine already had when it left, by id: what is
+    /// heard of after them is this one.
+    public var known: [String]?
+    /// Kept, and it may have arrived all the same: the link went while it left.
+    public var maybe: Bool?
 
-    public init(_ say: InboxSay, _ stage: Stage, at: Date? = nil, why: String? = nil) {
+    public init(_ say: InboxSay, _ stage: Stage, at: Date? = nil, why: String? = nil, known: [String]? = nil, maybe: Bool? = nil) {
         self.say = say
         self.stage = stage
         self.at = at
         self.why = why
+        self.known = known
+        self.maybe = maybe
+    }
+
+    public typealias Row = RegistroInboxJSON.RowPayload
+
+    /// On its way out, and nothing has answered yet.
+    public var isLeaving: Bool { stage == .sent && at == nil }
+
+    /// The person's messages a row shows, by id.
+    public static func messages(of row: Row) -> [String] {
+        (row.facts?.thread ?? []).filter { $0.message.by == "you" }.map(\.message.id)
+    }
+
+    /// The row shows what was said here: it arrived, whatever was heard of it.
+    public func heard(in row: Row) -> Bool {
+        if say.kind == .give { return row.facts?.givenTo == say.to }
+        return new(in: row).contains { Self.same($0.message.text, say.text) }
+    }
+
+    /// Another answer of the person's, from another device, came in its place.
+    public func answeredElsewhere(in row: Row) -> Bool {
+        say.kind != .give && !heard(in: row) && new(in: row).contains { $0.message.what == "answer" }
+    }
+
+    private func new(in row: Row) -> [ItemFacts.Message] {
+        let known = Set(known ?? [])
+        return (row.facts?.thread ?? []).filter { $0.message.by == "you" && $0.message.what != "spoke" && !known.contains($0.message.id) }
+    }
+
+    /// The same words, cut as a machine cuts them.
+    private static func same(_ theirs: String, _ ours: String) -> Bool {
+        let theirs = theirs.trimmed, ours = ours.trimmed
+        return theirs == ours || (theirs.hasSuffix("…") && theirs.count > 100 && ours.hasPrefix(theirs.dropLast()))
     }
 
     /// The seconds left of the wait, at least one while it is held.
@@ -138,7 +178,17 @@ public struct InboxDrafts: Codable, Sendable, Equatable {
         out.local = [:]
         for (item, held) in local {
             // Sent, as far as this Mac knows: its machine says the rest.
-            if held.stage == .sent { continue }
+            if held.stage == .sent, held.at != nil { continue }
+            // Leaving when the app died: kept, and said that it may have arrived.
+            if held.isLeaving {
+                out.local[item] = InboxLocal(held.say, .kept, known: held.known, maybe: true)
+                continue
+            }
+            // Kept already, and not known to have stayed: it stays as it was.
+            if held.stage == .kept, held.maybe == true {
+                out.local[item] = held
+                continue
+            }
             if held.say.kind == .words {
                 let written = [held.say.text, out.text[item] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
                 out.text[item] = written.isEmpty ? nil : written

@@ -43,6 +43,10 @@ public enum NodeAction: Equatable, Sendable {
     case projects(ProjectsChange)
     /// What the person did to an item of the machine's Registro (D191).
     case item(RegistroAction)
+    /// A folder of its own for a picture on its way up by SFTP, and the picture
+    /// given to `lampd` for an item, the folder gone with it (docs/10, Pictures).
+    case pictureFolder
+    case pictureKeep(item: String, name: String, folder: String)
     /// The agents the machine has, as its `lampd` lists them (r5.3 §21).
     case agents
 
@@ -72,6 +76,8 @@ public enum NodeAction: Equatable, Sendable {
         case .look: return "look"
         case .projects: return "projects"
         case .item: return "item"
+        case .pictureFolder: return "picture-folder"
+        case .pictureKeep: return "picture-keep"
         case .agents: return "agents"
         }
     }
@@ -154,13 +160,32 @@ public enum NodeAction: Equatable, Sendable {
             }
         case .item(let action):
             if let problem = action.problem { return .failure(.invalid(problem)) }
-            return .success(NewSession.posix("exec \"$HOME/.local/bin/lampd\" item " + Self.itemArguments(action)))
+            // Why it was refused is on the error stream: the person reads it.
+            return .success(NewSession.posix("exec \"$HOME/.local/bin/lampd\" item " + Self.itemArguments(action) + " 2>&1"))
+        case .pictureFolder:
+            return .success(NewSession.posix("umask 077 && mktemp -d \"${TMPDIR:-/tmp}/\(Self.pictureFolderName)XXXXXXXX\""))
+        case .pictureKeep(let item, let name, let folder):
+            guard V1Validation.isSessionId(item), name.count <= 200, !V1Validation.hasControlCharacters(name), Self.isPictureFolder(folder)
+            else { return .failure(.invalid("not a picture on its way to an item")) }
+            let q = NewSession.shellQuoted, file = q(folder + "/" + Self.pictureFile)
+            return .success(NewSession.posix("\"$HOME/.local/bin/lampd\" item attach --item \(q(item)) --name \(q(name)) < \(file) 2>&1\n"
+                                             + "s=$?\nrm -f -- \(file)\nrmdir -- \(q(folder))\nexit $s"))
         case .agents:
             // In the person's login shell, so that `lampd` looks along the PATH
             // the agents' panes will have; `AgentRoster.parse` skips whatever
             // its startup files print first.
             return .success(NewSession.posix(#"exec "${SHELL:-/bin/sh}" -lc '"$HOME/.local/bin/lampd" agents' </dev/null 2>/dev/null"#))
         }
+    }
+
+    static let pictureFolderName = "lampboard-picture."
+    /// The picture's name in its own folder.
+    public static let pictureFile = "picture"
+
+    /// A folder `pictureFolder` made, and nothing else: it is emptied and removed.
+    public static func isPictureFolder(_ path: String) -> Bool {
+        guard path.hasPrefix("/"), !path.contains("/../"), !V1Validation.hasControlCharacters(path) else { return false }
+        return path.range(of: #"/lampboard-picture\.[A-Za-z0-9]{8}$"#, options: .regularExpression) != nil
     }
 
     /// The device the phone's words over the action key name.

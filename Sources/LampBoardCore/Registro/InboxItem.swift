@@ -22,11 +22,13 @@ public struct InboxItem: Sendable {
         public var titles: [String: String]
         /// A choice is being checked with «I did it», pressed here.
         public var checking: Bool
-        /// A folder a conversation of this project can be started in is known.
+        /// A conversation can be started, or taken up again, from here.
         public var startable: Bool
+        /// Its conversation can be opened from here.
+        public var opens: Bool
         public var device: ItemPage.Device
         public init(now: Date, calendar: Calendar = .current, can: Set<String> = [], local: InboxLocal? = nil, offline: String? = nil,
-                    slots: [Int: String] = [:], titles: [String: String] = [:], checking: Bool = false, startable: Bool = true,
+                    slots: [Int: String] = [:], titles: [String: String] = [:], checking: Bool = false, startable: Bool = true, opens: Bool = true,
                     device: ItemPage.Device = .mac) {
             self.now = now
             self.calendar = calendar
@@ -37,6 +39,7 @@ public struct InboxItem: Sendable {
             self.titles = titles
             self.checking = checking
             self.startable = startable
+            self.opens = opens
             self.device = device
         }
     }
@@ -77,10 +80,10 @@ public struct InboxItem: Sendable {
 
     /// Its conversation, opened or started: nil when neither can be done from here.
     public var conversation: ItemButton? {
-        if let session = facts?.session {
+        if here.opens, let session = facts?.session {
             if session.live || session.folder != nil { return ItemButton(.conversation, here.device == .phone ? "Conversation" : "Open conversation") }
         }
-        guard facts?.route?.kind == ItemRoute.State.none, here.startable, here.device == .mac else { return nil }
+        guard facts?.route?.kind == ItemRoute.State.none, here.startable else { return nil }
         return ItemButton(.start, "Start one")
     }
 
@@ -363,7 +366,7 @@ public struct InboxItem: Sendable {
 
     /// The machine already shows what was sent.
     private func heard(_ local: InboxLocal) -> Bool {
-        facts?.thread?.contains { $0.message.by == "you" && $0.message.at >= local.say.pressed.addingTimeInterval(-1) } == true
+        local.heard(in: row) || facts?.thread?.contains { $0.message.by == "you" && $0.message.at >= local.say.pressed.addingTimeInterval(-1) } == true
     }
 
     private func message(_ word: ItemFacts.Message) -> Message {
@@ -398,13 +401,14 @@ public struct InboxItem: Sendable {
         var state: String, buttons: [ItemButton] = []
         switch local.stage {
         case .held, .uploading: state = "sending"
-        case .sent: state = "sent"
+        case .sent: state = local.isLeaving ? "sending" : "sent"
         case .kept:
-            state = "kept here, not sent"
+            state = local.maybe == true ? "kept here: it may have arrived" : "kept here, not sent"
             if goes.sends { buttons.append(ItemButton(.resend, "Send it now")) }
             buttons.append(ItemButton(.discard, "Discard"))
         }
-        return Message(id: "here", by: .you, name: "You", at: at, text: local.say.text, files: [], here: local.say.files, state: "\(at), \(state)",
+        let from = here.device == .phone ? " from " + ItemWords.device("phone") : ""
+        return Message(id: "here", by: .you, name: "You", at: at, text: local.say.text, files: [], here: local.say.files, state: "\(at)\(from), \(state)",
                        tone: local.stage == .kept ? .no : .plain, read: false, buttons: buttons)
     }
 
@@ -420,6 +424,14 @@ public struct InboxItem: Sendable {
         /// Whether words can be written at all: an older machine may take none.
         public var writes: Bool
         public var button: ItemButton?
+
+        public init(text: String, tone: Tone, sends: Bool, writes: Bool, button: ItemButton? = nil) {
+            self.text = text
+            self.tone = tone
+            self.sends = sends
+            self.writes = writes
+            self.button = button
+        }
     }
 
     public var goes: Goes {
@@ -433,12 +445,12 @@ public struct InboxItem: Sendable {
         switch route.kind {
         case .live: return Goes(text: route.sentence, tone: .plain, sends: true, writes: true)
         case .rest, .wake:
-            let starts = facts?.session?.folder != nil && here.device == .mac
+            let starts = facts?.session?.folder != nil && here.startable
             return Goes(text: route.sentence, tone: .wait, sends: true, writes: true, button: starts ? ItemButton(.resume, "Start it now") : nil)
         case .none:
             let why = route.why ?? "\(row.project) has no conversation"
             return Goes(text: "Nobody to write to yet: \(why)" + (why.hasSuffix(".") ? "" : "."), tone: .no, sends: false, writes: true,
-                        button: here.startable && here.device == .mac ? ItemButton(.start, "Start one") : nil)
+                        button: here.startable ? ItemButton(.start, "Start one") : nil)
         }
     }
 

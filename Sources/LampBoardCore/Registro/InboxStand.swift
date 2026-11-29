@@ -64,9 +64,12 @@ extension RegistroInboxJSON.RowPayload {
     public var backAt: Date? { facts?.timeline?.last { $0.until != nil }?.until }
 
     /// An agent wrote back after the person did: the message's id.
-    public var replyId: String? {
+    public var replyId: String? { reply?.id }
+
+    /// An agent wrote back after the person did.
+    public var reply: ItemMessage? {
         guard view == .todo, let thread = facts?.thread, let last = thread.last?.message, last.by == "agent", last.read != true, last.what != "asked",
               thread.contains(where: { $0.message.by == "you" }) else { return nil }
-        return last.id
+        return last
     }
 }

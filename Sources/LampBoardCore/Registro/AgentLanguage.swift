@@ -7,6 +7,10 @@ public struct AgentLanguage: Sendable, Equatable {
     public struct Choice: Sendable, Equatable {
         public var value: String
         public var label: String
+        public init(value: String, label: String) {
+            self.value = value
+            self.label = label
+        }
     }
 
     /// The choices: this Mac's own, then the languages the person reads, English

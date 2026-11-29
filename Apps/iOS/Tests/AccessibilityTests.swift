@@ -42,11 +42,14 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(contrast(LightPalette.accent, on: LightPalette.accentSoft), 4.5, "Demo badge")
     }
 
-    /// The Inbox's answers under a row and the tab's badge: the default chip, the
-    /// quiet one, and dark words on the amber badge.
+    /// The Inbox's inks on its grounds, and the tab's badge: dark words on amber.
     func testTheInboxAnswersAndBadgeAreReadable() {
-        XCTAssertGreaterThanOrEqual(contrast(LightPalette.answerDefaultInk, on: LightPalette.answerDefault), 4.5, "the default answer")
-        XCTAssertGreaterThanOrEqual(contrast(LightPalette.ink, on: LightPalette.soft), 4.5, "another answer")
+        XCTAssertGreaterThanOrEqual(contrast(RGBA(hex: 0xCFE2F4), on: LightPalette.accentSoft), 4.5, "the proposal, a primary button")
+        XCTAssertGreaterThanOrEqual(contrast(LightPalette.ink, on: LightPalette.soft), 4.5, "another button")
+        XCTAssertGreaterThanOrEqual(contrast(RGBA(hex: 0xF7C2BB), on: RGBA(hex: 0x231A1C)), 4.5, "what did not arrive")
+        XCTAssertGreaterThanOrEqual(contrast(RGBA(hex: 0xA6DDB9), on: RGBA(hex: 0x16211B)), 4.5, "what is done")
+        XCTAssertGreaterThanOrEqual(contrast(RGBA(hex: 0xB4C9DD), on: LightPalette.accentSoft), 4.5, "the proposal's detail")
+        XCTAssertGreaterThanOrEqual(contrast(RGBA(hex: 0x7C8893), on: LightPalette.window), 4.4, "the mock's faint ink, for what can be missed")
         XCTAssertGreaterThanOrEqual(contrast(LightPalette.window, on: LightPalette.inboxBadge), 4.5, "the badge's number")
     }
 

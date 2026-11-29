@@ -48,7 +48,7 @@ case "$ONLY" in *[!A-Za-z0-9_/,]*) echo "remote-test: invalid --only"; exit 2 ;;
 # test runner as <name>. Without it those tests skip.
 for name in FAKE_NODE_HOST FAKE_NODE_PORT FAKE_NODE_USER FAKE_NODE_KEY FAKE_NODE_FINGERPRINT \
             LAMPD_NODE_HOST LAMPD_NODE_LIVE_PORT LAMPD_NODE_FILES_PORT LAMPD_NODE_USER LAMPD_NODE_READ_KEY \
-            LAMPD_NODE_ACTION_KEY LAMPD_NODE_FINGERPRINT PUSH_RELAY PUSH_TOKEN MAC_INVITE_B64; do
+            LAMPD_NODE_ACTION_KEY LAMPD_NODE_FINGERPRINT PUSH_RELAY PUSH_TOKEN MAC_INVITE_B64 INBOX_CONTROL; do
     value="$(eval "printf '%s' \"\${LAMPBOARD_$name:-}\"")"
     [ -n "$value" ] && export "TEST_RUNNER_LAMPBOARD_$name=$value"
 done

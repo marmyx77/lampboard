@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  47,646 lines · 307 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  47,747 lines · 307 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,853 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  29,336 lines · 176 files   1962 cases, instantaneous
+  LampBoardTests/  29,397 lines · 176 files   1965 cases, instantaneous
   LampBoardE2E/    8,644 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         11,048 lines · 99 files   lampd: the Linux machine's service
+  LampDKit/         11,057 lines · 99 files   lampd: the Linux machine's service
   LampD/              704 lines · 1 files   lampd's command line
-  LampDTests/         6,298 lines · 25 files   lampd's suite, on Linux
+  LampDTests/         6,324 lines · 25 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -1728,7 +1728,7 @@ still the one that wrote it (a reused pid is `not-it`), and closes a tmux sessio
 only when one of its panes holds that process and it has no other pane (otherwise the process alone). **What you would break**: a pid
 reused since is another program, and gets SIGTERM.
 
-### `NodeActions.swift` · 285
+### `NodeActions.swift` · 327
 What a device asks of a machine with its action key (W3, §2.6 of the mobile plan),
 named as the Mac's bridge will take them in W5: start or resume in tmux (Resume
 refused while a live process holds the conversation), End, Move and its lock,
@@ -3339,7 +3339,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1962 cases
+## `LampBoardTests/` — 1965 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3834,5 +3834,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and eighty-two violations and demands two hundred and eighty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and eighty-eight violations and demands two hundred and eighty-eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

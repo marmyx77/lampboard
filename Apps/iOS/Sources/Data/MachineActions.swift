@@ -21,6 +21,26 @@ struct ActionFailure: LocalizedError, Equatable {
     var errorDescription: String? { message }
 }
 
+/// Why something said on an item did not happen, and whether it may have (D203):
+/// only what is known not to have happened is ever offered to be sent again as new.
+struct ItemFailure: LocalizedError, Equatable {
+    enum Kind: Equatable {
+        /// The machine's own answer: no.
+        case refused
+        /// It never left: no link, no Face ID.
+        case notSent
+        /// The link went while it left: it may have arrived.
+        case unknown
+    }
+    let kind: Kind
+    let message: String
+    init(_ kind: Kind, _ message: String) {
+        self.kind = kind
+        self.message = message
+    }
+    var errorDescription: String? { message }
+}
+
 /// A machine's actions (W3, D179), asked with the phone's action key: each
 /// command is the Core's (`NodeAction`), run once, its answer read by the Core.
 /// Nothing here builds a command or decides what an answer means: the app says
@@ -104,7 +124,7 @@ final class MachineActions {
     static func onlyReads(_ action: NodeAction) -> Bool {
         switch action {
         case .browse, .conversations, .files, .read, .gitStatus, .look, .projects(.list), .agents: return true
-        case .start, .end, .move, .moveDone, .attachments, .message, .projects, .item: return false
+        case .start, .end, .move, .moveDone, .attachments, .message, .projects, .item, .pictureFolder, .pictureKeep: return false
         }
     }
 
@@ -198,12 +218,64 @@ final class MachineActions {
 
     // MARK: - Projects and folders
 
+    /// The connection looked at, and Face ID asked if it has to be, while the person
+    /// is there (D203): what leaves six seconds later goes on a link known to be up.
+    func prepare() async throws {
+        guard !isMac else { throw ItemFailure(.notSent, "\(machineName) keeps no Inbox") }
+        do {
+            _ = try await link.run("true", limit: 1024)
+        } catch {
+            throw ItemFailure(.notSent, Self.words(error, machine: machineName))
+        }
+    }
+
     /// What the person did to an item of the machine's Registro (D191), asked once.
+    /// What is thrown says whether it may have happened all the same (`ItemFailure`).
     func item(_ action: RegistroAction) async throws {
-        let result = try await run(.item(action))
-        guard result.exitCode == 0 else {
-            throw NodeLinkError.refused(result.output.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-                                        ?? "the machine did not take it")
+        let command: String
+        switch NodeAction.item(action).command(bypassAllowed: false) {
+        case .success(let built): command = built
+        case .failure(.invalid(let why)): throw ItemFailure(.refused, why)
+        case .failure(.bypassOff): throw ItemFailure(.refused, "not an item's action")
+        }
+        let result: NodeCommandResult
+        do {
+            result = try await link.runOnce(command, limit: 1 << 20)
+        } catch {
+            let went = MachineLink.isLinkFailure(error)
+            throw ItemFailure(went ? .unknown : .notSent, Self.words(error, machine: machineName))
+        }
+        guard result.exitCode == 0 else { throw ItemFailure(.refused, Self.refusal(result.output)) }
+    }
+
+    /// Why `lampd` did not take it, in its own words.
+    static func refusal(_ output: String) -> String {
+        let lines = output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let said = lines.last { $0.hasPrefix("lampd: ") }.map { String($0.dropFirst("lampd: ".count)) } ?? lines.last
+        return said ?? "the machine did not take it"
+    }
+
+    /// A picture put beside an item (docs/10): copied by SFTP into a folder of its
+    /// own, given to `lampd`, which checks what it is and names it by what it holds.
+    func picture(_ bytes: [UInt8], named name: String, item: String) async throws -> String {
+        guard bytes.count <= ItemFile.maxBytes else { throw ItemFailure(.refused, "a picture is at most \(ItemFile.maxBytes / 1024 / 1024) MB") }
+        do {
+            let made = try await run(.pictureFolder)
+            let folder = made.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard made.exitCode == 0, NodeAction.isPictureFolder(folder) else { throw ItemFailure(.notSent, "no place for it could be made there") }
+            try await link.upload(bytes, toNewFile: folder + "/" + NodeAction.pictureFile)
+            let kept = try await run(.pictureKeep(item: item, name: name, folder: folder))
+            guard kept.exitCode == 0 else { throw ItemFailure(.refused, Self.refusal(kept.output)) }
+            guard let id = kept.output.split(separator: "\n").last.map(String.init), ItemFile.isId(id) else {
+                throw ItemFailure(.refused, "\(machineName) did not say that it kept it")
+            }
+            return id
+        } catch let failure as ItemFailure {
+            throw failure
+        } catch let failure as ActionFailure {
+            throw ItemFailure(.notSent, failure.message)
+        } catch {
+            throw ItemFailure(.notSent, Self.words(error, machine: machineName))
         }
     }
 

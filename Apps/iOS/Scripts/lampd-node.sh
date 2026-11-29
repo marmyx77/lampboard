@@ -23,6 +23,8 @@
 #   Apps/iOS/Scripts/lampd-node.sh up       build lampd, start both nodes, print the env
 #   Apps/iOS/Scripts/lampd-node.sh env      the variables build.sh passes to the UI tests
 #   Apps/iOS/Scripts/lampd-node.sh status   the nodes, their lampd and their devices
+#   Apps/iOS/Scripts/lampd-node.sh control  the Inbox's tests' own line to the live node (InboxNodeUITests):
+#                                           runs in front; its address goes in LAMPBOARD_INBOX_CONTROL
 #   Apps/iOS/Scripts/lampd-node.sh down     stop and remove both, forget the keys
 #
 # Then, from the repository root:
@@ -96,9 +98,9 @@ start_node() { # role port
             install -m 755 -o dev -g dev /opt/lampd/lampd /home/dev/.local/lib/lampd/0.1.0/lampd
             ln -s /home/dev/.local/lib/lampd/0.1.0/lampd /home/dev/.local/bin/lampd
             if [ -n "${RELAY:-}" ]; then
-                echo "{\"name\": \"fake-node\", \"relay\": \"$RELAY\"}" > /home/dev/.config/lampd/config.json
+                echo "{\"name\": \"fake-node\", \"relay\": \"$RELAY\", \"registro\": true}" > /home/dev/.config/lampd/config.json
             else
-                echo "{\"name\": \"fake-node\", \"notifications\": false}" > /home/dev/.config/lampd/config.json
+                echo "{\"name\": \"fake-node\", \"notifications\": false, \"registro\": true}" > /home/dev/.config/lampd/config.json
             fi
             chown -R dev:dev /home/dev
             mkdir -p /opt/fixture && cp -r /opt/fixture-src/. /opt/fixture/
@@ -179,6 +181,10 @@ EOF
         print_env
         ;;
     env) print_env ;;
+    control)
+        [ -f "$CACHE/keys/read.raw" ] || failed "the nodes are not up"
+        exec python3 "$HERE/Scripts/inbox-control.py" "$(bind_address)" "${LAMPBOARD_INBOX_CONTROL_PORT:-42226}" "$PREFIX-live" "$CACHE/keys/control"
+        ;;
     status)
         for role in live files; do
             echo "== $role"
