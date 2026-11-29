@@ -171,6 +171,10 @@ extension HubInboxFeed {
             opened = nil
             picking = false
         default:
+            if let card, isCardDrawn(item, card) {
+                guard let act = card.act(key: key) else { return false }
+                return press(card: act)
+            }
             guard let option = item.options.first(where: { $0.key == key }) else { return false }
             press(option.button)
         }

@@ -17,13 +17,16 @@ struct HubInboxItemView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Rectangle().fill(HubPalette.line).frame(height: 1)
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 0) { content }
-                    .frame(maxWidth: Self.widest, alignment: .leading)
-                    .padding(EdgeInsets(top: 18, leading: 22, bottom: 20, trailing: 22))
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            ScrollViewReader { scroll in
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 0) { content }
+                        .frame(maxWidth: Self.widest, alignment: .leading)
+                        .padding(EdgeInsets(top: 18, leading: 22, bottom: 20, trailing: 22))
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .frame(maxHeight: .infinity)
+                .onReceive(feed.cards.$jump) { jump in if let jump { scroll.scrollTo("q-" + jump.id, anchor: .center) } }
             }
-            .frame(maxHeight: .infinity)
             HubInboxComposer(feed: feed, item: item)
         }
         .onDrop(of: [.fileURL, .image], isTargeted: nil) { feed.drop($0, on: item.row.id) }
@@ -59,8 +62,10 @@ struct HubInboxItemView: View {
             Text(item.title).tracking(-0.3).words(20, .bold, line: 1.25).foregroundStyle(HubPalette.ink)
                 .textSelection(.enabled).offset(y: 0.5).accessibilityIdentifier("hub.inbox.item.title")
         }
-        if !item.say.isEmpty {
-            Text(item.say).words(14, line: 1.5).foregroundStyle(HubPalette.inkSoft).textSelection(.enabled).padding(.top, 6)
+        // A form's own words, where the plain page has the form written out.
+        let says = feed.card(item.row)?.say ?? item.say
+        if !says.isEmpty {
+            Text(says).words(14, line: 1.5).foregroundStyle(HubPalette.inkSoft).textSelection(.enabled).padding(.top, 6)
         }
         if let leave = item.leave {
             (Text("If you leave it:").fontWeight(.semibold).foregroundColor(HubPalette.inkSoft) + Text(" " + leave)).words(13)
@@ -96,6 +101,7 @@ struct HubInboxItemView: View {
         case "decide": return InboxInk.accentInk
         case "do": return HubPalette.amberInk
         case "know": return InboxInk.redInk
+        case "closed": return HubPalette.ink
         default: return HubPalette.greenInk
         }
     }
@@ -105,6 +111,7 @@ struct HubInboxItemView: View {
         case "decide": return HubPalette.accentSoft
         case "do": return HubPalette.amberSoft
         case "know": return InboxInk.redSoft
+        case "closed": return HubPalette.soft
         default: return InboxInk.greenSoft
         }
     }

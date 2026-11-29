@@ -68,7 +68,7 @@ extension HubInboxFeed {
         say(row, .words, words, files: pictures)
     }
 
-    func say(_ row: RegistroInboxJSON.RowPayload, _ kind: InboxSay.Kind, _ words: String, choice: String? = nil, files: [String] = []) {
+    func say(_ row: RegistroInboxJSON.RowPayload, _ kind: InboxSay.Kind, _ words: String, choice: String? = nil, files: [String] = [], response: Engine.JSON? = nil) {
         let item = self.item(row), id = row.id
         guard InboxSay.verb(kind, on: row, can: item.here.can) != nil || item.goes.writes else { return }
         var words = words, files = files
@@ -86,8 +86,9 @@ extension HubInboxFeed {
             }
         }
         let to = kind == .give ? (item.give.first { $0.id == choice }?.name ?? GiveTarget.name(of: choice ?? "")) : item.name
-        let said = InboxSay(kind, text: words, choice: choice, files: files, pressed: Date(), to: to, version: row.facts?.version)
-        let sends = kind == .give ? item.here.offline == nil : item.goes.sends
+        let said = InboxSay(kind, text: words, choice: choice, files: files, pressed: Date(), to: to, version: row.facts?.version, response: response)
+        // A gift and a card's answer are the machine's to take, whoever is there to read them.
+        let sends = kind == .give || kind.isCard ? item.here.offline == nil : item.goes.sends
         clearSaid()
         opened = nil
         change { drafts in
@@ -177,7 +178,7 @@ extension HubInboxFeed {
 
     static func giveBack(_ say: InboxSay, to id: String, _ drafts: inout InboxDrafts) {
         // A gift and a set of pictures are not words: they are pressed again.
-        guard say.kind != .give else { return }
+        guard say.kind != .give, !say.kind.isCard else { return }
         if say.kind != .pictures {
             drafts.text[id] = [say.text, drafts.text[id] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
             if !say.files.isEmpty { drafts.files[id] = say.files }
@@ -196,13 +197,28 @@ extension HubInboxFeed {
         if drafts.local[id]?.stage == .sent {
             // Refused words go back to the field, never away.
             atSend[id] = nil
+            if drafts.local[id]?.say.kind.isCard == true { return refusedCard(id, refused) }
             return takeBack(id, "Not sent: \(refused.why).")
         }
+        if cards.going[id] != nil { return refusedCard(id, refused) }
         guard chosen == id else {
             notice = "Not done on «\(find(id)?.title ?? refused.item)»: \(refused.why)."
             return
         }
         tell("Not done: \(refused.why).", bad: true)
+    }
+
+    /// What was marked stays; why it was not taken is said over it, and read aloud.
+    func refusedCard(_ id: String, _ refused: ItemRefusal) {
+        cards.going[id] = nil
+        cards.said[id] = nil
+        cards.refused[id] = refused
+        if drafts.local[id] != nil { change { $0.local[id] = nil } }
+        if looking.sticky == id { looking.sticky = nil }
+        guard let row = find(id) else { return }
+        let words = card(row).map { $0.note(refused) }.map { "\($0.title). \($0.text)" } ?? refused.why
+        hands.announce(words)
+        if chosen != id { notice = "Not sent on «\(row.title)»: \(refused.why)." }
     }
 
     func tell(_ text: String, bad: Bool = false) {

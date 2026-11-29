@@ -49,7 +49,7 @@ struct HubInboxTop: View {
 
     var body: some View {
         InboxTopLayout(spacing: 8) {
-            if let icon = box.icon { InboxIconView(icon == .check ? .check : .moon).foregroundStyle(HubPalette.ink).layoutValue(key: InboxTopLayout.Trailing.self, value: false) }
+            if let icon = box.icon { InboxIconView(icon == .check ? .check : icon == .box ? .box : .moon).foregroundStyle(HubPalette.ink).layoutValue(key: InboxTopLayout.Trailing.self, value: false) }
             Text(box.title).ink(13, .semibold).foregroundStyle(ink).accessibilityIdentifier("hub.inbox.trip.title")
             if let aside = box.aside { Text(aside).ink(12).foregroundStyle(HubPalette.muted) }
             ForEach(box.buttons) { button in

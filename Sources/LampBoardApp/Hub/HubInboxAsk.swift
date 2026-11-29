@@ -10,12 +10,16 @@ struct HubInboxAsk: View {
 
     var body: some View {
         if let prior = item.prior { self.prior(prior) }
-        if !item.options.isEmpty { options }
+        if let card = feed.card(item.row) {
+            // A plain page's choices are the form's own: one of the two is drawn.
+            HubCard(feed: feed, desk: feed.cards, item: item)
+            if !feed.isCardDrawn(item, card), !card.isPending, !item.actions.isEmpty { HubInboxButtons(feed: feed, buttons: item.actions) }
+        } else if !item.options.isEmpty { options }
         if !item.links.isEmpty { HubInboxButtons(feed: feed, buttons: item.links) }
         if !item.steps.isEmpty { HubInboxSteps(feed: feed, item: item) }
         if !item.slots.isEmpty { HubInboxSlots(feed: feed, item: item) }
         if let note = item.slotsNote { Text(note).words(13).foregroundStyle(HubPalette.muted).padding(.top, 10) }
-        if !item.actions.isEmpty { HubInboxButtons(feed: feed, buttons: item.actions) }
+        if feed.card(item.row) == nil, !item.actions.isEmpty { HubInboxButtons(feed: feed, buttons: item.actions) }
         check
         HubInboxSheet(feed: feed, item: item)
         ForEach(item.visits, id: \.button.id) { says, other in
@@ -272,7 +276,10 @@ struct HubInboxSheet: View {
                          lamp: feed.hands.status(target.id.split(separator: "#").last.map(String.init) ?? "") ?? (target.live ? .idle : nil), lamps: true)
                 }
             }
-        case .more?: sheet(nil) { ForEach(Array(item.more.enumerated()), id: \.offset) { _, button in line(button) } }
+        case .more?: sheet(nil) {
+            if let card = feed.card(item.row), feed.isCardDrawn(item, card) { HubCardMore(feed: feed, card: card, name: item.name) }
+            ForEach(Array(item.more.enumerated()), id: \.offset) { _, button in line(button) }
+        }
         case .join?: sheet("Same as") { ForEach(item.joinable, id: \.id) { other in line(ItemButton(.join(other.id), other.title)) } }
         case nil: EmptyView()
         }

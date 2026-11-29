@@ -19,6 +19,11 @@ public struct InboxSay: Codable, Sendable, Equatable {
         case give
         /// «I already decided this», «Not mine».
         case already, notMine
+        /// A request's card: its answer, or none to it (D345).
+        case respond, skip, dismiss
+
+        /// Pressed on a card, where what was marked stays marked.
+        public var isCard: Bool { self == .respond || self == .skip || self == .dismiss }
     }
 
     public var kind: Kind
@@ -33,9 +38,12 @@ public struct InboxSay: Codable, Sendable, Equatable {
     public var to: String
     /// The version of what it asks, as the person read it (D200).
     public var version: Int?
+    /// A card's answer, in the form's own shape.
+    public var response: Engine.JSON?
 
-    public init(_ kind: Kind, text: String, choice: String? = nil, files: [String] = [], pressed: Date, to: String, version: Int? = nil) {
+    public init(_ kind: Kind, text: String, choice: String? = nil, files: [String] = [], pressed: Date, to: String, version: Int? = nil, response: Engine.JSON? = nil) {
         self.version = version
+        self.response = response
         self.kind = kind
         self.text = text
         self.choice = choice
@@ -55,6 +63,9 @@ public struct InboxSay: Codable, Sendable, Equatable {
         switch kind {
         case .option: return answers ? .answer : nil
         case .give: return takes.contains(RegistroAction.Verb.give.rawValue) ? .give : nil
+        case .respond, .skip, .dismiss:
+            let verb: RegistroAction.Verb = kind == .respond ? .respond : kind == .skip ? .skip : .dismiss
+            return can.contains("request") && takes.contains(verb.rawValue) ? verb : nil
         case .prior, .pictures: return answers ? .answer : says ? .say : nil
         case .words, .already, .notMine:
             return says ? .say : answers ? .answer : nil
@@ -67,6 +78,8 @@ public struct InboxSay: Codable, Sendable, Equatable {
         let files = ids.isEmpty ? nil : ids
         switch kind {
         case .option: return RegistroAction(item: item, verb: verb, option: choice, files: files, version: version)
+        case .respond: return response.map { RegistroAction(item: item, verb: verb, response: $0) }
+        case .skip, .dismiss: return RegistroAction(item: item, verb: verb)
         // An older machine keeps no words with a gift.
         case .give: return RegistroAction(item: item, verb: verb, text: can.contains("say") && !text.isEmpty ? text : nil, to: choice)
         default: return RegistroAction(item: item, verb: verb, text: text.isEmpty ? nil : text, files: files, version: verb == .answer ? version : nil)
@@ -126,12 +139,14 @@ public struct InboxLocal: Codable, Sendable, Equatable {
     /// The row shows what was said here: it arrived, whatever was heard of it.
     public func heard(in row: Row) -> Bool {
         if say.kind == .give { return row.facts?.givenTo == say.to }
+        // Its words there are the engine's, not the button's.
+        if say.kind.isCard { return row.facts?.request.map { $0.state != RequestState.pending.rawValue } ?? false || !new(in: row).isEmpty }
         return new(in: row).contains { Self.same($0.message.text, say.text) }
     }
 
     /// Another answer of the person's, from another device, came in its place.
     public func answeredElsewhere(in row: Row) -> Bool {
-        say.kind != .give && !heard(in: row) && new(in: row).contains { $0.message.what == "answer" }
+        say.kind != .give && !say.kind.isCard && !heard(in: row) && new(in: row).contains { $0.message.what == "answer" }
     }
 
     private func new(in row: Row) -> [ItemFacts.Message] {
@@ -168,6 +183,8 @@ public struct InboxDrafts: Codable, Sendable, Equatable {
     public var slots: [String: [Int: String]] = [:]
     public var local: [String: InboxLocal] = [:]
     public var seen: [String: String] = [:]
+    /// What is marked on a request's card, by item.
+    public var cards: [String: CardDraft]?
 
     public init() {}
 
@@ -205,5 +222,5 @@ public struct InboxDrafts: Codable, Sendable, Equatable {
         Set(files.values.flatMap { $0 } + slots.values.flatMap { $0.values } + local.values.flatMap(\.say.files))
     }
 
-    public var isEmpty: Bool { text.isEmpty && files.isEmpty && slots.isEmpty && local.isEmpty && seen.isEmpty }
+    public var isEmpty: Bool { text.isEmpty && files.isEmpty && slots.isEmpty && local.isEmpty && seen.isEmpty && (cards ?? [:]).isEmpty }
 }

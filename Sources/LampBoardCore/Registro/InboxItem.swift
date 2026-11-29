@@ -91,6 +91,7 @@ public struct InboxItem: Sendable {
 
     /// The chip that names it, and its tone: the kind's, `done`, or `check`.
     public var kind: (text: String, tone: String) {
+        if let ending { return (ending.word, "closed") }
         if view == .done { return ("Done", "done") }
         switch row.ask {
         case .decide: return ("Decide", "decide")
@@ -100,9 +101,12 @@ public struct InboxItem: Sendable {
         }
     }
 
+    /// How a request ended without its answer.
+    public var ending: RequestEnding? { view == .done || view == .expired ? RequestEnding(facts?.request, name: facts?.ownerName ?? row.project) : nil }
+
     /// The quiet words beside the kind.
     public var chips: [String] {
-        guard view != .done else { return [] }
+        guard view != .done, view != .expired else { return [] }
         var out: [String] = []
         if let minutes = facts?.estimate { out.append("about \(minutes) min") }
         if let window = facts?.notBetween { out.append("Not \(window.from)–\(window.to)") }

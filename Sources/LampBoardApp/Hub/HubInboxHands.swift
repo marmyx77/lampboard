@@ -22,6 +22,11 @@ struct HubInboxHands {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
+    /// Said aloud where the screen is read aloud: a refusal is not only drawn (A-U04).
+    var announce: (String) -> Void = { text in
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
     /// Pictures the person chooses.
     var pictures: (_ several: Bool) -> [Data] = { HubInboxPictures.choose(several: $0) }
     /// Touch ID, or the account's password.

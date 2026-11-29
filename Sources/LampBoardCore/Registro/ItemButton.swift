@@ -83,7 +83,7 @@ public struct ItemButton: Sendable, Equatable, Identifiable {
 public struct InboxTripBox: Sendable, Equatable {
 
     public enum Tone: String, Sendable { case plain, bad, good }
-    public enum Icon: Sendable { case check, moon }
+    public enum Icon: Sendable { case check, moon, box }
 
     /// One of the rail's four.
     public struct Stop: Sendable, Equatable {
