@@ -86,8 +86,9 @@ struct HubListCloseMenu: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(menu.entries.enumerated()), id: \.offset) { _, entry in line(entry) }
         }
-        .padding(6)
-        .frame(width: 320, alignment: .leading)
+        .padding(5)
+        // The kit's `.cm`: as wide as its words, 250 to 320.
+        .frame(minWidth: 250, maxWidth: 320, alignment: .leading)
         .fixedSize(horizontal: true, vertical: false)
         .inboxBox()
         .shadow(color: .black.opacity(0.45), radius: 16, y: 12)
@@ -111,7 +112,8 @@ struct HubListCloseMenu: View {
             ListMenuLine(title: entry.title, enabled: false) {}.accessibilityIdentifier("hub.inbox.close.withdraw")
             Text(why).words(12).foregroundStyle(HubPalette.muted).padding(EdgeInsets(top: 2, leading: 9, bottom: 6, trailing: 9))
         case .more(let button):
-            ListMenuLine(title: button.title, small: button.small) {
+            // What it does is said on the page; in the menu, its name.
+            ListMenuLine(title: button.title) {
                 feed.closing = false
                 feed.press(button)
             }

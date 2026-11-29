@@ -50,12 +50,10 @@ struct ListNote<Buttons: View>: View {
         HStack(alignment: .top, spacing: 9) {
             ListIconView(data: icon).foregroundStyle(ink).frame(width: 16, alignment: .leading).padding(.top, 1.75)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .top, spacing: 9) {
-                    Text(title).words(12.5, .semibold).foregroundStyle(tone == .plain ? HubPalette.ink : ink)
-                    Spacer(minLength: 0)
-                    buttons()
-                }
+                Text(title).words(12.5, .semibold).foregroundStyle(tone == .plain ? HubPalette.ink : ink)
                 if !text.isEmpty { Text(text).words(12).foregroundStyle(HubPalette.muted) }
+                // The kit's `.note .acts`: under the words.
+                HStack(spacing: 6) { buttons() }.padding(.top, 4)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
