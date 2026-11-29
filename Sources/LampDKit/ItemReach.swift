@@ -33,6 +33,8 @@ public struct ItemReach: Sendable {
     /// The items a deferred task waits on: its resume carries their answers.
     let awaited: Set<String>
     let claude: String
+    /// The roles that may not be given work, by `project/role`, and why.
+    let refused: [String: String]
 
     public init(paths: LampDPaths, state: RegistroState, config: LampDConfig? = nil) {
         let config = config ?? LampDConfig.load(paths.configFile).config
@@ -40,6 +42,12 @@ public struct ItemReach: Sendable {
         running = SessionBoxes(directory: paths.claudeDirectory + "/sessions").running()
         teams = TeamsConfig.load(paths.teamsFile)
         claude = paths.claudeDirectory
+        var refused: [String: String] = [:]
+        for (project, team) in teams.projects where team.roles != nil {
+            let members = RoleMembers.live(project, paths: paths)
+            for member in members { refused["\(project)/\(member.slug)"] = RoleEligibility.of(member.slug, among: members).assignmentRefusal() }
+        }
+        self.refused = refused
         var ran: [String: String] = [:]
         let snapshot = TaskLedger(paths: paths).snapshot()
         var awaited: Set<String> = []
@@ -109,6 +117,23 @@ public struct ItemReach: Sendable {
         return conversation(project: project, role: target)
     }
 
+    /// Whether this is a conversation of the project: one that runs there now, one that an
+    /// item of it was filed from, one of its team's.
+    func isConversation(_ session: String, project: String) -> Bool {
+        if let running = live(session) {
+            let home = teams.projects[project]?.folder
+            if ProjectName.of(running.cwd) == project || home.map({ running.cwd == $0 || running.cwd.hasPrefix($0 + "/") }) == true { return true }
+        }
+        return role(of: session, project: project) != nil || state.all.contains { $0.item.owner.project == project && $0.item.owner.chain.contains(session) }
+    }
+
+    /// The role whose conversation this is, or was.
+    func role(of session: String, project: String) -> String? {
+        if let team = teams.projects[project], let director = team.director, let own = team.directorSession, own == session || current(own) == current(session) { return director }
+        if let key = ran.first(where: { $0.key.hasPrefix(project + "/") && ($0.value == session || current($0.value) == current(session)) })?.key { return String(key.dropFirst(project.count + 1)) }
+        return state.all.last { $0.item.owner.project == project && $0.item.owner.role != nil && $0.item.owner.chain.contains(session) }?.item.owner.role
+    }
+
     /// Where the person's words about an item go now: its own conversation; with
     /// none, its role's; with neither, the project's director's. An owner that is
     /// gone passes to whoever its items passed to.
@@ -175,6 +200,8 @@ public struct ItemReach: Sendable {
             let roles = ([team.director].compactMap { $0 } + (team.roles ?? []).filter { $0 != team.director })
             for role in roles {
                 let key = "\(project)/\(role)"
+                // One that takes no work is not offered it (T-C02).
+                guard refused[key] == nil else { continue }
                 let session = conversation(project: project, role: role)
                 guard session != nil || woken.contains(key) else { continue }
                 if let session { taken.insert(session) }

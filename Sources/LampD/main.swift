@@ -158,6 +158,8 @@ case "serve":
     exit(service.run())
 
 case "mac-link":
+    // The Mac's own road, over ssh: an agent's hands on it are not the Mac's.
+    if let why = PersonOnly.refusal(.current(environment: environment), to: "speak for their Mac") { fail(why, code: 1) }
     let client = MacLinkClient(paths: paths, readingsFolder: NodeToday.folder(paths: paths, config: config)) { line in
         UnixSocket.sendAll(1, Array((line + "\n").utf8))
     }
@@ -235,7 +237,10 @@ case "item", "voce":
         exit(0)
     }
     // A role proposal is not an agent's to answer, nor a role's to write that may not (D232).
-    if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment)) { fail(why, code: 1) }
+    let actor = RoleAssignDesk.current(paths: paths, environment: environment)
+    if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment), actor: actor, session: environment["CLAUDE_CODE_SESSION_ID"]) { fail(why, code: 1) }
+    // Another's item, or work for another role: what the person allows it (D272).
+    if let why = RoleAssignDesk(paths: paths).refusal(arguments, by: actor) { fail(why, code: 1) }
     // A cap's card is the person's alone: its answer raises the cap.
     if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
        let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
@@ -252,9 +257,12 @@ case "item", "voce":
             exit(0)
         }
     }
-    if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst()), inSession: mine != nil) {
+    // An agent's word, whether or not it says which conversation it is of.
+    let inSession = mine != nil || actor.isAgent
+    if let (action, device) = RegistroCommand.action(Array(arguments.dropFirst()), inSession: inSession) {
         // What the person does from a phone or a terminal, carried out here and now.
-        let desk = ItemDesk(paths: paths)
+        var desk = ItemDesk(paths: paths)
+        desk.actor = actor
         let now = Date()
         // The iPhone reads what this prints, and nothing of the other stream.
         func refuse(_ why: String) -> Never {
@@ -266,7 +274,11 @@ case "item", "voce":
             if case .delivery(_, _, .failed, let detail?) = event.change { FileHandle.standardError.write(Data("lampd: \(detail)\n".utf8)) }
         }
         _ = try? RequestDesk(paths: paths).reconcile(RegistroStore(paths: paths).state(), now: now)
-        if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
+        if let entry = RegistroStore(paths: paths).state()[action.item] {
+            print(RegistroCommand.said(action.verb, entry))
+            // Given to a role that cannot work on it now: why it waits, in plain words (T-C12).
+            if action.verb == .give, case .waits(let words, _)? = RoleAssignDesk(paths: paths).given(entry) { print(words) }
+        }
         exit(0)
     }
     if RequestAsker.signing.contains(arguments.dropFirst().first ?? ""),
@@ -279,7 +291,7 @@ case "item", "voce":
     var words = Array(arguments.dropFirst())
     var asked: ItemRequest?
     func made(_ words: [String]) -> RegistroCommand.Outcome {
-        RegistroCommand.voce(words, now: Date(), teams: teams, inSession: mine != nil, state: store.state(),
+        RegistroCommand.voce(words, now: Date(), teams: teams, inSession: inSession, state: store.state(),
                              format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), filer: filer)
     }
     if arguments.dropFirst().first == "new", option("bundle") != nil {
@@ -481,54 +493,29 @@ case "team":
             }
             change = read
         }
-        if let why = RoleGate.applyRefusal(paths: paths, folder: folder, files: change?.files, caller: .current(environment: environment)) { fail(why, code: 1) }
+        if let expect = option("expect") {
+            guard change != nil else { fail("team apply --expect goes with --files -") }
+            change?.expect = expect
+        }
+        if let why = RoleGate.applyRefusal(paths: paths, folder: folder, files: change?.files, removing: change?.remove ?? [], caller: .current(environment: environment)) { fail(why, code: 1) }
         output = TeamCommand.apply(paths: paths, folder: folder, change: change, now: Date())
     case "live":
         output = TeamCommand.liveJSON(paths: paths, now: Date())
     case "files":
         guard let folder = option("folder") else { fail("team files needs --folder") }
-        output = TeamCommand.files(folder: folder)
+        output = TeamCommand.files(paths: paths, folder: folder, token: arguments.contains("--token"))
+    case "history", "diff", "restore", "account": output = TeamCommand.said(arguments, paths: paths, environment: environment)
     default:
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
-             + " | apply --folder f [--files -] | live | files --folder f")
+             + " | apply --folder f [--files -] | live | files --folder f | history|diff|restore --project p | account")
     }
     if output.code == 2 { fail(output.text) }
     print(output.text)
     exit(output.code)
 
 case "role":
-    let output: TeamCommand.Output
-    switch arguments.dropFirst().first {
-    case "test":
-        guard let project = option("project") else { fail("role test --project p [--role r] [--no-hello] [--json]") }
-        output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"), json: arguments.contains("--json"), environment: environment)
-    case "list", "pause", "resume", "terminate", "retry":
-        let verb = arguments[1]
-        guard let project = option("project") else { fail("role \(verb) needs --project") }
-        guard let said = RoleCommand.life(verb, paths: paths, project: project, role: option("role"), json: arguments.contains("--json"), environment: environment) else { fail("role \(verb) needs --role") }
-        output = said
-    case "approve", "reject":
-        output = RoleHireDesk.answer(arguments[1], paths: paths, project: option("project"), role: option("role"), environment: environment)
-    case "may":
-        guard let project = option("project"), let role = option("role"), let word = option("propose"), ["on", "off"].contains(word) else { fail("role may --project p --role r --propose on|off") }
-        output = RoleMay.set(paths: paths, project: project, role: role, proposes: word == "on", caller: .current(environment: environment))
-    case "template":
-        output = RoleCommand.template(option("name"), as: option("as") ?? "", project: option("project") ?? "this project")
-    case "chart":
-        guard let project = option("project") else { fail("role chart needs --project") }
-        output = RoleCommand.chart(paths: paths, project: project, role: option("role"), json: arguments.contains("--json"))
-    case "files", "read", "write", "remove":
-        let verb = arguments[1]
-        guard let project = option("project"), let role = option("role"), verb == "files" || option("path") != nil else { fail("role \(verb) needs --project and --role\(verb == "files" ? "" : " and --path")") }
-        let path = option("path") ?? ""
-        let ask: RoleCommand.FileAsk = verb == "files" ? .list(json: arguments.contains("--json")) : verb == "read" ? .read(path) : verb == "remove" ? .remove(path)
-            : .write(path, FileHandle.standardInput.readData(ofLength: RoleBundle.maxBytes + 1))
-        let (said, data) = RoleCommand.files(paths: paths, project: project, role: role, ask: ask, caller: .current(environment: environment))
-        if let data { FileHandle.standardOutput.write(data); exit(0) }
-        output = said
-    default:
-        fail("role test|list|pause|resume|terminate|retry|approve|reject|may|chart|files|read|write|remove --project p [--role r] | template")
-    }
+    let (output, data) = RoleVerb.run(arguments, paths: paths, environment: environment)
+    if let data { FileHandle.standardOutput.write(data); exit(0) }
     if output.code == 2 { fail(output.text) }
     print(output.text)
     exit(output.code)
@@ -599,6 +586,7 @@ case "release":
 case "v1-stdio":
     guard let device = option("device"), V1Validation.isSessionId(device) else { fail("v1-stdio needs --device <id>") }
     let role = option("role").flatMap(V1Role.init(rawValue:)) ?? .read
+    if role == .action, let why = PersonOnly.refusal(.current(environment: environment), to: "speak for their phone") { fail(why, code: 1) }
     exit(LampDStdio.run(paths: paths, config: config, version: version, device: device, role: role,
                         asked: environment["SSH_ORIGINAL_COMMAND"] ?? ""))
 

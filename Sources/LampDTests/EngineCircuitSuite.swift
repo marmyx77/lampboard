@@ -148,7 +148,7 @@ enum EngineCircuitSuite {
                     return t.fail("started under STOP")
                 }
                 t.expectEqual(runs(c).map(\.state), [.queued])
-                c.lampd(["role", "terminate", "--project", project, "--role", "qa"])
+                t.expectEqual(c.lampd(["role", "terminate", "--project", project, "--role", "qa", "--yes"]).code, 0, "ended")
                 t.expectEqual(c.lampd(["resume"]).code, 0)
                 round(c, 3)
                 t.expectEqual(runs(c).map { "\($0.state.rawValue) \($0.errorCode ?? "-")" }, ["cancelled role_ended"])

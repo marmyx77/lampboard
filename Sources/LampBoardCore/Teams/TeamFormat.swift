@@ -124,7 +124,7 @@ public enum TeamFormat {
     static let slugPattern = #"^[a-z0-9]+(?:-[a-z0-9]+)*$"#
     static let accountPattern = #"^[A-Za-z0-9][A-Za-z0-9._@+-]*$"#
 
-    static func isSlug(_ s: String) -> Bool { s.range(of: slugPattern, options: .regularExpression) != nil }
+    public static func isSlug(_ s: String) -> Bool { s.range(of: slugPattern, options: .regularExpression) != nil }
 
     /// Checks a team folder.
     /// - Parameters:

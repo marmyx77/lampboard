@@ -123,7 +123,7 @@ extension RoleProposal {
     }
 
     /// A number of JSON's that is whole, and not a true or a false.
-    static func isInteger(_ value: Any) -> Bool {
+    public static func isInteger(_ value: Any) -> Bool {
         guard let number = value as? NSNumber else { return false }
         let type = String(cString: number.objCType)
         if type == "c" || type == "B" { return false }
@@ -142,8 +142,8 @@ extension RoleProposal {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let hash = SHA256.hash(data: (try? encoder.encode(self)) ?? Data()).prefix(8).map { String(format: "%02x", $0) }.joined()
         let settled = state.all.filter { entry in
-            guard entry.item.kind == .roleProposal, entry.item.owner.project == project, entry.item.proposal?.role == role, let stage = Self.stage(of: entry) else { return false }
-            return stage == .withdrawn || (stage == .preparing && entry.settledAt != nil)
+            guard entry.item.kind == .roleProposal || routed, entry.item.owner.project == project, entry.item.proposal?.role == role, let stage = Self.stage(of: entry) else { return false }
+            return stage == .withdrawn || stage == .ready
         }.count
         return "\(project):role:\(role):\(hash)" + (routed ? ":director" : "") + (settled > 0 ? ":\(settled + 1)" : "")
     }
@@ -168,16 +168,31 @@ extension RoleProposal {
     }
 
     private func admission(project: String, in state: RegistroState, kind: ItemKind) -> Admission {
-        let open = state.all.filter { $0.item.kind == kind && $0.item.owner.project == project && $0.item.proposal?.role == role }
+        let all = state.all.filter { $0.item.owner.project == project && $0.item.proposal?.role == role }
+        let open = all.filter { $0.item.kind == kind }
         if let entry = open.first(where: { $0.isOpen }) {
             return entry.item.proposal == self ? .same(entry.item.id)
                 : .refused("\(entry.item.id) already proposes \(role), with other words: withdraw it first (lampd item withdraw --item \(entry.item.id)), or propose another role")
         }
-        // Said yes to, and not settled yet: it is being made.
-        if let entry = open.first(where: { Self.stage(of: $0) == .preparing && $0.settledAt == nil }) {
+        // Said yes to, and not settled yet: it is being made, whichever item the yes was to.
+        if let entry = all.first(where: { Self.stage(of: $0) == .preparing }) {
             return entry.item.proposal == self ? .same(entry.item.id) : .refused("\(role) is being made, from \(entry.item.id)")
         }
+        // Asked for changes: the same words again are not an answer to that.
+        if let entry = all.last(where: { Self.stage(of: $0) == .revisionRequested }), entry.item.proposal == self {
+            return .refused("\(entry.item.id) proposes these words, and the person asked for changes: «\(entry.answer ?? "")». Propose it changed, or withdraw it")
+        }
         return .new
+    }
+
+    // theirs: server/src/services/approvals.ts#resubmit at dadbc495
+    /// The proposal this one answers: the same role's, whose changes the person asked for,
+    /// when it is its own proposer who proposes it again.
+    public func revises(project: String, by proposer: String?, in state: RegistroState) -> RegistroState.Entry? {
+        state.all.last { entry in
+            entry.item.owner.project == project && entry.item.proposal?.role == role && entry.item.owner.role == proposer
+                && Self.stage(of: entry) == .revisionRequested
+        }
     }
 }
 

@@ -70,6 +70,7 @@ public struct RegistroRound {
         // The roles' lives, but for the test, which spends (D230).
         RoleHireDesk.round(paths: paths, now: now)
         RoleKeeper.round(paths: paths, now: now)
+        TeamEdits.round(paths: paths, now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
         // With the executor on: the deferred tasks whose answers are in, and,

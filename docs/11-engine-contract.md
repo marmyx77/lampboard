@@ -593,8 +593,14 @@ line.
 - **Files**: in the Core `RoleProposal.swift`, `TeamFormat.swift`, `TeamDraft.swift`,
   `TeamWriter.swift`, `TeamsConfig.swift`; in the kit `TeamCommand.swift`, and new ones for
   the lifecycle and its worker.
-- **Writes**: `roles`, and tables of its own for revisions (30–39).
-- **Gives** one function to put and to take away a hold, for lane 4 and for STOP.
+- **Writes**: `roles`, and tables of its own. Step 32: `teamSaves`, `teamSaveFiles`,
+  `teamHeads`, `teamLooks` (a team's files and who changed them, D270), `roleSwitches` (what
+  the person allows a role, D272), `roleDrafts` (D274).
+- **Gives** one function to put and to take away a hold, for lane 4 and for STOP; to lane 2
+  `RoleAssignDesk.given` (what giving an item does, and the key its wake is made with, T-C12)
+  and `RoleAssignDesk.assign` (whether a role may be given work, a routine among it).
+- **Asks** lane 4's `BudgetBook.set` for the cap a role was hired with, or that its team's
+  settings change, in the transaction that says it.
 - **Not**: whether a wake runs (lane 2 asks the role's state); the STOP files, which the
   guard reads when the service does not answer, and which stay.
 
