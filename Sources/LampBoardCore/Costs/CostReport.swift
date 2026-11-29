@@ -25,17 +25,54 @@ public struct CostTotals: Codable, Sendable, Equatable {
     /// Counted from what was seen of a run that left no receipt: a lower bound.
     public var partial = 0
 
+    /// Runs in the range that nothing is known of: they are in no figure here.
+    public var unseen = 0
+
     public init() {}
 
     public var tokens: Int { input + cacheWrite + cacheRead + output }
     /// Every event it sums has a price, and says how it is billed.
-    public var isPriced: Bool { unpriced == 0 && unknownBilling == 0 }
+    public var isPriced: Bool { unpriced == 0 && unknownBilling == 0 && unseen == 0 }
 
-    /// The figure and what is missing of it: never a bare zero for what nobody priced.
-    public var owedWords: String {
-        let known = CostTotals.dollars(owedMicroUsd)
-        if unpriced == 0 { return known }
-        return owedMicroUsd == 0 ? "not known (\(unpriced) with no price)" : "at least \(known) (\(unpriced) with no price)"
+    /// The figure and what is missing of it: never a bare zero for what nobody knows.
+    private static func words(_ known: Int, missing: [String]) -> String {
+        let said = dollars(known)
+        guard !missing.isEmpty else { return said }
+        return known == 0 ? "not known (\(missing.joined(separator: ", ")))" : "at least \(said) (\(missing.joined(separator: ", ")))"
+    }
+
+    private var unseenWords: [String] { unseen == 0 ? [] : ["\(unseen) run\(unseen == 1 ? "" : "s") nothing is known of"] }
+
+    public var owedWords: String { Self.words(owedMicroUsd, missing: (unpriced == 0 ? [] : ["\(unpriced) with no price"]) + unseenWords) }
+    public var includedWords: String { Self.words(includedMicroUsd, missing: unvalued == 0 ? [] : ["\(unvalued) with no list price"]) }
+    public var tokensWords: String {
+        guard unseen > 0 else { return "\(tokens) tokens" }
+        return tokens == 0 ? "tokens not known (\(unseenWords[0]))" : "at least \(tokens) tokens (\(unseenWords[0]))"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case events, input, cacheWrite, cacheRead, output, owedMicroUsd, includedMicroUsd, unpriced, unvalued, estimated, unknownBilling, partial, unseen
+    }
+
+    /// What is not known is null, never a zero; a part of the whole has beside it what is missing.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        let blind = unseen > 0 && events == 0
+        try c.encode(events, forKey: .events)
+        for (key, value) in [(CodingKeys.input, input), (.cacheWrite, cacheWrite), (.cacheRead, cacheRead), (.output, output)] { try c.encode(blind ? nil : value, forKey: key) }
+        try c.encode(owedMicroUsd == 0 && (unpriced > 0 || unseen > 0) ? nil : owedMicroUsd, forKey: .owedMicroUsd)
+        try c.encode(includedMicroUsd == 0 && unvalued > 0 ? nil : includedMicroUsd, forKey: .includedMicroUsd)
+        for (key, value) in [(CodingKeys.unpriced, unpriced), (.unvalued, unvalued), (.estimated, estimated), (.unknownBilling, unknownBilling), (.partial, partial), (.unseen, unseen)] {
+            try c.encode(value, forKey: key)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func n(_ key: CodingKeys) throws -> Int { try c.decodeIfPresent(Int.self, forKey: key) ?? 0 }
+        events = try n(.events); input = try n(.input); cacheWrite = try n(.cacheWrite); cacheRead = try n(.cacheRead); output = try n(.output)
+        owedMicroUsd = try n(.owedMicroUsd); includedMicroUsd = try n(.includedMicroUsd); unpriced = try n(.unpriced); unvalued = try n(.unvalued)
+        estimated = try n(.estimated); unknownBilling = try n(.unknownBilling); partial = try n(.partial); unseen = try n(.unseen)
     }
 
     public static func dollars(_ micro: Int) -> String { String(format: "$%.2f", Double(micro) / 1_000_000) }
@@ -123,6 +160,7 @@ public struct CostQuality: Codable, Sendable, Equatable {
         self.events = events; self.runs = runs; self.moreEvents = moreEvents; self.moreRuns = moreRuns
     }
 
+    // theirs: server/src/services/cost-data-quality.ts#costDataQualityReport at dadbc495
     public static func reason(billing: Engine.BillingType, state: CostState, model: String) -> Reason? {
         if billing == .unknown { return .unknownBilling }
         guard state == .unpriced, billing != .subscriptionIncluded, billing != .fixed else { return nil }

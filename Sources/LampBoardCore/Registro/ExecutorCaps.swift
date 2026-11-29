@@ -139,8 +139,6 @@ public enum ExecutorCaps {
             case quotaExhausted
             /// The task itself.
             case blocked
-            /// The account is signed out: a step only the person takes, one per account.
-            case signIn
         }
         public var kind: Kind
         public var reason: String

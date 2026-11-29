@@ -78,9 +78,11 @@ public enum SessionHandoff {
         }
         for index in spend {
             let entry = entries[index]
-            let clipped = entry.body.count > entryMaxChars
+            // Secrets out first, then cut: a cut would leave the half of one.
+            let whole = SecretRedaction.text(entry.body, known: [])
+            let clipped = whole.count > entryMaxChars
             // The start and the latest direction of an exceptionally long message.
-            let body = clipped ? String(entry.body.prefix(headChars)) + "\n[content omitted]\n" + String(entry.body.suffix(tailChars)) : entry.body
+            let body = clipped ? String(whole.prefix(headChars)) + "\n[content omitted]\n" + String(whole.suffix(tailChars)) : whole
             kept[index] = Rendered(kind: index == people.first ? "original_request" : entry.kind, id: entry.id, body: body, truncated: clipped)
             show()
             // Room for the final omission count, multi-byte text included.

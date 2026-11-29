@@ -142,7 +142,7 @@ public struct RunCosts {
         }
         guard let applied = read.applied, !(applied.receipt.complete == false && (applied.receipt.tokens?.total ?? 0) == 0 && applied.receipt.knownMicroUsd == nil) else {
             // It was refused before anything ran, or nothing says.
-            let nothing = run.workStarted == false || (run.startedAt == nil && run.state != .unknown)
+            let nothing = run.workStarted == false || (run.startedAt == nil && ![.unknown, .succeeded].contains(run.state))
             return try stand(run, nothing ? .none : .waiting, tx: tx)
         }
         let execution = try tx.get(Engine.Execution.self, run.execution)

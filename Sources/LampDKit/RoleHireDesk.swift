@@ -161,7 +161,9 @@ public struct RoleHireDesk {
     public func round() {
         guard let engine = try? Store.open(paths), let since = try? since(engine) else { return }
         for entry in RegistroStore(paths: paths).state().all {
-            guard RoleProposal.stage(of: entry) == .preparing, let at = entry.closed?.at, at >= since, entry.settledAt == nil else { continue }
+            guard RoleProposal.stage(of: entry) == .preparing, let at = entry.closed?.at, entry.settledAt == nil,
+                  // Begun here it is this machine's, whenever its yes was said.
+                  at >= since || (try? engine.read({ try $0.get(Hire.self, entry.item.id) != nil })) == true else { continue }
             run(entry.item.id)
         }
     }
@@ -288,8 +290,20 @@ public struct RoleHireDesk {
         guard let standing = try EngineRoleStore(engine).standing(id) else { return try fail(trying, "\(hire.role) has no life: its row is gone", engine) }
         if standing.state == .ready { return try set(trying, .ready, engine) }
         // Held or stopped on the way: it goes on when the hold is gone.
-        if standing.error == nil, standing.state.isPending || standing.state == .paused { return try set(trying, .written, engine) }
+        if standing.error == nil, standing.state.isPending || standing.state == .paused {
+            if let why = standing.holds.contains(.budget) ? "its cap is reached" : standing.state == .verifying ? standing.operation?.pendingReason : nil { waits(trying, why) }
+            return try set(trying, .written, engine)
+        }
         return try fail(trying, standing.error ?? "\(hire.role) is \(standing.state.rawValue)", engine)
+    }
+
+    /// Why it is not ready yet, when it is the person's to do something about; once.
+    func waits(_ hire: Hire, _ why: String) {
+        let store = RegistroStore(paths: paths), id = hire.messageId + "-waits"
+        guard store.state()[hire.item]?.thread.contains(where: { $0.message.id == id }) == false else { return }
+        let at = max(now(), hire.updatedAt)
+        try? store.append(RegistroEvent(at: at, .said(item: hire.item, message: ItemMessage(id: id, by: "agent", name: RoleProposal.maker,
+            text: "\(hire.proposal.name) is in the team and not tested yet: \(why). It is tested when that is over.", at: at), back: nil)))
     }
 
     /// What came of it, on the item: settled when the role is ready, the person's again

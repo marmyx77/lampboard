@@ -14,8 +14,9 @@ public enum BudgetCommand {
             public var observed: BudgetObserved
             /// `ok`, `warning`, `reached`, `off`, `closed`, `unknown`.
             public var state: String
-            public var left: Int
-            public var percent: Int
+            /// Null when it is not known, never zero.
+            public var left: Int?
+            public var percent: Int?
             public var words: String
             /// What a raise would offer.
             public var suggested: Int
@@ -36,8 +37,9 @@ public enum BudgetCommand {
             let state = policy.closed ? "closed" : !policy.isActive || policy.amount == 0 ? "off" : !observed.known ? "unknown"
                 : policy.reached(observed) ? "reached" : observed.total >= policy.warnAt ? "warning" : "ok"
             let stopped = try book.stops("policy = ? AND claim = 'none' AND state != 'void'", [.text(policy.id)]).count
-            return .init(policy: policy, observed: observed, state: state, left: max(0, policy.amount - observed.total),
-                         percent: policy.amount > 0 ? observed.total * 100 / policy.amount : 0, words: policy.words, suggested: policy.suggested(observed), stopped: stopped)
+            let seen = observed.known && !(observed.total == 0 && observed.liveUnpriced > 0)
+            return .init(policy: policy, observed: observed, state: state, left: seen ? max(0, policy.amount - observed.total) : nil,
+                         percent: seen && policy.amount > 0 ? observed.total * 100 / policy.amount : nil, words: policy.words, suggested: policy.suggested(observed), stopped: stopped)
         }
         let open = try book.incidents(open: true)
         func held(_ kind: BudgetScope.Kind) -> Int { Set(cards.filter { $0.state == "reached" && $0.policy.scope.kind == kind }.map(\.policy.scope)).count }
@@ -61,7 +63,7 @@ public enum BudgetCommand {
                 let rows = try store.read { try $0.query("SELECT at, by, action, policy, details FROM budgetLog ORDER BY id DESC LIMIT 100") }
                 return Output(rows.isEmpty ? "nothing was done yet" : rows.map { r in ["at", "by", "action", "policy", "details"].compactMap { r[$0]?.text }.joined(separator: "  ") }.joined(separator: "\n"))
             case "set":
-                out = try set(options, store: store, zone: zone, windows: windows)
+                out = try set(options, store: store, paths: paths, zone: zone, windows: windows)
             case "raise":
                 guard let id = options["incident"], let text = options["amount"] else { return Output("budget raise --incident id --amount n", code: 2) }
                 out = try store.write { tx in
@@ -70,7 +72,8 @@ public enum BudgetCommand {
                     guard let amount = amount(text, policy.metric) else { throw BudgetBook.Refusal("\(text) is no amount of \(policy.metric.rawValue)") }
                     let raised = try book.raise(incident, to: amount, by: "person", note: options["note"])
                     let going = try book.stops("incident = ? AND claim = 'pending'", [.text(id)]).count
-                    return Output("\(raised.words); \(going) task\(going == 1 ? "" : "s") it stopped go\(going == 1 ? "es" : "") on at the next round")
+                    let when = LampDConfig.load(paths.configFile).config.executor ? "at the next round" : "when the executor is on (it is off: nothing starts)"
+                    return Output("\(raised.words); \(going) task\(going == 1 ? "" : "s") it stopped go\(going == 1 ? "es" : "") on \(when)")
                 }
             case "keep":
                 guard let id = options["incident"] else { return Output("budget keep --incident id", code: 2) }
@@ -100,7 +103,7 @@ public enum BudgetCommand {
         return (incident, policy)
     }
 
-    private static func set(_ o: [String: String], store: Store, zone: TimeZone, windows: @escaping BudgetBook.Windows) throws -> CostsCommand.Output {
+    private static func set(_ o: [String: String], store: Store, paths: LampDPaths, zone: TimeZone, windows: @escaping BudgetBook.Windows) throws -> CostsCommand.Output {
         guard let scope = o["scope"].flatMap(BudgetScope.init) else { return Output("--scope takes role:p/r, project:p, account:a or machine", code: 2) }
         guard let metric = BudgetPolicy.Metric(rawValue: o["metric"] ?? "tokens") else { return Output("--metric takes tokens, owed, worth or percent", code: 2) }
         guard let window = CostWindow(rawValue: o["window"] ?? (scope.kind == .project ? "lifetime" : "month")) else { return Output("--window takes 5h, 7d, week, month or lifetime", code: 2) }
@@ -130,8 +133,12 @@ public enum BudgetCommand {
             guard let rule = BudgetPolicy.Unpriced(rawValue: text) else { throw BudgetBook.Refusal("--unpriced takes block or allow") }
             change.unpriced = rule
         }
+        change.zone = o["zone"]
         let asked = change
-        let policy = try store.write { try BudgetBook($0, windows: windows).set(scope, metric, window, zone: o["zone"] ?? zone.identifier, asked, by: "person") }
+        let policy = try store.write { tx in
+            if let why = try BudgetScopes.refusal(scope, tx, paths: paths) { throw BudgetBook.Refusal(why) }
+            return try BudgetBook(tx, windows: windows).set(scope, metric, window, zone: o["zone"] ?? zone.identifier, asked, by: "person")
+        }
         return Output(policy.amount == 0 || !policy.isActive ? "off: \(policy.words)" : policy.words)
     }
 
@@ -149,10 +156,13 @@ public enum BudgetCommand {
         guard !o.cards.isEmpty else { return ["no caps"] }
         var out = o.cards.map { card -> String in
             let p = card.policy
-            let seen = card.state == "unknown" ? "its window cannot be read" : "\(p.said(card.observed.total)) (\(card.percent)%)"
-                + (card.observed.live > 0 ? ", \(p.said(card.observed.live)) of it going on" : "")
-                + (card.observed.unpriced > 0 ? ", \(card.observed.unpriced) with no price" : "")
-                + (card.observed.uncounted > 0 ? ", \(card.observed.uncounted) runs not counted" : "")
+            let o = card.observed
+            let figure = card.percent.map { "\(p.said(o.total)) (\($0)%)" } ?? (o.known ? "not known" : "its window cannot be read")
+            let seen = figure + (o.live > 0 ? ", \(p.said(o.live)) of it going on" : "")
+                + (o.liveUnpriced > 0 ? ", \(o.liveUnpriced) going on at a price nobody knows" : "")
+                + (o.unpriced > 0 ? ", \(o.unpriced) with no price" : "")
+                + (o.uncounted > 0 ? ", \(o.uncounted) runs not counted" : "")
+                + (card.stopped > 0 ? ", \(card.stopped) stopped and waiting for you" : "")
             return "\(card.state)  \(p.words): \(seen)"
         }
         out += o.incidents.map { "\($0.threshold == .hard ? "asks" : "warned")  \($0.policy)  \($0.id)" }

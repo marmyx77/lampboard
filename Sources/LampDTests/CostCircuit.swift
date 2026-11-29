@@ -51,6 +51,8 @@ struct CostCircuit {
         done
         [ "$show" ] && echo "$found"; exit 0
         """)
+        try? TeamsConfig(projects: ["shop": .init(mode: .org, director: "ceo", folder: c.folder, roles: ["ceo", "cto", "cfo"])]).encoded()
+            .write(to: URL(fileURLWithPath: c.paths.teamsFile))
         // «slow» goes on until «go» is there; each step spends what the file says.
         c.claude("echo init")
         return c
@@ -148,12 +150,16 @@ enum CostCircuitSuite {
                 t.expect(c.until { (c.costs()?.total.events ?? 0) > 0 }, "counted at its end")
                 let total = c.costs()?.total
                 t.expectEqual(total?.input, 30)
-                t.expectEqual(total?.owedMicroUsd, 300_000)
+                t.expectEqual(c.costs(["--by", "model"])?.rows.map(\.key).sorted(), ["a", "b"], "the split per model, from the run's own receipts")
+                t.expectEqual(c.costs(["--by", "model"])?.rows.map(\.totals.input).sorted(), [10, 20])
+                t.expectEqual(c.costs(["--by", "biller"])?.rows.map(\.key), ["anthropic"])
+                t.expectEqual(total?.includedMicroUsd, 300_000, "no key in its environment: the plan's")
+                t.expectEqual(total?.owedMicroUsd, 0)
                 t.expectEqual(c.lampd(["round"]).code, 0)
                 t.expectEqual(c.lampd(["costs", "--count-again", "--period", "all", "--json"]).code, 0)
                 t.expectEqual(c.costs()?.total, total, "the round and «count again» add nothing")
                 let words = c.lampd(["costs", "--period", "all"]).out
-                t.expect(words.contains("30 tokens (input 30, cache written 0, cache read 0, output 0); owed $0.30"), words)
+                t.expect(words.contains("30 tokens (input 30, cache written 0, cache read 0, output 0); owed $0.00; in a plan, worth $0.30 at the list price and not owed"), words)
                 t.expectEqual(c.lampd(["costs", "--from", "2026-02-30"]).code, 2)
                 t.expectEqual(c.lampd(["costs", "--by", "nothing"]).code, 2)
                 t.expectEqual(c.lampd(["costs", "--gaps"]).code, 0)
@@ -163,7 +169,6 @@ enum CostCircuitSuite {
             with(t) { c in
                 let config = #"{"registro":true}"#
                 try Data(config.utf8).write(to: URL(fileURLWithPath: c.paths.configFile))
-                try TeamsConfig(projects: ["shop": .init(mode: .org, director: "ceo", folder: c.folder)]).encoded().write(to: URL(fileURLWithPath: c.paths.teamsFile))
                 _ = try Store.open(c.paths)
                 CostLedgerSuite.transcript(c.paths, [CostLedgerSuite.line("m1", at: Date(), input: 7, cwd: c.folder)], folder: c.folder)
                 for _ in 0..<2 { t.expectEqual(c.lampd(["round"]).code, 0) }

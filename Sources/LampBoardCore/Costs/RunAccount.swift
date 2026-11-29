@@ -30,6 +30,7 @@ public struct RunAccount: Sendable, Equatable {
     public var debts: [String] = []
 
     /// - Parameter receipts: in the order they came.
+    // theirs: server/src/services/run-cost-accounting.ts#accountRunCost at dadbc495
     public static func read(_ receipts: [KeptReceipt]) -> RunAccount {
         guard let first = receipts.first(where: { $0.receipt.complete }) else { return partial(receipts) }
         var out = RunAccount()

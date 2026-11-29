@@ -15,8 +15,9 @@ extension BudgetBook {
         }
     }
 
+    // theirs: server/src/services/budget-exposure.ts#readObservedSpends at dadbc495
     public func observe(_ policy: BudgetPolicy) throws -> BudgetObserved {
-        if policy.metric == .percent { return percent(policy) }
+        if policy.metric == .percent { return try percent(policy) }
         let span = policy.window.span(at: tx.at, zone: policy.timeZone)
         let (scope, values) = Self.condition(policy.scope, "costEvents")
         let sum: String
@@ -35,33 +36,46 @@ extension BudgetBook {
         """, values + [.text(EngineRowCodec.stamp(span.start)), .text(EngineRowCodec.stamp(span.end))]).first
         let going = try exposure(policy)
         return BudgetObserved(ledger: row?["total"]?.int ?? 0, live: going.live, held: going.held, unpriced: row?["unpriced"]?.int ?? 0,
-                              uncounted: try uncounted(policy, span), windowStart: span.start, windowEnd: span.end)
+                              uncounted: try uncounted(policy, span), liveUnpriced: going.unpriced, windowStart: span.start, windowEnd: span.end)
     }
 
-    private func percent(_ policy: BudgetPolicy) -> BudgetObserved {
+    private func percent(_ policy: BudgetPolicy) throws -> BudgetObserved {
         let long = policy.window == .fiveHours ? ExecutorCaps.session : ExecutorCaps.week
-        guard let read = windows(policy.scope.account, policy.window) else {
-            return BudgetObserved(ledger: 0, known: false, windowStart: tx.at, windowEnd: tx.at)
+        if let read = windows(policy.scope.account, policy.window), read.resetsAt.map({ $0 > tx.at }) ?? true {
+            let end = read.resetsAt ?? tx.at.addingTimeInterval(long)
+            return BudgetObserved(ledger: read.percent, windowStart: end.addingTimeInterval(-long), windowEnd: end)
         }
-        // Read before its reset, and the reset has passed: what it said is of another window.
-        if let reset = read.resetsAt, reset <= tx.at { return BudgetObserved(ledger: 0, known: false, windowStart: reset, windowEnd: reset) }
-        let end = read.resetsAt ?? tx.at.addingTimeInterval(long)
-        return BudgetObserved(ledger: read.percent, windowStart: end.addingTimeInterval(-long), windowEnd: end)
+        // Not read now: what was read and reached the cap stands until its own reset.
+        // Nothing else is a figure.
+        let held = try incidents(policy.id).last { $0.threshold == .hard && $0.state != .resolved && $0.windowEnd > tx.at }
+        if let held { return BudgetObserved(ledger: held.observed, windowStart: held.windowStart, windowEnd: held.windowEnd) }
+        return BudgetObserved(ledger: 0, known: false, windowStart: tx.at, windowEnd: tx.at)
     }
 
     /// What goes on and is in no event: each run once, by the larger of what is
-    /// held for it and what it was seen to spend. Both replaced by its event.
-    private func exposure(_ policy: BudgetPolicy) throws -> (live: Int, held: Int) {
+    /// held for it and what it was seen to spend, less what is already charged of
+    /// it (a run nothing says ended may have been, and spends on).
+    private func exposure(_ policy: BudgetPolicy) throws -> (live: Int, held: Int, unpriced: Int) {
         let column = policy.metric == .tokens ? "l.tokens" : policy.metric == .owed ? "l.owed" : "l.worth"
+        let sum = policy.metric == .tokens ? "sum(e.input + e.cacheWrite + e.cacheRead + e.output)"
+            : policy.metric == .owed ? "sum(CASE WHEN e.billing IN (\(Self.owed)) THEN e.microUsd END)" : "sum(e.microUsd)"
         let (scope, values) = Self.condition(policy.scope, "r")
         let open = (RunState.live + [.queued, .scheduled, .unknown]).map { "'\($0.rawValue)'" }.joined(separator: ", ")
         let row = try tx.query("""
-        SELECT coalesce(sum(coalesce(\(column), 0)), 0) AS live, coalesce(sum(max(coalesce(\(column), 0), coalesce(h.amount, 0))), 0) AS held
-        FROM runs r LEFT JOIN budgetLive l ON l.run = r.id LEFT JOIN budgetReservations h ON h.run = r.id AND h.policy = ?
-        WHERE \(scope) AND (r.state IN (\(open)) OR NOT EXISTS (SELECT 1 FROM costRuns c WHERE c.run = r.id))
-            AND (l.run IS NOT NULL OR h.run IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM costEvents e WHERE e.run = r.id)
+        SELECT coalesce(sum(spent), 0) AS live, coalesce(sum(max(spent, hold)), 0) AS held, coalesce(sum(blind), 0) AS blind FROM (
+            SELECT max(0, coalesce(seen, 0) - charged) AS spent,
+                CASE WHEN state = 'unknown' AND charged > 0 THEN 0 ELSE max(0, kept - charged) END AS hold,
+                CASE WHEN tokens > 0 AND seen IS NULL AND charged = 0 THEN 1 ELSE 0 END AS blind
+            FROM (
+                SELECT r.state AS state, \(column) AS seen, coalesce(l.tokens, 0) AS tokens, coalesce(h.amount, 0) AS kept,
+                    coalesce((SELECT \(sum) FROM costEvents e WHERE e.run = r.id AND NOT EXISTS (SELECT 1 FROM costEvents later WHERE later.supersedes = e.id)), 0) AS charged
+                FROM runs r LEFT JOIN budgetLive l ON l.run = r.id LEFT JOIN budgetReservations h ON h.run = r.id AND h.policy = ?
+                WHERE \(scope) AND (l.run IS NOT NULL OR h.run IS NOT NULL)
+                    AND (r.state IN (\(open)) OR (NOT EXISTS (SELECT 1 FROM costRuns c WHERE c.run = r.id) AND NOT EXISTS (SELECT 1 FROM costEvents e WHERE e.run = r.id)))
+            )
+        )
         """, [.text(policy.id)] + values).first
-        return (row?["live"]?.int ?? 0, row?["held"]?.int ?? 0)
+        return (row?["live"]?.int ?? 0, row?["held"]?.int ?? 0, policy.metric == .tokens ? 0 : row?["blind"]?.int ?? 0)
     }
 
     private func uncounted(_ policy: BudgetPolicy, _ span: CostWindow.Span) throws -> Int {
@@ -87,6 +101,7 @@ extension BudgetBook {
     /// - Parameters:
     ///   - run: the run it would be: what is held for it is held in this transaction.
     ///   - budget: the tokens it may spend, when it says so.
+    // theirs: server/src/services/budgets.ts#evaluateAdmission at dadbc495
     public func admit(_ work: BudgetWork, run: String, budget: Int? = nil) throws -> Block? {
         let over = try policies(over: work)
         for policy in over where policy.isActive {
@@ -106,9 +121,11 @@ extension BudgetBook {
 
     /// Looked at again before the process starts: what was admitted goes on
     /// unless its cap was reached meanwhile (E-B1's final handoff).
-    public func recheck(_ work: BudgetWork) throws -> Block? {
+    // theirs: server/src/services/budgets.ts#recheckAdmittedRunBudgetReadOnly at dadbc495
+    /// - Parameter admitted: false for what was never admitted: what the runs that go on hold is not its to take.
+    public func recheck(_ work: BudgetWork, admitted: Bool = true) throws -> Block? {
         for policy in try policies(over: work) where policy.isActive {
-            guard let why = policy.refusal(try observe(policy), admitted: true) else { continue }
+            guard let why = policy.refusal(try observe(policy), admitted: admitted) else { continue }
             try evaluate([policy])
             return Block(policy: policy, reason: why, incident: try openIncident(policy))
         }
@@ -130,7 +147,8 @@ extension BudgetBook {
         if let last = known?["seq"]?.int, seq <= last { return }
         var spend = known?["spend"]?.text.flatMap { try? RunCosts.decoder.decode([String: LiveSpend].self, from: Data($0.utf8)) } ?? [:]
         var owed = spend["owed"] ?? LiveSpend(), worth = spend["worth"] ?? LiveSpend()
-        owed.observe(attempt, receipt)
+        // How it is billed is not known: owed, at the list price, until somebody says otherwise (D256).
+        owed.observe(attempt, receipt.billing == .unknown ? Self.atList(receipt) : receipt)
         worth.observe(attempt, Self.atList(receipt))
         spend = ["owed": owed, "worth": worth]
         // The counters themselves, for settling a run that leaves nothing more.
@@ -148,7 +166,7 @@ extension BudgetBook {
     private static func atList(_ r: CostReceipt) -> CostReceipt {
         var out = r
         if out.knownMicroUsd == nil, let tokens = r.tokens { out.microUsd = RateCard.listValue(model: r.model, tokens: tokens)?.microUsd }
-        if out.billing == .subscriptionIncluded { out.billing = .credits }
+        if out.billing == .subscriptionIncluded || out.billing == .unknown { out.billing = .credits }
         return out
     }
 

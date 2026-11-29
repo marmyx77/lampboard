@@ -79,22 +79,48 @@ public struct CostReceipt: Codable, Sendable, Equatable {
     public static let mixed = "mixed"
 
     /// What it cost: the discounted figure before the list one; nil when none is.
+    // theirs: server/src/services/heartbeat/run-state.ts#resolveCacheAdjustedCostUsd at dadbc495
     public var knownMicroUsd: Int? { billedMicroUsd ?? microUsd }
 
     /// How sure its cost is. A zero that was said is a price; tokens with none are not.
+    // theirs: server/src/services/heartbeat/run-state.ts#resolveLedgerCostStatus at dadbc495
     public var state: CostState {
         knownMicroUsd == nil ? .unpriced : estimated ? .estimated : .reported
     }
 
     /// The parts it divides into: one per model when they were all said, the
-    /// whole otherwise. A split that does not add up is not used.
+    /// whole otherwise. A split whose tokens do not add up is not used; what the
+    /// source billed over the parts' prices is a part of its own, and one part
+    /// with no price is the rest of the whole: what was billed is never less, and
+    /// never more, than what was said.
     public var shares: [Share] {
         let whole = Share(model: model, tokens: tokens ?? TaskTokens(), microUsd: knownMicroUsd)
-        guard !split.isEmpty else { return [whole] }
+        guard !split.isEmpty, Set(split.map(\.model)).count == split.count else { return [whole] }
         if let tokens, split.reduce(0, { $0 + $1.tokens.total }) != tokens.total { return [whole] }
-        let names = Set(split.map(\.model))
-        return names.count == split.count ? split : [whole]
+        guard let billed = knownMicroUsd else { return split }
+        let left = billed - split.reduce(0) { $0 + ($1.microUsd ?? 0) }
+        let unpriced = split.indices.filter { split[$0].microUsd == nil }
+        // Each part was rounded to a millionth by itself.
+        if unpriced.isEmpty, abs(left) <= split.count { return Self.rounded(split, left: left) }
+        guard left >= 0, unpriced.count <= 1 else { return [Share(model: Self.mixed, tokens: whole.tokens, microUsd: billed)] }
+        var out = split
+        if let one = unpriced.first { out[one].microUsd = left } else {
+            guard !split.contains(where: { $0.model == Self.unattributed }) else { return [Share(model: Self.mixed, tokens: whole.tokens, microUsd: billed)] }
+            out.append(Share(model: Self.unattributed, tokens: TaskTokens(), microUsd: left))
+        }
+        return out
     }
+
+    /// The millionths rounding left over, on the largest part.
+    private static func rounded(_ split: [Share], left: Int) -> [Share] {
+        guard left != 0, let most = split.indices.max(by: { (split[$0].microUsd ?? 0) < (split[$1].microUsd ?? 0) }) else { return split }
+        var out = split
+        out[most].microUsd = max(0, (out[most].microUsd ?? 0) + left)
+        return out
+    }
+
+    /// What was billed of a run and no model says is its own.
+    public static let unattributed = "unattributed"
 
     /// Dollars as a source says them, in millionths; nil for what is no price.
     public static func micro(_ usd: Double?) -> Int? {

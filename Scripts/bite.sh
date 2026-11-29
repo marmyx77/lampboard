@@ -699,7 +699,7 @@ protect Sources/LampBoardCore/Probe/ClaudeEnvironmentTest.swift
 attack_swift "a passed hello taken from an answer that is an error" "an error is no hello" 1 <<'PY'
 p = "Sources/LampBoardCore/Probe/ClaudeEnvironmentTest.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("default: return output.exitCode == 0 && !(result?[\"is_error\"] as? Bool == true) ? .none : .other", "default: return output.exitCode == 0 ? .none : .other", 1))
+open(p, "w").write(s.replace("default: return output.exitCode == 0 && !(stream.result?[\"is_error\"] as? Bool == true) ? .none : .other", "default: return output.exitCode == 0 ? .none : .other", 1))
 PY
 
 protect Sources/LampBoardCore/Lifecycle/RoleStanding.swift
@@ -713,7 +713,8 @@ protect Sources/LampBoardCore/Teams/RoleChain.swift
 attack_swift "a chain that does not see a manager who is over" "a healthy chain has nothing to mend" 1 <<'PY'
 p = "Sources/LampBoardCore/Teams/RoleChain.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("            if over.contains(slug) { broke(.terminated, slug) }\n", "", 1))
+open(p, "w").write(s.replace("status: over.contains($0.slug) ? .terminated : paused", "status: paused", 1))
+PY
 
 chapter "What was spent, and the caps"
 
@@ -1124,6 +1125,46 @@ attack_swift "the tunnel's ssh told to run no command" "no -N, the command last"
 p = "Sources/LampBoardCore/V1/MacNodeLink.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("        SSHHardening.options + [\n", '        ["-N"] + SSHHardening.options + [\n', 1))
+PY
+
+# D215: a result that says success is a success, whatever the process exits with.
+protect Sources/LampBoardCore/Registro/RunFailure.swift
+attack_swift "a success judged by its exit" "a result that says success is a success whatever the exit" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/RunFailure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if succeeded(trace.result) { return refused ? refusal : nil }', 'if succeeded(trace.result), trace.exitCode == 0 { return refused ? refusal : nil }', 1))
+PY
+
+# D215: the structured fields decide before any words.
+protect Sources/LampBoardCore/Run/ClaudeErrorEvidence.swift
+attack_swift "the typed fields of an API error not read" "E-F6" 1 <<'PY'
+p = "Sources/LampBoardCore/Run/ClaudeErrorEvidence.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let kind, let cls = Self.kinds[kind] { return (cls, nil) }', '', 1))
+PY
+
+# D215: an MCP server's 401 signs nobody out.
+protect Sources/LampBoardCore/Registro/RunFailure.swift
+attack_swift "a tool's stderr read beside the provider's words" "what is not the provider's is not read" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/RunFailure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard !trace.worked, trace.signal == nil,', 'guard trace.signal == nil,', 1))
+PY
+
+# E22: U+2028 is a character of a JSON string, not the end of a line.
+protect Sources/LampBoardCore/Run/ClaudeStreamReader.swift
+attack_swift "a record split at U+2028" "a line ends at a newline and at nothing else" 1 <<'PY'
+p = "Sources/LampBoardCore/Run/ClaudeStreamReader.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('text.utf8.split(separator: 0x0A).map { String(decoding: $0.last == 0x0D ? $0.dropLast() : $0, as: UTF8.self) }', 'text.split(whereSeparator: \\.isNewline).map(String.init)', 1))
+PY
+
+# D215: what a process prints sends the person to the provider's own site and nowhere else.
+protect Sources/LampBoardCore/Registro/RunFailurePatterns.swift
+attack_swift "a sign-in link to anybody's site" "on the provider" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/RunFailurePatterns.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(?:[a-z0-9-]+\\.)*(?:claude\\.ai', '(?:[a-z0-9.-]*)(?:claude\\.ai', 1))
 PY
 
 # ADR-69, B1: a deadline that runs whatever the act is.
@@ -2273,6 +2314,70 @@ s = open(p).read()
 open(p, "w").write(s.replace("| `succeeded` | nothing |", "| `succeeded` | `stop` → `cancelled` |", 1))
 PY
 
+# D216: a run is stopped whole.
+protect Sources/LampDKit/RunProcessTable.swift
+attack_platform Scripts/test-lampd.sh "a stop that signals the process and not what it started" "past the deadline the whole group" <<'PY'
+p = "Sources/LampDKit/RunProcessTable.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('kill(-group, number)\n        guard Self.pids() != nil else { return }\n        for entry in alive() { kill(entry.pid, number) }', 'kill(group, number)', 1))
+PY
+
+# D216: what led a session of its own is found by the run's mark.
+protect Sources/LampDKit/RunProcessTable.swift
+attack_platform Scripts/test-lampd.sh "a tool's own session left behind" "a child that left the group" <<'PY'
+p = "Sources/LampDKit/RunProcessTable.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('$0.split(separator: "\\0").contains { $0 == "\\(RunEnvironment.mark)=\\(mark)" }', '$0.isEmpty', 1))
+PY
+
+# D216: SIGTERM, the grace, SIGKILL.
+protect Sources/LampDKit/RunSupervision.swift
+attack_platform Scripts/test-lampd.sh "a run that never answers SIGTERM" "one that ignores SIGTERM is killed" <<'PY'
+p = "Sources/LampDKit/RunSupervision.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('killed = true\n        table.signal(SIGKILL)', 'killed = true', 1))
+PY
+
+# D216: a run gets nothing of the session lampd was started in.
+protect Sources/LampDKit/RunEnvironment.swift
+attack_platform Scripts/test-lampd.sh "a session's token handed to a run" "E-E4" <<'PY'
+p = "Sources/LampDKit/RunEnvironment.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('for (key, value) in over { out[key] = value }\n        for key in nesting + serviceManager { out[key] = nil }', 'for (key, value) in over { out[key] = value }', 1))
+PY
+
+# D217: a dead session is replaced only when nothing was done.
+protect Sources/LampDKit/ClaudeRunner.swift
+attack_platform Scripts/test-lampd.sh "a run that had worked started again" "a run that had done something is not started again" <<'PY'
+p = "Sources/LampDKit/ClaudeRunner.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('code.healsWithFreshSession, !first.worked,', 'code.healsWithFreshSession, first.worked || !first.worked,', 1))
+PY
+
+# D215: a failure with no class surfaces.
+protect Sources/LampDKit/TaskExecutor+Failure.swift
+attack_platform Scripts/test-lampd.sh "a failure nobody can name, shown to nobody" "no failed task is silent" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Failure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard failed, let failure = result.failure else { return }', 'guard failed, let failure = result.failure, failure.code == .refusal else { return }', 1))
+PY
+
+# D216: a run killed outright still counts.
+protect Sources/LampDKit/TaskExecutor+Reap.swift
+attack_platform Scripts/test-lampd.sh "what a killed run had spent, lost" "everything killed outright at half" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Reap.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('run = RunCheckpoints(paths: paths).lost(run)', '_ = RunCheckpoints(paths: paths)', 1))
+PY
+
+# D219: secrets out first, then cut.
+protect Sources/LampBoardCore/Registro/ClaudeTaskRun.swift
+attack_platform Scripts/test-lampd.sh "a run's failure said with the value it was given" "a run that says what it read in a .env" <<'PY'
+p = "Sources/LampBoardCore/Registro/ClaudeTaskRun.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("String(SecretRedaction.text(said, known: known).prefix(300))", "String(SecretRedaction.text(said, known: []).prefix(300))", 1))
+PY
+
 chapter "lampd's contract timer"
 
 # The four defects of the contract check read for the node in W0 (E5), each
@@ -2566,7 +2671,7 @@ protect Sources/LampDKit/Costs/TranscriptCosts.swift
 attack_platform Scripts/test-lampd.sh "a run's own messages counted beside its receipt" "a run's own messages are in its receipt" <<'PY'
 p = "Sources/LampDKit/Costs/TranscriptCosts.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if message.headless { try aside", "if message.headless, message.at < .distantPast { try aside", 1))
+open(p, "w").write(s.replace("if try isARuns(message, source: source, tx: tx) {", "if try message.at < .distantPast && isARuns(message, source: source, tx: tx) {", 1))
 PY
 
 protect Sources/LampDKit/Budgets/BudgetBook+Stops.swift
@@ -2581,6 +2686,42 @@ attack_platform Scripts/test-lampd.sh "a run that goes on past its cap" "a run i
 p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if stopping { return true }", "if stopping { return false }", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetedProcess.swift
+attack_platform Scripts/test-lampd.sh "a run looked at now and then under a cap" "the bound of N runs under a cap of A" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard due || (grew && capped)", "guard due || (grew && capped && written == 0)", 1))
+PY
+
+protect Sources/LampDKit/Costs/HelloCosts.swift
+attack_platform Scripts/test-lampd.sh "a hello asked at a cap" "at the cap it is not asked" <<'PY'
+p = "Sources/LampDKit/Costs/HelloCosts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return .refused(block.reason) }", "_ = block }", 1))
+PY
+
+# A cap's card is lampd's alone (D258): the fence, from its three sides.
+protect Sources/LampDKit/Budgets/BudgetItems.swift
+attack_platform Scripts/test-lampd.sh "an amount nobody offered taken from a card" "the raise of a card may be any amount" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetItems.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("entry.item.options.contains(where: { $0.id == said }) else", "!entry.item.options.isEmpty else", 1))
+PY
+
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent answering a cap's card" "every word of an agent's on a cap's card is refused" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let why = PersonOnly.refusal(caller(), to: \"answer for a cap\")", "let why = PersonOnly.refusal(caller(), to: \"answer for a cap\"), why.isEmpty", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetBook.swift
+attack_platform Scripts/test-lampd.sh "«keep stopped» that leaves a raise to go" "keep" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetBook.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("try stay(policy, incident)", "", 1))
 PY
 
 fi

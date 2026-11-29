@@ -1,7 +1,7 @@
 // Ported from Paperclip (github.com/paperclipai/paperclip),
 // server/src/services/provider-quota-reset.ts at dadbc495,
 // `parseProviderQuotaClockReset`. MIT, Copyright (c) 2025 Paperclip AI.
-// Changed: Foundation's calendar and time zones in place of Intl. See Ported/PAPERCLIP.md.
+// Changed: Foundation's calendar and time zones in place of Intl, a zone's name in any case, line by line, a clock with no zone in the caller's. See Ported/PAPERCLIP.md.
 import Foundation
 
 /// When an exhausted account comes back, read from the provider's own words:
@@ -20,10 +20,30 @@ public enum QuotaReset {
             + "(\\d{1,2})(?::(\\d{2}))?\\s*(?:([ap])\\.?\\s*m\\.?)?(?![\\d:])(?:\\s*\\(([^)]+)\\)|\\s+([A-Z]{2,5}))?",
         options: [.caseInsensitive])
 
+    /// A zone by its name, in any case: «europe/paris» is one on the Mac and not
+    /// on Linux, where names are files.
+    static func zone(_ name: String) -> TimeZone? {
+        if ["utc", "gmt", "z"].contains(name.lowercased()) { return TimeZone(secondsFromGMT: 0) }
+        if let exact = TimeZone(identifier: name) ?? TimeZone(abbreviation: name.uppercased()) { return exact }
+        let folded = name.lowercased()
+        if let known = TimeZone.knownTimeZoneIdentifiers.first(where: { $0.lowercased() == folded }) { return TimeZone(identifier: known) }
+        // Where no list is known, the names' own spelling: America/New_York.
+        let spelled = folded.split(separator: "/", omittingEmptySubsequences: false)
+            .map { $0.split(separator: "_").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: "_") }.joined(separator: "/")
+        return TimeZone(identifier: spelled)
+    }
+
     /// A clock alone is the next such wall-clock instant after `now`; a calendar
     /// date is its occurrence nearest `now` (in the past when it already went by).
-    /// A clock without a time zone is read as UTC.
-    public static func parse(_ message: String, now: Date) -> Date? {
+    /// - Parameter local: the zone of a clock with none beside it. Paperclip's
+    ///   server reads UTC, its Claude adapter the machine's own: a run's words are
+    ///   this machine's, so whoever reads those passes it.
+    public static func parse(_ message: String, now: Date, local: TimeZone = TimeZone(secondsFromGMT: 0)!) -> Date? {
+        // Line by line: the word that begins the next is no zone.
+        message.split(whereSeparator: \.isNewline).lazy.compactMap { parse(line: String($0), now: now, local: local) }.first
+    }
+
+    private static func parse(line message: String, now: Date, local: TimeZone) -> Date? {
         guard let pattern, let match = pattern.firstMatch(in: message, range: NSRange(message.startIndex..., in: message)) else { return nil }
         func group(_ i: Int) -> String? {
             guard let range = Range(match.range(at: i), in: message) else { return nil }
@@ -41,8 +61,17 @@ public enum QuotaReset {
         guard (0...59).contains(minute) else { return nil }
         var hour = meridiem.isEmpty ? hourValue : hourValue % 12
         if meridiem == "p" { hour += 12 }
-        let zoneName = (group(7) ?? group(8))?.trimmingCharacters(in: .whitespaces) ?? "UTC"
-        guard let zone = TimeZone(identifier: zoneName) ?? TimeZone(abbreviation: zoneName) else { return nil }
+        // In brackets it is a zone, and one nobody knows is no date. Bare, it is a
+        // zone only written as one («UTC», «EST»): «9pm or sooner» has none.
+        let zone: TimeZone
+        if let named = group(7)?.trimmingCharacters(in: .whitespaces) {
+            guard let known = Self.zone(named) else { return nil }
+            zone = known
+        } else if let bare = group(8), bare == bare.uppercased(), let known = Self.zone(bare) {
+            zone = known
+        } else {
+            zone = local
+        }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         func instant(_ year: Int, _ month: Int, _ day: Int) -> Date? {

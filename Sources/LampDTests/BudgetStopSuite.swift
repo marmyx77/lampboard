@@ -14,7 +14,10 @@ enum BudgetStopSuite {
 
         // MARK: stopping
 
-        TestCase("a stop is written before it is delivered, delivered again until its run ends, and rechecked (T-B08, budgets-service :547 :565)") { t in
+        TestCase("a stop is written before it is delivered, delivered again until its run ends, and rechecked (T-B08, budgets-service :547 :565, budget-cancellation :304)") { t in
+            // theirs: server/src/__tests__/budgets-service.test.ts › discards stale undelivered enforcement when a budget is raised before dispatch
+            // theirs: server/src/__tests__/budgets-service.test.ts › retains failed cancellation delivery and retries without replaying accounting
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › retains a terminal budget Stop until actual stop acknowledgement exists
             with(t) { b in
                 try b.cap(role, 100)
                 try b.run("r")
@@ -45,6 +48,8 @@ enum BudgetStopSuite {
             }
         },
         TestCase("raised before its stop was delivered: the stop is void and the run goes on; a newer cap's stop is another (budget-cancellation :36 :49)") { t in
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › rechecks stale budget enforcement before cancelling runs or queued wakes
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › does not apply an earlier enforcement generation after a budget increase
             with(t) { b in
                 try b.cap(role, 100)
                 try b.run("r")
@@ -69,6 +74,7 @@ enum BudgetStopSuite {
             }
         },
         TestCase("a committed stop outlives its cap, and stops nothing started since (budget-cancellation :284)") { t in
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › recovers a committed Stop after its policy was deleted without fencing newly admitted work
             with(t) { b in
                 try b.cap(role, 100)
                 try b.run("r")
@@ -81,7 +87,11 @@ enum BudgetStopSuite {
                 t.expectNil(try b.stops("new"))
             }
         },
-        TestCase("one that cannot be stopped goes behind the others; so many a round, and the rest the next (budget-cancellation :202 :223 :382)") { t in
+        TestCase("one that cannot be stopped goes behind the others; so many a round, and the rest the next (budget-cancellation :64 :202 :223 :382)") { t in
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › fences every affected run and queued wake before bounded provider delivery
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › drains other provider stops after a failed delivery and retries the unfinished run
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › shares four Stop slots across independent scopes and service instances
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › moves an attempted failed Stop behind another pending scope
             with(t) { b in
                 try b.cap(role, 100)
                 for i in 0..<(BudgetRound.perRound + 4) { try b.run("r\(i)") }
@@ -100,6 +110,7 @@ enum BudgetStopSuite {
             }
         },
         TestCase("a run that ended by itself first was not stopped, and is owed nothing (budget-cancellation :323)") { t in
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › reconciles normal completion before queued budget Stop using %s evidence
             with(t) { b in
                 try b.cap(role, 100)
                 try b.run("own"); try b.run("won")
@@ -118,6 +129,7 @@ enum BudgetStopSuite {
         // MARK: going on
 
         TestCase("budget-resume-continuation :93 three tasks parked, a raise: each goes on once, whoever looks and however often (E-B3)") { t in
+            // theirs: server/src/services/budget-resume-continuation.test.ts › continues each task the stop cancelled exactly once, through one continuation wake
             with(t) { b in
                 try b.cap(.project("shop"), 100)
                 for id in ["a", "b", "c"] { try b.run(id) }
@@ -139,6 +151,11 @@ enum BudgetStopSuite {
             }
         },
         TestCase("not a run a person stopped, before the raise or after it; not one that went on by hand (:162 :220 :338 :348)") { t in
+            // theirs: server/src/services/budget-resume-continuation.test.ts › does not continue %s
+            // theirs: server/src/services/budget-resume-continuation.test.ts › does not continue a run a person stopped after the resume claimed it
+            // theirs: server/src/services/budget-resume-continuation.test.ts › never claims a run a person stopped while budget enforcement also fenced it
+            // theirs: server/src/services/budget-resume-continuation.test.ts › never claims a run a person stopped
+            // theirs: server/src/services/budget-resume-continuation.test.ts › continues a run whose stop was still being delivered when the board resumed
             with(t) { b in
                 try b.cap(.project("shop"), 100)
                 for id in ["before", "after", "byhand", "budget", "other"] { try b.run(id) }
@@ -163,6 +180,10 @@ enum BudgetStopSuite {
             }
         },
         TestCase("what the role's keeper stopped for the cap goes on; for a person's pause, or both, or its end, it does not (:184 :194 :331 :338)") { t in
+            // theirs: server/src/services/budget-resume-continuation.test.ts › continues a run the agent's budget pause stopped through the lifecycle stop
+            // theirs: server/src/services/budget-resume-continuation.test.ts › continues a run an agent-scope budget pause stopped through the lifecycle stop
+            // theirs: server/src/services/budget-resume-continuation.test.ts › never claims a run a manual agent pause stopped
+            // theirs: server/src/services/budget-resume-continuation.test.ts › never claims a run a person stopped while budget enforcement also fenced it
             with(t) { b in
                 try b.cap(.project("shop"), 100)
                 let whose: [(String, String, [Engine.RoleHold])] = [("cap", "pausing", [.budget]), ("pause", "pausing", [.manual]), ("both", "pausing", [.budget, .manual]), ("end", "terminating", [])]
@@ -204,7 +225,11 @@ enum BudgetStopSuite {
                 t.expectEqual(ex.budgetBlocks(project: "shop", role: "ceo", account: "a"), "budget.blocked project:shop")
             }
         },
-        TestCase("a cap over a role tells its keeper in the same write; a project's does not; the person's hold is not touched (T-L02, agent-budget-hold-activity :45)") { t in
+        TestCase("a cap over a role tells its keeper in the same write; a project's does not; the person's hold is not touched (T-L02, agent-budget-hold-activity :25 :45, budgets-service :392, budget-evaluation-work :104)") { t in
+            // theirs: server/src/services/agent-budget-hold-activity.test.ts › records the budget pause and its release with the reason
+            // theirs: server/src/services/agent-budget-hold-activity.test.ts › records a budget hold release, not a resume, while another hold keeps the agent paused
+            // theirs: server/src/__tests__/budgets-service.test.ts › distinguishes a company budget pause from a manual company pause
+            // theirs: server/src/__tests__/budget-evaluation-work.test.ts › retains policy raise and manual pause when evaluation races them
             with(t) { b in
                 func holds() throws -> [Engine.RoleHold]? {
                     let kept = try b.store.read { try $0.get(Engine.Role.self, "shop/ceo") }
@@ -230,6 +255,9 @@ enum BudgetStopSuite {
             }
         },
         TestCase("a person's pause, STOP and the project's stop are not lifted by a raise: what they hold waits, and goes on when they go (:298 :312 :331, T-B13)") { t in
+            // theirs: server/src/services/budget-resume-continuation.test.ts › releases a stale claim while its agent is paused, so no pass is scheduled for it
+            // theirs: server/src/services/budget-resume-continuation.test.ts › waits for a paused agent to resume before filing its Retry
+            // theirs: server/src/services/budget-resume-continuation.test.ts › never claims a run a manual agent pause stopped
             with(t) { b in
                 try b.cap(.project("shop"), 100)
                 try b.run("r")
@@ -263,6 +291,7 @@ enum BudgetStopSuite {
             }
         },
         TestCase("a claim taken by a dispatcher that died goes on after a minute, and not before; a second one at once does not (:234, real moment)") { t in
+            // theirs: server/src/services/budget-resume-continuation.test.ts › releases the claim on a retryable Retry refusal, and settles it on a permanent one
             with(t) { b in
                 try b.cap(.project("shop"), 100)
                 try b.run("r")
@@ -282,7 +311,7 @@ enum BudgetStopSuite {
                 t.expectEqual(b.round(b.executor(launcher)).resumed, ["r"])
             }
         },
-        TestCase("a start that failed or never answered is not tried again by itself; one another cap holds waits") { t in
+        TestCase("a start that failed is not tried again at once; one another cap holds is that cap's") { t in
             with(t) { b in
                 try b.cap(.project("shop"), 100)
                 for id in ["fails", "silent"] { try b.run(id) }
@@ -299,7 +328,7 @@ enum BudgetStopSuite {
                 launcher.outcome = .failed("no")
                 _ = b.round(b.executor(launcher))
                 t.expectEqual(launcher.units.count, 2)
-                t.expectEqual(try b.stops("fails")?.claim, .abandoned)
+                t.expectEqual(try b.stops("fails")?.claim, .pending, "nothing of it ran: it is tried again, not at once (BudgetEdgeSuite)")
                 launcher.outcome = .launched
                 t.expectEqual(b.round(b.executor(launcher)).resumed, [])
                 t.expectEqual(launcher.units.count, 2)
@@ -337,6 +366,7 @@ enum BudgetStopSuite {
             }
         },
         TestCase("agent-budget-configuration :15 an agent changes no cap: its variable, its unit or its process each tell it; it may look (T-B15)") { t in
+            // theirs: server/src/__tests__/agent-budget-configuration.test.ts › budget authority in configuration preparation › rejects agent-originated budget changes before persistence or policy audit
             with(t) { b in
                 func why(_ env: [String: String] = [:], _ cgroup: String = "0::/user.slice/user@1000.service/app.slice", _ from: [String] = ["bash", "sshd"]) -> String? {
                     PersonOnly.refusal(Caller.of(environment: env, cgroup: cgroup, ancestors: from), to: "change a cap")
@@ -347,6 +377,7 @@ enum BudgetStopSuite {
                 t.expectNotNil(why([:], "0::/user.slice/user@1000.service/app.slice/lampboard-task-shop-ceo-1.service"))
                 t.expectNotNil(why([:], "0::/", ["bash", "claude", "bash"]))
                 t.expectNil(why([:], "0::/", ["claude-mem"]))
+                TeamSuite.teams(b.p, #"{"shop":{"mode":"org","director":"ceo"}}"#)
                 func run(_ words: [String], _ o: [String: String], agent: Bool) -> CostsCommand.Output {
                     BudgetCommand.run(words, o, flags: [], paths: b.p, zone: utc, notPerson: { agent ? "only the person may \($0)" : nil })
                 }
@@ -372,6 +403,7 @@ enum BudgetStopSuite {
             for odd in ["", "-1", "1.", ".5", "1.0000001", "1e3", "1,5", "12.5.0", "9999999999"] { t.expectNil(a(odd), odd) }
             for odd in ["1.5", "-1", "x"] { t.expectNil(a(odd, .tokens), odd) }
             with(t) { b in
+                TeamSuite.teams(b.p, #"{"shop":{"mode":"org","director":"ceo"}}"#)
                 func set(_ o: [String: String]) -> Int32 { BudgetCommand.run(["set"], o, flags: [], paths: b.p, zone: utc, notPerson: { _ in nil }).code }
                 t.expectEqual([set(["scope": "team:x"]), set(["scope": "machine", "metric": "cents"]), set(["scope": "machine", "window": "year"])], [2, 2, 2])
                 t.expectEqual([set(["scope": "machine", "amount": "1.5"]), set(["scope": "machine", "amount": "5", "hard": "maybe"]), set(["scope": "machine", "amount": "5", "warn": "x"]),

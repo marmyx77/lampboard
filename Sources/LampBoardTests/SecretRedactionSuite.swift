@@ -1,0 +1,162 @@
+import Foundation
+import LampBoardCore
+import TestKit
+
+/// Credentials out of what a run leaves (E20): Paperclip's cases,
+/// packages/adapter-utils/src/command-redaction.test.ts at dadbc495, and those of
+/// server/src/__tests__/redaction.test.ts about text. Every secret is made up.
+enum SecretRedactionSuite {
+
+    static let mark = SecretRedaction.redacted
+    static func url64(_ text: String) -> String {
+        Data(text.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+    static let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+    static func c(_ text: String) -> String { SecretRedaction.command(text) }
+    static func d(_ text: String) -> String { SecretRedaction.diagnostic(text) }
+    static func json(_ value: Any) -> String {
+        String(decoding: (try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys, .withoutEscapingSlashes])) ?? Data(), as: UTF8.self)
+    }
+
+    static let signature = String(repeating: "0123456789abcdef", count: 4)
+    static let parts = ["X-Amz-Algorithm=AWS4-HMAC-SHA256", "X-Amz-Content-Sha256=UNSIGNED-PAYLOAD",
+                        "X-Amz-Credential=ASIAEXAMPLEKEYID0001%2F20261118%2Fus-east-1%2Fs3%2Faws4_request", "X-Amz-Date=20261118T063600Z",
+                        "X-Amz-Expires=900", "X-Amz-Security-Token=IQoJb3JpZ2luEXAMPLESESSION%2Ftoken%2Bvalue%3D", "X-Amz-Signature=\(signature)",
+                        "X-Amz-SignedHeaders=host", "x-id=PutObject"]
+    static let link = "https://uploads-example.s3.us-east-1.amazonaws.com/receipts/r-1.pdf?" + parts.joined(separator: "&")
+
+    static let suite = TestSuite("Secrets taken out", [
+
+        TestCase("E-E20: explicit forms and tokens (command-redaction.test.ts:4-41)") { t in
+            let padded = url64(#" {"alg":"HS256","typ":"JWT"}"#) + ".abcdefghijk.abcdefghijkl"
+            t.expect(!c("tool --api-key-prod sensitivevalue --token-policy readable").contains("sensitivevalue"), ":4")
+            t.expect(c("tool --api-key-prod sensitivevalue --token-policy readable").contains("readable"), ":4")
+            t.expect(!c("provider \(padded)").contains(padded), ":4")
+            t.expectEqual(c("plan.security.credentials.md"), "plan.security.credentials.md", ":4")
+            t.expect(SecretRedaction.looksLikeJWT(url64(#"{"alg":"HS256"}"#) + ".e30.c2ln"), ":22")
+            t.expect(SecretRedaction.looksLikeJWT(url64(#"{"alg":"dir","enc":"A256GCM"}"#) + "..abcdefghijk.abcdefghijkl.abcdefghijk"), ":27")
+            for bad in ["eyJ..signature", "eyJ.key..ciphertext.tag", "eyJ.key.iv..tag", "eyJ.key.iv.ciphertext."] { t.expect(!SecretRedaction.looksLikeJWT(bad), ":32 — \(bad)") }
+            for name in ["api.openai.com", "agents.staging.example.com", "deployment.credentials.example.md", "example.native-model-envelope.v3"] {
+                t.expect(!SecretRedaction.looksLikeJWT(name), ":41 — \(name)")
+            }
+        },
+
+        TestCase("E-E20: JSON, escaped JSON, the shell, and what is no secret (command-redaction.test.ts:52-142)") { t in
+            for text in [#""tokenBudget":4000 --token-budget 4000 SECRET_STORAGE=vault"#, #"{"credentialHandling":"harness","authorizationRequired":true}"#,
+                         "executor.customTools.integrations.list deployment.credentials.example.md api.openai.com",
+                         "Use a private key and secret manager with credential handling.", "Use bearer tokens and bearer authentication."] {
+                t.expectEqual(d(text), text, ":52")
+            }
+            let field = d(#"{"token":"opaque-value","status":"error"}"#)
+            t.expectEqual(field, #"{"token":"\#(mark)","status":"error"}"#, ":62")
+            t.expectEqual(d(#"{ "api_key" : "sk-secret-123" }"#), #"{ "api_key" : "\#(mark)" }"#, ":71")
+            t.expectEqual(d(#"{\"token\":\"opaque-value\"}"#), #"{\"token\":\"\#(mark)\"}"#, ":78")
+            t.expectEqual(d("ANTHROPIC_API_KEY=super-secret-value claude --print"), "ANTHROPIC_API_KEY=\(mark) claude --print", ":88")
+            let across = #"authorization=\"Bearer first-line"# + "\n" + #"second-line\" status=401"#
+            t.expectEqual(d(across), #"authorization=\"\#(mark)\" status=401"#, ":95")
+            t.expectEqual(d(d(across)), d(across), ":95 — and again")
+            t.expectEqual(d(#"{"status":"ok","message":"probe finished"}"#), #"{"status":"ok","message":"probe finished"}"#, ":104")
+            let mixed = d(#"DIAGMARKER1234 said {"authorization":"Bearer opaque"}"#)
+            t.expect(mixed.contains("DIAGMARKER1234") && !mixed.contains("opaque"), ":109 — \(mixed)")
+            t.expectEqual(d(#"{"token":"pre\"MARKERQUOTE_A"}"#), #"{"token":"\#(mark)"}"#, ":116")
+            t.expectEqual(d(#"{"secret":"pre\\MARKERBACKSLASH_A"}"#), #"{"secret":"\#(mark)"}"#, ":125")
+            let twice = d(json(#"{"token":"pre\"MARKERQUOTE_B"}"#))
+            t.expect(!twice.contains("MARKERQUOTE_B") && twice.contains(mark), ":132 — \(twice)")
+            let back = d(json(#"{"password":"pre\\MARKERBACKSLASH_B"}"#))
+            t.expect(!back.contains("MARKERBACKSLASH_B") && back.contains(mark), ":142 — \(back)")
+        },
+
+        TestCase("E-E20: dash-separated runs, and a long one in linear time (command-redaction.test.ts:162, :181)") { t in
+            for (input, expected) in [("x--token flag-secret", "x--token \(mark)"), ("--x--token flag-secret", "--x--token \(mark)"),
+                                      ("a-b--api-key=assigned-secret --password 'quoted-secret'", "a-b--api-key=\(mark) --password '\(mark)'"),
+                                      ("prefix-MY_API_KEY=env-secret", "prefix-MY_API_KEY=\(mark)"), ("--\(jwt)", "--\(mark)"),
+                                      ("session=\(jwt)", "session=\(mark)"), ("my-token is here", "my-token is here")] {
+                t.expectEqual(c(input), expected, ":162")
+            }
+            let bytes = Data((0..<90_000).map { UInt8(truncatingIfNeeded: $0 &* 7919) })
+            let base64 = bytes.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+            for run in [String(repeating: "a", count: 120_000), String(repeating: "a-", count: 60_000), String(repeating: "a--", count: 40_000), base64] {
+                let began = Date()
+                t.expectEqual(c("\(run) --token run-secret"), "\(run) --token \(mark)", ":181")
+                t.expectEqual(c("\(run)--token run-secret"), "\(run)--token \(mark)", ":181")
+                t.expect(Date().timeIntervalSince(began) < 5, ":181 — \(Date().timeIntervalSince(began)) s")
+            }
+        },
+
+        TestCase("E-E20: what an environment holds that a run must not say (command-redaction.test.ts:192-249, :357)") { t in
+            t.expectEqual(SecretRedaction.secrets(of: ["FEATURE_FLAG": "1", "WORKER_COUNT": "2", "MODE": "safe", "REGION": "us-east-1", "NODE_ENV": "production",
+                                                       "HOME": "/home/dev", "PORT": "3100", "MAX_TOKENS": "4096", "PUBLIC_KEY_PATH": "/workspace/key.pem",
+                                                       "KEYBOARD_LAYOUT": "us", "SORT_KEY": "created_at", "CACHE_KEY": "cache-v1", "ROUTING_KEY": "jobs",
+                                                       "PARTITION_KEY": "tenant_id", "IDEMPOTENCY_KEY": "operation-123", "PUBLIC_KEY": "public-material"].filter { $0.key != "MAX_TOKENS" }), [], ":192")
+            for key in ["API_KEY", "KEY", "ACCESS_TOKEN", "AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "CLIENT_SECRET", "PASSWORD", "AUTHORIZATION", "PRIVATE_KEY",
+                        "API_KEY_PRODUCTION", "AWS_BEARER_TOKEN_BEDROCK"] {
+                t.expectEqual(SecretRedaction.secrets(of: [key: "opaque"]), ["opaque"], ":202 — \(key)")
+            }
+            let short = url64(#"{"alg":"HS256"}"#) + ".e30.c2ln", pem = "-----BEGIN PRIVATE KEY-----\nprivate-canary\n-----END PRIVATE KEY-----", key = "sk-fixturecredential12345"
+            t.expectEqual(Set(SecretRedaction.secrets(of: ["A": short, "B": pem, "C": key, "FEATURE_FLAG": "false"])), [short, pem, key], ":209")
+            // :220-:240 — every opaque value under a name nobody knows is private there. Here those are
+            // folders and settings of the person's own machine: a report without them says nothing.
+            t.expectEqual(SecretRedaction.secrets(of: ["CHILD_EDITOR": "vi", "XDG_RUNTIME_DIR": "/run/user/1000", "WORK": "/home/dev/work"]), [])
+            let database = "postgres://user:private%20password@db.test/database"
+            t.expectEqual(Set(SecretRedaction.secrets(of: ["DATABASE_URL": database, "PASSWORD": "private password"])), [database, "private%20password", "private password"], ":249")
+            t.expectEqual(SecretRedaction.secrets(of: ["PUBLIC_KEY": link]), [link], ":357")
+        },
+
+        TestCase("E-E20: a link signed for one operation stays usable, and hides nothing else (command-redaction.test.ts:271-322)") { t in
+            let result = json(["receiptId": "r-1", "uploadUrl": link])
+            t.expectEqual(c(result), result, ":271")
+            t.expectEqual(d(result), result, ":271")
+            t.expectEqual(c("curl -X PUT --upload-file r.pdf '\(link)'"), "curl -X PUT --upload-file r.pdf '\(link)'", ":271")
+            t.expectEqual(c("[upload receipt](\(link))"), "[upload receipt](\(link))", ":271")
+            for separator in [#"&"#, #"\\u0026"#] {
+                let escaped = link.replacingOccurrences(of: "&", with: separator)
+                t.expectEqual(c(#"{"uploadUrl":"\#(escaped)"}"#), #"{"uploadUrl":"\#(escaped)"}"#, ":281")
+            }
+            let extra = c(link.replacingOccurrences(of: "&X-Amz-Signature", with: "&api_token=extra-secret&X-Amz-Signature"))
+            t.expect(!extra.contains("extra-secret") && extra.contains("X-Amz-Credential=ASIAEXAMPLEKEYID0001"), ":288 — \(extra)")
+            for input in ["UPLOAD_TOKEN=\(link)", "tool --token \(link)"] {
+                t.expect(!c(input).contains("X-Amz-Security-Token=IQoJ") && !c(input).contains(signature), ":295")
+            }
+            t.expectEqual(d(json(["token": link])), #"{"token":"\#(mark)"}"#, ":295")
+            for (old, new) in [("&X-Amz-Signature=\(signature)", ""), ("&X-Amz-Date=20261118T063600Z", ""), ("&X-Amz-SignedHeaders=host", "")] {
+                t.expect(!c(link.replacingOccurrences(of: old, with: new)).contains("X-Amz-Security-Token=IQoJ"), ":306 — \(old)")
+            }
+            let bad = link.replacingOccurrences(of: "ASIAEXAMPLEKEYID0001%2F20261118%2Fus-east-1%2Fs3%2Faws4_request", with: "not-a-sigv4-scope")
+            t.expect(!c(bad).contains("not-a-sigv4-scope"), ":306")
+            t.expect(!c("\(link) \u{E000}0\u{E001}").contains("X-Amz-Security-Token=IQoJ"), ":306")
+            let smuggled = ["sk-" + "smuggledsecret123456", "%73k-smuggledsecret123456", "sk%2Dsmuggledsecret123456", "%2573k-smuggledsecret123456",
+                            "ghp_" + "smuggledtoken123456789012345", "ghp%5Fsmuggledtoken123456789012345", "github_" + "pat_smuggledtoken123456789012345",
+                            "sk_" + "live_smuggledstripekey12345678", "sk%5Flive%5Fsmuggledstripekey12345678", jwt, jwt.replacingOccurrences(of: ".", with: "%2E"),
+                            "Authorization%3A%20Bearer%20secretvalue", "%E0%A4%A"]
+            for value in smuggled {
+                t.expect(!c(link.replacingOccurrences(of: "IQoJb3JpZ2luEXAMPLESESSION%2Ftoken%2Bvalue%3D", with: value)).contains(value), ":322 — \(value)")
+            }
+            for value in ["%73k-smuggledsecret123456", "ghp%5Fsmuggledtoken123456789012345", "%E0%A4%A"] {
+                t.expect(!c(link.replacingOccurrences(of: "ASIAEXAMPLEKEYID0001", with: value)).contains(value), ":322 — \(value)")
+            }
+        },
+
+        TestCase("E-E20: unstructured text, whole files and the person's own keys (redaction.test.ts:270, :544, :570, :928-1015)") { t in
+            let github = "ghp_" + "1234567890abcdefghijklmnopqrstuvwxyz"
+            let text = ["Authorization: Bearer live-bearer-token-value", #"payload {"apiKey":"json-secret-value"}"#, #"example {"EXAMPLE_API_KEY":"example-json-secret"}"#,
+                        #"escaped {\"apiKey\":\"escaped-json-secret\"}"#, "export EXAMPLE_API_KEY='example-shell-secret'", "GITHUB_TOKEN=\(github)", "session=\(jwt)",
+                        "Authorization: Basic dXNlcjpwYXNz", "log: github_" + "pat_11ABCDEFG0123456789abcdef"].joined(separator: "\n")
+            let out = d(text)
+            for secret in ["live-bearer-token-value", "json-secret-value", "example-json-secret", "escaped-json-secret", "example-shell-secret", github, jwt, "dXNlcjpwYXNz", "11ABCDEFG"] {
+                t.expect(!out.contains(secret), ":544, :570, :1015 — \(secret)")
+            }
+            t.expectEqual(d(out), out, "and again")
+            let env = "# the shop\nSTRIPE_SECRET_KEY=sk_" + "live_abcdefghijklmnop1234\nDB_PASSWORD=hunter2\nPORT=3000\nSESSION_COOKIE=\"abc def\"\n"
+            let cleaned = d(env)
+            t.expect(!cleaned.contains("hunter2") && !cleaned.contains("abcdefghijklmnop1234") && !cleaned.contains("abc def") && cleaned.contains("PORT=3000"), cleaned)
+            t.expect(!d("-----BEGIN RSA PRIVATE KEY-----\nMIIEcanary\n-----END RSA PRIVATE KEY-----\nrest").contains("canary"), "a key, whole")
+            t.expect(d("-----BEGIN RSA PRIVATE KEY-----\nMIIEcanary\n-----END RSA PRIVATE KEY-----\nrest").hasSuffix("rest"), "and what follows stays")
+            t.expect(!d("-----BEGIN PRIVATE KEY-----\nMIIEcanary").contains("canary"), "cut before its end")
+            // The values the run was given: in any form, the longer first, before anything is cut.
+            let values = ["opaque-value", "opaque-value-and-more", "a \"quoted\" one", "p@ss word"]
+            let said = SecretRedaction.text(#"x opaque-value-and-more y opaque-value z {"k":"a \"quoted\" one"} https://h.example/?q=p%40ss%20word"#, known: values)
+            t.expectEqual(said, #"x \#(mark) y \#(mark) z {"k":"\#(mark)"} https://h.example/?q=\#(mark)"#)
+            t.expectEqual(SecretRedaction.text("the 1 and the ab stay", known: ["1", "ab"]), "the 1 and the ab stay", "a value too short to find")
+        },
+    ])
+}

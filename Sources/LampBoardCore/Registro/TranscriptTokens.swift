@@ -50,6 +50,8 @@ public struct TranscriptTokens: Sendable, Equatable {
         private var byMessage: [String: (usage: Usage, side: Bool)] = [:]
         private var order: [String] = []
         private var anonymous = 0
+        /// A counter was there and was no number: the count is not the whole.
+        public private(set) var malformed = false
         private var last: (context: Int, at: Date?)?
         private var lastEndsTurn = false
         private let iso: ISO8601DateFormatter
@@ -78,7 +80,11 @@ public struct TranscriptTokens: Sendable, Equatable {
                   let usage = message["usage"] as? [String: Any] else { return }
             if let since, let stamp = record["timestamp"] as? String,
                let at = iso.date(from: stamp) ?? plain.date(from: stamp), at < since { return }
-            func n(_ key: String) -> Int { (usage[key] as? NSNumber)?.intValue ?? 0 }
+            func n(_ key: String) -> Int {
+                guard let value = usage[key], !(value is NSNull) else { return 0 }
+                guard let number = value as? NSNumber else { malformed = true; return 0 }
+                return number.intValue
+            }
             let key = (message["id"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? { anonymous += 1; return "anonymous:\(anonymous)" }()
             var entry = byMessage[key] ?? (Usage(), record["isSidechain"] as? Bool == true)
             if byMessage[key] == nil { order.append(key) }

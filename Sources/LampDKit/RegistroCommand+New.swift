@@ -75,6 +75,7 @@ extension RegistroCommand {
             waiting: need("waiting").flatMap(WaitingReason.init(rawValue:)),
             probeEvery: need("every").flatMap(TimeInterval.init), gesture: o.flag("gesture"), verified: o.flag("verified"),
             why: need("why"), step: need("step")?.trimmed.nilIfEmpty, check: need("check"), link: link, ifNothing: need("if-nothing"))
+        if let why = ItemReserved.refusal(item) { return .failed(why) }
         if let why = shape(&item, o, state: state) { return .failed(why) }
         if kind == .question, item.recommended != nil, item.deadline == nil {
             return .failed("a question with a proposal carries its deadline (--deadline)")
@@ -82,10 +83,10 @@ extension RegistroCommand {
         // An exhausted account says when it comes back, read from the
         // provider's own words (Paperclip's reset reader, ported).
         if kind == .quotaExhausted, let message = need("provider-message") {
-            if let back = QuotaReset.parse(message, now: now), back <= now {
+            if let back = QuotaReset.parse(message, now: now, local: .current), back <= now {
                 // A date already gone by: an old message, or an account the reset did not bring back.
                 item.detail = "The reset the provider named has passed: the account needs looking at."
-            } else if let back = QuotaReset.parse(message, now: now) {
+            } else if let back = QuotaReset.parse(message, now: now, local: .current) {
                 item.detail = "Resumes at \(ISO8601DateFormatter().string(from: back))"
             } else {
                 item.detail = "No reset in the provider's words: the account needs looking at."

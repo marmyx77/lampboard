@@ -19,7 +19,7 @@ public enum ExecutorWindows {
     /// An account's file: the default's has the name it always had.
     static func file(_ paths: LampDPaths, account: String) -> String {
         account == "claude:default" ? paths.stateDirectory + "/executor-windows.json"
-            : paths.stateDirectory + "/executor-windows-\(TaskExecutor.slug(account)).json"
+            : paths.stateDirectory + "/executor-windows-\(TaskExecutor.slug(account))-\(CostAccounts.mark(account)).json"
     }
 
     /// Only the account's own sign-in: another's figures, hosted on the machine,

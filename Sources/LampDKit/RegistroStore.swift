@@ -90,9 +90,22 @@ public struct RegistroStore {
                 events.append(decoded.event)
             } else {
                 skipped += 1
+                // An item it would have made is listed all the same.
+                if let standing = RegistroUnreadable.event(Data(line)), case .created(let item) = standing.change,
+                   !events.contains(where: { if case .created(let known) = $0.change { return known.id == item.id } else { return false } }) {
+                    events.append(standing)
+                }
             }
         }
         return (events, skipped)
+    }
+
+    /// How many of the lines skipped a newer `lampd` wrote.
+    public func newer() -> Int {
+        guard let data = FileManager.default.contents(atPath: path) else { return 0 }
+        struct Head: Decodable { var v: Int }
+        return data.split(separator: 0x0A, omittingEmptySubsequences: true)
+            .filter { ((try? Self.decoder.decode(Head.self, from: Data($0)))?.v ?? 0) > Registro.version }.count
     }
 
     public func state() -> RegistroState { RegistroState(events: load().events) }

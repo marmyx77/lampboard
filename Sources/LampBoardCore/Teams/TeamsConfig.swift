@@ -22,11 +22,18 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
         public var maxTurns: Int?
         /// A wake's token budget, below the executor's caps.
         public var tokens: Int?
+        /// Seconds a wake may take, 0 for no end; nil is the executor's hour.
+        public var timeoutSeconds: Int?
+        /// Seconds a wake may stand still, 0 for ever; nil is half an hour.
+        public var inactivitySeconds: Int?
+        /// The model its runs are started with, and how hard it thinks.
+        public var model: String?
+        public var effort: String?
         /// A program of the person's, told of every role that becomes ready by their yes (T-H14).
         public var onHired: String?
         public init(mode: RegistroRouting.Mode, director: String?, directorSession: String? = nil, account: String? = nil,
                     folder: String? = nil, roles: [String]? = nil, adapter: TaskAdapter? = nil, command: String? = nil,
-                    configDir: String? = nil, maxTurns: Int? = nil, tokens: Int? = nil) {
+                    configDir: String? = nil, maxTurns: Int? = nil, tokens: Int? = nil, timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil) {
             self.mode = mode
             self.director = director
             self.directorSession = directorSession
@@ -38,6 +45,10 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
             self.configDir = configDir
             self.maxTurns = maxTurns
             self.tokens = tokens
+            self.timeoutSeconds = timeoutSeconds
+            self.inactivitySeconds = inactivitySeconds
+            self.model = model
+            self.effort = effort
         }
     }
     public var projects: [String: Team]
@@ -65,7 +76,7 @@ extension TeamsConfig {
         var entry = Team(mode: team.mode, director: team.director, directorSession: previous?.directorSession,
                          account: team.account, folder: folder, roles: team.roles.map(\.slug), adapter: previous?.adapter,
                          command: previous?.command, configDir: previous?.configDir, maxTurns: previous?.maxTurns,
-                         tokens: previous?.tokens)
+                         tokens: previous?.tokens, timeoutSeconds: previous?.timeoutSeconds, inactivitySeconds: previous?.inactivitySeconds, model: previous?.model, effort: previous?.effort)
         entry.onHired = previous?.onHired
         if previous?.director != team.director { entry.directorSession = nil }
         return entry

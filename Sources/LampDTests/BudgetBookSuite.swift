@@ -110,6 +110,7 @@ enum BudgetBookSuite {
         // MARK: what a cap sees
 
         TestCase("budget-enforcement-scoping :242 a cap sees its own scope, its own window, its own unit, and nothing else") { t in
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › limits project enforcement to that project while the same agent can serve another
             with(t) { b in
                 try b.charge("a", 10, micro: 1_000_000); try b.charge("b", 20, micro: 2_000_000, role: "cto"); try b.charge("c", 40, micro: 4_000_000, project: "other")
                 try b.charge("d", 80, micro: 8_000_000, account: "claude:work"); try b.charge("e", 160, micro: 16_000_000, billing: .subscriptionIncluded)
@@ -128,10 +129,13 @@ enum BudgetBookSuite {
                 t.expectEqual(try sees(.machine, .owed), 15_000_000, "what a plan includes is not owed")
                 t.expectEqual(try sees(.machine, .worth), 31_000_000, "and is worth what it is")
                 t.expectEqual(try sees(.machine, .tokens, .lifetime), 311 + 10_000 + 2000 + 4000)
-                t.expectEqual(try sees(role, .tokens, .fiveHours), 250)
+                t.expectEqual(try sees(role, .tokens, .fiveHours), 250 + 4000, "what is dated after now is in it: a clock went back")
             }
         },
-        TestCase("a run that goes on counts as it spends, once by the larger of its hold and its spending, and its event takes the place of both (:103 :166)") { t in
+        TestCase("a run that goes on counts as it spends, once by the larger of its hold and its spending, and its event takes the place of both (:89 :103 :166)") { t in
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › replaces cumulative observations and preserves known exposure across missing, stale, and lower partial costs
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › counts the maximum of a reservation and live spend once at final dispatch
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › atomically replaces live exposure and its hold with one final ledger charge
             with(t) { b in
                 let policy = try b.cap(role, 1000)
                 try b.run("r")
@@ -183,7 +187,9 @@ enum BudgetBookSuite {
                 t.expectEqual(try b.open(.hard).count, 0, "held is not reached: nobody is asked")
             }
         },
-        TestCase("two starts at once: the second sees the first's hold (run-accounting-contention :154, real processes)") { t in
+        TestCase("two starts at once: the second sees the first's hold (run-accounting-contention :154, budget-enforcement-scoping :116, real processes)") { t in
+            // theirs: server/src/services/run-accounting-contention.test.ts › reserveRunBudget › counts every committed hold, so successive admissions never exceed the budget
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › retains each best-effort competing dispatch reservation
             with(t) { b in
                 try b.cap(role, 100, .tokens, .lifetime)
                 for i in 0..<8 { try b.run("r\(i)", .queued) }
@@ -206,6 +212,7 @@ enum BudgetBookSuite {
         // MARK: warning and stop
 
         TestCase("budgets-service :260 at 80% one item that tells, once; at the cap it goes and one that asks comes, once") { t in
+            // theirs: server/src/__tests__/budgets-service.test.ts › raises one soft incident per window before hard-stopping and preserving safe local audit details
             with(t) { b in
                 let policy = try b.cap(role, 100)
                 try b.charge("a", 79)
@@ -239,6 +246,7 @@ enum BudgetBookSuite {
             }
         },
         TestCase("the same receipt heard again opens nothing and charges nothing (budget-evaluation-work :79)") { t in
+            // theirs: server/src/__tests__/budget-evaluation-work.test.ts › does not create more work or audit charges on identical receipt replay
             with(t) { b in
                 try b.cap(role, 100)
                 try b.run("r")
@@ -259,6 +267,8 @@ enum BudgetBookSuite {
             }
         },
         TestCase("a cap stops its scope and no other: the same role elsewhere, another role, another account (:242, budget-evaluation-work :116)") { t in
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › limits project enforcement to that project while the same agent can serve another
+            // theirs: server/src/__tests__/budget-evaluation-work.test.ts › does not apply another agent's unevaluated hard stop to a separately limited agent
             with(t) { b in
                 try b.cap(.project("shop"), 100, .tokens, .lifetime)
                 for (id, project, role) in [("a", "shop", "ceo"), ("b", "shop", "cto"), ("c", "other", "ceo")] { try b.run(id, role: role, project: project) }
@@ -290,7 +300,8 @@ enum BudgetBookSuite {
                 t.expectNil(try code())
             }
         },
-        TestCase("a run past its warning holds back nobody; past its cap, alive, it holds the next role's (E-B2)") { t in
+        TestCase("a run past its warning holds back nobody; past its cap, alive, it holds the next role's (E-B2, budget-cancellation :115)") { t in
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › wakes scoped Stop delivery from a partial usage overrun without waiting for adapter termination
             with(t) { b in
                 try b.cap(.project("shop"), 100)
                 try b.run("big")
@@ -305,6 +316,8 @@ enum BudgetBookSuite {
             }
         },
         TestCase("an unfinished run's missing receipt, a lower bound, nothing said: shown, and they hold nothing (:257 :268)") { t in
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › keeps missing-price terminal accounting pending without holding new work
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › settles pending accounting after %s without a hold
             with(t) { b in
                 let policy = try b.cap(role, 1_000_000, .owed)
                 try b.run("r"); try b.end("r", .failed)
@@ -328,7 +341,7 @@ enum BudgetBookSuite {
 
         // MARK: an account's window
 
-        TestCase("a cap in percent counts what was read of the account, never a guess; unread or past its reset it is unknown") { t in
+        TestCase("a cap in percent counts what was read of the account, never a guess; reached, it stands until its reset") { t in
             with(t) { bench in
                 var b = bench
                 nonisolated(unsafe) var said: (percent: Int, resetsAt: Date?)? = (79, t0 + 3600)
@@ -344,10 +357,10 @@ enum BudgetBookSuite {
                 t.expectEqual(try b.open(.hard).first?.windowEnd, t0 + 3600)
                 said = nil
                 try b.write { try $0.evaluateAll() }
-                t.expectNil(try b.blocked(work), "unread: it holds nothing")
+                t.expectNotNil(try b.blocked(work), "unread: what was read and reached stands until its reset")
                 t.expectEqual(try b.open(.hard).count, 1, "and closes nothing")
                 said = (80, t0)
-                t.expectNil(try b.blocked(work), "its reset has passed: what it said is of another window")
+                t.expectNotNil(try b.blocked(work), "a reading of another window says nothing of this one")
                 said = (3, t0 + 18_000)
                 try b.write { try $0.evaluateAll() }
                 t.expectEqual(try b.open(.hard).count, 0)
@@ -391,6 +404,7 @@ enum BudgetBookSuite {
             }
         },
         TestCase("budgets-service :217 a cap that is healthy, or off, holds nobody and leaves no card, whoever put it there") { t in
+            // theirs: server/src/__tests__/budgets-service.test.ts › releases an agent budget hold when its policy is healthy (active: %s)
             with(t) { b in
                 for off in [false, true] {
                     try b.cap(role, 100)
@@ -408,6 +422,7 @@ enum BudgetBookSuite {
         // MARK: raise, keep
 
         TestCase("budgets-service :436 a raise must pass what was spent; then the hold, the incident and the card go, and the figures agree") { t in
+            // theirs: server/src/__tests__/budgets-service.test.ts › hard-stops project work until a valid budget raise resumes it and overview reconciles ledger spend
             with(t) { b in
                 let policy = try b.cap(.project("shop"), 100, .tokens, .lifetime, zone: "UTC", .init(warnPercent: 75))
                 try b.charge("x", 125)
@@ -447,6 +462,8 @@ enum BudgetBookSuite {
             }
         },
         TestCase("budgets-history :34 :56 a role that is gone: its caps and incidents are read, over nothing; raising is refused, keeping is not (T-B18)") { t in
+            // theirs: server/src/__tests__/budgets-history.test.ts › keeps current budgets and deleted %s policy/incident history readable without changing stored rows
+            // theirs: server/src/__tests__/budgets-history.test.ts › rejects missing-scope budget grants but can dismiss their historical incidents
             with(t) { b in
                 try b.cap(role, 100); try b.cap(.project("shop"), 1000, .tokens, .lifetime); try b.cap(.machine, 5000)
                 try b.charge("x", 100)
@@ -502,6 +519,8 @@ enum BudgetBookSuite {
             }
         },
         TestCase("budget-control-publication :73 :111 a look that straddles the window's end is thrown away and done again") { t in
+            // theirs: server/src/__tests__/budget-control-publication.test.ts › rolls back old-window publication and retains its inputs when UTC rollover interrupts every attempt
+            // theirs: server/src/__tests__/budget-control-publication.test.ts › reads the new UTC month through a budget service retained across rollover
             with(t) { b in
                 try b.cap(role, 100)
                 try b.charge("x", 85)

@@ -2,7 +2,8 @@ import Foundation
 
 extension StoreMigrations {
     /// Steps 40–49: lane 4, costs.
-    static let costs: [StoreMigration] = [StoreMigration(40, "costs", costTables), StoreMigration(41, "budgets", budgetTables)]
+    static let costs: [StoreMigration] = [StoreMigration(40, "costs", costTables), StoreMigration(41, "budgets", budgetTables),
+                                          StoreMigration(42, "hellos", helloTables)]
 
     /// Beside `costEvents`: every receipt a run had, how a run stands, what an
     /// event says besides its columns, and how far each transcript was read.
@@ -51,7 +52,15 @@ extension StoreMigrations {
     CREATE TRIGGER costAccountRevisionsStay BEFORE DELETE ON costAccountRevisions BEGIN SELECT RAISE(ABORT, 'a price that was is never deleted'); END;
     """
 
-    /// The caps and what they did: lampd's own state, where only the person's verb writes.
+    /// The hellos of the roles' tests: paid, and no run's (T-K16).
+    private static let helloTables = """
+    CREATE TABLE costHellos (
+        id TEXT PRIMARY KEY NOT NULL, project TEXT NOT NULL, role TEXT, account TEXT NOT NULL, state TEXT NOT NULL, session TEXT, at TEXT NOT NULL, endedAt TEXT
+    ) STRICT;
+    CREATE INDEX costHellosOpen ON costHellos(state) WHERE state = 'waiting';
+    """
+
+    /// The caps and what they did, in lampd's own state.
     private static let budgetTables = """
     CREATE TABLE budgetPolicies (
         id TEXT PRIMARY KEY NOT NULL, scope TEXT NOT NULL, metric TEXT NOT NULL, window TEXT NOT NULL, zone TEXT NOT NULL,
@@ -62,7 +71,7 @@ extension StoreMigrations {
 
     CREATE TABLE budgetIncidents (
         id TEXT PRIMARY KEY NOT NULL, policy TEXT NOT NULL REFERENCES budgetPolicies(id), threshold TEXT NOT NULL, state TEXT NOT NULL,
-        amountLimit INTEGER NOT NULL, observed INTEGER NOT NULL, windowStart TEXT NOT NULL, windowEnd TEXT NOT NULL, item TEXT,
+        amountLimit INTEGER NOT NULL, observed INTEGER NOT NULL, windowStart TEXT NOT NULL, windowEnd TEXT NOT NULL, item TEXT, card TEXT,
         resolvedBy TEXT, note TEXT, createdAt TEXT NOT NULL, resolvedAt TEXT
     ) STRICT;
     CREATE UNIQUE INDEX budgetIncidentsOnce ON budgetIncidents(policy, threshold) WHERE state = 'open';

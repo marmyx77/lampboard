@@ -27,7 +27,8 @@ public struct RegistroRound {
         // What the engine posted and a killed process did not write.
         if Store.exists(paths) { _ = try? Store.open(paths).flush() }
         let store = RegistroStore(paths: paths)
-        let state = store.state()
+        let read = store.load()
+        let state = RegistroState(events: read.events)
         var open: [String: [(key: String, title: String)]] = [:]
         for entry in state.all where entry.isOpen && entry.item.kind == .problem {
             if let key = entry.item.identityKey { open[entry.item.owner.project, default: []].append((key, entry.item.title)) }
@@ -54,6 +55,7 @@ public struct RegistroRound {
             case .toDirector(let blocked): return RegistroEvent(at: event.at, .created(blocked))
             }
         }
+        events += RegistroUnreadable.events(skipped: read.skipped, newer: read.skipped > 0 ? store.newer() : 0, state: state, now: now)
         events += RegistroSweep.due(state, now: now)
         events += directors(state, teams: teams, now: now)
         try store.append(events)

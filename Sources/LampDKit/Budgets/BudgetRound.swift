@@ -102,20 +102,29 @@ public struct BudgetRound {
     // MARK: the person's answers
 
     private func answers(_ store: Store, _ report: inout Report) throws {
+        // What was committed and not yet told: a card on its way is not a card that is gone.
+        do { try store.flush() } catch {
+            report.problems.append("the cards could not be told: \(error)")
+            return
+        }
         let state = RegistroStore(paths: paths).state()
-        let open = try store.read { try BudgetBook($0).incidents(open: true) }.filter { $0.threshold == .hard && $0.item != nil }
-        for incident in open {
-            guard let id = incident.item, let entry = state[id], entry.closed?.reason == .answered, let answer = entry.answer else { continue }
+        for (incident, card) in try store.read({ try BudgetBook($0).asking() }) {
+            guard let id = incident.item else { continue }
+            let entry = state[id]
+            // Still before the person, as it was written.
+            if let entry, entry.isOpen, BudgetItems.isWhole(entry, card: card) { continue }
+            let answer = entry.flatMap { $0.closed?.reason == .answered ? BudgetItems.answer($0, card: card) : nil }
             do {
                 try store.write { tx in
                     let book = BudgetBook(tx, windows: windows)
-                    if answer == BudgetItems.keep {
-                        try book.keep(incident, by: "person")
-                    } else if answer.hasPrefix(BudgetItems.raisePrefix), let amount = Int(answer.dropFirst(BudgetItems.raisePrefix.count)) {
-                        try book.raise(incident, to: amount, by: "person")
+                    switch answer {
+                    case .keep: try book.keep(incident, by: "person")
+                    case .raise(let amount): try book.raise(incident, to: amount, by: "person")
+                    // Put away, answered in words, rewritten, gone: what holds still asks.
+                    case nil: try book.askAgain(incident, why: entry == nil ? "its card is gone" : "its card was closed with no answer of its own")
                     }
                 }
-                report.answered.append(incident.id)
+                if answer != nil { report.answered.append(incident.id) }
             } catch let refusal as BudgetBook.Refusal {
                 // More was spent since it was asked: asked again, with what it takes now.
                 try store.write { try BudgetBook($0, windows: windows).askAgain(incident, why: refusal.description) }
@@ -126,6 +135,7 @@ public struct BudgetRound {
 
     // MARK: stopping
 
+    // theirs: server/src/services/budgets.ts#deliverBudgetEnforcement at dadbc495
     private func deliver(_ store: Store, _ report: inout Report) throws {
         guard let stopper else { return }
         let due = EngineRowCodec.stamp(clock().addingTimeInterval(-Self.grace))
@@ -164,10 +174,7 @@ public struct BudgetRound {
         }
         for row in try store.read({ try BudgetBook($0).pendingClaims() }) {
             let next = try store.write { tx -> BudgetStop.Next? in
-                let book = BudgetBook(tx, windows: windows)
-                // Another round may have taken it since it was read.
-                guard try book.pendingClaims().contains(where: { $0.id == row.id }) else { return nil }
-                return try book.take(row, holds: holds)
+                try BudgetBook(tx, windows: windows).take(row, holds: holds)
             }
             guard next == .resume else { continue }
             let outcome = executor.resume(id: row.execution, now: clock(), onlyIf: .suspended)
@@ -177,9 +184,11 @@ public struct BudgetRound {
                 case .launched(let run, _): try book.filed(row.id, run: run)
                 // It may have started: never again by itself.
                 case .launchTimedOut: try book.abandoned(row.id, "its start timed out")
-                case .parked(_, let why): try book.released(row.id, why)
-                case .launchFailed(let why): try book.abandoned(row.id, "its start failed: \(why)")
-                case .refused(let why): try book.abandoned(row.id, why)
+                case .parked(_, let why): try book.put(off: row, why: why)
+                // Proof that nothing ran: a bus that does not answer is not the work's fault.
+                case .launchFailed(let why): _ = try book.startFailed(row, why: why)
+                // What it was refused for is looked at again: if it is for good, the facts say so.
+                case .refused(let why): try book.put(off: row, why: why)
                 }
             }
             if case .launched = outcome { report.resumed.append(row.execution) }
@@ -188,14 +197,24 @@ public struct BudgetRound {
 }
 
 extension BudgetBook {
-    /// Its item was answered and the answer could not be: the same incident asks anew.
+    /// The open stops that ask, each with the card it asks by.
+    func asking() throws -> [(BudgetIncident, String?)] {
+        try tx.query("SELECT * FROM budgetIncidents WHERE state = 'open' AND threshold = 'hard' ORDER BY createdAt, rowid").compactMap { row in
+            Self.incident(row).map { ($0, row["card"]?.text) }
+        }
+    }
+
+    /// Its card was answered and the answer could not be, or it is there no more:
+    /// the same incident asks anew, by another card; the one before is closed.
     func askAgain(_ incident: BudgetIncident, why: String) throws {
         guard let policy = try policy(incident.policy) else { return }
         let observed = try observe(policy)
         let id = "budget-\(UUID().uuidString.lowercased())"
         guard let item = BudgetItems.item(id: id, threshold: .hard, policy: policy, observed: observed, at: tx.at) else { return }
-        try tx.query("UPDATE budgetIncidents SET item = ?, observed = ? WHERE id = ? AND state = 'open'", [.text(id), .int(Int64(observed.total)), .text(incident.id)])
+        if let old = incident.item { try tx.post(RegistroEvent(at: tx.at, .closed(item: old, reason: .superseded, by: "lampd"))) }
+        try tx.query("UPDATE budgetIncidents SET item = ?, card = ?, observed = ? WHERE id = ? AND state = 'open'",
+                     [.text(id), .text(try BudgetItems.card(item)), .int(Int64(observed.total)), .text(incident.id)])
         try tx.post(RegistroEvent(at: tx.at, .created(item)))
-        try log("raise_refused", policy, by: "lampd", ["incident": incident.id, "why": why])
+        try log("asked_again", policy, by: "lampd", ["incident": incident.id, "why": why])
     }
 }

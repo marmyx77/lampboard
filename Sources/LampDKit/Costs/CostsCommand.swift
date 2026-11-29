@@ -39,7 +39,7 @@ public enum CostsCommand {
                 by = found
             }
             let filter = CostReports.Filter(project: options["project"], role: options["role"], account: options["account"],
-                                            run: options["run"], system: flags.contains("system") ? true : nil)
+                                            run: options["run"])
             if flags.contains("gaps") {
                 let quality = try store.read { try CostReports($0).quality(range, filter, now: now) }
                 return Output(flags.contains("json") ? json(quality) : lines(quality).joined(separator: "\n"))
@@ -68,10 +68,10 @@ public enum CostsCommand {
     // MARK: words
 
     static func lines(_ t: CostTotals) -> String {
-        var out = "\(t.tokens) tokens (input \(t.input), cache written \(t.cacheWrite), cache read \(t.cacheRead), output \(t.output)); owed \(t.owedWords)"
-        if t.includedMicroUsd > 0 || t.unvalued > 0 {
-            out += "; in a plan, worth \(CostTotals.dollars(t.includedMicroUsd)) at the list price and not owed" + (t.unvalued > 0 ? " (\(t.unvalued) with no list price)" : "")
-        }
+        var out = t.unseen > 0 && t.events == 0 ? t.tokensWords
+            : "\(t.tokensWords) (input \(t.input), cache written \(t.cacheWrite), cache read \(t.cacheRead), output \(t.output))"
+        out += "; owed \(t.owedWords)"
+        if t.includedMicroUsd > 0 || t.unvalued > 0 { out += "; in a plan, worth \(t.includedWords) at the list price and not owed" }
         return out
     }
 

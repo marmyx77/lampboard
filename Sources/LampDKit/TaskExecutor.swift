@@ -24,6 +24,8 @@ public struct TaskExecutor {
     /// What the unit's process gets of this one's environment.
     public var environment: [String: String]
     public var deadline: TimeInterval
+    /// The grace, the inactivity limit and the rest of a run's process.
+    public var limits = RunLimits()
 
     public init(paths: LampDPaths, launcher: UnitLauncher, selfPath: String, settings: ExecutorCaps.Settings = .init(),
                 windows: @escaping (TaskSpec) -> ExecutorCaps.Windows, environment: [String: String] = [:],
@@ -78,7 +80,7 @@ public struct TaskExecutor {
     /// Whose spending a task's runs are: the adapter and its account.
     public static func accountKey(_ spec: TaskSpec) -> String {
         switch spec.adapter {
-        case .claude: return "claude:" + TaskRunner.account(spec)
+        case .claude: return CostAccounts.claude(spec.configDir)
         case .command:
             // The folder and the name: adapters are often each a `run` in a folder of their own.
             let parts = (spec.command ?? "").split(separator: "/").suffix(2)

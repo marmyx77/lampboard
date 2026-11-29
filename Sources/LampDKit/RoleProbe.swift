@@ -29,6 +29,8 @@ public struct RoleProbe {
     public var runtime: (String) -> String?
     public var log: (ProbeDiagnostic) -> Void
     public var now: () -> Date
+    /// The caps and the ledger its hello is looked at by and charged to.
+    var spend: HelloCosts?
 
     public init(process: TaskProcess, trusted: [String: String], runtime: ((String) -> String?)? = nil,
                 log: @escaping (ProbeDiagnostic) -> Void = { _ in }, now: @escaping () -> Date = Date.init) {
@@ -226,8 +228,31 @@ public struct RoleProbe {
         }
     }
 
-    func sayHello(_ config: ProbeConfig, _ checks: [EnvironmentCheck], _ output: ProbeOutput?,
+    static func capCode(_ config: ProbeConfig) -> String { "\(config.agent.rawValue)_cap_reached" }
+
+    /// The same, spending what is kept in these paths.
+    func charged(to paths: LampDPaths) -> RoleProbe {
+        var out = self
+        out.spend = spend ?? HelloCosts(paths: paths)
+        return out
+    }
+
+    func sayHello(_ config: ProbeConfig, _ checks: [EnvironmentCheck], _ ask: @autoclosure () -> ProbeOutput?,
                   read: (ProbeOutput) -> (check: EnvironmentCheck, log: ProbeDiagnostic?)) -> EnvironmentTest {
+        var id: String?
+        switch spend?.begin(config) {
+        case .refused(let why)?:
+            return finish(config, checks + [EnvironmentCheck(Self.capCode(config), .warn, "The hello was not asked: \(why).", hint: "Raise the cap, or test again in its next window.", retryable: true)], ran: false)
+        case .begun(let begun)?: id = begun
+        case nil: break
+        }
+        let output = ask()
+        if let id {
+            do { try spend?.end(id, config, output) } catch {
+                // It stays a spend nobody knows, and that is said where it is counted.
+                log(ProbeDiagnostic("\(config.agent.label) hello's cost could not be written", .spawnError, errorName: ProbeDiagnostic.errorName(error)))
+            }
+        }
         guard let output else {
             return finish(config, checks + [EnvironmentCheck("\(config.agent.rawValue)_hello_probe_failed", .error, "\(config.agent.label) could not be started.",
                                                              hint: "Run it once in a terminal in this directory to see why.", retryable: true)], ran: false)

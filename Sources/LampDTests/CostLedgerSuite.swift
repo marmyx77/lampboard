@@ -208,6 +208,7 @@ enum CostLedgerSuite {
             }
         },
         TestCase("run-cost-accounting :295 a run on a plan that left no receipt stays in the plan, and stays a lower bound") { t in
+            // theirs: server/src/services/run-cost-accounting.test.ts › preserves included subscription cost policy while legacy usage remains explicitly incomplete
             StoreSuite.with(t) { p in
                 let store = try Store.open(p)
                 try account(store, "claude:default", "subscription_included")
@@ -220,7 +221,9 @@ enum CostLedgerSuite {
                 t.expectEqual(try rows(store).map(\.microUsd), [nil], "not known is not zero")
             }
         },
-        TestCase("a correction adds its difference once: more tokens, then another price, then the same again (run-cost-accounting :526)") { t in
+        TestCase("a correction adds its difference once: more tokens, then another price, then the same again (run-cost-accounting :526, cost-data-quality :192)") { t in
+            // theirs: server/src/services/run-cost-accounting.test.ts › never counts money twice when late growth and a price correction combine
+            // theirs: server/src/__tests__/cost-data-quality.test.ts › actionable cost data quality › exposes acknowledged late receipt debt through existing run and retry metadata
             StoreSuite.with(t) { p in
                 let store = try Store.open(p)
                 try seed(store, "r")
@@ -255,7 +258,9 @@ enum CostLedgerSuite {
                 t.expectNotNil(StoreSuite.error { try store.write { try $0.query("UPDATE costReceipts SET receipt = '{}'") } }, "nor changed")
             }
         },
-        TestCase("a run that reached no provider owes nothing; one that says nothing waits, and is never a zero") { t in
+        TestCase("a run that reached no provider owes nothing; one that says nothing waits, and is never a zero (cost-data-quality :138 :230)") { t in
+            // theirs: server/src/__tests__/cost-data-quality.test.ts › actionable cost data quality › changes waiting copy at fifteen minutes without settling or mutating the run
+            // theirs: server/src/__tests__/cost-data-quality.test.ts › actionable cost data quality › retry cannot invent a missing receipt; a late receipt is recorded exactly once
             StoreSuite.with(t) { p in
                 let store = try Store.open(p)
                 try seed(store, "refused", state: .failed, started: nil)
@@ -289,6 +294,8 @@ enum CostLedgerSuite {
             }
         },
         TestCase("a plan's dollars are what it is worth and nobody is owed them; an unpriced one is never free (T-K06, costs-service :442 :486)") { t in
+            // theirs: server/src/__tests__/costs-service.test.ts › cost routes › persists unpriced token usage without inflating monthly spend
+            // theirs: server/src/__tests__/costs-service.test.ts › cost routes › marks metered usage with no known price as unpriced in the agent, model and project reports
             StoreSuite.with(t) { p in
                 let store = try Store.open(p)
                 try seed(store, "plan"); try result(p, "plan", models: [("a", 10, 4)], kind: "subscription")
@@ -494,13 +501,16 @@ enum CostLedgerSuite {
                                                    #"not json "usage""#, #"{"type":"user","message":{"usage":{}}}"#,
                                                    line("o2", at: t0, input: 1).replacingOccurrences(of: "\"timestamp\"", with: "\"when\"")], session: "o", claude: other)
                 t.expectEqual(try scan(p, teams(configDir: other)), 1)
-                t.expectEqual(try rows(store).last?.account, "claude:.claude-work")
+                t.expectEqual(try rows(store).last?.account, CostAccounts.claude(other))
             }
         },
 
         // MARK: sums
 
         TestCase("cost-data-quality :36 :108 :216 the gaps, bounded; the dates' ends are in; the system's own cost apart") { t in
+            // theirs: server/src/__tests__/cost-data-quality.test.ts › actionable cost data quality › distinguishes billing, model and price gaps, excluding normal subscription/credit/fixed usage
+            // theirs: server/src/__tests__/cost-data-quality.test.ts › actionable cost data quality › enforces company and period boundaries, including month-to-date and inclusive endpoints
+            // theirs: server/src/__tests__/cost-data-quality.test.ts › actionable cost data quality › bounds each category independently and reports truncation
             StoreSuite.with(t) { p in
                 let store = try Store.open(p)
                 try store.write { tx in
@@ -532,6 +542,8 @@ enum CostLedgerSuite {
             }
         },
         TestCase("costs-service :598 :751 an item and what came of it: tokens, money, runs and seconds, each run once") { t in
+            // theirs: server/src/__tests__/costs-service.test.ts › cost routes › aggregates issue costs across recursive descendants only
+            // theirs: server/src/__tests__/costs-service.test.ts › cost routes › aggregates run wall-clock duration across the recursive issue tree
             StoreSuite.with(t) { p in
                 let store = try Store.open(p)
                 try seed(store, "a", item: "root", started: t0, ended: t0 + 100); try seed(store, "b", item: "child", started: t0 + 50, ended: t0 + 80)
@@ -547,6 +559,8 @@ enum CostLedgerSuite {
             }
         },
         TestCase("monthly-spend-service :27 :55 what is shown is summed from the events of the month, whatever the past was; a big sum is whole") { t in
+            // theirs: server/src/__tests__/monthly-spend-service.test.ts › monthly spend hydration › recomputes company spentMonthlyCents from the current utc month instead of returning stale stored values
+            // theirs: server/src/__tests__/monthly-spend-service.test.ts › monthly spend hydration › recomputes agent spentMonthlyCents from the current utc month instead of returning stale stored values
             StoreSuite.with(t) { p in
                 let store = try Store.open(p)
                 let zone = TimeZone(identifier: "Europe/Rome") ?? .current
