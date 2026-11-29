@@ -113,6 +113,9 @@ enum CostEdgeSuite {
         TestCase("a reading kept by a clock that has since gone back is not fresh") { t in
             let p = ExecutorSuite.home()
             let now = Date()
+            try? FileManager.default.createDirectory(atPath: p.stateDirectory, withIntermediateDirectories: true)
+            ExecutorWindows.save(.read(session: .init(percent: 41, resetsAt: nil), week: nil), at: now, to: ExecutorWindows.file(p, account: "claude:kept"))
+            t.expectEqual(ExecutorWindows.read(paths: p, name: "n", account: "claude:kept", configDir: nil, now: now), .read(session: .init(percent: 41, resetsAt: nil), week: nil), "a fresh one is")
             ExecutorWindows.save(.read(session: .init(percent: 41, resetsAt: nil), week: nil), at: now.addingTimeInterval(3600), to: ExecutorWindows.file(p, account: "claude:default"))
             let bin = CostAccountSuite.curl(p, [:])
             let before = ProcessInfo.processInfo.environment["PATH"] ?? ""

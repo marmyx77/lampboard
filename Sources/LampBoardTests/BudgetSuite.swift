@@ -176,6 +176,8 @@ enum BudgetSuite {
             t.expectEqual(next(nil), .resume, ":258 what never started")
             t.expectEqual(next(.cancelled), .resume)
             t.expectEqual(next(.timedOut), .resume)
+            t.expectEqual(BudgetStop.next(.init(run: .failed, parkedHere: false, starting: true)), .wait("its start is not told yet"))
+            t.expectEqual(BudgetStop.next(.init(run: .failed, byPerson: true, starting: true)), .abandon("stopped_by_person"))
             t.expectEqual(next(byPerson: true), .abandon("stopped_by_person"), ":220 :348")
             t.expectEqual(next(.running, byPerson: true), .abandon("stopped_by_person"), "said before its stop lands")
             t.expectEqual(next(holds: [.manual]), .wait("held: manual"), ":312 a raise lifts no pause")

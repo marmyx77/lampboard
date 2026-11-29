@@ -8503,9 +8503,12 @@ which refuses a second. Not what a person stopped, before the raise or after; no
 person's pause or STOP holds, which waits for it; not what went on by hand. A window that
 ends lifts the hold and starts nothing. Of a role's own wakes only the last goes on. A start
 that did not answer is not tried again; one that failed ran nothing, and is, three times, a minute
-apart. What the account's window or another's hold refuses waits, with the raise's word. A run
+apart; so is one whose dispatcher died before its unit, once it is lost (`task exec` claims its run
+before it starts anything, and no lost one). What the account's window or another's hold refuses waits, with the raise's word. A run
 stopped anew begins anew, and «keep stopped» takes back what a raise had let go on and that did
-not go yet. What a cap in the way holds is that cap's to let go: by the person's raise of it, not
+not go yet. A role or a project that ends takes its incidents, its
+cards and what was stopped of it along: hired again under the name, it is another's. What a cap in
+the way holds is that cap's to let go: by the person's raise of it, not
 by its window's end. What a window's end left waits for `budget raise` on its incident, or for a
 cap set higher.
 
