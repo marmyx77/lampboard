@@ -1724,7 +1724,7 @@ protect Sources/LampBoardApp/Hub/HubColumnRows.swift
 attack_platform Scripts/test-hub-column-e2e.sh "the Hub's project rows with no card" "the column says on hover what the panel" <<'PY'
 p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("        .tooltip(RowSummary.of(row, now: now, muted: flags.isMuted))\n", "", 1))
+open(p, "w").write(s.replace("        .tooltip(RowSummary.of(row, now: now, muted: flags.isMuted, place: .hubProject))\n", "", 1))
 PY
 
 # The amber that waits on the person, still in the Hub (2.5.1), and «Don't blink»

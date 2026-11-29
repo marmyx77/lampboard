@@ -281,6 +281,7 @@ struct HubProjectPage: View {
             .frame(maxWidth: 720, alignment: .leading)
         }
         .padding(.bottom, 16)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hub.project.team")
     }
 
@@ -466,7 +467,7 @@ struct HubNodeGestures: ViewModifier {
                     HubConversationMenu(member: member, row: row,
                                         director: row.sessions.first { model.deps.teams?.directors.contains($0.id) == true }?.id, actions: actions)
                 }
-                .tooltip(RowSummary.of(card, now: Date(), revealable: false))
+                .tooltip(RowSummary.of(card, now: Date(), revealable: false, place: .hubConversation))
         } else {
             content
         }

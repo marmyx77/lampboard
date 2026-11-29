@@ -62,6 +62,7 @@ public struct RowSummary: Sendable, Equatable {
         now: Date,
         muted: Bool = false,
         revealable: Bool = true,
+        place: Place = .panel,
         calendar: Calendar = .current
     ) -> RowSummary {
         var fields: [Field] = [
@@ -157,7 +158,7 @@ public struct RowSummary: Sendable, Equatable {
             message: row.primary.lastMessage,
             messageIsError: row.status == .failed,
             notice: muted ? "Alerts are off for this project." : nil,
-            keys: keys(revealable: revealable && !row.workspace.isRemote)
+            keys: keys(place, revealable: revealable && !row.workspace.isRemote)
         )
     }
 
@@ -233,8 +234,20 @@ public struct RowSummary: Sendable, Equatable {
     /// folder this Mac cannot open. The drag handle is not named at all: it is
     /// drawn on every row, and a line explaining a thing you can see is the kind
     /// of help that pushes the figure people came for onto the next line.
-    private static func keys(revealable: Bool) -> String {
-        var parts = ["click opens", "⌘ conversations", "⌥ keeps the green"]
+    /// Where the card is shown: its last line says what a hand does there.
+    public enum Place: Sendable, Equatable {
+        case panel
+        /// A project's row in the Hub, and a conversation's line there.
+        case hubProject, hubConversation
+    }
+
+    private static func keys(_ place: Place, revealable: Bool) -> String {
+        var parts: [String]
+        switch place {
+        case .panel: parts = ["click opens", "⌘ conversations", "⌥ keeps the green"]
+        case .hubProject: parts = ["click its page", "two its conversation", "⌥ keeps the green"]
+        case .hubConversation: return "click opens · drag it into a terminal to ask it"
+        }
         if revealable { parts.append("⇧ folder") }
         return parts.joined(separator: " · ")
     }

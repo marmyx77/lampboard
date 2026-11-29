@@ -52,6 +52,12 @@ enum HubColumnE2ESuite {
                 app.writeTranscript(sessionId: id(n + 1), cwd: folder(name), title: "Talk \(n + 1)")
                 app.writeLiveSession(sessionId: id(n + 1), cwd: folder(name), entrypoint: "cli", pid: sleeper.processIdentifier)
             }
+            // Bravo's last reply wrote the prompt cache for an hour.
+            let warm = TranscriptLocator.candidateURL(sessionId: id(3), cwd: folder("bravo"), home: app.home)
+            let stamp = ISO8601DateFormatter().string(from: Date())
+            let reply = #"{"type":"assistant","uuid":"a1","sessionId":"\#(id(3))","timestamp":"\#(stamp)","message":{"role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"Done."}],"usage":{"input_tokens":12,"cache_creation_input_tokens":4000,"cache_read_input_tokens":150000,"output_tokens":30,"cache_creation":{"ephemeral_1h_input_tokens":4000,"ephemeral_5m_input_tokens":0}}}}"# + "\n"
+            let before = (try? String(contentsOf: warm, encoding: .utf8)) ?? ""
+            try? (before + reply).write(to: warm, atomically: true, encoding: .utf8)
             // At rest since yesterday: its transcript's own time.
             let rested = TranscriptLocator.candidateURL(sessionId: id(8), cwd: folder("rested"), home: app.home)
             let then = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-20 * 3_600))
@@ -82,6 +88,13 @@ enum HubColumnE2ESuite {
             for n in [3, 4, 5] { say(HookPayloads.notification(sessionId: id(n), cwd: folder(projects[n - 1]), kind: "permission_prompt")) }
             say(HookPayloads.subagentStart(sessionId: id(6), cwd: folder("echo"), agentId: "helper-1"))
             say(HookPayloads.stop(sessionId: id(7), cwd: folder("golf")))
+            // Two sessions wrote one file.
+            for n in [3, 7] {
+                let wrote = #"{"v":1,"kind":"tool","session":"\#(id(n))","id":"toolu_col_\#(n)","tool":"Edit","detail":"\#(base)/shared/routes.ts","phase":"start"}"#
+                _ = app.raw(method: "POST", path: AppConfig.modPath, body: wrote)
+            }
+            // The tool's event is a sign of life: bravo waits again.
+            say(HookPayloads.notification(sessionId: id(3), cwd: folder("bravo"), kind: "permission_prompt"))
             return wait(10) { app.raw(method: "POST", path: AppConfig.hubOpenPath, body: #"{"session":"inbox"}"#).status == 204 }
         }
 
@@ -117,6 +130,8 @@ enum HubColumnE2ESuite {
                 a.expect(seen.contains("1 sub-agents at work"), "its sub-agents: \(seen)")
                 a.expect(seen.contains { $0.hasPrefix("In focus") }, "the focus: \(seen)")
                 a.expect(seen.contains("Alerts are off for this project."), "muted: \(seen)")
+                a.expect(seen.contains { $0.hasPrefix("The prompt cache stays warm 60") || $0.hasPrefix("The prompt cache stays warm 59") }, "the cache's minutes: \(seen)")
+                a.expect(seen.contains { $0.lowercased().contains("also wrote") }, "a file two sessions wrote: \(seen)")
                 let golf = (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "golf" }
                 a.expect((golf?["line"] as? String)?.hasPrefix("Talk 7 · ") == true, "a project is named as its page is, its one conversation on its line: \(golf ?? [:])")
                 a.expect(seen.contains { $0.hasPrefix("ring:") }, "the context's ring: \(seen)")

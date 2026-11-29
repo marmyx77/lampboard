@@ -173,7 +173,11 @@ struct HubMockBlock: View {
         if let unread = row.unreadBadge {
             MockMark(text: unread, color: Color(hub: 0x40C7B8), words: "\(unread.dropFirst()) answers since you last looked")
         }
-        if flags.isMuted { MockMark(text: "muted", words: "Alerts are off for this project.") }
+        if flags.isMuted {
+            // The mock's word, alone; beside other marks its sign, so that the name keeps its room.
+            let alone = !flags.isFocused && flags.conflict == nil && row.unreadBadge == nil && row.activeSubagents == 0
+            MockMark(text: alone ? "muted" : nil, symbol: alone ? nil : "bell.slash", words: "Alerts are off for this project.")
+        }
     }
 
     /// The director's conversation first, the others in the row's order.
@@ -262,7 +266,7 @@ struct HubMockBlock: View {
         .contextMenu { menu }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hub.project.\(row.workspace.name)")
-        .tooltip(RowSummary.of(row, now: now, muted: flags.isMuted))
+        .tooltip(RowSummary.of(row, now: now, muted: flags.isMuted, place: .hubProject))
     }
 
     @ViewBuilder private var menu: some View {
@@ -356,7 +360,7 @@ struct HubConversationLine: View {
                 return actions.mention?(card) ?? NSItemProvider(object: member.id as NSString)
             }
             .contextMenu { HubConversationMenu(member: member, row: row, director: director, actions: actions) }
-            .tooltip(RowSummary.of(card, now: now, revealable: false))
+            .tooltip(RowSummary.of(card, now: now, revealable: false, place: .hubConversation))
             .accessibilityElement(children: .combine)
             .accessibilityLabel([member.name, session.status.label, HubProjectRow.line(session)].joined(separator: ", "))
             .accessibilityAddTraits(.isButton)
