@@ -122,6 +122,8 @@ public enum LampDArguments {
              usage: "item product add --item id --type preview_url|runtime_service|pull_request|branch|commit|artifact|document --title t [--url u] "
                  + "[--provider p] [--external id] [--summary s] [--status draft|active|ready_for_review] [--health unknown|healthy|unhealthy] [--primary] "
                  + "[--file <path in the folder> [--folder f] [--line n] [--column n]]"),
+        Verb(path: ["item", "review"], values: ["product", "item", "revision", "quote", "text", "device"], freeText: true,
+             usage: "item review --product id [--item id] [--revision n] | --product id --quote <passage> --text t   (a delivered text as it was read, and the person's words on it)"),
         Verb(path: ["item", "resubmit"], values: ["item", "request"], usage: "item resubmit --item id [--request <json>|-]   (what was sent back for changes, sent again)"),
         Verb(path: ["item", "deliver"], values: ["item", "file", "title", "summary"], repeated: ["file"], freeText: true,
              usage: "item deliver --item id --file <path> [--file <path> …] [--title t] [--summary s]   (a file of this folder, once for its bytes)"),

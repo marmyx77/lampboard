@@ -175,6 +175,10 @@ enum RequestRightsSuite {
             t.expectEqual(new(lampd, "b", Q.question("q", "Theirs?"), session: Q.other).code, 0, "another conversation's")
             t.expectEqual(new(lampd, "c", Q.question("q", "Mine?"), session: nil).code, 0, "the person's hands")
             t.expectEqual(AnswerCourier.messages(Q.state(lampd), now: Date()).count, 1, "and nothing is taken for read")
+            // A rule's word to it is no word of the person's.
+            t.expectEqual(new(lampd, "d", Q.question("q", "Other?"), session: Q.other, more: []).code, 0)
+            try? RegistroStore(paths: Q.desk(lampd).paths).append([RegistroEvent(at: Date(), .said(item: "d", message: ItemMessage(id: "r1", by: "rule", name: "lampd", text: "Expired", at: Date(), what: RequestDesk.outcomeWord), back: nil))])
+            t.expectEqual(new(lampd, "e", Q.question("q", "Then?", more: #","parallel":true"#), session: Q.other).code, 0)
         },
     ]
 

@@ -38,7 +38,7 @@ import Darwin
 //                                     a session moved to another project by the person (D184)
 //   lampd item <verb> …               the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
 //                                     snooze, give, gone, close, message, relink, note, say, tick, wake, reopen, change,
-//                                     settle, retry, join, attach, file, done, prior, stats, respond, skip, dismiss, revision, deliver, resubmit (ADR-69, docs/10)
+//                                     settle, retry, join, attach, file, done, prior, stats, respond, skip, dismiss, revision, deliver, resubmit, review (ADR-69, docs/10)
 //   lampd language [system|<tag>]     the language agents write to the person in
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd today [--json]              the Today page: the day's readings, the Inbox's news, the sessions (D4)

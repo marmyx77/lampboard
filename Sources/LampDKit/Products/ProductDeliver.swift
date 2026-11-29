@@ -100,6 +100,7 @@ extension ProductCommand {
             case .success(.refused(let why)): return (Data(), why)
             case .success(.bytes(let data)): return (data, nil)
             }
+        case "review": return review(rest, paths: paths, caller: Caller.current(environment: environment), now: now)
         case "withdraw":
             let o = Options(rest)
             let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))

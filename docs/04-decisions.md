@@ -8327,3 +8327,15 @@ word on it.
 
 **Signal to revisit.** Agents refused for a word they cannot find.
 
+## D287 · A delivered text is read as it was, and a word on a passage is a word on its item
+
+**Decided.** A Markdown file an agent delivered has a review: a revision each time its bytes, its title
+or its run are others, kept by their sum. The person's comment on a passage is a word of theirs on the
+item, with the passage quoted, so it reaches the agent as every word does; it sits on the newest
+revision that still has the passage. Locked, other bytes are a conflict. `lampd item review` until a
+screen is there; a comment from inside a conversation is refused.
+
+**Why.** Comments beside the text, in a place of their own, would be read by nobody.
+
+**Signal to revisit.** Comments whose passage is always gone by the next revision.
+
