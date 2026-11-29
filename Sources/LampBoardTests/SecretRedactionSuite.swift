@@ -112,7 +112,8 @@ enum SecretRedactionSuite {
             t.expectEqual(SecretRedaction.secrets(of: ["FEATURE_FLAG": "1", "WORKER_COUNT": "2", "MODE": "safe", "REGION": "us-east-1", "NODE_ENV": "production",
                                                        "HOME": "/home/dev", "PORT": "3100", "MAX_TOKENS": "4096", "PUBLIC_KEY_PATH": "/workspace/key.pem",
                                                        "KEYBOARD_LAYOUT": "us", "SORT_KEY": "created_at", "CACHE_KEY": "cache-v1", "ROUTING_KEY": "jobs",
-                                                       "PARTITION_KEY": "tenant_id", "IDEMPOTENCY_KEY": "operation-123", "PUBLIC_KEY": "public-material"].filter { $0.key != "MAX_TOKENS" }), [], ":192")
+                                                       "PARTITION_KEY": "tenant_id", "IDEMPOTENCY_KEY": "operation-123", "PUBLIC_KEY": "public-material"]), [], ":192")
+            t.expectEqual(SecretRedaction.secrets(of: ["MAX_TOKENS": "a-token-after-all", "OPENAI_MAX_TOKENS": "8192", "TOKENS": "4096"]), ["a-token-after-all", "4096"], "a count is a number, and only under a count's name")
             for key in ["API_KEY", "KEY", "ACCESS_TOKEN", "AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "CLIENT_SECRET", "PASSWORD", "AUTHORIZATION", "PRIVATE_KEY",
                         "API_KEY_PRODUCTION", "AWS_BEARER_TOKEN_BEDROCK"] {
                 t.expectEqual(SecretRedaction.secrets(of: [key: "opaque"]), ["opaque"], ":202 — \(key)")
@@ -231,6 +232,14 @@ enum SecretRedactionSuite {
             t.expect(!kept.joined().contains(secret) && !kept.joined().contains("abcdef123456"), kept.joined(separator: "|"))
             t.expectEqual(kept.prefix(2), ["-p", "--allowedTools"])
             t.expectEqual(kept.count, 9)
+        },
+
+        TestCase("E-E20: a longer value the run was given goes before a shorter one inside it, whichever is said first") { t in
+            // theirs: server/src/__tests__/run-secret-redaction.test.ts › registered run secret redaction › replaces longer registered values before overlapping shorter values
+            t.expectEqual(SecretRedaction.text("token-extended token", known: ["token-extended", "token"]), "\(SecretRedaction.redacted) \(SecretRedaction.redacted)")
+            for known in [["short-secret", "short-secret-long"], ["short-secret-long", "short-secret"]] {
+                t.expectEqual(SecretRedaction.text("a short-secret-long b short-secret c", known: known), "a \(SecretRedaction.redacted) b \(SecretRedaction.redacted) c")
+            }
         },
     ])
 }

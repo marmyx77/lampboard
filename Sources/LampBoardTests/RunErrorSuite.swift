@@ -321,6 +321,10 @@ enum RunErrorSuite {
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › does not reclassify deterministic Claude failures (auth, max turns) as transient
             t.expectEqual(cls(["subtype": "error_max_turns", "is_error": true, "result": "Maximum turns reached. 429 Too Many Requests"]), .maxTurns)
             t.expectEqual(cls(["subtype": "error", "is_error": true, "result": "Please run `claude login` (503)"]), .loginRequired)
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › does not classify poisoned previous_message_id errors as transient
+            for status in [400, 429, 529] {
+                t.expectEqual(cls(["is_error": true, "api_error_status": status, "result": "API Error: \(status) diagnostics.previous_message_id: must be the `id` from a prior /v1/messages response (starts with `msg_`) rate_limit_error"]), .poisonedSession, "\(status)")
+            }
             // does not classify max-turns or unknown-session as transient
             t.expectEqual(cls(["subtype": "error_max_turns", "result": "Maximum turns reached."]), .maxTurns)
             t.expectEqual(cls(["result": "No conversation found with session id abc-123", "errors": [["message": "No conversation found with session id abc-123"]]]), .unknownSession)

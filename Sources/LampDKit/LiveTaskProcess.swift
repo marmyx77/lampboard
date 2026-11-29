@@ -43,11 +43,13 @@ public struct LiveTaskProcess: TappedTaskProcess {
         private var over = false
         private var ended = false
         private let signals: RunSignals?
+        private let mailbox: RunMailbox?
         private(set) var out: OutputTail
         private(set) var err: OutputTail
 
-        init(tail: Int, signals: RunSignals?) {
+        init(tail: Int, signals: RunSignals?, mailbox: RunMailbox? = nil) {
             self.signals = signals
+            self.mailbox = mailbox
             out = OutputTail(cap: tail)
             err = OutputTail(cap: tail)
         }
@@ -69,6 +71,8 @@ public struct LiveTaskProcess: TappedTaskProcess {
         var isEnded: Bool { with { $0.ended } }
         var wasAsked: Int32? { signals?.asked }
         var hears: Bool { signals != nil }
+        /// A message written to it has not been taken.
+        var hasMail: Bool { (mailbox?.pending ?? 0) > 0 }
         var sawResultAt: Date? { with { $0.resultAt } }
         var lastOutputAt: Date { with { $0.lastOutput } }
         var texts: (out: String, err: String) { with { ($0.out.text, $0.err.text) } }
@@ -98,7 +102,7 @@ public struct LiveTaskProcess: TappedTaskProcess {
             }
         }
         defer { held?.dismiss() }
-        let shared = Shared(tail: limits.outputTail, signals: signals)
+        let shared = Shared(tail: limits.outputTail, signals: signals, mailbox: invocation.mailbox)
         // Its identity is written before it reads a word of its instructions (E2).
         tap?.began(invocation, pid: child.pid)
         let readers = Self.read(child, invocation: invocation, shared: shared, tap: tap, line: line)

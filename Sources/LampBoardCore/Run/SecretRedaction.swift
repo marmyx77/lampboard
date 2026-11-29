@@ -49,11 +49,16 @@ public enum SecretRedaction {
         return signed.restore(tokens(named(signed.text, json: false)))
     }
 
-    /// `redactDiagnosticText`: the same, and JSON's fields, escaped or not.
+    /// `redactSensitiveText` and `redactDiagnosticText` in one: the credentials a text
+    /// says are ones, JSON's fields, escaped or not, names before a value in any quote,
+    /// and what `command` takes out.
+    // theirs: server/src/redaction.ts#redactSensitiveText at dadbc495
     // theirs: packages/adapter-utils/src/command-redaction.ts#redactDiagnosticText at dadbc495
     public static func diagnostic(_ text: String) -> String {
         guard mayHold(text) else { return text }
-        let signed = SignedLinks.protect(text, holdsSecret: holdsToken)
+        // JSON's own strings first, whole: a quote inside one ends nothing.
+        var loose = SecretScan(Array(AuthorizationScan.redact(text).scanned(json: true).utf8))
+        let signed = SignedLinks.protect(String(decoding: loose.looseFields(), as: UTF8.self), holdsSecret: holdsToken)
         return signed.restore(tokens(named(signed.text, json: false))).scanned(json: true)
     }
 
@@ -77,6 +82,14 @@ public enum SecretRedaction {
         // The words are short: the end of a long run is enough.
         let tail = String(decoding: Array(name).suffix(160), as: UTF8.self)
         return RunFailure.matches(nameAtEnd, tail)
+    }
+
+    static let fieldAtEnd = RunFailure.rx("(?:\(names)|(?:auth|browser[-_]?code|login[-_]?url)(?:[-_]?(?:value|header|prod(?:uction)?|dev(?:elopment)?|test|staging|primary|secondary))*)$")
+
+    /// The same before a colon and a quoted value.
+    // theirs: server/src/redaction.ts#SECRET_FIELD_NAME_PATTERN at dadbc495
+    static func isFieldName<S: Sequence>(_ name: S) -> Bool where S.Element == UInt8 {
+        RunFailure.matches(fieldAtEnd, String(decoding: Array(name).suffix(160), as: UTF8.self))
     }
 
     static func named(_ text: String, json: Bool) -> String { text.scanned(json: json) }
@@ -174,6 +187,16 @@ public enum SecretRedaction {
                                                   "CREDENTIALS", "PRIVATE", "BEARER", "AUTHORIZATION", "APIKEY"]
     static let publicNames: Set<String> = ["PUBLIC_KEY_PATH", "PUBLIC_KEY", "SORT_KEY", "CACHE_KEY", "ROUTING_KEY", "PARTITION_KEY", "IDEMPOTENCY_KEY", "KEYBOARD_LAYOUT"]
 
+    /// A setting whose name and whose value both say it is one: a count is a number.
+    // theirs: packages/adapter-utils/src/command-redaction.ts#isOrdinaryDiagnosticEnvSetting at dadbc495
+    static func isOrdinary(_ key: String, _ value: String) -> Bool {
+        let name = key.uppercased()
+        if publicNames.contains(name) { return true }
+        func ends(_ pattern: String) -> Bool { name.range(of: "(?:^|_)(?:\(pattern))$", options: .regularExpression) != nil }
+        if ends("FLAG|ENABLED|DISABLED|DEBUG"), ["0", "1", "true", "false"].contains(value.lowercased()) { return true }
+        return ends("COUNT|WORKERS|PORT|MAX_TOKENS") && !value.isEmpty && value.utf8.allSatisfy { $0 >= 0x30 && $0 <= 0x39 }
+    }
+
     /// The values of an environment a run must not say: under a name that says
     /// secret, or a secret by their shape, and the password of an address. Not
     /// every value under a name nobody knows, as Paperclip's: here those are
@@ -185,8 +208,7 @@ public enum SecretRedaction {
             let segments = key.uppercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
             let named = segments.contains { credentialSegments.contains($0) }
                 || segments.last == "KEY" || (segments.last == "ID" && segments.dropLast().last == "KEY") || isSecretName(key.utf8)
-            let known = publicNames.contains(key.uppercased())
-            if (named && !known) || SignedLinks.holds(value) || diagnostic(value) != value || looksLikeJWT(value) { out.insert(value) }
+            if (named && !isOrdinary(key, value)) || SignedLinks.holds(value) || diagnostic(value) != value || looksLikeJWT(value) { out.insert(value) }
             if let password = URLComponents(string: value)?.percentEncodedPassword, !password.isEmpty {
                 out.formUnion([value, password, password.removingPercentEncoding ?? password])
             }

@@ -1,13 +1,13 @@
 # Code map
 
-~163,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~164,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  50,515 lines · 336 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  50,828 lines · 337 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  31,469 lines · 189 files   2049 cases, instantaneous
+  LampBoardTests/  31,578 lines · 190 files   2051 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         14,853 lines · 135 files   lampd: the Linux machine's service
+  LampDKit/         14,861 lines · 135 files   lampd: the Linux machine's service
   LampD/              748 lines · 1 files   lampd's command line
-  LampDTests/         9,893 lines · 40 files   lampd's suite, on Linux
+  LampDTests/         9,931 lines · 40 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2405,6 +2405,9 @@ What a run's process is told of itself, and the names it never inherits.
 A check to come on an item, when it is due and how it is put off; a role that only checks, its
 mandate and the stop it looks at once (D272).
 
+### `AuthorizationScan.swift`
+The credentials a text says are ones, after `Authorization` and after `Bearer` (D219).
+
 ### `RunPrompt.swift`
 What a run is told, its parts in one order; what only a fresh conversation hears.
 
@@ -3421,7 +3424,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2049 cases
+## `LampBoardTests/` — 2051 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

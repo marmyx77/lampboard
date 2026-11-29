@@ -122,6 +122,36 @@ enum RunMailSuite {
             t.expect(controls.first?.contains(#""subtype":"interrupt""#) == true && controls.first?.contains("cancel") == false, "\(controls)")
         },
 
+        TestCase("E-E33: while a message waits to be taken the run is not over: its input stays open and nothing cleans it up, up to a limit") { t in
+            // theirs: server/src/__tests__/issue-queued-comments-steering-routes.test.ts › issue queued-comment steering routes › gives a booting run's first turn the user's message merged into an earlier automatic wake
+            let p = H.home()
+            let ex = H.executor(p)
+            // Its first answer, then a long silence before it takes the next: longer than the cleanup's time.
+            let r = run(p, ex, "m1", agent(p, "[ $n = 1 ] && sleep 0.6; [ $n = 2 ] && sleep 1.5; " + echo + "; " + answer("Answer."))) {
+                _ = until { !lines(p).isEmpty }
+                t.expectEqual(ex.say("Second", to: "m1", now: false, at: Date()), "said to run 1, after what it does")
+                _ = until { lines(p).count == 2 }
+                usleep(700_000)
+                t.expectEqual(ex.say("Third", to: "m1", now: false, at: Date()), "said to run 1, after what it does", "it is not over")
+            }
+            t.expectEqual(r?.outcome, .pass, r?.failure?.detail ?? "")
+            t.expectEqual(lines(p).map(text), ["Tidy «the» notes.\nAll of them.", "Second", "Third", "closed"])
+            t.expectNil(r?.run?.cleanup, "nothing cleaned it up")
+            t.expectNil(r?.run?.unheard)
+            // One that never takes it is not waited for for ever.
+            let q = H.home()
+            var other = H.executor(q)
+            other.limits.mailGrace = 1.5
+            let begin = Date()
+            let s = run(q, other, "m1", agent(q, "[ $n = 2 ] && sleep 60; [ $n = 1 ] && sleep 0.6; " + echo + "; " + answer("Answer."))) {
+                _ = until { !lines(q).isEmpty }
+                _ = other.say("Never", to: "m1", now: false, at: Date())
+            }
+            t.expectEqual(s?.outcome, .pass, "its answer stands")
+            t.expectEqual(s?.run?.unheard, 1)
+            t.expect(Date().timeIntervalSince(begin) < 20, "\(Date().timeIntervalSince(begin))")
+        },
+
         TestCase("E-E33: what nobody took is said so on the row and kept for its next run, the first said first; a stopped run keeps it too") { t in
             // theirs: server/src/__tests__/issue-queued-comments-steering-routes.test.ts › issue queued-comment steering routes › delivers saved user messages on a %s queue after automatic recovery stopped, without another click
             let p = H.home()
@@ -164,6 +194,7 @@ enum RunMailSuite {
             let left = RunMailbox.takeLeft(p, owner: "m1").map(\.text)
             t.expectEqual((heard + left).sorted(), kept.all.sorted(), "none lost, none twice")
             t.expect(!kept.all.isEmpty, "some were its own")
+            t.expectEqual(left, [], "what was said to a run that had not closed was heard by it")
         },
 
         TestCase("E-E33: who may not, and what may not, is told at once") { t in

@@ -45,7 +45,7 @@ enum MonitorSuite {
             for i in 0..<6 { put(desk, monitor("m\(i)")) }
             let told = RunGrantedSuite.Collected()
             DispatchQueue.concurrentPerform(iterations: 6) { _ in
-                _ = try? MonitorDesk(paths: p).sweep(now: now) { m, _ in told.add(m.item); usleep(2_000); return .told }
+                _ = try? MonitorDesk(paths: p).sweep(now: now) { m, _ in told.add(m.item); usleep(80_000); return .told }
             }
             t.expectEqual(told.all.sorted(), (0..<6).map { "m\($0)" }, "each once")
             // theirs: server/src/services/heartbeat/scheduling.test.ts › heartbeat scheduling database boundary › issue monitor deadline lifecycle › reconstructs a claim deadline and respects its strict five-minute fence

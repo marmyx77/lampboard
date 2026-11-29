@@ -8044,6 +8044,15 @@ is one by its shape. A link signed for one operation stays usable.
   of `curl -u`, and a password beside its name are out too; Paperclip keeps those. Not found: a
   token cut across two lines of standard error.
 
+- What follows `Authorization`, under any name that holds it, with a colon or without, quoted or
+  not, and what follows `Bearer` alone, is out; a quote that closes wrong closes nothing, to the
+  end of the text. Every call of Paperclip's own cases is a case here (2272, in
+  `Ported/paperclip/cases/redaction.jsonl`); where ours answers another thing it is named with why.
+- **A log written before this** keeps what its rule left: a Bearer with no Authorization before it,
+  a quoted or colon-less one, a secret's name in capitals or single quotes before a quoted value, a
+  token at the start of a tool's line or stuck to a letter of another alphabet, a password in an
+  address. Nothing rewrites it; it goes at its thirty days.
+
 **Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.
 
 ## D270 · What a role's runs may do is the person's word, kept by `lampd` and read from nowhere else

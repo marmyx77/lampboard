@@ -34,7 +34,7 @@ enum PoisonedSession {
             let from = path(session, directory: folder, config: config)
             var info = stat()
             guard lstat(from, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
-            let to = "\(trash)/\(session)-\(Int(now.timeIntervalSince1970)).jsonl"
+            let to = "\(trash)/\(session)-\(Int(now.timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).jsonl"
             guard (try? LampDPaths.makeDirectory(trash)) != nil, (try? FileManager.default.moveItem(atPath: from, toPath: to)) != nil else { return nil }
             return to
         }

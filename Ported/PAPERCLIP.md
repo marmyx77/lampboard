@@ -44,6 +44,7 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Run/RunVariables.swift` | `packages/adapters/claude-local/src/server/execute.ts`, `packages/adapter-utils/src/server-utils.ts` (identity keys) | LampBoard's names, no address and no key |
 | `Sources/LampBoardCore/Watch/ItemMonitor.swift` | `server/src/services/heartbeat/issue-monitor-deferral.ts`, the monitors of `scheduling.ts` | an item; a due one is said to its caller and starts nothing |
 | `Sources/LampBoardCore/Watch/TaskWatchdog.swift` | `packages/adapter-utils/src/server-utils.ts` (`WATCHDOG_DEFAULT_MANDATE`), `server/src/services/task-watchdogs.ts` | items and roles; our words |
+| `Sources/LampBoardCore/Run/AuthorizationScan.swift` | `server/src/redaction.ts`, the authorization and bearer scanners | one pass over the units in place of regular expressions |
 | `Sources/LampBoardCore/Run/RunPrompt.swift` | `packages/adapter-utils/src/server-utils.ts` (`selectPaperclipPromptSections`) and the sections of claude-local's `execute.ts` | LampBoard's sections |
 | `Sources/LampBoardCore/Run/RunGrant.swift` | `packages/adapters/claude-local/src/server/permissions.ts` | granted by the person, not the default |
 | `Sources/LampBoardCore/Run/RunConfinement.swift` | `packages/adapter-utils/src/local-process-sandbox.ts`, its filesystem scope | no process namespace, no session, the network left |

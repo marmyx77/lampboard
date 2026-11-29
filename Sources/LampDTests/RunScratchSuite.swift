@@ -82,6 +82,9 @@ enum RunScratchSuite {
             let known = states(["a#1": .ended, "b#1": .ended, "a#12": .ended])
             _ = RunScratch.sweep(instance: "me", run: "a#1", root: root, from: &from, state: known)
             t.expect(!exists(one) && exists(two) && exists(near), "that run's alone")
+            let twin = leave(root, "A#1")
+            _ = RunScratch.sweep(instance: "me", run: "a#1", root: root, from: &from, state: { _ in .ended })
+            t.expect(exists(twin), "not one whose folder is named the same")
             // theirs: server/src/services/run-scratch.test.ts › orphaned run scratch sweep › finds a run's dirs for a per-run sweep regardless of unrelated entries
             for i in 0..<4 { _ = leave(root, "c\(i)#1") }
             _ = RunScratch.sweep(instance: "me", run: "b#1", root: root, from: &from, maxScan: 1, state: known)

@@ -143,6 +143,10 @@ enum RunEndedSuite {
             _ = FileManager.default.createFile(atPath: file, contents: Data("{}\n".utf8))
             H.exec(p, ex, id: "p2", H.resumes(FakeClaude.say(H.unknown)), session: FakeClaude.session, configDir: config)
             t.expect(FileManager.default.fileExists(atPath: file), "one that is not known is not moved")
+            // Twice in one second are two, each kept.
+            H.exec(p, ex, id: "p2b", poisoned, session: FakeClaude.session, configDir: config)
+            t.expect(!FileManager.default.fileExists(atPath: file), "the second too")
+            t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: trash))?.count, 2)
             try? FileManager.default.removeItem(atPath: file)
             try? FileManager.default.createSymbolicLink(atPath: file, withDestinationPath: other)
             t.expectEqual(H.exec(p, ex, id: "p3", poisoned, session: FakeClaude.session, configDir: config)?.outcome, .pass)

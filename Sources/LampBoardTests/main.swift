@@ -101,6 +101,7 @@ let suites: [TestSuite] = [
     UntrustedSuite.suite,
     RunErrorTablesSuite.suite,
     SecretRedactionSuite.suite,
+    RedactionRecordedSuite.suite,
     RunStreamSuite.suite,
     RunLivenessSuite.suite,
     RunStopSuite.suite,
