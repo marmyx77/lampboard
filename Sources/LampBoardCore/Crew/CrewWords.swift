@@ -45,8 +45,11 @@ public enum CrewWords {
             return format(date, "d MMMM HH:mm")
         }
 
-        /// «Monday 00:00», when it is within the week; a date when it is not.
+        /// «today 12:10», «Monday 00:00» within the week; a date when it is later.
         public func next(_ date: Date, now: Date) -> String {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            if calendar.isDate(date, inSameDayAs: now) { return "today " + hm(date) }
             date.timeIntervalSince(now) < 7 * 86_400 ? format(date, "EEEE HH:mm") : format(date, "d MMMM HH:mm")
         }
     }

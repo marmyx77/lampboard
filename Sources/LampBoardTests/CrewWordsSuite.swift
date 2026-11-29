@@ -252,6 +252,8 @@ enum CrewWordsSuite {
 
         TestCase("a moment, as a person says it") { t in
             t.expectEqual(clock.day(t0, now: t0), "today 09:27")
+            t.expectEqual(clock.next(t0 + 3600, now: t0), "today 10:27")
+            t.expectEqual(clock.next(t0 + 86_400, now: t0).hasSuffix("day 09:27"), true)
             t.expectEqual(clock.day(t0 - 86_400, now: t0), "Yesterday 09:27")
             t.expectEqual(clock.day(t0 - 2 * 86_400, now: t0).hasSuffix(" 09:27"), true)
             t.expectEqual(clock.day(t0 - 30 * 86_400, now: t0).contains("day "), false)
