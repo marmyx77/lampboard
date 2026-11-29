@@ -253,7 +253,8 @@ extension ItemFacts {
         if !filed.isEmpty, filed != item.title, filed != item.detail { facts.filed = filed.count > filedKept ? filed.prefix(filedKept) + "…" : filed }
         facts.settled = settled(entry, route: route)
         // What its agent said came of it; else what its turn ended on; else its last words.
-        if facts.settled != nil {
+        // Withdrawn by the person: what its agent said before is not what came of it.
+        if facts.settled != nil, entry.closed?.reason != .withdrawn {
             facts.result = entry.result ?? entry.thread.last { $0.message.read == true }?.message.text
                 ?? entry.thread.last { $0.message.by == "agent" }?.message.text
         }

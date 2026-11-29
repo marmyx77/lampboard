@@ -212,6 +212,7 @@ enum InboxHideSuite {
             t.expectEqual(M.row(taken, 3).map { ItemWords(now: R.at(3), calendar: utc).closed($0) }?.hasSuffix(": \"No longer needed\""), true)
             t.expectEqual(state(taken)["q"]!.answer, nil)
             t.expectEqual(M.row(taken, 3).flatMap { DoneOutcome.of($0) }, .withdrawn)
+            t.expectEqual(M.row([asked, M.agent("r", 1)] + taken, 3)?.facts?.result, nil, "what its agent said before is not what came of it")
             t.expectEqual(M.place(taken + [ev(4, .reopened(item: "q", by: "mac"))], 5), "todo/decide")
         },
 
