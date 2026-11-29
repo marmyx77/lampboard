@@ -106,7 +106,7 @@ enum ProjectPageSuite {
             t.expect(ProjectPage.rules(team: nil, charter: charter)[3].value.hasPrefix("2 M tokens a week · not active yet: "), "and CLAUDE.md's")
             let empty = ProjectPage.rules(team: nil, charter: ProjectPage.charter(claudeMD: "# x\n"))
             t.expectEqual(empty.map(\.value)[0...1], ["default · a name, not active yet: " + TeamStanding.Inactive.account.reason,
-                                                        "nothing written yet · " + NewProject.instruction])
+                                                        "nothing written yet"])
             t.expectEqual(empty[3].value, "not set")
             t.expectEqual(ProjectPage.charter(claudeMD: "# x\n").goal, nil, "no goal: the page says the line to write")
         },

@@ -206,7 +206,7 @@ public enum ProjectPage {
         let account = team?.account ?? charter.account ?? "default"
         return [
             ("Account", "\(account) · a name, not active yet: \(TeamStanding.Inactive.account.reason)"),
-            ("Agents decide alone", (charter.decideAlone ?? "nothing written yet") + " · " + NewProject.instruction),
+            ("Agents decide alone", charter.decideAlone.map { "\($0) · \(NewProject.instruction)" } ?? "nothing written yet"),
             ("Always yours", NewProject.alwaysYours + " · " + NewProject.alwaysYoursHow),
             ("Weekly budget", (team?.budget.map { "\(TeamChange.tokens($0)) tokens" } ?? charter.budget).map {
                 "\($0) · not active yet: \(TeamStanding.Inactive.budget.reason)"
