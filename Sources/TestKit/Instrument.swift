@@ -105,6 +105,19 @@ public enum Instrument {
             "a passing run does not exit zero"
         )
 
+        // ── A run of nothing is not a passing run ────────────────────────────
+        var said = ""
+        demand(
+            TestRunner.runAndReport([green], filter: "no such suite", printing: { said += $0 }) == TestRunner.nothingRan
+                && said.contains("no such suite"),
+            "a filter that selects nothing exits zero, or does not say so"
+        )
+        demand(
+            TestRunner.runAndReport([green], filter: "INSTRUMENT", printing: { _ in }) == 0,
+            "a filter that selects a suite does not run it"
+        )
+        demand(TestRunner.runAndReport([], printing: { _ in }) != 0, "a run with no suite exits zero")
+
         guard broken.isEmpty else {
             var message = """
 

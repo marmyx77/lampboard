@@ -644,6 +644,14 @@ s = open(p).read().replace(
 open(p, "w").write(s)
 PY
 
+# A suite misspelled in a script ran nothing, and the script was green (29 November 2026).
+protect Sources/TestKit/TestRunner.swift
+attack_swift "a filter that selects nothing taken for a pass" "a filter that selects nothing exits zero" 70 <<'PY'
+p = "Sources/TestKit/TestRunner.swift"
+s = open(p).read().replace("            return nothingRan\n", "            return 0\n", 1)
+open(p, "w").write(s)
+PY
+
 chapter "A real defect reaches the exit code"
 
 # The whole chain, once, end to end: break a rule the domain tests cover and the
@@ -1226,6 +1234,14 @@ attack_platform Scripts/test-linux.sh "Darwin imported into the Core with no con
 p = "Sources/LampBoardCore/Update/ReleaseVersion.swift"
 s = open(p).read()
 open(p, "w").write("import Darwin\n" + s)
+PY
+
+# A suite misspelled in a script ran nothing, and the script was green.
+protect Scripts/test-linux.sh
+attack_platform Scripts/test-linux.sh "a suite misspelled in a Linux run" "nothing is called" <<'PY'
+p = "Scripts/test-linux.sh"
+s = open(p).read()
+open(p, "w").write(s.replace("\"Running a tool\" < /dev/null", "\"Runing a tool\" < /dev/null", 1))
 PY
 
 # A tool run that leaves its pipe open: on Linux one descriptor per run, which

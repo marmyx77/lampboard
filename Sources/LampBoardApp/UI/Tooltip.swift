@@ -158,6 +158,9 @@ enum Tooltip {
     // MARK: - Internals
 
     private static func present(_ content: Content) {
+        // Put away meanwhile, with what it was about: a click on the panel under the menu
+        // bar's icon opens the Hub, and its card came up over the Hub's column.
+        if let window = item?.window, !window.isVisible { return hide() }
         let panel = panel ?? makePanel()
         Self.panel = panel
 

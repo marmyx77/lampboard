@@ -8,6 +8,10 @@ import Foundation
 /// parallelizing.
 public enum TestRunner {
 
+    /// The exit code of a run that had no case to run: neither passed nor failed, and not
+    /// the 2 of a run that could not start.
+    public static let nothingRan: Int32 = 66
+
     /// Runs every suite and returns the report. It prints nothing: separating
     /// execution from presentation keeps the runner itself testable.
     public static func run(_ suites: [TestSuite]) -> TestReport {
@@ -46,6 +50,12 @@ public enum TestRunner {
                 return matching.isEmpty ? nil : TestSuite(suite.name, matching)
             }
         } ?? suites
+
+        // A misspelled suite ran nothing, said «0 tests passed» and was green.
+        guard selected.contains(where: { !$0.cases.isEmpty }) else {
+            printing("✗ no test ran: " + (filter.map { "nothing is called “\($0)”" } ?? "there is no case") + ".")
+            return nothingRan
+        }
 
         let report = run(selected)
         printing(format(report))
