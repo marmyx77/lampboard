@@ -44,7 +44,13 @@ extension TaskExecutor {
         let name = RunName(execution: id, n: n), startedAt = now()
         let token = try? RunTokens(paths: paths).issue(name, project: Self.project(record), role: record.team?.role, now: startedAt)
         // Asked again where it starts: a spec, a file or a grant may have changed since (D262).
-        let barred = record.team.flatMap { AgentGrants(paths: paths).refusal(spec, project: $0.project, role: $0.role) }
+        var barred: String?
+        if let team = record.team {
+            switch AgentGrants(paths: paths).pinned(spec, project: team.project, role: team.role) {
+            case .run(let pinned): spec = pinned
+            case .refused(let why): barred = why
+            }
+        }
         let inner = placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run)
         var result = barred.map { TaskRunner.unrun(spec, $0, cause: "agent_not_allowed", started: startedAt, now: now()) }
             ?? TaskRunner.run(spec, process: TokenedProcess(inner: inner, token: token), claude: claude, home: home,

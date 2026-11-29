@@ -90,6 +90,43 @@ public struct AgentGrants {
             .map { $0 + ": lampd agents allow --project \(project) --role \(role)" }
     }
 
+    /// The spec as it is started (D262): a role's program read once where its link leads, its
+    /// file the one granted when it is read, and that path, not the link, is what runs. What
+    /// moves the file between this and the start is not seen: a fence, said in D262.
+    public func pinned(_ spec: TaskSpec, project: String, role: String) -> Pinned {
+        guard let command = spec.command, spec.adapter == .command || spec.adapter == .process else {
+            return refusal(spec, project: project, role: role).map { .refused($0) } ?? .run(spec)
+        }
+        let resolved = URL(fileURLWithPath: command).resolvingSymlinksInPath().path
+        let again = ": lampd agents allow --project \(project) --role \(role)"
+        guard let before = Self.identity(resolved), let digest = Self.digest(file: resolved), Self.identity(resolved) == before else {
+            return .refused("\(role)'s agent cannot be read, or changed while it was read: \(command)")
+        }
+        let grant = AgentGrant(adapter: spec.adapter, command: command, digest: digest, settings: (spec.settings ?? [:]).filter { $0.value != .null },
+                               configDir: spec.configDir)
+        if let why = grant.refusal(kept: kept(Self.subject(project: project, role: role)), who: role) { return .refused(why + again) }
+        var out = spec
+        out.command = resolved
+        return .run(out)
+    }
+
+    public enum Pinned {
+        case run(TaskSpec)
+        case refused(String)
+    }
+
+    /// A file as the disk knows it: which, how large, when it was written.
+    static func identity(_ path: String) -> String? {
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
+        #if os(Linux)
+        let written = info.st_mtim
+        #else
+        let written = info.st_mtimespec
+        #endif
+        return "\(info.st_dev):\(info.st_ino):\(info.st_size):\(written.tv_sec).\(written.tv_nsec)"
+    }
+
     /// Why a folder's agent is not one of this machine's yet, or nil.
     func refusal(folder: String, type: String) -> String? {
         switch Self.digest(folder: folder) {

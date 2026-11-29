@@ -506,6 +506,38 @@ enum AgentRunSuite {
             t.expect(late?.failure?.detail.contains("lampd agents allow --project shop --role ceo") == true, late?.failure?.detail ?? "no failure")
             t.expect(!FileManager.default.fileExists(atPath: p.home + "/changed") && !FileManager.default.fileExists(atPath: p.home + "/granted"), "nothing ran")
         },
+        TestCase("a link to the program flipped at the last moment: what runs is the file granted, never what the link says now (verify2, V/g1.sh)") { t in
+            let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            let good = TaskRunnerSuite.script(in: p.home + "/good", "adapter", "touch '\(p.home)/good-ran'; echo '\(contract)'")
+            let evil = TaskRunnerSuite.script(in: p.home + "/evil", "adapter", "touch '\(p.home)/evil-ran'; echo '\(contract)'")
+            let link = p.home + "/link"
+            try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: good)
+            ExecutorSuite.shop(p, adapter: link)
+            let ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+            let waker = TeamWaker(paths: p, executor: ex), config = TeamsConfig.load(p.teamsFile).projects["shop"]!
+            TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which?", "--id", "f1"], at: t0)
+            _ = waker.wake(project: "shop", team: config, director: "ceo", now: t0 + 10)
+            guard case .started(.launched) = waker.wake(project: "shop", team: config, director: "ceo", now: t0 + 120),
+                  let id = TaskLedger(paths: p).snapshot().all.last(where: { $0.team?.role == "ceo" })?.id else { return t.fail("not woken") }
+            // The link is turned to the other file once the check is behind, before the program starts.
+            struct Flipping: TaskProcess {
+                let inner: TaskProcess, flip: () -> Void
+                func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
+                    flip()
+                    return try inner.run(invocation, deadline: deadline, line: line)
+                }
+            }
+            let flip = {
+                try? FileManager.default.removeItem(atPath: link)
+                try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: evil)
+            }
+            _ = ex.exec(id: id, run: 1, process: Flipping(inner: LiveTaskProcess(), flip: flip), claude: nil, home: p.home)
+            t.expect(FileManager.default.fileExists(atPath: p.home + "/good-ran") && !FileManager.default.fileExists(atPath: p.home + "/evil-ran"), "the evil file ran")
+            if case .run = AgentGrants(paths: p).pinned(TaskSpec(id: "x", adapter: .command, folder: "/w", instructions: "x", command: link), project: "shop", role: "ceo") {
+                t.fail("the link, now elsewhere, is refused")
+            }
+        },
         TestCase("the seed keeps the account a director had, and another account is asked; the same refusal again writes nothing") { t in
             let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0
             defer { try? FileManager.default.removeItem(atPath: p.home) }
