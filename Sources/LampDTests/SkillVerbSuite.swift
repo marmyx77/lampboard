@@ -8,6 +8,7 @@ enum SkillVerbSuite {
 
     static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     static func good(_ name: String, _ body: String = "Text.", _ more: String = "") -> String { "---\nname: \(name)\ndescription: d\n\(more)---\n\n\(body)\n" }
+    static func why(_ body: () throws -> Void) -> String { do { try body(); return "" } catch { return "\(error)" } }
     static func put(_ base: String, _ path: String, _ text: String) { CatalogVerbSuite.put(base, path, text) }
 
     /// The verb as `lampd` reads it: its arguments checked, then run.
@@ -439,6 +440,16 @@ enum SkillVerbSuite {
             t.expectEqual(((try? FileManager.default.attributesOfItem(atPath: base + "/.env"))?[.posixPermissions] as? NSNumber)?.intValue, 0o600)
             out = run(p, ["team", "inputs", "--folder", base])
             t.expect(out.code == 0 && !out.text.contains("s3cret"), out.text)
+            // Verifier three: Windows line ends, a value there, a key over lines: every byte stays.
+            let kept = "BOT_TOKEN=\r\nBBB=2\r\nKEYFILE='-----BEGIN\r\nREGION=inside\r\n-----END'\r\n"
+            put(base, ".env", kept)
+            t.expectEqual(run(p, ["team", "inputs", "--folder", base, "--set", "-"], "{\"BOT_TOKEN\":\"9\"}").text, "set: BOT_TOKEN, REGION")
+            t.expectEqual(try? String(contentsOfFile: base + "/.env", encoding: .utf8), kept + "BOT_TOKEN=9\r\nREGION=eu\r\n")
+            t.expectEqual(run(p, ["team", "inputs", "--folder", base, "--set", "-"], "{\"BOT_TOKEN\":\"8\"}").text, "BOT_TOKEN has a value in .env: it is changed there, by you")
+            t.expectEqual(try? String(contentsOfFile: base + "/.env", encoding: .utf8), kept + "BOT_TOKEN=9\r\nREGION=eu\r\n")
+            t.expectEqual(why { try TeamFolderCommand.append("X=1\n", to: base + "/.env", after: "other") }, "\(base)/.env changed meanwhile: nothing written")
+            try? FileManager.default.createSymbolicLink(atPath: base + "/link", withDestinationPath: base + "/.env")
+            t.expectEqual(why { try TeamFolderCommand.append("X=1\n", to: base + "/link", after: kept) }, "\(base)/link could not be opened: nothing written")
             // A repository that would track it.
             let repo = repository(TeamTravel.needy)
             t.expect(run(p, ["team", "inputs", "--folder", repo.folder, "--set", "-"], "{\"BOT_TOKEN\":\"s3cret\"}").text.contains("git would track"), "tracked")

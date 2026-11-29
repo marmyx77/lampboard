@@ -210,6 +210,29 @@ public enum TeamFolder {
         return out
     }
 
+    /// Writes files that are not there, all of them or none: one that is there, or
+    /// a link, stops it, and what this call made is taken away again.
+    public static func writeNew(_ files: [String: String], to folder: String) throws {
+        let fm = FileManager.default
+        var made: [String] = []
+        do {
+            for path in files.keys.sorted() {
+                guard PlainPath.read(path) == path else { throw TeamWriteError.outside(path) }
+                let full = folder + "/" + path
+                try fm.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                let fd = open(full, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+                guard fd >= 0 else { throw TeamWriteError.there(path) }
+                made.append(full)
+                let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                try handle.write(contentsOf: Data(files[path]!.utf8))
+                try handle.synchronize()
+            }
+        } catch {
+            for full in made { unlink(full) }
+            throw error
+        }
+    }
+
     /// Writes a team's files into `folder`, made when missing; each file whole,
     /// or not at all. The folders of roles in `removing` are moved into
     /// `keep` (never deleted), under a name of their own.
@@ -238,10 +261,11 @@ public enum TeamFolder {
 }
 
 public enum TeamWriteError: Error, Equatable, CustomStringConvertible {
-    case outside(String)
+    case outside(String), there(String)
     public var description: String {
         switch self {
         case .outside(let path): return "\(path) is not a path inside the team folder"
+        case .there(let path): return "\(path) is there already or could not be made\nnothing written"
         }
     }
 }

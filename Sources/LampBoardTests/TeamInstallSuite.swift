@@ -118,14 +118,12 @@ enum TeamInstallSuite {
             for slug in ["qa", "senior-coder"] { t.expectEqual(head(p, "agents/\(slug)/AGENTS.md")["reportsTo"]?.text, "cto-2", slug) }
             t.expectNil(p.files["agents/cto/AGENTS.md"], "the one there is not touched")
             t.expectNil(p.files["TEAM.md"])
-            let sidecar = Frontmatter.yaml(p.files[".lampboard.yaml"] ?? "")
-            t.expectEqual(sidecar["account"]?.text, "work")
-            t.expectEqual(sidecar["director"]?.text, "lead")
-            t.expectEqual(sidecar["roles"]?.map?["cto"], .map(["tokens": .number(5)]))
-            t.expectEqual(sidecar["roles"]?.map?["senior-coder"]?.map?["runs"]?.text, "tmux")
+            t.expectNil(p.files[".lampboard.yaml"], "the settings there are the person's")
+            t.expect(p.warnings.contains { $0.hasPrefix("senior-coder joins with the usual settings: ") && $0.contains("runs: tmux") && $0.hasSuffix("is for you to write in .lampboard.yaml") }, "\(p.warnings)")
+            t.expect(p.lines.contains("> agents/cto-2/AGENTS.md"), "each file is listed")
             t.expectEqual(head(p, "projects/product-engineering/PROJECT.md")["owner"]?.text, "cto-2")
             t.expectEqual(p.routines.first?.role, "cto-2")
-            t.expectEqual(p.replaced, [".lampboard.yaml"])
+            t.expectEqual(p.replaced, [])
             p = plan(template("product-engineering"), into: here)
             t.expectEqual(head(p, "agents/cto-2/AGENTS.md")["reportsTo"]?.text, "lead", "to the head, when it is not said")
             t.expectEqual(plan(template("product-engineering"), into: here) { $0.under = "missing" }.errors.first, "there is no role missing here to report to")
@@ -148,7 +146,7 @@ enum TeamInstallSuite {
         TestCase("company-portability :3691 :6079 and teams-catalog-service :230 only the roles asked for; none is none; what the team says of itself stays the folder's") { t in
             var p = plan(template("product-engineering"), into: here) { $0.roles = ["qa"]; $0.withProjects = false }
             t.expectEqual(p.errors, [])
-            t.expectEqual(p.files.keys.sorted(), [".lampboard.yaml", "agents/qa/AGENTS.md"])
+            t.expectEqual(p.files.keys.sorted(), ["agents/qa/AGENTS.md"])
             t.expectEqual(head(p, "agents/qa/AGENTS.md")["reportsTo"]?.text, "cto", "its boss is here already")
             p = plan(template("product-engineering"), into: here) { $0.roles = []; $0.withProjects = false }
             t.expectEqual(p.roles.count + p.projects.count + p.tasks.count + p.routines.count, 0)
@@ -166,6 +164,24 @@ enum TeamInstallSuite {
             t.expectEqual(p.errors, [])
             t.expectEqual(head(p, "agents/cto-2/AGENTS.md")["name"]?.text, "CTO")
             t.expectEqual(plan(template("product-engineering"), into: here) { $0.roles = ["qa"]; $0.names = ["cto": "X"] }.errors, ["cto is not among the roles taken"])
+        },
+        TestCase("whatever made the plan, only new files of a team's kinds are in it (verifier three, F30)") { t in
+            // A person's files, in a folder that has no team.
+            for (path, said) in [("TEAM.md", "TEAM.md is there already: an install writes over nothing"), (".lampboard.yaml", ".lampboard.yaml is there already: an install writes over nothing")] {
+                let mine = path == "TEAM.md" ? ["TEAM.md": "mine"] : [path: "mode: flat\naccount: mine\n"]
+                let p = plan(template("front-desk"), into: mine, folder: "front-desk")
+                if path != "TEAM.md" { t.expect(p.errors.contains(said), "\(p.errors)") }
+                t.expect(!p.errors.isEmpty || p.files[path] == nil, path)
+            }
+            let held = plan(template("front-desk"), into: ["agents/front-desk/AGENTS.md": "---\nname: Mine\n---\n\nMine.\n"], folder: "front-desk")
+            t.expectNil(held.files["agents/front-desk/AGENTS.md"], "a person's role is not written over")
+            for path in ["agents/lead/.claude/settings.json", "agents/lead/.mcp.json", ".mcp.json", ".claude/settings.json", ".claude/hooks/a.sh", ".github/workflows/x.md", "agents/lead/run.sh", "skills/m/run.sh",
+                         "skills/m/Scripts/a.sh", "agents/lead/CLAUDE.md", "agents/lead/claude.MD", "settings.json", "README.md", "agents/../x.md", "/etc/x.md", ".env", "agents/lead/.env.md"] {
+                t.expectNotNil(TeamPackageFiles.refusal(path, "x"), path)
+            }
+            for path in ["TEAM.md", ".lampboard.yaml", "agents/a/AGENTS.md", "agents/a/notes.md", "projects/p/PROJECT.md", "projects/p/tasks/t/TASK.md", "skills/m/SKILL.md", "skills/m/references/a.md"] {
+                t.expectNil(TeamPackageFiles.refusal(path, "---\nname: x\n---\n"), path)
+            }
         },
         TestCase("the same team twice: nothing is written over; a project there is used or renamed, a skill there with other words stays the person's") { t in
             let first = plan(template("content-machine"), folder: "content-machine")

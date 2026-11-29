@@ -8070,8 +8070,7 @@ a team from outside brings words alone, writes over nothing and through no link.
 project and task with what it becomes here (made, renamed, skipped, used), the skills asked for,
 the routines, the values it needs, and everything wrong. `install` writes that plan. Into a folder
 that has a team the roles come beside the ones there, under `--under` or its head, renamed when
-the name is taken; nothing of the person's is written over, and what the plan does change of the
-team's own files is kept aside first. `TEAM.md` and the account stay the folder's. A carried team
+the name is taken; nothing there is written over (D306). `TEAM.md` and the account stay the folder's. A carried team
 asks for what the program's own asks for; one from outside may not name a command, skip
 permissions, replace a role, or set where, how or as whom its work runs. Its recurring tasks
 become routines when it is applied, paused if nobody does them, if its file says so, or if the
@@ -8098,3 +8097,19 @@ child never waits for the first task. A run of another task is not held, whateve
 
 **Signal to revisit.** The person's message is signed (the identity piece): until then it is told
 by who wrote it in the Registro.
+
+## D306 · What comes from outside is added, never written over
+
+**Decided.** An install writes new files only, all or none, each listed in the plan and of a closed
+list of kinds: the team's two files, words (`.md`) of its roles and projects, and skills as the
+audit has them. Nothing hidden, no hooks, no servers, no settings, no file a program reads by its
+name. The settings of a team that is there stay as they are: what a role that joins asked for is
+said, and the person writes it. The values a team needs go at the end of `.env`; a name with a
+value there is changed by the person. A skill's text is looked at as it is, composed, and without
+its marks; what cannot be read is refused, save a picture's kind.
+
+**Why.** A zip wrote hooks and servers and a person's role was written over; a `.env` with Windows
+line ends lost its values; a mark on a sign hid a command.
+
+**Signal to revisit.** A role's settings can be changed by a verb of the person's: an install may
+then offer them one by one.

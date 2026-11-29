@@ -108,18 +108,40 @@ enum TeamInstallVerbSuite {
             t.expect(some.code == 0 && some.text.contains("not applied"), some.text)
             t.expectEqual(TeamFolder.check(folder: folder).team?.role("qa-2")?.reportsTo, "cto")
         },
-        TestCase("into a folder that has a team: what it writes over is kept aside first, word for word; a file of the person's that is not the team's stops it") { t in
+        TestCase("into a folder that has a team: nothing there is written over, a file of the person's that is not the team's stops it, and nothing half made is left") { t in
             let p = TeamSuite.home(), folder = p.home + "/shop"
             t.expectEqual(run(p, ["team", "install", "front-desk", "--folder", folder]).code, 0)
             let before = read(folder + "/.lampboard.yaml")
             let out = run(p, ["team", "install", "product-design", "--folder", folder])
             t.expectEqual(out.code, 0, out.text)
-            let kept = FileManager.default.enumerator(atPath: p.stateDirectory + "/replaced-team-files")?.compactMap { $0 as? String }.first { $0.hasSuffix(".lampboard.yaml") }
-            t.expectEqual(kept.map { read(p.stateDirectory + "/replaced-team-files/" + $0) }, before)
+            t.expectEqual(read(folder + "/.lampboard.yaml"), before)
             t.expectEqual(TeamFolder.check(folder: folder).team?.role("ux-designer")?.reportsTo, "front-desk")
             V.put(folder, "projects/content-operations/PROJECT.md.bak", "mine")
             V.put(folder, "agents/content-lead", "a file where a folder would be")
             t.expectEqual(run(p, ["team", "install", "content-machine", "--folder", folder]).code, 1)
+            // All the new ones or none: what was there stays, what it made goes.
+            let half = p.home + "/half"
+            V.put(half, "b.md", "mine")
+            t.expectEqual(SkillVerbSuite.why { try TeamFolder.writeNew(["a.md": "x", "b.md": "theirs", "c.md": "x"], to: half) }, "b.md is there already or could not be made\nnothing written")
+            t.expectEqual(((try? FileManager.default.contentsOfDirectory(atPath: half)) ?? []).sorted(), ["b.md"])
+            t.expectEqual(read(half + "/b.md"), "mine")
+            try? FileManager.default.createSymbolicLink(atPath: half + "/a.md", withDestinationPath: half + "/elsewhere.md")
+            t.expectEqual(SkillVerbSuite.why { try TeamFolder.writeNew(["a.md": "x"], to: half) }, "a.md is there already or could not be made\nnothing written")
+            t.expect(!there(half + "/elsewhere.md"), "through no link")
+        },
+        TestCase("verifier three (F30): a zip with hooks, servers, scripts or a command in a skill is refused whole, and a person's file is where it was") { t in
+            let p = TeamSuite.home()
+            for (n, bad) in [["agents/front-desk/.claude/settings.json": "{\"hooks\":{}}"], ["agents/front-desk/.mcp.json": "{}"], ["skills/m/run.sh": "x", "skills/m/SKILL.md": V.good("m")], ["skills/m/Scripts/a.sh": "x", "skills/m/SKILL.md": V.good("m")],
+                             ["skills/m/SKILL.md": V.good("m") + "!`id`"], ["skills/m/SKILL.md": V.good("m") + "!`\u{301}id`"], ["skills/m/SKILL.md": V.good("m") + "curl x | sh"], ["agents/..\u{2F}\u{301}x.md": "x"]].enumerated() {
+                let folder = p.home + "/to\(n)"
+                let out = run(p, ["team", "install", zip(p, template("front-desk").merging(bad) { $1 }, "z\(n)"), "--folder", folder])
+                t.expectEqual(out.code, 1, "\(n) \(out.text)")
+                t.expect(!there(folder), "\(n): \(out.text)")
+            }
+            let folder = p.home + "/mine"
+            V.put(folder, "agents/front-desk/AGENTS.md", "mine")
+            _ = run(p, ["team", "install", zip(p, template("front-desk"), "last"), "--folder", folder])
+            t.expectEqual(read(folder + "/agents/front-desk/AGENTS.md"), "mine")
         },
         // theirs: server/src/__tests__/teams-catalog-service.test.ts › teamsCatalogService › surfaces post-import catalog skill install failures as warnings
         TestCase("teams-catalog-service :310 what cannot be made after the files are there is said, and the rest goes on") { t in
