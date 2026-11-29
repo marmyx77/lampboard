@@ -82,6 +82,9 @@ public struct ProbeConfig: Equatable, Sendable {
     public var environment: [String: String]
     /// `command`'s executable.
     public var command: String?
+    /// The executor's agent, when the executor runs it, and its settings.
+    public var adapter: TaskAdapter?
+    public var settings: [String: Engine.JSON]?
 
     public init(agent: AgentChoice, folder: String, model: String = "", effort: String = "", maxTurns: Int? = nil,
                 environment: [String: String] = [:], command: String? = nil) {

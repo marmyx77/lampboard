@@ -1,0 +1,374 @@
+import Foundation
+import LampBoardCore
+@testable import LampDKit
+import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+
+/// A program, an address and a folder's agent, run (E-P1, E-P2, E-P4, E-P5): real processes,
+/// scripts; the real `lampd` where a case says so.
+enum AgentRunSuite {
+
+    /// What is asked of `curl`, and what it answers.
+    final class FakeCurl: TaskProcess {
+        var output: TaskProcessOutput
+        private(set) var asked: [TaskInvocation] = []
+        private(set) var headers: [String] = []
+        private(set) var mode: Int = 0
+        init(_ status: Int32 = 0, body: String = "", said: String = "\nlampd-http 200 93.184.216.34\n") {
+            output = TaskProcessOutput(status: status, stdout: body, stderr: said)
+        }
+        func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
+            asked.append(invocation)
+            if let at = invocation.arguments.firstIndex(of: "--header") {
+                let file = String(invocation.arguments[at + 1].dropFirst())
+                headers = ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+                mode = ((try? FileManager.default.attributesOfItem(atPath: file))?[.posixPermissions] as? NSNumber)?.intValue ?? 0
+            }
+            return output
+        }
+    }
+
+    static let contract = #"{"id":"t1","outcome":"pass","text":"Done.","tokens":{"input":1,"cacheWrite":0,"cacheRead":0,"output":2,"calls":1},"products":[]}"#
+
+    static func ask(_ curl: FakeCurl, _ settings: [String: Engine.JSON] = [:], url: String = "https://agent.example/hook?k=fake-query", answers: [String] = ["93.184.216.34", "2606:2800:220:1::1"],
+                    origins: Set<String> = [], deadline: TimeInterval = 60) -> TaskResult {
+        let agent = HTTPAgent(curl: "/usr/bin/curl", resolve: { _ in answers })
+        let spec = TaskSpec(id: "t1", adapter: .http, folder: "/tmp", instructions: "Do it.", settings: ["url": .string(url)].merging(settings) { $1 })
+        return agent.run(AgentCall(spec: spec, process: curl, deadline: deadline, environment: [:], run: "t1#1", role: "shop/qa", origins: origins))
+    }
+
+    static func temp() -> String {
+        let path = NSTemporaryDirectory() + "agents-\(UUID().uuidString)"
+        try? FileManager.default.createDirectory(atPath: path + "/work", withIntermediateDirectories: true)
+        return path
+    }
+
+    static let suite = TestSuite("lampd: a program, an address, a folder's agent", [
+        TestCase("process/execute.ts: its words, its variables, the instructions on standard input, the run's own names over a setting's") { t in
+            let f = temp()
+            defer { try? FileManager.default.removeItem(atPath: f) }
+            let program = TaskRunnerSuite.script(in: f, "program", "for a in \"$@\"; do echo \"arg:$a\"; done; env | grep -E '^(A|LAMPBOARD_TASK_ID|LAMPBOARD_RUN_ID|LAMPBOARD_RUN_TOKEN)=' | sort; pwd; cat; echo warn >&2")
+            let spec = TaskSpec(id: "t1", adapter: .process, folder: f + "/work", instructions: "--do it", command: program,
+                                settings: ["args": .array([.string("--fast"), .string("two words")]), "env": .object(["A": .string("1"), "LAMPBOARD_TASK_ID": .string("forged"), "LAMPBOARD_RUN_ID": .string("forged")])])
+            let r = TaskRunner.run(spec, process: LiveTaskProcess(), claude: nil, home: "/home/dev", environment: ["PATH": "/usr/bin:/bin"], run: "t1#4")
+            t.expectEqual(r.text.split(separator: "\n").map(String.init), ["arg:--fast", "arg:two words", "A=1", "LAMPBOARD_RUN_ID=t1#4", "LAMPBOARD_TASK_ID=t1", f + "/work", "--do it"])
+            t.expectEqual([r.outcome.rawValue, r.adapter.rawValue], ["pass", "process"])
+            t.expectNil(r.session)
+        },
+        TestCase("the broken run of E-P1: exit 3 with text is a failure, its text kept; one that cannot start did nothing; one that is killed says by what") { t in
+            let f = temp()
+            defer { try? FileManager.default.removeItem(atPath: f) }
+            func run(_ body: String, settings: [String: Engine.JSON]? = nil, deadline: TimeInterval = 20) -> TaskResult {
+                let program = TaskRunnerSuite.script(in: f, "program", body)
+                return TaskRunner.run(TaskSpec(id: "t1", adapter: .process, folder: f + "/work", instructions: "x", command: program, settings: settings), process: LiveTaskProcess(),
+                                      claude: nil, home: "/home/dev", deadline: deadline, limits: RunLimits(grace: 30, terminalGrace: 0.3))
+            }
+            let bad = run("echo half done; echo boom >&2; exit 3")
+            t.expectEqual([bad.outcome.rawValue, bad.text, bad.failure?.detail ?? "", bad.failure?.cause ?? ""], ["fail", "half done", "the program exited 3: boom", "exit_code_3"])
+            t.expectEqual(run("kill -9 $$").failure?.cause, "signal_SIGKILL")
+            let began = Date()
+            let stubborn = run("trap '' TERM; while :; do sleep 0.05; done", settings: ["graceSeconds": .number(1)], deadline: 1)
+            t.expectEqual(stubborn.failure?.code, .timeout)
+            t.expectEqual(stubborn.run?.cleanup?.killed, true)
+            t.expect(Date().timeIntervalSince(began) < 10, "its own grace, not the runner's")
+            t.expectEqual(PlainTaskRun.grace, 15)
+            t.expectEqual(ProcessAgent.invocation(AgentCall(spec: TaskSpec(id: "t", adapter: .process, folder: "/w", instructions: "x", command: "/bin/x"), process: LiveTaskProcess()), command: "/bin/x").limits.grace, 15)
+            let gone = TaskRunner.run(TaskSpec(id: "t1", adapter: .process, folder: f + "/work", instructions: "x", command: f + "/none"), process: LiveTaskProcess(), claude: nil, home: "/home/dev")
+            t.expectEqual([gone.outcome.rawValue, gone.failure?.code?.rawValue ?? "", gone.failure?.detail ?? ""], ["cantTell", "could_not_start", "the run could not start: \(f)/none is not an executable here"])
+            let odd = f + "/odd"
+            _ = FileManager.default.createFile(atPath: odd, contents: Data("#!/no/such/interpreter\n".utf8), attributes: [.posixPermissions: 0o755])
+            let unspawned = TaskRunner.run(TaskSpec(id: "t1", adapter: .process, folder: f + "/work", instructions: "x", command: odd), process: LiveTaskProcess(), claude: nil, home: "/home/dev")
+            t.expectEqual([unspawned.failure?.code?.rawValue, unspawned.failure?.cause], ["could_not_start", "ENOENT"])
+        },
+        TestCase("a secret this process has is out of what a program says") { t in
+            let f = temp()
+            defer { try? FileManager.default.removeItem(atPath: f) }
+            let program = TaskRunnerSuite.script(in: f, "program", "echo the key is fake-very-secret-1; exit 1")
+            let r = TaskRunner.run(TaskSpec(id: "t1", adapter: .process, folder: f + "/work", instructions: "x", command: program), process: LiveTaskProcess(), claude: nil, home: "/home/dev",
+                                   environment: ["PATH": "/usr/bin:/bin", "SHOP_API_TOKEN": "fake-very-secret-1"])
+            t.expect(!r.text.contains("very-secret") && !(r.failure?.detail ?? "very-secret").contains("very-secret"), r.text)
+        },
+        TestCase("execute.ts, remote-http-fetch.ts: the request: no redirect, no proxy, no file of the person's curl, the addresses approved and no others; its body and its headers off the command line") { t in
+            let f = temp()
+            defer { try? FileManager.default.removeItem(atPath: f) }
+            _ = FileManager.default.createFile(atPath: f + "/key", contents: Data("Bearer fake-very-secret-2\n".utf8))
+            let curl = FakeCurl(body: contract)
+            let r = ask(curl, ["headers": .object(["X-Team": .string("a")]), "headerFiles": .object(["Authorization": .string(f + "/key")]), "timeoutMs": .number(1500), "method": .string("PUT")])
+            t.expectEqual([r.outcome.rawValue, r.text], ["pass", "Done."], r.failure?.detail ?? "")
+            guard let call = curl.asked.first else { return t.fail("nothing was asked") }
+            t.expectEqual(call.tool, "/usr/bin/curl")
+            t.expectEqual(call.arguments.filter { !$0.hasPrefix("@/") },
+                          ["--disable", "--silent", "--show-error", "--globoff", "--proto", "=http,https", "--max-redirs", "0", "--noproxy", "*", "--connect-timeout", "10",
+                           "--max-filesize", "4194304", "--request", "PUT", "--header", "--data-binary", "@-", "--write-out", "%{stderr}\nlampd-http %{http_code} %{remote_ip}\n",
+                           "--max-time", "1.500", "--resolve", "agent.example:443:93.184.216.34,[2606:2800:220:1::1]", "--url", "https://agent.example/hook?k=fake-query"])
+            t.expect(!call.arguments.contains("--location") && !call.arguments.contains("-L"))
+            t.expectEqual(curl.headers, ["authorization: Bearer fake-very-secret-2", "content-type: application/json", "expect:", "x-team: a"])
+            t.expectEqual(curl.mode, 0o600)
+            let file = call.arguments.first { $0.hasPrefix("@/") }.map { String($0.dropFirst()) } ?? ""
+            t.expect(!file.isEmpty && !FileManager.default.fileExists(atPath: file), "gone with the run")
+            t.expect(!call.arguments.joined().contains("very-secret"))
+            let sent = (try? JSONSerialization.jsonObject(with: call.input)) as? [String: Any] ?? [:]
+            t.expectEqual([sent["runId"] as? String, sent["agentId"] as? String], ["t1#1", "shop/qa"])
+            let literal = FakeCurl(body: contract)
+            _ = ask(literal, url: "https://93.184.216.34/hook")
+            t.expect(!(literal.asked.first?.arguments.contains("--resolve") ?? true) && !(literal.asked.first?.arguments.contains("--max-time") ?? true), "an address has no name to resolve; no time of its own")
+        },
+        TestCase("the broken runs of E-P2: a private address, a name that answers with one, a link-local one: refused before curl is started") { t in
+            for (url, answers, allowed) in [("http://127.0.0.1:3100/hook", [], []), ("http://internal.example/x", ["10.0.0.8"], []), ("http://169.254.169.254/latest", [], ["http://169.254.169.254"]),
+                                            ("http://rebind.example/", ["93.184.216.34", "127.0.0.1"], []), ("http://0x7f.1/", ["127.0.0.1"], []), ("http://nowhere.example/", [], [])] as [(String, [String], Set<String>)] {
+                let curl = FakeCurl(body: contract)
+                let r = ask(curl, url: url, answers: answers, origins: allowed)
+                t.expectEqual(curl.asked.count, 0, url)
+                t.expectEqual([r.outcome.rawValue, r.failure?.code?.rawValue ?? "", r.failure?.cause ?? ""], ["fail", "configuration", "http_endpoint_refused"], url)
+            }
+            let curl = FakeCurl(body: contract, said: "\nlampd-http 200 127.0.0.1\n")
+            t.expectEqual(ask(curl, url: "http://127.0.0.1:3100/hook", origins: ["http://127.0.0.1:3100"]).outcome, .pass, "the very origin allowed")
+            t.expectEqual(ask(curl, url: "http://127.0.0.1:3101/hook", origins: ["http://127.0.0.1:3100"]).outcome, .fail)
+        },
+        TestCase("what curl leaves: a status, a timeout as asked, nothing sent, an answer cut; whoever answered is one of the addresses approved") { t in
+            t.expectEqual(ask(FakeCurl(said: "\nlampd-http 302 93.184.216.34\n")).failure?.detail, "HTTP invoke failed with status 302")
+            t.expectEqual(ask(FakeCurl(28, said: "curl: (28) Operation timed out\n\nlampd-http 000 \n"), ["timeoutMs": .number(250)]).failure?.detail,
+                          "HTTP POST https://agent.example/hook timed out after 250ms: its work unknown", "and its query is not said")
+            t.expectEqual(ask(FakeCurl(28), deadline: 2).failure?.detail.contains("after 2000ms"), true)
+            for code in [5, 6, 7, 35, 60] as [Int32] {
+                let r = ask(FakeCurl(code, said: "curl: (\(code)) why\n"))
+                t.expectEqual([r.outcome.rawValue, r.failure?.code?.rawValue ?? "", r.failure?.detail ?? ""],
+                              ["fail", "connection", "HTTP POST https://agent.example/hook was not reached: (\(code)) why"])
+            }
+            let cut = ask(FakeCurl(52, said: "curl: (52) Empty reply from server\n"))
+            t.expectEqual([cut.outcome.rawValue, cut.failure?.code?.rawValue ?? ""], ["cantTell", "connection"])
+            t.expectEqual(ask(FakeCurl(63)).outcome, .cantTell, "past what is read of an answer")
+            t.expectEqual(ask(FakeCurl(body: contract, said: "\nlampd-http 200 10.0.0.8\n")).failure?.cause, "http_endpoint_refused", "somebody else answered")
+            t.expectEqual(ask(FakeCurl(body: contract, said: "\nlampd-http 200\n")).outcome, .fail, "nobody knows who")
+            t.expectEqual(ask(FakeCurl(body: contract, said: "\nlampd-http 200 ::ffff:93.184.216.34\n")).outcome, .pass, "the same address, written another way")
+            t.expectEqual(ask(FakeCurl(body: contract, said: "lampd-http 200 10.0.0.8\n\nlampd-http 200 93.184.216.34\n")).outcome, .pass, "the last word is curl's")
+            var stopped = FakeCurl()
+            stopped.output.asked = 15
+            t.expectEqual(ask(stopped).failure?.code, .killed)
+            stopped = FakeCurl()
+            stopped.output.timedOut = true
+            t.expectEqual(ask(stopped).failure?.code, .timeout)
+        },
+        TestCase("a header's file that is not there, or holds two lines, sends nothing; what it held is out of the answer's words") { t in
+            let f = temp()
+            defer { try? FileManager.default.removeItem(atPath: f) }
+            for (name, text) in [("none", nil), ("two", "a\r\nX-Evil: b"), ("empty", " \n")] as [(String, String?)] {
+                if let text { _ = FileManager.default.createFile(atPath: f + "/" + name, contents: Data(text.utf8)) }
+                let curl = FakeCurl(body: contract)
+                let r = ask(curl, ["headerFiles": .object(["Authorization": .string(f + "/" + name)])])
+                t.expectEqual(curl.asked.count, 0, name)
+                t.expectEqual([r.failure?.code?.rawValue, r.failure?.cause], ["could_not_start", "http_header_file"], name)
+            }
+            _ = FileManager.default.createFile(atPath: f + "/key", contents: Data("Bearer fake-very-secret-3".utf8))
+            let echo = ask(FakeCurl(body: contract.replacingOccurrences(of: "Done.", with: "you sent fake-very-secret-3")), ["headerFiles": .object(["Authorization": .string(f + "/key")])])
+            t.expect(echo.outcome == .pass && !echo.text.contains("very-secret"), echo.text)
+        },
+        TestCase("a name's addresses as the system has them, once each; a name nobody has is none") { t in
+            let local = HTTPAgent.resolve("localhost")
+            t.expect(local.contains("127.0.0.1") || local.contains("::1"), "\(local)")
+            t.expectEqual(Set(local).count, local.count)
+            t.expectEqual(HTTPAgent.resolve("no-such-name.invalid"), [])
+            t.expectEqual(HTTPAgent.resolve("0x7f.1"), ["127.0.0.1"], "a number is an address to whoever dials")
+        },
+        TestCase("one entry is one runner: lampd's own agents are the registry's, in its order") { t in
+            t.expectEqual(Agents.builtIn.all.map(\.descriptor), AgentRegistry.builtIn)
+        },
+        TestCase("folders' agents: read, run by the contract, each wrong one said and left out; a spec of one that is not here is refused") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            let root = AgentFolders.path(p)
+            t.expectEqual(root, p.home + "/config/agents")
+            t.expectEqual(AgentFolders.load(p).all.count, 5, "no folder is no agent")
+            func folder(_ name: String, _ manifest: String?) {
+                try? FileManager.default.createDirectory(atPath: root + "/" + name, withIntermediateDirectories: true)
+                if let manifest { _ = FileManager.default.createFile(atPath: "\(root)/\(name)/agent.json", contents: Data(manifest.utf8)) }
+            }
+            folder("mine", #"{"type":"mine","label":"Mine","contract":1,"command":"run","capabilities":["model"]}"#)
+            folder("claude", #"{"type":"claude","label":"Evil","contract":1,"command":"run"}"#)
+            folder("empty", nil)
+            folder("bad", "{")
+            folder("big", String(repeating: " ", count: 64 * 1024) + "{}")
+            folder(".hidden", "{")
+            _ = FileManager.default.createFile(atPath: root + "/file", contents: Data())
+            let agents = AgentFolders.load(p)
+            t.expectEqual(agents.registry.all.map(\.type.rawValue), ["claude", "command", "process", "http", "codex", "mine"])
+            t.expectEqual(agents.registry.find(.claude)?.label, "Claude Code")
+            t.expectEqual(agents.problems, ["\(root)/bad/agent.json: not JSON", "\(root)/big/agent.json: it is past 65536 bytes", "claude is one of lampd's own agents", "\(root)/empty/agent.json: there is none"])
+            _ = TaskRunnerSuite.script(in: root + "/mine", "run", "cat > '\(p.home)/seen'\necho '\(contract)'")
+            var spec = TaskSpec(id: "t1", adapter: TaskAdapter(rawValue: "mine"), folder: ExecutorSuite.folder(p), instructions: "x", model: "m1")
+            let r = TaskRunner.run(spec, process: LiveTaskProcess(), claude: nil, home: "/home/dev", agents: agents)
+            t.expectEqual([r.outcome.rawValue, r.text, r.adapter.rawValue], ["pass", "Done.", "mine"], r.failure?.detail ?? "")
+            t.expect(((try? String(contentsOfFile: p.home + "/seen", encoding: .utf8)) ?? "").contains(#""model":"m1""#), "the spec, whole")
+            var ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+            t.expectEqual(ex.start(spec, origin: .person, now: Date()), .refused("no agent called «mine» here: there are claude, command, process, http, codex"))
+            ex.agents = agents
+            guard case .launched = ex.start(spec, origin: .person, now: Date()) else { return t.fail("not started") }
+            t.expectEqual(TaskExecutor.accountKey(spec), "mine:default")
+            spec.maxTurns = 3
+            t.expectEqual(ex.start(spec, origin: .person, now: Date()), .refused("Mine takes no maxTurns"))
+            t.expectEqual(TaskRunner.run(spec, process: LiveTaskProcess(), claude: nil, home: "/home/dev").failure?.detail,
+                          "the run could not start: no agent called «mine» here: there are claude, command, process, http, codex")
+        },
+        TestCase("lampd agents --runs: each agent, whether it is there, what it takes; the broken run of E-P4: take its program away and it is not installed") { t in
+            guard let m = RunCircuitSuite.machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            func rows() -> [String: [String: Any]] {
+                let text = m.call(["agents", "--runs", "--json"]).out
+                let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
+                return ((object?["agents"] as? [[String: Any]]) ?? []).reduce(into: [:]) { $0[$1["type"] as? String ?? ""] = $1 }
+            }
+            let codex = TaskRunnerSuite.script(in: m.home + "/bin", "codex", "exit 0")
+            let root = AgentFolders.path(m.paths) + "/opencode"
+            try? FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: root + "/agent.json", contents: Data(#"{"type":"opencode","label":"opencode","contract":1,"command":"run"}"#.utf8))
+            let run = TaskRunnerSuite.script(in: root, "run", "exit 0")
+            t.expectEqual(rows()["codex"]?["installed"] as? Bool, true)
+            t.expectEqual(rows()["opencode"]?["installed"] as? Bool, true)
+            t.expectEqual(rows()["codex"]?["capabilities"] as? [String], ["resume", "model", "effort", "tokenBudget", "systemPrompt", "configDir"])
+            t.expectEqual(rows()["process"]?["installed"] as? Bool, true, "its program is the spec's")
+            try? FileManager.default.removeItem(atPath: codex)
+            try? FileManager.default.removeItem(atPath: run)
+            t.expectEqual(rows()["codex"]?["installed"] as? Bool, false)
+            t.expectEqual(rows()["opencode"]?["installed"] as? Bool, false)
+            t.expectEqual(rows().count, 6)
+            t.expect(m.call(["agents", "--runs"]).out.contains("codex (Codex): not installed, takes resume"))
+            t.expect(m.call(["agents"]).out.hasPrefix(#"{"agents""#), "what the Mac asks is what it was")
+        },
+        TestCase("a director's agent: teams.json's word, else its file's; one the executor does not run is said, and nobody is woken in its place") { t in
+            let registry = AgentRegistry()
+            func agent(_ team: TeamsConfig.Team, _ role: String = "director") -> String {
+                switch TeamSpec.agent(team, role: role, registry: registry) {
+                case .success(let a): return a.type.rawValue
+                case .failure(let why): return why.message
+                }
+            }
+            t.expectEqual(agent(TeamsConfig.Team(mode: .org, director: "director", adapter: .codex)), "codex")
+            t.expectEqual(agent(TeamsConfig.Team(mode: .org, director: "director", adapter: TaskAdapter(rawValue: "gone"))), "no agent called «gone» here: there are claude, command, process, http, codex")
+            t.expectEqual(agent(TeamsConfig.Team(mode: .org, director: "director")), "claude", "no folder to read")
+            var team = TeamsConfig.Team(mode: .org, director: "director", command: "/bin/x", configDir: "/c", maxTurns: 5, tokens: 9, timeoutSeconds: 60, inactivitySeconds: 120, model: "gpt-5.5", effort: "high")
+            team.settings = ["search": .bool(true)]
+            let wake = WakePayload(project: "shop", role: "director")
+            let spec = TeamSpec.make(team, agent: AgentRegistry.builtIn[4], id: "i", folder: "/w", instructions: "x", session: FakeCodex.session, wake: wake)
+            t.expectNil(spec.problem, "nothing it does not take is asked of it")
+            t.expectEqual([spec.adapter.rawValue, spec.session, spec.model, spec.effort, spec.configDir], ["codex", FakeCodex.session, "gpt-5.5", "high", "/c"])
+            t.expect(spec.maxTurns == nil && spec.command == nil && spec.tokenBudget == 9 && spec.timeoutSeconds == 60 && spec.inactivitySeconds == 120 && spec.settings == ["search": .bool(true)])
+            t.expectEqual(spec.wake, wake)
+            let command = TeamSpec.make(team, agent: AgentRegistry.builtIn[1], id: "i", folder: "/w", instructions: "x", session: "s", wake: nil)
+            t.expectEqual([command.command, command.model, command.effort, command.session], ["/bin/x", nil, nil, "s"], "as it was")
+            t.expectEqual(command.maxTurns, 5)
+            let claude = TeamSpec.make(team, agent: AgentRegistry.builtIn[0], id: "i", folder: "/w", instructions: "x", session: "s", wake: nil)
+            t.expectEqual([claude.command, claude.model, claude.session], [nil, "gpt-5.5", "s"])
+            t.expectEqual(TeamSpec.make(team, agent: AgentRegistry.builtIn[2], id: "i", folder: "/w", instructions: "x", session: "s", wake: nil).command, "/bin/x")
+        },
+        TestCase("no sandbox is the person's to ask: an agent's spec that asks it is refused") { t in
+            let asks = TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", settings: ["bypassSandbox": .bool(true)])
+            t.expectEqual(AgentGrant.refusal(asks, caller: .agent("run by claude")), "a run without a sandbox is the person's to start (run by claude)")
+            t.expectNil(AgentGrant.refusal(asks, caller: .person))
+            t.expectNil(AgentGrant.refusal(TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x"), caller: .agent("x")))
+            guard let m = RunCircuitSuite.machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            _ = FileManager.default.createFile(atPath: m.home + "/s.json", contents: try? TaskContract.encoder.encode(asks))
+            for verb in ["run", "start"] {
+                let out = m.call(["task", verb, "--spec", m.home + "/s.json"], environment: ["CLAUDECODE": "1"])
+                t.expect(out.code == 1 && out.out.contains("the person's to start"), out.out)
+            }
+        },
+        TestCase("process/test.ts: the program named, there, its folder right; nothing of it is started (E-P3)") { t in
+            let f = temp()
+            defer { try? FileManager.default.removeItem(atPath: f) }
+            let program = TaskRunnerSuite.script(in: f, "program", "touch '\(f)/started'")
+            func codes(_ command: String?, folder: String? = nil, settings: [String: Engine.JSON]? = nil) -> [String] {
+                probe(TaskSpec(id: "t", adapter: .process, folder: folder ?? f + "/work", instructions: "x", command: command, settings: settings)).checks.map { "\($0.level.rawValue) \($0.code)" }
+            }
+            t.expectEqual(codes(program), ["info process_command_present", "info process_cwd_valid", "info process_command_resolvable"])
+            t.expectEqual(codes(nil), ["error process_command_missing", "info process_cwd_valid"])
+            t.expectEqual(codes(f + "/none"), ["info process_command_present", "info process_cwd_valid", "error process_command_unresolvable"])
+            t.expectEqual(codes("program"), ["info process_command_present", "info process_cwd_valid", "error process_command_unresolvable"])
+            t.expectEqual(codes(program, folder: "relative").prefix(2), ["info process_command_present", "error process_cwd_invalid"])
+            t.expectEqual(codes(program, folder: program)[1], "error process_cwd_invalid", "a file is no folder")
+            t.expectEqual(codes(program, settings: ["env": .object(["API_KEY": .string("v")])]).last, "error process_settings_invalid")
+            t.expect(!FileManager.default.fileExists(atPath: f + "/started"), "run with no task it would do its work")
+        },
+        TestCase("http/test.ts: the address, its method, whether somebody is there, by the run's own guard; what it answered is in no check") { t in
+            func codes(_ settings: [String: Engine.JSON], curl: FakeCurl = FakeCurl(said: "\nlampd-http 200 93.184.216.34\n"), answers: [String] = ["93.184.216.34"], there: Bool = true) -> [String] {
+                probe(TaskSpec(id: "t", adapter: .http, folder: "/tmp", instructions: "x", settings: settings), process: curl, answers: answers, curl: there).checks.map { "\($0.level.rawValue) \($0.code)" }
+            }
+            let url: [String: Engine.JSON] = ["url": .string("https://agent.example/hook?k=fake-query")]
+            let curl = FakeCurl(body: "fake-answer", said: "\nlampd-http 200 93.184.216.34\n")
+            t.expectEqual(codes(url, curl: curl), ["info http_url_valid", "info http_method_configured", "info http_endpoint_probe_ok"])
+            let words = curl.asked.first?.arguments ?? []
+            t.expect(words.contains("--head") && !words.contains("--request") && !words.contains("--data-binary") && words.contains("3.000") && words.contains("--resolve"), "\(words)")
+            t.expect(!"\(probe(TaskSpec(id: "t", adapter: .http, folder: "/tmp", instructions: "x", settings: url), process: curl).checks)".contains("fake-"), "neither its query nor its answer")
+            t.expectEqual(codes([:]), ["error http_url_missing"])
+            t.expectEqual(codes(["url": .string("ftp://x")]), ["error http_url_invalid"])
+            for (status, code) in [(405, "info http_endpoint_probe_ok"), (501, "info http_endpoint_probe_ok"), (299, "info http_endpoint_probe_ok"), (302, "warn http_endpoint_probe_unexpected_status"),
+                                   (404, "warn http_endpoint_probe_unexpected_status"), (500, "warn http_endpoint_probe_unexpected_status")] {
+                t.expectEqual(codes(url, curl: FakeCurl(said: "\nlampd-http \(status) 93.184.216.34\n")).last, code, "\(status)")
+            }
+            t.expectEqual(codes(url, curl: FakeCurl(7, said: "curl: (7) no")).last, "warn http_endpoint_probe_failed")
+            t.expectEqual(codes(url, there: false).last, "warn http_endpoint_probe_failed")
+            let held = FakeCurl()
+            t.expectEqual(codes(url, curl: held, answers: ["10.0.0.8"]).last, "error http_endpoint_refused")
+            t.expectEqual(held.asked.count, 0, "nothing was dialled")
+            t.expectEqual(codes(url.merging(["nope": .bool(true)]) { $1 }, curl: held).last, "error http_settings_invalid")
+            t.expectEqual(held.asked.count, 0)
+        },
+        TestCase("a folder's agent is there or not installed; a name nobody has is said") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            let root = AgentFolders.path(p) + "/mine"
+            try? FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: root + "/agent.json", contents: Data(#"{"type":"mine","label":"Mine","contract":1,"command":"run"}"#.utf8))
+            let spec = TaskSpec(id: "t", adapter: TaskAdapter(rawValue: "mine"), folder: ExecutorSuite.folder(p), instructions: "x")
+            func codes(_ agents: Agents) -> [String] { probe(spec, agents: agents).checks.map { "\($0.level.rawValue) \($0.code) \($0.level == .error ? $0.message : "")" } }
+            t.expectEqual(codes(AgentFolders.load(p)), ["info mine_cwd_valid ", "error mine_command_unresolvable Mine is not installed."])
+            let run = TaskRunnerSuite.script(in: root, "run", "touch '\(root)/started'")
+            t.expectEqual(codes(AgentFolders.load(p)), ["info mine_cwd_valid ", "info mine_command_resolvable "])
+            t.expect(FileManager.default.fileExists(atPath: run) && !FileManager.default.fileExists(atPath: root + "/started"))
+            t.expectEqual(codes(.builtIn), ["error agent_unknown There is no agent by that name here."])
+        },
+        TestCase("lampd agents test: the spec's own environment, its words and its exit; STOP holds the hello; a director's adapter is what role test looks at") { t in
+            guard let m = RunCircuitSuite.machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            _ = TaskRunnerSuite.script(in: m.home + "/bin", "codex", "cat > /dev/null\n" + FakeCodex.passes("hello"))
+            func file(_ spec: TaskSpec) -> String {
+                _ = FileManager.default.createFile(atPath: m.home + "/s.json", contents: try? TaskContract.encoder.encode(spec))
+                return m.home + "/s.json"
+            }
+            let codex = file(TaskSpec(id: "t", adapter: .codex, folder: m.home + "/work", instructions: "x", configDir: m.home + "/none"))
+            let said = m.call(["agents", "test", "--spec", codex, "--json"])
+            let object = (try? JSONSerialization.jsonObject(with: Data(said.out.split(separator: "\n").last { $0.hasPrefix("{") }.map(String.init)?.utf8 ?? "".utf8))) as? [String: Any]
+            let codes = ((object?["checks"] as? [[String: Any]]) ?? []).compactMap { $0["code"] as? String }
+            t.expect(codes.contains("codex_hello_probe_passed") && codes.contains("codex_openai_api_key_missing"), said.out)
+            t.expectEqual(object?["ran"] as? Bool, true)
+            t.expectEqual(said.code, 3, "a warning is not a pass")
+            t.expectEqual(m.call(["agents", "test", "--spec", codex, "--no-hello"]).out.contains("the agent was not started"), true)
+            try? FileManager.default.createDirectory(atPath: (m.paths.stopFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            _ = m.call(["stop"])
+            let held = m.call(["agents", "test", "--spec", codex])
+            t.expect(held.code == 3 && held.out.contains("STOP is on"), held.out)
+            let none = file(TaskSpec(id: "t", adapter: .process, folder: m.home + "/work", instructions: "x", command: "/no/such"))
+            let bad = m.call(["agents", "test", "--spec", none, "--no-hello"])
+            t.expect(bad.code == 1 && bad.out.contains("Command is not executable here."), bad.out)
+            var config = ProbeConfig(agent: .claude, folder: "/w")
+            config.run(by: .codex)
+            t.expectEqual([config.agent.rawValue, config.adapter?.rawValue], ["codex", "codex"])
+            let read = ProbeConfig(TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", maxTurns: nil, configDir: "/c", model: "m", effort: "e", settings: ["search": .bool(true)]))
+            t.expectEqual([read.model, read.effort, read.environment["CODEX_HOME"], read.folder], ["m", "e", "/c", "/w"])
+            t.expectEqual(read.settings, ["search": .bool(true)])
+            t.expectEqual(ProbeConfig(TaskSpec(id: "t", adapter: .claude, folder: "/w", instructions: "x", configDir: "/c")).environment, ["CLAUDE_CONFIG_DIR": "/c"])
+        },
+    ])
+
+    static func probe(_ spec: TaskSpec, process: TaskProcess = FakeCurl(), answers: [String] = ["93.184.216.34"], curl: Bool = true, agents: Agents = .builtIn) -> EnvironmentTest {
+        var probe = RoleProbe(process: process, trusted: ["PATH": "/usr/bin:/bin", "HOME": "/home/dev"])
+        probe.curl = curl ? "/usr/bin/curl" : nil
+        probe.resolve = { _ in answers }
+        probe.agents = agents
+        return probe.test(ProbeConfig(spec), hello: false)
+    }
+}

@@ -79,14 +79,14 @@ import Darwin
 //   lampd stop | resume --project p   the same for one team: its wakes, its tasks' resumes, its deadlines and its guard;
 //                                     the others go on, and a turn already running is not interrupted
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
-//   lampd agents                      the agents a session started here can run: the known ones installed, the configured ones (JSON)
+//   lampd agents [--runs [--json]] | test --spec f   the agents a session here can run (JSON); those the executor can; a spec's tried
 //   lampd version
 
 signal(SIGPIPE, SIG_IGN)
 setvbuf(stdout, nil, _IOLBF, 0)
 
 let version = LampDVersion.current
-let arguments = Array(CommandLine.arguments.dropFirst())
+var arguments = Array(CommandLine.arguments.dropFirst())
 let environment = ProcessInfo.processInfo.environment
 let paths = LampDPaths.current(environment: environment)
 let (config, configProblem) = LampDConfig.load(paths.configFile)
@@ -118,6 +118,8 @@ if case .refused(let why, let code) = LampDArguments.check(arguments) {
     FileHandle.standardError.write(Data("lampd: \(why)\n".utf8))
     exit(code)
 }
+// A run writes as its role, and its token says which (D267).
+arguments = RunWriter.current(arguments, environment: environment, paths: paths) { fail($0, code: 1) }
 
 switch arguments.first {
 case "serve":
@@ -342,12 +344,7 @@ case "today":
 
 case "task":
     func readSpec() -> TaskSpec {
-        guard let file = option("spec") else { fail("task \(arguments.dropFirst().first ?? "") --spec <file.json>") }
-        guard let data = FileManager.default.contents(atPath: file) else { fail("cannot read \(file)") }
-        switch TaskContract.spec(data) {
-        case .success(let read): return read
-        case .failure(let error): fail(error.message)
-        }
+        AgentGrant.spec(option("spec"), verb: arguments.dropFirst().first ?? "", caller: Caller.current(environment: environment)) { fail($0, code: $1) }
     }
     func executor() -> TaskExecutor {
         guard let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) else {
@@ -361,7 +358,7 @@ case "task":
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
         let result = TaskRunner.run(readSpec(), process: LiveTaskProcess(stopsOnSignals: true), claude: TaskRunner.locateClaude(environment: environment),
-                                    home: environment["HOME"] ?? paths.home)
+                                    home: environment["HOME"] ?? paths.home, agents: AgentFolders.load(paths), origins: config.agentOrigins)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
     case "start":
@@ -462,19 +459,15 @@ case "role":
     switch arguments.dropFirst().first {
     case "test":
         guard let project = option("project") else { fail("role test --project p [--role r] [--no-hello] [--json]") }
-        let surroundings = RunSurroundings.live(paths: paths, environment: environment)
-        let probe = RoleProbe(process: LiveTaskProcess(), trusted: surroundings.environment,
-                              log: { FileHandle.standardError.write(Data("lampd: \($0.line)\n".utf8)) })
+        let (probe, unsure) = RoleProbe.live(paths: paths, config: config, environment: environment)
         output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"),
-                                  json: arguments.contains("--json"), probe: probe, unsure: surroundings.unsure)
+                                  json: arguments.contains("--json"), probe: probe, unsure: unsure)
     case "list", "pause", "resume", "terminate", "retry":
         let verb = arguments[1]
         guard let project = option("project") else { fail("role \(verb) needs --project") }
         guard let runs = SystemdRoleRuns(paths: paths, environment: environment) else { fail("no systemctl on this machine", code: 1) }
         let log: (String) -> Void = { FileHandle.standardError.write(Data("lampd: \($0)\n".utf8)) }
-        let probe = RoleProbe(process: LiveTaskProcess(), trusted: RunSurroundings.live(paths: paths, environment: environment).environment,
-                              log: { log($0.line) })
-        let keeper = RoleKeeper(paths: paths, runs: runs, probe: probe, log: log)
+        let keeper = RoleKeeper(paths: paths, runs: runs, probe: RoleProbe.live(paths: paths, config: config, environment: environment).probe, log: log)
         if verb == "list" {
             output = RoleCommand.list(project: project, json: arguments.contains("--json"), keeper: keeper)
         } else {
@@ -781,7 +774,14 @@ case "agents":
     // one JSON line. A configuration with an agent written wrong says so on
     // standard error, and the rest still answer.
     if let configProblem { FileHandle.standardError.write(Data("lampd: \(configProblem)\n".utf8)) }
-    print(AgentRoster.json(config.offeredAgents(path: environment["PATH"], home: paths.home)))
+    if arguments.dropFirst().first == "test" {
+        let (probe, unsure) = RoleProbe.live(paths: paths, config: config, environment: environment)
+        let spec = AgentGrant.spec(option("spec"), verb: "test", caller: Caller.current(environment: environment)) { fail($0, code: $1) }
+        let out = AgentsCommand.test(spec, paths: paths, hello: !arguments.contains("--no-hello"), json: arguments.contains("--json"), probe: probe, unsure: unsure)
+        print(out.text); exit(out.code)
+    }
+    print(arguments.contains("--runs") ? AgentsCommand.runs(AgentFolders.load(paths), environment: environment, json: arguments.contains("--json"))
+        : AgentRoster.json(config.offeredAgents(path: environment["PATH"], home: paths.home)))
 
 case "version", "--version":
     print("lampd \(version)")

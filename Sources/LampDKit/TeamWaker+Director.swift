@@ -11,6 +11,11 @@ extension TeamWaker {
         if executor.latest(project: project, role: director)?.status == .unknown {
             return .none("the director's last start or run was cut short: lampd task resume")
         }
+        let agent: AgentDescriptor
+        switch TeamSpec.agent(team, role: director, registry: executor.agents.registry) {
+        case .success(let found): agent = found
+        case .failure(let error): return .none(error.message)
+        }
         let key = "\(project)/\(director)"
         let ledger = TeamCommand.Ledgers(paths: paths).load()[key] ?? WakeBrake.Ledger()
         let digest = TeamCommand.digest(RegistroStore(paths: paths).state(), project: project, ledger: ledger, now: now, role: director)
@@ -31,23 +36,23 @@ extension TeamWaker {
         guard verdict.code == 0 else { return .verdict(verdict.text) }
         let digestLines = verdict.text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst(2).map(String.init)
 
-        let adapter = team.adapter ?? .claude
+        let rotates = agent.sessionManagement?.rotates == true
         var session: String?
         var instructionsAtStart: String?
         var rotatedFrom: String?
         var note: String?
-        if let last = executor.lastSession(project: project, role: director) {
+        if let last = executor.lastSession(project: project, role: director, adapter: agent.type) {
             session = last.session
             instructionsAtStart = last.instructionsAtStart
             // The last run left its session behind: a fresh one, from its handoff.
-            if adapter == .claude, session == nil, let dropped = last.dropped,
+            if rotates, session == nil, let dropped = last.dropped,
                let handoff = RegistroCollect(paths: paths).handoff(session: dropped), SessionHandoff.hasHistory(handoff) {
                 note = handoff
                 rotatedFrom = dropped
             }
         }
         // Rotation between turns, from the handoff (§9): Claude Code's transcript says when.
-        if adapter == .claude, let old = session {
+        if rotates, let old = session {
             let collect = RegistroCollect(paths: paths)
             let current = RegistroCollect.instructionsFingerprint(folder) ?? "none"
             if let tokens = collect.tokens(session: old, since: nil),
@@ -60,11 +65,13 @@ extension TeamWaker {
         }
         if session == nil { instructionsAtStart = RegistroCollect.instructionsFingerprint(folder) ?? "none" }
 
-        let spec = TaskSpec(id: Self.taskId(project: project, role: director, now: now), adapter: adapter, folder: folder,
-                            instructions: Self.instructions(project: project, director: director, digest: digestLines, handoff: note),
-                            session: session, maxTurns: team.maxTurns, tokenBudget: team.tokens, configDir: team.configDir,
-                            command: adapter == .command ? team.command : nil, timeoutSeconds: team.timeoutSeconds, inactivitySeconds: team.inactivitySeconds,
-                            model: adapter == .claude ? team.model : nil, effort: adapter == .claude ? team.effort : nil)
+        // Claude's own run says of an id it does not resume.
+        if agent.type != .claude, agent.resumable(session) == nil { session = nil }
+        let wake = WakePayload.of(RegistroStore(paths: paths).state(), project: project, role: director,
+                                  since: ledger.running?.startedAt ?? ledger.runs.first?.startedAt, digest: digestLines)
+        let spec = TeamSpec.make(team, agent: agent, id: Self.taskId(project: project, role: director, now: now), folder: folder,
+                                 instructions: Self.instructions(project: project, director: director, digest: digestLines, handoff: note),
+                                 session: session, wake: wake)
         let outcome = executor.start(spec, origin: .auto, team: .init(project: project, role: director),
                                      rotatedFrom: rotatedFrom, instructionsAtStart: instructionsAtStart, now: now)
         if case .launched = outcome {

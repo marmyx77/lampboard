@@ -116,11 +116,17 @@ enum AgentProbesSuite {
             b.fake("codex", stdout: codexHello)
             _ = b.test(.codex, model: "gpt-5.6-sol", effort: "high")
             let words = b.read("args").split(separator: "\n").map(String.init)
-            t.expectEqual(words, ["exec", "--json", "-c", #"sandbox_mode="read-only""#, "--model", "gpt-5.6-sol", "-c", #"model_reasoning_effort="high""#,
-                                  "-c", "features.plugins=false", "-c", "features.remote_plugin=false", "-c", "project_doc_max_bytes=0", "--ephemeral", "-"])
+            // The words of a run of the executor's, made by its code; small, over them.
+            t.expect(words[7].hasPrefix("shell_environment_policy.include_only=[\"CODEX_HOME\""), "\(words)")
+            t.expectEqual(Array(words.dropFirst(8)), ["exec", "--json", "--skip-git-repo-check", "--model", "gpt-5.6-sol", "-c", #"model_reasoning_effort="high""#,
+                                  "-c", #"sandbox_mode="read-only""#, "-c", "features.plugins=false", "-c", "features.remote_plugin=false", "-c", "project_doc_max_bytes=0", "--ephemeral", "-"])
             t.expectEqual(b.read("stdin"), "Respond with hello.")
-            _ = b.test(.codex, model: "", effort: #"high" -c x="y"#)
-            t.expect(!b.read("args").contains("model_reasoning_effort"), "an effort that is not a word is not passed")
+            try? FileManager.default.removeItem(atPath: b.root + "/args")
+            let odd = b.test(.codex, model: "", effort: #"high" -c x="y"#)
+            t.expect(odd.has("codex_configuration_invalid") && !odd.ran, b.text(odd))
+            t.expectEqual(b.read("args"), "", "what a run would refuse is not tried")
+            _ = b.test(.codex, model: "gpt-5.6", environment: ["CODEX_HOME": b.root + "/codex-home"])
+            t.expect(b.read("args").contains("gpt-5.6-sol") && b.read("env").contains("CODEX_HOME=\(b.root)/codex-home"), "the run's own alias and account")
         },
         TestCase("codex --version: one stable line of its own, and nothing else") { t in
             t.expectEqual(CodexEnvironmentTest.version(in: "codex-cli 0.160.0\n"), "0.160.0")

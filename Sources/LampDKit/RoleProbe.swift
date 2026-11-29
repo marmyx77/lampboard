@@ -29,6 +29,11 @@ public struct RoleProbe {
     public var runtime: (String) -> String?
     public var log: (ProbeDiagnostic) -> Void
     public var now: () -> Date
+    /// The machine's agents, and how an address is asked.
+    public var agents: Agents = .builtIn
+    public var origins: Set<String> = []
+    var curl: String? = CurlRelayTransport.find()
+    var resolve: (String) -> [String] = HTTPAgent.resolve
 
     public init(process: TaskProcess, trusted: [String: String], runtime: ((String) -> String?)? = nil,
                 log: @escaping (ProbeDiagnostic) -> Void = { _ in }, now: @escaping () -> Date = Date.init) {
@@ -43,6 +48,7 @@ public struct RoleProbe {
 
     /// - Parameter hello: false stops before the step that spends.
     public func test(_ config: ProbeConfig, hello: Bool = true) -> EnvironmentTest {
+        if let adapter = config.adapter, let test = own(adapter, config) { return test }
         let name = config.agent.rawValue
         var checks = [EnvironmentCheck("\(name)_environment_target", .info, "Probing on this machine.")]
         let folder = folderCheck(config, name)
@@ -128,8 +134,16 @@ public struct RoleProbe {
             }
         }
         guard hello else { return finish(config, checks, ran: false) }
-        return sayHello(config, checks, run(tool, CodexEnvironmentTest.arguments(model: config.model, effort: config.effort), config,
-                                            input: Probe.prompt, deadline: Self.helloDeadline)) {
+        // The run's own words and variables, made by the run's code; small, over them.
+        let spec = TaskSpec(id: "hello", adapter: .codex, folder: (config.folder as NSString).standardizingPath, instructions: Probe.prompt,
+                            configDir: config.environment["CODEX_HOME"], model: config.model.trimmed.nilIfEmpty, effort: config.effort.trimmed.nilIfEmpty,
+                            settings: ["extraArgs": .array(CodexEnvironmentTest.small.map(Engine.JSON.string))])
+        if let problem = spec.problem {
+            return finish(config, checks + [EnvironmentCheck("codex_configuration_invalid", .error, problem)], ran: false)
+        }
+        var call = CodexAgent.invocation(AgentCall(spec: spec, process: process, environment: tool.environment), codex: tool.path).invocation
+        call.environment = ProbeEnvironment.overrides(tool.environment, inherited: ProcessInfo.processInfo.environment).merging(call.environment) { $1 }
+        return sayHello(config, checks, run(call, config, deadline: Self.helloDeadline)) {
             CodexEnvironmentTest.outcome($0, version: version)
         }
     }

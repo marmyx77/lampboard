@@ -83,4 +83,11 @@ public struct RunBilling: Codable, Sendable, Equatable {
         }
         return RunBilling(provider: "anthropic", biller: "anthropic", kind: key ? .api : .subscription)
     }
+
+    /// Codex's: a key of the person's in what it was given, else its own sign-in.
+    /// - Parameter environment: what the run's process got.
+    public static func codex(_ environment: [String: String]) -> RunBilling {
+        let key = ["OPENAI_API_KEY", "CODEX_API_KEY"].contains { environment[$0]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
+        return RunBilling(provider: "openai", biller: key ? "openai" : "chatgpt", kind: key ? .api : .subscription)
+    }
 }

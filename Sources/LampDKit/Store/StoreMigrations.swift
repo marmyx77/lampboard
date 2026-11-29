@@ -31,8 +31,8 @@ public struct StoreMigration: Sendable {
 /// applied whenever they come, in the order of their numbers, gaps and all.
 ///
 /// 1–9 the contract · 10–19 the run · 20–29 work and wakes · 30–39 roles ·
-/// 40–49 costs · 50–59 schedules · 60–69 requests and products
+/// 40–49 costs · 50–59 schedules · 60–69 requests and products · 70–79 agents
 public enum StoreMigrations {
-    public static let all: [StoreMigration] = (contract + run + queue + roles + costs + schedules + requests)
+    public static let all: [StoreMigration] = (contract + run + queue + roles + costs + schedules + requests + agents)
         .sorted { $0.number < $1.number }
 }

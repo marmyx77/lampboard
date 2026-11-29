@@ -8173,3 +8173,111 @@ and passes over a reply it does not know. A state, a kind or a level that a newe
 reads as one that says nothing.
 
 **Signal to revisit.** A reader that polls more than it should: there is no push of a log.
+
+## D262 · An agent is one entry of the registry, and what it does not take is refused
+
+**Decided.** The executor runs the agents of one list (`AgentRegistry`, `Agents.builtIn`):
+Claude Code, a command that speaks the contract, a program, an address, Codex. Each says what a
+spec may ask of it, its settings, its session's shape, how it is tested; another is one entry and
+one runner. A folder of the person's, `~/.config/lampd/agents/<type>/agent.json`, adds one that
+speaks the contract, and never takes a name of `lampd`'s own.
+
+- What an agent does not take (Codex has no turn limit, a program no session) is refused by its
+  field's name, before anything starts. Only a team's wake, which says the same to whichever agent
+  its role has, leaves it out.
+- **A director is run by the agent its file names**, when `teams.json` says no adapter. One the
+  executor does not run is said and the role is not woken: before, a director of opencode's was run
+  by Claude Code and nobody was told.
+- A session is gone on from only by the agent whose it is.
+- An adapter's name nobody knows is read and kept in a row, and refused where it would run. An older
+  `lampd` counts such a row as a line it cannot read.
+- A folder's `agent.json` is as trusted as `teams.json`, which names a command already: whoever can
+  write one can write the other.
+
+**Signal to revisit.** A capability refused that the agent has come to have.
+
+## D263 · Codex is run in its sandbox, with the person's own sign-in, and judged by its events
+
+**Decided.** `codex exec --json`, the instructions on standard input, `workspace-write` with the
+network unless the settings say otherwise. Paperclip leaves the sandbox out by default; here it is
+left out only when the person asks (`bypassSandbox`, or a word of `extraArgs`), and a spec of an
+agent's that asks it is refused.
+
+- **A turn Codex says is completed, with a last message, is a pass**, whatever the process exits
+  with after it (D215's rule; Paperclip wants exit 0). An error it went on from is no failure.
+- Its error is read from its own `error` and `turn.failed`; its standard error and its plain words
+  only when it said none, except a lost sign-in. What the agent wrote is never read for a reason.
+- A process that dies in the middle of a turn is `harness_crash`, transient, its thread kept. A run
+  that stood still or ran out of time leaves no thread to go on from.
+- Only a UUID is resumed: Codex takes a name too, and would search for it. A thread that is no more
+  is replaced once, in the run, when none had begun.
+- **Its home is the person's own** (`CODEX_HOME` when the account has a folder). Nothing copies
+  `auth.json`, and no run opens it. Two runs that spend one refresh token end in one item for the
+  account, with `codex login`.
+- Its shell is given variables by name, secrets left out but the run's own token.
+- Codex 0.153.2's sentences are in the tables, read in the binary; no real run has been made here:
+  the account is not subscribed.
+
+**Signal to revisit.** The first real run: a class that is `unclassified`, a flag refused.
+
+## D264 · A program is judged by its exit, an address by the contract
+
+**Decided.** `process` runs any program: its exit is all it says, so 0 is a pass even in silence, and
+what it printed is the run's text. `http` sends one request and reads the contract in the answer; an
+endpoint that only takes the work says so in its settings (`answer: accepted`), and then 2xx is the
+pass: it answers later by an item of its own, from where it is. Anything outside 2xx is a failure.
+
+- A setting that would be a secret is refused, since a spec is kept in plain text: a program's comes
+  from where it runs, a header's from a file (`headerFiles`), read at the request.
+
+**Signal to revisit.** A 2xx that did nothing.
+
+## D265 · An agent's address is resolved once, and only what was approved is dialled
+
+**Decided.** Public addresses need no leave. A private one is asked only when the person named its
+whole origin (`agentOrigins`), and a link-local one never. The name is resolved once, every address
+it has must be allowed, and `curl` is given those (`--resolve`): no second resolution, no redirect,
+no proxy, none of the person's `.curlrc`. Whoever answered must be one of them.
+
+- An address two readers could read two ways (a user, a backslash, a percent in the host) is refused.
+
+**Signal to revisit.** A `curl` that follows something it was told not to.
+
+## D266 · A wake is data too
+
+**Decided.** The spec of a woken role carries `wake`: a version, the project, the role, the items
+with why each is there, the digest. Every agent reads the same; the words are still in
+`instructions`. A reader takes what it knows, and an entry it cannot read is left out.
+
+**Signal to revisit.** An adapter that parses the words.
+
+## D267 · What a run writes is its role's by a token, not by what it says
+
+**Decided.** The unit makes a token as its run starts, random, told to the run's process alone
+(`LAMPBOARD_RUN_TOKEN`); the store keeps its digest, whose it is, and that it ends with the run or in
+two days. `lampd item`'s writes are held against it: another project, role or name is refused, and a
+role not said is put in. In a run's unit a write without it is refused.
+
+- Paperclip signs a token with the server's key. Here the agent is of the same account and could read
+  the key; a random token leaves nothing to read.
+- It is a fence, as D232's: a program of the same account can write the same files.
+- A setting never sets it, and it is out of every text that is kept.
+- A run whose token could not be made runs without, and is refused nothing.
+
+**Signal to revisit.** A run refused for a token it was not given.
+
+## D268 · What an agent has left, and whether it works, is asked of the agent itself
+
+**Decided.** Codex's windows come from `codex app-server` (`account/rateLimits/read`), which starts no
+turn; they are kept ten minutes, a file an account, and the executor's caps read them as Claude's.
+Paperclip falls back to the web with the sign-in's token: that file is not opened here, so what the
+app-server does not say is unknown, and both cumulative caps apply.
+
+- **A spec is tried before it is used**: `lampd agents test --spec f` looks at its folder, its program
+  or its address, and says hello with the run's own words, made by the run's code. A program, an
+  address and a folder's agent are looked for and not started. Nothing tries them on a timer.
+- The models an agent is known to have are said, in order; another name is passed as it is.
+
+**Why.** A role found broken at its first wake costs a wake and an item.
+
+**Signal to revisit.** The app-server's method renamed; a hello that is wanted every day.

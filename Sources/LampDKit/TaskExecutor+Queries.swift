@@ -24,9 +24,10 @@ extension TaskExecutor {
     /// and the instructions' fingerprint when it began.
     /// - Parameter prompt: the text the wake's system prompt will have: another
     ///   than the session's leaves it behind, with its handoff.
-    public func lastSession(project: String, role: String, prompt: String? = nil) -> (session: String?, dropped: String?, instructionsAtStart: String?)? {
+    /// - Parameter adapter: a session is its agent's: another's is not gone on from.
+    public func lastSession(project: String, role: String, adapter: TaskAdapter? = nil, prompt: String? = nil) -> (session: String?, dropped: String?, instructionsAtStart: String?)? {
         let snapshot = ledger.snapshot()
-        for record in snapshot.all.reversed() where record.team == TaskRecord.TeamRef(project: project, role: role) {
+        for record in snapshot.all.reversed() where record.team == TaskRecord.TeamRef(project: project, role: role) && (adapter == nil || record.spec.adapter == adapter) {
             if let next = Self.continuity(snapshot.runs[record.id] ?? [], prompt: prompt) { return (next.resume, next.dropped, record.instructionsAtStart) }
         }
         return nil

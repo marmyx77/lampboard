@@ -384,7 +384,11 @@ enum RoleProbeSuite {
                 let unit = ProcessInfo.processInfo.environment
                 let spec = TaskSpec(id: "t", adapter: .claude, folder: bench.folder, instructions: Probe.prompt, maxTurns: 7, configDir: "/home/dev/.claude-work")
                 _ = TaskRunner.run(spec, process: LiveTaskProcess(), claude: TaskRunner.locateClaude(environment: unit), home: bench.home)
-                let run = ["env", "args", "pwd", "stdin"].map { bench.read($0).split(separator: "\n").sorted() }
+                // The run's mark is another for each process started: its name is in both, its value is not compared.
+                func seen(_ name: String) -> [String] {
+                    bench.read(name).split(separator: "\n").map { $0.hasPrefix("LAMPBOARD_RUN_MARK=") ? "LAMPBOARD_RUN_MARK" : String($0) }.sorted()
+                }
+                let run = ["env", "args", "pwd", "stdin"].map(seen)
                 t.expect(run[0].contains("CLAUDE_CONFIG_DIR=/home/dev/.claude-work"), "the run ran")
                 bench.trusted = unit
                 // Asked from a shell of its own, with less and with more than the unit has.
@@ -394,7 +398,7 @@ enum RoleProbeSuite {
                 for name in ["env", "args", "pwd", "stdin"] { try? FileManager.default.removeItem(atPath: bench.root + "/" + name) }
                 let test = bench.test(model: "", environment: ["CLAUDE_CONFIG_DIR": "/home/dev/.claude-work"], maxTurns: 7)
                 t.expect(test.ran, bench.text(test))
-                let tested = ["env", "args", "pwd", "stdin"].map { bench.read($0).split(separator: "\n").sorted() }
+                let tested = ["env", "args", "pwd", "stdin"].map(seen)
                 t.expectEqual(tested[0], run[0], "the environment, with \(extra.keys.sorted())")
                 t.expectEqual(tested[1], run[1], "the words")
                 t.expectEqual(tested[2], run[2], "the folder")

@@ -13,18 +13,21 @@ public enum SessionId {
     /// How much of an id is shown. Never what is resumed.
     public static let displayLimit = 128
 
-    /// The id to resume, or nil: Claude Code's is a UUID, and a title would be
-    /// searched for; another adapter's is any one word of its own.
+    public static func isUUID(_ id: String) -> Bool {
+        uuid?.firstMatch(in: id, range: NSRange(id.startIndex..., in: id))?.range.length == id.utf16.count
+    }
+
+    /// One word of a command's own, that no option is mistaken for.
+    static func isWord(_ id: String) -> Bool {
+        let clean = id.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) }
+        return !id.isEmpty && id.count <= 512 && clean && !id.hasPrefix("-")
+    }
+
+    /// The id to resume, or nil: Claude Code's and Codex's are UUIDs, and a title
+    /// would be searched for; a command's is any one word of its own. Of an agent
+    /// of a folder's its descriptor says.
     public static func resumable(_ id: String?, adapter: TaskAdapter) -> String? {
-        guard let id = id?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
-        switch adapter {
-        case .claude:
-            guard let uuid, uuid.firstMatch(in: id, range: NSRange(id.startIndex..., in: id))?.range.length == id.utf16.count else { return nil }
-            return id
-        case .command:
-            let clean = id.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) }
-            return id.count <= 512 && clean && !id.hasPrefix("-") ? id : nil
-        }
+        AgentRegistry.builtIn.first { $0.type == adapter }?.resumable(id)
     }
 
     /// The id as a person reads it, cut; nil for none.

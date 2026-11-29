@@ -35,8 +35,9 @@ public enum QuotaReset {
 
     /// A clock alone is the next such wall-clock instant after `now`; a calendar
     /// date is its occurrence nearest `now` (in the past when it already went by).
-    /// A clock without a time zone is read as UTC.
-    public static func parse(_ message: String, now: Date) -> Date? {
+    /// A clock without a time zone is read in `local`: UTC, unless who wrote it says
+    /// its machine's.
+    public static func parse(_ message: String, now: Date, local: TimeZone? = nil) -> Date? {
         guard let pattern, let match = pattern.firstMatch(in: message, range: NSRange(message.startIndex..., in: message)) else { return nil }
         func group(_ i: Int) -> String? {
             guard let range = Range(match.range(at: i), in: message) else { return nil }
@@ -54,8 +55,8 @@ public enum QuotaReset {
         guard (0...59).contains(minute) else { return nil }
         var hour = meridiem.isEmpty ? hourValue : hourValue % 12
         if meridiem == "p" { hour += 12 }
-        let zoneName = (group(7) ?? group(8))?.trimmingCharacters(in: .whitespaces) ?? "UTC"
-        guard let zone = zone(zoneName) else { return nil }
+        let zoneName = (group(7) ?? group(8))?.trimmingCharacters(in: .whitespaces)
+        guard let zone = zoneName.flatMap(Self.zone) ?? local ?? (zoneName == nil ? Self.zone("UTC") : nil) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         func instant(_ year: Int, _ month: Int, _ day: Int) -> Date? {

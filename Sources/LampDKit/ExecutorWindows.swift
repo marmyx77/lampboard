@@ -10,6 +10,7 @@ public enum ExecutorWindows {
 
     public static func reader(paths: LampDPaths, name: String) -> (TaskSpec) -> ExecutorCaps.Windows {
         { spec in
+            if spec.adapter == .codex { return codex(spec, paths: paths, environment: ProcessInfo.processInfo.environment) }
             guard spec.adapter == .claude else { return .none }
             guard spec.configDir == nil else { return .unknown }
             let file = paths.stateDirectory + "/executor-windows.json"
@@ -20,6 +21,22 @@ public enum ExecutorWindows {
             save(windows, at: reading.at, to: file)
             return windows
         }
+    }
+
+    /// Codex's, of the account a run of it would use: the figures kept, else asked of
+    /// its app-server, which starts no turn (E-C8). Kept a file an account.
+    static func codex(_ spec: TaskSpec, paths: LampDPaths, environment: [String: String], now: Date = Date()) -> ExecutorCaps.Windows {
+        var given = RunEnvironment.child(of: environment, over: spec.configDir.map { ["CODEX_HOME": $0] } ?? [:], mark: "")
+        given[RunEnvironment.mark] = nil
+        // A key of the person's own has no window.
+        if RunBilling.codex(given).kind == .api { return .none }
+        let account = spec.configDir ?? given["CODEX_HOME"] ?? ""
+        let file = paths.stateDirectory + "/executor-windows-codex-\(RunToken.fingerprint(account)).json"
+        if let kept = load(file), now.timeIntervalSince(kept.at) < fresh { return kept.windows }
+        guard let codex = TaskRunner.locate("codex", environment: given), let quota = try? CodexQuotaProbe(codex: codex, environment: given).read() else { return .unknown }
+        try? LampDPaths.makeDirectory(paths.stateDirectory)
+        save(quota.caps, at: now, to: file)
+        return quota.caps
     }
 
     static func encode(_ w: ExecutorCaps.Window?) -> Any {

@@ -8,7 +8,7 @@ extension TaskExecutor {
 
     public func start(_ spec: TaskSpec, origin: TaskRecord.Origin, team: TaskRecord.TeamRef? = nil,
                       rotatedFrom: String? = nil, instructionsAtStart: String? = nil, now: Date) -> Outcome {
-        if let problem = spec.problem { return .refused(problem) }
+        if let problem = agents.problem(spec) { return .refused(problem) }
         guard Self.validId(spec.id) else { return .refused("a task id is letters, digits, «.», «_» and «-», 80 at most") }
         let record = TaskRecord(id: spec.id, spec: spec, origin: origin, team: team, status: .ready,
                                 rotatedFrom: rotatedFrom, instructionsAtStart: instructionsAtStart, at: now)

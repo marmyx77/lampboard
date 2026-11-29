@@ -38,6 +38,29 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampDKit/RunEnvironment.swift` | `packages/adapter-utils/src/server-utils.ts`, the strip lists of `runChildProcess` | Claude Code 2.1.332's own variables added; the run's mark |
 | `Sources/LampDKit/LiveTaskProcess.swift` | `packages/adapter-utils/src/server-utils.ts`, `runChildProcess` | the run's mark beside its group; a run whose process is gone is over; inactivity for every adapter |
 | `Sources/LampDKit/RunProcessTable.swift` | `packages/adapters/codex-local/src/server/process-activity-monitor.ts` | the mark beside the group; one sample a caller asks for |
+| `Sources/LampBoardCore/Agents/AgentDescriptor.swift` | `packages/adapter-utils/src/types.ts`, `server/src/adapters/registry.ts`, `ServerAdapterModule` | one value of what an agent takes; what it does not is refused |
+| `Sources/LampBoardCore/Agents/AgentSetting.swift` | `packages/adapter-utils/src/types.ts`, `AdapterConfigSchema` | a setting is checked by it; a name not in it is refused |
+| `Sources/LampBoardCore/Agents/AgentRegistry.swift` | `server/src/adapters/registry.ts`, the lookups | a value; a folder never takes one of `lampd`'s names |
+| `Sources/LampBoardCore/Agents/AgentManifest.swift` | `server/src/adapters/plugin-loader.ts` | a folder and an executable that speaks the contract; no code loaded |
+| `Sources/LampBoardCore/Agents/AgentAddress.swift` | `server/src/services/remote-http-endpoint-guard.ts`, `server/src/adapters/http/remote-fetch.ts` | addresses read as bytes; a user in the address refused |
+| `Sources/LampBoardCore/Agents/HTTPTaskRun.swift` | `server/src/adapters/http/execute.ts` | the contract in the answer, or only taken; a header from a file |
+| `Sources/LampBoardCore/Agents/PlainTaskRun.swift` | `server/src/adapters/process/execute.ts` | a variable that names a secret refused |
+| `Sources/LampBoardCore/Agents/RunInactivity.swift` | `packages/adapters/codex-local/src/server/output-inactivity-monitor.ts` | asked for the moment, not armed with a timer; for every agent |
+| `Sources/LampBoardCore/Agents/RunToken.swift` | `server/src/agent-auth-jwt.ts` | random, its digest kept; no key to sign with |
+| `Sources/LampBoardCore/Agents/WakePayload.swift` | `packages/adapter-utils/src/server-utils.ts`, `normalizePaperclipWakePayload` | the Registro's items; a version |
+| `Sources/LampBoardCore/Agents/Codex/CodexModels.swift` | `packages/adapters/codex-local/src/index.ts`, the models, the alias, the efforts | the language alone |
+| `Sources/LampBoardCore/Agents/Codex/CodexInvocation.swift` | `packages/adapters/codex-local/src/server/codex-args.ts`; `src/index.ts`, `resolveCodexLocalCliPolicy`; `packages/adapter-utils/src/codex-shell-environment.ts` | the sandbox on unless asked; only a UUID resumed |
+| `Sources/LampBoardCore/Agents/Codex/CodexStreamReader.swift` | `packages/adapters/codex-local/src/server/parse.ts`, `createCodexJsonlParser`, `isCodexHarnessCrash` | a line at a time; plain text apart; the last terminal event |
+| `Sources/LampBoardCore/Agents/Codex/CodexFailure.swift` | the same file, the classifiers; `execute.ts`, `firstMeaningfulStderrLine`, `stripCodexRolloutNoise` | Codex's own error before its log, never the agent's words; 0.153.2's sentences |
+| `Sources/LampBoardCore/Agents/Codex/CodexTaskRun.swift` | `packages/adapters/codex-local/src/server/execute.ts`, `toResult` | a completed turn is a success whatever the exit |
+| `Sources/LampBoardCore/RunLog/RunLogEntry+Codex.swift` | `packages/adapters/codex-local/src/ui/parse-stdout.ts`, `parseCodexStdoutLine` | one shape of entry; an answer without its command |
+| `Sources/LampBoardCore/Agents/Codex/CodexQuota.swift` | `packages/adapters/codex-local/src/server/quota.ts`, `mapCodexRpcQuota` and the frames | the app-server alone; the person's address not read |
+| `Sources/LampBoardCore/Agents/ClaudeModels.swift` | `packages/adapters/claude-local/src/server/model-order.ts`, `src/index.ts` | the list alone, not the API's |
+| `Sources/LampDKit/Agents/CodexQuotaProbe.swift` | `packages/adapters/codex-local/src/server/quota.ts`, `CodexRpcClient` | one thread that waits; no fallback to the web |
+| `Sources/LampDKit/Agents/AgentProbe.swift` | `server/src/adapters/process/test.ts`, `server/src/adapters/http/test.ts` | the run's own rules; what was answered in no check |
+| `Sources/LampDKit/Agents/ProcessAgent.swift` | `server/src/adapters/process/execute.ts` | the instructions on standard input |
+| `Sources/LampDKit/Agents/HTTPAgent.swift` | `server/src/adapters/http/execute.ts`, `remote-fetch.ts`, `server/src/services/remote-http-fetch.ts` | the request is the system's `curl`, a process of the run |
+| `Sources/LampDKit/Agents/CodexAgent.swift` | `packages/adapters/codex-local/src/server/execute.ts` | the person's own home, never a copy |
 | `Sources/LampBoardCore/Teams/Frontmatter.swift` | `packages/teams-catalog/src/frontmatter.ts`, `parseFrontmatterMarkdown` and its YAML reader | a nested block at the indent it is written at; a list at its key's indent; single-quoted strings; flow lists read without JSON |
 | `Sources/LampBoardCore/Teams/TeamFormat.swift` | `packages/teams-catalog/src/catalog-builder.ts`, the team checks of `buildCatalogTeam`, `validateLocalReferences`, `resolveTeamReference`, `readSlug` | files handed in, no disk; a role is its folder; no skill catalog; external includes refused; the chart checked for loops and depth; the sidecar is `.lampboard.yaml`, with LampBoard's own rules |
 | `Sources/LampBoardCore/Teams/RoleProposal.swift` | `server/src/modules/agent-lifecycle/domain/policy.ts`, `transition`; the fields of `createAgentHireSchema` in `packages/shared/src/validators/agent.ts` | the hire's states only, with «not now» and withdrawn; who may move it checked; a budget in tokens, not cents |

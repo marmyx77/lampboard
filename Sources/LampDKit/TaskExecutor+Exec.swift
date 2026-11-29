@@ -26,10 +26,14 @@ extension TaskExecutor {
         let checkpoints = RunCheckpoints(paths: paths)
         let (spec, left) = Self.heard(record.spec, in: ledger.snapshot())
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
-                                   plain: spec.adapter == .command)
+                                   plain: agents.find(spec.adapter)?.descriptor.streams != true)
         recorder.start()
-        var result = TaskRunner.run(spec, process: process.tapped(by: recorder), claude: claude, home: home, deadline: deadline, limits: limits,
-                                    checkpoint: { try checkpoints.save($0, task: id, run: n) }, now: now)
+        // Its own token, for what it writes; without one it is refused nothing (D267).
+        let name = RunName(execution: id, n: n)
+        let token = try? RunTokens(paths: paths).issue(name, project: Self.project(record), role: record.team?.role, now: startedAt)
+        var result = TaskRunner.run(spec, process: TokenedProcess(inner: process.tapped(by: recorder), token: token), claude: claude, home: home,
+                                    deadline: deadline, limits: limits, checkpoint: { try checkpoints.save($0, task: id, run: n) },
+                                    agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
         // Closed before anything says the run ended: its last words are in it.
         recorder.finish()
         if let left {

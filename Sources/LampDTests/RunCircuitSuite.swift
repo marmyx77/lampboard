@@ -18,11 +18,11 @@ enum RunCircuitSuite {
         }
 
         /// `lampd` with these words; its output and its exit.
-        func call(_ words: [String], timeout: TimeInterval = 60) -> (out: String, code: Int32) {
+        func call(_ words: [String], timeout: TimeInterval = 60, environment more: [String: String] = [:]) -> (out: String, code: Int32) {
             let process = Process(), out = Pipe()
             process.executableURL = URL(fileURLWithPath: lampd)
             process.arguments = words
-            process.environment = environment
+            process.environment = environment.merging(more) { $1 }
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = out
             process.standardError = out
