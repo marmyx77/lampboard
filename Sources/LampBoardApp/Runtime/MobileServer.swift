@@ -274,7 +274,7 @@ final class MobileServer: ObservableObject {
         }
         return await withCheckedContinuation { done in
             DispatchQueue.main.async { [weak self] in
-                NSApp.activate(ignoringOtherApps: true)
+                Presence.activate()
                 let alert = NSAlert()
                 alert.messageText = "Pair \u{201C}\(request.name)\u{201D} with this Mac?"
                 alert.informativeText = "It will see this Mac's sessions. Check that these match what the device shows:\n\n"

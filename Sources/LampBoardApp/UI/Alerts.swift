@@ -2,9 +2,9 @@ import AppKit
 
 /// The app's dialog windows.
 ///
-/// The app runs as an accessory (no Dock icon), so every alert has to activate
-/// the process explicitly: otherwise it appears behind the other windows and the
-/// user sees the app freeze without understanding why.
+/// Every alert brings LampBoard in front explicitly: the panel never does, so a
+/// click in it would otherwise raise a dialog behind the other windows, and the
+/// user would see the app freeze without understanding why.
 @MainActor
 enum Alerts {
 
@@ -21,6 +21,26 @@ enum Alerts {
         _ = present(title: title, message: message, style: .informational, buttons: ["OK"])
     }
 
+    /// The same, at a moment nobody asked for anything: a launch behind the
+    /// person's work, the menu bar running out of room. A regular app says it
+    /// when they next come to it — in front of them now it would take the
+    /// keyboard, and behind them macOS would bounce the Dock icon (D193).
+    static func tellWhenActive(title: String, message: String) {
+        guard Presence.current == .regular, !NSApp.isActive else { return tell(title: title, message: message) }
+        waiting.append((title, message))
+        guard watching == nil else { return }
+        watching = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                let said = waiting
+                waiting = []
+                for (title, message) in said { tell(title: title, message: message) }
+            }
+        }
+    }
+
+    private static var waiting: [(title: String, message: String)] = []
+    private static var watching: NSObjectProtocol?
+
     /// - Returns: `true` when the user confirmed.
     @discardableResult
     static func confirm(title: String, message: String, confirmTitle: String) -> Bool {
@@ -36,7 +56,7 @@ enum Alerts {
     static func ask(
         title: String, message: String, initialValue: String, placeholder: String, confirmTitle: String
     ) -> String? {
-        NSApp.activate(ignoringOtherApps: true)
+        Presence.activate()
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
@@ -59,7 +79,7 @@ enum Alerts {
         style: NSAlert.Style,
         buttons: [String]
     ) -> NSApplication.ModalResponse {
-        NSApp.activate(ignoringOtherApps: true)
+        Presence.activate()
 
         let alert = NSAlert()
         alert.messageText = title

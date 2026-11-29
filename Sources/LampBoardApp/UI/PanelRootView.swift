@@ -44,6 +44,26 @@ struct PanelActions {
     var toggleResting: () -> Void = {}
     /// «New session…» (D133).
     var newSession: () -> Void = {}
+
+    /// An entry of the panel's ⋯ carried out, from the panel's own menu and the
+    /// Hub's foot.
+    @MainActor
+    func perform(_ command: MenuCommand) {
+        switch command {
+        case .openConversations: openHub()
+        case .newSession: newSession()
+        case .legend: openLegend()
+        case .capabilities: CapabilitiesWindowController.shared.show()
+        case .onlyWaiting: toggleOnlyWaiting()
+        case .muteForAnHour: muteForAnHour()
+        case .resumeAlerts: clearMute()
+        case .away: toggleAway()
+        case .showHidden: showHiddenAgain()
+        case .settings: openSettings()
+        case .quit: quit()
+        default: break
+        }
+    }
 }
 
 /// The menu's checkmarks, gathered together so twelve of them don't travel separately.
@@ -271,16 +291,19 @@ struct PanelRootView: View {
                     // Thirty-five points wide: there is no left and no right down
                     // there, only a middle. The legend stays out — two glyphs is
                     // what the strip can hold without them touching.
-                    // Three glyphs at eleven points: the Hub has a door here
-                    // too, not only ⌘⇧L (12 October 2026).
-                    HStack(spacing: 1) {
-                        FooterButton(symbol: "arrow.up.left.and.arrow.down.right.circle",
-                                     help: "Widen the panel: names, times, context and the drag handles",
-                                     width: 11, glyph: 10, action: actions.toggleCompact)
-                        hubButton(width: 11, glyph: 10)
-                        FooterButton(symbol: "ellipsis.circle",
-                                     help: "Options and Settings: the same menu as a right-click on the panel's edge",
-                                     width: 11, glyph: 10, action: openMenuUnderPointer)
+                    // The Hub's door over the two glyphs, as wide as the strip:
+                    // the main window comes back with one click here too (D193).
+                    VStack(spacing: 0) {
+                        openHubButton.frame(height: Layout.footerBand)
+                        HStack(spacing: 1) {
+                            FooterButton(symbol: "arrow.up.left.and.arrow.down.right.circle",
+                                         help: "Widen the panel: names, times, context and the drag handles",
+                                         width: 15, glyph: 11, action: actions.toggleCompact)
+                            FooterButton(symbol: "ellipsis.circle",
+                                         help: "Options and Settings: the same menu as a right-click on the panel's edge",
+                                         width: 15, glyph: 11, action: openMenuUnderPointer)
+                        }
+                        .frame(height: Layout.footerBand)
                     }
                     .frame(maxWidth: .infinity)
                 } else {
@@ -290,7 +313,8 @@ struct PanelRootView: View {
                         sizeButton
                         homeButton
                         Spacer(minLength: 0)
-                        hubButton()
+                        openHubButton
+                        Spacer(minLength: 0)
                         legendButton
                         menuButton
                     }
@@ -299,9 +323,9 @@ struct PanelRootView: View {
                     .padding(.horizontal, Layout.panelPadding + 6)
                 }
             }
-            .frame(height: Layout.footerBand)
+            .frame(height: flags.compact ? Layout.footerBand * 2 : Layout.footerBand)
         }
-        .frame(height: Layout.footerHeight)
+        .frame(height: Layout.footerHeight(compact: flags.compact))
     }
 
     private var sizeButton: some View {
@@ -333,16 +357,32 @@ struct PanelRootView: View {
         )
     }
 
-    /// The door to the Hub (D149, D162): the sessions with their own terminals,
-    /// the projects and LampMaster. Three columns, as the Hub is drawn.
-    private func hubButton(width: CGFloat = 15, glyph: CGFloat = Layout.footerGlyph) -> some View {
-        FooterButton(
-            symbol: "rectangle.split.3x1",
-            help: "Open the Hub: your sessions in their own terminals, your projects, LampMaster (⌘⇧L)",
-            width: width,
-            glyph: glyph,
-            action: actions.openHub
-        )
+    /// The door to the Hub, LampBoard's main window (D149, D193): words, and not
+    /// one glyph among four. In the narrow panel, the Hub's three columns as wide
+    /// as the strip.
+    private var openHubButton: some View {
+        Button(action: actions.openHub) {
+            Group {
+                if flags.compact {
+                    Image(systemName: "rectangle.split.3x1").font(.system(size: 13, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                } else {
+                    HStack(spacing: 5) {
+                        Image(systemName: "rectangle.split.3x1").font(.system(size: 10, weight: .medium))
+                        Text("Open the Hub").font(.system(size: 11, weight: .medium, design: .rounded)).fixedSize()
+                    }
+                    .padding(.horizontal, 10)
+                }
+            }
+            .foregroundStyle(Color.primary.opacity(0.9))
+            .frame(height: 20)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.12)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, flags.compact ? 5 : 0)
+        .tooltip("Open the Hub: your Inbox, your projects and their sessions in their own terminals (⌘⇧L)")
+        .accessibilityLabel("Open the Hub")
         .accessibilityIdentifier("panel.openHub")
     }
 
@@ -401,25 +441,8 @@ struct PanelRootView: View {
                                isAway: flags.isAway, hiddenCount: flags.hiddenCount),
                 time: Self.time
             ),
-            perform: perform
+            perform: { actions.perform($0) }
         )
-    }
-
-    private func perform(_ command: MenuCommand) {
-        switch command {
-        case .openConversations: actions.openHub()
-        case .newSession: actions.newSession()
-        case .legend: actions.openLegend()
-        case .capabilities: CapabilitiesWindowController.shared.show()
-        case .onlyWaiting: actions.toggleOnlyWaiting()
-        case .muteForAnHour: actions.muteForAnHour()
-        case .resumeAlerts: actions.clearMute()
-        case .away: actions.toggleAway()
-        case .showHidden: actions.showHiddenAgain()
-        case .settings: actions.openSettings()
-        case .quit: actions.quit()
-        default: break
-        }
     }
 
     private static func time(_ date: Date) -> String {

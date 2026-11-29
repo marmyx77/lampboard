@@ -19,6 +19,31 @@ private func groupTitle(_ id: SettingsCatalog.ID) -> String {
     SettingsCatalog.section(of: id).groups.first { $0.items.contains { $0.id == id } }?.title ?? ""
 }
 
+struct GeneralPane: View {
+    @ObservedObject var model: SettingsModel
+    private let preferences = Preferences()
+
+    var body: some View {
+        if let flags = model.flags {
+            SettingsGroupBox(title: groupTitle(.showInDock)) {
+                SettingToggle(id: .showInDock, isOn: preferences.showsInDock) { value in
+                    preferences.showsInDock = value
+                    model.showInDock(value)
+                }
+            }
+            SettingsGroupBox(title: groupTitle(.launchAtLogin)) {
+                if flags.canLaunchAtLogin {
+                    SettingToggle(id: .launchAtLogin, isOn: flags.launchesAtLogin) { _ in
+                        model.run { $0.toggleLaunchAtLogin() }
+                    }
+                } else {
+                    SettingRow(id: .launchAtLogin) { Text("From the installed app").foregroundStyle(.secondary) }
+                }
+            }
+        }
+    }
+}
+
 struct PanelPane: View {
     @ObservedObject var model: SettingsModel
     private let preferences = Preferences()
@@ -35,7 +60,13 @@ struct PanelPane: View {
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
-                SettingToggle(id: .lampInMenuBar, isOn: flags.showsMenuBarIcon, enabled: flags.home != .menuBar) { _ in
+                SettingToggle(id: .keepFloatingLights, isOn: preferences.keepsFloatingLights,
+                              enabled: flags.home == .floating && Presence.current == .regular) { value in
+                    preferences.keepsFloatingLights = value
+                    model.lightsChanged()
+                }
+                SettingToggle(id: .lampInMenuBar, isOn: flags.showsMenuBarIcon,
+                              enabled: flags.home != .menuBar && !Presence.current.needsLamp) { _ in
                     model.run { $0.toggleMenuBarIcon() }
                 }
                 SettingToggle(id: .menuBarCounter, isOn: preferences.menuBarCounter) { value in
@@ -63,15 +94,6 @@ struct PanelPane: View {
                         model.run { $0.showHiddenAgain() }
                     }
                     .disabled(flags.hiddenCount == 0)
-                }
-            }
-            SettingsGroupBox(title: groupTitle(.launchAtLogin)) {
-                if flags.canLaunchAtLogin {
-                    SettingToggle(id: .launchAtLogin, isOn: flags.launchesAtLogin) { _ in
-                        model.run { $0.toggleLaunchAtLogin() }
-                    }
-                } else {
-                    SettingRow(id: .launchAtLogin) { Text("From the installed app").foregroundStyle(.secondary) }
                 }
             }
         }

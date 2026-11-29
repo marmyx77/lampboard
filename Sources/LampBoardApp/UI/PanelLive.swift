@@ -231,7 +231,7 @@ extension PanelController {
     }
 
     private func liveRefused(_ message: String) {
-        NSApp.activate(ignoringOtherApps: true)
+        Presence.activate()
         let alert = NSAlert()
         alert.messageText = "The live view could not open"
         alert.informativeText = message

@@ -24,7 +24,7 @@ final class CapabilitiesWindowController: NSObject, NSWindowDelegate {
 
     func show() {
         if let window {
-            NSApp.activate(ignoringOtherApps: true)
+            Presence.activate()
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -40,7 +40,7 @@ final class CapabilitiesWindowController: NSObject, NSWindowDelegate {
         window.delegate = self
         window.center()
         self.window = window
-        NSApp.activate(ignoringOtherApps: true)
+        Presence.activate()
         window.makeKeyAndOrderFront(nil)
     }
 

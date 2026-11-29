@@ -2,7 +2,7 @@ import AppKit
 import LampBoardCore
 import SwiftUI
 
-/// Owns the Settings window: nine sections down the side, one at a time on the
+/// Owns the Settings window: its sections down the side, one at a time on the
 /// right, every setting with a line saying what it does (U3).
 ///
 /// An ordinary titled window, like the extended one and for the same reason: you
@@ -61,7 +61,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// An accessory app has to activate itself, or the window comes up behind the
     /// editor the user was just looking at.
     private func bringToFront(_ window: NSWindow) {
-        NSApp.activate(ignoringOtherApps: true)
+        Presence.activate()
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -112,6 +112,23 @@ final class SettingsModel: ObservableObject {
     func run(_ action: (PanelActions) -> Void) {
         guard let actions = panel()?.makeActions() else { return }
         action(actions)
+        refresh()
+    }
+
+    /// «Show LampBoard in the Dock»: at once, with ⌘Q and the lamp that go with it.
+    func showInDock(_ wanted: Bool) {
+        Presence.set(showsInDock: wanted)
+        AppMenu.install()
+        if let panel = panel() {
+            panel.applyHome(showing: panel.home == .floating)
+            panel.lights?.follow()
+            panel.rebuildContent()
+        }
+        refresh()
+    }
+
+    func lightsChanged() {
+        panel()?.lights?.follow()
         refresh()
     }
 

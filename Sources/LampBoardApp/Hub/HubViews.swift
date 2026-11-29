@@ -95,6 +95,7 @@ struct HubSidebarView: View {
                     panel.environment(\.columnFillsWidth, true).environment(\.hubSelection, model.selected)
                 }
             }
+            HubColumnFoot(model: model)
         }
         .frame(minWidth: 220, maxHeight: .infinity, alignment: .top)
         // The mock's column: the panel's grey, under a hairline from the centre.

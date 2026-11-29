@@ -49,7 +49,8 @@ extension PanelController {
     func openFromBand(_ id: String) -> Bool {
         guard let session = session(named: id) else { return false }
         Diagnostics.log("band: \(id.prefix(8)) opened from a session's band")
-        panel.orderFrontRegardless()
+        // With the Hub about to be in front, the floating lights stay aside (D193).
+        if lights == nil || Presence.current != .regular { panel.orderFrontRegardless() }
         if isCompact { toggleCompact() }
         if let openHub { openHub(session.id) } else { activate(session: session) }
         return true
@@ -63,7 +64,7 @@ extension PanelController {
             // The keys come back to the column, for the next ⌘⇧L to reach it:
             // after the Hub's close is done, or the window server gives them away.
             DispatchQueue.main.async { [weak self] in
-                NSApp.activate(ignoringOtherApps: true)
+                Presence.activate()
                 self?.panel.makeKeyAndOrderFront(nil)
             }
         } else if isCompact {

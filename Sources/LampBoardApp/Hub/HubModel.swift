@@ -49,6 +49,9 @@ struct HubDependencies {
     var bar: CommandBarModel? = nil
     /// The panel's rows as it renders them, and which projects are open: the Hub's column draws them.
     var column: () -> (rendering: ColumnRendering, expanded: Set<String>) = { (.empty, []) }
+    /// The column's foot: the panel's actions and flags, as its ⋯ reads them.
+    var footActions: () -> PanelActions? = { nil }
+    var footFlags: () -> PanelFlags? = { nil }
     /// Opens a project onto its conversations, by `Workspace.key`, as its chevron does.
     var expandProject: (String) -> Void = { _ in }
     let endConfirmed: (String) -> Void

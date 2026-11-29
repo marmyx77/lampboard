@@ -121,9 +121,16 @@ extension PanelController {
             self.resizeToFit(self.store.state)
         }
         barKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.panel.isKeyWindow,
-                  event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command else { return event }
-            switch event.charactersIgnoringModifiers?.lowercased() {
+            guard let self, self.panel.isKeyWindow else { return event }
+            let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            let key = event.charactersIgnoringModifiers?.lowercased()
+            // ⌘N and ⇧⌘N as the ⋯ menu says, whether or not it is open (P7).
+            if key == "n", modifiers == .command || modifiers == [.command, .shift] {
+                AppMenu.shared.perform(modifiers == .command ? .newSession : .newProject)
+                return nil
+            }
+            guard modifiers == .command else { return event }
+            switch key {
             // ⌘, as everywhere on the Mac, and as the ⋯ menu says (U3).
             case ",": self.onOpenSettings?()
             case "k" where !self.isCompact: self.bar.focus()
@@ -161,7 +168,7 @@ extension PanelController {
     /// bar open. Without activating the app — the panel is non-activating, so
     /// the application underneath stays the active one.
     func summonBar() {
-        panel.orderFrontRegardless()
+        if home == .floating { bringLights() } else { panel.orderFrontRegardless() }
         panel.makeKey()
         guard !isCompact else { return }
         bar.focus()

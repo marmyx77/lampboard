@@ -21,7 +21,7 @@ extension PanelController {
         panel.adopt(home: home)
         // The one direction that is forced: nothing but the lamp can bring a
         // panel back from the menu bar, so moving it there turns the lamp on.
-        if preferences.showsMenuBarIcon || home.requiresMenuBarIcon {
+        if lampIsShown {
             lamp.show()
             lamp.update(currentSummary)
         } else {
@@ -29,7 +29,7 @@ extension PanelController {
         }
         panel.onResignKey = home.closesWhenUnfocused
             ? { [weak self] in self?.dismissDropDown() }
-            : nil
+            : { [weak self] in self?.lights?.lookedElsewhere() }
 
         if showing {
             if home == .menuBar {
@@ -37,7 +37,8 @@ extension PanelController {
             } else {
                 returnToItsOwnCorner()
             }
-            panel.orderFrontRegardless()
+            // With the Hub on screen the floating lights stand aside (D193).
+            if home == .menuBar || lights?.floats != false { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
             if home == .menuBar { panel.makeKey() }
         } else {
             panel.orderOut(nil)
@@ -93,7 +94,7 @@ extension PanelController {
         preferences.home = .floating
         applyHome(showing: true)
         rebuildContent()
-        Alerts.tell(
+        Alerts.tellWhenActive(
             title: "The menu bar had no room for the lamp",
             message: "The panel is back in its own window, because nothing else could "
                 + "have opened it up there. The lamp stays switched on and appears "
@@ -117,7 +118,7 @@ extension PanelController {
             if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(panel.frame) }) {
                 returnToItsOwnCorner()
             }
-            panel.orderFrontRegardless()
+            bringLights()
         case .menuBar:
             guard lamp.placement != .unreachable else {
                 rescueFromTheMenuBar()
@@ -179,10 +180,10 @@ extension PanelController {
     /// In the floating home the lamp is a way to fetch the panel rather than a
     /// drop-down handle, so it brings it to the front instead of hiding it — a
     /// panel somebody chose to keep on screen should not vanish because they
-    /// touched the menu bar.
+    /// touched the menu bar. One fetched over the Hub goes aside again (D193).
     func toggleDropDown() {
         guard home == .menuBar else {
-            panel.orderFrontRegardless()
+            if let lights { lights.lampClicked() } else { panel.orderFrontRegardless() }
             return
         }
         if panel.isVisible {
@@ -191,7 +192,7 @@ extension PanelController {
             positionUnderLamp()
             panel.orderFrontRegardless()
             panel.makeKey()
-            NSApp.activate(ignoringOtherApps: true)
+            Presence.activate()
         }
     }
 
@@ -208,6 +209,19 @@ extension PanelController {
         if home == .menuBar { preferences.showsMenuBarIcon = true }
         applyHome(showing: home == .floating)
         rebuildContent()
+        // A button that says it brings the panel back and shows nothing looks
+        // broken (docs/07-traps): asked for, it comes over the Hub too.
+        if home == .floating { lights?.fetch() }
+    }
+
+    /// The lamp in the menu bar: chosen, or the only way in (D40, D193).
+    var lampIsShown: Bool {
+        preferences.showsMenuBarIcon || home.requiresMenuBarIcon || Presence.current.needsLamp
+    }
+
+    /// The floating lights to the front, asked for by the person.
+    func bringLights() {
+        if let lights { lights.fetch() } else { panel.orderFrontRegardless() }
     }
 
     /// Shows or hides the lamp on its own, leaving the panel where it is.
@@ -220,6 +234,13 @@ extension PanelController {
                 title: "The lamp stays while the panel lives in the menu bar",
                 message: "Nothing else could bring the panel back. Put the panel back "
                     + "in its own window first, and then the lamp can go."
+            )
+            return
+        }
+        guard !Presence.current.needsLamp else {
+            Alerts.tell(
+                title: "The lamp stays while LampBoard is not in the Dock",
+                message: "Nothing else would be left to open LampBoard from. Show it in the Dock first (Settings › General)."
             )
             return
         }

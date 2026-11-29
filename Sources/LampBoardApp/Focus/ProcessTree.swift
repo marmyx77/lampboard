@@ -39,6 +39,13 @@ enum ProcessTree {
         )
     }
 
+    /// Whether a process has any other under it.
+    static func hasChildren(_ pid: pid_t) -> Bool {
+        guard pid > 1 else { return false }
+        var children = [pid_t](repeating: 0, count: 8)
+        return proc_listchildpids(pid, &children, Int32(children.count * MemoryLayout<pid_t>.size)) > 0
+    }
+
     static func path(of pid: pid_t) -> String {
         // PROC_PIDPATHINFO_MAXSIZE is a macro Swift does not see: 4 × MAXPATHLEN.
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))

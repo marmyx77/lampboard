@@ -68,6 +68,8 @@ enum HubSetup {
             HubInboxFeed(inboxes: publisher) { host, action in sendToNode(MacToNode(item: action, at: Date()), host) }
         }
         deps.bar = panel.bar
+        deps.footActions = { [weak panel] in panel?.makeActions() }
+        deps.footFlags = { [weak panel] in panel?.panelFlags }
         deps.column = { [weak panel] in
             guard let panel else { return (.empty, []) }
             return (ColumnLayout.render(store.state, options: panel.columnOptions, now: Date()), panel.preferences.expandedRows)
@@ -158,9 +160,11 @@ enum HubSetup {
         panel.closeHub = { [weak hub] in hub?.close() }
         panel.onRebuilt = { [weak hub] in hub?.refreshSidebar() }
         live.keepsDock = { [weak hub] in hub?.isOpen ?? false }
-        hub.onVisibilityChange = { [weak live, weak model, weak hub] in
+        hub.onVisibilityChange = { [weak live, weak model, weak hub, weak panel] in
             live?.refreshDockPresence()
-            if hub?.isOpen == false { model?.close() }
+            panel?.lights?.changed()
+            // Hidden into the lights, what the Hub holds stays, as minimised.
+            if hub?.isPutAwayForGood == true { model?.close() }
         }
         return hub
     }

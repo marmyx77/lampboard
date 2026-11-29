@@ -211,6 +211,7 @@ final class LiveWindowController: NSObject, NSWindowDelegate {
         let theme = preferences.liveAppearance.theme
         let surface = makeSurface()
         let frame = LiveFrameView(theme: theme, terminal: surface.view)
+        frame.words = LiveWords.of(target)
         let live = Live(target: target, window: nil, surface: surface, frame: frame)
         live.command = command
         frame.reattach.target = self
@@ -447,6 +448,13 @@ final class LiveWindowController: NSObject, NSWindowDelegate {
         lives.removeAll()
     }
 
+    /// The sessions that live in LampBoard's own terminals and end with them (D168).
+    func endings() -> [QuitQuestion.Ending] {
+        lives.values.filter { !$0.target.outlivesItsTerminal && !$0.ended && $0.surface.isRunning }
+            .map { QuitQuestion.Ending(kind: .session, name: describe($0.target).title, host: $0.target.host) }
+            .sorted { $0.name < $1.name }
+    }
+
     // MARK: - Inside
 
     private func command(for target: LiveTarget) -> LiveCommand? {
@@ -520,24 +528,21 @@ final class LiveWindowController: NSObject, NSWindowDelegate {
     }
 
     private func bringToFront(_ window: NSWindow) {
-        NSApp.activate(ignoringOtherApps: true)
+        Presence.activate()
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// A live window is somewhere to come back to (D138): while one is open,
-    /// LampBoard has a Dock icon, a place in ⌘Tab and a Window menu listing
-    /// them; with the last one closed it is a menu-bar app again.
+    /// A live window is somewhere to come back to (D138): out of the Dock
+    /// (`Presence`), while one is open LampBoard has a Dock icon, a place in
+    /// ⌘Tab and a Window menu listing them; with the last one closed it is a
+    /// menu-bar app again. In the Dock, nothing moves.
     /// Another window that needs the Dock and the menu while it is open: the Hub.
     var keepsDock: () -> Bool = { false }
 
     func refreshDockPresence() { updateDockPresence() }
 
     private func updateDockPresence() {
-        let windows = lives.values.contains { $0.window != nil }
-        let policy: NSApplication.ActivationPolicy = !windows && !keepsDock() ? .accessory : .regular
-        guard NSApp.activationPolicy() != policy else { return }
-        NSApp.setActivationPolicy(policy)
-        if policy == .regular { NSApp.activate(ignoringOtherApps: true) }
+        Presence.follow(windowOpen: lives.values.contains { $0.window != nil } || keepsDock())
     }
 
     /// ⌘V pressed in `job`'s window, as a keyboard would, with `text` on the
@@ -573,7 +578,7 @@ final class LiveWindowController: NSObject, NSWindowDelegate {
     /// Every live window forward, the Dock icon's click; `false` with none open.
     func bringAllForward() -> Bool {
         guard lives.values.contains(where: { $0.window != nil }) else { return false }
-        NSApp.activate(ignoringOtherApps: true)
+        Presence.activate()
         for live in lives.values { live.window?.makeKeyAndOrderFront(nil) }
         return true
     }
@@ -595,6 +600,21 @@ final class LiveWindowController: NSObject, NSWindowDelegate {
     }
 
     // MARK: - NSWindowDelegate
+
+    /// A session that ends when closed is ended by End session or by quitting,
+    /// never by a window (D168): out of its own window it goes back to the Hub,
+    /// its terminal kept as the Hub's are.
+    func windowShouldClose(_ window: NSWindow) -> Bool {
+        guard let live = lives.values.first(where: { $0.window === window }), !live.target.outlivesItsTerminal, !live.ended else { return true }
+        live.window = nil
+        window.delegate = nil
+        window.contentView = NSView()
+        live.frame.setInHub(true)
+        keepInHub(live.job)
+        window.close()
+        updateDockPresence()
+        return false
+    }
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow,

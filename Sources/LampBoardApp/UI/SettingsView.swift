@@ -1,7 +1,7 @@
 import LampBoardCore
 import SwiftUI
 
-/// The Settings window's content (U3): the nine sections of `SettingsCatalog`
+/// The Settings window's content (U3): the sections of `SettingsCatalog`
 /// down the side, the chosen one on the right.
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
@@ -63,6 +63,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var pane: some View {
         switch model.section {
+        case "General": GeneralPane(model: model)
         case "Panel": PanelPane(model: model)
         case "Clicks & keys": ClicksPane(model: model)
         case "Alerts": AlertsPane(model: model)
@@ -80,7 +81,7 @@ struct SettingsView: View {
 
     private func tint(_ section: SettingsCatalog.Section) -> Color {
         switch section.title {
-        case "Panel", "Clicks & keys": return .blue
+        case "General", "Panel", "Clicks & keys": return .blue
         case "Alerts", "Acting from the panel", "iPhone & iPad": return .orange
         case "Claude Code & Codex": return .green
         case "LampMaster": return StatusPalette.lampMasterTint

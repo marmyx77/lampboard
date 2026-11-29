@@ -26,10 +26,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The Hub's signed commands to the sessions' mods (D152).
     private(set) var hubDesk: HubCommandDesk?
     var hub: HubWindowController?
-    private var panelController: PanelController?
+    var panelController: PanelController?
+    /// How this run was started, and what that opened (D193).
+    var launch: (kind: LaunchKind, plan: LaunchPlan)?
+    /// The Dock menu's targets: an item holds its own weakly.
+    var dockTargets: [MenuAction] = []
+    /// The tests asked for the menus in the report.
+    var reportsMenus = false
     /// The live view's windows (D130): here and not in the panel, because the
     /// end-to-end suite runs headless and still opens them.
-    private lazy var live = LiveWindowController(preferences: preferences) { [store] target in
+    lazy var live = LiveWindowController(preferences: preferences) { [store] target in
         LiveHeading.of(store.placed(target), in: store.state)
     }
     /// Where this Mac's sessions sit in tmux, for Open here (D132).
@@ -37,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The remote machines: their tunnels and their hooks. Started in every mode,
     /// because a hook from another machine is as welcome headless as with the panel.
     lazy var fleet = RemoteFleet(preferences: preferences, localPort: port)
-    private lazy var settingsWindow = SettingsWindowController(fleet: fleet, lampMaster: lampMaster, mobile: mobile,
+    lazy var settingsWindow = SettingsWindowController(fleet: fleet, lampMaster: lampMaster, mobile: mobile,
                                                                panel: { [weak self] in self?.panelController })
     /// This Mac as a source for iPhone and iPad (W5): listens only once a
     /// device is paired or a pairing code is shown.
@@ -50,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var legendWindow: LegendWindowController?
     /// The nonces of the handoffs taken (D91): a proof heard twice counts once.
     private var handoffNonces = Set<String>()
-    private var notifier: SessionNotifier?
+    var notifier: SessionNotifier?
     private var presence: PresenceFile?
     /// LampMaster's round. Started in every mode: the end-to-end suite drives
     /// it headless, and its timer does nothing while it is switched off.
@@ -89,10 +95,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LiveProcesses.raiseFileLimit()
         LiveProcesses.endLeftovers()
 
-        // Accessory: no Dock icon, no menu bar — but a main menu all the same,
-        // or ⌘C and ⌘V reach nobody (D138). A live window brings the Dock icon.
-        NSApp.setActivationPolicy(.accessory)
-        AppMenu.install()
+        // What LampBoard is to macOS was settled before it ran (`Presence`), and
+        // its menu installed (D193). Now macOS has said whether it is in front.
+        let plan = planLaunch(welcomes: !headless && TrialStage.mode == nil && shouldWelcome)
+        wireMenu()
 
         // The token is settled once, here, and both of the next two lines are
         // handed the same value. The repair ran before the server once, each
@@ -131,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // rows and the nodes' only when the person is not at the Mac (Q8).
         startAway()
         if !headless {
-            startInterface()
+            startInterface(plan)
         }
         localTmux.start()
         // Another agent's sessions in this Mac's tmux are rows too (r5.3 §21).
@@ -218,14 +224,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // The first launch opens the welcome, always (U4): connected or not,
         // from the README's terminal or from a click.
-        if !headless && trial == nil && shouldWelcome {
+        if plan.welcome {
             preferences.wasSetupPromptShown = true
             WelcomeWindowController.shared.show()
         }
+        // What opens is as it was left, or the Hub (D193).
+        if !headless { openAsPlanned(plan) }
     }
 
     /// Everything that only makes sense with a user in front of it.
-    private func startInterface() {
+    private func startInterface(_ plan: LaunchPlan) {
         let controller = PanelController(store: store, installer: installer)
         controller.onOpenSettings = { [weak self] in self?.settingsWindow.show() }
         controller.lampMaster = lampMaster
@@ -252,6 +260,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         legendWindow = legend
         controller.onOpenLegend = { legend.show() }
         lampMaster.allowance = { [weak controller] in controller?.allowance.reports ?? [] }
+        controller.lights = LightsBeside(
+            panel: controller,
+            hub: { [weak self] in
+                self?.hub?.asLightsSee ?? LightsRule.Hub(isVisible: false, isMinimized: false, appIsHidden: false, isOnThisSpace: false)
+            },
+            keeps: { [preferences] in preferences.keepsFloatingLights })
+        controller.lights?.expectsHub = plan.hub == .open
         controller.show()
         if TrialStage.mode != nil {
             controller.allowance.showTrial([DemoScript.standard.allowanceReport(now: Date())])
@@ -310,6 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        wireAppTests()
         startNotifier(for: controller)
         startPresence()
         startIndexing()
@@ -336,7 +352,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let notifier = SessionNotifier(
             store: store,
             preferences: preferences,
-            onOpen: { [weak controller] session in controller?.activate(session: session) }
+            // In the Hub, at that conversation (D193); out of the Dock, where it runs.
+            onOpen: { [weak self, weak controller] session in
+                if Presence.current == .regular, let self, self.hub != nil { return self.openConversation(session.id) }
+                controller?.activate(session: session)
+            }
         )
         notifier.start(isPanelVisible: { [weak controller] in
             controller?.isPanelVisible ?? false
@@ -409,26 +429,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// and Settings › About & help opens it again.
     private var shouldWelcome: Bool {
         !skipSetupPrompt && !preferences.wasSetupPromptShown
-    }
-
-    /// Starting the app while it is already running: show the panel.
-    ///
-    /// An accessory application has no Dock icon and no window of the kind macOS
-    /// raises for you, so before this the gesture did nothing whatsoever — and
-    /// the person making it is, by definition, somebody who cannot see the panel.
-    /// Answering it is the one door that needs no lamp, no pointer aimed at
-    /// twenty-two points of menu bar, and nothing learned in advance.
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        // The Dock icon brings the Hub back while it is open, the live windows
-        // with it (D138, D165); the Hub is what keeps the icon in the Dock.
-        if let hub, hub.isOpen {
-            _ = live.bringAllForward()
-            hub.show()
-            return false
-        }
-        if live.bringAllForward() { return false }
-        panelController?.summon()
-        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -627,7 +627,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ?? error.localizedDescription
             Diagnostics.log("server did not start: \(message)")
             guard !headless else { return }
-            Alerts.warn(title: "LampBoard cannot receive signals", message: message)
+            store.reportError("LampBoard cannot receive signals: \(message)")
+            Alerts.tellWhenActive(title: "LampBoard cannot receive signals", message: message)
         }
     }
 
