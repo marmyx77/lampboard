@@ -38,7 +38,7 @@ import Darwin
 //                                     a session moved to another project by the person (D184)
 //   lampd item <verb> …               the Registro: new, show, list, digest, probe, answer, seen, resolve, withdraw,
 //                                     snooze, give, gone, close, message, relink, note, say, tick, wake, reopen, change,
-//                                     settle, retry, join, attach, file, done, prior (ADR-69, docs/10)
+//                                     settle, retry, join, attach, file, done, prior, stats (ADR-69, docs/10)
 //   lampd language [system|<tag>]     the language agents write to the person in
 //   lampd inbox [--json]              the Inbox as it stands now
 //   lampd today [--json]              the Today page: the day's readings, the Inbox's news, the sessions (D4)
@@ -155,6 +155,13 @@ case "item", "voce":
         print(RegistroCommand.showJSON(entry, route: route))
         // Read by the conversation it was going to: nothing else carries it.
         if let event = RegistroCommand.read(entry, by: environment["CLAUDE_CODE_SESSION_ID"], route: route, now: Date()) { try? store.append(event) }
+        exit(0)
+    }
+    if arguments.dropFirst().first == "stats" {
+        switch RegistroCommand.stats(Array(arguments.dropFirst(2)), events: RegistroStore(paths: paths).load().events, now: Date()) {
+        case .success(let text): print(text)
+        case .failure(let error): fail("\(error)")
+        }
         exit(0)
     }
     if arguments.dropFirst().first == "done" {

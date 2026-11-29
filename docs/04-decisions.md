@@ -7963,3 +7963,22 @@ not allowed by a missing `if`.
 
 **Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
 to ask for: the line is missing from its table.
+
+## D235 — What is asked and how it left is counted, without its words
+
+**Decided.** `lampd item stats` counts, off the events: asked, said again, opened again,
+answered, settled, rejected, withdrawn, given, left to expire, reversed, and answered against
+the proposal — by kind and by agent, for a project, a role, a date on. `--rules` counts by the
+kind of work an agent names on an item (`--rule routing.assign`).
+
+- The audit holds kinds, actors, reasons and counts: never a title, a word, an id, a device.
+  A conversation is its project's name.
+- What a rule put away, or a term that passed, is **expired**: never counted as the person's no.
+- A reversal is an undo, or an answer other than the proposal. It is a number: nothing lowers
+  an agent's autonomy by itself.
+- It writes nothing, and nothing is sent anywhere.
+
+**Why.** Autonomy is lost by kind of work (§8 of the plan), and there were no numbers to say
+on which.
+
+**Signal to revisit.** A kind of work named once, by every item: names instead of a list.

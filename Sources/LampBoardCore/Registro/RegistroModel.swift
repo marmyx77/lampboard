@@ -212,6 +212,8 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     public var edition: Int?
     /// What closes it, in words.
     public var closesWhen: String?
+    /// The kind of work it decides about, as the agent names it (`RuleStats`).
+    public var rule: String?
     /// What it lacks of its kind's format, accepted all the same (`ItemFormat`).
     public var lacks: [String]?
 

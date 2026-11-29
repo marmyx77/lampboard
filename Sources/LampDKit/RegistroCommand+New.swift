@@ -155,6 +155,10 @@ extension RegistroCommand {
             guard words.count <= 200 else { return "--closes-when is at most 200 characters" }
             item.closesWhen = words
         }
+        if let name = o.value("rule") {
+            if let why = ItemRule.problem(name) { return "--rule: \(why)" }
+            item.rule = name
+        }
         if let id = o.value("prior") {
             guard let entry = state[id] else { return "--prior \(id) is not an item" }
             item.prior = ItemPrior(item: id, text: entry.result ?? entry.answer ?? entry.item.title, at: entry.closed?.at ?? entry.openedAt)

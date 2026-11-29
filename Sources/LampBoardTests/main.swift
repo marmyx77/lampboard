@@ -85,6 +85,7 @@ let suites: [TestSuite] = [
     RegistroSuite.suite,
     RegistroTeamSuite.suite,
     InboxModelSuite.suite,
+    ItemStatsSuite.suite,
     ItemPageSuite.suite,
     TodaySuite.suite,
     TaskContractSuite.suite,

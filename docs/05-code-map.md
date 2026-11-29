@@ -2278,6 +2278,17 @@ taken found by their words; `DoneQuery` and `DonePage`, the done items by the pa
 ### `ItemWire.swift`
 The pieces of a picture going up and down, checked, and the language agents write in.
 
+### `ItemAudit.swift`
+The audit (D235): a line each time an item is asked, asked again, opened again, left or
+undone, with its kind, who, why and how many options — never a title, a word or an id.
+
+### `ItemStats.swift`
+What the audit counts to, by kind and by agent: `lampd item stats`.
+
+### `RuleStats.swift`
+How the person took what the agents proposed, by kind of work (`--rule`): accepted,
+rejected, left to expire, reversed, and the options chosen.
+
 ### `ItemLog.swift`
 A line per thing that happened to an item, read off it before and after the event: a
 probe that changes nothing is not a line. `CloseText`, and `GiveTarget`, an agent an
@@ -3659,7 +3670,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Store/StoreFault.swift` | the points where a check kills the process; nothing else sets it |
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
-| `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `--name value` read |
+| `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `RegistroCommand+Stats.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `item stats`; `--name value` read |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
 | `TeamSpend.swift` | what each role of a team spent in seven days: the transcripts of the sessions lampd ran it in and of the director's conversation, read a piece at a time; for a run with no transcript here, what its result said; kept ten minutes; a role with none has no measure |
 | `LampDArguments.swift` | what each verb of `lampd` takes, checked before any runs: `--help`, `-h`, an option or a word it does not know, a value missing or given twice print that verb's usage, exit non-zero (the guard hook's with 1, never 2) and touch nothing |

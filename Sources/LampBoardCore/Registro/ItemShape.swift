@@ -168,6 +168,7 @@ extension RegistroItem {
         suggested = again.suggested ?? suggested
         related = again.related ?? related
         closesWhen = again.closesWhen ?? closesWhen
+        rule = again.rule ?? rule
         lacks = again.lacks
     }
 }

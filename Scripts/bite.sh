@@ -702,6 +702,24 @@ s = open(p).read()
 open(p, "w").write(s.replace("let entries = Menus.project(state)", "let entries = Array(Menus.project(state).dropFirst())", 1))
 PY
 
+chapter "What is counted"
+
+# An item a rule put away counted as the person's no: autonomy lost for nothing.
+protect Sources/LampBoardCore/Registro/ItemAudit.swift
+attack_swift "a thing left to expire counted as a no" "never counts as the person's no" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemAudit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return actor == .rule ? .expired : .rejected", "return .rejected", 1))
+PY
+
+# A title in the numbers.
+protect Sources/LampBoardCore/Registro/ItemAudit.swift
+attack_swift "an item's words in the audit" "Private title is in" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemAudit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("role: entry.item.owner.role,", "role: entry.item.title,", 1))
+PY
+
 chapter "A broken thing nobody is on"
 
 # The sentence that tells a person to look away, said of a problem no

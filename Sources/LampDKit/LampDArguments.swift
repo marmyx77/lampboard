@@ -64,14 +64,14 @@ public enum LampDArguments {
              values: ["kind", "project", "title", "role", "session", "account", "author", "detail", "identity", "idempotency", "deadline",
                       "option", "recommended", "only-you-option", "act", "seq", "via", "every", "waiting", "proposal", "id", "text",
                       "provider-message", "why", "step", "check", "link", "link-title", "if-nothing", "do", "ask-file", "estimate",
-                      "not-between", "option-detail", "suggest", "closes-when", "prior", "cause", "with"],
+                      "not-between", "option-detail", "suggest", "closes-when", "prior", "cause", "with", "rule"],
              repeated: ["with", "option", "only-you-option", "do", "ask-file", "option-detail"], flags: ["gesture", "verified"], freeText: true,
              usage: "item new --kind <k> --project <p> --title <t> [--role r] [--session id] [--account a] [--author a] [--detail d] "
                  + "[--identity k] [--idempotency k] [--deadline <date>|+<n>m] [--option id=label]… [--recommended id] [--only-you-option id]… "
                  + "[--act <json>] [--seq n] [--via v] [--every s] [--waiting reason] [--proposal <json>] [--id id] [--text t] "
                  + "[--provider-message m] [--gesture] [--verified] [--why w] [--step <command>] [--check <command>] "
                  + "[--link <https…>] [--link-title t] [--if-nothing w] [--do <step json>]… [--ask-file name]… [--estimate minutes] "
-                 + "[--not-between \"HH:mm-HH:mm what it is\"] [--option-detail id=words]… [--suggest project/role] [--closes-when w] [--prior item] [--cause item] [--with item]…\n"
+                 + "[--not-between \"HH:mm-HH:mm what it is\"] [--option-detail id=words]… [--suggest project/role] [--closes-when w] [--prior item] [--cause item] [--with item]… [--rule <kind of work>]\n"
                  + ItemFormat.examples),
         Verb(path: ["item", "probe"], values: ["project", "identity"], flags: ["ok", "fail", "error"],
              usage: "item probe --project p --identity k --ok|--fail|--error"),
@@ -110,6 +110,8 @@ public enum LampDArguments {
         Verb(path: ["item", "note"], values: ["item", "text"], freeText: true, usage: "item note --item id --text t"),
         Verb(path: ["item", "digest"], values: ["project", "since", "last"], usage: "item digest --project p [--since <date>] [--last <fingerprint>]"),
         Verb(path: ["item", "list"], values: ["project", "kind"], flags: ["open"], usage: "item list [--project p] [--kind k] [--open]"),
+        Verb(path: ["item", "stats"], values: ["project", "role", "since"], flags: ["json", "rules"],
+             usage: "item stats [--project p] [--role r] [--since <date>|-<n>d] [--rules] [--json]   (counts, never a word of an item)"),
         Verb(path: ["item", "show"], values: ["item"], usage: "item show --item id"),
         Verb(path: ["inbox"], flags: ["json"], usage: "inbox [--json]"),
         Verb(path: ["today"], flags: ["json"], usage: "today [--json]"),
