@@ -61,6 +61,8 @@ enum ProductCircuitSuite {
             t.expectEqual(lampd.run(["item", "product", "update", "--product", a, "--primary"]).code, 0)
             t.expectEqual(primaries(), [a])
             t.expectEqual(list(lampd, "d1").first?["id"] as? String, a, "the primary is first")
+            t.expectEqual(lampd.run(["item", "product", "update", "--product", a, "--primary"]).code, 0, "one that is already")
+            t.expectEqual(primaries(), [a])
         },
 
         TestCase("ws :41, :52: what is refused demotes nothing and changes nothing") { t in
@@ -98,6 +100,27 @@ enum ProductCircuitSuite {
             t.expectEqual(list(lampd, "d1").first?["status"] as? String, "ready_for_review")
             t.expectEqual(lampd.run(["item", "product", "move", "--product", a, "--to", "merged"]).code, 0)
             t.expect(lampd.run(["item", "product", "move", "--product", a, "--to", "closed"]).err.contains("does not take close"), "the table's")
+        },
+
+        TestCase("a run that carries out an item leaves what it made there, and not on what else it wrote; one with no item, nowhere") { t in
+            guard let lampd = RealLampD(t) else { return }
+            item(lampd, "work")
+            item(lampd, "side")
+            let paths = LampDPaths.current(environment: ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home]), now = Date()
+            let spec = TaskSpec(id: "t", adapter: .claude, folder: "/w/shop", instructions: "x")
+            guard let store = try? Store.open(paths) else { return t.fail("no store") }
+            try? store.write { tx in
+                try tx.insert(Engine.Execution(id: "carried", item: "work", origin: "auto", status: "ready", spec: spec, createdAt: now, updatedAt: now))
+                try tx.insert(Engine.Execution(id: "free", origin: "auto", status: "ready", spec: spec, createdAt: now, updatedAt: now))
+                var run = Engine.Run(execution: "carried", n: 1, state: .running, unit: "u", account: "a", at: now)
+                run.items = ["side"]
+                try tx.insert(run)
+            }
+            let result = TaskResult(id: "t", adapter: .claude, outcome: .pass, text: "Done", session: nil, tokens: .init(), failure: nil, items: [], products: ["/w/shop/a.md"], startedAt: now, endedAt: now)
+            t.expectEqual(try? ProductDesk(paths: paths).adopt(execution: "carried", run: 1, result: result, folder: "/w/shop", now: now), 1)
+            t.expectEqual(list(lampd, "work").map { $0["run"] as? String }, ["carried#1"])
+            t.expectEqual(list(lampd, "side").count, 0)
+            t.expectEqual(try? ProductDesk(paths: paths).adopt(execution: "free", run: 1, result: result, folder: "/w/shop", now: now), 0)
         },
 
         TestCase("the circuit: a run started as a unit writes a file and names a pull request; both are on its item, with its run") { t in

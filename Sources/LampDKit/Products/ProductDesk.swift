@@ -60,8 +60,8 @@ public struct ProductDesk {
         if patch.isPrimary == true { try demote(item: row.item, except: row.id, tx) }
         var set: [String: SQLValue] = [:]
         if let title = patch.title { set["title"] = .text(title) }
-        if patch.url != .keep { set["url"] = patch.url.over(row.url).map(SQLValue.text) ?? .null }
-        if patch.summary != .keep { set["summary"] = patch.summary.over(row.summary).map(SQLValue.text) ?? .null }
+        if patch.url != .keep { set["url"] = patch.url.over(nil).map(SQLValue.text) ?? .null }
+        if patch.summary != .keep { set["summary"] = patch.summary.over(nil).map(SQLValue.text) ?? .null }
         if let health = patch.health { set["health"] = .text(health) }
         if let primary = patch.isPrimary { set["isPrimary"] = .int(primary ? 1 : 0) }
         guard try tx.claim(Engine.Product.self, row.id, column: "version", seen: .int(Int64(row.version)), set: set, by: "item product") else { return nil }

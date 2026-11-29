@@ -8,6 +8,13 @@ import TestKit
 /// `issue-thread-interaction-routes` (routes) and `question-pattern-validation`, by line.
 enum RequestCircuitSuite {
 
+    final class Said: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+        func add(_ line: String) { lock.lock(); lines.append(line); lock.unlock() }
+        var all: [String] { lock.lock(); defer { lock.unlock() }; return lines }
+    }
+
     static let agent = "0f9a1b2c-3d4e-4f50-8a61-72839405a6b7"
     static let other = "1f9a1b2c-3d4e-4f50-8a61-72839405a6b7"
 
@@ -160,6 +167,36 @@ enum RequestCircuitSuite {
             t.expectEqual(file(lampd, "c4", keyed).out.trimmed, "c1", "the same key is the first one's, answered or not")
         },
 
+        TestCase("the same --identity asks once: a second request under it is refused while the first is open") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(file(lampd, "c1", boxes, more: ["--identity", "folders"]).code, 0)
+            let again = file(lampd, "c2", boxes, more: ["--identity", "folders"])
+            t.expectEqual(again.code, 1)
+            t.expect(again.err.contains("c1 asks this already"), again.err)
+            t.expectNil(row(lampd, "c2"))
+            t.expectEqual(state(lampd)["c1"]?.count, 1, "and nothing is written")
+        },
+
+        TestCase("a proposal goes with its deadline: the option is the item's default only then") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let text = question("q", "Which?").replacingOccurrences(of: #"{"id":"b","label":"B"}"#, with: #"{"id":"b","label":"B","recommended":true}"#)
+            t.expectEqual(file(lampd, "with", text, more: ["--deadline", "+60m"]).code, 0)
+            t.expectEqual(file(lampd, "without", text.replacingOccurrences(of: "Which?", with: "Which one?"), role: "qa").code, 0)
+            t.expectEqual(state(lampd)["with"]?.item.recommended?.id, "b")
+            t.expectNil(state(lampd)["without"]?.item.recommended)
+        },
+
+        TestCase("a long answer travels cut, and says where the rest is; the whole is kept") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let text = #"{"kind":"ask_user_questions","payload":{"version":1,"questionSet":{"schema":"lampboard.question_set.v1","questions":[{"id":"notes","prompt":"Notes?","required":true,"answerMode":"text"}]}}}"#
+            t.expectEqual(file(lampd, "n", text).code, 0)
+            let long = String(repeating: "a word ", count: 2000)
+            t.expectEqual(respond(lampd, "n", #"{"answers":[{"questionId":"notes","otherText":"\#(long)"}]}"#).code, 0)
+            let message = state(lampd)["n"].flatMap { AnswerCourier.message($0) } ?? ""
+            t.expect(message.count < 5000 && message.contains("The rest: lampd item show --item n"), "\(message.count)")
+            t.expectEqual((result(lampd, "n")["answers"] as? [[String: Any]])?.first?["otherText"] as? String, long)
+        },
+
         TestCase("svc :2030 and :2078: a newer one of the same agent, kind and subject takes the older's place, and no other's") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "old", question("q", "Which?")).code, 0)
@@ -189,6 +226,9 @@ enum RequestCircuitSuite {
             for n in 0..<4 { t.expectEqual(file(lampd, "p\(n)", question("q", "Probe \(n)?"), role: "ceo").code, 0) }
             t.expectEqual(file(lampd, "real", question("q", "The real one?"), role: "ceo").code, 0)
             t.expectEqual(state(lampd).all.filter { $0.isOpen }.map(\.item.id), ["real"])
+            t.expectEqual(file(lampd, "qa", question("q", "The QA's?"), role: "qa").code, 0)
+            t.expectEqual(file(lampd, "alone", question("q", "A conversation's?")).code, 0)
+            t.expectEqual(Set(state(lampd).all.filter { $0.isOpen }.map(\.item.id)), ["real", "qa", "alone"], "another role, or no role, in the same conversation")
         },
 
         TestCase("svc :1582: questions are cancelled with a reason and no answer data; another kind is not cancelled") { t in
@@ -324,16 +364,20 @@ enum RequestCircuitSuite {
             let bad = PatternCheck(question: "value", pattern: "(x+x+)+y", text: String(repeating: "x", count: 40))
             // Theirs is ^(a+)+$: this engine gives that one up by itself, in half a second.
             let started = Date()
-            let lock = NSLock()
-            var said: [String] = []
-            DispatchQueue.concurrentPerform(iterations: 5) { _ in
-                let why = PatternChild.refusal([bad], tool: lampd.binary) ?? "taken"
-                lock.lock()
-                said.append(why)
-                lock.unlock()
+            // Five at once, each on a thread of its own: a pool may have fewer.
+            let done = DispatchGroup(), kept = Said(), tool = lampd.binary
+            for _ in 0..<5 {
+                done.enter()
+                Thread.detachNewThread {
+                    kept.add(PatternChild.refusal([bad], tool: tool) ?? "taken")
+                    done.leave()
+                }
             }
+            done.wait()
+            let said = kept.all
             t.expect(Date().timeIntervalSince(started) < 8, "stopped")
-            t.expect(said.filter { $0.contains("time limit") }.count >= 4, "\(said)")
+            t.expectEqual(said.filter { $0.contains("time limit") }.count, 4, "\(said)")
+            t.expectEqual(said.filter { $0.contains("busy") }.count, 1, "\(said)")
             t.expect(!said.contains("taken"), "\(said)")
             t.expectNil(PatternChild.refusal([PatternCheck(question: "value", pattern: "^a$", text: "a")], tool: lampd.binary), "a place is free again")
             let text = #"{"kind":"ask_user_questions","payload":{"version":1,"questionSet":{"schema":"lampboard.question_set.v1","questions":[{"id":"value","prompt":"V?","required":true,"answerMode":"text","textValidation":{"pattern":"(x+x+)+y"}}]}}}"#

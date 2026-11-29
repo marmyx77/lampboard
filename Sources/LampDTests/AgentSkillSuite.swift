@@ -199,7 +199,7 @@ enum AgentSkillSuite {
                 "item show --item theirs", "item show --item mine", "item say --item theirs --text hi", "item resolve --item theirs", "item withdraw --item open",
                 "item note --item open --text hi", "item new --project blog --kind question --title x", "item new --project shop --kind question --title y --with open",
                 "item probe --project blog --identity k --ok", "item product add --item theirs --type branch --title x", "item product move --product \(theirs) --to merged",
-                "item product list --item theirs", "item resolve --item mine --result done", "item new --project shop --kind question --title mine-too --id mine2",
+                "item product list --item theirs", "item product add --item mine --type branch --title x", "item resolve --item mine --result done", "item new --project shop --kind question --title mine-too --id mine2",
                 "item answer --item open --text yes --device phone", "item close --item open --reason done", "item respond --item open --response {}", "stop", "away on", "item give --item mine --to blog",
             ]
             var script = ["#!/bin/bash", "cat > /dev/null", "echo '{\"type\":\"system\",\"session_id\":\"\(session)\"}'"]
@@ -210,7 +210,7 @@ enum AgentSkillSuite {
             let out = RealLampD.run(bin + "/lampd", ["task", "run", "--spec", lampd.home + "/spec.json"], home: lampd.home, path: bin + ":/usr/bin:/bin")
             t.expectEqual(out.code, 0, out.out + out.err)
             func text(_ name: String) -> String { (try? String(contentsOfFile: lampd.home + "/" + name, encoding: .utf8))?.trimmed ?? "nothing" }
-            let taken: Set<String> = ["item list --project shop", "item show --item mine", "item resolve --item mine --result done", "item new --project shop --kind question --title mine-too --id mine2"]
+            let taken: Set<String> = ["item product add --item mine --type branch --title x", "item list --project shop", "item show --item mine", "item resolve --item mine --result done", "item new --project shop --kind question --title mine-too --id mine2"]
             for (n, line) in tries.enumerated() {
                 t.expectEqual(text("rc.\(n)"), taken.contains(line) ? "0" : "1", "\(line): \(text("err.\(n)"))")
                 if !taken.contains(line) {
