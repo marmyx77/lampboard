@@ -98,7 +98,7 @@ enum HubCrewE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 give()
                 page("coder")
-                a.expect(wait(6) { shown()["state"] != nil })
+                a.expect(wait(6) { shown()["state"] != nil }, "\(shown())")
                 _ = wish(["roleAct": ["root": shop, "role": "coder", "verb": "stop", "task": "t"]])
                 a.expect(wait(6) { asked().contains("stop shop/coder t") }, "\(asked())")
                 a.expectEqual((shown()["state"] as? [String: String])?["text"], "working · Checkout retry", "the machine still says it works")
@@ -114,7 +114,7 @@ enum HubCrewE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 give()
                 page("coder")
-                a.expect(wait(6) { shown()["state"] != nil })
+                a.expect(wait(6) { shown()["state"] != nil }, "\(shown())")
                 _ = wish(["crew": ["offline": true]])
                 _ = wish(["roleAct": ["root": shop, "role": "coder", "verb": "pause"]])
                 a.expect(wait(6) { (shown()["refused"] as? String)?.contains("does not answer") == true }, "\(shown())")
@@ -142,11 +142,11 @@ enum HubCrewE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 give()
                 page("proposal:i1")
-                a.expect(wait(6) { (teams()["page"] as? String)?.hasSuffix("#proposal:i1") == true })
+                a.expect(wait(6) { (teams()["page"] as? String)?.hasSuffix("#proposal:i1") == true }, "\(teams())")
                 page("draft:d1")
-                a.expect(wait(6) { (teams()["page"] as? String)?.hasSuffix("#draft:d1") == true })
+                a.expect(wait(6) { (teams()["page"] as? String)?.hasSuffix("#draft:d1") == true }, "\(teams())")
                 _ = wish(["projectPage": ["root": shop]])
-                a.expect(wait(6) { (teams()["page"] as? String)?.hasPrefix("project:") == true })
+                a.expect(wait(6) { (teams()["page"] as? String)?.hasPrefix("project:") == true }, "\(teams())")
                 _ = wish(["teamPicture": ["root": shop]])
                 let file = home + "/.lampboard/test-team.png"
                 a.expect(wait(6) { (FileManager.default.contents(atPath: file)?.count ?? 0) > 5_000 }, "a picture of it")
