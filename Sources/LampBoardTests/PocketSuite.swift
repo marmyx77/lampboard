@@ -84,6 +84,8 @@ enum PocketSuite {
             t.expectEqual(button("Pause", gone.buttons)?.off, "lab does not answer")
             t.expectEqual(button("Stop", gone.run?.buttons ?? [])?.off, "lab does not answer")
             t.expectNil(button("Log", gone.run?.buttons ?? [])?.off)
+            t.expectNil(P.off(.log(run: "t1#1"), away), "what is here is read")
+            t.expectEqual(P.off(.wait(run: "t1#1"), away), "lab does not answer")
             t.expectEqual(gone.cap?.buttons.first?.off, "lab does not answer")
             t.expectEqual(gone.line.first?.out?.off, "lab does not answer")
             t.expectNil(button("Conversation", gone.buttons)?.off)
@@ -102,6 +104,7 @@ enum PocketSuite {
             t.expectEqual(P.resumed(qa), "Yours is off. Still held: weekly cap reached")
             t.expectEqual(P.resumed(role { $0.holds = [.manual] }), "coder runs again")
             t.expectNil(page(role { $0.holds = [.cap] }).holdsNote)
+            t.expectEqual(P.said(role { $0.holds = [.cap] }), .init(.paused, "Weekly cap reached", .held), "one hold is said too, over the run")
             t.expectEqual(page(role { $0.holds = [.cap] }).buttons.first?.title, "Pause", "a cap's hold is not the person's to resume")
         },
         TestCase("a run: its minutes, its last words, Stop and Log") { t in
@@ -287,6 +290,8 @@ enum PocketSuite {
             t.expectEqual(utc.past(at(8, 12), now: now), "today 08:12")
             t.expectEqual(utc.past(at(17, 40, day: 28), now: now), "Yesterday 17:40")
             t.expectEqual(utc.past(at(18, 2, day: 27), now: now), "Friday 18:02")
+            t.expectEqual(utc.past(at(18, 2, day: 23), now: now), "Monday 18:02")
+            t.expectEqual(utc.past(at(18, 2, day: 22), now: now), "22 November", "a week ago is not a day's name")
             t.expectEqual(utc.past(at(9, 0, day: 12), now: now), "12 November")
             t.expectEqual(P.Clock.day("2027-03-31"), "31 March")
             t.expectEqual(P.Clock.day("2027-02-31"), "2027-02-31")

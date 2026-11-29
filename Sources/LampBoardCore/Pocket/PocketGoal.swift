@@ -67,7 +67,7 @@ extension Pocket {
     /// Digits, one point: what a person writes, and nothing a machine reads as something else.
     static func plain(_ text: String) -> Double? {
         let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count <= 2, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }), let value = Double(text), value.isFinite else { return nil }
+        guard parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }), let value = Double(text), value.isFinite else { return nil }
         return value
     }
 
