@@ -4,7 +4,7 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hookFor } from "./verify.mjs";
 import { QUIET } from "./compare.mjs";
-import { unmask } from "./register.mjs";
+import { MASK, unmask } from "./register.mjs";
 
 export const DISPOSITIONS = new Set(["take", "later", "not-for-us", "no-effect"]);
 
@@ -47,13 +47,18 @@ export function advance({ mirror, register, reader }, result, changesPath, regis
   return { open: [], written: kept.length };
 }
 
+// The names of a finding are the mirror's; the register may hold three dots instead, and
+// keeps them while the thing is where it was.
 function hookAt(reader, result, tree, hook, byThing, short) {
-  const f = byThing.get(`declaration ${unmask(hook.path, tree) ?? hook.path} ${hook.decl}`);
+  const path0 = unmask(hook.path, tree) ?? hook.path;
+  const known = (view) => (view && hook.decl.includes(MASK) ? unmask(hook.decl, view.declarations.map((d) => d.path)) : hook.decl);
+  const decl0 = known(reader.view(result.from, path0)) ?? known(reader.view(result.to, path0)) ?? hook.decl;
+  const f = byThing.get(`declaration ${path0} ${decl0}`);
   if (f?.class === "gone") return { ...hook, gone: short };
-  const [path, decl] = f?.to?.includes("#") ? f.to.split("#") : [f?.to ?? hook.path, hook.decl];
-  const real = unmask(path, tree);
-  if (hook.parts) return partAt(reader, result, { ...hook, path }, real, decl, short);
-  try { return { ...hook, path, decl, hash: hookFor(reader, result.to, `${real}#${decl}`).hash }; } catch { return { ...hook, gone: short }; }
+  const [path, decl] = f?.to?.includes("#") ? f.to.split("#") : [f?.to ?? path0, decl0];
+  const said = { path: path === path0 ? hook.path : path, decl: decl === decl0 ? hook.decl : decl };
+  if (hook.parts) return partAt(reader, result, { ...hook, ...said }, path, decl, short);
+  try { return { ...hook, ...said, hash: hookFor(reader, result.to, `${path}#${decl}`).hash }; } catch { return { ...hook, gone: short }; }
 }
 
 // A part that changed is read again where its lines were, moved by what came before it:
@@ -63,21 +68,23 @@ function partAt(reader, result, hook, path, decl, short) {
   if (!view) return { ...hook, gone: short };
   const there = decl === "*" ? view.pieces : new Set(view.named(decl).flatMap((d) => [...view.partsOf(d)]));
   const parts = hook.parts.filter((p) => there.has(p));
-  if (parts.length) return { ...hook, decl, parts };
+  if (parts.length) return { ...hook, parts };
   const whole = decl === "*" ? null : view.named(decl)[0];
-  return whole ? { path: hook.path, decl, hash: whole.hash } : { ...hook, gone: short };
+  return whole ? { path: hook.path, decl: hook.decl, hash: whole.hash } : { ...hook, gone: short };
 }
 
 function caseAt(reader, result, tree, group, c, byThing, short) {
-  const f = byThing.get(`case ${unmask(group.file, tree) ?? group.file} ${c.title}`);
+  const file0 = unmask(group.file, tree) ?? group.file;
+  const was = reader.view(result.from, file0) ?? reader.view(result.to, file0);
+  const title0 = was && c.title.includes(MASK) ? unmask(c.title, was.cases.map((x) => x.title)) ?? c.title : c.title;
+  const f = byThing.get(`case ${file0} ${title0}`);
   if (f?.class === "gone") return { ...c, gone: short };
-  const [file, ...title] = f?.to?.includes(" › ") ? f.to.split(" › ") : [f?.to ?? group.file, c.title];
-  const view = reader.view(result.to, unmask(file, tree) ?? file);
-  const name = view ? unmask(title.join(" › "), view.cases.map((x) => x.title)) : null;
-  const list = name ? view.titled(name) : [];
+  const [file, ...rest] = f?.to?.includes(" › ") ? f.to.split(" › ") : [f?.to ?? file0, title0];
+  const title = rest.join(" › ");
+  const list = reader.view(result.to, file)?.titled(title) ?? [];
   const found = list.find((x) => x.hash === c.hash) ?? list[0];
   if (!found) return { ...c, gone: short };
-  return { ...c, title: title.join(" › "), hash: found.hash, ...(file !== group.file ? { file } : {}) };
+  return { ...c, title: title === title0 ? c.title : title, hash: found.hash, ...(file !== file0 ? { file } : {}) };
 }
 
 function regroup(groups) {

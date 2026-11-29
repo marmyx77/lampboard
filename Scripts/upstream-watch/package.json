@@ -3,6 +3,14 @@
   "private": true,
   "description": "Follows the project LampBoard ported pieces from. A tool of this repository: the product does not need it.",
   "type": "module",
-  "engines": { "node": ">=20" },
-  "dependencies": { "typescript": "5.9.3" }
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "bite": "node test/bite.mjs"
+  }
 }

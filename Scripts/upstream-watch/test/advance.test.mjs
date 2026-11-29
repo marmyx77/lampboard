@@ -97,3 +97,11 @@ test("the report says what is open and what is not seen", () => {
   assert.match(reportText(result, run.register), /## Not seen/);
 });
 
+
+test("a name the register may not hold is followed, and stays three dots after going on", () => {
+  const { kept, run } = advanced(edit("src/later.ts", "a - 1", "a - 2"), [{ path: "src/later.ts", disposition: "later", why: "not built" }]);
+  const hook = kept.find((l) => l.id === "T-L1").theirs[0];
+  assert.equal(hook.decl, "•••Yet");
+  assert.equal(hook.gone, undefined);
+  assert.equal(hook.hash, run.reader.view(run.to, "src/later.ts").named("notYet")[0].hash);
+});

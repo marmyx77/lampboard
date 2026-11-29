@@ -138,7 +138,7 @@ export function registerFor(reader, commit) {
       line("T-A4", "ported", "delivered", [hook("src/twice.ts#one.value"), hook("src/pack.ts#pack"), hook("src/Card.tsx#Card")], [cases("src/table.test.ts", "same")]),
       line("T-A5", "ported", "delivered", [hook("docs/manual.md#Asking")], []),
       line("T-R1", "not-taken", "refused", [hook("src/refused.ts#multiTenant")], [cases("src/refused.test.ts", "not-ported")]),
-      line("T-L1", "later", "to do", [hook("src/later.ts#notYet")], []),
+      line("T-L1", "later", "to do", [{ ...hook("src/later.ts#notYet"), decl: "•••Yet" }], []),
       line("T-P1", "ported", "delivered", [hook("src/service.ts#makeService.update:7-8")], []),
     ],
   };
