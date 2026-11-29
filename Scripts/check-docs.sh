@@ -855,6 +855,40 @@ verdict "$STATUS" \
     "a suite exists that the runner never calls" \
     "the test sources could not be read"
 
+head_ "Only Presence brings LampBoard in front"
+
+# What comes in front, and what is in the Dock, is decided in one file (D193): a
+# lamp, a push or a test's instance that came in front would come through one
+# more call somewhere else, and it would look like every other one.
+STATUS=0
+python3 - <<'PRESENCE' || STATUS=$?
+import glob, re, sys
+
+HOME = "Sources/LampBoardApp/App/Presence.swift"
+CALLS = re.compile(r"NSApp(?:lication\.shared)?\.(?:activate\(|setActivationPolicy\(|requestUserAttention\()")
+files = glob.glob("Sources/LampBoardApp/**/*.swift", recursive=True)
+problems, inside = [], 0
+for path in sorted(files):
+    for number, line in enumerate(open(path), 1):
+        if line.lstrip().startswith("//") or not CALLS.search(line):
+            continue
+        if path == HOME:
+            inside += 1
+        else:
+            problems.append(f"{path}:{number} brings LampBoard in front by itself: Presence does")
+# None in Presence means the calls were renamed, and this looked for nothing.
+if inside < 3:
+    problems.append(f"{HOME} makes {inside} of its own calls, at least 3 expected — this check went blind")
+for problem in problems:
+    print(f"    {problem}", file=sys.stderr)
+sys.exit(1 if problems else 0)
+PRESENCE
+verdict "$STATUS" \
+    "activation and the Dock are Presence's alone" \
+    "something else brings LampBoard in front" \
+    "the sources could not be read"
+
+# ─────────────────────────────────────────────────────────────────────────────
 head_ "Every file is on the map"
 
 # The gap this closes was found by hand, once, and by being asked "is everything

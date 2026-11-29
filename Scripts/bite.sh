@@ -487,6 +487,23 @@ s = open(p).read().replace("    PathNormalizerSuite.suite,\n", "")
 open(p, "w").write(s)
 PY
 
+gate "Only Presence brings LampBoard in front"
+
+protect Sources/LampBoardApp/Runtime/SessionNotifier.swift
+attack "a notification that brings LampBoard in front" "brings LampBoard in front by itself" <<'PY'
+p = "Sources/LampBoardApp/Runtime/SessionNotifier.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("    private func react(to state: TrafficLightState) {\n",
+                             "    private func react(to state: TrafficLightState) {\n        NSApp.activate(ignoringOtherApps: true)\n", 1))
+PY
+
+protect Sources/LampBoardApp/App/Presence.swift
+attack "the calls renamed so the search matches nothing" "this check went blind" <<'PY'
+p = "Sources/LampBoardApp/App/Presence.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("NSApp.", "shared.").replace("NSApplication.shared.", "shared."))
+PY
+
 gate "Every file is on the map"
 
 protect docs/05-code-map.md
@@ -908,6 +925,72 @@ attack_swift "a role that bypasses its director" "Q8: in Org chart a role's «on
 p = "Sources/LampBoardCore/Registro/RegistroRules.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("guard mode == .org, let director,", "guard mode == .flat, let director,", 1))
+PY
+
+chapter "LampBoard as an app (D193)"
+
+protect Sources/LampBoardCore/App/AppLaunch.swift
+attack_swift "a test's instance in the Dock" "a test's never is, unless it asks" 1 <<'PY'
+p = "Sources/LampBoardCore/App/AppLaunch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if isFakeHome || port != defaultPort || headless { return .quiet }", "if headless { return .quiet }", 1))
+PY
+
+protect Sources/LampBoardCore/App/AppLaunch.swift
+attack_swift "a launch behind the person's work taken for theirs" "or the person" 1 <<'PY'
+p = "Sources/LampBoardCore/App/AppLaunch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if startedByLaunchServices, !isActive { return .background }", "", 1))
+PY
+
+protect Sources/LampBoardCore/App/AppLaunch.swift
+attack_swift "a person's launch that restores only the lights" "The person opening it opens the Hub" 1 <<'PY'
+p = "Sources/LampBoardCore/App/AppLaunch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        case .person:\n            return LaunchPlan(hub: .open,", "        case .person:\n            return LaunchPlan(hub: was == .closed ? .no : .open,", 1))
+PY
+
+protect Sources/LampBoardCore/App/AppLaunch.swift
+attack_swift "lights that stay away while the Hub is on another Space" "on another Space" 1 <<'PY'
+p = "Sources/LampBoardCore/App/AppLaunch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("!appIsHidden && isOnThisSpace }", "!appIsHidden }", 1))
+PY
+
+protect Sources/LampBoardCore/App/AppLaunch.swift
+attack_swift "a quit that ends a session without asking" "A quit asks only a person" 1 <<'PY'
+p = "Sources/LampBoardCore/App/AppLaunch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard cause == .person, !ending.isEmpty else { return nil }", "guard cause == .person, ending.count > 1 else { return nil }", 1))
+PY
+
+protect Sources/LampBoardCore/App/AppLaunch.swift
+attack_swift "a zero on the Dock" "nothing at zero" 1 <<'PY'
+p = "Sources/LampBoardCore/App/AppLaunch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard let needsYou, needsYou > 0 else { return nil }", "guard let needsYou else { return nil }", 1))
+PY
+
+protect Sources/LampBoardCore/App/AppMenus.swift
+attack_swift "a menu key the panel's round holds already" "No key is two things" 1 <<'PY'
+p = "Sources/LampBoardCore/App/AppMenus.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('AppKey("l", [.control, .command])', 'AppKey("l", [.shift, .command])', 1))
+PY
+
+protect Sources/LampBoardCore/App/AppMenus.swift
+attack_swift "a key without ⌘ taken from the terminal" "The menu bar takes no key without" 1 <<'PY'
+p = "Sources/LampBoardCore/App/AppMenus.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('.item(.team, "Show the team")', '.item(.team, "Show the team", AppKey("t", .control))', 1))
+PY
+
+protect Sources/LampBoardCore/App/SelectionMenus.swift
+attack_swift "an entry the conversation cannot do, offered" "Session is the conversation's own menu" 1 <<'PY'
+p = "Sources/LampBoardCore/App/SelectionMenus.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return Line(.item(command, title, checked: checked, enabled: false, shortcut: shortcut), why: enabled ? why(command) : nil)",
+                             "return Line(.item(command, title, checked: checked, enabled: true, shortcut: shortcut), why: nil)", 1))
 PY
 
 # Whatever happened above, the binaries must match the sources again.

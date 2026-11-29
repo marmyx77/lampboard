@@ -46,8 +46,8 @@ remote named `hub` pointing at that repository, and nothing else from this one.
 ## The two suites
 
 ```bash
-swift run LampBoardTests              # 1785 cases, instantaneous
-swift run LampBoardE2E                # 207 cases, about a minute
+swift run LampBoardTests              # 1803 cases, instantaneous
+swift run LampBoardE2E                # 225 cases, about a minute
 swift run LampBoardTests "Subagents"  # filter by suite or by case
 ```
 
@@ -91,7 +91,7 @@ things, not two: ✓ it looked and the claim holds, ✗ the claim is false, and 
 could not observe what it judges. **A green with a ⚠ in it is not a green**, and
 it exits 3 to say so.
 
-`bite.sh` is the one that judges the others. It commits one hundred and fifty-one violations — a
+`bite.sh` is the one that judges the others. It commits one hundred and sixty-two violations — a
 drifted figure, a broken link, a planted home directory, a suite nobody runs, an
 assertion that has stopped asserting — and fails if any gate does not notice.
 Every mutation is undone afterwards, including on Ctrl-C.
@@ -133,6 +133,18 @@ where the code leans and what the symptom looks like.
 The first live run paid for the whole thing: it found `sdk-cli` missing from
 `nonInteractiveEntrypoints` — the list had been written from documentation instead
 of from an observation.
+
+## An instance for a test
+
+An instance under a fake home, on another port, or headless is **quiet** (D193): never
+in the Dock, never in front, nothing restored, whatever opens in it. A test that needs
+the app as a person has it asks: `--presence regular`, or `--presence accessory` for
+*Show LampBoard in the Dock* off. Real hands on a screen (a click that must make the
+window key, a key press) need one of the two.
+
+`POST /hub/files` with `{"app": {…}}` under a fake home does what a hand does — choose a
+menu entry by its path, close, minimise, click the lamp — and `GET /hub` answers under
+`app` (`AppTestHooks`).
 
 ## Diagnosing
 

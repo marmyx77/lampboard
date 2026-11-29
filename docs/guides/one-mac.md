@@ -27,7 +27,11 @@ waits.
 The welcome window connects Claude Code (and Codex, where it is installed) with
 one button: it adds LampBoard's hooks to `~/.claude/settings.json`, keeps the
 hooks already there and writes a dated backup first. Sessions already open pick
-the hooks up when they restart.
+the hooks up when they restart. Closed, it leaves you in **the Hub**, LampBoard's main
+window: your projects and their conversations on the left, the chosen one at the centre.
+*Show lights only* (⌃⌘L) puts it away into the lights, which are always there — a lamp
+in the menu bar and a panel floating over your work —, and **Open the Hub** under them
+brings it back. Closing the Hub ends nothing; ⌘Q asks first when a session would end.
 
 The two macOS permissions are asked for the first time you click a row, not
 before: **Accessibility**, to raise the exact window, and **Automation** for
@@ -58,6 +62,7 @@ Everything below is off until you turn it on.
 |---|---|
 | exact context, cost and limits per session, and answers from the panel | Settings › Claude Code & Codex › *Install the LampBoard helper*, or `lampboard mod install` |
 | a notification only when a session waits for you or fails | Settings › Alerts › *Notify me when a session waits for me or fails* |
+| LampBoard at login, or out of the Dock with only its lamp | Settings › General |
 | rows for `claude` started in a terminal no editor has open | Settings › Panel, or `lampboard terminal on` |
 | how much of your plan is left | Settings › Privacy & data › *Usage left* (it asks Anthropic, with your Claude Code sign-in) |
 | to answer permission prompts from the panel | Settings › Acting from the panel › *Answer permission prompts and questions* (needs the helper) |

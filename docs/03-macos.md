@@ -208,11 +208,36 @@ leaves the panel non-key, so every visit began with a click that only knocked
 `became key` / `resigned key` so that the per-signal log can tell a delivered
 first click from a second one.
 
+### A regular app, measured again (macOS 27)
+
+LampBoard became a regular app with D193, and what this document says of an accessory
+was measured again with a bundle of its own on the test Mac:
+
+- **Opened by the person, it is active already.** `open -a` finds `NSApp.isActive` true
+  before `applicationWillFinishLaunching`; `open -g`, and an open carrying a login
+  item's event, find it false and it stays so. That is how a launch is told to be the
+  person's, and why nothing at a launch calls `activate`: it would add nothing to the
+  first and steal the keyboard in the second.
+- **The login item's mark** is the launch event's `prdt` parameter, `lgit`, readable in
+  `applicationDidFinishLaunching` and not before.
+- **A window ordered front by an inactive app takes nothing.** `makeKeyAndOrderFront`
+  there leaves the frontmost application and its keyboard alone; the window becomes key
+  when the app does.
+- **An active app whose only window is ordered out stays in front**, with nothing to
+  type into. `NSApp.hide` gives the keyboard back.
+- **Hiding the app hides its panels**, the floating one too, unless `canHide` is off;
+  with it off the panel stays on screen and can be ordered out and in again without
+  unhiding the app.
+
+`NSRunningApplication.activate()` from the panel's click to another application is
+unchanged: the panel is non-activating, so LampBoard is not in front when it asks, and
+`/usr/bin/open` still does it.
+
 ### Tooltips do not appear in it, and that is not a bug
 
 `NSToolTipManager` puts a tooltip on screen only when the window under the
 pointer is **key** and the application is **active**. This panel is neither by
-construction — a `nonactivatingPanel` in an accessory app that becomes key for
+construction — a `nonactivatingPanel` that becomes key for
 the instant of a click — so `.help("…")` on a row compiles, reads correctly and
 displays nothing. Every tooltip in the panel was dead text for weeks, and the
 row's whole second layer with it (07-traps, "The tooltips that were written and
