@@ -729,8 +729,14 @@ enum TeamDeskSuite {
             if case .success(let found) = RoleCommand.config(paths: b.paths, project: b.project, role: "qa") { t.expectEqual(found.config.environment["CLAUDE_CONFIG_DIR"], work) } else { t.fail("no config") }
             t.expect(!account("work").contains("has no folder"))
             t.expectEqual(entry()?.configDir, work)
+            // Written by hand in the map: the default one is still nobody's folder, and a folder is a whole path.
+            try? Data(#"{"default":"\#(work)","work":"\#(work)","half":"claude-half"}"#.utf8).write(to: URL(fileURLWithPath: TeamAccount.file(b.paths)))
+            t.expectEqual(TeamAccount.known(b.paths).keys.sorted(), ["default", "work"])
+            t.expect(account("half").contains("account half has no folder on this machine"))
+            t.expectNil(entry()?.configDir)
             _ = account("default")
             t.expectNil(entry()?.configDir, "the default one is nobody's folder")
+            try? Data(#"{"work":"\#(work)"}"#.utf8).write(to: URL(fileURLWithPath: TeamAccount.file(b.paths)))
             _ = account("work")
             t.expectEqual(entry()?.configDir, work)
             t.expectEqual(TeamAccount.set(paths: b.paths, name: "work", folder: nil, forget: true, caller: .person).code, 0)

@@ -9,7 +9,8 @@ import LampBoardCore
 /// it: a failure is said and the role is as ready as it was.
 public struct RoleHiredHook {
 
-    static let deadline: TimeInterval = 30
+    /// Seconds it may take.
+    var deadline: TimeInterval = 30
 
     public let paths: LampDPaths
     public var now: () -> Date
@@ -41,9 +42,9 @@ public struct RoleHiredHook {
             let data = (try? encoder.encode(Payload(project: hire.project, role: hire.role, name: hire.proposal.name, item: hire.item, approvedAt: hire.answeredAt))) ?? Data()
             do {
                 let out = try process.run(TaskInvocation(tool: program, arguments: ["hired"], directory: team?.folder ?? "/", environment: [:], input: data),
-                                          deadline: Self.deadline) { _ in false }
+                                          deadline: deadline) { _ in false }
                 // What it printed is its own: the exit code alone is said.
-                said = out.timedOut ? "Your program for new roles did not end in \(Int(Self.deadline)) seconds." : out.status == 0 ? "Your program for new roles was told."
+                said = out.timedOut ? "Your program for new roles did not end in \(Int(deadline)) seconds." : out.status == 0 ? "Your program for new roles was told."
                     : "Your program for new roles failed (exit \(out.status))."
             } catch {
                 said = "Your program for new roles could not be started."

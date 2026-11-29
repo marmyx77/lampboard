@@ -149,13 +149,33 @@ public struct TeamEdits {
         }
     }
 
+    /// How those paths are after the changes that came since, as long as every one of them is
+    /// a run's and is still asked; and the items that ask of nothing but them.
+    func later(_ save: TeamSave, _ paths: [String]) throws -> (sha: [String: String?], items: [String]) {
+        let state = RegistroStore(paths: self.paths).state()
+        return try Store.open(self.paths).read { tx in
+            var sha: [String: String?] = [:], items: [String] = [], closed: Set<String> = []
+            for next in try tx.all(TeamSave.self, where: "project = ? AND seq > ? AND state = 'saved'", [.text(save.project), .int(Int64(save.seq))], order: "seq") {
+                let files = try tx.all(TeamSaveFile.self, where: "project = ? AND seq = ?", [.text(next.project), .int(Int64(next.seq))], order: "path")
+                let mine = files.filter { paths.contains($0.path) }
+                guard !mine.isEmpty else { continue }
+                let asked = next.source == "disk" && next.item.map { state[$0]?.isOpen == true } == true
+                for file in mine { if asked, !closed.contains(file.path) { sha[file.path] = file.afterSha } else { closed.insert(file.path); sha[file.path] = nil } }
+                if asked, mine.count == files.count, closed.isDisjoint(with: mine.map(\.path)), let item = next.item { items.append(item) }
+            }
+            return (sha, closed.isEmpty ? items : [])
+        }
+    }
+
     /// - Returns: what no program here can take away.
     @discardableResult
     func putBack(_ save: TeamSave) throws -> [String] {
         guard let desk = TeamDesk(paths: paths, project: save.project, now: now) else { throw TeamDesk.Refusal("\(save.project) has no team here") }
         let files = try desk.save(save.seq).files.filter { !$0.path.hasPrefix("projects/") }
         var edit = TeamDesk.Edit()
-        edit.was = Dictionary(uniqueKeysWithValues: files.map { ($0.path, $0.afterSha) })
+        // What runs changed of the same files since, and the person has not kept, goes with it.
+        let since = try later(save, files.map(\.path))
+        edit.was = Dictionary(uniqueKeysWithValues: files.map { ($0.path, since.sha[$0.path] ?? $0.afterSha) })
         for file in files {
             switch try Store.open(paths).read({ try desk.content(file.path, file.beforeSha, file.beforeText, in: $0) }) {
             case .text(let text): edit.write[file.path] = text
@@ -170,6 +190,7 @@ public struct TeamEdits {
         try desk.commit(edit, by: "person", source: "restore", restoredFrom: save.seq, check: { old, new in
             new.isValid || !old.isValid ? nil : .init("the team would have problems", problems: new.problems.map(\.description))
         })
+        for item in since.items { try? RegistroStore(paths: paths).append(RegistroEvent(at: self.now(), .resolved(item: item, by: RoleProposal.maker, result: "Put back with the change before it"))) }
         guard let before, let after = desk.verdict(desk.disk()).team, before != after else { return left }
         _ = TeamCommand.apply(paths: paths, folder: desk.folder, change: nil, only: .of(edit, desk), now: self.now())
         return left

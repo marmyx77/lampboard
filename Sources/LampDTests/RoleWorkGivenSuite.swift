@@ -46,6 +46,7 @@ enum RoleWorkGivenSuite {
             }
             t.expectEqual(actor(TaskExecutor.unitName("core-qa-1")), qa)
             t.expectEqual(actor(TaskExecutor.unitName("core-cto-2")), cto)
+            t.expectEqual(actor(TaskExecutor.unitName("core-qa-1") + "-2"), qa, "a unit of its own")
             t.expectEqual(actor(TaskExecutor.unitName("core-qa-12")), someone, "another unit")
             t.expectEqual(actor(TaskExecutor.unitName("core-qa")), someone)
             let session = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222"
@@ -89,6 +90,46 @@ enum RoleWorkGivenSuite {
                 t.expect(give(b, "i", "qa", by: actor)?.contains("answers to") == true, give(b, "i", "qa", by: actor) ?? "")
             }
             t.expect(desk(b).assign("core-exec-team/cto", kind: .routine, by: .person)?.contains("cannot be given a routine") == true)
+        },
+        bench("fence.sh: a gift is read once, into a role or a conversation that is there; every other way to write it is refused, and the rules are asked of what it is") { t, b in
+            let session = "22222222-2222-4222-8222-222222222222", of = "33333333-3333-4333-8333-333333333333", made = "44444444-4444-4444-8444-444444444444"
+            _ = try TeamCommand.updateTeams(b.paths) { $0.projects["gg"] = $0.projects[b.project]; $0.projects[b.project]?.directorSession = session }
+            item(b, "i", "cto")
+            let p = b.project
+            try store(b).append(RegistroEvent(at: b.now, .created(RegistroItem(id: "filed", kind: .question, title: "f", owner: ItemOwner(project: p, chain: [of]), account: "a", author: "x", source: ItemSource(text: "x", via: "t"), createdAt: b.now))))
+            for to in ["\(p)/qa#x", "\(p)/qa#\(session)", "gg/qa", "gg/qa#1", "gg#\(session)", "\(p)#x", "\(p)#\(made)", "\(p)#", "#\(session)", "\(p)#\(session)#x", p.uppercased() + "/qa", "\(p)/QA", "\(p)/qa ", " qa",
+                       "\(p)//qa", "\(p)/qa/", "/\(p)/qa", "\(p)/nobody", "nobody", "You", "", " "] {
+                for actor in [RoleAssignment.Actor.person, someone, ceo] { t.expectNotNil(give(b, "i", to, by: actor), "«\(to)»") }
+            }
+            for to in ["qa", "\(p)/qa", "you", "\(p)#\(session)", "\(p)#\(of)"] { t.expectNil(give(b, "i", to, by: .person), to) }
+            t.expectNil(give(b, "i", "\(p)#\(of)", by: someone))
+            // A role's conversation is the role: paused, over, out of reach, off.
+            t.expect(give(b, "i", "\(p)#\(session)", by: qa)?.contains("neither") == true)
+            t.expectNil(give(b, "i", "\(p)#\(session)", by: cto), "its manager")
+            off(b, "ceo", .receiveAssignments)
+            t.expect(give(b, "i", "\(p)#\(session)", by: cto)?.contains(RoleInteraction.receiveAssignments.rawValue) == true)
+            reset(b, "ceo", .receiveAssignments)
+            try life(b, "ceo", .paused, [.manual])
+            t.expect(give(b, "i", "\(p)#\(session)", by: cto)?.contains("is paused") == true)
+            t.expectNil(give(b, "i", "\(p)#\(session)", by: .person))
+            try Store.open(b.paths).write { try $0.query("DELETE FROM roles") }
+            try life(b, "ceo", .terminated)
+            t.expect(give(b, "i", "\(p)#\(session)", by: .person)?.contains("no longer a role") == true)
+            // To a conversation that is nobody's, a role gives when it may give in the whole project.
+            t.expect(give(b, "i", "\(p)#\(of)", by: qa)?.contains("gives work to roles") == true)
+            _ = RoleSwitches.may(paths: b.paths, project: p, role: "qa", patch: .init(assign: "project"), json: false, caller: .person)
+            t.expectNil(give(b, "i", "\(p)#\(of)", by: qa))
+        },
+        bench("sent again to another is given to that one: the same rules") { t, b in
+            item(b, "i", "cto")
+            try store(b).append([RegistroEvent(at: b.now, .answered(item: "i", option: nil, text: "go", seq: nil, device: "phone"))])
+            var desk = ItemDesk(paths: b.paths)
+            for actor in [RoleAssignment.Actor.person, qa] {
+                desk.actor = actor
+                for to in ["elsewhere/qa", "core-exec-team/qa#x", "core-exec-team/nobody"] { t.expect(desk.refusal(RegistroAction(item: "i", verb: .retry, to: to), now: b.now) != nil, to) }
+            }
+            desk.actor = qa
+            t.expect(desk.refusal(RegistroAction(item: "i", verb: .retry, to: "ceo"), now: b.now)?.contains("neither") == true)
         },
         // theirs: server/src/services/agent-invokability.ts#evaluateAgentInvokabilityFromDb at dadbc495
         bench("T-C03 a role that stands under one that is over is not started, and says whom to change; under one that is paused it is, with a warning; one whose store does not open takes no work") { t, b in
@@ -323,6 +364,10 @@ enum RoleWorkGivenSuite {
             _ = try? Store.open(b.paths).write { try RoleGate.budget(true, project: b.project, role: "qa", in: $0) }
             t.expect(given("k").contains("paused: its budget"))
             t.expectNil(desk(b).given(store(b).state()["i"]!).flatMap { if case .wake = $0 { return $0 } else { return nil } }, "held, it is no wake")
+            _ = try? Store.open(b.paths).write { try RoleGate.budget(false, project: b.project, role: "qa", in: $0) }
+            try? RegistroSwitches(paths: b.paths).setStopped(project: b.project, true)
+            if case .waits(let words, let tells)? = desk(b).given(store(b).state()["i"]!) { t.expect(!tells && words.contains("it starts once when you resume it"), words) } else { t.fail("the project's stop is the person's") }
+            try? RegistroSwitches(paths: b.paths).setStopped(project: b.project, false)
             item(b, "l", nil)
             t.expectNil(desk(b).given(store(b).state()["l"]!))
             _ = try? TeamCommand.updateTeams(b.paths) { $0.projects["elsewhere"] = $0.projects[b.project] }
