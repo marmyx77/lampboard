@@ -1,13 +1,13 @@
 # Code map
 
-~155,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~159,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  49,717 lines · 323 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  30,032 lines · 181 files   2087 cases, instantaneous
+  LampBoardCore/  50,928 lines · 328 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    42,341 lines · 214 files   shell: AppKit, network, windows
+  LampBoardTests/  30,392 lines · 182 files   2114 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         12,357 lines · 108 files   lampd: the Linux machine's service
+  LampDKit/         12,552 lines · 109 files   lampd: the Linux machine's service
   LampD/              729 lines · 1 files   lampd's command line
-  LampDTests/         6,658 lines · 26 files   lampd's suite, on Linux
+  LampDTests/         6,882 lines · 27 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2101,7 +2101,7 @@ of the Mac's own `known_hosts`, read by `MacSSHFacts`, a revoked line never).
 **What you would break**: a parse that accepts a line it does not name is a
 command from the phone on the Mac.
 
-### `MacNodeLink.swift` · 296
+### `MacNodeLink.swift` · 334
 The Mac and a node's `lampd` on the tunnel's own ssh connection (W5, §2.3,
 §2.12): the tunnel runs `lampd mac-link` on the node, or a silent wait where
 there is none. Down it, one JSON line each (`MacToNode`): where the person is
@@ -2418,6 +2418,22 @@ person, `guard.json`); away, a destructive command (D116). `hookCommand`: the ho
 as a project installs it, a failure of its own read as «let it go». Categories a project's
 directives switch off. Everyday work — builds, a push of one's branch, an internal
 TestFlight upload, reading mail — goes on.
+
+## `Recurring/`
+
+Recurring work on the screen (the approved mock 6, D295): pure, for the Mac and the phone.
+
+### `RoutineWire.swift`
+What a machine says of its recurring work on the Mac's link, what the person asks, what came of it.
+
+### `RecurringWords.swift`
+A schedule, a moment, a run and a routine in words.
+
+### `RecurringList.swift`, `RecurringPage.swift`
+The list across projects, and one routine's page: rows, notes, states, what a button asks and why it is off.
+
+### `RecurringForm.swift`
+The sheet that makes or changes one: its time, its words in braces, what is wrong, what Save asks.
 
 ## `Schedule/`
 
@@ -3009,6 +3025,15 @@ starts its conversation again, starts a session, makes a project or attaches one
 LampMaster has no row in the Hub: its cards waiting, or a round that failed, come in
 the band.
 
+### `HubRecurring.swift`, `HubRecurringTest.swift`
+Recurring work in the Hub: what each machine said, what was asked and what came back; the tests' machine.
+
+### `RecurStyle.swift`, `RecurParts.swift`
+The parity mock's colours, icons, buttons, notes, fields, tabs, toast and bare keys.
+
+### `RecurListPage.swift`, `RecurRoutinePage.swift`, `RecurTabs.swift`
+The list and the project's part; a routine's page and Now; History, Changes, Edit and the new one.
+
 ### `HubTeamHow.swift`
 «How it works» (the mock's `teamView`): who reports to whom, the director as the
 filter, and how the manager wakes — the digest and «each wake starts fresh» written
@@ -3144,7 +3169,7 @@ palette is one for the whole app, so the Hub sets it when its window comes forwa
 | `RemoteSessionReader.swift` | 113 | asks another machine over ssh; `nil` means no answer, `[]` means nothing running |
 | `RemoteCommand.swift` | 162 | runs a Python script on another machine over ssh: one shape, one set of timeouts, errors that name the fix; an answer longer than asked for stops ssh |
 | `RemoteTunnel.swift` | 457 | the reverse ssh tunnel per host, kept alive with backoff, on a connection of its own whatever the user's `ControlMaster` says (D83); `ExitOnForwardFailure` makes a taken port a reason, and `TunnelRefusal` says whether that reason is on this Mac; since W5 it runs `lampd mac-link` on the node, reads its heartbeats into `MacNodeLinkWatch`, moves to the next port while `lampd` holds the hooks' one and back when that is free, and writes the Mac's lines (`MacToNode`) down its standard input (D182) |
-| `RemoteFleet.swift` | 286 | every configured machine: its tunnel, its hooks, what it last said; follows the preference list live; every check repairs stale hooks over there, and a tunnel coming back up after a failed check asks again; the list read again on the remote poll's clock, since a host added from a terminal raises no notification here; a node's mod brought to this app's version at the check (D83); the nodes whose `lampd` answers on the link (`lampdHealthy`), the person's presence and the Mac's settings told to each at once and again at each new link, a node's choices handed to `NodeChoicesSync` (W5) |
+| `RemoteFleet.swift` | 328 | every configured machine: its tunnel, its hooks, what it last said; follows the preference list live; every check repairs stale hooks over there, and a tunnel coming back up after a failed check asks again; the list read again on the remote poll's clock, since a host added from a terminal raises no notification here; a node's mod brought to this app's version at the check (D83); the nodes whose `lampd` answers on the link (`lampdHealthy`), each node's recurring work and its answers (D295), the person's presence and the Mac's settings told to each at once and again at each new link, a node's choices handed to `NodeChoicesSync` (W5) |
 | `NodeChoicesSync.swift` | 107 | the person's choices about a node's rows kept in step with its `lampd` (W5, §2.12): the panel's renames, hides, mutes and reorders sent as commands by difference, the node's choices applied back without an echo, the panel's own copy merged once per node (`nodes.migrationsSent`) |
 | `NodeDeviceCarry.swift` | 66 | a phone's keys carried to a node at pairing and taken back at Forget (W5, §2.4): `lampd devices add` and `revoke` through Python's `subprocess` with an argument list over the Mac's ssh, and the node's address and host keys read from this Mac's own `ssh -G` and `known_hosts` |
 | `StateStoreDead.swift` | 24 | the last session to die without a word: its own process asked about, because an empty read of the living is never believed |
@@ -3369,7 +3394,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2087 cases
+## `LampBoardTests/` — 2114 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

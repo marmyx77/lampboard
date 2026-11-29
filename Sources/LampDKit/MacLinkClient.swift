@@ -26,6 +26,7 @@ public final class MacLinkClient: @unchecked Sendable {
     private var lastPreferences: Data?
     private var lastInbox: (signature: String, at: Date)?
     private var lastTeams: (signature: String, at: Date)?
+    private var lastRoutines: (signature: String, at: Date)?
     private var lastToday: (signature: String, at: Date)?
     /// Where the day's readings lie (D4).
     private let readingsFolder: String
@@ -37,7 +38,9 @@ public final class MacLinkClient: @unchecked Sendable {
     public init(paths: LampDPaths, readingsFolder: String? = nil, write: @escaping (String) -> Bool) {
         self.paths = paths
         self.readingsFolder = readingsFolder ?? NodeToday.folder(paths: paths, config: LampDConfig())
-        self.write = write
+        // The beats and the answers come from two threads: a line is written whole.
+        let pen = NSLock()
+        self.write = { line in pen.withLock { write(line) } }
     }
 
     /// Beats until the Mac's side ends; `lines` gives what the Mac writes,
@@ -100,6 +103,9 @@ public final class MacLinkClient: @unchecked Sendable {
                 FileHandle.standardError.write(Data("lampd mac-link: the teams are too large for a line, not sent\n".utf8))
             }
         }
+        if let routines = routinesDue(at: now) {
+            guard write(routines) else { return false }
+        }
         if let today = todayDue(at: now) {
             if let text = MacNodeLink.encode(NodeToMac(today: today, at: now)) {
                 guard write(text) else { return false }
@@ -128,6 +134,22 @@ public final class MacLinkClient: @unchecked Sendable {
         lock.withLock { lastTeams = (signature, now) }
         return wire
     }
+
+    /// The recurring work when the engine's store changed, at most every three
+    /// seconds, or a minute has passed.
+    func routinesDue(at now: Date) -> String? {
+        let link = RoutineLink(paths: paths, now: { now })
+        let signature = link.signature()
+        let due = lock.withLock { () -> Bool in
+            guard let last = lastRoutines else { return true }
+            let age = now.timeIntervalSince(last.at)
+            return (last.signature != signature && age >= Self.routinesSoonest) || age >= Self.inboxEvery
+        }
+        guard due else { return nil }
+        lock.withLock { lastRoutines = (signature, now) }
+        return link.line()
+    }
+    static let routinesSoonest: TimeInterval = 3
 
     /// How often the readings are sent again unchanged: a Mac that missed a
     /// line has them again within minutes.
@@ -225,9 +247,18 @@ public final class MacLinkClient: @unchecked Sendable {
             if let text = MacNodeLink.encode(answer) { _ = write(text) } else { tooLarge(line) }
             return
         }
+        // The recurring work: done in the engine's store, and answered on the link,
+        // with what it is like now.
+        if let action = line.routine {
+            let link = RoutineLink(paths: paths)
+            if let text = MacNodeLink.encode(NodeToMac(routine: link.act(action), at: line.at)) { _ = write(text) }
+            if action.verb != .history { lock.withLock { lastRoutines = nil } }
+            return
+        }
         // A team stopped, resumed or woken from the project page: files, as the command line writes them.
         if let team = line.team {
             let output = TeamCommand.act(paths: paths, team, now: line.at)
+            lock.withLock { lastRoutines = nil }
             FileHandle.standardError.write(Data("lampd mac-link: team \(team.verb.rawValue) \(team.project): \(output.text.split(separator: "\n").first ?? "")\n".utf8))
             return
         }

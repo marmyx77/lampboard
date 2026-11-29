@@ -30,6 +30,7 @@ let suites: [TestSuite] = [
     CatalogVerbSuite.suite,
     SkillVerbSuite.suite,
     RoutineSuite.suite,
+    RoutineLinkSuite.suite,
     ArgumentsSuite.suite,
     ExecutorSuite.suite,
     StoreSuite.suite,

@@ -27,6 +27,11 @@ struct HubColumnFoot: View {
                 Text(quiet).css(11).foregroundStyle(HubPalette.muted).truncationMode(.tail)
             }
             Spacer(minLength: 4)
+            if model.deps.recurring != nil {
+                Button("Recurring") { model.openRecurring() }.buttonStyle(MockLinkStyle(size: 12, weight: .regular))
+                    .accessibilityIdentifier("hub.column.recurring")
+                Spacer(minLength: 4)
+            }
             Button(state?.isAway == true ? "I'm back" : "I'm away") { perform(.away) }
                 .buttonStyle(MockLinkStyle(size: 11.5))
                 .help(SettingsCatalog.item(.away).help)

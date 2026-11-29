@@ -31,6 +31,10 @@ enum HubTeamPage: Equatable {
     case teamHow(HubProjectRef)
     /// A role at rest: what is known of its last run, read only (the mock's `runView`).
     case roleRun(HubProjectRef, String)
+    /// Recurring work, one of it, and the sheet that makes one (parity mock 6).
+    case recurring
+    case routine(RecurringRef)
+    case newRoutine
 }
 
 /// The teams in the Hub (§4.3, §4.7, §9): what the machines' `lampd` say of

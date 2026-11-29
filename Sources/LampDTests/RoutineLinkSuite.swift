@@ -1,0 +1,223 @@
+import Foundation
+import LampBoardCore
+import LampDKit
+import TestKit
+
+/// The recurring work on the Mac's link: what is said and what is asked, by the
+/// desk and by the real `lampd mac-link`.
+enum RoutineLinkSuite {
+
+    static func draft(_ title: String = "Check every link", role: String? = "docs", cron: String? = "0 9 * * 1", zone: String = "Europe/Rome",
+                      variables: [RoutineVariable] = [], text: String = "Open every link.") -> RoutineDraftWire {
+        RoutineDraftWire(project: "docs-site", title: title, text: text, role: role, variables: variables, cron: cron, zone: zone)
+    }
+
+    static let iso = ISO8601DateFormatter()
+    static func link(_ p: LampDPaths, _ clock: RoutineSuite.Clock = .init()) -> RoutineLink { RoutineLink(paths: p, now: { clock.now }) }
+    static func ask(_ verb: RoutineAction.Verb, _ id: String? = nil, draft: RoutineDraftWire? = nil, trigger: String? = nil, cron: String? = nil,
+                    seen: Date? = nil, values: [String: String]? = nil, name: String = "q1", limit: Int? = nil) -> RoutineAction {
+        RoutineAction(ask: name, verb: verb, routine: id, draft: draft, trigger: trigger, cron: cron, seen: seen, values: values, limit: limit)
+    }
+
+    /// A `lampd mac-link` of its own home, its lines one by one.
+    final class Link {
+        let process = Process(), up = Pipe(), down = Pipe()
+        private var buffer = Data()
+
+        init?(_ t: Assertions, home: String) {
+            let here = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("LampD").path
+            process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMPD_BIN"] ?? here)
+            process.arguments = ["mac-link"]
+            process.environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "/nowhere"]
+            process.standardInput = down
+            process.standardOutput = up
+            process.standardError = FileHandle.nullDevice
+            do { try process.run() } catch {
+                t.fail("no lampd to run: build the LampD product")
+                return nil
+            }
+        }
+
+        func say(_ line: MacToNode) {
+            guard let text = MacNodeLink.encode(line) else { return }
+            down.fileHandleForWriting.write(Data((text + "\n").utf8))
+        }
+
+        /// The first line that is wanted, within ten seconds.
+        func next(_ wanted: (NodeToMac) -> Bool) -> NodeToMac? {
+            let end = Date().addingTimeInterval(10)
+            while Date() < end {
+                while let newline = buffer.firstIndex(of: 0x0A) {
+                    let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
+                    buffer.removeSubrange(buffer.startIndex...newline)
+                    if let said = MacNodeLink.decode(NodeToMac.self, line), wanted(said) { return said }
+                }
+                let more = up.fileHandleForReading.availableData
+                if more.isEmpty { return nil }
+                buffer.append(more)
+            }
+            return nil
+        }
+
+        func end() {
+            try? down.fileHandleForWriting.close()
+            process.waitUntilExit()
+        }
+    }
+
+    static let suite = TestSuite("lampd: recurring work on the Mac's link", [
+
+        TestCase("Nothing is made by being looked at: a machine with no store says it has none, and has none after") { t in
+            let p = TeamSuite.home()
+            let wire = link(p).wire()
+            t.expectEqual(wire.routines, [])
+            t.expectNil(wire.broken)
+            t.expect(!FileManager.default.fileExists(atPath: p.stateDirectory + "/engine.db"), "no store was made")
+        },
+        TestCase("What it does is said: what is not in it answers that it is not there yet, and nothing starts by itself") { t in
+            let p = TeamSuite.home()
+            let wire = link(p).wire()
+            t.expectEqual(wire.can, ["history", "create", "reschedule", "pause", "resume", "archive", "restore", "run"])
+            t.expectEqual(wire.timer, false)
+            t.expectEqual(wire.carries, false)
+            let made = link(p).act(ask(.create, draft: draft()))
+            for verb in [RoutineAction.Verb.edit, .stop, .back, .key, .test, .live, .call, .offer] {
+                t.expectEqual(link(p).act(ask(verb, made.routine)).why, "lampd on this machine does not do this yet", verb.rawValue)
+            }
+        },
+        TestCase("Made from the Mac it is whole and off: paused, its next time worked out, and no tick takes it") { t in
+            let p = TeamSuite.home(), clock = RoutineSuite.Clock()
+            let answer = link(p, clock).act(ask(.create, draft: draft()))
+            t.expectNil(answer.why)
+            guard let r = link(p, clock).wire().routines.first else { return t.fail("not made") }
+            t.expectEqual(r.id, answer.routine)
+            t.expectEqual([r.project, r.title, r.text, r.role], ["docs-site", "Check every link", "Open every link.", "docs"])
+            t.expectEqual(r.state, .paused)
+            t.expectEqual(r.schedule?.cron, "0 9 * * 1")
+            t.expectEqual(r.schedule?.zone, "Europe/Rome")
+            t.expectEqual(r.schedule?.next.map { RoutineLinkSuite.iso.string(from: $0) }, "2026-07-20T07:00:00Z")
+            clock.now = RoutineSuite.at(60 * 24 * 30)
+            t.expectEqual((try? RoutineSuite.desk(t, p, clock)?.tick())?.received.count, 0, "paused: nothing is due")
+            RoutineSuite.idle(t, p)
+        },
+        TestCase("A draft with no role is made, and cannot be turned on") { t in
+            let p = TeamSuite.home()
+            let answer = link(p).act(ask(.create, draft: draft(role: nil)))
+            t.expectNil(answer.why)
+            t.expectEqual(link(p).wire().routines.first?.isDraft, true)
+            t.expectEqual(link(p).act(ask(.resume, answer.routine)).why, "a routine with no role is a draft: it fires for nobody")
+        },
+        TestCase("What cannot run by the clock is refused before anything is written: a date that never comes, words that are no time, a needed value") { t in
+            let p = TeamSuite.home()
+            t.expectEqual(link(p).act(ask(.create, draft: draft(cron: "0 9 30 2 *"))).why, "0 9 30 2 * never comes")
+            t.expectNotNil(link(p).act(ask(.create, draft: draft(cron: "0 9 * *"))).why)
+            t.expectNotNil(link(p).act(ask(.create, draft: draft(zone: "Nowhere/None"))).why)
+            t.expectEqual(link(p).act(ask(.create, draft: draft(text: "Week {{week}}"))).why, "Scheduled routines require defaults for required variables: week")
+            t.expectEqual(link(p).act(ask(.create, draft: RoutineDraftWire(project: "../x", title: "t"))).why, "a routine names its project by its folder's name")
+            t.expectEqual(link(p).wire().routines, [])
+        },
+        TestCase("Paused, turned on, put away, brought back off: each is what the engine says, and an id that is none is refused") { t in
+            let p = TeamSuite.home()
+            guard let id = link(p).act(ask(.create, draft: draft())).routine else { return t.fail("not made") }
+            func state() -> RoutineWire.State? { link(p).wire().routines.first?.state }
+            t.expectNil(link(p).act(ask(.resume, id)).why)
+            t.expectEqual(state(), .active)
+            t.expectNil(link(p).act(ask(.pause, id)).why)
+            t.expectEqual(state(), .paused)
+            t.expectNil(link(p).act(ask(.archive, id)).why)
+            t.expectEqual(state(), .archived)
+            t.expectNotNil(link(p).act(ask(.resume, id)).why, "put away: it is brought back first")
+            t.expectNil(link(p).act(ask(.restore, id)).why)
+            t.expectEqual(state(), .paused, "back, and off")
+            t.expectEqual(link(p).act(ask(.pause, "routine-x")).why, "not a routine's id")
+            t.expectNotNil(link(p).act(ask(.pause, RoutineID.make("routine"))).why)
+            t.expectEqual(link(p).act(ask(.pause)).why, "a routine action names its routine")
+        },
+        TestCase("A run asked for is received once whatever is sent twice, with its values, and nothing is started") { t in
+            let p = TeamSuite.home()
+            let week = RoutineVariable(name: "week", type: .number)
+            guard let id = link(p).act(ask(.create, draft: draft(cron: nil, variables: [week], text: "Week {{week}}"))).routine else { return t.fail("not made") }
+            t.expectEqual(link(p).act(ask(.run, id, name: "r0")).why, "Missing routine variables: week")
+            let one = link(p).act(ask(.run, id, values: ["week": "48"], name: "r1")), two = link(p).act(ask(.run, id, values: ["week": "48"], name: "r1"))
+            t.expectEqual(one.runs?.first?.state, .received)
+            t.expectEqual(one.runs?.first?.id, two.runs?.first?.id, "the same question is the same run")
+            t.expectEqual(one.runs?.first?.values, ["week": "48"])
+            let history = link(p).act(ask(.history, id))
+            t.expectEqual(history.runs?.count, 1)
+            t.expectEqual(history.more, false)
+            t.expectEqual(link(p).wire().routines.first?.live, nil, "received is not running")
+            RoutineSuite.idle(t, p)
+        },
+        TestCase("The history is as long as was asked, says there is more, and names each end: skipped, not started, going") { t in
+            let p = TeamSuite.home(), clock = RoutineSuite.Clock()
+            guard let id = link(p, clock).act(ask(.create, draft: draft(cron: nil))).routine, let d = RoutineSuite.desk(t, p, clock) else { return t.fail("not made") }
+            for n in 0..<3 {
+                clock.now = RoutineSuite.at(Double(n))
+                _ = link(p, clock).act(ask(.run, id, name: "r\(n)"))
+            }
+            struct No: Error, CustomStringConvertible { var description: String { "could not be given to docs" } }
+            let runs = (try? d.runs(id)) ?? []
+            _ = try? d.dispatch(runs[0].id, .init(make: { _, _ in throw No() }, wake: { _ in }, unmake: { _ in }))
+            _ = try? d.dispatch(runs[1].id, .init(make: { _, _ in "item-1" }, wake: { _ in }, unmake: { _ in }))
+            let page = link(p, clock).act(ask(.history, id, limit: 2))
+            t.expectEqual(page.runs?.map(\.state), [.notStarted, .running])
+            t.expectEqual(page.runs?.first?.why, "could not be given to docs")
+            t.expectEqual(page.more, true)
+            t.expectEqual(link(p, clock).wire().routines.first?.live?.id, runs[1].id)
+        },
+        TestCase("Another time is worked out again; one that fired since it was seen is read again, and nothing is changed") { t in
+            let p = TeamSuite.home(), clock = RoutineSuite.Clock()
+            _ = link(p, clock).act(ask(.create, draft: draft()))
+            guard let time = link(p, clock).wire().routines.first?.schedule else { return t.fail("not made") }
+            t.expectEqual(link(p, clock).act(ask(.reschedule, trigger: time.id, cron: "0 8 * * 1", seen: time.next?.addingTimeInterval(-3600))).why, "it changed meanwhile: read it again")
+            t.expectEqual(link(p, clock).wire().routines.first?.schedule?.cron, "0 9 * * 1")
+            t.expectNil(link(p, clock).act(ask(.reschedule, trigger: time.id, cron: "0 8 * * 1", seen: time.next)).why)
+            let after = link(p, clock).wire().routines.first?.schedule
+            t.expectEqual(after?.cron, "0 8 * * 1")
+            t.expectEqual(after?.zone, "Europe/Rome")
+            t.expectEqual(after?.next.map { RoutineLinkSuite.iso.string(from: $0) }, "2026-07-20T06:00:00Z")
+        },
+        TestCase("A project STOP holds is said, and a store that cannot be read is said and not an empty list") { t in
+            let p = TeamSuite.home()
+            _ = link(p).act(ask(.create, draft: draft()))
+            t.expectEqual(link(p).wire().stopped, [])
+            try? RegistroSwitches(paths: p).setStopped(true)
+            t.expectEqual(link(p).wire().stopped, ["docs-site"])
+            try? Data("not a store".utf8).write(to: URL(fileURLWithPath: p.stateDirectory + "/engine.db"))
+            try? FileManager.default.removeItem(atPath: p.stateDirectory + "/engine.db-wal")
+            t.expectNotNil(link(p).wire().broken)
+        },
+        TestCase("A line always fits: too many routines for one are halved, and how many are left out is said") { t in
+            let p = TeamSuite.home()
+            guard let d = RoutineSuite.desk(t, p) else { return }
+            for n in 0..<40 { _ = try? RoutineSuite.make(d, "n\(n)", text: String(repeating: "w", count: 60_000)) }
+            guard let line = link(p).line(), let wire = MacNodeLink.decode(NodeToMac.self, line)?.routines else { return t.fail("no line") }
+            t.expect(line.utf8.count < MacNodeLink.maxLine, "\(line.utf8.count)")
+            t.expectEqual(wire.routines.count + wire.left, 40)
+            t.expect(!wire.routines.isEmpty, "some of them")
+        },
+        TestCase("By the binary: the link says the work, takes what is asked, answers it by its name, and says the work again") { t in
+            let home = F.home("routine-link").home
+            defer { try? FileManager.default.removeItem(atPath: home) }
+            guard let link = Link(t, home: home) else { return }
+            defer { link.end() }
+            t.expectEqual(link.next { $0.routines != nil }?.routines?.routines, [])
+            link.say(MacToNode(routine: ask(.create, draft: draft(), name: "make"), at: Date()))
+            let made = link.next { $0.routine != nil }?.routine
+            t.expectEqual(made?.ask, "make")
+            t.expectNil(made?.why)
+            let after = link.next { $0.routines != nil }?.routines?.routines.first
+            t.expectEqual(after?.id, made?.routine)
+            t.expectEqual(after?.state, .paused)
+            link.say(MacToNode(routine: ask(.run, made?.routine, name: "go"), at: Date()))
+            t.expectEqual(link.next { $0.routine?.ask == "go" }?.routine?.runs?.first?.state, .received)
+            t.expectEqual(link.next { $0.routines != nil }?.routines?.routines.first?.last?.state, .received)
+            link.say(MacToNode(routine: ask(.edit, made?.routine, name: "no"), at: Date()))
+            t.expectEqual(link.next { $0.routine?.ask == "no" }?.routine?.why, "lampd on this machine does not do this yet")
+        },
+        TestCase("A field the machine does not know, on an action, does nothing") { t in
+            let odd = #"{"ask":"q","verb":"pause","routine":"routine-00000000-0000-0000-0000-000000000000","only":"mondays"}"#
+            t.expectNil(try? JSONDecoder().decode(RoutineAction.self, from: Data(odd.utf8)))
+        },
+    ])
+}

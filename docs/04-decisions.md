@@ -8007,3 +8007,22 @@ task comes of a run until the admission of lane 2 carries it out (`RoutineDesk.D
 **Why.** The first thing that starts by itself ships together with its brakes.
 
 **Signal to revisit.** The brakes are in.
+
+## D295 · Recurring work in the Hub draws what the engine holds, and is off until a person turns it on
+
+**Decided.** The Hub's Recurring pages (the approved mock 6, its link at the foot of the column)
+read `NodeToMac.routines` and ask with `MacToNode.routine`, which `lampd mac-link` does through
+the same `RoutineDesk` as `lampd routine`, with no right more, and answers by the question's own
+name. `RoutinesWire.can` is the list of what that machine's `lampd` does: a control whose verb is
+not in it is drawn off and says why; the lane that writes the verb adds it to `RoutineLink.can`.
+What is made from the Mac is made paused. A run asked for is received: it is called running only
+when its item exists (`item_created`). While no timer looks at the times, the list and the page
+say that nothing starts by itself.
+
+A machine that is silent about recurring work is not an empty list, and a store that cannot be
+read is not one either. A question unanswered for eight seconds is said as unanswered, never as
+done. «Pause all» remembers on this Mac which ones it paused: «Resume all» turns on those alone.
+
+**Why.** Engines were once reported done that nothing called, and screens that nothing answered.
+
+**Signal to revisit.** The timer is on, or the engine pauses and resumes all by itself (T-R25).

@@ -458,6 +458,8 @@ struct HubTeamPageSwitch<Content: View>: View {
         case .project(let ref)?:
             HubProjectPage(model: model, teams: teams, store: model.deps.store, inbox: model.deps.inbox ?? HubNoInbox.feed, ref: ref)
                 .id("project" + ref.root + (ref.host ?? ""))
+        case .recurring?, .routine?, .newRoutine?:
+            HubRecurringSwitch(model: model, teams: teams)
         case nil:
             content()
         }

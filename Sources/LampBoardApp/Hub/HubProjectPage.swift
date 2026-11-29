@@ -146,6 +146,7 @@ struct HubProjectPage: View {
                         }
                         .padding(.bottom, 16)
                     }
+                    recurring(page, stopped: stopped).id("recurring")
                     rulesSection(page).id("rules")
                 }
                 .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 40)
@@ -394,6 +395,19 @@ struct HubProjectPage: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(HubPalette.panel))
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HubPalette.line, lineWidth: 1))
+    }
+
+    // MARK: - Recurring (parity mock 6)
+
+    /// Shown where a machine keeps some, or could: elsewhere nothing is said of it.
+    @ViewBuilder private func recurring(_ page: HubProjectPageData, stopped: Bool) -> some View {
+        if let recurring = model.deps.recurring, !recurring.rows(ref.name).isEmpty || teams.team(ref)?.host != nil {
+            HubRecurringSection(recurring: recurring, project: ref.name, stopped: stopped,
+                                pause: teams.team(ref)?.host == nil ? nil : {
+                                    if stopped { teams.act(TeamAction(verb: .resume, project: ref.name), ref: ref) } else { teams.stopAsk = ref }
+                                },
+                                all: { model.openRecurring() }, open: { model.openRecurring(.routine($0)) })
+        }
     }
 
     // MARK: - Rules (`.charter`)

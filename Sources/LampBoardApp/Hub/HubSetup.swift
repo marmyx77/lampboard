@@ -14,6 +14,7 @@ enum HubSetup {
         refusals: AnyPublisher<(host: String, refused: ItemRefusal), Never> = Empty().eraseToAnyPublisher(),
         teams: AnyPublisher<[String: TeamsWire], Never>? = nil,
         todays: AnyPublisher<[String: TodayJSON.Payload], Never>? = nil,
+        recurring: HubRecurring? = nil,
         isConnected: @escaping (String) -> Bool = { _ in false },
         sendToNode: @escaping (MacToNode, String) -> Bool = { _, _ in false }
     ) -> HubWindowController {
@@ -102,6 +103,7 @@ enum HubSetup {
             sendToNode(MacToNode(item: action, at: Date()), host)
         }
         deps.teams?.isConnected = isConnected
+        deps.recurring = recurring
         deps.today = todays.map { publisher in
             HubTodayFeed(todays: publisher,
                          inbox: deps.inbox?.$inbox.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher(),

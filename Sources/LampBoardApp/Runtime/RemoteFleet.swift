@@ -51,6 +51,9 @@ final class RemoteFleet: ObservableObject {
     let refusals = PassthroughSubject<(host: String, refused: ItemRefusal), Never>()
     /// Each node's teams as they run, as its `lampd` last sent them (§4.3).
     @Published private(set) var teams: [String: TeamsWire] = [:]
+    /// Each node's recurring work, and what came of what was asked of it (parity mock 6).
+    @Published private(set) var routines: [String: RoutinesWire] = [:]
+    let routineAnswers = PassthroughSubject<(host: String, answer: RoutineAnswer), Never>()
     /// Each node's readings for the Today page, as its `lampd` last sent them (D4).
     @Published private(set) var todays: [String: TodayJSON.Payload] = [:]
     /// A node's link answered on a new connection: the app sends what only it
@@ -162,6 +165,7 @@ final class RemoteFleet: ObservableObject {
         inboxes[host] = nil
         teams[host] = nil
         todays[host] = nil
+        routines[host] = nil
     }
 
     /// Runs one operation on a machine, off the main actor, and records the outcome.
@@ -286,6 +290,10 @@ final class RemoteFleet: ObservableObject {
             teams[host] = wire
         case .today(let today):
             todays[host] = today
+        case .routines(let wire):
+            routines[host] = wire
+        case .routine(let answer):
+            routineAnswers.send((host, answer))
         }
     }
 

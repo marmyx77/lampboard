@@ -43,6 +43,8 @@ struct HubDependencies {
     /// The teams: the machines' as they run, this Mac's from the disk, and
     /// the pages that make and change them (§4.3, §4.7).
     var teams: HubTeams? = nil
+    /// What comes back by itself, on every machine (parity mock 6).
+    var recurring: HubRecurring? = nil
     /// The Today page: the day's readings, what happened, where the person left off (D4).
     var today: HubTodayFeed? = nil
     /// «Search or ask…»: the panel's own command bar, the same search and the same LampMaster.
@@ -372,6 +374,12 @@ final class HubModel: ObservableObject {
         deps.teams?.page = .project(ref)
         if selected == nil { showFiles(nil) } else { selected = nil }
         deps.teams?.reload(ref)
+    }
+
+    /// Recurring work at the centre: no session is chosen.
+    func openRecurring(_ page: HubTeamPage = .recurring) {
+        deps.teams?.page = page
+        if selected != nil { selected = nil }
     }
 
     /// Points the files and the team column at a project.

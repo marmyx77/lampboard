@@ -1,0 +1,158 @@
+import Combine
+import Foundation
+import LampBoardCore
+
+/// Under a fake home, a machine «test» whose recurring work is a file
+/// (`.lampboard/test-routines.json`), for the tests and the pictures. It answers
+/// as `lampd` would and starts nothing; what the real one does is proven against
+/// the real one (`RoutineLinkSuite`).
+@MainActor
+final class HubRecurringTestMachine {
+    static let host = "test"
+    static let shared = HubRecurringTestMachine()
+
+    struct File: Codable {
+        var wire: RoutinesWire
+        var runs: [String: [RoutineRunWire]]?
+        var changes: [String: [RoutineChange]]?
+    }
+
+    let wire = CurrentValueSubject<RoutinesWire?, Never>(nil)
+    let healthy = CurrentValueSubject<Set<String>, Never>([])
+    let answers = PassthroughSubject<(host: String, answer: RoutineAnswer), Never>()
+    private var file: File?
+    /// Says no to the next question, with these words; says nothing at all.
+    var refuses: String?
+    var silent = false
+    private var made = 0
+
+    func load() {
+        guard AppConfig.isUsingHomeOverride,
+              let data = try? Data(contentsOf: AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-routines.json")) else { return }
+        take(data)
+        healthy.value = [Self.host]
+    }
+
+    @discardableResult
+    func take(_ data: Data) -> Bool {
+        guard let text = String(data: data, encoding: .utf8), let read = MacNodeLink.decode(File.self, text) else { return false }
+        file = read
+        wire.value = read.wire
+        return true
+    }
+
+    func send(_ action: RoutineAction) -> Bool {
+        guard healthy.value.contains(Self.host), wire.value != nil else { return false }
+        if silent { return true }
+        var answer = RoutineAnswer(ask: action.ask, routine: action.routine)
+        if let why = action.problem ?? refuses { answer.why = why } else { act(action, &answer) }
+        refuses = nil
+        let out = answer
+        DispatchQueue.main.async { [weak self] in self?.answers.send((Self.host, out)) }
+        return true
+    }
+
+    private func act(_ a: RoutineAction, _ answer: inout RoutineAnswer) {
+        guard wire.value?.does(a.verb) == true else { answer.why = "lampd on this machine does not do this yet"; return }
+        switch a.verb {
+        case .history:
+            answer.runs = file?.runs?[a.routine ?? ""] ?? []
+            answer.changes = file?.changes?[a.routine ?? ""]
+            answer.more = (answer.runs?.count ?? 0) >= 50
+        case .create:
+            guard let d = a.draft else { return }
+            made += 1
+            let id = "routine-00000000-0000-4000-9000-" + String(format: "%012d", made)
+            answer.routine = id
+            wire.value?.routines.append(RoutineWire(id: id, project: d.project, title: d.title, text: d.text, role: d.role, state: .paused, catchUp: d.catchUp, variables: d.variables,
+                                                    env: d.env, triggers: d.cron.map { [RoutineTriggerWire(id: id.replacingOccurrences(of: "routine", with: "trigger"), cron: $0, zone: d.zone)] } ?? []))
+        case .reschedule: change { r in r.triggers = r.triggers.map { var t = $0; if t.id == a.trigger { t.cron = a.cron }; return t } }
+        case .pause: change(a.routine) { $0.state = .paused }
+        case .resume: change(a.routine) { $0.state = .active }
+        case .archive: change(a.routine) { $0.state = .archived }
+        case .restore: change(a.routine) { $0.state = .paused }
+        case .run:
+            let run = RoutineRunWire(id: "run-\(a.ask)", state: .received, at: Date(), by: "hand", values: a.values ?? [:])
+            answer.runs = [run]
+            change(a.routine) { $0.last = run }
+        case .edit, .stop, .back, .key, .test, .live, .call, .offer: answer.why = "lampd on this machine does not do this yet"
+        }
+    }
+
+    private func change(_ id: String? = nil, _ body: (inout RoutineWire) -> Void) {
+        guard var next = wire.value else { return }
+        next.routines = next.routines.map { r in
+            guard id == nil || r.id == id else { return r }
+            var r = r
+            body(&r)
+            return r
+        }
+        next.at = Date()
+        wire.value = next
+    }
+}
+
+extension HubRecurring {
+    /// The machines', and the tests' own under a fake home.
+    static func make(wires: AnyPublisher<[String: RoutinesWire], Never>, answers: AnyPublisher<(host: String, answer: RoutineAnswer), Never>,
+                     healthy: AnyPublisher<Set<String>, Never>, send: @escaping (MacToNode, String) -> Bool) -> HubRecurring {
+        guard AppConfig.isUsingHomeOverride else { return HubRecurring(wires: wires, answers: answers, healthy: healthy, send: send) }
+        let test = HubRecurringTestMachine.shared
+        test.load()
+        return HubRecurring(
+            wires: wires.combineLatest(test.wire).map { mine, fixed in fixed.map { mine.merging([HubRecurringTestMachine.host: $0]) { a, _ in a } } ?? mine }.eraseToAnyPublisher(),
+            answers: answers.merge(with: test.answers).eraseToAnyPublisher(),
+            healthy: healthy.combineLatest(test.healthy).map { $0.union($1) }.eraseToAnyPublisher()) { message, host in
+                if host == HubRecurringTestMachine.host { return message.routine.map(test.send) ?? false }
+                return send(message, host)
+            }
+    }
+
+    /// A test's hand: `{"page": "list"|"new"|id, "tab", "look": {"query","filter","project"}, "press": "pause"|…,
+    /// "values": {…}, "run": true, "form": {…}, "save": true, "all": true, "undo": true}`; and its machine:
+    /// `{"payload": {…}, "offline": bool, "refuse": words, "silent": bool, "age": seconds}`.
+    func applyTest(_ wish: [String: Any], open: @escaping (HubTeamPage) -> Void) -> Bool {
+        let test = HubRecurringTestMachine.shared
+        if let payload = wish["payload"], let data = try? JSONSerialization.data(withJSONObject: payload), !test.take(data) { return false }
+        if let offline = wish["offline"] as? Bool { test.healthy.value = offline ? [] : [HubRecurringTestMachine.host] }
+        if let why = wish["refuse"] as? String { test.refuses = why }
+        if let silent = wish["silent"] as? Bool { test.silent = silent }
+        if let age = wish["age"] as? Double, var wire = test.wire.value { wire.at = Date().addingTimeInterval(-age); test.wire.value = wire }
+        if let tab = (wish["tab"] as? String).flatMap(RecurringPage.Tab.init(rawValue:)) { self.tab = tab }
+        if let page = wish["page"] as? String {
+            let ref = RecurringRef(host: HubRecurringTestMachine.host, id: page)
+            switch page {
+            case "list": open(.recurring)
+            case "new": open(.newRoutine)
+            default:
+                opened(ref, tab: (wish["tab"] as? String).flatMap(RecurringPage.Tab.init(rawValue:)) ?? .now)
+                open(.routine(ref))
+            }
+        }
+        if let l = wish["look"] as? [String: String] {
+            look = .init(query: l["query"] ?? "", project: l["project"], filter: l["filter"].flatMap(RecurringList.Filter.init(rawValue:)) ?? .all)
+        }
+        if let f = wish["form"] as? [String: String] {
+            if let v = f["name"] { form?.name = v }
+            if let v = f["text"] { form?.text = v }
+            if let v = f["role"] { form?.role = v }
+            if let v = f["at"] { form?.at = v }
+            if let v = f["own"] { form?.own = v }
+            if let v = f["repeat"].flatMap(RecurringForm.Repeat.init(rawValue:)) { form?.repeats = v }
+        }
+        if let values = wish["values"] as? [String: String] { self.values = values }
+        if let ref = wish["routine"] as? String {
+            let ref = RecurringRef(host: HubRecurringTestMachine.host, id: ref)
+            if let verb = (wish["press"] as? String).flatMap(RoutineAction.Verb.init(rawValue:)) { perform(ref, verb) }
+            if wish["askRun"] as? Bool == true { askRun(ref) }
+            if wish["run"] as? Bool == true { run(ref) }
+            if let revision = wish["see"] as? Int { openChange = revision }
+        }
+        if wish["save"] as? Bool == true { save(HubRecurringTestMachine.host) { open(.routine($0)) } }
+        if wish["all"] as? Bool == true { allPaused ? resumeAll() : pauseAll() }
+        if wish["undo"] as? Bool == true { toast?.undo?() }
+        if let only = wish["only"] as? String { self.only = only.isEmpty ? nil : only }
+        if wish["toast"] as? Bool == false { toast = nil }
+        return true
+    }
+}
