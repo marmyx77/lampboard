@@ -17,8 +17,8 @@ extension RegistroCommand {
         // Words with a device are the person's, from outside a conversation; an
         // agent's are `item say` without one.
         case .say, .spoke: guard o.value("device") != nil, !inSession else { return nil }
-        // With pictures, an answer needs the desk; without, it is `voce`'s as ever.
-        case .answer: guard !files.isEmpty else { return nil }
+        // An answer is the desk's (D206); one without its words is refused by `voce`.
+        case .answer: guard o.value("device") != nil, !files.isEmpty || o.value("option") != nil || o.value("text") != nil else { return nil }
         default: return nil
         }
         return (RegistroAction(item: item, verb: verb, option: o.value("option"), text: o.value("text"), to: o.value("to"),
@@ -51,6 +51,15 @@ extension RegistroCommand {
         return nil
     }
 
+    /// Why a write was dropped by its idempotency key, when it was not the same write.
+    public static func dropped(_ events: [RegistroEvent], in state: RegistroState) -> String? {
+        guard case .created(let item)? = events.first?.change, let key = item.idempotencyKey,
+              let (entry, saying) = state.written(under: key), saying != item.saying else { return nil }
+        let said = key.hasPrefix(item.owner.project + ":") ? String(key.dropFirst(item.owner.project.count + 1)) : key
+        return "not written: --idempotency \(said) already wrote \(entry.item.id) «\(PlainText.line(entry.item.title))», which says something else. "
+            + "Write it with another key; to ask the same question anew, with the same --identity."
+    }
+
     /// The id the person or the agent should use: the new item's, or the one
     /// it merged into by its identity or idempotency key.
     public static func storedId(_ events: [RegistroEvent], echo: String, in state: RegistroState) -> String {
@@ -63,7 +72,7 @@ extension RegistroCommand {
         let id = entry.item.id
         // Already answered: the agent gets the answer, not a new question (P16)
         // — by the fold's own rule, so the two never disagree (finding 8).
-        if RegistroState.answerStands(entry, again: item, at: item.createdAt), let answer = entry.answer {
+        if RegistroState.answerStands(entry, again: item, at: item.createdAt), let answer = entry.agentAnswer {
             return "\(id) already answered: \(answer)" + (entry.answeredTo(item.createdAt).map { "\n" + $0 } ?? "")
         }
         return echo.hasSuffix("(to the director)") ? "\(id) (to the director)" : id

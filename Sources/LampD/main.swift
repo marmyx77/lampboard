@@ -195,12 +195,19 @@ case "item", "voce":
         // What the person does from a phone or a terminal, carried out here and now.
         let desk = ItemDesk(paths: paths)
         let now = Date()
-        if let why = desk.refusal(action, now: now) {
-            desk.keep(action, device: device, now: now)
+        // The iPhone reads what this prints, and nothing of the other stream.
+        func refuse(_ why: String) -> Never {
+            if device == NodeAction.device { print(why) }
             fail(why, code: 1)
         }
-        do { _ = try desk.write(action, device: device, now: now) } catch { fail("\(error)", code: 1) }
-        desk.follow(action, device: device, now: now)
+        if let why = desk.refusal(action, device: device, now: now) {
+            desk.keep(action, device: device, now: now)
+            refuse(why)
+        }
+        do { _ = try desk.write(action, device: device, now: now) } catch { refuse("\(error)") }
+        for event in desk.follow(action, device: device, now: now) {
+            if case .delivery(_, _, .failed, let detail?) = event.change { FileHandle.standardError.write(Data("lampd: \(detail)\n".utf8)) }
+        }
         if let entry = RegistroStore(paths: paths).state()[action.item] { print(RegistroCommand.said(action.verb, entry)) }
         exit(0)
     }
@@ -213,18 +220,15 @@ case "item", "voce":
                                 format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), filer: filer) {
     case .failed(let message): fail(message)
     case .wrote(let events, let echo):
+        // Another question under a key already used is refused, never dropped in silence.
+        if let why = RegistroCommand.dropped(events, in: store.state()) { fail(why, code: 1) }
         // An action on an item that is not there is an error, not a quiet «done».
         if let missing = RegistroCommand.missingItem(events, in: store.state()) { fail("no such item: \(missing)", code: 1) }
-        // An answer to what it asked before is kept, and said as refused (D200).
-        let refused: String? = events.compactMap { event -> String? in
-            guard case .answered(let item, let option, _, _, _, let version) = event.change else { return nil }
-            return store.state()[item].flatMap { $0.isOpen ? $0.stale(option: option, version: version) : nil }
-        }.first
         do { try store.append(events) } catch { fail("\(error)", code: 1) }
-        if let refused { fail(refused, code: 1) }
         // A write that merged into an existing item answers with that item's id,
         // so that «item show» finds it.
         let state = store.state()
+        if let why = RegistroCommand.dropped(events, in: state) { fail(why, code: 1) }
         print(RegistroCommand.storedId(events, echo: echo, in: state))
         // Taught where it is read: what the item lacks, and the language to write in.
         if case .created(let item)? = events.first?.change {
@@ -237,17 +241,6 @@ case "item", "voce":
            RegistroState.answerStands(entry, again: item, at: item.createdAt),
            let event = RegistroCommand.read(entry, by: mine, route: ItemReach(paths: paths, state: state).route(entry), now: Date()) {
             try? store.append(event)
-        }
-        // The answer is kept; now it goes to the agent that asked, if its
-        // session runs here (§7). Not running: the next round carries it.
-        let answered = Set(events.compactMap { event -> String? in
-            if case .answered(let item, _, _, _, _, _) = event.change { return item }
-            return nil
-        })
-        if !answered.isEmpty {
-            for event in AnswerCourier(paths: paths).run(now: Date(), only: answered) {
-                if case .delivery(_, _, .failed, let detail?) = event.change { FileHandle.standardError.write(Data("lampd: \(detail)\n".utf8)) }
-            }
         }
     }
 
@@ -264,12 +257,13 @@ case "collect":
     let store = RegistroStore(paths: paths)
     let collector = RegistroCollect(paths: paths)
     var open: [String: [(key: String, title: String)]] = [:]
-    for entry in store.state().all where entry.isOpen && entry.item.kind == .problem {
+    let state = store.state()
+    for entry in state.all where entry.isOpen && entry.item.kind == .problem {
         if let key = entry.item.identityKey { open[entry.item.owner.project, default: []].append((key, entry.item.title)) }
     }
     let since = option("since").flatMap { RegistroCommand.parseDate("+" + $0, now: Date(timeIntervalSince1970: 0)) }
         .map { $0.timeIntervalSince1970 } ?? 6 * 3600
-    let (events, memory) = collector.scan(now: Date(), maxAge: since, open: open, memory: collector.loadMemory())
+    let (events, memory) = collector.scan(now: Date(), maxAge: since, open: open, asked: { state.asked(by: $0, at: $1) }, memory: collector.loadMemory())
     do {
         try store.append(events)
         try collector.save(memory)

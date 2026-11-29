@@ -64,7 +64,9 @@ extension RegistroState.Entry {
             let trailing = thread.reversed().prefix { $0.message.what == "asked" }.count
             if trailing > Self.askedKept { thread.remove(at: thread.count - trailing) }
             before = Array((before + [Asked(version: version, options: item.options)]).suffix(20))
-            version += 1
+            // Past any number 2.6.2 put in its options' ids (D206): a press on that page
+            // must never read as this version's.
+            version = max(version, item.options.compactMap(\.mark).max() ?? 0) + 1
             askedAt = at
             // It is the person's turn again: whatever was with the agent was about the question before.
             wroteBackAt = at

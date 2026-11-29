@@ -64,13 +64,24 @@ public struct RoleProposal: Codable, Sendable, Hashable {
         [ItemOption(id: Self.add, label: "Add \(name)", detail: Self.addDetail), ItemOption(id: Self.notNow, label: "Not now")]
     }
 
-    /// What a yes does today: only the Mac app writes a role (D221).
-    public static let addDetail = "On the Mac the role is written into the team. Answered on another device, it closes this item and no role is written."
+    /// What a yes does: only the Mac app writes a role, and only its yes is taken (D221, D223).
+    public static let addDetail = "The role is added on the Mac. A yes from another device is refused, and this stays open."
 
     /// The option that adds the role. The only yes: an answer with any other
     /// option, or with words, adds nothing.
     public static let add = "add"
     public static let notNow = "not_now"
+
+    /// Why a yes to it is not taken from `device`, or nil. Only the Mac app writes a role
+    /// into a team: a yes from elsewhere would close the proposal with no role (D223).
+    /// «Not now», and a no in words, are taken from anywhere.
+    public static func refusal(yes option: String?, from device: String) -> String? {
+        guard device != mac, let option, option == add || option.hasPrefix(add + "@") else { return nil }
+        return "a role is added on the Mac: nothing was written, and the proposal stays open"
+    }
+
+    /// The device the Mac's answers name (`MacLinkClient`).
+    public static let mac = "mac"
 
     /// What is wrong with it, against the team it would join; empty when nothing.
     public func problems(joining team: TeamPackage? = nil) -> [String] {

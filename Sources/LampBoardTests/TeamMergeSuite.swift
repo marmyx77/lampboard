@@ -61,7 +61,7 @@ enum TeamMergeSuite {
 
     """
     static let files = ["TEAM.md": entry, "agents/lead/AGENTS.md": lead, "agents/qa/AGENTS.md": qa, ".lampboard.yaml": sidecar,
-                        "skills/till/SKILL.md": "---\nname: till\ndescription: The till.\nextra: yes\n---\n\nRing it.\n",
+                        "skills/till/SKILL.md": "---\nname: till\ndescription: The till.\nowner: alex\nassignee: somebody\n---\n\nRing it.\n",
                         "skills/till/scripts/ring.py": "",
                         "projects/first/PROJECT.md": "---\nname: First\nowner: qa\nstatus: open\n---\n\nx\n"]
 
@@ -146,20 +146,86 @@ enum TeamMergeSuite {
             t.expect(TeamFormat.check(files: p.teamFiles ?? [:], folder: "atlas-shop").isValid, text)
         },
 
-        TestCase("On the disk: a script and a picture of the team are never written over with nothing") { t in
-            let folder = NSTemporaryDirectory() + "team-merge-\(UUID().uuidString)/shop"
-            for (path, text) in files {
-                let url = URL(fileURLWithPath: folder + "/" + path)
-                try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? Data((path.hasSuffix(".py") ? "print('ring')\n" : text).utf8).write(to: url)
-            }
+        TestCase("A role's own choices changed: its block alone is written again; the account and the budget, their own lines") { t in
+            guard var d = draft() else { return t.fail("no draft") }
+            d.roles[d.roles.firstIndex { $0.slug == "qa" }!].settings.every = 60
+            d.account = "other"
+            d.budget = nil
+            t.expectEqual(d.files(slug: "shop")[".lampboard.yaml"],
+                          sidecar.replacingOccurrences(of: "every: 120", with: "every: 60").replacingOccurrences(of: "account: studio", with: "account: other")
+                            .replacingOccurrences(of: "budget: 3000000\n", with: ""))
+            d.roles[0].name = "Chief"
+            t.expectEqual(d.files(slug: "shop")["agents/lead/AGENTS.md"], lead.replacingOccurrences(of: "name: Lead", with: "name: \"Chief\""))
+        },
+
+        TestCase("A skill says what it likes: an owner of its own is not a role's, and stays; a project's windows line ends too") { t in
+            var mine = files
+            mine["projects/first/PROJECT.md"] = files["projects/first/PROJECT.md"]!.replacingOccurrences(of: "\n", with: "\r\n")
+            guard var d = draft(mine) else { return t.fail("no draft") }
+            d.roles[d.roles.firstIndex { $0.slug == "qa" }!].on = false
+            let out = d.files(slug: "shop")
+            t.expectEqual(out["skills/till/SKILL.md"], files["skills/till/SKILL.md"])
+            t.expectEqual(out["projects/first/PROJECT.md"], mine["projects/first/PROJECT.md"]!.replacingOccurrences(of: "owner: qa", with: "owner: lead"))
+        },
+
+        TestCase("On the disk, through Change team: a binary and an executable script keep every byte, their mode and their date (D223)") { t in
+            let folder = shop()
+            let kept = ["skills/till/assets/logo.png", "skills/till/scripts/ring.sh", "projects/first/plan.pdf", "agents/lead/notes.bin", "skills/till/SKILL.md"]
+            let before = kept.map { fact(folder + "/" + $0) }
             let read = TeamFolder.read(folder: folder).files
-            guard let team = TeamFormat.check(files: read, folder: "shop").team else { return t.fail("not read") }
-            let applied = TeamFolder.apply(folder: folder, files: TeamDraft(team, files: read).files(slug: "shop"))
-            t.expect(applied.team != nil, "\(applied.problems)")
-            // A sheet of before this sent the script too, as the empty text it was read as.
-            _ = TeamFolder.apply(folder: folder, files: read)
-            t.expectEqual(try? String(contentsOfFile: folder + "/skills/till/scripts/ring.py", encoding: .utf8), "print('ring')\n")
+            t.expectEqual(read["skills/till/assets/logo.png"], "", "the team's reading holds no bytes of it: it must not be written back")
+            guard let team = TeamFormat.check(files: read, folder: "shop").team else { return t.fail("not read: \(TeamFormat.check(files: read, folder: "shop").problems)") }
+            var d = TeamDraft(team, files: read)
+            d.addRole(name: "Writer")
+            let sent = d.files(slug: "shop")
+            t.expect(sent.keys.allSatisfy(TeamFolder.isText), "no script is sent, to this Mac or to a machine: \(sent.keys.sorted())")
+            let applied = TeamFolder.apply(folder: folder, files: sent)
+            t.expect(applied.team?.role("writer") != nil, "\(applied.problems)")
+            t.expectEqual(kept.map { fact(folder + "/" + $0) }, before)
+            t.expectEqual(fact(folder + "/skills/till/scripts/ring.sh").mode, 0o755)
+        },
+
+        TestCase("A Mac of before this sends a script as the empty text it read: written nowhere over what is there (D223)") { t in
+            let folder = shop()
+            let before = fact(folder + "/skills/till/scripts/ring.sh"), logo = fact(folder + "/skills/till/assets/logo.png")
+            var sent = TeamFolder.read(folder: folder).files
+            sent["agents/lead/AGENTS.md"] = lead.replacingOccurrences(of: "You lead.", with: "You lead well.")
+            t.expect(TeamFolder.apply(folder: folder, files: sent).team != nil, "applied")
+            t.expectEqual(fact(folder + "/skills/till/scripts/ring.sh"), before)
+            t.expectEqual(fact(folder + "/skills/till/assets/logo.png"), logo)
+            t.expect((try? String(contentsOfFile: folder + "/agents/lead/AGENTS.md", encoding: .utf8))?.contains("You lead well.") == true, "what changed is written")
+            t.expectEqual(fact(folder + "/agents/lead/AGENTS.md").mode, 0o640, "with the mode it had")
+            t.expectEqual(fact(folder + "/agents/qa/AGENTS.md").mode, 0o600)
         },
     ])
+
+    struct Fact: Equatable, CustomStringConvertible {
+        var bytes: Data
+        var mode: Int
+        var date: Date
+        var description: String { "\(bytes.count) bytes, \(String(mode, radix: 8)), \(date.timeIntervalSince1970)" }
+    }
+
+    static func fact(_ path: String) -> Fact {
+        let a = (try? FileManager.default.attributesOfItem(atPath: path)) ?? [:]
+        return Fact(bytes: FileManager.default.contents(atPath: path) ?? Data(), mode: (a[.posixPermissions] as? NSNumber)?.intValue ?? 0,
+                    date: a[.modificationDate] as? Date ?? .distantPast)
+    }
+
+    /// The shop on a disk, as a person keeps it: a PNG's bytes, a script to run, a PDF.
+    static func shop() -> String {
+        let folder = NSTemporaryDirectory() + "team-merge-\(UUID().uuidString)/shop"
+        func put(_ path: String, _ data: Data, _ mode: Int) {
+            let url = URL(fileURLWithPath: folder + "/" + path)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url)
+            try? FileManager.default.setAttributes([.posixPermissions: mode, .modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: url.path)
+        }
+        for (path, text) in files where TeamFolder.isText(path) { put(path, Data(text.utf8), path.hasPrefix("agents/lead") ? 0o640 : 0o600) }
+        put("skills/till/assets/logo.png", Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF, 0xD8, 0xFE] + (0...255).map(UInt8.init)), 0o644)
+        put("skills/till/scripts/ring.sh", Data("#!/bin/sh\nprintf 'ring\\n'\n".utf8), 0o755)
+        put("projects/first/plan.pdf", Data("%PDF-1.7\n".utf8) + Data([0xC3, 0x28, 0x00]), 0o644)
+        put("agents/lead/notes.bin", Data([0x00, 0x01, 0xFF]), 0o600)
+        return folder
+    }
 }

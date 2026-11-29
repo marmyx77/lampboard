@@ -25,6 +25,7 @@ let suites: [TestSuite] = [
     AnswerCourierSuite.suite,
     ItemDeskSuite.suite,
     ItemModelSuite.suite,
+    OneAnswerSuite.suite,
     TaskRunnerSuite.suite,
     TeamSuite.suite,
     TeamKeysSuite.suite,
@@ -39,5 +40,4 @@ let suites: [TestSuite] = [
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),
 ]
 
-let filter = CommandLine.arguments.dropFirst().first
-exit(TestRunner.runAndReport(suites, filter: filter))
+exit(TestRunner.runAndReport(suites, filters: TestRunner.filters(in: Array(CommandLine.arguments.dropFirst()))))

@@ -205,6 +205,8 @@ public struct RegistroState: Sendable {
     public private(set) var entries: [String: Entry] = [:]
     public private(set) var order: [String] = []
     private var byIdempotency: [String: String] = [:]
+    /// What the first writing under each idempotency key asked.
+    private var saidUnder: [String: String] = [:]
     private var byIdentity: [String: String] = [:]
     /// Lines skipped: unreadable, or about an item nobody wrote.
     public private(set) var skipped = 0
@@ -234,6 +236,13 @@ public struct RegistroState: Sendable {
     }
 
     public subscript(id: String) -> Entry? { entries[id] }
+
+    /// The item of this identity now, and what an idempotency key already wrote.
+    public func current(identity key: String) -> Entry? { byIdentity[key].flatMap { entries[$0] } }
+    public func written(under key: String) -> (entry: Entry, saying: String)? {
+        guard let entry = byIdempotency[key].flatMap({ entries[$0] }), let saying = saidUnder[key] else { return nil }
+        return (entry, saying)
+    }
 
     public var all: [Entry] { order.compactMap { entries[$0] } }
 
@@ -296,13 +305,8 @@ public struct RegistroState: Sendable {
             entries[id] = entry
         case .answered(let item, let option, let text, let seq, let device, let version):
             update(item) { entry in
-                // A problem closes by its probe, never by an answer (§3.3). An
-                // answer that did not arrive in its time is replaced by a newer one.
-                guard entry.isOpen || (Self.undelivered(entry) && at.timeIntervalSince(entry.closed!.at) >= ItemDelivery.patience),
-                      entry.item.kind != .problem else { return }
-                // An answer to an older version of the item does not go
-                // (loopjacking, §7): it was read before the item last changed.
-                if let read = seq, let written = entry.item.seq, read < written { return }
+                // Open, or not arrived in its time, and not read before it changed (D206).
+                guard entry.takesAnswer(seq: seq, at: at) else { return }
                 // To an older version of what it asks: kept, and not an answer (D200).
                 if entry.stale(option: option, version: version) != nil {
                     let words = entry.stale(option: option, text: text, version: version, at: at, device: device)
@@ -595,11 +599,6 @@ public struct RegistroState: Sendable {
         return into
     }
 
-    /// An answer or an undo that has not arrived.
-    private static func undelivered(_ entry: Entry) -> Bool {
-        (entry.closed?.reason == .answered || entry.closed?.reason == .undone) && !entry.delivery.delivered
-    }
-
     /// One answer of a problem's check, from its probe or from «I did it».
     private static func probed(_ entry: inout Entry, ok: Bool?, at: Date) {
         entry.probe.record(ok: ok, at: at)
@@ -624,8 +623,13 @@ public struct RegistroState: Sendable {
     }
 
     private mutating func create(_ item: RegistroItem, at: Date) {
-        if let key = item.idempotencyKey, byIdempotency[key] != nil { return }
+        if let key = item.idempotencyKey {
+            if byIdempotency[key] != nil { return }
+            saidUnder[key] = item.saying
+        }
         if let key = item.identityKey, let id = byIdentity[key], var entry = entries[id] {
+            // Words already read, by another road or a later reading: nothing is asked.
+            if Self.readAgain(entry, item, at: at) { return }
             if let into = joined(entry) {
                 update(into) { Self.signal(&$0, item, at: at) }
                 if let ikey = item.idempotencyKey { byIdempotency[ikey] = id }
@@ -639,6 +643,8 @@ public struct RegistroState: Sendable {
                 if entry.asked.changed(by: item) {
                     entry.personSpokeLast = false
                     if item.steps != nil, entry.asked.steps != ItemAsked(item).steps { entry.ticks = [:] }
+                    // Put off, and it asks something else now: in front of the person again (D206).
+                    if item.edition != nil, entry.asked.shapeChanged(by: item) { entry.snoozedUntil = nil }
                     if item.edition != nil { entry.ask(item, at: at) }
                 }
                 entry.asked = entry.asked.told(item)
@@ -654,7 +660,7 @@ public struct RegistroState: Sendable {
                 // Asked again after the person answered: not asked again — the
                 // answer stands, and the agent reads it (§3.5, P16).
                 entry.count += 1
-            } else if at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow || entry.askedAnew(by: item, at: at) {
+            } else if at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow || entry.askedAnew(by: item, at: at), !Self.owedElsewhere(entry, item) {
                 // Asked anew, what this writing does not say is as it was.
                 let anew = entry.askedAnew(by: item, at: at)
                 let (options, steps, slots) = (entry.item.options, entry.item.steps, entry.item.slots)
@@ -696,6 +702,8 @@ public struct RegistroState: Sendable {
                 entry.item.options = anew && item.options.isEmpty ? options : item.options
                 entry.item.seq = item.seq
                 entry.item.createdAt = item.createdAt
+                entry.item.title = item.title
+                entry.item.detail = item.detail
                 entry.item.owner = item.owner
                 entry.item.source = item.source
                 // The page's words are those of the episode that is open now.

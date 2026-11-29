@@ -124,7 +124,7 @@ public struct ItemAsked: Sendable, Hashable {
 
     public init(_ item: RegistroItem) {
         question = Self.plain(item.title)
-        options = item.options.isEmpty ? nil : item.options.map { Self.join([$0.id, Self.plain($0.label), $0.onlyYou ? "only" : ""]) }.sorted()
+        options = item.options.isEmpty ? nil : item.options.map { Self.join([$0.agentId, Self.plain($0.label), $0.onlyYou ? "only" : ""]) }.sorted()
         let said = item.steps ?? item.step.map { [ItemStep(text: "", command: $0)] }
         steps = said.map { $0.map { Self.join([Self.plain($0.text), $0.command?.trimmed ?? "", $0.link?.url ?? "", $0.who ?? "person"]) } }
         slots = item.slots.map { $0.map(Self.plain) }

@@ -32,17 +32,9 @@ public struct RegistroRound {
         for entry in state.all where entry.isOpen && entry.item.kind == .problem {
             if let key = entry.item.identityKey { open[entry.item.owner.project, default: []].append((key, entry.item.title)) }
         }
-        // Sessions that asked properly in the last half hour: their last words
-        // are not caught a second time (finding 1).
-        var asked: Set<String> = []
-        for entry in state.all where entry.isOpen && entry.item.source.via != "net"
-            && (entry.item.kind == .question || entry.item.kind == .onlyYou)
-            && now.timeIntervalSince(entry.item.createdAt) <= 30 * 60 {
-            entry.item.owner.chain.forEach { asked.insert($0) }
-        }
         let teams = TeamsConfig.load(paths.teamsFile)
         let collector = RegistroCollect(paths: paths)
-        let (captured, memory) = collector.scan(now: now, open: open, asked: asked, memory: collector.loadMemory())
+        let (captured, memory) = collector.scan(now: now, open: open, asked: { state.asked(by: $0, at: $1) }, memory: collector.loadMemory())
         // What the net found goes the way a role's own write goes: in an Org
         // chart team, to the director (finding 10).
         var events = captured.map { event -> RegistroEvent in

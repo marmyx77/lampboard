@@ -251,7 +251,7 @@ public final class NodeSource: V1Source, @unchecked Sendable {
     /// Written to the Registro's file at once, with the device that did it.
     public func act(_ action: RegistroAction, by peer: V1Peer, at now: Date) -> V1Failure? {
         let desk = ItemDesk(paths: paths)
-        if let why = desk.refusal(action, now: now) {
+        if let why = desk.refusal(action, device: peer.device, now: now) {
             desk.keep(action, device: peer.device, now: now)
             return V1Failure(.badRequest, why)
         }
@@ -263,6 +263,8 @@ public final class NodeSource: V1Source, @unchecked Sendable {
             let paths = self.paths
             Thread.detachNewThread { ItemDesk(paths: paths).follow(action, device: device, now: now) }
             return nil
+        } catch let refused as ItemDesk.Refused {
+            return V1Failure(.badRequest, refused.why)
         } catch {
             return V1Failure(.unavailable, "the Registro could not be written: \(error)")
         }

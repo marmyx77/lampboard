@@ -16,7 +16,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$HERE" || exit 2
-export PATH="$HOME/bin:$PATH"
+export PATH="$HOME/bin:/opt/homebrew/bin:$PATH"
 
 DERIVED="${LAMPBOARD_IOS_DERIVED:-/tmp/lbprobe-app-dd}"
 PREFIX="${LAMPBOARD_IOS_SIM_PREFIX:-lbprobe-app}"

@@ -68,7 +68,7 @@ public struct TeamDraft: Sendable, Equatable {
         self.extra = extra
     }
 
-    /// A team read from its folder's files, or a template's: every role on.
+    /// A team read from its folder, or a template's: every role on.
     public init(_ team: TeamPackage, files: [String: String] = [:]) {
         let extra = files.filter { ($0.key.hasPrefix("skills/") || $0.key.hasPrefix("projects/")) && TeamFolder.isText($0.key) }
         self.init(name: team.name, description: team.description, summary: team.summary, mode: team.mode,
@@ -143,16 +143,20 @@ public struct TeamDraft: Sendable, Equatable {
         let team = package(slug: slug)
         let slugs = Set(team.roles.map(\.slug))
         var out = before.map { TeamMerge.files(team, old: $0, source: source) } ?? TeamWriter.files(team)
-        // The template's skills and starter work; what a role that is off
-        // owned passes to the manager, as its open items would (P14).
+        // The template's skills and starter work, as they are; what a role that is off
+        // owned passes to the manager, as its open items would (P14): the project's owner
+        // and the task's assignee, the two that name a role.
         for (path, text) in extra where path.hasPrefix("skills/") || path.hasPrefix("projects/") {
+            let file = (path as NSString).lastPathComponent
+            let keys = file == "PROJECT.md" ? ["owner", "leadAgent"] : file == "TASK.md" ? ["assignee"] : []
             let doc = Frontmatter.parse(text)
-            var lines = text.components(separatedBy: "\n")
-            for key in ["assignee", "owner", "leadAgent"] {
-                guard let named = doc.fields[key]?.text, !slugs.contains(named) else { continue }
-                if let i = lines.firstIndex(where: { $0.hasPrefix(key + ":") }) { lines[i] = "\(key): \(team.manager)" }
+            let passed = keys.filter { key in doc.fields[key]?.text.map { !slugs.contains($0) } ?? false }
+            out[path] = passed.isEmpty ? text : TeamMerge.lines(text) { lines in
+                passed.reduce(lines) { lines, key in
+                    guard let i = lines.firstIndex(where: { $0.hasPrefix(key + ":") }) else { return lines }
+                    return Array(lines[..<i]) + ["\(key): \(team.manager)"] + Array(lines[(i + 1)...])
+                }
             }
-            out[path] = lines.joined(separator: "\n")
         }
         return out
     }

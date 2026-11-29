@@ -99,7 +99,7 @@ struct HubColumnList: View {
                     .padding(.bottom, 3)
             }
             ForEach(list.unchecked) { entry in
-                HubHeading(ref: entry.ref, name: context.name(entry), group: nil, context: context, actions: actions, now: now)
+                HubHeading(ref: entry.ref, name: context.name(entry), group: nil, context: context, actions: actions, now: now).equatable()
                     .padding(.bottom, 3)
             }
             if let filterNote { filterNote }
@@ -130,7 +130,7 @@ struct HubColumnList: View {
         HubNoSessionRow(count: list.noSession.count, open: noneShown) { noneShown.toggle() }
         if noneShown {
             ForEach(list.noSession) { entry in
-                HubHeading(ref: entry.ref, name: context.name(entry), group: nil, isNone: true, context: context, actions: actions, now: now)
+                HubHeading(ref: entry.ref, name: context.name(entry), group: nil, isNone: true, context: context, actions: actions, now: now).equatable()
             }
         }
         }

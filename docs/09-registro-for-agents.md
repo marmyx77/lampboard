@@ -28,8 +28,10 @@ lampd item new --kind question --project <folder name> \
   already there. Give a question a stable `--identity`: asked again after the person
   answered, it is not asked again, and the command prints `<id> already answered:
   <answer>` and, on a line of its own, `Answered on 28 Nov to: «…»`: read it, because other words
-  alone do not ask anew. With other options, steps or pictures it is asked anew; a question that
-  is another one has another `--identity`. Later, `lampd item show --item <id>` says
+  alone do not ask anew. With other options, steps or pictures it is asked anew, in the same item,
+  put off or not; a question that is another one has another `--identity`. `--idempotency` is for
+  the same write sent twice: another one under a used key is refused, exit 1, with the item that
+  has it. Later, `lampd item show --item <id>` says
   whether it is still open, the answer, and how far the answer got («delivery»).
   What the person writes in your conversation never touches an item: when it
   settles one, take your question back with `lampd item withdraw`, and say what you did.
@@ -295,7 +297,9 @@ It reads only the team's files: `TEAM.md`, the sidecar, and what sits under
 The Hub writes a team with `lampd team apply --folder <abs> --files -` (the files as
 `{"files": {path: text}, "remove": [role]}` on standard input): checked before
 anything is written, then registered in `teams.json` with its folder and roles. What was not edited keeps its text:
-keys LampBoard has no name for, comments, order (D220). A
+keys LampBoard has no name for, comments, order (D220). Only a
+file whose bytes change is written, with the mode it had; a file that is not text is
+never written over with nothing (D223). A
 role that leaves passes its open items on, as `lampd item gone` does, and its folder
 is kept under the state directory's `removed-roles/`, never deleted.
 `lampd team live` prints every team as it runs, which the Mac draws in the Hub.
@@ -310,9 +314,9 @@ lampd item new --kind role_proposal --project <folder> --role <you> --title "Add
 ```
 
 It has no default and no deadline: nothing happens unless the person adds it, and
-after seven days unanswered it becomes «Not now». The role is written by the Mac
-app, which then says the yes; a yes from another device closes the item and writes
-no role (D221). In an org chart a role's proposal
+after seven days unanswered it becomes «Not now». The Mac app writes the role, then
+says the yes; a yes from another device is refused, with the reason, and the proposal
+stays open (D221, D223). In an org chart a role's proposal
 goes to the director first, like its questions.
 
 Whatever wakes a director asks the brake first:

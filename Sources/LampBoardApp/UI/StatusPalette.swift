@@ -267,6 +267,10 @@ enum Layout {
     static let headingHeight: CGFloat = 22
     static let lineHeight: CGFloat = 33
     static let slimHeight: CGFloat = 20
+    /// Of a line: its name's and its second line's boxes, and the cell of its grip.
+    static let lineNameHeight: CGFloat = 16.8
+    static let lineSubHeight: CGFloat = 14
+    static let lineGripWidth: CGFloat = 12
     static let groupGap: CGFloat = 4
     static let restingHeight: CGFloat = 22
 

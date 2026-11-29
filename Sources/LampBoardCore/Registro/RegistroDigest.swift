@@ -70,7 +70,7 @@ public enum RegistroDigest {
             lines.append("Deadline fell (\(entry.deadlineOutcome!.rawValue)): \(entry.item.title)")
         }
         for entry in answered(state, project: project, since: since) {
-            lines.append("The person answered: \(entry.item.title) → \(entry.answer ?? "")")
+            lines.append("The person answered: \(entry.item.title) → \(entry.agentAnswer ?? "")")
         }
         let text = lines.joined(separator: "\n")
         let fingerprint = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()

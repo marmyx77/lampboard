@@ -127,7 +127,10 @@ final class HubModel: ObservableObject {
         files.tools = deps.tools
         // A turn of the run loop later: `$selected` speaks before the value is
         // stored, and the centre is worked out from the stored one.
-        $selected.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] id in self?.open(id) }.store(in: &cancellables)
+        $selected.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] id in
+            // Chosen and let go in the same turn: what came after it is what is open.
+            if self?.selected == id { self?.open(id) }
+        }.store(in: &cancellables)
         // A session can become reachable after it is chosen (its tmux pane is
         // learnt every ten seconds, a move ends in a background job), or stop
         // being so: the centre follows, once a second.

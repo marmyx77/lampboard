@@ -207,7 +207,7 @@ public enum TeamFolder {
     }
 
     /// Writes a team's files into `folder`, made when missing; each file whole,
-    /// or not at all. The folders of roles in `removing` are moved into
+    /// or not at all, and only one whose bytes change, with the mode it had. The folders of roles in `removing` are moved into
     /// `keep` (never deleted), under a name of their own.
     public static func write(_ files: [String: String], to folder: String, removing: [String] = [], keep: String? = nil,
                              now: Date = Date()) throws {
@@ -218,11 +218,15 @@ public enum TeamFolder {
                 throw TeamWriteError.outside(path)
             }
             let url = URL(fileURLWithPath: folder).appendingPathComponent(path)
-            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let bytes = Data(files[path]!.utf8), there = fm.contents(atPath: url.path)
             // What the team's reading holds empty — a script, a picture — is on the disk with
-            // its own bytes: never written over with nothing.
-            if files[path]!.isEmpty, !isText(path), fm.fileExists(atPath: url.path) { continue }
-            try Data(files[path]!.utf8).write(to: url, options: .atomic)
+            // its own bytes: never written over with nothing, whoever sends it (D223).
+            if bytes.isEmpty, !isText(path), there != nil { continue }
+            if there == bytes { continue }
+            let mode = (try? fm.attributesOfItem(atPath: url.path))?[.posixPermissions]
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try bytes.write(to: url, options: .atomic)
+            if let mode { try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path) }
         }
         guard !removing.isEmpty else { return }
         let stamp = Int(now.timeIntervalSince1970)

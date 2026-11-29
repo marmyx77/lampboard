@@ -2,7 +2,7 @@ import Foundation
 
 /// A team written over the files it came from: what did not change keeps its text —
 /// the keys LampBoard has no name for, the comments, the order, the quotes — and what
-/// did change is the only line that does (D220: what a person wrote stays).
+/// did change is the only line that does (D220, D223: what a person wrote stays).
 enum TeamMerge {
 
     /// The files of `team`, over `source`, whose team was `old`.

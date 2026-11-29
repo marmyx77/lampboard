@@ -30,7 +30,7 @@ extension RegistroCommand {
                                      "open": entry.isOpen, "count": entry.count, "maybeAnswered": false]
         if let at = entry.messageAt { object["messageInConversation"] = ISO8601DateFormatter().string(from: at) }
         if let closed = entry.closed { object["closed"] = closed.reason.rawValue }
-        if let answer = entry.answer { object["answer"] = answer }
+        if let answer = entry.agentAnswer { object["answer"] = answer }
         if let to = entry.answeredTo(now) { object["answered"] = to }
         if let outcome = entry.deadlineOutcome { object["deadline"] = outcome.rawValue }
         if let until = entry.snoozedUntil { object["snoozedUntil"] = ISO8601DateFormatter().string(from: until) }

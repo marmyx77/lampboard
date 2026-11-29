@@ -95,6 +95,7 @@ let suites: [TestSuite] = [
     TeamMergeSuite.suite,
     ProjectPageSuite.suite,
     TurnCaptureSuite.suite,
+    AnswerOnceSuite.suite,
     LampStyleSuite.suite,
     HoldSuite.suite,
     SpokenAlertSuite.suite,
@@ -226,5 +227,4 @@ let suites: [TestSuite] = [
     MacNodeSyncSuite.suite,
 ]
 
-let filter = CommandLine.arguments.dropFirst().first
-exit(TestRunner.runAndReport(suites, filter: filter))
+exit(TestRunner.runAndReport(suites, filters: TestRunner.filters(in: Array(CommandLine.arguments.dropFirst()))))

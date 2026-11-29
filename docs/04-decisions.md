@@ -7619,79 +7619,6 @@ the real binary, a session's box, an item filed for a role, an answer down the M
 
 **Signal to revisit.** An answer said delivered that its agent never saw; an answer
 brought back for a conversation the person keeps closed on purpose.
-## D202 · Auto is the permission mode of a session LampBoard starts
-
-**Decided** (29 November 2026). A session LampBoard starts, resumes or forks begins
-in Claude Code's Auto unless the person chose otherwise. It amends D169 and D185.
-**Permissions in sessions LampBoard starts** has four choices:
-- **Auto** passes `--permission-mode auto`. It is the default.
-- **Ask** passes `--permission-mode manual`, Claude Code's word for the mode that
-  asks. It used to pass nothing, and nothing is whatever that machine's settings say:
-  bypass where they say bypass, Auto where they say nothing (Claude Code 2.1.283 and
-  later). Allow rules still allow without asking, and the words on screen say so.
-- **Bypass on Shift+Tab** and **Bypass: never ask** pass what they passed. The first
-  starts in Claude Code's own mode, and no longer claims to start asking.
-
-**What is stored is the person's.** Only Settings' picker writes `sessions.permissions`,
-when a choice is made in it; nothing registers a default, migrates it or writes it at
-launch. So a missing value is a choice never made and reads as Auto, and a stored `ask`
-is a choice made and stays Ask. Someone who never opened that picker finds Auto there;
-someone who chose finds their choice. A value nobody knows reads as Ask, never as a
-wider mode.
-
-**One start.** The forms (New session, Attach a project, Resume) choose among the same
-four, beginning with Settings', in place of D185's box: there, bypass is still called
-**Skip permissions**, and the choice is for that session only. A menu keeps **Skipping
-permissions ▸**, and has **In Auto ▸** beside it where Settings start in another mode;
-where they start in Auto, its own starts are that already. LampMaster's `start_session`
-takes `auto`; LampMaster itself still starts in Ask, now said by name. A start whose
-code names no mode starts in Auto (`NewSession.Start`), and a tmux start on another
-machine always carries one: it used to leave it out when nothing was chosen there.
-
-**The phone** starts, resumes and moves in the mode the Mac stored, Auto where it does
-not know it. Bypass is never its default: it is picked there, where the Mac allows it.
-Before, its resumes and moves passed nothing.
-
-**Never a start broken.** A Claude Code that does not know a mode ends before it
-starts. So what starts it first reads `--help` of the `claude` about to run, on that
-machine and in the person's own shell, alias and PATH included, and passes the flag
-only where `--permission-mode` lists the mode (`StartLine.swift`). Not listed, no
-answer, or a shell the check is not written for (it is written for bash, zsh, ksh and
-fish): it starts without, and one line in its terminal says that LampBoard could not
-see that this Claude Code offers the mode. A background start has no terminal yet, and
-the line is in LampBoard's log. The answer is not kept: asking costs 0.08 s on the
-Linux node, in a shell that starts anyway, and an answer kept would need the same shell
-to know which `claude` it is about, or be wrong after a downgrade and break the start.
-
-**Auto refused later.** Anthropic's page on permission modes says that a session whose
-account, model or settings do not allow Auto starts in Manual, and that after 3 blocks
-in a row or 20 in all Auto pauses and asks. Both end in Claude Code's own dialog, and
-the notification of that dialog is what turns the row amber, whatever its mode says:
-the Hub, the node and the phone read that one status. A refused Auto reports `default`
-in its hooks, so the panel's card may answer its asks again. A paused one still reports
-`auto`, so the panel puts up no card (D139) and the answer is given in its terminal.
-
-**Not part of it.** A task of the Registro runs with the permissions its plan gives it
-(`acceptEdits` and a short list of tools, D191). Another agent (D192) has no mode of
-LampBoard's. The commands offered to copy are the person's to run as they are.
-
-**Why.** The person, 29 November 2026: Auto is the default unless they ask to skip.
-They work in many sessions at once and do not want to sit by each one's prompts.
-
-**Measured** by `StartModeSuite`: every line run for real in bash, and in zsh and fish
-where the machine has them, with a `claude` that offers the mode, one older whose help
-says "auto" elsewhere, one whose help fails; here, over there, ending when closed, in
-the background; the pane's shell left after a failure. `claude --help` of 2.1.332 read
-by the same check. `Scripts/test-lampd.sh` starts one in a real tmux pane over ssh.
-
-**Not measured:** a real session refused Auto by its account, and one paused by its
-blocks. What Claude Code does there is its documentation's word, and its 2.1.332 says
-the same ("falling back to default"). A turn Auto's own check stopped for want of a
-verdict ends as a turn does: whether its row should read otherwise needs one seen.
-
-**Signal to revisit:** a start that shows the line on a Claude Code that has Auto (the
-help changed its shape); a row green over a session that Auto stopped.
-
 
 ## D197 · An item is a conversation, and only a word or a check closes it
 
@@ -7822,6 +7749,187 @@ question: the person would have answered one question and the agent read another
 
 **Signal to revisit.** An adapter whose title has a counter, asking anew at every run.
 
+## D202 · Auto is the permission mode of a session LampBoard starts
+
+**Decided** (29 November 2026). A session LampBoard starts, resumes or forks begins
+in Claude Code's Auto unless the person chose otherwise. It amends D169 and D185.
+**Permissions in sessions LampBoard starts** has four choices:
+- **Auto** passes `--permission-mode auto`. It is the default.
+- **Ask** passes `--permission-mode manual`, Claude Code's word for the mode that
+  asks. It used to pass nothing, and nothing is whatever that machine's settings say:
+  bypass where they say bypass, Auto where they say nothing (Claude Code 2.1.283 and
+  later). Allow rules still allow without asking, and the words on screen say so.
+- **Bypass on Shift+Tab** and **Bypass: never ask** pass what they passed. The first
+  starts in Claude Code's own mode, and no longer claims to start asking.
+
+**What is stored is the person's.** Only Settings' picker writes `sessions.permissions`,
+when a choice is made in it; nothing registers a default, migrates it or writes it at
+launch. So a missing value is a choice never made and reads as Auto, and a stored `ask`
+is a choice made and stays Ask. Someone who never opened that picker finds Auto there;
+someone who chose finds their choice. A value nobody knows reads as Ask, never as a
+wider mode.
+
+**One start.** The forms (New session, Attach a project, Resume) choose among the same
+four, beginning with Settings', in place of D185's box: there, bypass is still called
+**Skip permissions**, and the choice is for that session only. A menu keeps **Skipping
+permissions ▸**, and has **In Auto ▸** beside it where Settings start in another mode;
+where they start in Auto, its own starts are that already. LampMaster's `start_session`
+takes `auto`; LampMaster itself still starts in Ask, now said by name. A start whose
+code names no mode starts in Auto (`NewSession.Start`), and a tmux start on another
+machine always carries one: it used to leave it out when nothing was chosen there.
+
+**The phone** starts, resumes and moves in the mode the Mac stored, Auto where it does
+not know it. Bypass is never its default: it is picked there, where the Mac allows it.
+Before, its resumes and moves passed nothing.
+
+**Never a start broken.** A Claude Code that does not know a mode ends before it
+starts. So what starts it first reads `--help` of the `claude` about to run, on that
+machine and in the person's own shell, alias and PATH included, and passes the flag
+only where `--permission-mode` lists the mode (`StartLine.swift`). Not listed, no
+answer, or a shell the check is not written for (it is written for bash, zsh, ksh and
+fish): it starts without, and one line in its terminal says that LampBoard could not
+see that this Claude Code offers the mode. A background start has no terminal yet, and
+the line is in LampBoard's log. The answer is not kept: asking costs 0.08 s on the
+Linux node, in a shell that starts anyway, and an answer kept would need the same shell
+to know which `claude` it is about, or be wrong after a downgrade and break the start.
+
+**Auto refused later.** Anthropic's page on permission modes says that a session whose
+account, model or settings do not allow Auto starts in Manual, and that after 3 blocks
+in a row or 20 in all Auto pauses and asks. Both end in Claude Code's own dialog, and
+the notification of that dialog is what turns the row amber, whatever its mode says:
+the Hub, the node and the phone read that one status. A refused Auto reports `default`
+in its hooks, so the panel's card may answer its asks again. A paused one still reports
+`auto`, so the panel puts up no card (D139) and the answer is given in its terminal.
+
+**Not part of it.** A task of the Registro runs with the permissions its plan gives it
+(`acceptEdits` and a short list of tools, D191). Another agent (D192) has no mode of
+LampBoard's. The commands offered to copy are the person's to run as they are.
+
+**Why.** The person, 29 November 2026: Auto is the default unless they ask to skip.
+They work in many sessions at once and do not want to sit by each one's prompts.
+
+**Measured** by `StartModeSuite`: every line run for real in bash, and in zsh and fish
+where the machine has them, with a `claude` that offers the mode, one older whose help
+says "auto" elsewhere, one whose help fails; here, over there, ending when closed, in
+the background; the pane's shell left after a failure. `claude --help` of 2.1.332 read
+by the same check. `Scripts/test-lampd.sh` starts one in a real tmux pane over ssh.
+
+**Not measured:** a real session refused Auto by its account, and one paused by its
+blocks. What Claude Code does there is its documentation's word, and its 2.1.332 says
+the same ("falling back to default"). A turn Auto's own check stopped for want of a
+verdict ends as a turn does: whether its row should read otherwise needs one seen.
+
+**Signal to revisit:** a start that shows the line on a Claude Code that has Auto (the
+help changed its shape); a row green over a session that Auto stopped.
+
+## D206 · One question from one turn is one item, and the first answer is its answer
+
+**Decided.** A question reaches the Registro by more than one road: the executor reads it
+in a run's result, the net reads it again in that run's transcript, the agent may also have
+written it with `lampd item new`. A later reading of it is not a second asking, and it
+takes back no answer.
+
+- **The same turn** is known by the provider's id of its message, which the run's stream
+  and the conversation's file both carry: one write, whichever road comes first. Where the
+  id says nothing, words read in the same conversation that were said before the answer are
+  the words it answered. A fork's copy of the conversation is the same message. Said after it, one second or a day, they are a new question. A
+  task that asks by a road that came second still waits on that item.
+- **What was asked with `lampd item new`** is judged as it stood when the turn's last words
+  were said, not when the net reads them: answered in between, it was asked all the same.
+  The same words in a block are not a second question either.
+- **Another conversation's** same words, while the first one's answer is on its way, are a
+  question of their own: that answer still goes.
+- **A second answer is refused**, and says the first: *already answered "Blue" from Mac:
+  that answer stands*. The check and the write are one step (`ItemDesk`), so of two devices
+  that press together one is told; the command, the Mac's link, the phone's `v1` and its
+  action key all go through it. The phone reads only what a command prints, so there the
+  reason is printed too. A push has no answer to give. The same answer from the same
+  device is a retry and is taken as done. An answer the page says did not arrive is given
+  again, as before (D196). An answer to a closed item, to a problem, or with an option the
+  item no longer has, is refused too instead of being dropped.
+- **Another write under a used `--idempotency`** is refused with exit 1 and names the item
+  that has the key. The same write (kind, title, step and options; its dates are not
+  compared) is still the same item, with exit 0.
+- **An open question asked again with other options** (same `--identity`) is the new one:
+  the old is withdrawn and the same item opens again with them, put off or not. Its options
+  have ids of their own (`a@2`), so that a press on a page read before is refused; the agent
+  always reads its own id (`a`).
+
+**Beside D200**, which counts the versions of what an item asks. Both hold:
+
+- An open question with other options is D200's new version, in place: `lampd` writes no
+  withdrawal for it any more, and the row says the option's number. It comes back if it was put
+  off. What 2.6.2 left (the number in the item's own options) is read as it was left; the same
+  question asked again asks nothing, and the next version is past that number, so that a press
+  on the page 2.6.2 drew is never the next question's.
+- Answered, then asked with other options, steps or pictures: asked anew (D200). With other
+  words only, the answer stands. Either way a later reading of the words of before opens
+  nothing and takes nothing back.
+- An answer to what the item asked before is refused before it is written and while it is
+  written, and when the last answer did not arrive too; its words are kept.
+- An answer's retry carries the same pictures. Another picture is another answer.
+
+**Why.** The loops bench of 29 November 2026, on 2.6.1: a director's question answered one
+minute after it was asked was lost 6 times out of 6, the item opened again as ×2 and the
+answer gone; the same answer at seven minutes always arrived. Two devices' answers both
+exited 0. A write under a used key was dropped with exit 0. A question put off and asked
+with other options stayed hidden.
+
+**Measured** by `AnswerOnceSuite` and lampd's `OneAnswerSuite`, the second with the real
+binary; `bite.sh` breaks each rule. The bench's own scenarios, real `lampd` under systemd
+with a fake agent, before and after.
+
+**Not part of it.** Two conversations of one project that ask the same words in a block
+while neither is answered are still one item, owned by the first. A run that writes with
+`lampd item new` and repeats the words in a block of the same turn files both.
+
+**Signal to revisit.** A question seen twice from one turn; an answer refused on a page that
+offered it.
+
+## D207 · Work nobody will pick up is one signal per project
+
+**Decided.** The assigned-work invariant's absences are one problem per project
+(`<project>:absence`): failing while there is any, passing, and so closing, when there is
+none. Its detail names the first three; the project's team page lists them as they are now.
+A `blocked` item with no reason of its own is an absence only when nothing will look at it:
+
+- with an Org chart director that `lampd` starts, and whose last run did not fail, it is in
+  that director's digest and waits for it. A director that keeps silent is already one
+  problem of its own, *Director not responding*;
+- with the director's note it is answered, and no absence;
+- with no director, or one whose last run failed or was cut short, it is one: nothing starts
+  that director again by itself.
+
+The one problem per item that 2.6.1 wrote gets a passing check, and closes.
+
+**Why.** On the same bench, 500 blocked items made 500 cards, 4,760 of the Registro's
+6,260 lines were their checks, and an item its director had settled stayed broken.
+
+**Signal to revisit.** A blocked item nobody looked at for a day with no signal; a signal
+that stays with nothing under it.
+
+## D208 · On a node, an ask of a session in Auto is nobody's to answer
+
+**Decided** (29 November 2026). `lampd` keeps the mode each session's hooks last said,
+as the Mac does (D139). A `/check` of a session in `auto`, `dontAsk` or
+`bypassPermissions` gets the unsigned `ask` at once: its own decider decides. The Mac is
+not asked, the row does not turn amber, nothing is written in the journal. A mode not
+heard yet, and the modes that ask, are as before. A question the agent puts (`/question`)
+is the person's in every mode.
+
+**Why.** The Mac answered such an ask at once, and the node did not know it: it turned
+the row amber with the command's text until the answer came back. On the phone's terminal
+the question came up and went at every command. Measured on a session in Auto with
+subagents: 779 ambers in 47 minutes, every one shorter than fifteen seconds, none of them
+a person's; and each command waited the round trip before its classifier was asked.
+
+**The limit** is D139's: a subagent whose definition gives it a mode of its own is judged
+by the last mode its session reported. A wrong guess ends in the session's own dialog,
+whose notification turns the row amber.
+
+**Signal to revisit:** an ask a person should have seen in the panel, sent to its terminal
+because the mode kept was old.
+
 ## D220 · A control that does nothing is drawn not active, with its reason, or is taken out
 
 **Decided.** No control, sentence, menu, `--help` line or document promises an effect that
@@ -7859,8 +7967,9 @@ change, with a case from the gesture to the effect.
 **Decided.** *Add*, in the team column or in the Mac's Inbox, writes the role into the team's
 folder first and answers the proposal after. A role that could not be written leaves its
 proposal open, with the reason; one written whose yes did not go is not written twice. The
-option itself says what it does (`RoleProposal.addDetail`): from another device the yes closes
-the item and no role is written, because only the Mac writes one today.
+option itself says what it does (`RoleProposal.addDetail`): only the Mac writes one today, and
+a yes from another device is refused with the proposal open (D223; until 2.6.1 it closed the
+item and no role was written).
 
 **Why.** The yes was said first, so a write that failed closed the proposal with no role, and
 nobody was told.
@@ -7900,3 +8009,42 @@ team of a Mac that has none.
 
 **Signal to revisit.** A key that gains a reader: its setter opens in the change that brings
 the reader. A control that does nothing in a way none of the three sees.
+
+## D223 · Changing a team writes only what changed, and never a file it did not read
+
+**Decided** (29 November 2026). *Change team…*, *+ Add role*, *Add* on a proposal and the
+settings of *How it works* write over the files a team came from (`TeamMerge`): a key edited
+is the only line that changes. Keys LampBoard has no name for, comments, order, quotes and
+line ends stay. A file whose bytes are the same is not written, so its date and mode stay;
+one that changes keeps its mode. A team's scripts and pictures are not sent and not written,
+and `lampd team apply` does not write one over with nothing either, whichever Mac sends it. A
+skill's own `owner` is its own: only a project's owner and a task's assignee pass to the
+manager when their role leaves.
+
+**Why.** A team's reading keeps the text of `.md`, `.yaml` and `.yml` files and holds every
+other file of the folder as an empty text, because nothing there reads it. The sheets wrote
+back all they had read under `skills/` and `projects/`. From 2.5.0 to 2.6.1 each of those
+writes left every script, picture and other file there at **zero bytes** and mode 644, on this
+Mac and on a machine; rewrote `TEAM.md`, each `AGENTS.md` and the sidecar without the keys and
+comments LampBoard does not know; and changed a skill's `owner` that was no role.
+
+**Which teams may be hurt.** A folder with a `TEAM.md`, whose `skills/` or `projects/` hold a
+file that is not `.md`, `.yaml` or `.yml`, and whose team was written with one of those gestures
+by 2.5.0 to 2.6.1. A team only made from a template has no such file. Other files under `agents/`
+and the rest of the project were never touched. To look, changing nothing:
+
+```sh
+find <project>/skills <project>/projects -type f -size 0 ! -name '*.md' ! -name '*.yaml' ! -name '*.yml'
+git -C <project> log --oneline --stat -- TEAM.md .lampboard.yaml agents skills projects
+```
+
+An empty file listed there that should not be empty is one of them; git, where the folder has
+one, has it as it was (`git show <commit>:<path>`). Without git, or a backup, its content is gone.
+
+**A yes to a proposed role is the Mac's.** Only the Mac app writes a role into a team. A yes
+from the phone, a v1 device or a terminal closed the proposal, and no role was written: it is
+now refused, with its reason where the device reads it (the iPhone reads the command's
+standard output alone), and the proposal stays open. *Not now* is taken from anywhere.
+
+**Signal to revisit:** a file of a team whose bytes or mode changed and nobody edited it; the
+node writing the role itself, when every device's yes can be taken.

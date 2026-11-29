@@ -16,7 +16,7 @@ extension AnswerCourier {
                 + "if it cannot be put back, say why with lampd item note." + late + closing(entry.item.id)
         }
         guard entry.closed?.reason == .answered, let answer = entry.answer?.trimmed, !answer.isEmpty else { return nil }
-        let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.id))" } ?? answer
+        let said = entry.item.options.first { $0.id == answer }.map { "\($0.label) (option \($0.agentId))" } ?? answer
         let title = Self.title(entry)
         let with = pictures.isEmpty ? "" : "\nPictures: " + pictures.joined(separator: ", ")
         let stop = said.last.map { ".!?".contains($0) } == true ? "" : "."

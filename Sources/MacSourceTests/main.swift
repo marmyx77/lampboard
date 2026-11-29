@@ -2,7 +2,7 @@ import Foundation
 import ProtocolConformance
 import TestKit
 
-// The Mac as a source for the phone (W5): `MacSourceTests [filter]`. The domain
+// The Mac as a source for the phone (W5): `MacSourceTests [filter]…`. The domain
 // suites, then the server in this process on loopback, reached by a phone made
 // of NodeLink — the conformance battery over a real ssh, the doors of the
 // server, the PTY bridge on a tmux server of its own. Runs on the Mac gate and
@@ -44,7 +44,7 @@ default:
     break
 }
 
-let filter = CommandLine.arguments.dropFirst().first
+let filters = TestRunner.filters(in: Array(CommandLine.arguments.dropFirst()))
 let suites: [TestSuite] = [
     MacRequestSuite.suite,
     MacPolicySuite.suite,
@@ -71,7 +71,7 @@ func runWithServer(_ suites: [TestSuite]) -> Int32 {
         MacServerSuite.suite(harness),
         MacBridgeSuite.suite(harness),
     ]
-    let code = TestRunner.runAndReport(all, filter: filter)
+    let code = TestRunner.runAndReport(all, filters: filters)
     harness.stop()
     return code
 }

@@ -108,7 +108,7 @@ struct RowDragState {
 }
 
 /// State of the preferences that concern one row.
-struct RowFlags {
+struct RowFlags: Equatable, Sendable {
     let isHidden: Bool
     let isMuted: Bool
     let isCalm: Bool
@@ -130,6 +130,45 @@ struct RowFlags {
     var canMoveDown = true
 }
 
+/// Where a dragged row is drawn now, as a value: what a row that has not changed is told
+/// apart by.
+struct RowDragMark: Equatable, Sendable {
+    let offset: CGFloat
+    let isDragged: Bool
+    let movable: Bool
+
+    init(_ drag: RowDragState?) {
+        offset = drag?.offset ?? 0
+        isDragged = drag?.isDragged ?? false
+        movable = drag != nil
+    }
+}
+
+extension RowActions {
+    /// What a conversation's menu offers that nothing of its line says: where it runs and
+    /// what can be done to it. The menu is written when the line is drawn.
+    func menuStamp(_ session: SessionState) -> String {
+        "\(liveTarget(session)?.command ?? "-") \(canEnd(session)) \(canMoveHere(session))"
+    }
+}
+
+/// What a row's handle does, kept where it is always today's. A row that has not changed is
+/// not drawn again (`RowDragMark`), and a handle that carried the list of when it was drawn
+/// put a project where it would have gone then.
+@MainActor
+final class RowDragDesk {
+    private var latest: [String: RowDragState] = [:]
+
+    /// The same as `state`, with handles that ask what the last drawing said.
+    func standing(_ key: String, _ state: RowDragState?) -> RowDragState? {
+        latest[key] = state
+        guard let state else { return nil }
+        return RowDragState(offset: state.offset, isDragged: state.isDragged,
+                            onChanged: { [weak self] in self?.latest[key]?.onChanged($0) },
+                            onEnded: { [weak self] in self?.latest[key]?.onEnded() })
+    }
+}
+
 /// One row of the column: a light and, in expanded mode, the project name with
 /// the time of the last activity.
 struct TrafficLightRow: View {
@@ -143,6 +182,10 @@ struct TrafficLightRow: View {
     var drag: RowDragState? = nil
     /// One conversation of a project, under its heading (D195).
     var line: PanelLine? = nil
+    /// What a line says now, for whoever asks whether it has to be drawn again.
+    var spoken = ""
+    var mark = RowDragMark(nil)
+    var siblings: [String] = []
 
     @State private var hovering = false
     /// The conversation open in the Hub, marked like a hover (D150).
@@ -151,6 +194,21 @@ struct TrafficLightRow: View {
     @State private var hoveringFolder = false
 
     private var isDragged: Bool { drag?.isDragged ?? false }
+
+    private var time: some View {
+        Text(timeLabel)
+            .font(.system(size: line == nil ? 12 : 11, weight: .regular, design: .rounded))
+            // The hierarchy against the name comes from the font weight,
+            // not from fading the color: on a dark vibrant surface
+            // `.tertiary` becomes illegible, and a timestamp you can't
+            // read takes up space without saying anything.
+            .foregroundStyle(StatusPalette.timeColor)
+            .lineLimit(1)
+            // Stops a long name from squeezing out the timestamp: the
+            // timestamp has priority, it's the information read in passing.
+            .layoutPriority(1)
+            .monospacedDigit()
+    }
 
     private var activity: String { RowActivity.line(for: row, now: now) }
 
@@ -185,7 +243,7 @@ struct TrafficLightRow: View {
                 // Two lines in the wide panel (D76): the name and its time, and
                 // under them what the session is doing now — the phrase the card
                 // would take a hover to say.
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: line == nil ? 1 : 0) {
                     HStack(spacing: 7) {
                         Text(row.displayName)
                             // Twelve points, not eleven. The point came out of the
@@ -254,27 +312,20 @@ struct TrafficLightRow: View {
 
                         Spacer(minLength: 4)
 
-                        Text(timeLabel)
-                            .font(.system(size: line == nil ? 12 : 11, weight: .regular, design: .rounded))
-                            // The hierarchy against the name comes from the font weight,
-                            // not from fading the color: on a dark vibrant surface
-                            // `.tertiary` becomes illegible, and a timestamp you can't
-                            // read takes up space without saying anything.
-                            .foregroundStyle(StatusPalette.timeColor)
-                            .lineLimit(1)
-                            // Stops a long name from squeezing out the timestamp: the
-                            // timestamp has priority, it's the information read in passing.
-                            .layoutPriority(1)
-                            .monospacedDigit()
+                        if line == nil { time }
                     }
+                    .frame(height: line == nil ? nil : Layout.lineNameHeight)
                     if !flags.singleLine {
                         Text(activity)
                             .font(.system(size: 10, design: .rounded))
                             .foregroundStyle(StatusPalette.timeColor)
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .frame(height: line == nil ? nil : Layout.lineSubHeight)
                     }
                 }
+                // Under a heading the time is beside both lines, not on the first.
+                if line != nil { time }
 
                 // Appears under the pointer and takes eighteen points off the
                 // name while it is there. That cost is the whole argument: the
@@ -289,7 +340,7 @@ struct TrafficLightRow: View {
                     handle(drag)
                 } else if line != nil {
                     // The times stay in line: a director's row is not moved.
-                    Color.clear.frame(width: 14, height: 1)
+                    Color.clear.frame(width: Layout.lineGripWidth, height: 1)
                 }
             }
         }
@@ -431,10 +482,8 @@ struct TrafficLightRow: View {
             AgentGrip(harness: line?.member.session.harness, bright: hovering || drag.isDragged, height: height)
                 .allowsHitTesting(false)
         }
-        .frame(width: 14, height: height)
+        .frame(width: line == nil ? 14 : Layout.lineGripWidth, height: height)
     }
-
-
 
     // MARK: - Interaction
 
@@ -502,7 +551,7 @@ struct TrafficLightRow: View {
         if isSample {
             Button("Remove the samples", action: actions.removeSamples)
         } else if let line {
-            ConversationMenu(context: actions.conversation(line.member, line.project, line.director, actions))
+            HubConversationMenu(member: line.member, row: line.project, director: line.director, actions: actions)
         } else {
             realMenu
         }
@@ -682,4 +731,13 @@ struct PanelRowMenu: View {
 
     /// Where a session LampBoard has no terminal into runs, for «Show in …».
     private static func elsewhere(_ session: SessionState) -> String { TrafficLightRow.elsewhere(session) }
+}
+
+/// A line of the panel drawn again only when something of it changed: every hook of any
+/// session draws the column, and a column of forty lines is thirty-nine that did not change.
+extension TrafficLightRow: Equatable {
+    nonisolated static func == (a: TrafficLightRow, b: TrafficLightRow) -> Bool {
+        a.row == b.row && a.compact == b.compact && a.now == b.now && a.flags == b.flags && a.mark == b.mark
+            && a.spoken == b.spoken && a.siblings == b.siblings
+    }
 }

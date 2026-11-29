@@ -222,6 +222,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "answer": model.deps.bar?.answer ?? NSNull(),
             "askEntries": model.ask.entries.map { model.ask.words($0).title },
             "tooltips": sidebarHost.map { Tooltip.words(under: $0.view) } ?? [],
+            "menuOn": HubTestDrop.menu,
             "columnClick": HubHeading.lastClick ?? NSNull(),
             "alerts": Alerts.said,
             "boxes": sidebarHost.map { Tooltip.boxes(under: $0.view) } ?? [],
@@ -511,6 +512,13 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             model.deps.panel()?.testClick(on, keys: o["keys"] as? [String] ?? [], clicks: o["clicks"] as? Int ?? 1)
         }
         if let o = wish["panelDrag"] as? [String: Any], let on = o["on"] as? String, let onto = o["onto"] as? String { model.deps.panel()?.testDrag(on, onto: onto) }
+        if let o = wish["menuOn"] as? [String: String], let words = o["on"], let window {
+            if o["where"] == "panel" {
+                model.deps.panel()?.testMenu(words)
+            } else if let view = Tooltip.anchor(under: sidebarHost?.view, startingWith: words) {
+                HubTestDrop.readMenu(of: view, in: window)
+            }
+        }
         if wish["panelSummon"] as? Bool == true { model.deps.panel()?.summon() }
         // A project dragged onto another, by what each heading's card says first.
         if let o = wish["dragProject"] as? [String: Any], let name = o["project"] as? String, let onto = o["onto"] as? String, let host = sidebarHost?.view,

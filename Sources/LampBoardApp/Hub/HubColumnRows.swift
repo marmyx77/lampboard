@@ -17,6 +17,7 @@ struct HubProjectGroup: View {
     let focusedSession: String?
     let measured: Bool
     @State private var gripped: (id: String, translation: CGFloat)?
+    @State private var desk = RowDragDesk()
 
     private var row: ColumnRow { group.row }
     private var director: String? { group.row.sessions.first { context.directors.contains($0.id) }?.id }
@@ -26,7 +27,7 @@ struct HubProjectGroup: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) {
                 HubHeading(ref: row.hubRef, name: HubRows.name(row), group: group, context: context, actions: actions, now: now,
-                           flags: flags, moves: moves, onDragged: { HubDragBoard.shared.dragged = .project(row.id) })
+                           flags: flags, moves: moves, onDragged: { HubDragBoard.shared.dragged = .project(row.id) }).equatable()
                 // An ask of one that is folded, if there is ever one, is never out of sight.
                 if let queue, !foldedIds.isEmpty { InlineAskView(queue: queue, sessionIds: foldedIds) }
             }
@@ -45,9 +46,14 @@ struct HubProjectGroup: View {
     }
 
     private func line(_ member: RowSession, at index: Int) -> some View {
-        HubConversationLine(member: member, row: row, director: director, calm: flags.isCalm, modInUse: flags.modInUse,
-                            conflict: conflict, isFocused: focusedSession == member.id, actions: actions, queue: queue, now: now,
-                            drag: grip(member, at: index), onDragged: { HubDragBoard.shared.dragged = .line(member.id, project: row.id) })
+        let drag = desk.standing(member.id, grip(member, at: index))
+        let card = ColumnRow(id: member.id, workspace: member.session.workspace, sessions: [member.session], alias: member.name)
+        return HubConversationLine(member: member, row: row, director: director, calm: flags.isCalm, modInUse: flags.modInUse,
+                                   conflict: conflict(card), isFocused: focusedSession == member.id, actions: actions, queue: queue, now: now,
+                                   drag: drag, onDragged: { HubDragBoard.shared.dragged = .line(member.id, project: row.id) },
+                                   says: HubProjectRow.line(member.session), clock: HubProjectRow.clock(member.session),
+                                   mark: RowDragMark(drag), siblings: row.members.map(\.id) + group.lines.map(\.id) + [actions.menuStamp(member.session)])
+            .equatable()
             .hubFrame("l:" + member.id, measured)
     }
 
@@ -93,15 +99,22 @@ struct HubConversationLine: View {
     var director: String?
     var calm = false
     var modInUse = false
-    var conflict: (ColumnRow) -> String? = { _ in nil }
+    var conflict: String?
     var isFocused = false
     let actions: RowActions
     var queue: WaitingQueueModel?
     let now: Date
     var drag: RowDragState?
     var onDragged: () -> Void = {}
+    /// Its line and its time, which move without it.
+    let says: String
+    let clock: String
+    var mark = RowDragMark(nil)
+    var siblings: [String] = []
     @Environment(\.hubSelection) private var hubSelection
     @State private var hovering = false
+    /// The pointer on «…»: its menu is written again as it is reached.
+    @State private var reaching = false
 
     private var session: SessionState { member.session }
     private var selected: Bool { hubSelection == member.id }
@@ -126,7 +139,7 @@ struct HubConversationLine: View {
                 .contextMenu { HubConversationMenu(member: member, row: row, director: director, actions: actions) }
                 .tooltip(RowSummary.of(card, now: now, revealable: false, place: .hubConversation))
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel([member.name, session.status.label, HubProjectRow.line(session),
+                .accessibilityLabel([member.name, session.status.label, says,
                                      session.context.map { "context " + $0.label }].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { actions.openSession(member) }
@@ -158,10 +171,10 @@ struct HubConversationLine: View {
                     }
                     .frame(height: Self.nameBox, alignment: .top)
                     Spacer(minLength: 0)
-                    HubLineTime(session: session)
+                    HubLineTime(session: session, clock: clock)
                 }
                 HStack(spacing: 4) {
-                    Text(HubProjectRow.line(session)).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail).drawn("l.sub:\(member.name)")
+                    Text(says).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail).drawn("l.sub:\(member.name)")
                     grip
                 }
             }
@@ -180,7 +193,7 @@ struct HubConversationLine: View {
                 .frame(height: Self.slimBox, alignment: .top)
                 Spacer(minLength: 0)
                 grip
-                HubLineTime(session: session)
+                HubLineTime(session: session, clock: clock)
             }
         }
     }
@@ -203,7 +216,8 @@ struct HubConversationLine: View {
             Menu { HubConversationMenu(member: member, row: row, director: director, actions: actions) } label: { MockDots() }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .foregroundStyle(HubPalette.faint).padding(.leading, 4).padding(.horizontal, 2)
-                .opacity(hovering ? 1 : 0)
+                .opacity(hovering || reaching ? 1 : 0)
+                .onHover { reaching = $0 }
                 .accessibilityLabel("Menu").accessibilityIdentifier("sub.menu.\(member.id.prefix(8))")
         }
     }
@@ -211,7 +225,7 @@ struct HubConversationLine: View {
     private var cacheMinutes: Int? { session.status.isWaitingOnPerson ? CacheClock.minutesLeft(session.context, now: now) : nil }
 
     private var marked: Bool {
-        session.activeSubagents > 0 || cacheMinutes != nil || isFocused || card.unreadBadge != nil || conflict(card) != nil
+        session.activeSubagents > 0 || cacheMinutes != nil || isFocused || card.unreadBadge != nil || conflict != nil
     }
 
     /// The marks the panel's row shows while their condition holds, each with its words
@@ -221,7 +235,7 @@ struct HubConversationLine: View {
         if let minutes = cacheMinutes {
             MockMark(text: "⟳\(minutes)m", words: "The prompt cache stays warm \(minutes) more minutes: an answer now rereads this conversation cheaply")
         }
-        if let conflict = conflict(card) { MockMark(symbol: "exclamationmark.triangle.fill", color: HubPalette.red, words: conflict) }
+        if let conflict { MockMark(symbol: "exclamationmark.triangle.fill", color: HubPalette.red, words: conflict) }
         if isFocused {
             MockMark(symbol: "pin.fill", color: Color(hub: 0x40C7B8), words: "In focus: the other sessions' notifications wait until you take it off")
         }
@@ -231,10 +245,21 @@ struct HubConversationLine: View {
     }
 }
 
+/// Drawn again only when something of it changed: every hook of any session draws the
+/// column, and a column of forty lines is thirty-nine that did not change.
+extension HubConversationLine: Equatable {
+    nonisolated static func == (a: HubConversationLine, b: HubConversationLine) -> Bool {
+        a.member == b.member && a.says == b.says && a.clock == b.clock && a.director == b.director && a.calm == b.calm
+            && a.modInUse == b.modInUse && a.conflict == b.conflict && a.isFocused == b.isFocused && a.now == b.now
+            && a.mark == b.mark && a.siblings == b.siblings
+    }
+}
+
 /// `.tm` of a line: the panel's ring with the model's letter where the mock writes the
 /// figure, then the time. The machine is its heading's.
 struct HubLineTime: View {
     let session: SessionState
+    let clock: String
 
     var body: some View {
         HStack(spacing: 0) {
@@ -242,7 +267,7 @@ struct HubLineTime: View {
                 HubContextRing(session: session)
                 Text(" · ").css(11)
             }
-            Text(HubProjectRow.clock(session)).css(11).monospacedDigit()
+            Text(clock).css(11).monospacedDigit()
         }
         .foregroundStyle(HubPalette.faint).fixedSize()
         .drawn("l.tm:\(session.id.prefix(8))")
@@ -254,8 +279,19 @@ struct HubLineTime: View {
 struct HubConversationMenu: View {
     let member: RowSession
     let row: ColumnRow
-    var director: String?
+    let director: String?
     let actions: RowActions
+    /// SwiftUI writes a menu again only when what it is made from changed: with the
+    /// conversation alone, it went on saying where it no longer runs.
+    private let stamp: String
+
+    init(member: RowSession, row: ColumnRow, director: String? = nil, actions: RowActions) {
+        self.member = member
+        self.row = row
+        self.director = director
+        self.actions = actions
+        stamp = actions.menuStamp(member.session)
+    }
 
     var body: some View { ConversationMenu(context: actions.conversation(member, row, director, actions)) }
 }
