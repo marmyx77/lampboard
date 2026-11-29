@@ -1,23 +1,23 @@
 # Code map
 
-~173,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~177,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  53,949 lines · 354 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    42,853 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  32,532 lines · 190 files   2147 cases, instantaneous
-  LampBoardE2E/    8,644 lines · 34 files   277 cases, the real binary
+  LampBoardCore/  55,271 lines · 360 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    43,925 lines · 229 files   shell: AppKit, network, windows
+  LampBoardTests/  33,243 lines · 192 files   2178 cases, instantaneous
+  LampBoardE2E/    8,900 lines · 35 files   288 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         15,212 lines · 138 files   lampd: the Linux machine's service
-  LampD/              787 lines · 1 files   lampd's command line
-  LampDTests/         11,053 lines · 45 files   lampd's suite, on Linux
+  LampDKit/         15,264 lines · 138 files   lampd: the Linux machine's service
+  LampD/              788 lines · 1 files   lampd's command line
+  LampDTests/         11,268 lines · 46 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2408,6 +2408,16 @@ last words on it, the reply not looked at.
 The new Inbox's list (D201): the tabs and their numbers, the sections, the lead, what a row
 says, the next item, the column's line, the headline other pages point with.
 
+### `InboxDesk.swift` · `AttentionSource.swift` · `InboxBlocked.swift`
+How the list is looked at (D354): the groups, the order, the filters as chips, the three kept
+views, what is remembered, what was settled without the person; where an item comes from, how
+urgent it is, how it ended; somebody's work that is stopped, and what it waits for.
+
+### `ItemHide.swift` · `InboxHides.swift` · `InboxClose.swift`
+What matters of an item and what brings it back when it is put away or put off (D350), the
+ninety days (D351), by when, the four reasons nothing is new in it; what is put away here and
+not heard back, with its Undo; the menu to close, what is withdrawn in bulk, why it is here (D352).
+
 ### `InboxItem.swift` · `InboxTrip.swift` · `ItemButton.swift`
 One item as a conversation: who it is with, what it asks, what can be done, its thread, where
 the next words go; the boxes that say where the last ones are, and the details. Every button
@@ -3088,6 +3098,15 @@ conversation opened from it, and what is told of a line typed there; the tests' 
 The page as the approved mock draws it: the views and rows; an item's header and words; what
 it asks, its buttons and their sheets; the boxes with their rail.
 
+### `HubListFeed.swift` · `HubListLook.swift` · `HubListRows.swift` · `HubListStyle.swift` · `HubListTest.swift`
+The list as mock 2 draws it (D354): what the person does to it, its View panel, chips, receipts
+and states; a group's heading, the place of a row put away, those with nothing new; its notes,
+fields and menus; its picture for the tests.
+
+### `HubListClose.swift` · `HubArchive.swift`
+Under an item: by when, the menu to close, the withdrawal and why it is here; the places of
+Done, and what brings an archived or expired item back.
+
 ### `HubInboxThread.swift` · `HubInboxEditor.swift` · `HubInboxParts.swift` · `HubInboxStyle.swift`
 The conversation, the composer and the details; its field, which sends on Return, takes
 pictures, and never takes the keys by itself; the frozen act, the lamps, the thumbnails; the
@@ -3524,7 +3543,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2147 cases
+## `LampBoardTests/` — 2178 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3800,7 +3819,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 277 cases
+## `LampBoardE2E/` — 288 cases
 
 | Suite | Covers |
 |---|---|

@@ -371,40 +371,8 @@ public struct RegistroState: Sendable {
         case .withdrawn(let item, let by):
             update(item) { if $0.isOpen, $0.item.kind != .problem { $0.closed = (.superseded, at); $0.closedBy = by } }
         case .snoozed(let item, let until):
-            update(item) { entry in
-                entry.snoozedUntil = until
-                entry.snoozePrint = entry.fingerprint
-                entry.archive = nil
-            }
-        case .archived(let item, let by):
-            update(item) { entry in
-                guard entry.isOpen, entry.archive == nil else { return }
-                entry.archive = ItemArchive(at: at, by: by, print: entry.fingerprint)
-                entry.snoozedUntil = nil
-                entry.snoozePrint = nil
-                entry.markedUnread = false
-            }
-        case .restored(let item, _):
-            update(item) { entry in
-                guard entry.archive != nil else { return }
-                entry.archive = nil
-                entry.cameBackAt = at
-            }
-        case .kept(let item, _):
-            update(item) { entry in
-                guard entry.isOpen else { return }
-                entry.keptAt = at
-            }
-        case .triaged(let item, let decideBy, let by):
-            update(item) { entry in
-                let said = ItemTriage(by: decideBy, at: at, who: by)
-                // The person's stands: an agent's after it is in the history, under it.
-                if !said.isPersons, let last = entry.triage.last, last.isPersons { entry.triage.insert(said, at: entry.triage.count - 1) }
-                else { entry.triage.append(said) }
-                entry.triage = Array(entry.triage.suffix(ItemTriage.kept))
-            }
-        case .unread(let item, _):
-            update(item) { $0.markedUnread = true }
+            update(item) { $0.putOff(until) }
+        case .archived, .restored, .kept, .triaged, .unread: hide(event)
         case .given(let item, let to):
             update(item) { entry in
                 guard entry.isOpen else { return }
@@ -748,12 +716,7 @@ public struct RegistroState: Sendable {
                 entry.redirect = nil
                 entry.deadlineOutcome = nil
                 entry.seenAt = nil
-                entry.snoozedUntil = nil
-                entry.archive = nil
-                entry.snoozePrint = nil
-                entry.keptAt = nil
-                entry.triage = []
-                entry.cameBackAt = nil
+                entry.askedFresh()
                 entry.answer = nil
                 entry.delivery = AnswerDelivery()
                 entry.givenTo = nil
@@ -814,7 +777,7 @@ public struct RegistroState: Sendable {
         if let key = item.identityKey { byIdentity[key] = item.id }
     }
 
-    private mutating func update(_ id: String, _ change: (inout Entry) -> Void) {
+    mutating func update(_ id: String, _ change: (inout Entry) -> Void) {
         guard var entry = entries[id] else { skipped += 1; return }
         change(&entry)
         entries[id] = entry

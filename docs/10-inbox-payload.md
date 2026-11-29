@@ -205,6 +205,40 @@ and the code is `invalid`, `already_answered` (with `by`, `at` and the answer th
 sittings as the person likes. The written rules of a form are checked here; an app may check
 what it can first (`QuestionPattern`).
 
+## Put away, taken back, by when *(D350–D354)*
+
+`payload.can` says `archive`; a button of these is drawn only then, and only where the item's
+`facts.verbs` has it.
+
+| verb | carries | |
+|---|---|---|
+| `archive` | | out of every list until it changes; it stays open |
+| `restore` | | back from there |
+| `keep` | | never put away by itself |
+| `unread` | | its dot again, on every device |
+| `decide_by` | `to`: `today`, `this_week`, `whenever`, `yyyy-MM-dd` | by when |
+| `withdraw` | `text` | closed for everyone (`closeReason` `withdrawn`), its agent told |
+| `give` | `holder`, what `facts.holder` said, empty when nobody | refused `already_given` when another has it |
+
+| field of `facts` | |
+|---|---|
+| `source` | where it comes from: `req`, `appr`, `dec`, `rev`, `run`, `blk`, `rcv`, `bud`, `err`, `lim`, `mch` |
+| `changedAt`, `cameBackAt` | the last thing that mattered; when it came back from being away |
+| `archivedAt`, `archivedBy` | of one put away; `lampd` is the rule of time |
+| `archivesAt`, `kept` | when it is put away by itself; never |
+| `stale` | nothing new in it: `task_closed`, `expiring`, `aged`, `unowned`. Not in `counts`, still in To do |
+| `seenAt`, `unread` | first seen, on any device; marked not read |
+| `decideBy`, `agentSaid` | by when: `by`, `at`, `who` (`agent:` and a name for an agent's); what an agent said before the person |
+| `noWithdraw` | why it is not withdrawn, and what to do instead |
+| `waiting` | of a `blocked` view: what it waits for |
+| `holder` | who has it, by id |
+
+No Inbox carries `place.view` `archived` (put away) or `blocked` (somebody's stopped work, with
+somebody): both are pages of `inbox.done`, as `expired`. Its query has `outcome` (`answered`,
+`approved`, `declined`, `withdrawn`, `expired`, `without`, `done`), `agent`, `source` and `since`.
+A row nothing new is in, and one of source `lim` that asks nothing, are in no `counts`.
+In `thread`, `what` is also `withdraw` (the person's, with why) and `askedback`.
+
 ## Pictures
 
 PNG, JPEG, GIF, WebP and HEIC, told by their first bytes and not by their name; at most

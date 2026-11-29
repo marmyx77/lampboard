@@ -49,6 +49,19 @@ extension RegistroState.Entry {
         return SHA256.hash(data: Data(join(parts).utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
+    mutating func putOff(_ until: Date) {
+        snoozedUntil = until
+        snoozePrint = fingerprint
+        archive = nil
+    }
+
+    /// A new episode: nothing done to the last one carries over.
+    mutating func askedFresh() {
+        (snoozedUntil, snoozePrint, archive, keptAt, cameBackAt) = (nil, nil, nil, nil, nil)
+        triage = []
+        markedUnread = false
+    }
+
     /// Away no longer: what it asks is not what it asked when it was put away or put
     /// off, or it is done. Read after every event that touches it.
     mutating func comeBack(at: Date) {
@@ -90,6 +103,40 @@ extension RegistroState.Entry {
         case .question, .blocked:
             if item.options.contains(where: \.onlyYou) || item.act?.actClass.onlyYou == true { return "It needs your answer. Choose one above." }
             return nil
+        }
+    }
+}
+
+extension RegistroState {
+
+    mutating func hide(_ event: RegistroEvent) {
+        let at = event.at
+        switch event.change {
+        case .archived(let item, let by):
+            update(item) { entry in
+                guard entry.isOpen, entry.archive == nil else { return }
+                entry.archive = ItemArchive(at: at, by: by, print: entry.fingerprint)
+                entry.snoozedUntil = nil
+                entry.snoozePrint = nil
+                entry.markedUnread = false
+            }
+        case .restored(let item, _):
+            update(item) { entry in
+                guard entry.archive != nil else { return }
+                entry.archive = nil
+                entry.cameBackAt = at
+            }
+        case .kept(let item, _): update(item) { if $0.isOpen { $0.keptAt = at } }
+        case .triaged(let item, let decideBy, let by):
+            update(item) { entry in
+                let said = ItemTriage(by: decideBy, at: at, who: by)
+                // The person's stands: an agent's after it is in the history, under it.
+                if !said.isPersons, let last = entry.triage.last, last.isPersons { entry.triage.insert(said, at: entry.triage.count - 1) }
+                else { entry.triage.append(said) }
+                entry.triage = Array(entry.triage.suffix(ItemTriage.kept))
+            }
+        case .unread(let item, _): update(item) { $0.markedUnread = true }
+        default: break
         }
     }
 }
