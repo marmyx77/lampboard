@@ -8339,3 +8339,16 @@ screen is there; a comment from inside a conversation is refused.
 
 **Signal to revisit.** Comments whose passage is always gone by the next revision.
 
+## D288 · A file an agent puts before the person comes from its own work's folder
+
+**Decided.** A file that is delivered, bound to a question or read for its review is read by `lampd`, with
+the person's rights. A run's comes from its task's folder; where the task is not known, and from a
+conversation, from a folder of its project, by name, nothing hidden but a worktree. The home folder and
+what holds it are nobody's; a hard link, a link out and a file exchanged while it is read are refused. The
+person's own hands are not bound.
+
+**Why.** A verifier had a run of one project deliver a private key from the home folder, and another bind
+one to a question: the bytes were kept, to be read back. An agent may have been given fewer rights than
+`lampd` has, and would have borrowed them.
+
+**Signal to revisit.** Work that has no folder of its project's name.

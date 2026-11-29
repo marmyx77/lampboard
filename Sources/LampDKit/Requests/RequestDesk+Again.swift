@@ -17,7 +17,7 @@ extension RequestDesk {
         guard next.kind == before.kind else { return .refused("\(item) is a \(before.kind.rawValue)") }
         next.title = next.title ?? before.title
         var bound: Engine.JSON?
-        switch bind(next) {
+        switch bind(next, of: entry.item.owner.project, by: asker) {
         case .refused(let why): return .refused(why)
         case .bound(let rows): bound = next.targets.isEmpty ? nil : rows.json
         }

@@ -52,7 +52,7 @@ public struct RequestDesk {
         let store = try Store.open(paths)
         var rows: [Engine.Request] = []
         for filing in filings {
-            switch try prepare(filing, store, registro, now: now) {
+            switch try prepare(filing, store, registro, by: asker, now: now) {
             case .refused(let why): return [.refused(why)]
             case .row(let row): rows.append(row)
             }
@@ -71,7 +71,7 @@ public struct RequestDesk {
     }
 
     /// What is slow, or only read, before the write.
-    private func prepare(_ filing: Filing, _ store: Store, _ registro: RegistroState, now: Date) throws -> Prepared {
+    private func prepare(_ filing: Filing, _ store: Store, _ registro: RegistroState, by asker: RequestAsker, now: Date) throws -> Prepared {
         let item = filing.item, request = filing.request
         // The same item again by its identity is the Registro's own rule: the request is
         // the first one's, and a second row would have no item of its own.
@@ -88,7 +88,7 @@ public struct RequestDesk {
             try store.read { try !$0.all(Engine.Request.self, where: "project = ? AND idempotencyKey = ?", [.text(row.project), .text(key)]).isEmpty }
         } ?? false
         guard !known, !request.targets.isEmpty else { return .row(row) }
-        switch bind(request) {
+        switch bind(request, of: item.owner.project, by: asker) {
         case .refused(let why): return .refused(why)
         case .bound(let bound):
             row.bound = bound.json
