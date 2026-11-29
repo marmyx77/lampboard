@@ -271,7 +271,8 @@ lampd item new --kind role_proposal --project <folder> --role <you> --title "Add
 ```
 
 It has no default and no deadline: nothing happens unless the person adds it, and
-after seven days unanswered it becomes «Not now». In an org chart a role's proposal
+after seven days unanswered it becomes «Not now». The Mac app writes the role: a yes
+from another device is refused, with the reason, and the proposal stays open (D223). In an org chart a role's proposal
 goes to the director first, like its questions.
 
 Whatever wakes a director asks the brake first:

@@ -7816,4 +7816,10 @@ git -C <project> log --oneline --stat -- TEAM.md .lampboard.yaml agents skills p
 An empty file listed there that should not be empty is one of them; git, where the folder has
 one, has it as it was (`git show <commit>:<path>`). Without git, or a backup, its content is gone.
 
-**Signal to revisit:** a file of a team whose bytes or mode changed and nobody edited it.
+**A yes to a proposed role is the Mac's.** Only the Mac app writes a role into a team. A yes
+from the phone, a v1 device or a terminal closed the proposal, and no role was written: it is
+now refused, with its reason where the device reads it (the iPhone reads the command's
+standard output alone), and the proposal stays open. *Not now* is taken from anywhere.
+
+**Signal to revisit:** a file of a team whose bytes or mode changed and nobody edited it; the
+node writing the role itself, when every device's yes can be taken.

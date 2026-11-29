@@ -1220,6 +1220,13 @@ s = open(p).read()
 open(p, "w").write(s.replace("before = files.isEmpty ? nil : team", "before = nil", 1))
 PY
 
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "a yes from a phone that closes a proposed role and adds nobody" "P13: a yes is taken from the Mac alone" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if isOpen, item.kind == .roleProposal, let why", "if !isOpen, item.kind == .roleProposal, let why", 1))
+PY
+
 chapter "LampBoard as an app (D194)"
 
 protect Sources/LampBoardCore/App/AppLaunch.swift
