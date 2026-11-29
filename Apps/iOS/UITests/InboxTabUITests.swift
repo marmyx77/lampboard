@@ -206,7 +206,7 @@ final class InboxTabUITests: InboxCase {
         open("chk")
         waitFor("inbox.item.conversation").tap()
         waitFor("inbox.back")
-        app.open(URL(string: "lampboard://today")!)
+        follow("lampboard://today")
         waitGone("inbox.back")
         tab("Sessions").tap()
         waitFor("screen.terminal", timeout: 20)
