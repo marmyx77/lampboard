@@ -46,7 +46,7 @@ test("a case is the same only when all it calls was answered, and alike", () => 
   assert.equal(caseFacts(judged(), [answer({ test: "wait > something else" })])[key], undefined);
   assert.equal(caseFacts(judged({ can: "no" }), [answer()])[key], undefined);
   assert.equal(caseFacts(judged(), [answer({ says: "differed already" })])[key], undefined);
-  assert.equal(caseFacts(judged(), [answer(), answer({ says: "differed already" })])[key].says, "same");
+  assert.equal(caseFacts(judged(), [answer(), answer({ says: "differed already" })])[key], undefined);
 });
 test("a title made at run time fits what it makes", () => {
   assert.ok(fits("a %s (b)")("a x (b)"));
@@ -56,6 +56,7 @@ test("a title made at run time fits what it makes", () => {
 test("a function: distinct inputs are counted, the same one twice is one", () => {
   const of = functionFacts([answer(), answer(), answer({ args: [4] }), answer({ args: [5], says: "no adapter" })]);
   assert.deepEqual(of["s/t.ts#computeIssueRewakeCooldownMs"], { says: "same", inputs: 2, differ: 0 });
+  assert.equal(functionFacts([answer(), answer({ args: [9], says: "differed already" })])["s/t.ts#computeIssueRewakeCooldownMs"].says, "differed already");
   assert.equal(functionFacts([answer(), answer({ args: [9], says: "differs" })])["s/t.ts#computeIssueRewakeCooldownMs"].says, "differs");
 });
 test("a case that passes on their old code is no news; one that failed, or did not run, says nothing", () => {

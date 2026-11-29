@@ -1,6 +1,7 @@
 // facts.mjs <out.json> --judged <judged.json> --answers <out of compare.mjs> [--follow <follow.json> --old <out dir of theirs-old.sh>]
 // What the runs say, by case and by function, as `watch.mjs triage` reads it. A case is the same only when every function it calls
-// was called, has an adapter and was answered alike; one answer of another kind makes it differ; anything less says nothing.
+// was called, has an adapter and was answered alike; one answer of another kind makes it differ; anything less says nothing, and
+// neither does what differed already when we took it.
 import fs from "node:fs";
 
 const placeholder = /%[sdifjo#]|\$\{[^}]*\}|\$[A-Za-z_][\w.]*/;
@@ -17,7 +18,7 @@ export function caseFacts(judged, answers) {
     const of = (byFile.get(c.path) ?? []).filter((a) => is(a.title));
     const differ = of.filter((a) => a.says === "differs");
     const named = new Set(of.map((a) => a.fn));
-    const whole = calls.length && calls.every((k) => named.has(k)) && of.some((a) => a.says === "same") && of.every((a) => a.says === "same" || a.says === "differed already");
+    const whole = calls.length && calls.every((k) => named.has(k)) && of.every((a) => a.says === "same");
     if (differ.length) out[`${c.path} › ${c.title}`] = { says: "differs", calls: of.length, how: `${differ[0].fn.split("#")[1]} answers ${short(differ[0].ours)}, theirs ${short(differ[0].theirs)}` };
     else if (whole) out[`${c.path} › ${c.title}`] = { says: "same", calls: of.length };
   }
@@ -29,12 +30,13 @@ const short = (x) => JSON.stringify(x).slice(0, 60);
 export function functionFacts(answers) {
   const by = new Map();
   for (const a of answers) {
-    const f = by.get(a.fn) ?? by.set(a.fn, { same: new Set(), differ: new Set() }).get(a.fn);
+    const f = by.get(a.fn) ?? by.set(a.fn, { same: new Set(), differ: new Set(), already: 0 }).get(a.fn);
     if (a.says === "same") f.same.add(JSON.stringify(a.args));
+    if (a.says === "differed already") f.already += 1;
     if (a.says === "differs") f.differ.add(JSON.stringify(a.args));
   }
   return Object.fromEntries([...by].filter(([, f]) => f.same.size || f.differ.size).map(([fn, f]) =>
-    [fn, { says: f.differ.size ? "differs" : "same", inputs: f.same.size + f.differ.size, differ: f.differ.size }]));
+    [fn, { says: f.differ.size ? "differs" : f.already ? "differed already" : "same", inputs: f.same.size + f.differ.size, differ: f.differ.size }]));
 }
 
 // Their new and changed cases on their own old code: one that passes there is no news.

@@ -56,7 +56,10 @@ test("a changed function is closed on enough inputs, and on no fewer", () => {
 
 test("something new: an inner piece is closed, a route is the person's, the rest an agent's", () => {
   const n = f({ class: "new near", name: "helper", isNew: true });
-  assert.equal(one(n, { usedBy: new Set() }).reader, "closed");
+  assert.equal(one(n, { usedBy: new Set() }).reader, "agent", "nothing else of its file is read");
+  assert.deepEqual(triage({ findings: [n, f({})] }, { register: REGISTER, usedBy: new Set() }).map((x) => x.reader), ["closed", "agent"]);
+  assert.deepEqual(triage({ findings: [n, f({ path: "other.ts" })] }, { register: REGISTER, usedBy: new Set() }).map((x) => x.reader), ["agent", "agent"]);
+  assert.deepEqual(triage({ findings: [n, f({})] }, { register: REGISTER, usedBy: new Set(["a.ts#helper"]) }).map((x) => x.reader), ["agent", "agent"]);
   assert.equal(one(n, { usedBy: new Set(["a.ts#helper"]) }).reader, "agent");
   assert.equal(one(n).reader, "agent");
   assert.equal(one({ ...n, name: "routes.POST /x" }, { usedBy: new Set() }).reader, "person");
@@ -83,7 +86,7 @@ test("what was closed is opened again by a line, and read by somebody", () => {
 });
 test("what was decided is not asked again", () => assert.equal(one(f({}), { dispositions: [{ path: "a.ts", disposition: "take", why: "w" }] }).reader, "decided"));
 
-test("what one reason refused is one line", () => {
+test("what we refused is one line, with its reasons", () => {
   const list = triage({ findings: ["C", "D"].map((r) => f({ class: "refused changed", stand: "refused", rows: [r], path: `${r}.ts` })) }, { register: REGISTER });
   const lines = shown(list, "person", REGISTER);
   assert.equal(lines.length, 1);

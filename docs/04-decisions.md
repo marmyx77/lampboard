@@ -8522,8 +8522,8 @@ answers part; `known.json` holds where they did when we took it, so that what it
 
 **Why.** Their repository moves by seventy commits a day. A week of it (19 to 26 November,
 346 commits) is 374 findings in 169 groups, 46 of them in what was taken; read at random,
-two in five ask for nothing, and they cost a line each. Triaged, that week is 7 lines for the
-person, 54 for an agent and 240 findings closed. Whether ours now differs is asked of ours: the
+two in five ask for nothing, and they cost a line each. Triaged, that week is 4 lines for the
+person, 53 for an agent and 245 findings closed. Whether ours now differs is asked of ours: the
 recorded calls confirmed 249 cases the register said the same, and refuted eight.
 
 **Signal to revisit.** A change of theirs that mattered and was in no report.

@@ -18,14 +18,19 @@ export const emptyFacts = () => ({ cases: {}, functions: {} });
 
 export function triage(result, { facts = emptyFacts(), usedBy = null, dispositions = [], proposals = [], register = null } = {}) {
   const ours = { cases: casesOf(register), refused: new Set((register?.lines ?? []).filter((l) => l.how === "not-taken").map((l) => l.id)), built: new Set((register?.lines ?? []).filter((l) => BUILT.has(l.state)).map((l) => l.id)) };
-  return result.findings.filter((f) => !QUIET.has(f.class)).map((f) => {
+  const list = result.findings.filter((f) => !QUIET.has(f.class)).map((f) => {
     const told = disposition(dispositions, f);
     if (told) return { ...f, reader: "decided", why: `${told.disposition}: ${told.why}` };
     const said = proposed(read(f, facts, usedBy, ours), f, proposals);
     const again = said.reader === "closed" && dispositions.some((d) => d.reopen && d.path === f.path && (!d.name || d.name === f.name));
     return { ...f, ...(again ? { reader: "agent", why: `opened again by hand (it was closed: ${said.why})` } : said) };
   });
+  // An inner piece is read with what changed in its file: where nothing else is, it is read.
+  const read_ = new Set(list.filter((f) => f.reader === "agent" || f.reader === "person").map((f) => f.path));
+  return list.map((f) => (f.why === INNER && !read_.has(f.path) ? { ...f, reader: "agent", why: "a new inner piece, and nothing else of its file is read" } : f));
 }
+
+const INNER = "an inner piece: nothing outside its file names it, and what changed in its file is read";
 
 const closed = (why, as = "no-effect") => ({ reader: "closed", why, as });
 const agent = (why) => ({ reader: "agent", why });
@@ -93,7 +98,7 @@ function readNew(f, usedBy) {
   // A route: something that can be asked for now and could not.
   if (f.kind === "declaration" && /(^|\.)(GET|POST|PUT|PATCH|DELETE|ALL|USE) /.test(f.name)) return person("a new capability near ours");
   if (f.kind === "file") return agent(usedBy && !usedBy.has(key(f)) ? "a new file that nothing names yet" : "a new file near ours: a piece split off, or a new capability");
-  if (usedBy && !usedBy.has(key(f))) return closed("an inner piece: nothing outside its file names it");
+  if (usedBy && !usedBy.has(key(f))) return closed(INNER);
   return agent("a new function near ours");
 }
 
@@ -118,20 +123,21 @@ export function namedElsewhere(mirror, from, to, findings) {
   return out;
 }
 
-// What is put before somebody: what one reason refused is one line, whatever part of it
-// changed; anything else is one line for each file.
+// What is put before somebody: what we refused is one line, with the reasons that may not
+// hold any more; anything else is one line for each file.
 export function shown(list, reader, register = null) {
   const whyNot = new Map((register?.lines ?? []).filter((l) => l.how === "not-taken").map((l) => [l.id, l.why]));
   const map = new Map();
   for (const f of list.filter((x) => x.reader === reader)) {
-    const group = f.class === "refused changed" || f.stand === "refused" ? `refused\t${[...new Set(f.rows.map((r) => whyNot.get(r) ?? r))].sort().join("; ")}` : `${f.why.split(":")[0]}\t${f.path}`;
-    if (!map.has(group)) map.set(group, { why: group.startsWith("refused\t") ? `${f.why} (${group.slice(8)})` : f.why, paths: new Set(), names: [], rows: new Set(), commits: new Set() });
+    const group = f.class === "refused changed" || f.stand === "refused" ? "refused" : `${f.why.split(":")[0]}\t${f.path}`;
+    if (!map.has(group)) map.set(group, { why: f.why, reasons: new Set(), paths: new Set(), names: [], rows: new Set(), commits: new Set() });
     const g = map.get(group);
     g.paths.add(f.path); g.names.push(f.name);
+    if (group === "refused") f.rows.forEach((r) => whyNot.has(r) && g.reasons.add(whyNot.get(r)));
     (f.rows.length ? f.rows : f.folder ?? []).forEach((r) => g.rows.add(r));
     (f.commits ?? []).forEach((c) => g.commits.add(c));
   }
-  return [...map.values()];
+  return [...map.values()].map((g) => ({ ...g, why: g.reasons.size ? `${g.why} (${[...g.reasons].sort().join("; ")})` : g.why }));
 }
 
 // What facts closed, as dispositions: `advance` reads them like any other.
