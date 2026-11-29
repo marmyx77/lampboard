@@ -625,7 +625,7 @@ struct PanelRowMenu: View {
             canEnd: actions.canEnd(row.primary),
             canFork: row.count == 1 && actions.canFork(row.primary),
             conversation: row.count > 1 ? row.members.first { $0.id == row.primary.id }?.name : nil,
-            accounts: actions.accounts()
+            accounts: actions.accounts(), startsIn: Preferences().sessionPermissions
         )
         state.canMoveUp = flags.canMoveUp
         state.canMoveDown = flags.canMoveDown

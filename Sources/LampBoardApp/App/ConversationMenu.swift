@@ -55,7 +55,8 @@ struct SessionMenuContext {
             hostsNewConversation: alone.hostsNewConversation, repository: nil, pinned: [], attachCommand: target?.command,
             modelOffer: offer?.title, canMoveHere: actions.canMoveHere(session),
             elsewhere: target == nil ? TrafficLightRow.elsewhere(session) : nil, canEnd: actions.canEnd(session),
-            canFork: actions.canFork(session), accounts: actions.accounts())
+            canFork: actions.canFork(session), accounts: actions.accounts(),
+            startsIn: preferences.sessionPermissions)
         state.canMoveUp = place(-1) != nil
         state.canMoveDown = place(1) != nil
         return state.lowered(offer?.isOn == true)

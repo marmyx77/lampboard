@@ -88,7 +88,7 @@ struct HubProjectsSection: View {
                 // it up again would make a second writer.
                 if item.isLive { return model.openRunning(item.id) }
                 model.resumeSession(item.id, folder: entry.path, host: entry.host, keepsRunning: choices.keepsRunning,
-                                    permissions: choices.permissions(settings: settings), account: choices.chosenAccount)
+                                    permissions: choices.permissions, account: choices.chosenAccount)
             }, cancel: { resuming = nil }, choices: StartChoices(settings: settings))
         }
         .onChange(of: model.resumeAsked) { _, asked in
@@ -315,7 +315,7 @@ struct HubResumeSheet: View {
     /// The conversation picked, and the choices it is taken up with (D188).
     let pick: (PastConversations.Item, StartChoices) -> Void
     let cancel: () -> Void
-    /// Kept running, the account, skipping permissions; Settings' to begin with.
+    /// Kept running, the account, the permission mode; Settings' to begin with.
     @State var choices: StartChoices
     @State private var items: [PastConversations.Item]?
 

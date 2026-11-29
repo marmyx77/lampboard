@@ -527,7 +527,7 @@ start beside it, then the ways of keeping it quiet under
 | Start a session that keeps running | a new session in the row's folder, on the row's machine, in tmux, in the Hub |
 | Start a session that ends when closed | the same in the Hub's own terminal: it ends with it |
 | Fork this conversation | a copy of the row's one conversation goes on as a new one; the original stays ([D186](docs/04-decisions.md#d186--fork-a-conversation-and-take-it-up-from-there)) |
-| Skipping permissions ▸, As *account* ▸ | the same starts without permission prompts, or in another account ([D188](docs/04-decisions.md#d188--every-start-offers-the-same-choices)) |
+| In Auto ▸, Skipping permissions ▸, As *account* ▸ | the same starts in Auto (where Settings start in another mode), without permission prompts, or in another account ([D188](docs/04-decisions.md#d188--every-start-offers-the-same-choices), [D202](docs/04-decisions.md#d202--auto-is-the-permission-mode-of-a-session-lampboard-starts)) |
 | New session here… | the form, with the row's machine and folder in it |
 | New conversation in VS Code | a new conversation in the editor's window for that folder |
 | End session… | Claude Code stops, and its tmux session closes with it; the conversation is kept |
@@ -942,13 +942,21 @@ theme, and the fixed-width sibling of its chat font when there is one
   which it outlives ([D133](docs/04-decisions.md#d133--a-new-session-from-lampboard)).
 - **New session here…** (a row's menu) is the same form with the row's folder and
   machine in it.
+- **Permissions.** A session starts in Claude Code's Auto: it checks each action
+  itself, refuses what looks risky, and asks after refusing too often. Where an account
+  or a model has no Auto, Claude Code asks. Settings › Acting on sessions › Permissions
+  in sessions LampBoard starts changes that for every start: Auto, Ask (what Claude
+  Code's allow rules permit still runs without asking), Bypass on Shift+Tab, or Bypass.
+  New session…, Attach a project and Resume choose it for one session. A Claude Code
+  too old to have the mode starts without it, and its terminal says so in one line
+  ([D202](docs/04-decisions.md#d202--auto-is-the-permission-mode-of-a-session-lampboard-starts)).
 - **Agent.** New session…, New session here… and Attach a project ask which agent
   to start: Claude Code, as always, or Codex, opencode or Antigravity (`agy`) where
   that machine has it installed, or a command of your own (Settings › Acting
   on sessions › Your own agents on this Mac; `"agents": [{"name": …, "command": …}]`
   in `~/.config/lampd/config.json` on another machine, listed by `lampd agents`).
   Another agent starts in tmux in the folder, in the same terminal in the Hub; the
-  account and Skip permissions are Claude Code's and are not offered for it. Its
+  account and the permission mode are Claude Code's and are not offered for it. Its
   row is open while its tmux session is and goes when it ends. Its lamp rests: only
   opencode's state is read (working, done, stopped, from its own `opencode.db`).
   Resume takes up Claude Code conversations only
@@ -1781,7 +1789,7 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 1851 domain tests, instantaneous
+swift run LampBoardTests              # 1862 domain tests, instantaneous
 swift run LampBoardE2E                # 240 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true

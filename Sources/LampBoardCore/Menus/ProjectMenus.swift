@@ -26,6 +26,8 @@ public struct ProjectMenuState: Equatable, Sendable {
     /// The machine it is on, nil for this Mac.
     public var host: String?
     public var accounts: [NewSession.Account]
+    /// The mode Settings start a session in (D169, D202).
+    public var startsIn = NewSession.Permissions.auto
     public var conversations: [Conversation]
     public var team: Team
     /// Kept in Projects: otherwise it is there because a session runs in it.
@@ -77,7 +79,7 @@ extension Menus {
     /// it, its page and its team, its name and its quiet, and Projects last. What
     /// is done to one conversation is in that conversation's own menu.
     public static func project(_ state: ProjectMenuState) -> [MenuEntry] {
-        var entries = starts([.keepsRunning, .endsWhenClosed], accounts: state.accounts, on: state.host)
+        var entries = starts([.keepsRunning, .endsWhenClosed], accounts: state.accounts, on: state.host, startsIn: state.startsIn)
         for one in state.conversations.filter(\.isDirector) + state.conversations.filter({ !$0.isDirector }) {
             entries.append(.item(.openConversation(one.id), ActionName.open(one.name)))
         }
@@ -108,7 +110,7 @@ extension Menus {
         var entries: [MenuEntry] = [.item(.sessionView, ActionName.openInHub.label)]
         if let elsewhere = state.elsewhere { entries.append(.item(.open, ActionName.showIn(elsewhere))) }
         if state.canMoveHere { entries.append(.item(.moveHere, ActionName.moveHere.label)) }
-        if state.canFork { entries += starts([.fork], accounts: state.accounts, form: false) }
+        if state.canFork { entries += starts([.fork], accounts: state.accounts, form: false, startsIn: state.startsIn) }
         if state.hostsNewConversation { entries.append(.item(.newConversation, ActionName.newInVSCode.label)) }
         if state.canEnd { entries.append(.item(.endSession, ActionName.endSession.label)) }
         entries += [.divider, .item(.rename, ActionName.rename.label),

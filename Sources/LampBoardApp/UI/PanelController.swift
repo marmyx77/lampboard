@@ -53,7 +53,7 @@ final class PanelController {
     lazy var newSession = NewSessionWindowController(store: store, preferences: preferences) { [weak self] host, folder, name, choices in
         guard let self else { return }
         self.startSession(host: host, folder: folder, name: name, keepsRunning: choices.keepsRunning,
-                          permissions: choices.permissions(settings: self.preferences.sessionPermissions),
+                          permissions: choices.permissions,
                           account: choices.chosenAccount, agent: choices.chosenAgent)
     }
     /// What the live view could open for a session (D132), set by the app.

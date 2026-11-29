@@ -55,7 +55,7 @@ public enum SelectionMenus {
                      isHidden: s.isHidden, isCalm: s.isCalm, isMuted: s.isMuted, isFocused: s.isFocused, notificationsEnabled: true,
                      hostsNewConversation: true, repository: s.repository, pinned: s.pinned, attachCommand: s.attachCommand,
                      modelOffer: s.modelOffer, canMoveHere: true, elsewhere: s.elsewhere, canEnd: true, canFork: true,
-                     accounts: s.accounts)
+                     accounts: s.accounts, startsIn: s.startsIn)
     }
 
     /// Why a place cannot be left upwards or downwards.

@@ -50,7 +50,8 @@ public enum LampMasterHands {
                 return "Starts a session in a project folder, on this Mac or on a machine of Settings › \(SettingsCatalog.otherMachines); "
                     + "or takes up a past conversation by its id (resume). keepsRunning true (the default) runs it in "
                     + "tmux, where it outlives LampBoard; false runs it in the Hub's own terminal and it ends when closed. "
-                    + "permissions: ask (Claude Code asks), allowBypass (bypass offered on Shift+Tab) or bypass (it never "
+                    + "permissions: auto (Claude Code checks each action itself, refuses what looks risky, and asks after "
+                    + "refusing too often), ask (Claude Code asks), allowBypass (bypass offered on Shift+Tab) or bypass (it never "
                     + "asks); left out, the person's Settings decide. Its row joins the panel; open_in_hub shows it."
             case .openInHub:
                 return "Shows a session in LampBoard's Hub, in its own terminal, for the person to look at."

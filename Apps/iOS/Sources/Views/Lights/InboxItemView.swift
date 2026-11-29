@@ -258,7 +258,7 @@ struct InboxItemView: View {
         guard let source = store.itemTarget(rowId)?.source.id, let actions = store.actions(forSource: source) else { return }
         Task {
             let started = await store.perform("Resuming on \(actions.machineName)…", title: "Resume") {
-                try await actions.start(folder: folder, name: nil, start: .resume(sessionId: session))
+                try await actions.start(folder: folder, name: nil, start: .resume(sessionId: session, permissions: actions.startMode))
             }
             guard let tmux = started else { return }
             open(.live(LiveTerminal(sourceId: source, kind: .tmux(tmux), title: (folder as NSString).lastPathComponent, sessionId: session)))

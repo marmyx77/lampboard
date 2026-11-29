@@ -206,10 +206,11 @@ enum LampMasterHandsSuite {
             t.expectEqual(temporary.keepsRunning, false)
             t.expectEqual(temporary.permissions, .bypass)
             t.expectEqual(LampMasterHands.startOptions(["permissions": "allowBypass"]).permissions, .allowBypass)
+            t.expectEqual(LampMasterHands.startOptions(["permissions": "auto"]).permissions, .auto)
             t.expectNil(LampMasterHands.startOptions(["permissions": "--rm"]).permissions, "an unknown mode is no flag")
             let schema = LampMasterHands.Tool.startSession.inputSchema["properties"] as? [String: Any] ?? [:]
             t.expectEqual(Set(schema.keys), ["folder", "host", "resume", "keepsRunning", "permissions"])
-            t.expectEqual((schema["permissions"] as? [String: Any])?["enum"] as? [String], ["ask", "allowBypass", "bypass"])
+            t.expectEqual((schema["permissions"] as? [String: Any])?["enum"] as? [String], ["auto", "ask", "allowBypass", "bypass"])
             t.expect(LampMasterHands.Tool.startSession.description.contains("bypass"), "the modes are told")
         },
 

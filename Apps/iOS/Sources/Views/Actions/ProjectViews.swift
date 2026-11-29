@@ -284,7 +284,7 @@ struct ResumeView: View {
         let source = place.sourceId, folder = place.path, title = place.name
         Task {
             let started = await store.perform("Resuming on \(actions.machineName)…", title: "Resume") {
-                try await actions.start(folder: folder, name: nil, start: .resume(sessionId: item.id))
+                try await actions.start(folder: folder, name: nil, start: .resume(sessionId: item.id, permissions: actions.startMode))
             }
             guard let tmux = started else { return }
             dismiss()

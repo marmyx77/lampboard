@@ -19,7 +19,8 @@ struct NewSessionView: View {
     @State private var chosenSource: String = ""
     @State private var chosenFolder = ""
     @State private var name = ""
-    @State private var permissions: NewSession.Permissions = .ask
+    /// Picked here; until then, the machine's (`startMode`, D202).
+    @State private var picked: NewSession.Permissions?
     @State private var projects: [AttachedProject] = []
 
     var body: some View {
@@ -69,8 +70,9 @@ struct NewSessionView: View {
                         .accessibilityIdentifier("new.name")
                 }
                 Section {
-                    mode(.ask, "Ask", "Claude Code asks before it acts: its own default.")
-                    mode(.allowBypass, "Bypass on ⇧⇥", "Starts asking; Shift+Tab in the session turns Bypass on.")
+                    mode(.auto, "Auto", NewSession.Permissions.auto.detail)
+                    mode(.ask, "Ask", NewSession.Permissions.ask.detail)
+                    mode(.allowBypass, "Bypass on ⇧⇥", NewSession.Permissions.allowBypass.detail)
                     mode(.bypass, "Bypass", bypassAllowed
                          ? "No prompt at all: the Mac's own mode for new sessions. Asks for Face ID."
                          : "Turned on from the Mac: LampBoard › Settings › \(SettingsCatalog.actingOnSessions) › \(SettingsCatalog.item(.sessionPermissions).label).",
@@ -99,12 +101,18 @@ struct NewSessionView: View {
             if let folder { chosenFolder = folder }
         }
         .task(id: chosenSource) {
+            // Bypass picked for one machine is not another's to allow.
+            if picked == .bypass, !bypassAllowed { picked = nil }
             guard let actions = store.actions(forSource: chosenSource) else { return }
             projects = (try? await actions.projects()) ?? []
         }
     }
 
     private var machineName: String { store.machineName(for: chosenSource) }
+
+    private var permissions: NewSession.Permissions {
+        picked ?? store.actions(forSource: chosenSource)?.startMode ?? .auto
+    }
 
     /// Bypass from the start, where the Mac wrote that its own mode is Bypass (W5).
     private var bypassAllowed: Bool { store.actions(forSource: chosenSource)?.bypassAllowed ?? false }
@@ -119,7 +127,7 @@ struct NewSessionView: View {
 
     private func mode(_ mode: NewSession.Permissions, _ title: String, _ detail: String, disabled: Bool = false) -> some View {
         Button {
-            permissions = mode
+            picked = mode
         } label: {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
