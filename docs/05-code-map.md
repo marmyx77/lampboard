@@ -1,13 +1,13 @@
 # Code map
 
-~148,700 lines of Swift across fourteen targets. For each file: what it contains, why
+~150,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  45,844 lines · 291 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  46,862 lines · 298 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,685 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  28,669 lines · 173 files   1928 cases, instantaneous
+  LampBoardTests/  29,022 lines · 174 files   1955 cases, instantaneous
   LampBoardE2E/    8,524 lines · 34 files   275 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -1497,6 +1497,32 @@ What one session has been doing: each tool with its
 duration once it ends (an end without its start adds nothing), each turn with what
 it alone cost from the mod's running total, the newest sixty kept, a tool's detail
 one line of at most 120 characters; `record` reads a `ModReport` into it. In memory only: a view of now, not a record.
+
+## `Pocket/`
+
+A project on the phone (D310–D314, approved mock 8): what its pages say, made from plain facts.
+
+### `PocketFacts.swift`
+The facts: machines and how they are heard, roles, runs, caps, the goal; how a phone writes dates,
+numbers and thousands of tokens.
+
+### `PocketTeam.swift`
+The team as a list: the chart's order, a lamp and words per role, its cap's line, «You», Pause all.
+
+### `PocketRole.swift`
+A role's page: its buttons and why one is off, holds, the run's card, notes, the cap and its sheet.
+
+### `PocketVerb.swift`
+What a phone may ask of a team, what asks the face, what is asked first, the banner of a silent machine.
+
+### `PocketGoal.swift`
+The goal's card and sheets, and what they refuse.
+
+### `PocketUsage.swift`
+What was spent: the project's card, the figures, the days' chart, limits, runs without a count.
+
+### `PocketRecurring.swift`
+A routine's row and sheet.
 
 ## `Queue/`
 
@@ -3299,7 +3325,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 1928 cases
+## `LampBoardTests/` — 1955 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
