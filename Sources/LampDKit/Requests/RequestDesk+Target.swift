@@ -23,11 +23,13 @@ extension RequestDesk {
     // theirs: server/src/services/issue-thread-interactions.ts#assertRequestConfirmationTargetIsCurrent at dadbc495
     /// Each target at its version now. One its author read at another version is refused: it
     /// is not what the person would judge.
-    func bind(_ request: ItemRequest) -> Binding {
+    func bind(_ request: ItemRequest, of project: String, by asker: RequestAsker) -> Binding {
+        let place = WorkFolder(paths: paths, asker: asker, project: project)
         var rows: [RequestBound.Row] = []
         for placed in request.targets {
             var target = placed.target
             guard target.isLookedAt else { rows.append(.init(place: placed.place, target: target)); continue }
+            if let why = target.folder.flatMap(place.refusal) { return .refused("\(placed.place): \(why)") }
             // The time first: a file changed while it is read has another one after.
             let stamp = Self.stamp(target)
             switch reader.look(target) {

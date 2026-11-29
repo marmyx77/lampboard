@@ -121,6 +121,16 @@ JSON
   version itself; name the one you read (`sha256`, `sha`) and an older one is refused. If it
   changed, the answer is refused, the request expires (`stale_target`), you are told, and you ask
   anew. `lampd item revision --item <id>` prints a file as it was asked of.
+- Their plain yes, choice or no, written on the item and nothing said after it, is written as the
+  form's answer by you that asked: `lampd item respond --item <id> --from-word <message id>
+  --response …`, with the `id` of the word in `lampd item show`. Only a yes or a no, or a list, and
+  of a list say which: what was checked by default is not their answer. Anything less, ask.
+- `"supersedeOnUserComment": true` in the payload: a word of theirs on the item ends it
+  (`superseded_by_comment`), and you read the word. Without it a word leaves it as it is.
+- Taken back: `lampd item withdraw --item <id> --reason "…"`, yours or given to you, until it is
+  answered.
+- A question asked past a word of theirs you had not read is refused with that word. Read it; ask
+  again only if it still matters.
 - Sent back for changes (`revision_requested`, with `reason`) it is neither a yes nor a no: make them
   and send the same question again, `lampd item resubmit --item <id> --request -`.
 - A yes to a confirmation or a list waits for the run that asked it to end. Ask, then end.
@@ -171,7 +181,9 @@ look, and `merged`, `closed` or `failed` says how it ended; the verdict is the p
 
 A file you made goes with `lampd item deliver --item <id> --file report.md`, from the folder it
 is in: summed, kept up to 2 MB, and once for its bytes, so that the same command again is the
-same product. Exit 0 and a receipt: it is there. A commit given with `--external <id>` and
+same product. Exit 0 and a receipt: it is there. The folder is your task's, or your project's:
+another's, the home folder and a hard link are refused, here and in a `target`. A CSV's first
+rows are `lampd item product preview --product <id>`. A commit given with `--external <id>` and
 `--folder` says how much it changed. `lampd item product list --item <id> --live` says what each
 pull request and each preview of this machine is at now, and changes nothing.
 

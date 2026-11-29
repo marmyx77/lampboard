@@ -117,6 +117,14 @@ enum StoreChild {
                 }
                 _ = try Store.open(p, migrations: StoreMigrations.all + StoreSuite.later)
                 say("migrated")
+            case "migrate-to":
+                // migrate-to <home> <number> [fault]: the steps up to one, killed in the last of them.
+                let steps = StoreMigrations.all.filter { $0.number <= n(2) }
+                if args.count > 3, let fault = StoreFault(rawValue: args[3]) {
+                    StoreFault.at = { if $0 == fault { kill(getpid(), SIGKILL) } }
+                }
+                _ = try Store.open(p, migrations: steps)
+                say("migrated")
             default:
                 return 64
             }

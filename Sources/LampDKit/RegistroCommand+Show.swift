@@ -42,7 +42,7 @@ extension RegistroCommand {
         if let delivery = ItemDelivery.of(entry, route: route, now: now) { object["delivery"] = deliveryText(delivery) }
         if !entry.thread.isEmpty {
             object["thread"] = entry.thread.suffix(20).map { word -> [String: Any] in
-                ["by": word.message.by == "you" ? "the person" : word.message.name ?? word.message.by,
+                ["id": word.message.id, "by": word.message.by == "you" ? "the person" : word.message.name ?? word.message.by,
                  "text": word.message.what == "spoke" ? "wrote in your conversation" : word.message.text,
                  "at": ISO8601DateFormatter().string(from: word.message.at)]
             }

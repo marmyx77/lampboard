@@ -1,13 +1,13 @@
 # Code map
 
-~177,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~180,000 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  55,324 lines · 362 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  56,039 lines · 368 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    44,287 lines · 230 files   shell: AppKit, network, windows
-  LampBoardTests/  32,998 lines · 191 files   2179 cases, instantaneous
+  LampBoardTests/  33,482 lines · 193 files   2210 cases, instantaneous
   LampBoardE2E/    8,890 lines · 35 files   285 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         15,216 lines · 138 files   lampd: the Linux machine's service
-  LampD/              787 lines · 1 files   lampd's command line
-  LampDTests/         11,195 lines · 46 files   lampd's suite, on Linux
+  LampDKit/         15,696 lines · 143 files   lampd: the Linux machine's service
+  LampD/              789 lines · 1 files   lampd's command line
+  LampDTests/         12,021 lines · 50 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2215,6 +2215,16 @@ The rows beside a decision's request: who proposed it, what it was about, what c
 ### `LiveProduct.swift`
 A pull request and a service as they are now, beside the product that is kept.
 
+### `ProductArt.swift` · `ProductWords.swift` · `CsvPreview.swift`
+What a product looks like on its card before anything is drawn (A-W13): its kind by its ending and then its type, the
+treatment, the label, the symbol, a print fitted to its box; when, how much, where it leads (the web's addresses alone,
+pictures only of bytes kept here); which of an item's files are said once and which are new; the first rows of a CSV,
+bounded in rows, columns and bytes. `lampd item product list` says it as `card`, and `item product preview` gives the rows.
+No app draws it yet.
+
+### `MarkdownProduct.swift`
+Which delivered files are a text to read and comment.
+
 ### `DiffTotals.swift`
 How much a commit changed, as git counts it.
 
@@ -2268,6 +2278,12 @@ The plain options of a request, for a page with no form, and what a press of one
 
 ### `Multiline.swift`
 A note whose line breaks came written out.
+
+### `ResolverPolicy.swift`
+Who may answer a request: the rule, and no road that uses it.
+
+### `RequestTerminal.swift`
+How a request no app draws is answered in a terminal, said on its item (D279).
 
 ### `RequestStanding.swift`
 A request overtaken by a newer word of the person's, and what its task's end does to it.
@@ -3542,7 +3558,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2179 cases
+## `LampBoardTests/` — 2210 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3903,10 +3919,11 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `RegistroCommand+Stats.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `item stats`; `--name value` read |
-| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a form's patterns in a child of `lampd` that is killed at its second (D237) |
+| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a form's patterns in a child of `lampd` that is killed at its second (D237) |
 | `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
-| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
+| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
+| `WorkFolder.swift` | which folders an agent's files may come from: its task's, else its project's, never the one it names (D288) |
 | `Caller.swift` | who runs a command, the person or an agent (D232) |
 | `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |

@@ -63,6 +63,12 @@ enum RequestRoadsSuite {
             let row = source.inbox(at: Date())?.rows.first { $0.id == "q" }
             t.expectEqual(Set(row?.facts?.verbs ?? []).isSuperset(of: ["respond", "skip", "dismiss"]), true)
             t.expectEqual(act(source, "q", "{}", role: .read)?.code, .forbidden)
+            // A-I04: an option or a question that is not there, from a phone that has an older form.
+            for (answer, sentence) in [(#"{"questionId":"scope","optionIds":["gone"]}"#, "Unknown optionId for question scope: gone"), (#"{"questionId":"gone","otherText":"x"}"#, "Unknown questionId: gone"),
+                                       (#"{"questionId":"scope","optionIds":["all","some"]}"#, "Question scope only allows one answer")] {
+                let no = act(source, "q", #"{"answers":[{"questionId":"price","otherText":"20"},\#(answer)]}"#)
+                t.expect(no?.message.contains(sentence) == true && no?.refusal?.code == .invalid, "\(sentence): \(String(describing: no))")
+            }
             let bad = act(source, "q", #"{"answers":[{"questionId":"price","otherText":"120"}]}"#)
             t.expect(bad?.message.contains("Question price takes 99 or less") == true && bad?.refusal?.code == .invalid, "\(String(describing: bad))")
             t.expectNil(act(source, "q", #"{"answers":[{"questionId":"price","otherText":"20"},{"questionId":"scope","optionIds":["all"]}]}"#))

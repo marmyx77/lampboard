@@ -23,8 +23,11 @@ public enum ProductCommand {
                 guard let item = o.value("item") else { return .failure(.invalid("item product list needs --item")) }
                 let rows = try desk.list(item: item)
                 return .success(json((o.flag("live") ? LiveProductReader().read(rows) : rows).map(plain)))
+            case "preview":
+                guard let id = o.value("product") else { return .failure(.invalid("item product preview needs --product")) }
+                return try preview(id, desk: desk)
             default:
-                return .failure(.invalid("item product add | update | move | list"))
+                return .failure(.invalid("item product add | update | move | list | preview"))
             }
         } catch {
             return .failure(.io("\(error)"))
@@ -96,10 +99,36 @@ public enum ProductCommand {
         if case .object(let fields)? = row.metadata, case .object(let ref)? = fields["resourceRef"], case .string(let shown)? = ref["displayPath"] ?? ref["relativePath"] {
             out["file"] = shown
         }
+        out["card"] = card(row)
         if let totals = DiffTotals(row.metadata) { out["diff"] = totals.words }
         // Of a pull request, what its host said of it.
         if row.type == .pullRequest, case .object(let fields)? = row.metadata, case .string(let state)? = fields["state"] { out["pullRequest"] = state }
         return out
+    }
+
+    /// What its card is drawn from (A-W13).
+    static func card(_ row: Engine.Product) -> [String: Any] {
+        let art = ProductArt(row)
+        var out: [String: Any] = ["kind": art.kind.rawValue, "label": art.label, "treatment": art.treatment.rawValue, "media": art.media.rawValue]
+        if let name = art.filename { out["filename"] = name }
+        if let source = art.source { out["picture"] = source }
+        if let link = ProductWords.link(row) { out["link"] = link }
+        if let size = ProductWords.size(ProductWords.number(row.metadata, "bytes").flatMap { Int(exactly: $0) }) { out["size"] = size }
+        return out
+    }
+
+    // theirs: ui/src/lib/artifact-card-data.ts#loadArtifactCsv at dadbc495
+    /// The first rows of a delivered table, of the bytes that were delivered: no path and no
+    /// address is read.
+    private static func preview(_ id: String, desk: ProductDesk) throws -> Result<String, LampDError> {
+        guard Store.exists(desk.paths), let row = try Store.open(desk.paths).read({ try $0.get(Engine.Product.self, id) }) else { return .failure(.invalid("no such product: \(id)")) }
+        guard let file = MarkdownProduct.file(row), CsvPreview.isCsv(name: file.path, type: file.type) else { return .failure(.invalid("\(id) is not a table an agent delivered")) }
+        guard let sum = ProductFiles.sum(row), let data = TargetCopies(paths: desk.paths).read(sum) else { return .failure(.invalid("the bytes of \(file.path) are not kept here")) }
+        do {
+            let table = try CsvPreview(data)
+            let out: [String: Any] = ["columns": table.columns, "rows": table.rows, "truncated": table.isTruncated]
+            return .success(String(decoding: try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self))
+        } catch let refusal as CsvPreview.Refusal { return .failure(.invalid(refusal.description)) }
     }
 
     private static func json(_ rows: [[String: Any]]) -> String {
