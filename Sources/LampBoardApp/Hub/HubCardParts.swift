@@ -134,7 +134,7 @@ struct CardPickRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { hovering = $0 }
-        .accessibilityIdentifier("hub.card.\(id)").measured("pick " + title)
+        .accessibilityIdentifier("hub.card.\(id)").measured("pick " + title + "#" + id)
         .accessibilityLabel([title, detail, proposal ? "agent's proposal" : beside].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }

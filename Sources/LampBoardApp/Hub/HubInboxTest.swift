@@ -151,7 +151,14 @@ extension HubInboxFeed {
             machine.refusals.send((HubInboxTestMachine.host, refusal))
         }
         if let name = wish["picture"] as? String { return Self.picture(name) }
-        if let on = wish["measure"] as? Bool { HubMeasure.on = on; HubMeasure.frames = [] }
+        if let on = wish["measure"] as? Bool {
+            HubMeasure.on = on
+            HubMeasure.frames = []
+            // The page drawn again, so that each of its pieces says where it is.
+            let kept = looking.chosen
+            looking.chosen = nil
+            DispatchQueue.main.async { [weak self] in self?.looking.chosen = kept }
+        }
         if let key = wish["key"] as? String { return self.key(key) }
         return true
     }

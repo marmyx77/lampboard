@@ -87,15 +87,15 @@ struct HubCard: View {
                 .foregroundStyle(HubPalette.muted).accessibilityElement(children: .combine).accessibilityIdentifier("hub.card.audience").measured("audience")
             }
             if case .decision = card.body, card.press(.none) != nil {
-                Button("None of these") { feed.press(card: .none) }.buttonStyle(InboxButtonStyle.acts()).accessibilityIdentifier("hub.card.act.none")
+                Button("None of these") { feed.press(card: .none) }.buttonStyle(InboxButtonStyle.acts()).accessibilityIdentifier("hub.card.act.none").measured("button None of these#acts")
             }
             ForEach(item.actions, id: \.drawn) { button in
                 if button.act == .popMore {
                     Button { feed.press(button) } label: { InboxDots() }.buttonStyle(InboxButtonStyle.acts(.ghost, bare: true))
-                        .accessibilityLabel("More").accessibilityIdentifier("hub.inbox.action.more")
+                        .accessibilityLabel("More").accessibilityIdentifier("hub.inbox.action.more").measured("button #more")
                 } else {
                     Button(button.title) { feed.press(button) }.buttonStyle(InboxButtonStyle.acts(button.kind)).disabled(!button.enabled)
-                        .accessibilityIdentifier("hub.inbox.action.\(button.id)")
+                        .accessibilityIdentifier("hub.inbox.action.\(button.id)").measured("button \(button.title)#acts")
                 }
             }
         }
@@ -137,7 +137,7 @@ struct HubCardButton: View {
     let id: String
 
     var body: some View {
-        Button(title) { feed.press(card: act) }.buttonStyle(style).disabled(off).accessibilityIdentifier("hub.card.act.\(id)").measured("button " + title)
+        Button(title) { feed.press(card: act) }.buttonStyle(style).disabled(off).accessibilityIdentifier("hub.card.act.\(id)").measured("button " + title + "#" + id)
     }
 }
 
