@@ -24,8 +24,13 @@ extension TaskExecutor {
         var run = claimedRun
 
         let checkpoints = RunCheckpoints(paths: paths)
-        let result = TaskRunner.run(record.spec, process: process, claude: claude, home: home, deadline: deadline, limits: limits,
+        let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
+                                   plain: record.spec.adapter == .command)
+        recorder.start()
+        let result = TaskRunner.run(record.spec, process: process.tapped(by: recorder), claude: claude, home: home, deadline: deadline, limits: limits,
                                     checkpoint: { try checkpoints.save($0, task: id, run: n) }, now: now)
+        // Closed before anything says the run ended: its last words are in it.
+        recorder.finish()
         let end = now()
         keep(result, run: n)
 

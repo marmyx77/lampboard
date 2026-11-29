@@ -41,6 +41,9 @@ public struct V1Client {
         /// A page of the done items, or what became of a picture, by the request it answers.
         case donePage(re: Int?, DonePage)
         case piece(re: Int?, ItemPiece)
+        /// The executor's runs, or a page of one's log, by the request it answers.
+        case runs(re: Int?, RunsPayload)
+        case runLog(re: Int?, RunLogPage)
         /// The day's readings arrived (D4).
         case today(TodayJSON.Payload)
         /// An answer to a request with nothing else to show.
@@ -202,6 +205,10 @@ public struct V1Client {
             return [.donePage(re: message.re, page)]
         case .piece(let piece):
             return [.piece(re: message.re, piece)]
+        case .runs(let runs):
+            return [.runs(re: message.re, runs)]
+        case .runLog(let page):
+            return [.runLog(re: message.re, page)]
         case .today(let today):
             return [.today(today)]
         case .error(let failure):

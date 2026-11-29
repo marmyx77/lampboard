@@ -7998,3 +7998,80 @@ is one by its shape. A link signed for one operation stays usable.
 - Home folders are not masked: they are the person's, and a path that is masked does not open.
 
 **Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.
+
+## D250 · A run's log is a file that says by itself how it stands
+
+**Decided.** Each attempt of a run has a file, `task-logs/<execution>-<n>.ndjson`, a second
+attempt another. A record is one whole line of the process, numbered from 1, and its newline is
+the proof that all of it was written: what has none is never served. The writer holds the file
+while it writes it and ends it with a record that says so; so a reader knows, from the file
+alone, whether it is live, complete, or ended without a last word. `runLogs` is an index; a log
+is read with no store.
+
+- A record is at most 8 MiB. Of a longer line its beginning is kept, the rest is counted, and
+  four KiB at the cut are left out, because they may be half a credential. Paperclip keeps 64
+  KiB of a chunk, its two ends.
+- Lines are cleaned whole, before they are written. A line the process has not ended is put in
+  the log after a moment of quiet, up to its last whole word, and again when it is whole.
+- A page is whole records; each says where to go on from, and is at most 4 MiB of the file, 256
+  KiB of text and so many entries: a search through a long log is many small answers.
+- Thirty days after its last word a log is removed. A log that is held is never removed.
+
+**Why.** The unit, `lampd` and the machine may each stop at any byte. A state kept anywhere but
+in the file would be about another moment of it.
+
+**Signal to revisit.** Logs that fill a disk before thirty days: there is no cap on their size.
+
+## D251 · A log that cannot be written delays the run for a minute, and then counts what it loses
+
+**Decided.** When the file does not take a record the process is held up, as its pipe fills; after
+a minute the run goes on and the lines are counted. As soon as a record fits, it says how many
+lines are missing there and why; the numbers have no hole. The end of a run waits three seconds
+for a write under way and then leaves it: the size and the hash are not known, and nothing is
+written after. What is written is synced within a second.
+
+**Why.** A run is the person's work and its log is about it. To wait for ever is to lose the work
+for the log; not to wait is to lose the log of every run on a disk that hiccups.
+
+**Discarded.** A sync at every record: 200 MB of small lines would take the disk for minutes, and
+what it protects from is a power cut, where a second is what is lost.
+
+**Signal to revisit.** A run whose missing minute was the one that mattered.
+
+## D252 · Quiet is counted from what the run wrote, by the machine that runs it
+
+**Decided.** A run is quiet from its last byte, a whole line or not, else from its start. Its age
+is counted by the machine's own clock when it answers, and travels as seconds; no reader
+subtracts anything from a clock of its own. Five minutes is suspicious, fifteen critical
+(Paperclip: one hour and four). What the person says is an event of that run, with who said it:
+wait until a moment, or not a problem; it dies with the run. Of several waits the last counts,
+also when an earlier one was longer. An agent does not say it, about itself or another.
+
+**Why.** Paperclip's thresholds are for a company's agents; here one person waits. The last wait
+is what they mean now.
+
+**Signal to revisit.** A quiet run nobody noticed, or one that was raised while it worked.
+
+## D253 · A silent run is folded only when its process is proved its own, and nothing folds yet
+
+**Decided.** A run that closed its work and went silent ends well, with both its moves in one
+transaction. Its process is signalled only if its number, its start, its boot and its namespace
+are the run's; another boot is proof that it is gone, another namespace is proof of nothing. It is
+not wired: who closed an item is known only with the item's checkout (E-Q15), and the unit's own
+end still writes its row over (E-Q1). The identity is recorded for whoever sweeps the runs (lane 2):
+an agent's process that is alive is a veto, and one that is dead is no proof that its run is over,
+because the unit may be writing its end.
+
+**Why.** A kill by number alone is a kill of whoever has it now.
+
+**Signal to revisit.** E-Q1 and E-Q15 in: the round calls `RunFold.scan`.
+
+## D254 · The runs travel over v1 as three more requests, and old apps see nothing
+
+**Decided.** `run.live` and `run.log` with either key, `run.quiet` with the action key; the Mac
+runs `lampd task live`, `log` and `quiet` and reads the same JSON. No message that existed
+changed. A source that predates them answers `unknownOp`; an app that predates them never asks,
+and passes over a reply it does not know. A state, a kind or a level that a newer `lampd` adds
+reads as one that says nothing.
+
+**Signal to revisit.** A reader that polls more than it should: there is no push of a log.

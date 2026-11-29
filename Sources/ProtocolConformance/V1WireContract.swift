@@ -60,6 +60,12 @@ public enum V1WireContract {
         ],
         "done": [req("rows", .array), opt("next", .string), req("total", .int)],
         "piece": [req("piece", .object)],
+        "runs": [req("asOf", .date), req("runs", .array), opt("problem", .string)],
+        "runlog": [
+            req("run", .string), req("attempt", .int), req("state", .string), req("entries", .array), req("unfinished", .array),
+            req("start", .int), req("next", .int), req("earlier", .bool), req("more", .bool), req("gaps", .array), req("damaged", .array),
+            req("torn", .int), opt("lastAt", .date), req("asOf", .date), req("keptDays", .int), req("tries", .array),
+        ],
         "today": [req("version", .int), req("day", .string), req("readings", .array), req("skipped", .int)],
         "error": [req("code", .string), req("message", .string)],
         "bye": [req("reason", .string)],

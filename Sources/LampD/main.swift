@@ -52,6 +52,9 @@ import Darwin
 //                                     (exit 0 launched, 3 held by a cap, 1 refused or failed)
 //   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
 //   lampd task list                   the tasks and their last runs
+//   lampd task live [--id <task>] [--json]   the runs going: what each does, how long it has written nothing
+//   lampd task log --id <task> [--run n] [--follow] [--show tools|errors] [--find words] [--json | --raw]   a run's log (30 days)
+//   lampd task quiet --id <task> --wait <minutes> | --fine   the person's word on a run that writes nothing
 //   lampd round                       one Registro round now, the teams' wakes with it when `executor` is on
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
 //   lampd team wake --project p [--trigger t] [--role r]   a director's wake: run, skip or hold, and why (§9)
@@ -92,7 +95,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | round | team | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list|live|log|quiet | round | team | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -381,8 +384,21 @@ case "task":
                                     settings: config.caps, windows: { _ in .unknown })
         executor.reap(now: Date())
         print(executor.listLines().joined(separator: "\n"))
+    case "live", "log", "quiet":
+        // A run followed, and the person's word on one that is quiet (E-E19, E-Q18, E-M2).
+        signal(SIGPIPE, SIG_IGN)
+        let command = RunCommand(paths: paths, environment: environment)
+        let rest = Array(arguments.dropFirst(2))
+        let output: RunCommand.Output
+        switch arguments[1] {
+        case "live": output = command.live(rest, now: Date())
+        case "quiet": output = command.quiet(rest, now: Date())
+        default: output = command.log(rest) { UnixSocket.sendAll(1, Array($0.utf8)) }
+        }
+        if output.code != 0 { fail(output.text, code: output.code) }
+        if !output.text.isEmpty { print(output.text) }
     default:
-        fail("task run --spec f | start --spec f [--auto] | resume --id t | list")
+        fail("task run --spec f | start --spec f [--auto] | resume --id t | list | live | log --id t | quiet --id t")
     }
 
 case "round":

@@ -253,6 +253,21 @@ cap, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
   holds its tasks with one only-you item. `task resume` lets it go on. The figures
   are the `caps` object of `config.json`.
 - `lampd task list` shows each task and its last run.
+
+### A run followed
+
+- `lampd task live [--json]` says what each run going does: the tool it asked for last and
+  its file, its last words, how long it has written nothing. With `--id <task> --run <n>`,
+  one run, whatever became of it, with its last words once it has ended.
+- `lampd task log --id <task> [--run n] [--follow] [--show tools|errors] [--find words]`
+  reads a run's log, while it goes and for thirty days after it ended; `--json` is a page
+  with the place to go on from (`next`, or `start` for what is before it). A hole, a line
+  that cannot be read and an end with no last word are said. Credentials are out of it
+  before it is written.
+- A run that has written nothing for five minutes is said to be quiet, for fifteen, to be
+  perhaps stuck. `lampd task quiet --id <task> --wait 30 | --fine` is the person's word on
+  it, for that run only, and is refused from inside a run or a Claude Code session.
+  Nothing is stopped and nothing starts because a run is quiet.
 ## Teams
 
 A team is a folder: `TEAM.md` names it and its manager, each role is
