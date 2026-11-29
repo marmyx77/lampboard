@@ -56,6 +56,8 @@ enum HelloSpendSuite {
             for role in ["cto", "ceo", "qa"] { t.expect(words.contains("core-exec-team/\(role)"), "\(role): \(words)") }
             t.expect(words.contains("tokens not known"), words)
             t.expect(!words.contains("/none"), words)
+            let json = (try? JSONSerialization.jsonObject(with: Data(report(b, ["json"]).utf8))) as? [String: Any]
+            t.expectEqual(((json?["total"] as? [String: Any])?["unseen"] as? NSNumber)?.intValue, 3, "in the whole too")
             let gaps = report(b, ["gaps"])
             for id in [quiet, killed, other] { t.expect(gaps.contains(id), gaps) }
             // Known of none of them: no cap is reached by it, and none is blocked.
@@ -91,6 +93,26 @@ enum HelloSpendSuite {
             t.expectEqual(total, asked * 50)
             // Past it by those in flight when it was reached: one each, at most.
             t.expect(total >= 100 && total < 100 + 12 * 50, "\(total)")
+        },
+        RoleHireSuite.bench("what runs that go on hold of a cap is not a hello's to take") { t, b in
+            _ = try RoleHireSpendSuite.book(b) { try $0.set(.project(b.project), .tokens, .lifetime, zone: "UTC", .init(amount: 100), by: "person") }
+            _ = try CostLedgerSuite.seed(Store.open(b.paths), "going", state: .running, project: b.project, role: "ceo", ended: nil)
+            let held = try RoleHireSpendSuite.book(b) { try $0.admit(BudgetWork(project: b.project, role: "ceo", account: "claude:default"), run: "going#1", budget: 100) }
+            t.expectNil(held, "the run is admitted, and holds the room")
+            guard case .refused(let why) = HelloCosts(paths: b.paths).begin(config()) else { return t.fail("asked") }
+            t.expect(why.contains("held by runs that go on"), why)
+        },
+        RoleHireSuite.bench("a test of settings not saved is capped and charged as the role's") { t, b in
+            b.probe.fake(stdout: [RoleProbeSuite.initLine, said(40)])
+            func draft() -> TeamCommand.Output {
+                RoleTrial.test(paths: b.paths, project: b.project, role: "cto", data: Data("{}".utf8), hello: true, json: false, probe: b.keeper.probe!, unsure: [], caller: .person)
+            }
+            _ = draft()
+            t.expectEqual(try events(b).map { "\($0.role ?? "-") \($0.input)" }, ["cto 40"])
+            _ = try RoleHireSpendSuite.book(b) { try $0.set(.role(b.project, "cto"), .tokens, .lifetime, zone: "UTC", .init(amount: 40), by: "person") }
+            let calls = b.probe.calls.count
+            t.expect(draft().text.contains("reached its cap"), "said")
+            t.expectEqual(b.probe.calls.count, calls, "not asked")
         },
         RoleHireSuite.bench("the caps that cannot be read: nothing is asked") { t, b in
             var costs = HelloCosts(paths: b.paths)

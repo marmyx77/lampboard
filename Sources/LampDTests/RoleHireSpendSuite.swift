@@ -62,7 +62,7 @@ enum RoleHireSpendSuite {
             t.expect(H.words(b, item).last?.contains("reached its cap") == true, H.words(b, item).last ?? "-")
             b.later(600); H.desk(b).round(); H.desk(b).round()
             t.expectEqual(b.probe.calls, [])
-            t.expectEqual(H.words(b, item).count, 1, "said once")
+            t.expectEqual(H.entry(b, item)?.thread.filter { $0.message.text.contains("not tested yet") }.count, 1, "said once")
             try book(b) { book in
                 guard let hard = try book.incidents(open: true).first(where: { $0.threshold == .hard }) else { return t.fail("no incident") }
                 try book.raise(hard, to: 900, by: "person")
