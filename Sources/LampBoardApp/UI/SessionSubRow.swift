@@ -57,9 +57,9 @@ struct SessionSubRow: View {
                     DragHandle(onChanged: drag.onChanged, onEnded: drag.onEnded)
                     AgentGrip(harness: session.harness, height: Layout.slimHeight).allowsHitTesting(false)
                 }
-                .frame(width: 14, height: Layout.slimHeight)
+                .frame(width: Layout.lineGripWidth, height: Layout.slimHeight)
             } else {
-                Color.clear.frame(width: 14, height: 1)
+                Color.clear.frame(width: Layout.lineGripWidth, height: 1)
             }
         }
         .padding(.leading, 8).padding(.trailing, 2)

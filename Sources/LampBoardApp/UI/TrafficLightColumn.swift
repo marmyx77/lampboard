@@ -570,6 +570,8 @@ private struct RestingRow: View {
         }
         .padding(.horizontal, compact ? 6 : 4)
         .frame(height: compact ? Layout.rowHeight : Layout.restingHeight)
+        // Nearer to the last project than one project is to the next.
+        .offset(y: compact ? 0 : -2.5)
         .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
         .background(
             RoundedRectangle(cornerRadius: 6, style: .continuous)

@@ -2184,6 +2184,19 @@ s = open(p).read()
 open(p, "w").write(s.replace(" + [actions.menuStamp(member.session)]", "", 1))
 PY
 
+# A click on a heading of the panel, the Hub never opened: opening, it goes back to what
+# it was left on, and the page asked for was lost a turn later (2.6.1).
+protect Sources/LampBoardApp/Hub/HubSetup.swift
+protect Sources/LampBoardApp/Hub/HubModel.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a page lost as the Hub opens on it" "the panel's heading opens the Hub on its page" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubSetup.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            model?.openProject(ref)\n            hub?.show()\n", "            hub?.show()\n            model?.openProject(ref)\n", 1))
+p = "Sources/LampBoardApp/Hub/HubModel.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if self?.selected == id { self?.open(id) }", "self?.open(id)", 1))
+PY
+
 chapter "The Mac's parity holds through the sweeps"
 
 # The recorded flows played into the real app (ParityE2ESuite) must survive the

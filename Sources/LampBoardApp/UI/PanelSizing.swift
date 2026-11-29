@@ -7,6 +7,14 @@ import LampBoardCore
 /// last row was cut in half.
 extension PanelController {
 
+    /// The tallest it can be: under the menu bar's icon it hangs a little below the bar,
+    /// and as tall as the screen it went past the bottom by as much.
+    var ceiling: CGFloat? {
+        (panel.screen ?? NSScreen.main).map { $0.visibleFrame.height - (home == .menuBar ? Self.underLamp : 0) }
+    }
+
+    static var underLamp: CGFloat { 4 }
+
     func wantedSize(_ rendering: ColumnRendering) -> NSSize {
         // The service rows — hidden summary, filter note — take up space as the
         // others and have to be counted, otherwise the last one ends up clipped.
@@ -54,7 +62,7 @@ extension PanelController {
     /// What the panel draws and where, for the tests (fake home only).
     func report() -> [String: Any] {
         guard let content = panel.contentView else { return [:] }
-        let ceiling = (panel.screen ?? NSScreen.main)?.visibleFrame.height ?? 0
+        let ceiling = self.ceiling ?? 0
         return ["drawn": Tooltip.words(under: content), "boxes": Tooltip.boxes(under: content), "width": panel.frame.width, "height": panel.frame.height,
                 "ceiling": ceiling, "windowNumber": panel.windowNumber, "visible": panel.isVisible, "narrow": compact,
                 "wanted": wantedSize(ColumnLayout.render(store.state.adding(samples.sessions()), options: columnOptions, now: Date())).height]

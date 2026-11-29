@@ -22,6 +22,8 @@ enum HubColumnE2ESuite {
         func id(_ n: Int) -> String { "5555555\(n)-4444-4444-8444-444444444444" }
         let projects: [String] = ["alpha", "alpha", "bravo", "charlie", "delta", "echo", "golf", "rested"]
         var sleepers: [Process] = []
+        /// The page a click on a heading of the panel opened, with the Hub never opened before.
+        var opened: String?
 
         let bin = app.home.appendingPathComponent(".local/bin", isDirectory: true)
         func tmuxCalls() -> String {
@@ -99,6 +101,11 @@ enum HubColumnE2ESuite {
             }
             // The tool's event is a sign of life: bravo waits again.
             say(HookPayloads.notification(sessionId: id(3), cwd: folder("bravo"), kind: "permission_prompt"))
+            // The Hub never opened yet: a click on a heading of the panel opens it on that project.
+            _ = wish(["panelSummon": true])
+            _ = wait(8) { ((report()["panel"] as? [String: Any])?["drawn"] as? [String] ?? []).contains { $0.hasPrefix("golf\n") } }
+            _ = wish(["panelClick": ["on": "golf\n", "keys": [], "clicks": 1] as [String: Any]])
+            opened = wait(6) { report()["open"] as? Bool == true && page() != nil } ? page() : nil
             return wait(10) { app.raw(method: "POST", path: AppConfig.hubOpenPath, body: #"{"session":"inbox"}"#).status == 204 }
         }
 
@@ -125,6 +132,7 @@ enum HubColumnE2ESuite {
 
             TestCase("the marks that hold are drawn, each saying what it is") { a in
                 guard ready() else { return a.fail("the instance did not come up") }
+                a.expectEqual(opened ?? "-", "project:" + folder("golf"), "the panel's heading opens the Hub on its page")
                 a.expect(wait(10) { drawn().contains("lamp:awaiting:blinks") }, "\(drawn())")
                 let seen = drawn()
                 a.expect(seen.contains { $0.hasPrefix("lamp:awaiting") && !$0.contains("blinks") }, "«Don't blink» holds its lamp still: \(seen)")
