@@ -257,12 +257,14 @@ struct HubProjectPage: View {
         VStack(alignment: .leading, spacing: 0) {
             MockSectionHeading(title: page.teamHeading, withLink: page.hasTeam) {
                 if page.hasTeam {
-                    if let found = teams.team(ref), let crew = teams.crew {
-                        Button("Save as picture") { HubCrewPicture.save(found.live, crew: crew.teams[HubCrew.Key(host: found.host ?? "", project: ref.name, role: nil)], you: page.you, name: ref.name) }
-                            .buttonStyle(MockLinkStyle()).accessibilityIdentifier("hub.project.picture")
+                    HStack(spacing: 14) {
+                        if let found = teams.team(ref), let crew = teams.crew {
+                            Button("Save as picture") { HubCrewPicture.save(found.live, crew: crew.teams[HubCrew.Key(host: found.host ?? "", project: ref.name, role: nil)], you: page.you, name: ref.name) }
+                                .buttonStyle(MockLinkStyle()).accessibilityIdentifier("hub.project.picture")
+                        }
+                        Button("How it works") { model.openTeamHow(ref) }.buttonStyle(MockLinkStyle())
+                            .accessibilityIdentifier("hub.project.howItWorks")
                     }
-                    Button("How it works") { model.openTeamHow(ref) }.buttonStyle(MockLinkStyle())
-                        .accessibilityIdentifier("hub.project.howItWorks")
                 }
             }
             VStack(alignment: .leading, spacing: 6) {

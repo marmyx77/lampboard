@@ -207,7 +207,7 @@ struct HubCrewChart: View {
         }
         let drafts = (team?.drafts ?? []).map { draft in
             CrewChart.Draft(id: draft.id, name: draft.text("name"), agent: AgentChoice(RoleSettings.Agent(rawValue: draft.text("agent")) ?? .claude).label,
-                            saved: CrewWords.Clock().day(draft.savedAt, now: Date()))
+                            saved: CrewWords.Clock().day(draft.savedAt, now: Date()).replacingOccurrences(of: "Yesterday", with: "yesterday"))
         }
         return CrewChart.nodes(live, crew: team, awake: awake, drafts: drafts, machine: host ?? "this Mac")
     }
