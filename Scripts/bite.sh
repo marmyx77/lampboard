@@ -1221,6 +1221,86 @@ s = open(p).read()
 open(p, "w").write(s.replace('        return asked.shapeChanged(by: again)', '        return false', 1))
 PY
 
+# Words held for a question that changed do not leave (D200, D201).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "a held answer sent to another question" "they stop, and say so" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        RegistroInboxJSON.changed(RegistroAction(item: row.id, verb: .answer, version: version), row)', '        false', 1))
+PY
+
+# A crash in the six seconds sends nothing: a choice held is kept, never held again (D201).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "a held choice that leaves after a crash" "nothing leaves by itself" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('out.local[item] = InboxLocal(held.say, .kept)', 'out.local[item] = held', 1))
+PY
+
+# Nothing leaves before its six seconds (D201).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "the six seconds not waited" "nothing is due before" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('stage == .held && now.timeIntervalSince(say.pressed) >= HeldWords.wait', 'stage == .held', 1))
+PY
+
+# The badge is all of To do, what nobody is on with it (D201).
+protect Sources/LampBoardCore/Registro/InboxList.swift
+attack_platform Scripts/test-linux.sh "a badge without what nobody is on" "what nobody is on counts" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('public var todoCount: Int { rows.filter { view($0) == .todo }.count }', 'public var todoCount: Int { rows.filter { view($0) == .todo && $0.ask != .know }.count }', 1))
+PY
+
+# Red on Waiting is only what did not arrive (D201).
+protect Sources/LampBoardCore/Registro/InboxList.swift
+attack_platform Scripts/test-linux.sh "a red number for what merely waits" "waiting is not red" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('tone: stuck > 0 ? .bad : .plain', 'tone: waitingCount > 0 ? .bad : .plain', 1))
+PY
+
+# A button is a verb its machine takes on that item now (D201).
+protect Sources/LampBoardCore/Registro/InboxItem.swift
+attack_platform Scripts/test-linux.sh "a button its machine refuses" "No button does nothing" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxItem.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('func has(_ verb: RegistroAction.Verb) -> Bool { takes.contains(verb.rawValue) }', 'func has(_ verb: RegistroAction.Verb) -> Bool { facts != nil }', 1))
+PY
+
+# A message leaves a frozen act to run at its deadline: words on it are an answer (D201).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "words that leave an act to run under them" "a message would leave the act to run" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if answers, row.facts?.act != nil || !says { return .answer }', 'if answers, !says { return .answer }', 1))
+PY
+
+# A line with a paste in it is not the person's word (D199, D201).
+protect Sources/LampBoardCore/Registro/SpokeWatch.swift
+attack_platform Scripts/test-linux.sh "a pasted line told as the person's" "pasted" <<'PY'
+p = "Sources/LampBoardCore/Registro/SpokeWatch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let theirs = typed > 0 && !foreign', 'let theirs = typed > 0 || foreign', 1))
+PY
+
+# A stage with no proof is not drawn as reached (docs/10, D201).
+protect Sources/LampBoardCore/Registro/InboxTrip.swift
+attack_platform Scripts/test-linux.sh "a stage drawn with no date" "a name, with no date" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxTrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return .init(name.1, now: waiting && index == reached + 1)', 'return .init(name.1 + " " + words.when(here.now), .on)', 1))
+PY
+
+# The language chosen last wins between machines (D201).
+protect Sources/LampBoardCore/Registro/AgentLanguage.swift
+attack_platform Scripts/test-linux.sh "an older choice of language told over a newer one" "the machine's is newer" <<'PY'
+p = "Sources/LampBoardCore/Registro/AgentLanguage.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return machine.at < mine.at && machine.value != mine.value', 'return machine.value != mine.value', 1))
+PY
+
 # The same words written again ask nothing new (D198): counted as a question, an
 # adapter that runs every hour keeps an agent from settling anything.
 protect Sources/LampBoardCore/Registro/RegistroFold.swift
@@ -2123,6 +2203,40 @@ attack_platform Scripts/test-hub-column-e2e.sh "LampMaster unreachable from the 
 p = "Sources/LampBoardApp/Hub/HubAsk.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("            model?.startLampMaster()\n", "", 1))
+PY
+
+chapter "The Inbox sends what was pressed, once, in its time"
+
+# The words written down only when they leave: a crash in the six seconds loses them.
+protect Sources/LampBoardApp/Hub/HubInboxSay.swift
+attack_platform Scripts/test-inbox-e2e.sh "the drafts not written when they are pressed" "a crash in the six seconds" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        drafts = next\n        store.save(next)\n', '        drafts = next\n', 1))
+PY
+
+# The composer taking the keys as the page opens, as the Hub's field once did.
+protect Sources/LampBoardApp/Hub/HubInboxEditor.swift
+attack_platform Scripts/test-inbox-e2e.sh "the composer takes the keys by itself" "no field takes the keys as the Hub opens" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxEditor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        context.coordinator.focus = focus\n        let scroll', '        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { view.window?.makeFirstResponder(view) }\n        let scroll', 1))
+PY
+
+# What its machine refused thrown away instead of given back.
+protect Sources/LampBoardApp/Hub/HubInboxSay.swift
+attack_platform Scripts/test-inbox-e2e.sh "refused words not given back" "the held answer stops and says so" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            return takeBack(id, "Not sent: \\(refused.why).")', '            return forget(id)', 1))
+PY
+
+# Every Return in the conversation opened from an item told as the person's word.
+protect Sources/LampBoardApp/Hub/HubInboxStrip.swift
+attack_platform Scripts/test-inbox-e2e.sh "any line told as theirs" "put there by something else are not told" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxStrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            guard theirs, let from else { return }', '            guard key == .enter, let from else { return }', 1))
 PY
 
 chapter "The Mac's parity holds through the sweeps"

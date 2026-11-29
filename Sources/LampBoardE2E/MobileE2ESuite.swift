@@ -89,6 +89,20 @@ enum MobileE2ESuite {
                 _ = try? Blocking.run(10) { await connection.close() }
             },
 
+            TestCase("The language agents write in, chosen on the phone, is the Mac's, with its date (D201)") { t in
+                guard ready(), let stream = try? target.connect(role: .read) else { return t.fail("no connection") }
+                defer { stream.close() }
+                try? stream.write(V1Frame.encode(Array(#"{"id":1,"op":"hello","protocol":1,"client":"e2e"}"#.utf8)))
+                try? stream.write(V1Frame.encode(Array(#"{"id":2,"op":"cmd","action":"language","name":"de"}"#.utf8)))
+                let domain = "com.lampboard.app.test.\(app.home.lastPathComponent)"
+                func kept() -> String? { UserDefaults(suiteName: domain)?.dictionary(forKey: "agents.language")?["value"] as? String }
+                t.expect(app.waitUntil(timeout: 8) { kept() == "de" }, "\(kept() ?? "nothing")")
+                try? stream.write(V1Frame.encode(Array(#"{"id":3,"op":"cmd","action":"language","name":"not a language"}"#.utf8)))
+                Thread.sleep(forTimeInterval: 1)
+                t.expectEqual(kept(), "de", "only a tag")
+                UserDefaults(suiteName: domain)?.removeObject(forKey: "agents.language")
+            },
+
             TestCase("With the switch off (Q17) the action key opens no terminal and runs no action") { t in
                 guard ready(), let key = hostKey(),
                       let connection = try? Blocking.run(20, { try await NodeLink.act(endpoint, trust: .pinned(key), key: phone.action) })

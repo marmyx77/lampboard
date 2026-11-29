@@ -11,6 +11,7 @@ public enum SettingsCatalog {
 
     public enum ID: String, Sendable, CaseIterable {
         case showInDock
+        case agentLanguage
         case home, keepFloatingLights, lampInMenuBar, menuBarCounter
         case width, onlyWaiting, terminalSessions, hiddenProjects
         case launchAtLogin
@@ -66,6 +67,9 @@ public enum SettingsCatalog {
         Section(title: "General", warns: false, groups: [
             Group(title: "The app", items: [
                 i(.showInDock, "Show LampBoard in the Dock", "With its icon in the Dock, in ⌘Tab and a menu bar, LampBoard opens on the Hub. Off, it lives by its lamp in the menu bar, opens on the lights, and is in the Dock only while the Hub or a session's window is open."),
+            ]),
+            Group(title: "The agents", items: [
+                i(.agentLanguage, "Language agents write to you in", "Questions, steps and alarms. A reply always comes in the language you wrote in."),
             ]),
             Group(title: "Startup", items: [
                 i(.launchAtLogin, "Open at login", "LampBoard starts when you log in, as it was: the Hub if it was open, else only the lights. It never takes the keyboard."),

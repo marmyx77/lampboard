@@ -24,6 +24,10 @@ extension AppDelegate {
             "frontmost": NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
             "quitKeyActs": AppMenus.say(.quit, menuState()).keyActs,
             "frontmostPid": Int(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1),
+            "language": preferences.agentLanguage?.value ?? NSNull(),
+            "languages": AgentLanguage.choices(preferred: ["it-IT", "en-GB"], chosen: preferences.agentLanguage?.value ?? ItemLanguage.system).map(\.label),
+            "settingsWindow": NSApp.windows.first { $0.title == "LampBoard Settings" && $0.isVisible }?.windowNumber ?? 0,
+            "nodeLanguage": MobileServer.nodeSettings(preferences).language ?? NSNull(),
             "launch": launch.map { ["kind": $0.kind.rawValue, "hub": "\($0.plan.hub)", "welcome": $0.plan.welcome] as [String: Any] } ?? NSNull(),
             "hubPlace": preferences.hubPlace.rawValue,
             "hubVisible": window?.isVisible ?? false,
@@ -56,6 +60,9 @@ extension AppDelegate {
         guard let panel = panelController, let hub else { return false }
         if let wanted = wish["menus"] as? Bool { reportsMenus = wanted }
         if let path = wish["choose"] as? [String] { return AppMenu.choose(path) }
+        if let tag = wish["language"] as? String { preferences.agentLanguage = RowPreferences.Stamped(tag, at: Date()) }
+        if let size = wish["hubSize"] as? [Double], size.count == 2 { hub.window?.setContentSize(NSSize(width: size[0], height: size[1])) }
+        if let section = wish["settings"] as? String { settingsWindow.show(section: section) }
         if wish["closeWindow"] as? Bool == true { hub.window?.performClose(nil) }
         if wish["endSheet"] as? Bool == true, let sheet = hub.window?.attachedSheet { hub.window?.endSheet(sheet) }
         if wish["minimize"] as? Bool == true { hub.window?.miniaturize(nil) }

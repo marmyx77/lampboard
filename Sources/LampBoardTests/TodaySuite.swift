@@ -128,9 +128,9 @@ enum TodaySuite {
 
         TestCase("page: what waits is pointed at, never shown: the Inbox's own headline") { t in
             let today = page([digest], inbox: inbox(needsYou: 2, broken: 1))
-            t.expectEqual(today.headline, "Good morning. Three things to read; the Inbox has 2 need you · 1 broken.")
+            t.expectEqual(today.headline, "Good morning. Three things to read; the Inbox has 2 to decide, 1 with nobody on it.")
             let none = page([], inbox: inbox(needsYou: 1), now: hours(8))
-            t.expectEqual(none.headline, "Good afternoon. The Inbox has 1 needs you.")
+            t.expectEqual(none.headline, "Good afternoon. The Inbox has 1 to decide.")
         },
 
         TestCase("page: an Inbox that can't check is said, never «nothing to do»") { t in
@@ -199,7 +199,7 @@ enum TodaySuite {
             let today = page([], inbox: inbox(needsYou: 1, broken: 1, events: events))
             t.expectEqual(today.sinceYesterday.map(\.text), ["post", "cap", "draft"])
             t.expectEqual(today.sinceYesterday.map(\.meta), ["shop · delivered, not verified", "shop · decided", "blog · ready to try"])
-            t.expectEqual(today.headline, "Good morning. The Inbox has 1 needs you · 1 broken.")
+            t.expectEqual(today.headline, "Good morning. The Inbox has 1 to decide, 1 with nobody on it.")
         },
 
         TestCase("since yesterday: built from the Registro's own fold, through the Inbox") { t in
@@ -214,7 +214,7 @@ enum TodaySuite {
             let payload = RegistroInboxJSON.payload(RegistroInbox(state: state, context: .init(now: morning, heartbeat: morning)))
             let today = page([], inbox: payload)
             t.expectEqual(today.sinceYesterday.map(\.text), ["Checkout shipped"])
-            t.expectEqual(today.headline, "Good morning. The Inbox has 1 needs you.")
+            t.expectEqual(today.headline, "Good morning. The Inbox has 1 to decide.")
         },
 
         // MARK: Where you left off

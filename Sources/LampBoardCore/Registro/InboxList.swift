@@ -1,0 +1,398 @@
+import Foundation
+
+/// The new Inbox's list (docs/10): three views, their sections, what each says on
+/// its tab and over its rows. Worked out from the rows, what this device has said
+/// and not heard back, and the choices of the person looking; drawn by nobody here.
+public struct InboxList: Sendable {
+
+    public typealias Row = RegistroInboxJSON.RowPayload
+
+    public struct Section: Sendable, Equatable, Identifiable {
+        public enum Tone: Sendable { case plain, decide, `do`, bad }
+        public var id: String
+        public var title: String
+        /// The small words after the title.
+        public var note: String
+        public var tone: Tone
+        public var rows: [Row]
+        /// A foot that folds its rows: «No word back».
+        public var folds = false
+        public var open = true
+    }
+
+    public struct Tab: Sendable, Equatable {
+        public var view: ItemPlace.View
+        public var title: String
+        /// Nothing at zero.
+        public var count: Int
+        public enum Tone: Sendable { case plain, hot, bad }
+        public var tone: Tone
+    }
+
+    /// What the person looking has chosen.
+    public struct Looking: Sendable, Equatable {
+        public var view: ItemPlace.View = .todo
+        public var project: String?
+        public var chosen: String?
+        /// The item that has just moved, kept in To do while it is the one shown.
+        public var sticky: String?
+        public var foldOpen = false
+        public var query = ""
+        /// `all`, `you`, `others`.
+        public var by = "all"
+        public init() {}
+    }
+
+    public let rows: [Row]
+    public let local: [String: InboxLocal]
+    public let looking: Looking
+    public let now: Date
+    public let calendar: Calendar
+    /// Done rows the machines sent a page at a time, beside the ones carried.
+    public let pages: [Row]
+    /// Waiting items the machines count and do not carry.
+    public let uncarried: Int
+    /// What the view is made of, worked out once.
+    public private(set) var sections: [Section] = []
+
+    public init(rows: [Row], pages: [Row] = [], uncarried: Int = 0, local: [String: InboxLocal] = [:], looking: Looking, now: Date,
+                calendar: Calendar = .current) {
+        self.rows = rows
+        self.pages = pages
+        self.uncarried = uncarried
+        self.local = local
+        self.looking = looking
+        self.now = now
+        self.calendar = calendar
+        sections = worked()
+    }
+
+    /// Every row of an Inbox: its sections' and those no section holds.
+    public static func rows(_ inbox: RegistroInboxJSON.Payload?) -> [Row] { (inbox?.rows ?? []) + (inbox?.more ?? []) }
+
+    /// How many waiting items the machines count past the rows they carry.
+    public static func uncarried(_ inboxes: [String: RegistroInboxJSON.Payload]) -> Int {
+        inboxes.values.reduce(0) { sum, inbox in
+            guard let counts = inbox.counts else { return sum }
+            let told = counts.stuck + counts.agent + counts.check + counts.later
+            return sum + max(0, told - rows(inbox).filter { $0.view == .waiting }.count)
+        }
+    }
+
+    // MARK: - Where a row is, now
+
+    /// Said here and travelling, it waits already: the machine has not said so yet.
+    public func view(_ row: Row) -> ItemPlace.View {
+        if local[row.id]?.travels == true { return .waiting }
+        return row.view
+    }
+
+    public func group(_ row: Row) -> ItemPlace.Group? {
+        local[row.id]?.travels == true ? .agent : row.group
+    }
+
+    /// No word back, and nothing said here since.
+    public func folded(_ row: Row) -> Bool { row.stand.folded == true && local[row.id]?.travels != true }
+
+    private func inProject(_ row: Row) -> Bool { looking.project == nil || row.project == looking.project }
+
+    private func todo(_ group: ItemPlace.Group, filtered: Bool = true) -> [Row] {
+        Self.ordered(rows.filter { view($0) == .todo && self.group($0) == group && (!filtered || inProject($0)) })
+    }
+
+    /// The person's own account first; else as the machine ordered them.
+    static func ordered(_ rows: [Row]) -> [Row] {
+        rows.filter { $0.otherAccount == nil } + rows.filter { $0.otherAccount != nil }
+    }
+
+    private func waiting(_ group: ItemPlace.Group, filtered: Bool = true) -> [Row] {
+        rows.filter { view($0) == .waiting && self.group($0) == group && (!filtered || inProject($0)) }
+    }
+
+    // MARK: - The tabs
+
+    /// The badge: all of To do, whatever is being looked at.
+    public var todoCount: Int { rows.filter { view($0) == .todo }.count }
+    public var stuckCount: Int { rows.filter { view($0) == .waiting && group($0) == .stuck }.count }
+    public var waitingCount: Int { rows.filter { view($0) == .waiting }.count + uncarried }
+
+    public var tabs: [Tab] {
+        let stuck = stuckCount
+        return [Tab(view: .todo, title: "To do", count: todoCount, tone: .hot),
+                // Red is only what did not arrive.
+                Tab(view: .waiting, title: "Waiting", count: stuck > 0 ? stuck : waitingCount, tone: stuck > 0 ? .bad : .plain),
+                Tab(view: .done, title: "Done", count: 0, tone: .plain)]
+    }
+
+    // MARK: - Over the rows
+
+    /// «3 to decide, 8 to do, about 28 min», and what the other views say.
+    public var lead: String {
+        switch looking.view {
+        case .todo:
+            let decide = todo(.decide), act = todo(.do)
+            let minutes = Self.minutes(decide + act)
+            return "\(decide.count) to decide, \(act.count) to do" + (minutes > 0 ? ", about \(minutes) min" : "")
+        case .waiting: return stuckCount > 0 ? "\(stuckCount) did not arrive" : "Nothing for you here"
+        case .done: return "Kept for good, nothing is deleted"
+        }
+    }
+
+    static func minutes(_ rows: [Row]) -> Int { rows.reduce(0) { $0 + ($1.facts?.estimate ?? 0) } }
+
+    /// The projects to look at, as the rows meet them.
+    public var projects: [String] {
+        (rows + pages).map(\.project).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    // MARK: - The sections
+
+    private func worked() -> [Section] {
+        switch looking.view {
+        case .todo: return todoSections
+        case .waiting: return waitingSections
+        case .done: return doneSections
+        }
+    }
+
+    public var listed: [Row] { sections.filter(\.open).flatMap(\.rows) }
+
+    /// What an empty view says.
+    public var empty: String? {
+        guard sections.allSatisfy({ $0.rows.isEmpty }) else { return nil }
+        switch looking.view {
+        case .todo: return "Nothing to do" + (looking.project.map { " in \($0)" } ?? "") + "."
+        case .waiting: return "Nothing is waiting on anyone."
+        case .done: return looking.query.trimmed.isEmpty ? "Nothing here yet." : "Nothing matches \"\(looking.query.trimmed)\"."
+        }
+    }
+
+    private var todoSections: [Section] {
+        var out: [Section] = []
+        if let moved = rows.first(where: { $0.id == looking.sticky && $0.id == looking.chosen }), view(moved) != .todo {
+            out.append(Section(id: "moved", title: "Just moved", note: "", tone: .plain, rows: [moved]))
+        }
+        func about(_ rows: [Row]) -> String { Self.minutes(rows) > 0 ? "about \(Self.minutes(rows)) min" : "" }
+        let decide = todo(.decide), act = todo(.do), know = todo(.know)
+        if !decide.isEmpty { out.append(Section(id: "decide", title: "Decide", note: about(decide), tone: .decide, rows: decide)) }
+        if !act.isEmpty { out.append(Section(id: "do", title: "Do", note: about(act), tone: .do, rows: act)) }
+        if !know.isEmpty {
+            let gives = know.contains { $0.facts?.verbs.contains(RegistroAction.Verb.give.rawValue) == true }
+            out.append(Section(id: "know", title: "Nobody is on it", note: gives ? "one click gives it away" : "", tone: .bad, rows: know))
+        }
+        return out
+    }
+
+    private var waitingSections: [Section] {
+        var out: [Section] = []
+        let stuck = waiting(.stuck), agent = waiting(.agent).filter { !folded($0) }, check = waiting(.check), later = waiting(.later)
+        let quiet = rows.filter { view($0) == .waiting && folded($0) && inProject($0) }
+        if !stuck.isEmpty { out.append(Section(id: "stuck", title: "Did not arrive", note: "", tone: .bad, rows: stuck)) }
+        if !agent.isEmpty { out.append(Section(id: "agent", title: "With an agent", note: "", tone: .plain, rows: agent)) }
+        if !check.isEmpty {
+            out.append(Section(id: "check", title: "Waiting for a check", note: "shipped, not seen working", tone: .plain, rows: check))
+        }
+        if !later.isEmpty { out.append(Section(id: "later", title: "Later", note: "you put it off", tone: .plain, rows: later)) }
+        if !quiet.isEmpty {
+            out.append(Section(id: "noword", title: "No word back · \(quiet.count + uncarried)", note: "", tone: .plain, rows: quiet, folds: true,
+                               open: looking.foldOpen))
+        }
+        return out
+    }
+
+    // MARK: - Done
+
+    private var doneSections: [Section] {
+        let carried = Set(rows.map(\.id))
+        let all = (rows + pages.filter { !carried.contains($0.id) })
+            .filter { view($0) == .done && inProject($0) && Self.matches($0, query: looking.query, by: looking.by) }
+            .sorted { Self.doneAt($0) > Self.doneAt($1) }
+        let told = all.filter { $0.group == .told }, rest = all.filter { $0.group != .told }
+        var out: [Section] = []
+        for row in rest {
+            let day = words.day(Self.doneAt(row))
+            if out.last?.title == day { out[out.count - 1].rows.append(row) } else {
+                out.append(Section(id: "day-\(day)", title: day, note: "", tone: .plain, rows: [row]))
+            }
+        }
+        if !told.isEmpty {
+            out.append(Section(id: "told", title: "Told, nothing to do", note: "decided or shipped without you", tone: .plain, rows: told))
+        }
+        return out
+    }
+
+    private var words: ItemWords { ItemWords(now: now, calendar: calendar) }
+
+    public static func doneAt(_ row: Row) -> Date { row.facts?.settled?.at ?? row.facts?.trip?.at["done"] ?? row.time }
+
+    /// Every word, in any order, in what was asked, said or done; and by whom.
+    public static func matches(_ row: Row, query: String, by: String) -> Bool {
+        let person = isPersons(row)
+        if by == "you", !person { return false }
+        if by == "others", person { return false }
+        let wanted = query.lowercased().split(whereSeparator: \.isWhitespace)
+        guard !wanted.isEmpty else { return true }
+        var parts = [row.title, row.project, row.detail ?? "", row.facts?.result ?? "", row.facts?.answer ?? ""]
+        parts += (row.facts?.thread ?? []).map(\.message.text)
+        let text = parts.joined(separator: " ").lowercased()
+        return wanted.allSatisfy { text.contains($0) }
+    }
+
+    /// Answered by the person, or closed on their word.
+    static func isPersons(_ row: Row) -> Bool {
+        row.group == .answered || row.facts?.settled?.by == "person" || row.facts?.onWord == true
+    }
+
+    // MARK: - The column's line
+
+    /// Under «Inbox» in the column: what did not arrive, in red, else what To do asks.
+    public var column: (text: String, bad: Bool) {
+        let stuck = stuckCount
+        if stuck > 0 { return ("\(stuck) answer\(stuck == 1 ? "" : "s") did not arrive", true) }
+        let decide = todo(.decide, filtered: false).count, act = todo(.do, filtered: false).count, know = todo(.know, filtered: false).count
+        if decide + act > 0 { return ("\(decide) to decide, \(act) to do", false) }
+        return know > 0 ? ("\(know) with nobody on \(know == 1 ? "it" : "them")", true) : ("Nothing to do", false)
+    }
+
+    /// What waits, in words, for the pages that only point at the Inbox; nil when
+    /// nothing does.
+    public static func headline(_ inbox: RegistroInboxJSON.Payload) -> String? {
+        let list = InboxList(rows: rows(inbox), looking: Looking(), now: Date())
+        let decide = list.todo(.decide).count, act = list.todo(.do).count, know = list.todo(.know).count
+        var parts: [String] = []
+        if list.stuckCount > 0 { parts.append("\(list.stuckCount) not delivered") }
+        if decide > 0 { parts.append("\(decide) to decide") }
+        if act > 0 { parts.append("\(act) to do") }
+        if know > 0 { parts.append("\(know) with nobody on \(know == 1 ? "it" : "them")") }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// The item after one, in To do's order; the first when it is the last, or is not there.
+    public func next(after id: String?) -> Row? {
+        var all = self.looking
+        all.view = .todo
+        all.sticky = nil
+        let list = InboxList(rows: rows, local: local, looking: all, now: now, calendar: calendar).listed
+        if let at = list.firstIndex(where: { $0.id == id }), at + 1 < list.count { return list[at + 1] }
+        return list.first { $0.id != id }
+    }
+}
+
+extension ItemWords {
+    /// «Today», «Yesterday», «Saturday 22 November».
+    public func day(_ date: Date) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday" }
+        let year = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        return pattern(date, year ? "EEEE d MMMM" : "EEEE d MMMM yyyy")
+    }
+
+    private func pattern(_ date: Date, _ format: String) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.dateFormat = format
+        return f.string(from: date)
+    }
+}
+
+// MARK: - A row
+
+extension InboxList {
+
+    public enum Icon: String, Sendable { case decide, `do`, know, wait, moon, check }
+    public enum Tone: String, Sendable { case plain, bad, good, due }
+
+    /// A row's words.
+    public struct Line: Sendable, Equatable {
+        public var icon: Icon
+        /// The person's own words, when the row quotes them.
+        public var said: String?
+        public var under: String
+        public var right: String
+        public var tone: Tone
+        public var gone: Bool
+    }
+
+    /// - Parameter fresh: an agent's reply has not been looked at.
+    public func line(_ row: Row, fresh: Bool = false) -> Line {
+        let words = self.words
+        let name = row.facts?.ownerName, account = row.otherAccount.map { " · \($0)" } ?? ""
+        switch view(row) {
+        case .todo:
+            var under = row.project + account
+            if let given = row.facts?.givenTo { under += " · given to \(given)" }
+            else if let gone = row.ownerGoneTo { under += " · owner gone → \(gone)" }
+            else if row.section == "broken", row.phase == "back", let check = row.facts?.check {
+                under += " · watching: \(check.good) of \(check.needed) checks ok"
+            } else if let name, name != row.project, row.facts?.route?.kind != ItemRoute.State.none { under += " · \(name)" }
+            if let minutes = row.facts?.estimate { under += " · \(minutes) min" }
+            let signals = row.facts?.signals?.count ?? 0
+            if signals > 0 { under += " · \(signals + 1) signals, one cause" }
+            else if row.count > 1 { under += " · ×\(row.count)" }
+            let right = right(row, words)
+            return Line(icon: icon(row), said: nil, under: under, right: fresh ? "new reply" : right.text,
+                        tone: fresh ? .good : right.tone, gone: false)
+        case .waiting:
+            if group(row) == .later {
+                return Line(icon: .moon, said: nil, under: row.project + account, right: row.backAt.map(words.later) ?? "put off", tone: .plain, gone: false)
+            }
+            if group(row) == .check {
+                let who = name.map { $0 == row.project ? "" : " · \($0)" } ?? ""
+                return Line(icon: .wait, said: nil, under: row.project + account + who, right: "unverified", tone: .plain, gone: false)
+            }
+            let stuck = group(row) == .stuck
+            return Line(icon: stuck ? .know : .wait, said: local[row.id]?.say.text ?? row.lastWords, under: (name ?? row.project) + account,
+                        right: travel(row), tone: stuck ? .bad : .plain, gone: false)
+        case .done:
+            return Line(icon: .check, said: row.lastWords.map { "You: \($0)" }, under: row.facts?.result ?? words.closed(row),
+                        right: words.clock(Self.doneAt(row)), tone: .plain, gone: true)
+        }
+    }
+
+    private func icon(_ row: Row) -> Icon {
+        switch row.ask { case .decide: return .decide; case .do: return .do; case .know: return .know }
+    }
+
+    private func right(_ row: Row, _ words: ItemWords) -> (text: String, tone: Tone) {
+        let own = words.right(row)
+        // What has a deadline, a check that cannot run, or a check that is back, says it.
+        if row.deadline != nil || row.phase == "cant_tell" || row.phase == "back" || row.facts?.outcome == DeadlineOutcome.toCheck.rawValue {
+            return (own.text, Tone(rawValue: own.tone) ?? .plain)
+        }
+        return (words.age(row.facts?.openedAt ?? row.time), .plain)
+    }
+
+    /// Where the person's last words are, in the row's few letters.
+    private func travel(_ row: Row) -> String {
+        if let held = local[row.id], held.travels { return held.stage == .sent ? "sent" : "sending" }
+        if folded(row) { return "no word back" }
+        switch row.facts?.trip?.kind {
+        case .sent?: return "sent"
+        case .delivered?: return "delivered"
+        case .picked?: return "working on it"
+        case .stuck?: return "not delivered"
+        case .done?, nil: return row.group == .stuck ? "not delivered" : row.ask == .know ? "somebody is on it" : "with its agent"
+        }
+    }
+}
+
+extension ItemWords {
+    /// What waits without the person: problems being checked, questions with their
+    /// agent or manager first, STOP. Nil when there is none.
+    public func quiet(_ inbox: RegistroInboxJSON.Payload) -> String? {
+        var parts: [String] = []
+        if let checking = inbox.checking, checking > 0 { parts.append("\(checking) being checked") }
+        if let pending = inbox.pending, pending > 0 { parts.append("\(pending) with its agent or manager first") }
+        if inbox.stopped == true { parts.append("Stopped by you") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// «tonight 22:00», «tomorrow 09:00», «Monday 09:00», «1 Dec 09:00».
+    public func later(_ date: Date) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return (calendar.component(.hour, from: date) >= 18 ? "tonight " : "today ") + clock(date) }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) { return "tomorrow " + clock(date) }
+        return pattern(date, date.timeIntervalSince(now) < 6 * 86400 ? "EEEE HH:mm" : "d MMM HH:mm")
+    }
+}

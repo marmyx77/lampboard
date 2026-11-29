@@ -1,0 +1,160 @@
+import Foundation
+
+/// What the person said on an item by one press, as the page shows it and as it
+/// leaves. It waits six seconds where it was pressed (`HeldWords`), and until it
+/// has left it is on this Mac and nowhere else: written down when it was pressed,
+/// so that an app that dies in between has sent nothing and lost nothing.
+public struct InboxSay: Codable, Sendable, Equatable {
+
+    public enum Kind: String, Codable, Sendable {
+        /// Their own words, from the field.
+        case words
+        /// One of its options.
+        case option
+        /// A decision already taken still stands.
+        case prior
+        /// The pictures it asked for.
+        case pictures
+        /// Given to an agent.
+        case give
+        /// «I already decided this», «Not mine».
+        case already, notMine
+    }
+
+    public var kind: Kind
+    /// The bubble's words.
+    public var text: String
+    /// The option's id, or the agent's.
+    public var choice: String?
+    /// Its pictures, by their names where this Mac keeps them.
+    public var files: [String]
+    public var pressed: Date
+    /// Where it goes, as it was said when it was pressed.
+    public var to: String
+    /// The version of what it asks, as the person read it (D200).
+    public var version: Int?
+
+    public init(_ kind: Kind, text: String, choice: String? = nil, files: [String] = [], pressed: Date, to: String, version: Int? = nil) {
+        self.version = version
+        self.kind = kind
+        self.text = text
+        self.choice = choice
+        self.files = files
+        self.pressed = pressed
+        self.to = to
+    }
+
+    /// What it was pressed on, which decides the verb: an option answers, an agent
+    /// is given it, and words are a message in the item's conversation, or an answer
+    /// where that is all its machine takes. Nil: this machine takes no words on it.
+    public static func verb(_ kind: Kind, on row: RegistroInboxJSON.RowPayload, can: Set<String>) -> RegistroAction.Verb? {
+        let takes = Set(row.facts?.verbs ?? [])
+        let says = can.contains("say") && takes.contains(RegistroAction.Verb.say.rawValue)
+        // An older `lampd` says no verbs: it answers what needs the person.
+        let answers = row.facts == nil ? row.section == "needsYou" : takes.contains(RegistroAction.Verb.answer.rawValue)
+        switch kind {
+        case .option: return answers ? .answer : nil
+        case .give: return takes.contains(RegistroAction.Verb.give.rawValue) ? .give : nil
+        case .prior, .pictures: return answers ? .answer : says ? .say : nil
+        case .words, .already, .notMine:
+            // A message leaves a frozen act to run at its deadline: an answer does not.
+            if answers, row.facts?.act != nil || !says { return .answer }
+            return says ? .say : nil
+        }
+    }
+
+    /// What leaves, with the pictures as its machine named them.
+    public func action(item: String, on row: RegistroInboxJSON.RowPayload, can: Set<String>, files ids: [String]) -> RegistroAction? {
+        guard let verb = Self.verb(kind, on: row, can: can) else { return nil }
+        let files = ids.isEmpty ? nil : ids
+        switch kind {
+        case .option: return RegistroAction(item: item, verb: verb, option: choice, files: files, version: version)
+        case .give: return RegistroAction(item: item, verb: verb, to: choice)
+        default: return RegistroAction(item: item, verb: verb, text: text.isEmpty ? nil : text, files: files, version: verb == .answer ? version : nil)
+        }
+    }
+
+    /// What it was pressed on is not what the row asks now: it does not leave.
+    public func changed(_ row: RegistroInboxJSON.RowPayload) -> Bool {
+        RegistroInboxJSON.changed(RegistroAction(item: row.id, verb: .answer, version: version), row)
+    }
+}
+
+/// What is said here and has not been heard back from its machine.
+public struct InboxLocal: Codable, Sendable, Equatable {
+    public enum Stage: String, Codable, Sendable {
+        /// The six seconds.
+        case held
+        /// Nobody to send it to, or no link: the words are kept, and said to be.
+        case kept
+        /// Its pictures are on their way to the machine.
+        case uploading
+        /// Sent, and the machine has not said so yet.
+        case sent
+    }
+
+    public var say: InboxSay
+    public var stage: Stage
+    /// When it left, or why it did not.
+    public var at: Date?
+    public var why: String?
+
+    public init(_ say: InboxSay, _ stage: Stage, at: Date? = nil, why: String? = nil) {
+        self.say = say
+        self.stage = stage
+        self.at = at
+        self.why = why
+    }
+
+    /// The seconds left of the wait, at least one while it is held.
+    public func left(_ now: Date) -> Int {
+        let held = HeldWords(RegistroAction(item: "-", verb: .say), pressed: say.pressed)
+        return max(1, held.left(now))
+    }
+
+    public func isDue(_ now: Date) -> Bool {
+        stage == .held && now.timeIntervalSince(say.pressed) >= HeldWords.wait
+    }
+
+    /// On its way, as the list sees it: out of To do until the machine speaks.
+    public var travels: Bool { stage != .kept }
+}
+
+/// What this Mac keeps of an item besides its machine's words: what is being
+/// written, what was pressed and has not left, the reply already looked at.
+public struct InboxDrafts: Codable, Sendable, Equatable {
+    public var text: [String: String] = [:]
+    /// The pictures beside the words being written, and those of its named slots.
+    public var files: [String: [String]] = [:]
+    public var slots: [String: [Int: String]] = [:]
+    public var local: [String: InboxLocal] = [:]
+    public var seen: [String: String] = [:]
+
+    public init() {}
+
+    /// What is read back after a crash or a quit: nothing leaves by itself. Words
+    /// go back in the field; a choice is kept, and one press sends it.
+    public func recovered() -> InboxDrafts {
+        var out = self
+        out.local = [:]
+        for (item, held) in local {
+            // Sent, as far as this Mac knows: its machine says the rest.
+            if held.stage == .sent { continue }
+            if held.say.kind == .words {
+                let written = [held.say.text, out.text[item] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+                out.text[item] = written.isEmpty ? nil : written
+                if !held.say.files.isEmpty { out.files[item] = held.say.files + (out.files[item] ?? []) }
+            } else {
+                out.local[item] = InboxLocal(held.say, .kept)
+            }
+        }
+        return out
+    }
+
+    /// Every picture it still needs.
+    public var kept: Set<String> {
+        Set(files.values.flatMap { $0 } + slots.values.flatMap { $0.values } + local.values.flatMap(\.say.files))
+    }
+
+    public var isEmpty: Bool { text.isEmpty && files.isEmpty && slots.isEmpty && local.isEmpty && seen.isEmpty }
+}

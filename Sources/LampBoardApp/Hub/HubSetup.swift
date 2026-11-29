@@ -10,8 +10,7 @@ enum HubSetup {
 
     static func make(
         store: StateStore, panel: PanelController, live: LiveWindowController, server: SignalServer?, port: UInt16,
-        inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>? = nil,
-        refusals: AnyPublisher<(host: String, refused: ItemRefusal), Never> = Empty().eraseToAnyPublisher(),
+        inbox: HubInboxLink? = nil,
         teams: AnyPublisher<[String: TeamsWire], Never>? = nil,
         todays: AnyPublisher<[String: TodayJSON.Payload], Never>? = nil,
         isConnected: @escaping (String) -> Bool = { _ in false },
@@ -66,13 +65,7 @@ enum HubSetup {
                 panel.endSession(session, name: session.displayName, confirmed: true)
             }
         )
-        deps.inbox = inboxes.map { publisher in
-            HubInboxFeed(inboxes: publisher, refusals: refusals) { host, action in
-                // Under a fake home the machine «test» takes whatever is pressed.
-                if AppConfig.isUsingHomeOverride, host == "test" { return true }
-                return sendToNode(MacToNode(item: action, at: Date()), host)
-            }
-        }
+        deps.inbox = inbox.map { HubInboxFeed(link: $0) }
         deps.bar = panel.hubBar
         deps.panel = { [weak panel] in panel }
         deps.footActions = { [weak panel] in panel?.makeActions() }
@@ -111,7 +104,7 @@ enum HubSetup {
         if AppConfig.isUsingHomeOverride,
            let chosen = try? String(contentsOf: AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-inbox-chosen"),
                                     encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !chosen.isEmpty {
-            deps.inbox?.chosen = "test/" + chosen
+            deps.inbox?.looking.chosen = "test/" + chosen
         }
         let model = HubModel(deps: deps)
         let hub = HubWindowController(model: model)
@@ -192,16 +185,29 @@ enum HubSetup {
     /// nothing leaves the app: no browser, no pasteboard, no Touch ID.
     static func inboxHands(model: HubModel, store: StateStore) -> HubInboxHands {
         var hands = HubInboxHands()
-        hands.show = { [weak model] id in
+        hands.show = { [weak model] row, id in
             guard let model, store.state.session(named: id) != nil else { return false }
-            store.markSeen(sessionId: id)
-            model.selected = id
+            model.openFromItem(HubFromItem(row, session: id))
             return true
         }
-        hands.resume = { [weak model] id, folder, host in
+        hands.resume = { [weak model] id, folder, host, row in
+            if let row { model?.fromItem = HubFromItem(row, session: id) }
             guard !AppConfig.isUsingHomeOverride else { return }
-            model?.resumeSession(id, folder: folder, host: host)
+            model?.resumeSession(id, folder: folder, host: host, reveal: row != nil)
         }
+        hands.start = { [weak model] project, folder, host in
+            guard let model, let host else { return false }
+            let known = folder ?? projectFolder(project, host: host, model: model, store: store)
+            guard let known else {
+                // Where it is, only the person knows: the form asks.
+                model.openNewSession?(host, nil)
+                return false
+            }
+            guard !AppConfig.isUsingHomeOverride else { return true }
+            model.startSession(folder: known, host: host, reveal: false)
+            return true
+        }
+        hands.status = { id in store.state.sessions[id]?.status }
         hands.proposal = { [weak model] host, item, add in
             guard let teams = model?.deps.teams else { return false }
             for team in teams.nodes[host]?.teams ?? [] {
@@ -218,7 +224,17 @@ enum HubSetup {
         }
         hands.copy = { _ in }
         hands.confirm = { _, answer in answer(true) }
+        hands.pictures = { _ in [] }
         return hands
+    }
+
+    /// Where a project of a machine is, when a row, the Hub's list or a team says.
+    private static func projectFolder(_ project: String, host: String, model: HubModel, store: StateStore) -> String? {
+        if let session = store.state.sessions.values.first(where: { $0.workspace.host == host && $0.workspace.name == project }) {
+            return store.remoteSessions[host]?.first { $0.sessionId == session.id }?.cwd ?? session.workspace.path
+        }
+        if let entry = model.deps.projects.attached.first(where: { $0.host == host && ($0.path as NSString).lastPathComponent == project }) { return entry.path }
+        return model.deps.teams?.nodes[host]?.teams.first { $0.project == project }?.folder
     }
 
     /// Where a session's transcript is read: the file here, or its path on its machine.

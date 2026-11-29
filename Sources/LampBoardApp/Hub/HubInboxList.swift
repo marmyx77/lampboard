@@ -2,39 +2,41 @@ import AppKit
 import LampBoardCore
 import SwiftUI
 
-/// The Inbox at the centre, as the approved mock draws it: the list on the
-/// left, the chosen item's page beside it.
+/// The Inbox at the centre, as the approved mock draws it (inbox-mock v3): the
+/// three views and their rows on the left, the chosen item's conversation beside.
 struct HubInboxView: View {
     @ObservedObject var feed: HubInboxFeed
-    /// The sessions LampBoard sees, for the line under the headline.
+    /// The sessions LampBoard sees, for the line of the last check.
     let sessions: Int
 
+    static let listWidth: CGFloat = 364
+
     var body: some View {
-        HStack(spacing: 0) {
-            HubInboxList(feed: feed, sessions: sessions).frame(minWidth: 280, idealWidth: 399, maxWidth: 399).layoutPriority(1)
-            Rectangle().fill(HubPalette.line).frame(width: 1)
-            ScrollView(.vertical) {
+        GeometryReader { space in
+            HStack(spacing: 0) {
+                HubInboxList(feed: feed, sessions: sessions).frame(width: Self.width(space.size.width) - 1)
+                Rectangle().fill(HubPalette.line).frame(width: 1)
                 Group {
-                    if let row = feed.row {
-                        HubInboxPage(feed: feed, row: row, page: ItemPage(row, now: Date())).id(row.id)
+                    if let item = feed.item {
+                        HubInboxItemView(feed: feed, item: item).id(item.row.id)
                     } else {
-                        HubInboxZero(inbox: feed.inbox)
+                        HubInboxZero(feed: feed)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .background(HubPalette.window)
         .background(HubInboxKeys { feed.key($0) })
         .onAppear { feed.settle() }
-        .onChange(of: feed.inbox) { feed.settle() }
-        .onChange(of: feed.historyShown) { feed.settle() }
         .accessibilityIdentifier("hub.inbox.page")
     }
+
+    /// The mock's width; narrower only where the item would have less than it needs.
+    static func width(_ all: CGFloat) -> CGFloat { min(listWidth, max(240, all - 300)) }
 }
 
-/// The mock's `.ilist`: the sentence, the sections, the foot.
+/// The mock's `.ilist`: the views, the lead, the sections, the foot.
 struct HubInboxList: View {
     @ObservedObject var feed: HubInboxFeed
     let sessions: Int
@@ -42,285 +44,332 @@ struct HubInboxList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            tabs
             if let inbox = feed.inbox {
-                head(inbox)
-                Rectangle().fill(HubPalette.line).frame(height: 1)
-                ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        if feed.historyShown { history(inbox) } else { open(inbox) }
-                    }
-                    .padding(.bottom, 10)
+                beat(inbox)
+                lead(inbox)
+                if feed.picking { picker }
+                if feed.looking.view == .done { search }
+                if let notice = feed.notice {
+                    Text(notice).words(12).foregroundStyle(InboxInk.redInk).padding(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                        .accessibilityIdentifier("hub.inbox.notice")
                 }
-                .frame(maxHeight: .infinity)
-                Rectangle().fill(HubPalette.line).frame(height: 1)
-                foot(inbox)
+                ScrollViewReader { scroll in
+                    ScrollView(.vertical) {
+                        LazyVStack(alignment: .leading, spacing: 0) { rows(inbox) }.padding(.bottom, 12)
+                    }
+                    .frame(maxHeight: .infinity)
+                    // Moved with the keys, the row comes into view; clicked, the list stays still.
+                    .onChange(of: feed.moved) { feed.rowId.map { scroll.scrollTo($0) } }
+                }
             } else {
                 Text("No machine sends an Inbox yet. It comes from lampd, the service on a Linux machine.")
-                    .css(12.5, lines: nil).foregroundStyle(HubPalette.muted).padding(16)
-                Spacer()
+                    .words(12.5).foregroundStyle(HubPalette.muted).padding(16)
+                Spacer(minLength: 0)
             }
+            foot
         }
     }
 
-    private func head(_ inbox: RegistroInboxJSON.Payload) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HubInboxText.sentence(inbox, words).tracking(-0.15).css(15, .semibold, lines: nil)
-                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("hub.inbox.sentence")
-            Text(words.beat(inbox, sessions: sessions))
-                .css(12, inbox.cantCheck ? .semibold : .regular, lines: nil)
-                .foregroundStyle(inbox.cantCheck ? HubInboxText.redInk : HubPalette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            if let project = feed.project {
-                Button("\(project) only · show all") { feed.showOnly(nil) }.buttonStyle(MockButtonStyle(kind: .ghost)).padding(.top, 4)
-                    .accessibilityIdentifier("hub.inbox.filter")
-            }
-            if let notice = feed.notice {
-                Text(notice).css(12, lines: nil).foregroundStyle(HubInboxText.redInk).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("hub.inbox.notice")
-            }
+    // MARK: - Over the rows
+
+    private var tabs: some View {
+        HStack(spacing: 0) {
+            ForEach(feed.list.tabs, id: \.view) { tab in HubInboxTab(tab: tab, selected: feed.looking.view == tab.view) { feed.show(tab.view) } }
         }
-        .padding(EdgeInsets(top: 14, leading: 16, bottom: 10, trailing: 16))
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Rectangle().fill(HubPalette.line).frame(height: 1).offset(y: 1) }
+        .padding(.bottom, 1)
     }
 
-    @ViewBuilder private func open(_ inbox: RegistroInboxJSON.Payload) -> some View {
-        let broken = feed.rows.filter { $0.section == "broken" }, needs = feed.rows.filter { $0.section == "needsYou" }
-        let groups = HubInboxText.groups(feed.rows)
-        if !broken.isEmpty {
-            heading("Broken", HubInboxText.redInk)
-            accounts(broken)
+    /// Nothing can be checked: never a green, whatever the view.
+    @ViewBuilder private func beat(_ inbox: RegistroInboxJSON.Payload) -> some View {
+        if inbox.cantCheck {
+            Text(words.beat(inbox, sessions: sessions)).words(12, .semibold).foregroundStyle(InboxInk.redInk)
+                .padding(EdgeInsets(top: 10, leading: 16, bottom: 0, trailing: 16))
+                .accessibilityIdentifier("hub.inbox.beat")
         }
-        heading("Needs you", HubPalette.amberInk)
-        if needs.isEmpty {
-            Text(feed.project.map { "Nothing of \($0) needs you." } ?? "Nothing needs you. Agents are working within your rules.").css(12.5, lines: nil).foregroundStyle(HubPalette.muted)
-                .padding(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-        } else {
-            accounts(needs)
+    }
+
+    private func lead(_ inbox: RegistroInboxJSON.Payload) -> some View {
+        HStack(spacing: 8) {
+            Text(feed.list.lead).ink(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
+                .help(words.beat(inbox, sessions: sessions)).accessibilityIdentifier("hub.inbox.lead")
+            Spacer(minLength: 8)
+            HubInboxPick(title: feed.looking.project ?? "All projects") { feed.picking.toggle() }
         }
-        if !groups.isEmpty {
-            heading("FYI", HubPalette.muted) {
-                Button("Clear all") { clearAll() }.buttonStyle(MockLinkStyle(size: 11)).help("Shipped, unverified stays")
+        .frame(height: 20.8)
+        .padding(EdgeInsets(top: 10, leading: 16, bottom: 2, trailing: 16))
+    }
+
+    private var picker: some View {
+        MockFlow(spacing: 5) {
+            Button("All") { feed.showOnly(nil) }.buttonStyle(InboxButtonStyle.filter(on: feed.looking.project == nil))
+                .accessibilityIdentifier("hub.inbox.project.all")
+            ForEach(feed.list.projects, id: \.self) { project in
+                Button(project) { feed.showOnly(project) }.buttonStyle(InboxButtonStyle.filter(on: feed.looking.project == project))
+                    .accessibilityIdentifier("hub.inbox.project.\(project)")
+            }
+        }
+        .padding(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+    }
+
+    private var search: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HubInboxSearch(feed: feed)
+            MockFlow(spacing: 5) {
+                ForEach([("all", "All"), ("you", "Answered by you"), ("others", "Closed without you")], id: \.0) { who, title in
+                    Button(title) { feed.searchBy(who) }.buttonStyle(InboxButtonStyle.filter(on: feed.looking.by == who))
+                        .accessibilityIdentifier("hub.inbox.by.\(who)")
+                }
+            }
+            .padding(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+        }
+    }
+
+    // MARK: - The rows
+
+    @ViewBuilder private func rows(_ inbox: RegistroInboxJSON.Payload) -> some View {
+        if let empty = feed.list.empty {
+            Text(inbox.cantCheck ? "Nothing to show, and nothing can be checked: an empty list is not a green." : empty)
+                .words(12.5).foregroundStyle(HubPalette.muted).padding(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+        }
+        ForEach(feed.list.sections) { section in
+            if section.folds {
+                HubInboxFold(title: section.title, open: section.open) { feed.unfold() }
+            } else {
+                heading(section)
+            }
+            if section.open {
+                ForEach(section.rows, id: \.id) { row in
+                    HubInboxRowView(line: feed.list.line(row, fresh: feed.isFresh(row)), title: row.title, id: row.id,
+                                    chosen: feed.chosen == row.id) { feed.choose(row.id) }
+                        .equatable().id(section.id + "/" + row.id)
+                }
+            }
+        }
+        if feed.looking.view == .done, feed.done.hasMore {
+            Color.clear.frame(height: 1).onAppear { feed.done.more() }.id("more-\(feed.done.rows.count)")
+        }
+        if feed.looking.view == .waiting, let quiet = words.quiet(inbox) {
+            Text(quiet).words(11.5).foregroundStyle(InboxInk.faint).padding(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
+                .accessibilityIdentifier("hub.inbox.quiet")
+        }
+    }
+
+    private func heading(_ section: InboxList.Section) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(section.title.uppercased()).tracking(0.55).ink(11, .semibold).foregroundStyle(Self.tone(section.tone)).fixedSize()
+            if !section.note.isEmpty { Text(section.note).ink(11, .medium).foregroundStyle(InboxInk.faint).truncationMode(.tail) }
+            Spacer(minLength: 0)
+            if section.id == "told", clearable(section).count > 0 {
+                Button("Clear all") { clearable(section).forEach { feed.act($0.id, .clear) } }.buttonStyle(InboxLinkStyle(size: 11))
                     .accessibilityIdentifier("hub.inbox.clearAll")
             }
-            ForEach(groups, id: \.project) { group in
-                fold(group)
-                if feed.groups.contains(group.project) { ForEach(group.rows, id: \.id) { HubInboxRowView(feed: feed, row: $0, words: words) } }
-            }
-        }
-    }
-
-    @ViewBuilder private func history(_ inbox: RegistroInboxJSON.Payload) -> some View {
-        let rows = feed.rows.filter { $0.section == "history" }
-        heading("History · every closed item, with the reason", HubPalette.muted) {
-            Button("Back to Inbox") { feed.historyShown = false }.buttonStyle(MockLinkStyle(size: 11))
-        }
-        if rows.isEmpty {
-            Text("Nothing closed yet.").css(12.5).foregroundStyle(HubPalette.muted)
-                .padding(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-        }
-        ForEach(rows, id: \.id) { HubInboxRowView(feed: feed, row: $0, words: words) }
-    }
-
-    private func accounts(_ rows: [RegistroInboxJSON.RowPayload]) -> some View {
-        let groups = HubInboxText.byAccount(rows)
-        return ForEach(groups, id: \.account) { group in
-            if HubInboxText.labelled(groups, group.account) {
-                Text(group.account.uppercased()).tracking(0.42).css(10.5).foregroundStyle(HubPalette.faint)
-                    .padding(EdgeInsets(top: 6, leading: 16, bottom: 2, trailing: 16))
-            }
-            ForEach(group.rows, id: \.id) { HubInboxRowView(feed: feed, row: $0, words: words) }
-        }
-    }
-
-    private func heading(_ title: String, _ color: Color) -> some View { heading(title, color) { EmptyView() } }
-
-    private func heading<Trailing: View>(_ title: String, _ color: Color, @ViewBuilder trailing: () -> Trailing) -> some View {
-        HStack(spacing: 8) {
-            Text(title.uppercased()).tracking(0.66).css(11, .semibold, lines: nil).foregroundStyle(color)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            trailing()
         }
         .padding(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
     }
 
-    private func fold(_ group: (project: String, account: String, rows: [RegistroInboxJSON.RowPayload])) -> some View {
-        HubInboxFold(project: group.project, line: "\(group.account) · \(words.summary(group.rows))", open: feed.groups.contains(group.project)) {
-            feed.groups.formSymmetricDifference([group.project])
-            feed.settle()
+    private func clearable(_ section: InboxList.Section) -> [RegistroInboxJSON.RowPayload] {
+        section.rows.filter { $0.facts?.verbs.contains(RegistroAction.Verb.clear.rawValue) ?? ($0.section == "fyi") }
+    }
+
+    static func tone(_ tone: InboxList.Section.Tone) -> Color {
+        switch tone {
+        case .plain: return HubPalette.muted
+        case .decide: return InboxInk.accentInk
+        case .do: return HubPalette.amberInk
+        case .bad: return InboxInk.redInk
         }
     }
 
-    /// «Shipped, unverified» stays: it leaves only by its check or accepted (I14).
-    private func clearAll() {
-        for row in feed.rows where row.section == "fyi" && !(row.kind == ItemKind.delivered.rawValue && row.verified != true) {
-            feed.act(row.id, .clear)
-        }
-    }
-
-    private func foot(_ inbox: RegistroInboxJSON.Payload) -> some View {
-        HStack(spacing: 10) {
-            if let beat = inbox.heartbeat { Text("Checked \(words.clock(beat))").css(11.5) }
-            Button((feed.historyShown ? "Inbox" : "History") + " →") { feed.historyShown.toggle() }
-                .buttonStyle(MockLinkStyle(size: 11.5, weight: .regular)).accessibilityIdentifier("hub.inbox.history")
-            Spacer(minLength: 0)
-            HStack(spacing: 0) {
-                ForEach(["j", "k", "e", "h", "r"], id: \.self) { MockKbd($0) }
-                Text(" keys").css(11.5)
+    private var foot: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(HubPalette.line).frame(height: 1)
+            HStack(spacing: 6) {
+                ForEach([("j", ""), ("k", "move"), ("1", "choose"), ("r", "write"), ("d", "done"), ("o", "open")], id: \.0) { key, word in
+                    InboxKey(key)
+                    if !word.isEmpty { Text(word).ink(11.5).fixedSize() }
+                }
+                Spacer(minLength: 0)
             }
-            .frame(height: MockLine.box(11.5))
-            .help("j/k move · 1/2 answer · e done · h snooze · r reply · ⌘K ask")
+            .frame(height: 17.7)
+            .foregroundStyle(InboxInk.faint)
+            .padding(EdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 16))
+            .clipped()
+            .help("j k move · 1–9 choose · r write · d done · n next · o open · Esc")
         }
-        .foregroundStyle(HubPalette.faint)
-        .padding(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
     }
 }
 
-/// The mock's `.irow`: its mark, its title, one line under, one time on the right.
-struct HubInboxRowView: View {
-    @ObservedObject var feed: HubInboxFeed
-    let row: RegistroInboxJSON.RowPayload
-    let words: ItemWords
+/// One of the three views.
+struct HubInboxTab: View {
+    let tab: InboxList.Tab
+    let selected: Bool
+    let press: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        let chosen = feed.chosen == row.id, closed = row.section == "history"
-        let right = words.right(row)
-        Button { feed.chosen = row.id } label: {
-            HStack(alignment: .top, spacing: 10) {
-                HubInboxMark(row: row).frame(width: 14, alignment: .topLeading)
-                VStack(alignment: .leading, spacing: 0.5) {
-                    Text(ItemPage(row, now: words.now).title).css(13, closed ? .medium : .semibold, lines: nil)
-                        .foregroundStyle(closed ? HubPalette.inkSoft : HubPalette.ink)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text(words.under(row)).css(12, lines: nil).foregroundStyle(HubPalette.muted)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(right.text).css(11.5).monospacedDigit().foregroundStyle(HubInboxText.tone(right.tone)).padding(.top, 1)
-                    .fixedSize()
+        Button(action: press) {
+            HStack(spacing: 7) {
+                Text(tab.title).ink(13, selected ? .semibold : .medium)
+                if tab.count > 0 { number }
             }
-            .padding(EdgeInsets(top: 8, leading: 18, bottom: 8.5, trailing: 16))
-            .background(chosen ? HubPalette.soft : hovering ? Color.white.opacity(0.03) : .clear)
-            .overlay(alignment: .leading) { if chosen { Rectangle().fill(HubPalette.accent).frame(width: 2) } }
+            .frame(maxWidth: .infinity).frame(height: InboxLine.box(13))
+            .padding(EdgeInsets(top: 12, leading: 6, bottom: 10, trailing: 6))
+            .foregroundStyle(selected || hovering ? HubPalette.ink : HubPalette.muted)
+            .padding(.bottom, 2)
+            .overlay(alignment: .bottom) { if selected { Rectangle().fill(HubPalette.accent).frame(height: 2) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityIdentifier("hub.inbox.row.\(row.id)")
-        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityIdentifier("hub.inbox.tab.\(tab.view.rawValue)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel("\(tab.title)\(tab.count > 0 ? ", \(tab.count)" : "")\(tab.tone == .bad ? " did not arrive" : "")")
     }
-}
 
-/// The mock's `.mk`: a disc, a diamond, a dashed ring, a dot.
-struct HubInboxMark: View {
-    let row: RegistroInboxJSON.RowPayload
-    var body: some View {
-        switch (row.section, row.phase) {
-        case ("needsYou", _):
-            RoundedRectangle(cornerRadius: 1).fill(HubPalette.amber).frame(width: 8, height: 8).rotationEffect(.degrees(45))
-                .padding(.leading, 1).padding(.top, 4.5)
-        case ("broken", "back"?):
-            Circle().fill(HubPalette.green).frame(width: 9, height: 9).padding(.top, 4)
-        case ("broken", "cant_tell"?):
-            Circle().strokeBorder(HubPalette.red, style: StrokeStyle(lineWidth: 2, dash: [4, 3])).frame(width: 9, height: 9).padding(.top, 4)
-        case ("broken", _):
-            Circle().fill(HubPalette.red).frame(width: 9, height: 9).padding(.top, 4)
-        default:
-            Circle().fill(HubPalette.faint).frame(width: 5, height: 5).padding(.top, 7).padding(.leading, 2)
+    @ViewBuilder private var number: some View {
+        switch tab.tone {
+        case .plain: Text("\(tab.count)").monospacedDigit().ink(11, .semibold).foregroundStyle(selected ? HubPalette.inkSoft : HubPalette.muted)
+        case .hot, .bad:
+            Text("\(tab.count)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(tab.tone == .hot ? InboxInk.onHot : InboxInk.onBad)
+                .padding(.horizontal, 6).frame(minWidth: 18).frame(height: 17)
+                .background(Capsule().fill(tab.tone == .hot ? HubPalette.amber : HubPalette.red))
         }
     }
 }
 
-/// The mock's `.fgroup`: a project of FYI, folded.
+/// The project picker's word, with its chevron.
+struct HubInboxPick: View {
+    let title: String
+    let press: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: press) {
+            HStack(spacing: 4) {
+                Text(title).ink(12)
+                InboxIconView(.chevron, size: 10).rotationEffect(.degrees(90))
+            }
+            .foregroundStyle(hovering ? HubPalette.ink : HubPalette.muted).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hovering = $0 }.fixedSize()
+        .accessibilityIdentifier("hub.inbox.project")
+    }
+}
+
+/// Done's search.
+struct HubInboxSearch: View {
+    @ObservedObject var feed: HubInboxFeed
+    var body: some View {
+        HStack(spacing: 8) {
+            InboxIconView(.search).foregroundStyle(InboxInk.faint)
+            TextField("", text: Binding(get: { feed.looking.query }, set: { feed.search($0) }))
+                .textFieldStyle(.plain).font(.system(size: 12.5)).foregroundStyle(HubPalette.ink)
+                .frame(height: 31.5)
+                // The prompt by hand: the system's own is dimmed twice.
+                .overlay(alignment: .leading) {
+                    if feed.looking.query.isEmpty {
+                        Text("Search what was asked, said or done").font(.system(size: 12.5)).foregroundStyle(HubInboxEditor.placeholder)
+                            .lineLimit(1).allowsHitTesting(false).padding(.top, 1).accessibilityHidden(true)
+                    }
+                }
+                .accessibilityLabel("Search what was asked, said or done")
+                .accessibilityIdentifier("hub.inbox.search")
+        }
+        .padding(.horizontal, 10).padding(.vertical, 1)
+        .background(RoundedRectangle(cornerRadius: 8).fill(HubPalette.panel))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(HubPalette.line, lineWidth: 1))
+        .padding(EdgeInsets(top: 10, leading: 16, bottom: 2, trailing: 16))
+    }
+}
+
+/// The mock's `.fold`: the last section's foot, opened by a click.
 struct HubInboxFold: View {
-    let project: String
-    let line: String
+    let title: String
     let open: Bool
     let toggle: () -> Void
     @State private var hovering = false
-
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 10) {
-                MockChevron(open: open).foregroundStyle(HubPalette.faint)
-                Text(project).css(12.5, .semibold).foregroundStyle(HubPalette.inkSoft).fixedSize()
-                Text(line).css(12).foregroundStyle(HubPalette.muted).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+            Text((open ? "▾ " : "▸ ") + title).ink(12).foregroundStyle(hovering ? HubPalette.ink : InboxInk.faint)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(EdgeInsets(top: 11.25, leading: 16, bottom: 6.75, trailing: 16)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hovering = $0 }
+        .accessibilityIdentifier("hub.inbox.fold").accessibilityValue(open ? "expanded" : "collapsed")
+    }
+}
+
+/// The mock's `.irow`.
+struct HubInboxRowView: View, Equatable {
+    let line: InboxList.Line
+    let title: String
+    let id: String
+    let chosen: Bool
+    let press: () -> Void
+    @State private var hovering = false
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.line == b.line && a.title == b.title && a.id == b.id && a.chosen == b.chosen }
+
+    var body: some View {
+        Button(action: press) {
+            HStack(alignment: .top, spacing: 10) {
+                InboxIconView(InboxIcon.of(line.icon)).foregroundStyle(iconColor).frame(width: 18, alignment: .leading).padding(.top, 2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).words(13, line.gone ? .medium : .semibold).foregroundStyle(line.gone ? HubPalette.muted : HubPalette.ink)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let said = line.said { Text(said).words(12).foregroundStyle(HubPalette.inkSoft) }
+                        Text(line.under).words(12).foregroundStyle(HubPalette.muted)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(line.right).ink(11.5).monospacedDigit().foregroundStyle(InboxInk.tone(line.tone)).padding(.top, 1).fixedSize()
             }
-            .padding(.horizontal, 16).padding(.vertical, 6)
-            .background(hovering ? Color.white.opacity(0.03) : .clear)
+            .padding(EdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 16))
+            .background(chosen ? HubPalette.soft : hovering ? InboxInk.rowHover : .clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityIdentifier("hub.inbox.group.\(project)")
-        .accessibilityValue(open ? "expanded" : "collapsed")
+        .accessibilityIdentifier("hub.inbox.row.\(id)")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    private var iconColor: Color {
+        switch line.icon {
+        case .decide: return HubPalette.accent
+        case .do: return HubPalette.amber
+        case .know: return HubPalette.red
+        case .check: return HubPalette.green
+        case .wait, .moon: return HubPalette.muted
+        }
     }
 }
 
-/// The mock's `.zero`: nothing chosen, nothing to choose — and, when nothing
-/// can be checked, that this is not a green.
+/// The mock's `.zero`: nothing chosen, nothing to choose — and, when nothing can
+/// be checked, that this is not a green.
 struct HubInboxZero: View {
-    let inbox: RegistroInboxJSON.Payload?
+    @ObservedObject var feed: HubInboxFeed
     var body: some View {
+        let done = feed.looking.view == .todo && feed.list.todoCount == 0
         VStack(spacing: 4) {
-            Text("Inbox zero").css(15, .bold).foregroundStyle(HubPalette.ink)
-            Text(line).css(13, lines: nil).foregroundStyle(HubPalette.muted).multilineTextAlignment(.center)
+            Text(title(done)).ink(16, .bold).foregroundStyle(HubPalette.ink)
+            Text(line(done)).words(13).foregroundStyle(HubPalette.muted).multilineTextAlignment(.center)
         }
-        .padding(20).frame(maxWidth: .infinity, minHeight: 420)
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var line: String {
-        guard let inbox else { return "No machine sends an Inbox yet: an empty list is not a green." }
-        guard inbox.cantCheck else { return "Agents are working within your rules. You will hear when something breaks or needs you." }
+    private func title(_ done: Bool) -> String {
+        guard let inbox = feed.inbox else { return "No Inbox yet" }
+        return inbox.cantCheck && done ? "Can't check" : done ? "All done" : "Choose one"
+    }
+
+    private func line(_ done: Bool) -> String {
+        guard let inbox = feed.inbox else { return "No machine sends an Inbox yet: an empty list is not a green." }
+        guard inbox.cantCheck else { return done ? "You hear from here when something needs you." : "Its conversation opens here." }
         let since = inbox.heartbeat.map { " since \(ItemWords(now: Date()).when($0))" } ?? ""
-        return "But lampd has not answered\(since): an empty list is not a green."
-    }
-}
-
-/// The mock's `kbd`.
-struct MockKbd: View {
-    let key: String
-    let height: CGFloat
-    /// Inside a button it is a block of its own line; among words, as tall as its glyphs.
-    static let block: CGFloat = 17.7
-    init(_ key: String, height: CGFloat = 15.5) {
-        self.key = key
-        self.height = height
-    }
-    var body: some View {
-        Text(key).font(.system(size: 10.5)).foregroundStyle(HubPalette.muted)
-            .padding(.horizontal, 4.5).frame(height: height)
-            .background(RoundedRectangle(cornerRadius: 4).fill(HubPalette.line2))
-            .overlay(RoundedRectangle(cornerRadius: 3).fill(HubPalette.soft).padding(EdgeInsets(top: 1, leading: 1, bottom: 2, trailing: 1)))
-            .overlay(Text(key).font(.system(size: 10.5)).foregroundStyle(HubPalette.muted).padding(.bottom, 1))
-    }
-}
-
-extension HubInboxText {
-    static let redInk = Color(hub: 0xF7C2BB)
-
-    static func tone(_ tone: String) -> Color {
-        switch tone {
-        case "bad": return redInk
-        case "good": return HubPalette.greenInk
-        case "due": return HubPalette.amberInk
-        default: return HubPalette.faint
-        }
-    }
-
-    /// The sentence at the top: red when nothing can be checked, green when
-    /// nothing needs the person.
-    static func sentence(_ inbox: RegistroInboxJSON.Payload, _ words: ItemWords) -> Text {
-        var parts: [String] = []
-        if inbox.needsYou > 0 { parts.append("\(inbox.needsYou) need\(inbox.needsYou == 1 ? "s" : "") you") }
-        if inbox.broken > 0 { parts.append("\(inbox.broken) broken") }
-        let rest = parts.joined(separator: " · ")
-        if inbox.cantCheck {
-            let since = inbox.heartbeat.map { "Can't check since \(words.when($0))" } ?? "Can't check"
-            return Text(since).foregroundColor(redInk) + Text(rest.isEmpty ? "" : " · " + rest).foregroundColor(HubPalette.ink)
-        }
-        return rest.isEmpty ? Text("Nothing needs you").foregroundColor(HubPalette.greenInk) : Text(rest).foregroundColor(HubPalette.ink)
+        return "lampd has not answered\(since): an empty list is not a green."
     }
 }
 
@@ -341,8 +390,13 @@ struct HubInboxKeys: NSViewRepresentable {
             monitor = nil
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let window = self.window, event.window === window, window.isKeyWindow,
-                      event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                guard let self, let window = self.window, event.window === window, window.isKeyWindow else { return event }
+                // A picture pasted with no field open is the item's; words have no field to go in.
+                if event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command, event.charactersIgnoringModifiers == "v",
+                   !(window.firstResponder is NSText) {
+                    return self.press?("paste") == true ? nil : event
+                }
+                guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                       !(window.firstResponder is NSText), let key = event.charactersIgnoringModifiers?.lowercased(),
                       self.press?(key) == true else { return event }
                 return nil

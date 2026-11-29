@@ -43,9 +43,11 @@ struct HubProjectPageData {
 
     init(teams: HubTeams, store: StateStore, inbox: HubInboxFeed?, ref: HubProjectRef, charter: ProjectPage.Charter) {
         let live = teams.team(ref)?.live
-        let rows = (inbox?.inbox?.rows ?? []).filter { $0.project == ref.name }
-        let needs = rows.filter { $0.section == "needsYou" }
-        let broken = rows.filter { $0.section == "broken" }
+        // By where each stands now: what waits on the person, and what is only told.
+        let rows = InboxList.rows(inbox?.inbox).filter { $0.project == ref.name }
+        let open = rows.filter { $0.view == .todo || $0.group == .stuck }
+        let needs = open.filter { $0.section != "broken" }
+        let broken = open.filter { $0.section == "broken" }
         meta = ProjectPage.meta(host: ref.host, team: live, account: charter.account, folder: ref.root,
                                 home: ref.host == nil ? AppConfig.homeDirectory.path : nil)
         goal = charter.goal
@@ -75,7 +77,7 @@ struct HubProjectPageData {
             }
         } ?? []
         needsHeading = ProjectPage.needsHeading(needs: needs.count, broken: broken.filter { $0.phase != "back" }.count)
-        open = broken + needs
+        self.open = broken + needs
         fyi = rows.filter { $0.section == "fyi" }
         rules = ProjectPage.rules(team: live, charter: charter)
         account = live?.account ?? charter.account ?? "default"
@@ -385,7 +387,7 @@ struct HubProjectPage: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 { Rectangle().fill(HubPalette.hairline).frame(height: 1) }
                 HubProjectItemRow(row: row) {
-                    inbox.chosen = row.id
+                    inbox.open(row.id)
                     model.choose(HubModel.inboxId)
                 }
             }

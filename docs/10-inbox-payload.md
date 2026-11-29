@@ -107,6 +107,7 @@ from its conversation is not `lampd item say`: it does not stop the clock.
 | `result` | what came of it: `--result`, else the closing words of its agent's turn |
 | `settled` | what made it done: `by` is `check`, `agent` (only its word: draw «says `name`»), `person` or `rule`; `name`, `at`. Never drawn alike |
 | `format` | what the item lacks of its kind's format, in warn mode |
+| `filed` | its source's own words, when they are not the title or the sentence; cut at 400 characters |
 | `thread` | the messages, oldest first: `id`, `by` (`you`, `agent`, `rule`), `name`, `text`, `at`, `device`, `files`, `stage`, `why`, `read`, `what` (`answer`, `asked`, `stale`, `spoke`, `takeback`, `files`), `version` |
 
 The thread carries the last twenty messages of an open or waiting item and the last four

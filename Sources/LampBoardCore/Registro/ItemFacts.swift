@@ -140,6 +140,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     /// `person`, or `rule`. The four are never drawn alike.
     public var settled: Settled?
     public var format: [String]?
+    /// Its source's own words, as they were filed.
+    public var filed: String?
     public var thread: [Message]?
     public var trip: ItemTrip?
 
@@ -164,6 +166,11 @@ public struct ItemFacts: Codable, Sendable, Hashable {
 
     /// How many messages travel with an open or waiting item, and with a done one.
     public static let messagesOpen = 20, messagesDone = 4
+
+    /// Why an answer that a newer question replaced is on no way.
+    public static let standsNoMore = "It stands no more, and had not arrived."
+    /// How much of its source's words travels.
+    public static let filedKept = 400
 
     /// How long a decision can be undone after it is closed (§4.2).
     public static let undoWindow: TimeInterval = 7 * 24 * 3600
@@ -190,6 +197,8 @@ extension ItemFacts {
         facts.estimate = item.estimate
         facts.notBetween = item.notBetween
         facts.signals = entry.signals.isEmpty ? nil : entry.signals
+        let filed = item.source.text.trimmed
+        if !filed.isEmpty, filed != item.title, filed != item.detail { facts.filed = filed.count > filedKept ? filed.prefix(filedKept) + "…" : filed }
         facts.settled = settled(entry, route: route)
         // What its agent said came of it; else what its turn ended on; else its last words.
         if facts.settled != nil {
@@ -273,7 +282,7 @@ extension ItemFacts {
             // One that stands no more keeps the stage it had.
             let way = message.what == "answer" && message.id == answer && entry.closed?.reason == .answered ? entry.delivery : word.way
             if way.dropped, !way.delivered, message.what == "answer", entry.closed?.reason != .answered || message.id != answer {
-                return Message(message: message, stage: ItemTrip.Stage.sent.rawValue, why: "It stands no more, and had not arrived.")
+                return Message(message: message, stage: ItemTrip.Stage.sent.rawValue, why: standsNoMore)
             }
             if way.picked != nil { return Message(message: message, stage: ItemTrip.Stage.picked.rawValue) }
             let stand = ItemDelivery.waiting(way, since: message.at, route: route, now: now)

@@ -6,18 +6,35 @@ import LampBoardCore
 /// conversations for ⌘K (M7), apart from the delegate's start.
 extension AppDelegate {
 
-    /// The machines' Inboxes; under a fake home, plus the one in
-    /// `.lampboard/test-inbox.json` as the machine «test», so the tests and the
+    /// The machines as the Inbox reaches them; under a fake home, plus the machine
+    /// «test», whose Inbox is `.lampboard/test-inbox.json`, so the tests and the
     /// screenshots see the Inbox without a `lampd` (D191).
-    static func inboxes(_ fleet: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>)
-        -> AnyPublisher<[String: RegistroInboxJSON.Payload], Never> {
-        guard AppConfig.isUsingHomeOverride else { return fleet }
+    static func inboxLink(_ fleet: RemoteFleet) -> HubInboxLink {
+        var link = HubInboxLink(
+            inboxes: fleet.$inboxes.eraseToAnyPublisher(), refusals: fleet.refusals.eraseToAnyPublisher(),
+            pages: fleet.pages.eraseToAnyPublisher(), pieces: fleet.pieces.eraseToAnyPublisher(),
+            send: { [weak fleet] line, host in
+                guard let fleet, fleet.lampdHealthy.contains(host) else { return false }
+                fleet.send(line, to: host)
+                return true
+            },
+            isConnected: { [weak fleet] host in fleet?.lampdHealthy.contains(host) == true })
+        guard AppConfig.isUsingHomeOverride else { return link }
+        let machine = HubInboxTestMachine.shared, host = HubInboxTestMachine.host
         let file = AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-inbox.json")
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let data = try? Data(contentsOf: file),
-              let fixed = try? decoder.decode(RegistroInboxJSON.Payload.self, from: data) else { return fleet }
-        return fleet.map { inboxes in inboxes.merging(["test": fixed]) { mine, _ in mine } }.eraseToAnyPublisher()
+        machine.payload.value = (try? Data(contentsOf: file)).flatMap { try? decoder.decode(RegistroInboxJSON.Payload.self, from: $0) }
+        let send = link.send, isConnected = link.isConnected
+        link.inboxes = link.inboxes.combineLatest(machine.payload).map { inboxes, fixed in
+            fixed.map { inboxes.merging([host: $0]) { mine, _ in mine } } ?? inboxes
+        }.eraseToAnyPublisher()
+        link.refusals = link.refusals.merge(with: machine.refusals).eraseToAnyPublisher()
+        link.pages = link.pages.merge(with: machine.pages).eraseToAnyPublisher()
+        link.pieces = link.pieces.merge(with: machine.pieces).eraseToAnyPublisher()
+        link.send = { line, to in to == host ? machine.take(line) : send(line, to) }
+        link.isConnected = { $0 == host ? machine.isOnline : isConnected($0) }
+        return link
     }
 
     /// The Hub's routes on the server: what it shows, opening it, the files

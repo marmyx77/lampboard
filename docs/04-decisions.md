@@ -7682,3 +7682,41 @@ What it asked before stays in its conversation, with the time it was asked.
 question: the person would have answered one question and the agent read another.
 
 **Signal to revisit.** An adapter whose title has a counter, asking anew at every run.
+
+## D201 · The Mac's Inbox: three views, and an item is a conversation
+
+**Decided.** The Hub's Inbox is the mock the person approved on 29 November 2026: To do
+(*Decide*, *Do*, *Nobody is on it*), Waiting (*Did not arrive*, *With an agent*, *Waiting for a
+check*, *Later*, *No word back* folded) and Done. What it lists and what an item offers are in
+Core (`InboxList`, `InboxItem`), for the phone too, and are tested without a screen: in every
+state, each button drawn is a verb its machine takes on that item now.
+
+- **The badge is all of To do**, on the column and on the Dock, and the red number on Waiting
+  is only what did not arrive.
+- **The six seconds are this Mac's.** What was pressed is written down when it is pressed, in
+  `~/.lampboard/inbox-drafts`, `0600`. A crash sends nothing: words are back in their field, a
+  choice is kept, and nothing leaves by itself. An answer whose question changed while it was
+  held stops and gives its words back (D200); so does one its machine refuses.
+- **Words are a message** (`say`); an answer where that is all the machine takes, and on an
+  item with a frozen act, which a message would leave to run at its deadline.
+- **Nobody to write to, or no link**: the words are kept here and said to be, with *Send it
+  now* once there is somebody.
+- **The conversation opened from an item** has the item over it. `spoke` is sent for a line
+  typed with keys this window passed on to that terminal. A line with a paste, a drop, the
+  phone's bytes or a proposed text in it is not told; nor is a Return with nothing typed.
+- **A `lampd` that does not place its rows** is placed here from their sections, and what it
+  does not take is said. The machine that keeps an item says what it takes; with several, each
+  its own.
+- **The language** is kept with its date, told to each machine once it has said its own, and
+  taken from the machine that chose last: the phone's choice reaches this Mac and the others.
+
+What the mock does not have and the Inbox had is in the page: the frozen act whole, the
+proposed role, notes, *Split*, *Run it now*, *Clear all*; the live state, the timeline and the
+account are in Details; the last check is the lead's tooltip, in red over the list when nothing
+can check.
+
+**Why.** An answer that never left, twenty-eight items of which none said what came of it, and
+a page that could not be answered in words (D196, D197).
+
+**Signal to revisit.** A draft found again that nobody wrote; a `spoke` for a line the person
+did not press; somebody looking for a thing of the old page that is under Details.
