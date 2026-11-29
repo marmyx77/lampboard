@@ -189,6 +189,13 @@ struct InboxComposer: View {
 
     private var desk: InboxDesk { store.inboxDesk }
 
+    /// The mock's words end 26 points over the screen's edge, the home indicator under
+    /// them; over a keyboard, or where there is no indicator, its eight.
+    private var foot: CGFloat {
+        let safe = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.max() ?? 0
+        return focused || safe == 0 ? 8 : 26 - safe
+    }
+
     /// Where the words go; or that this phone may write none to that machine.
     private var goes: InboxItem.Goes {
         guard takes else {
@@ -231,7 +238,7 @@ struct InboxComposer: View {
                 .padding(.top, 6)
             }
             .frame(maxWidth: InboxItemView.widest, alignment: .leading)
-            .padding(EdgeInsets(top: wide ? 10 : 8, leading: wide ? 22 : 12, bottom: wide ? 12 : 8, trailing: wide ? 22 : 12))
+            .padding(EdgeInsets(top: wide ? 10 : 8, leading: wide ? 22 : 12, bottom: wide ? 12 : foot, trailing: wide ? 22 : 12))
         }
         .background(InboxInk.window.ignoresSafeArea(edges: .bottom))
         .onAppear { text = desk.text(id) }

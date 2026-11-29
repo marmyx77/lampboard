@@ -29,6 +29,8 @@ extension SceneRouter {
     /// The Inbox again, on the item the conversation was opened from.
     func backToInbox() {
         guard let from else { return }
+        // Off screen it is given back, as a swipe back gives it.
+        path.removeAll { $0.sessionId == from.session }
         tab = .inbox
         inbox.chosen = from.id
         self.from = nil

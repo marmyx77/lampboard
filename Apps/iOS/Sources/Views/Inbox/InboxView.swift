@@ -11,6 +11,10 @@ struct InboxView: View {
     /// A conversation of an item, opened on the Sessions tab.
     var open: (Destination) -> Void = { _ in }
 
+    /// An item opened by a link is pushed once the list is there: a page that was there
+    /// first kept the tab bar over its field.
+    @State private var appeared = false
+
     private var desk: InboxDesk { store.inboxDesk }
     private var wide: Bool { sizeClass == .regular }
 
@@ -40,8 +44,6 @@ struct InboxView: View {
             }
         }
         .background(InboxInk.window.ignoresSafeArea())
-        // Opened by a link, too, the whole screen is the item's.
-        .toolbar(!wide && router.inbox.chosen != nil ? .hidden : .automatic, for: .tabBar)
         // What waits now, and where what was said is, while the Inbox is in front.
         .task {
             while !Task.isCancelled {
@@ -57,6 +59,7 @@ struct InboxView: View {
                 } while !Task.isCancelled && Date().timeIntervalSince(read) < desk.pace
             }
         }
+        .onAppear { Task { appeared = true } }
         .onChange(of: desk.loadedOnce) { _, _ in settle() }
         .onChange(of: wide) { _, _ in settle() }
         .accessibilityElement(children: .contain)
@@ -64,7 +67,7 @@ struct InboxView: View {
     }
 
     private var path: Binding<[String]> {
-        Binding(get: { router.inbox.chosen.map { [$0] } ?? [] }, set: { router.inbox.chosen = $0.last })
+        Binding(get: { appeared ? router.inbox.chosen.map { [$0] } ?? [] : [] }, set: { router.inbox.chosen = $0.last })
     }
 
     /// In a wide window something is always beside the list.
@@ -199,10 +202,6 @@ struct InboxListView: View {
                 .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
                 .ink(12.5).foregroundStyle(InboxInk.ink)
                 .accessibilityIdentifier("inbox.search")
-            if !router.inbox.query.isEmpty {
-                Button { router.inbox.query = ""; desk.pages.ask(router.inbox, desk.machines) } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).accessibilityLabel("Clear the search")
-            }
         }
         .padding(.horizontal, 10).frame(height: 33.5 * unit)
         .inboxBox(InboxInk.panel, InboxInk.line, radius: 8)
@@ -305,7 +304,7 @@ struct InboxListView: View {
             }
             .foregroundStyle(InboxInk.faint)
             .padding(EdgeInsets(top: 12, leading: 16, bottom: 6, trailing: 16))
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle().inset(by: -5))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("inbox.fold").accessibilityValue(section.open ? "expanded" : "collapsed")

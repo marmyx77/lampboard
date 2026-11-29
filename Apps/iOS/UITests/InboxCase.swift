@@ -97,6 +97,12 @@ class InboxCase: XCTestCase {
         XCTAssertTrue(found.exists, "\(name) is not on the page", file: file, line: line)
     }
 
+    /// «Send now», unless its six seconds passed while the test looked for it.
+    func sendNow() {
+        let found = element("inbox.action.sendNow")
+        if found.waitForExistence(timeout: 2), found.isHittable { found.tap() }
+    }
+
     /// Words in the field, not sent.
     func write(_ words: String) {
         let field = waitFor("inbox.field")
