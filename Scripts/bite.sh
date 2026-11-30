@@ -2828,6 +2828,18 @@ s = open(p).read()
 open(p, "w").write(s.replace("git.changes(ignored: true)", "git.changes()", 1))
 PY
 
+attack_platform Scripts/test-lampd.sh "a folder taken away with a commit only its HEAD remembers" "only its HEAD remembers them" <<'PY'
+p = "Sources/LampDKit/WorktreeKeeper.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            out += try Self.onlyInReflog(git, gitDirectory: gitDirectory)\n", "", 1))
+PY
+
+attack_platform Scripts/test-lampd.sh "a folder taken away by force" "git, never forced, keeps it" <<'PY'
+p = "Sources/LampDKit/WorktreeKeeper.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('["worktree", "remove", "--", aside]', '["worktree", "remove", "--force", "--force", "--", aside]', 1))
+PY
+
 protect Sources/LampDKit/WorktreeGit.swift
 attack_platform Scripts/test-lampd.sh "a hook of the repository's run by lampd" "nothing a repository's own settings name is run" <<'PY'
 p = "Sources/LampDKit/WorktreeGit.swift"

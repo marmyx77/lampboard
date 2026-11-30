@@ -8579,6 +8579,13 @@ was there is never taken over: another name is.
 
 **Why.** Folders of people. An ignored file may be the only copy of a key.
 
+Amended after verifier three found a commit lost: a commit only the worktree's own HEAD has been at
+(one made on no branch, one a rebase left) keeps it, as theirs (`unique_reflog_commits`). The
+removal looks before it touches anything, moves the worktree aside (`git worktree move`), marks it,
+looks again there with no run let in, and asks git unforced; refused, it is moved back and marked.
+Not ported: theirs' `fsck --unreachable` over the whole repository, which a person's repository
+always fails.
+
 **Signal to revisit.** Twenty worktrees that all say they may go.
 
 ## D343 · Nothing a repository's own settings name is run when its folder is made ready

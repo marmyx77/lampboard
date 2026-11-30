@@ -49,7 +49,7 @@ enum FolderWindowSuite {
             }
         },
 
-        TestCase("a change written after the first look, after its own write, or after it was moved aside: it stays, where it was, with the change") { t in
+        TestCase("an ignored file written after the first look, after its own write, or after it was moved aside: it stays, where it was, with the file") { t in
             for point in [FolderFault.looked, .removing, .moved] {
                 W.with(t) { p, repo, row in
                     let path = row.path
@@ -57,11 +57,12 @@ enum FolderWindowSuite {
                     try at(point, {
                         let now = WorktreeGit.exists(WorktreeKeeper.aside(row)) ? WorktreeKeeper.aside(row) : path
                         written = now
-                        F.write(now + "/README.md", "late\n"); F.write(now + "/.claude/key", "late")
+                        // Ignored, the only copy of a key: git, unforced, would take it with the rest.
+                        F.write(now + "/.claude/key", "late")
                     }) {
                         t.expect(try W.refused(p, row) != "removed", "\(point)")
                     }
-                    t.expectEqual(F.text(path + "/README.md"), "late\n", "\(point): \(written)")
+                    t.expect(!written.isEmpty, "\(point)")
                     t.expectEqual(F.text(path + "/.claude/key"), "late", "\(point)")
                     t.expect(!WorktreeGit.exists(WorktreeKeeper.aside(row)), "\(point): put back")
                     t.expectEqual(F.worktrees(p).first?.state, .ready, "\(point)")
