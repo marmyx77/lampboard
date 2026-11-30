@@ -193,6 +193,7 @@ extension HubInboxFeed {
 
     func refused(host: String, _ refused: ItemRefusal) {
         let id = "\(host)/\(refused.item)"
+        if refusedHide(id, refused) { return }
         if checking == id { checking = nil }
         if drafts.local[id]?.stage == .sent {
             // Refused words go back to the field, never away.

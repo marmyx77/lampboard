@@ -102,7 +102,7 @@ public struct RuleStats: Codable, Sendable, Equatable {
             // Put away by a rule is expired; by an agent, no word of the person's.
             guard actor == .person else { return actor == .rule ? .expired : nil }
             return accepts(entry.item.kind, reason) ? .accepted : .rejected
-        case .resolved, .superseded, .seenInConversation, .given: return nil
+        case .resolved, .superseded, .seenInConversation, .given, .withdrawn: return nil
         }
     }
 

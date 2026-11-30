@@ -94,6 +94,8 @@ public struct InboxItem: Sendable {
         if let ending { return (ending.word, "closed") }
         if view == .waiting, facts?.request?.dismissed == true { return ("Set aside", "closed") }
         if view == .done { return ("Done", "done") }
+        if view == .archived { return ("Archived", "grey") }
+        if view == .expired { return ("Expired", "grey") }
         switch row.ask {
         case .decide: return ("Decide", "decide")
         case .do: return ("Do", "do")
@@ -266,16 +268,20 @@ public struct InboxItem: Sendable {
         if row.ask == .know, let to = suggested { out.append(ItemButton(.give(to.id), "Give to \(to.name)", style: .primary)) }
         if here.device == .mac, has(.split) { out.append(ItemButton(.split, "Split: reversible parts keep the deadline")) }
         if here.device == .mac, has(.run) { out.append(ItemButton(.run, "Run it now")) }
-        if view == .todo, has(.snooze) || facts == nil && row.section != "fyi", row.deadline == nil {
+        // In the menu to close, where its machine has one (D352).
+        if !closes, view == .todo, has(.snooze) || facts == nil && row.section != "fyi", row.deadline == nil {
             out.append(ItemButton(.popSnooze, "Not now…", style: .ghost))
         }
         if row.ask != .decide, !give.isEmpty {
             let first = row.ask == .know && suggested == nil
             out.append(ItemButton(.popGive, row.ask != .know ? "Let an agent do it…" : first ? "Give to…" : "Another agent…", style: first ? .primary : .ghost))
         }
-        if !more.isEmpty { out.append(ItemButton(.popMore, "More", style: .ghost)) }
+        if !closes, !more.isEmpty { out.append(ItemButton(.popMore, "More", style: .ghost)) }
         return out
     }
+
+    /// The Mac's page has the menu to close, where its machine takes what is in it.
+    var closes: Bool { here.device == .mac && here.can.contains(InboxClose.word) }
 
     /// Its links, over the buttons: beside the options, or beside what is asked.
     public var links: [ItemButton] {

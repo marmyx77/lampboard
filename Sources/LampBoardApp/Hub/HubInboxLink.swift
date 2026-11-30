@@ -12,6 +12,8 @@ struct HubInboxLink {
     var send: (MacToNode, String) -> Bool = { _, _ in false }
     /// Whether a machine answers now.
     var isConnected: (String) -> Bool = { _ in true }
+    /// A machine that sends an Inbox is being reached, and none has come yet.
+    var expects: () -> Bool = { false }
 }
 
 /// The machine «test» under a fake home (D191): what it sends is what the tests say
@@ -26,6 +28,10 @@ final class HubInboxTestMachine {
     let pages = PassthroughSubject<(host: String, page: DonePage), Never>()
     let pieces = PassthroughSubject<(host: String, piece: ItemPiece), Never>()
     var isOnline = true
+    /// Reached, and its first Inbox not come.
+    var isReading = false
+    /// Rows no Inbox carries: put away, expired, stopped.
+    var kept: [RegistroInboxJSON.RowPayload] = []
     /// The system's own panel opens: only on an instance that may come in front.
     var choosesForReal = false
     /// A piece of a picture is not taken, with this reason.
@@ -48,8 +54,9 @@ final class HubInboxTestMachine {
         if let action = line.item, action.verb != .seen { actions.append(action) }
         if let query = line.done {
             asked.append(query)
-            let rows = InboxList.rows(payload.value).filter {
+            let rows = (InboxList.rows(payload.value) + kept).filter {
                 $0.view.rawValue == query.view ?? "done" && (query.project == nil || $0.project == query.project)
+                    && (query.outcome == nil || DoneOutcome.of($0)?.rawValue == query.outcome)
                     && InboxList.matches($0, query: query.query ?? "", by: query.by ?? "all")
             }
             later { $0.pages.send((Self.host, DonePage(rows: rows, next: nil, total: rows.count))) }

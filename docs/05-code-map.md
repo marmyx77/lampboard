@@ -2434,6 +2434,16 @@ last words on it, the reply not looked at.
 The new Inbox's list (D201): the tabs and their numbers, the sections, the lead, what a row
 says, the next item, the column's line, the headline other pages point with.
 
+### `InboxDesk.swift` · `AttentionSource.swift` · `InboxBlocked.swift`
+How the list is looked at (D354): the groups, the order, the filters as chips, the three kept
+views, what is remembered, what was settled without the person; where an item comes from, how
+urgent it is, how it ended; somebody's work that is stopped, and what it waits for.
+
+### `ItemHide.swift` · `InboxHides.swift` · `InboxClose.swift`
+What matters of an item and what brings it back when it is put away or put off (D350), the
+ninety days (D351), by when, the four reasons nothing is new in it; what is put away here and
+not heard back, with its Undo; the menu to close, what is withdrawn in bulk, why it is here (D352).
+
 ### `InboxItem.swift` · `InboxTrip.swift` · `ItemButton.swift`
 One item as a conversation: who it is with, what it asks, what can be done, its thread, where
 the next words go; the boxes that say where the last ones are, and the details. Every button
@@ -3399,6 +3409,15 @@ tests' report and the Hub's picture.
 ### `HubCardQuestions.swift` · `HubCardChoices.swift` · `HubDecision.swift` · `HubDecisionBundle.swift`
 Questions together; a yes or a no, a list, verdicts, a tree of tasks; a choice that says what
 it does and what came of it; choices marked one by one and sent together.
+
+### `HubListFeed.swift` · `HubListLook.swift` · `HubListRows.swift` · `HubListStyle.swift` · `HubListTest.swift`
+The list as mock 2 draws it (D354): what the person does to it, its View panel, chips, receipts
+and states; a group's heading, the place of a row put away, those with nothing new; its notes,
+fields and menus; its picture for the tests.
+
+### `HubListClose.swift` · `HubArchive.swift`
+Under an item: by when, the menu to close, the withdrawal and why it is here; the places of
+Done, and what brings an archived or expired item back.
 
 ### `HubInboxThread.swift` · `HubInboxEditor.swift` · `HubInboxParts.swift` · `HubInboxStyle.swift`
 The conversation, the composer and the details; its field, which sends on Return, takes

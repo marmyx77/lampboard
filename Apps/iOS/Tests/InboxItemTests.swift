@@ -63,6 +63,8 @@ final class InboxItemTests: XCTestCase {
                     case .tick: verb(.tick)
                     case .snooze, .popSnooze: verb(.snooze)
                     case .wake: verb(.wake)
+                    case .restore: verb(.restore)
+                    case .keep: verb(.keep)
                     case .reopen: verb(.reopen)
                     case .undo: verb(.undo)
                     case .change: verb(.change)

@@ -64,6 +64,8 @@ extension HubInboxFeed {
         case .tick(let step, let on): act(id, .tick, step: step, on: on)
         case .snooze(let until): snooze(until: until)
         case .wake: act(id, .wake)
+        case .restore: restore(id)
+        case .keep: if act(id, .keep) { tell("Kept. It is never put away by itself.") }
         case .reopen: if act(id, .reopen) { looking.view = .todo; looking.sticky = nil }
         case .undo: act(id, .undo)
         case .change:
@@ -145,24 +147,35 @@ extension HubInboxFeed {
 
     /// The keys: j k move, 1–9 choose, r write, d done, o open, n next, Esc.
     func key(_ key: String) -> Bool {
-        guard let item else { return ["j", "k"].contains(key) ? { move(key == "j" ? 1 : -1); return true }() : false }
+        let down = ["j", "\u{F701}"], up = ["k", "\u{F700}"]
+        guard let item else { return (down + up).contains(key) ? { move(down.contains(key) ? 1 : -1); return true }() : false }
         func named(_ ids: String...) -> ItemButton? {
             let all = item.actions + item.boxes.flatMap(\.buttons)
             return ids.lazy.compactMap { id in all.first { $0.id == id && $0.enabled } }.first
         }
         switch key {
-        case "j": move(1)
-        case "k": move(-1)
+        case "j", "\u{F701}": move(1)
+        case "k", "\u{F700}": move(-1)
+        case "\u{F702}": return foldChosen(true)
+        case "\u{F703}": return foldChosen(false)
+        case "a", "y":
+            guard let chosen, takes(.archive, chosen) else { return false }
+            hide(chosen, .archive)
+        case "u":
+            guard let chosen, takes(.unread, chosen) else { return false }
+            markUnread(chosen)
         case "n": next()
         case "r": writeHere()
         case "o":
             guard let button = item.conversation ?? item.goes.button else { return false }
             press(button)
+        // Put away, where its machine can (the approved keys); else as it was.
+        case "e" where takes(.archive, chosen): hide(chosen ?? "", .archive)
         case "d", "e":
             guard let button = named("did", "pictures", "acceptUnverified", "clear") else { return false }
             press(button)
         case "h":
-            guard let button = named("snooze") else { return false }
+            guard let button = named("snooze") ?? (takes(.archive, chosen) && item.takes(.snooze) ? ItemButton(.popSnooze, "") : nil) else { return false }
             press(button)
         case "paste":
             guard let row, item.takesFiles else { return false }
@@ -170,9 +183,11 @@ extension HubInboxFeed {
             guard !found.isEmpty else { return false }
             attach(found, to: row.id)
         case "\u{1b}":
-            guard opened != nil || picking else { return false }
+            guard opened != nil || picking || closing || withdrawing else { return false }
             opened = nil
             picking = false
+            closing = false
+            withdrawing = false
         default:
             if let card, isCardDrawn(item, card) {
                 guard let act = card.act(key: key) else { return false }

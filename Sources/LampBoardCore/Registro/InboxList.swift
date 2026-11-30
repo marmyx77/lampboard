@@ -18,7 +18,19 @@ public struct InboxList: Sendable {
         /// A foot that folds its rows: «No word back».
         public var folds = false
         public var open = true
+        /// A group the person may fold by its heading (A-U06).
+        public var collapses = false
+        /// How many it has in all, those not drawn yet with them.
+        public var count: Int?
+        public var total: Int { count ?? rows.count }
+        /// Said quietly, over it: the minutes its rows take, what one click does.
+        public var hint: String?
+        /// A foot whose rows have nothing new (A-A05).
+        public var isStale = false
     }
+
+    /// The four places of Done (D354): what was settled, what expired, what was put away, the runs.
+    public enum Place: String, Sendable, CaseIterable { case kept, expired, archived, runs }
 
     public struct Tab: Sendable, Equatable {
         public var view: ItemPlace.View
@@ -40,10 +52,21 @@ public struct InboxList: Sendable {
         public var query = ""
         /// `all`, `you`, `others`.
         public var by = "all"
+        /// The groups, the order and the filters, as this device remembers them.
+        public var desk = InboxView()
+        public var place = Place.kept
+        public var staleOpen = false
+        /// How many rows of To do are drawn.
+        public var limit = InboxList.page
         public init() {}
     }
 
+    /// How many rows are drawn at first, and by each «Show 50 more».
+    public static let page = 50
+
     public let rows: [Row]
+    /// What is put away here and has not been heard back (`InboxHides`).
+    public let hides: InboxHides
     public let local: [String: InboxLocal]
     /// A form's few words on its row, where the device knows them (A-I01): «1 of 4 answered».
     public var summary: @Sendable (Row) -> String? = { _ in nil }
@@ -57,8 +80,9 @@ public struct InboxList: Sendable {
     /// What the view is made of, worked out once.
     public private(set) var sections: [Section] = []
 
-    public init(rows: [Row], pages: [Row] = [], uncarried: Int = 0, local: [String: InboxLocal] = [:], looking: Looking, now: Date,
-                calendar: Calendar = .current) {
+    public init(rows: [Row], pages: [Row] = [], uncarried: Int = 0, local: [String: InboxLocal] = [:], hides: InboxHides = InboxHides(),
+                looking: Looking, now: Date, calendar: Calendar = .current, pin: OrderPin? = nil) {
+        self.hides = hides
         self.rows = rows
         self.pages = pages
         self.uncarried = uncarried
@@ -67,7 +91,24 @@ public struct InboxList: Sendable {
         self.now = now
         self.calendar = calendar
         sections = worked()
+        let fresh = sections.map { OrderPin.Fresh(key: $0.id, rows: $0.rows.map(\.id)) }
+        guard let pin else {
+            self.pin = .capture(fresh)
+            return
+        }
+        // The list does not move under the hand (A-U09).
+        let held = pin.reconcile(fresh, now: now)
+        self.pin = held.pin
+        sections = held.shown.compactMap { shown in
+            guard var section = sections.first(where: { $0.id == shown.key }) else { return nil }
+            let byId = Dictionary(section.rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            section.rows = shown.rows.compactMap { byId[$0] }
+            return section
+        }
     }
+
+    /// The order drawn, to hold the next one to.
+    public private(set) var pin = OrderPin(sections: [])
 
     /// Every row of an Inbox: its sections' and those no section holds.
     public static func rows(_ inbox: RegistroInboxJSON.Payload?) -> [Row] { (inbox?.rows ?? []) + (inbox?.more ?? []) }
@@ -96,11 +137,28 @@ public struct InboxList: Sendable {
     /// No word back, and nothing said here since.
     public func folded(_ row: Row) -> Bool { row.stand.folded == true && local[row.id]?.travels != true }
 
-    private func inProject(_ row: Row) -> Bool { looking.project == nil || row.project == looking.project }
+    private func inProject(_ row: Row) -> Bool { passes(row, rows: true) }
+
+    /// What the person looks for: its project, the filters of the desk, the words.
+    func passes(_ row: Row, rows: Bool = false) -> Bool {
+        if let project = looking.project, row.project != project { return false }
+        guard looking.desk.shows(row, view: looking.view, now: now, calendar: calendar) else { return false }
+        // Done's words are matched with who closed it, where they are looked for.
+        return looking.view == .done || Self.matches(row, query: looking.query, by: "all")
+    }
+
+    /// In To do, and asked of the person: not put away here, not gone quiet.
+    private func asks(_ row: Row) -> Bool { view(row) == .todo && !row.isQuiet && !hides.hides(row.id) }
 
     private func todo(_ group: ItemPlace.Group, filtered: Bool = true) -> [Row] {
-        Self.ordered(rows.filter { view($0) == .todo && self.group($0) == group && (!filtered || inProject($0)) })
+        Self.ordered(rows.filter { asks($0) && self.group($0) == group && (!filtered || inProject($0)) })
     }
+
+    /// Nothing to do with any of it: on their own, or waiting for a limit to end.
+    var goingOn: [Row] { rows.filter { $0.goesOn && local[$0.id]?.travels != true && !hides.hides($0.id) && passes($0) } }
+
+    /// In To do with nothing new in them, folded at its foot.
+    var staleRows: [Row] { rows.filter { view($0) == .todo && $0.stale != nil && !$0.goesOn && !hides.hides($0.id) && passes($0) } }
 
     /// The person's own account first; else as the machine ordered them.
     static func ordered(_ rows: [Row]) -> [Row] {
@@ -114,7 +172,7 @@ public struct InboxList: Sendable {
     // MARK: - The tabs
 
     /// The badge: all of To do, whatever is being looked at.
-    public var todoCount: Int { rows.filter { view($0) == .todo }.count }
+    public var todoCount: Int { rows.filter(asks).count }
     public var stuckCount: Int { rows.filter { view($0) == .waiting && group($0) == .stuck }.count }
     public var waitingCount: Int { rows.filter { view($0) == .waiting }.count + uncarried }
 
@@ -138,16 +196,22 @@ public struct InboxList: Sendable {
         case .waiting: return stuckCount > 0 ? "\(stuckCount) did not arrive" : "Nothing for you here"
         case .done: return "Kept for good, nothing is deleted"
         // Drawn by no app until its mock is approved (docs/10).
-        case .expired: return ""
+        case .expired, .archived, .blocked: return ""
         }
     }
+
+    /// The agents of what is listed or may be, by name.
+    public var agents: [String] { Array(Set((rows + pages).map(\.agent))).sorted { $0.lowercased() < $1.lowercased() } }
+
+    /// How many of To do a kept view holds.
+    public func count(of queue: InboxView.Queue) -> Int { rows.filter { asks($0) && queue.holds($0) }.count }
 
     static func minutes(_ rows: [Row]) -> Int { rows.reduce(0) { $0 + ($1.facts?.estimate ?? 0) } }
 
     /// The projects to look at, in the order the three views meet them.
     public var projects: [String] {
         let order: [ItemPlace.View: Int] = [.todo: 0, .waiting: 1, .done: 2], asks: [ItemAsk: Int] = [.decide: 0, .do: 1, .know: 2]
-        let met = (rows + pages).filter { $0.view != .expired }.enumerated().sorted { a, b in
+        let met = (rows + pages).filter { [.todo, .waiting, .done].contains($0.view) }.enumerated().sorted { a, b in
             let x = (order[a.element.view] ?? 0, a.element.view == .todo ? asks[a.element.ask] ?? 0 : 0, a.offset)
             let y = (order[b.element.view] ?? 0, b.element.view == .todo ? asks[b.element.ask] ?? 0 : 0, b.offset)
             return x < y
@@ -157,54 +221,94 @@ public struct InboxList: Sendable {
 
     // MARK: - The sections
 
-    private func worked() -> [Section] {
+    private mutating func worked() -> [Section] {
         switch looking.view {
-        case .todo: return todoSections
+        case .todo: return todoSections()
         case .waiting: return waitingSections
         case .done: return doneSections
-        case .expired: return []
+        case .expired, .archived, .blocked: return []
         }
     }
 
-    public var listed: [Row] { sections.filter(\.open).flatMap(\.rows) }
+    public var listed: [Row] { sections.filter(\.open).flatMap(\.rows).filter { hides.tomb($0.id) == nil } }
+
+    /// More of To do than is drawn.
+    public private(set) var hasMore = false
+
+    /// Something is looked for, and not everything.
+    public var isFiltered: Bool { looking.project != nil || !looking.desk.chips(looking.view).isEmpty || !looking.query.trimmed.isEmpty }
 
     /// What an empty view says.
     public var empty: String? {
         guard sections.allSatisfy({ $0.rows.isEmpty }) else { return nil }
         switch looking.view {
-        case .todo: return "Nothing to do" + (looking.project.map { " in \($0)" } ?? "") + "."
-        case .waiting: return "Nothing is waiting on anyone."
-        case .done: return looking.query.trimmed.isEmpty ? "Nothing here yet." : "Nothing matches \"\(looking.query.trimmed)\"."
-        case .expired: return nil
+        case .todo: return isFiltered ? "Nothing matches." : "Nothing to do."
+        case .waiting: return isFiltered ? "Nothing matches." : "Nothing is waiting on anyone."
+        case .done: return isFiltered ? "Nothing matches." : looking.place == .kept ? "Nothing here yet." : "Nothing here."
+        case .expired, .archived, .blocked: return nil
         }
     }
 
-    private var todoSections: [Section] {
+    private mutating func todoSections() -> [Section] {
         var out: [Section] = []
         if let moved = rows.first(where: { $0.id == looking.sticky && $0.id == looking.chosen }), view(moved) != .todo {
             out.append(Section(id: "moved", title: "Just moved", note: "", tone: .plain, rows: [moved]))
         }
-        func about(_ rows: [Row]) -> String { Self.minutes(rows) > 0 ? "about \(Self.minutes(rows)) min" : "" }
-        let decide = todo(.decide), act = todo(.do), know = todo(.know)
-        if !decide.isEmpty { out.append(Section(id: "decide", title: "Decide", note: about(decide), tone: .decide, rows: decide)) }
-        if !act.isEmpty { out.append(Section(id: "do", title: "Do", note: about(act), tone: .do, rows: act)) }
-        if !know.isEmpty {
-            let gives = know.contains { $0.facts?.verbs.contains(RegistroAction.Verb.give.rawValue) == true }
-            out.append(Section(id: "know", title: "Nobody is on it", note: gives ? "one click gives it away" : "", tone: .bad, rows: know))
+        let asked = rows.filter { row in
+            view(row) == .todo && !row.isQuiet && (!hides.hides(row.id) || hides.tomb(row.id) != nil) && passes(row)
+        }
+        let groups = InboxGroups(now: now, calendar: calendar).groups(asked, looking.desk)
+        func folded(_ id: String) -> Bool { looking.desk.folded.contains(id) }
+        let plan = InboxGroups.reveal(groups.map { ($0.id, $0.rows.count, folded($0.id)) }, limit: looking.limit)
+        hasMore = plan.more
+        for group in groups {
+            let shown = plan.shown[group.id] ?? 0
+            // Past what is drawn, its heading too.
+            guard shown > 0 || folded(group.id) else { continue }
+            var section = Section(id: group.id, title: group.title, note: group.id == "now" ? "with a deadline" : "\(group.rows.count)", tone: group.tone,
+                                  rows: folded(group.id) ? group.rows : Array(group.rows.prefix(shown)))
+            section.open = !folded(group.id)
+            section.collapses = true
+            section.count = group.rows.count
+            section.hint = hint(group)
+            out.append(section)
+        }
+        if !staleRows.isEmpty {
+            var section = Section(id: "stale", title: "Nothing new in these · \(staleRows.count)", note: "", tone: .plain, rows: staleRows, folds: true,
+                                  open: looking.staleOpen)
+            section.isStale = true
+            out.append(section)
         }
         return out
     }
 
+    private func hint(_ group: InboxGroups.Group) -> String? {
+        if group.id == "know" {
+            return group.rows.contains { $0.facts?.verbs.contains(RegistroAction.Verb.give.rawValue) == true } ? "one click gives it away" : nil
+        }
+        let minutes = Self.minutes(group.rows)
+        return minutes > 0 ? "about \(minutes) min" : nil
+    }
+
     private var waitingSections: [Section] {
         var out: [Section] = []
-        let stuck = waiting(.stuck), agent = waiting(.agent).filter { !folded($0) }, check = waiting(.check), later = waiting(.later)
-        let quiet = rows.filter { view($0) == .waiting && folded($0) && inProject($0) }
-        if !stuck.isEmpty { out.append(Section(id: "stuck", title: "Did not arrive", note: "", tone: .bad, rows: stuck)) }
-        if !agent.isEmpty { out.append(Section(id: "agent", title: "With an agent", note: "", tone: .plain, rows: agent)) }
-        if !check.isEmpty {
-            out.append(Section(id: "check", title: "Waiting for a check", note: "shipped, not seen working", tone: .plain, rows: check))
+        func add(_ id: String, _ title: String, _ note: String, tone: Section.Tone = .plain, _ rows: [Row]) {
+            guard !rows.isEmpty else { return }
+            var section = Section(id: id, title: title, note: note, tone: tone, rows: rows)
+            section.collapses = true
+            section.open = !looking.desk.folded.contains(id)
+            out.append(section)
         }
-        if !later.isEmpty { out.append(Section(id: "later", title: "Later", note: "you put it off", tone: .plain, rows: later)) }
+        let check = waiting(.check), later = waiting(.later).sorted { ($0.backAt ?? .distantFuture) < ($1.backAt ?? .distantFuture) }
+        let quiet = rows.filter { view($0) == .waiting && folded($0) && inProject($0) }
+        add("stuck", "Did not arrive", "", tone: .bad, waiting(.stuck))
+        let agent = waiting(.agent).filter { !folded($0) }
+        add("agent", "With an agent", "\(agent.count)", agent)
+        add("goeson", "Goes on by itself", "not counted", goingOn)
+        let blocked = pages.filter { $0.view == .blocked && passes($0) }
+        add("blocked", "Blocked, somebody is on it", "\(blocked.count)", InboxBlocked.ordered(blocked))
+        add("check", "Waiting for a check", "shipped, not seen working", check)
+        add("later", "Later", later.first?.backAt.map { "back " + words.later($0) } ?? "you put it off", later)
         if !quiet.isEmpty {
             out.append(Section(id: "noword", title: "No word back · \(quiet.count + uncarried)", note: "", tone: .plain, rows: quiet, folds: true,
                                open: looking.foldOpen))
@@ -212,21 +316,48 @@ public struct InboxList: Sendable {
         return out
     }
 
+    /// What was settled without the person, over To do; nothing while something is looked for.
+    public var receipts: [InboxReceipt] {
+        guard looking.view == .todo, !isFiltered else { return [] }
+        return InboxReceipt.of(rows, put: looking.desk.told, now: now, calendar: calendar)
+    }
+
     // MARK: - Done
 
+    /// Put away, or ended before an answer: what was asked of the machines, newest first.
+    private func placeSections(_ view: ItemPlace.View) -> [Section] {
+        let all = pages.filter { $0.view == view && passes($0) && Self.matches($0, query: looking.query, by: "all") }
+            .sorted { Self.doneAt($0) > Self.doneAt($1) }
+        return byDay(all.filter { !hides.restores($0.id) })
+    }
+
+    private func byDay(_ rows: [Row]) -> [Section] {
+        var out: [Section] = []
+        for row in rows {
+            let day = words.day(Self.doneAt(row))
+            if out.last?.title == day { out[out.count - 1].rows.append(row) } else {
+                var section = Section(id: "day-\(day)", title: day, note: "", tone: .plain, rows: [row])
+                section.collapses = true
+                section.open = !looking.desk.folded.contains(section.id)
+                out.append(section)
+            }
+        }
+        return out
+    }
+
     private var doneSections: [Section] {
+        switch looking.place {
+        case .archived: return placeSections(.archived)
+        case .expired: return placeSections(.expired)
+        case .runs: return []
+        case .kept: break
+        }
         let carried = Set(rows.map(\.id))
         let all = (rows + pages.filter { !carried.contains($0.id) })
             .filter { view($0) == .done && inProject($0) && Self.matches($0, query: looking.query, by: looking.by) }
             .sorted { Self.doneAt($0) > Self.doneAt($1) }
         let told = all.filter { $0.group == .told }, rest = all.filter { $0.group != .told }
-        var out: [Section] = []
-        for row in rest {
-            let day = words.day(Self.doneAt(row))
-            if out.last?.title == day { out[out.count - 1].rows.append(row) } else {
-                out.append(Section(id: "day-\(day)", title: day, note: "", tone: .plain, rows: [row]))
-            }
-        }
+        var out = byDay(rest)
         if !told.isEmpty {
             out.append(Section(id: "told", title: "Told, nothing to do", note: "decided or shipped without you", tone: .plain, rows: told))
         }
@@ -235,16 +366,16 @@ public struct InboxList: Sendable {
 
     private var words: ItemWords { ItemWords(now: now, calendar: calendar) }
 
-    public static func doneAt(_ row: Row) -> Date { row.facts?.settled?.at ?? row.facts?.trip?.at["done"] ?? row.time }
+    public static func doneAt(_ row: Row) -> Date { row.facts?.archivedAt ?? row.facts?.settled?.at ?? row.facts?.trip?.at["done"] ?? row.time }
 
     /// Every word, in any order, in what was asked, said or done; and by whom.
     public static func matches(_ row: Row, query: String, by: String) -> Bool {
-        let person = isPersons(row)
+        let person = by == "all" ? false : isPersons(row)
         if by == "you", !person { return false }
         if by == "others", person { return false }
         let wanted = query.lowercased().split(whereSeparator: \.isWhitespace)
         guard !wanted.isEmpty else { return true }
-        var parts = [row.title, row.project, row.detail ?? "", row.facts?.result ?? "", row.facts?.answer ?? ""]
+        var parts = [row.title, row.project, row.agent, row.detail ?? "", row.facts?.result ?? "", row.facts?.answer ?? ""]
         parts += (row.facts?.thread ?? []).map(\.message.text) + (row.facts?.signals ?? []).map(\.title)
         let text = parts.joined(separator: " ").lowercased()
         return wanted.allSatisfy { text.contains($0) }
@@ -284,7 +415,8 @@ public struct InboxList: Sendable {
         var all = self.looking
         all.view = .todo
         all.sticky = nil
-        let list = InboxList(rows: rows, local: local, looking: all, now: now, calendar: calendar).listed
+        all.limit = .max
+        let list = InboxList(rows: rows, local: local, hides: hides, looking: all, now: now, calendar: calendar).listed
         if let at = list.firstIndex(where: { $0.id == id }), at + 1 < list.count { return list[at + 1] }
         return list.first { $0.id != id }
     }
@@ -325,6 +457,15 @@ extension InboxList {
         public var right: String
         public var tone: Tone
         public var gone: Bool
+        /// Nothing the person did: drawn in grey (put away, expired, settled without them).
+        public var grey = false
+        /// New today, or back because it changed, and not looked at (A-U19).
+        public var new = false
+        /// By when, in amber, under the row.
+        public var due: String?
+        /// A part of `under` said louder: nothing new in it, or waits for the person.
+        public var strong: String?
+        public var alarm = false
     }
 
     /// - Parameter fresh: an agent's reply has not been looked at.
@@ -342,12 +483,17 @@ extension InboxList {
             // A form says what there is to do on it, in the minutes' place (A-I01).
             if let words = summary(row) { under += " · \(words)" }
             else if let minutes = row.facts?.estimate { under += " · \(minutes) min" }
+            if let stale = row.stale, !row.goesOn {
+                return Line(icon: icon(row), said: nil, under: row.project + account + staleTail(row), right: words.age(row.facts?.openedAt ?? row.time), tone: .plain,
+                            gone: false, new: row.isNew(now: now, calendar: calendar), strong: words.stale(stale, row))
+            }
             let signals = row.facts?.signals?.count ?? 0
             if signals > 0 { under += " · \(signals + 1) signals, one cause" }
             else if row.count > 1 { under += " · ×\(row.count)" }
             let right = right(row, words)
-            return Line(icon: icon(row), said: nil, under: under, right: fresh ? "new reply" : right.text,
-                        tone: fresh ? .good : right.tone, gone: false)
+            return Line(icon: row.goesOn && looking.view == .waiting ? .wait : icon(row), said: nil, under: under, right: fresh ? "new reply" : right.text,
+                        tone: fresh ? .good : right.tone, gone: false, new: row.isNew(now: now, calendar: calendar),
+                        due: row.facts?.decideBy.flatMap { $0.by == "whenever" ? nil : "Decide by: " + ItemTriage.label($0.by, calendar: calendar) })
         case .waiting:
             if group(row) == .later {
                 return Line(icon: .moon, said: nil, under: row.project + account, right: row.backAt.map(words.later) ?? "put off", tone: .plain, gone: false)
@@ -359,10 +505,23 @@ extension InboxList {
             let stuck = group(row) == .stuck
             return Line(icon: stuck ? .know : .wait, said: local[row.id]?.say.text ?? row.lastWords, under: (name ?? row.project) + account,
                         right: travel(row), tone: stuck ? .bad : .plain, gone: false)
+        case .archived:
+            return Line(icon: .check, said: nil, under: words.putAway(row), right: words.clock(Self.doneAt(row)), tone: .plain, gone: true, grey: true)
+        case .blocked:
+            let waits = InboxBlocked.words(row)
+            return Line(icon: .wait, said: nil, under: row.project + account, right: "stopped " + words.age(row.facts?.openedAt ?? row.time), tone: .plain,
+                        gone: false, strong: waits.text, alarm: waits.you)
         case .done, .expired:
             return Line(icon: .check, said: row.lastWords.map { "You: \($0)" }, under: row.facts?.result ?? words.closed(row),
-                        right: words.clock(Self.doneAt(row)), tone: .plain, gone: true)
+                        right: words.clock(Self.doneAt(row)), tone: .plain, gone: true, grey: view(row) == .expired || !Self.isPersons(row) && row.group != .told)
         }
+    }
+
+    /// When it is put away by itself, when that is near enough to say.
+    private func staleTail(_ row: Row) -> String {
+        guard row.stale == .aged, let at = row.facts?.archivesAt else { return "" }
+        let days = max(0, Int((at.timeIntervalSince(now) / 86400).rounded(.up)))
+        return " · goes to Archived in \(days) day\(days == 1 ? "" : "s")"
     }
 
     private func icon(_ row: Row) -> Icon {
@@ -408,5 +567,23 @@ extension ItemWords {
         if calendar.isDate(date, inSameDayAs: now) { return (calendar.component(.hour, from: date) >= 18 ? "tonight " : "today ") + clock(date) }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) { return "tomorrow " + clock(date) }
         return pattern(date, date.timeIntervalSince(now) < 6 * 86400 ? "EEEE HH:mm" : "d MMM HH:mm")
+    }
+}
+
+extension ItemWords {
+    /// Why nothing is new in it.
+    func stale(_ why: ItemStale, _ row: RegistroInboxJSON.RowPayload) -> String {
+        let idle = span(now.timeIntervalSince(row.changed))
+        switch why {
+        case .taskClosed: return "Its task is closed"
+        case .expiring: return row.facts?.expires.map { "Ends in " + span($0.timeIntervalSince(now)) } ?? "Ends soon"
+        case .aged: return "Unchanged for " + idle
+        case .unowned: return "Nobody on it for " + idle
+        }
+    }
+
+    /// Who put it away, and what brings it back.
+    func putAway(_ row: RegistroInboxJSON.RowPayload) -> String {
+        row.facts?.archivedBy == ItemArchive.rule ? "Put away by itself: nothing for 90 days" : "Put away by you, comes back if it changes"
     }
 }

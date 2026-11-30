@@ -32,6 +32,12 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Run/SecretScan.swift` | the same, its four patterns of options, assignments and JSON fields | one linear walk: the patterns overflow here on a long run of letters and then match nothing |
 | `Sources/LampBoardCore/Run/SignedLinks.swift` | `packages/adapter-utils/src/sigv4-presigned-url.ts` | no change of rules |
 | `Sources/LampBoardCore/Registro/ItemRefusal.swift` | `server/src/services/attention-already-closed.ts`, `ui/src/lib/attention-close.ts` | one person: devices and agents instead of users; what was answered said with it; a code for each refusal |
+| `Sources/LampBoardCore/Registro/ItemHide.swift` | `server/src/services/attention.ts`, `resolveAttentionStale`; `packages/shared/src/attention-audience.ts` | one person; the fingerprint worked out from the events, stored nowhere; local days |
+| `Sources/LampBoardCore/Registro/InboxDesk.swift` | `ui/src/lib/attention.ts`, the groups, the order, the filters, the reveal budget | rows of the Inbox; groups by agent and by what it asks; the person's own days |
+| `Sources/LampBoardCore/Registro/InboxHides.swift` | `ui/src/lib/inboxArchiveCache.ts` | one value with its clock passed in; five seconds here before it leaves |
+| `Sources/LampBoardCore/Registro/InboxClose.swift` | `ui/src/lib/attention-close.ts`, `ui/src/lib/attention-views.ts` | one person; what cannot be withdrawn says what to do instead |
+| `Sources/LampBoardCore/Registro/InboxBlocked.swift` | `ui/src/lib/blockedInbox.ts` | our eight reasons of waiting |
+| `Sources/LampBoardCore/Registro/AttentionSource.swift` | `ui/src/lib/attention.ts`, `SOURCE_META` | worked out from what an item is |
 | `Sources/LampBoardCore/Registro/OrderPin.swift` | `ui/src/lib/inboxOrderPin.ts`, `ui/src/hooks/useInboxSortAttention.ts` | keys instead of rows, no children; the timers as a pure clock |
 | `Sources/LampBoardCore/Registro/Untrusted.swift` | `server/src/services/recovery/successful-run-handoff.ts`, `fenceUntrustedText`; the session message of `packages/adapter-utils/src/server-utils.ts` | one place for every prompt |
 | `Sources/LampBoardCore/Run/UsageCheckpoint.swift` | `packages/adapter-utils/src/usage-checkpoint.ts` | the totals already read are saved, not their records; a pace |

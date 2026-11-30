@@ -210,7 +210,7 @@ public enum NodeAction: Equatable, Sendable {
             for file in action.files ?? [] { words += ["--file", q(file)] }
         case .tick:
             words = ["tick", "--item", q(action.item), "--step", String(action.step ?? 0), "--device", device] + (action.on == false ? ["--off"] : [])
-        case .wake, .reopen, .change, .spoke: words = [action.verb.rawValue, "--item", q(action.item), "--device", device]
+        case .wake, .reopen, .change, .spoke, .archive, .restore, .keep, .unread: words = [action.verb.rawValue, "--item", q(action.item), "--device", device]
         // `item close` is 2.6's, with a reason: the person's word is `settle` on the command line.
         case .close: words = ["settle", "--item", q(action.item), "--device", device]
         case .retry: words = ["retry", "--item", q(action.item), "--device", device] + (action.to.map { ["--to", q($0)] } ?? [])
@@ -222,12 +222,15 @@ public enum NodeAction: Equatable, Sendable {
         case .skip, .dismiss:
             words = [action.verb.rawValue, "--item", q(action.item), "--device", device] + (action.text.map { ["--reason", q($0)] } ?? [])
                 + (action.cancel == true ? ["--cancel"] : [])
+        case .decideBy: words = ["decide-by", "--item", q(action.item), "--by", q(action.to ?? "whenever"), "--device", device]
+        case .withdraw: words = ["withdraw", "--item", q(action.item), "--device", device] + (action.text.map { ["--text", q($0)] } ?? [])
         case .join: words = ["join", "--item", q(action.item), "--to", q(action.to ?? ""), "--device", device]
         case .snooze:
             words = ["snooze", "--item", q(action.item), "--until", q(ISO8601DateFormatter().string(from: action.until ?? Date()))]
         case .give:
             words = ["give", "--item", q(action.item), "--to", q(action.to ?? "you")]
             if let text = action.text { words += ["--device", device, "--text", q(text)] }
+            if let holder = action.holder { words += ["--holder", q(holder)] }
         case .step: words = ["step", "--item", q(action.item), "--device", device]
         case .did, .undo, .run, .split: words = [action.verb.rawValue, "--item", q(action.item), "--device", "phone"]
         case .done: words = ["close", "--item", q(action.item), "--reason", "done", "--by", "phone"]

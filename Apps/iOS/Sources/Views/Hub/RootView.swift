@@ -13,7 +13,12 @@ final class SceneRouter {
         didSet { if tab != .sessions { from = nil } }
     }
     /// What this window looks at in the Inbox, and the item open in it.
-    var inbox = InboxList.Looking()
+    var inbox: InboxList.Looking = {
+        var looking = InboxList.Looking()
+        // The phone has no «Show 50 more» yet: all of it is drawn.
+        looking.limit = .max
+        return looking
+    }()
     /// The item the conversation on screen was opened from.
     var from: InboxFrom?
 

@@ -223,7 +223,8 @@ case "item", "voce":
     }
     if arguments.dropFirst().first == "done" {
         let query = DoneQuery(query: option("search"), by: option("by"), project: option("project"), before: option("before"),
-                              limit: option("limit").flatMap(Int.init))
+                              limit: option("limit").flatMap(Int.init), view: option("view"), outcome: option("outcome"), agent: option("agent"),
+                              source: option("source"), since: option("since").flatMap { RegistroCommand.parseDate($0, now: Date()) })
         if let why = query.problem { fail(why) }
         let encoder = V1Codec.encoder()
         if let data = try? encoder.encode(ItemReach.done(paths: paths, query, now: Date())) { print(String(decoding: data, as: UTF8.self)) }

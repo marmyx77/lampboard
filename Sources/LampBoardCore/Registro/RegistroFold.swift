@@ -69,6 +69,15 @@ public struct RegistroState: Sendable {
         public var probe = ProbeTrack()
         /// When this identity last opened (a reopening restarts it).
         public var openedAt: Date
+        /// Put away until it changes (D350); the snooze ends the same way.
+        public var archive: ItemArchive?
+        public var snoozePrint: String?
+        /// It changed while it was away, and is back since.
+        public var cameBackAt: Date?
+        public var keptAt: Date?
+        /// By when it is to be decided: who said it, the last one standing.
+        public var triage: [ItemTriage] = []
+        public var markedUnread = false
 
         public static func == (a: Entry, b: Entry) -> Bool {
             a.item == b.item && a.count == b.count && a.closed?.reason == b.closed?.reason && a.closed?.at == b.closed?.at
@@ -81,6 +90,8 @@ public struct RegistroState: Sendable {
                 && a.personSpokeLast == b.personSpokeLast && a.asked == b.asked && a.version == b.version && a.log == b.log && a.thread == b.thread && a.settledAt == b.settledAt
                 && a.result == b.result && a.wroteBackAt == b.wroteBackAt && a.ticks == b.ticks && a.redirect == b.redirect
                 && a.signals == b.signals && a.joinedTo == b.joinedTo
+                && a.archive == b.archive && a.snoozePrint == b.snoozePrint && a.cameBackAt == b.cameBackAt && a.keptAt == b.keptAt
+                && a.triage == b.triage && a.markedUnread == b.markedUnread
         }
 
         public func hash(into hasher: inout Hasher) { hasher.combine(item.id) }
@@ -253,7 +264,11 @@ public struct RegistroState: Sendable {
         let before = ids.map { entries[$0] }
         change(event)
         for (id, was) in zip(ids, before) {
-            guard let now = entries[id] else { continue }
+            guard var now = entries[id] else { continue }
+            if now.archive != nil || now.snoozePrint != nil {
+                now.comeBack(at: event.at)
+                entries[id] = now
+            }
             let lines = ItemLog.lines(event, was: was, now: now)
             if !lines.isEmpty { entries[id]?.log = Array((now.log + lines).suffix(ItemLog.kept)) }
         }
@@ -272,7 +287,8 @@ public struct RegistroState: Sendable {
              .delivery(let id, _, _, _), .handed(let id, _, _, _), .did(let id, _), .checked(let id, _), .ran(let id, _, _, _),
              .split(let id, _), .reopened(let id, _),
              .said(let id, _, _), .carried(let id, _, _, _, _), .picked(let id, _), .nudged(let id, _), .settled(let id, _), .ticked(let id, _, _, _), .woken(let id, _),
-             .changed(let id, _), .retried(let id, _, _), .spoke(let id, _):
+             .changed(let id, _), .retried(let id, _, _), .spoke(let id, _), .archived(let id, _), .restored(let id, _), .kept(let id, _),
+             .triaged(let id, _, _), .unread(let id, _):
             return [id]
         case .joined(let id, let into, _): return [id, into]
         case .freeMessage, .relinked, .ownerGone: return order.filter { entries[$0]?.isOpen == true }
@@ -357,7 +373,8 @@ public struct RegistroState: Sendable {
         case .withdrawn(let item, let by):
             update(item) { if $0.isOpen, $0.item.kind != .problem { $0.closed = (.superseded, at); $0.closedBy = by } }
         case .snoozed(let item, let until):
-            update(item) { $0.snoozedUntil = until }
+            update(item) { $0.putOff(until) }
+        case .archived, .restored, .kept, .triaged, .unread: hide(event)
         case .given(let item, let to):
             update(item) { entry in
                 guard entry.isOpen else { return }
@@ -368,7 +385,10 @@ public struct RegistroState: Sendable {
                 entry.gift = AnswerDelivery()
             }
         case .seen(let item, _):
-            update(item) { if $0.seenAt == nil { $0.seenAt = at } }
+            update(item) { entry in
+                if entry.seenAt == nil { entry.seenAt = at }
+                entry.markedUnread = false
+            }
         case .deadline(let item, let outcome):
             update(item) { entry in
                 entry.deadlineOutcome = outcome
@@ -536,7 +556,7 @@ public struct RegistroState: Sendable {
                 entry.ticks[step] = on ? by : nil
             }
         case .woken(let item, _):
-            update(item) { $0.snoozedUntil = nil }
+            update(item) { $0.snoozedUntil = nil; $0.snoozePrint = nil }
         case .retried(let item, let to, _):
             update(item) { entry in
                 if let to { entry.redirect = to }
@@ -582,6 +602,8 @@ public struct RegistroState: Sendable {
         entry.closedBy = nil
         entry.checkAskedAt = nil
         entry.snoozedUntil = nil
+        entry.archive = nil
+        entry.snoozePrint = nil
         entry.answer = nil
         entry.delivery = AnswerDelivery()
         entry.settledAt = nil
@@ -697,7 +719,7 @@ public struct RegistroState: Sendable {
                 entry.redirect = nil
                 entry.deadlineOutcome = nil
                 entry.seenAt = nil
-                entry.snoozedUntil = nil
+                entry.askedFresh()
                 entry.answer = nil
                 entry.delivery = AnswerDelivery()
                 entry.givenTo = nil
@@ -758,7 +780,7 @@ public struct RegistroState: Sendable {
         if let key = item.identityKey { byIdentity[key] = item.id }
     }
 
-    private mutating func update(_ id: String, _ change: (inout Entry) -> Void) {
+    mutating func update(_ id: String, _ change: (inout Entry) -> Void) {
         guard var entry = entries[id] else { skipped += 1; return }
         change(&entry)
         entries[id] = entry

@@ -8508,6 +8508,85 @@ at a time; a yes or a no may still come. A note's written-out line breaks are br
 
 **Signal to revisit.** A question sent back more than twice.
 
+## D350 · Put away is not an answer, and it ends when the thing changes
+
+**Decided.** `archive` takes an open item out of every list and of the badge; it stays open, its
+agent is not told, and it is found in Done, under Archived (c1: no fourth view). It comes back by
+itself when what matters of it changes: its question, options, steps, pictures, deadline, act,
+whether its problem is there, or its agent writes to the person. Never for being said again, seen,
+given, or written on by the person. Put off (`snooze`) ends the same way, and a day that has passed
+is refused.
+
+- What matters is worked out from the events when they are read (`fingerprint`) and stored nowhere.
+- Words of the person's that did not arrive are never away with it: they stay in Waiting.
+- No Inbox carries it, so an older app does not show it in To do; it is asked by the page.
+- Only a device of the person's puts away: a conversation is refused, whatever device it names.
+- On a screen it goes at once and leaves after five seconds, with Undo in its place; one refused,
+  or with no link, is back alone and says why (A-U15).
+
+**Why.** Clearing was closing: a thing not for today had to be answered, or stayed in front.
+
+**Signal to revisit.** Items that come back for a change nobody cares about.
+
+## D351 · Ninety days with nothing new: put away by itself, and its agent told
+
+**Decided.** The round archives an open item ninety days after the last thing that mattered to it,
+a hundred at once, and tells its agent that it is not answered. Said on its page from thirty days,
+with «Keep it here». Never a problem, a blocked or proposed thing, one with a deadline, put off,
+with an agent, or kept.
+
+**Why.** What nobody answers in a season hides what was asked today; closing it would be a «no»
+nobody said.
+
+**Signal to revisit.** One brought back by hand more than rarely.
+
+## D352 · Withdrawn by the person, and one menu to close
+
+**Decided.** `withdraw` closes a question for everyone, as no yes and no no (`CloseReason.withdrawn`):
+its agent is told, with why, in the same write; opened again, it is told that too. Not where an
+answer is owed (a role, a step only the person can take): the menu says what to do instead. The
+Mac's page has one menu, «Close…», with archive, not now, give, what «More» held, and withdraw;
+«Not now…» and «More» are there and not twice. An older `lampd`, and the phone, keep the buttons.
+
+- A gift says who had the item when it was read (`holder`): the first stands and the second is told.
+- `decide_by` says by when, by the person or by an agent; the person's stands, both are kept.
+- `unread` is a mark of its own: the first time it was seen stands, for a deadline counts from it.
+
+**Why.** Close, put away, take back and put off were four places and three words.
+
+**Signal to revisit.** A menu longer than what is asked.
+
+## D353 · The badge counts what is asked now
+
+**Decided.** Out of the badge, of every count and of the lead, and still there: what has nothing new
+(a month unchanged, a week with nobody on it, most of its own time gone), folded at the foot of To do
+with why on each row; and an account that waits for its limit, in Waiting, «Goes on by itself».
+«Withdraw all of these» lists first, leaves what needs an answer, and says who closed one first.
+
+**Why.** A number that counts what cannot be done today is not read.
+
+**Signal to revisit.** A question found late in the fold.
+
+## D354 · The list: groups, filters and order are the person's, and it does not move under the hand
+
+**Decided.** To do is grouped by what it asks (first «Decide now», what has a deadline) or by six
+other things, ordered by deadline, urgency and age, filtered by project, source, agent, urgency and
+words: each filter a chip, all remembered on this Mac, and none of them in the badge. Mine,
+Unassigned and Company are one list with the group «Nobody is on it» (c3). Fifty rows are drawn, then
+fifty more. The order is held while the person works on it (`OrderPin`). Letters: `a` `y` `e` archive,
+`u` unread, the arrows move and fold; `d` is done as it was.
+
+- What an agent or a rule settled without the person is told once over the list, for a week, and
+  put away by a press; what the person did themselves, on any device, is not.
+- A source is worked out from what an item is (`AttentionSource`), so old items have one.
+- Somebody's work that is stopped is in Waiting, asked by the page, and not counted.
+- The runs of Done, the agents that may put away, and the proposal to put away several wait for
+  their engines (integration notes): nothing of them is drawn.
+
+**Why.** Sixty items in one order are one long row to read.
+
+**Signal to revisit.** A filter left on and forgotten.
+
 ## D395 · What a role's runs may do is the person's word, kept by `lampd` and read from nowhere else
 
 **Decided.** A grant (`lampd grant`) says of a role its permissions, the folders it may work in

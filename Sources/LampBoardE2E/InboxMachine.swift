@@ -53,7 +53,16 @@ final class InboxMachine {
     func list(_ key: String) -> [String] { page[key] as? [String] ?? [] }
 
     /// Says its Inbox.
-    func say() { press(["payload": payload]) }
+    func say() { press(["payload": payload, "pages": pages]) }
+
+    /// What it keeps past its Inbox: put away, expired, stopped.
+    var pages: [Any] {
+        let context = RegistroInbox.Context(now: Date(), heartbeat: Date(), route: { [routes] in routes[$0.item.owner.project] })
+        let rows = ["archived", "expired", "blocked"].flatMap { DonePage.of(DoneQuery(view: $0), state: state, context: context).rows }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return (try? encoder.encode(rows)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] } ?? []
+    }
 
     func happen(_ change: RegistroEvent.Change, quietly: Bool = false) {
         events.append(RegistroEvent(at: Date(), change))
@@ -85,6 +94,10 @@ final class InboxMachine {
             if action.verb == .give, let words = action.text {
                 events.append(RegistroEvent(at: now, .said(item: action.item, message: ItemMessage(
                     id: "m-\(events.count)", by: "you", text: words, at: now, device: "mac", what: ItemMessage.gift), back: nil)))
+            }
+            if action.verb == .withdraw {
+                events.append(RegistroEvent(at: now, .said(item: action.item, message: ItemMessage(
+                    id: "m-\(events.count)", by: "you", text: action.text ?? "", at: now, device: "mac", what: ItemMessage.withdrawn), back: nil)))
             }
             let files = action.files?.map { ItemFile(id: $0, name: $0, type: "image/png", bytes: 100) }
             if action.verb == .say || (action.verb == .answer && files != nil) {

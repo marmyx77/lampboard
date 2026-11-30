@@ -144,6 +144,19 @@ public enum RegistroSweep {
     /// a check and has not failed again for this long has come back (finding 6).
     public static let quietBack: TimeInterval = 3600
 
+    /// How many are put away in one round.
+    public static let archivedAtOnce = 100
+
+    /// With nothing new for ninety days: put away, not answered, and its agent told (D351).
+    static func archived(_ state: RegistroState, now: Date) -> [RegistroEvent] {
+        state.all.filter { $0.archivesAt.map { $0 <= now } ?? false }.prefix(archivedAtOnce).flatMap { entry in
+            [RegistroEvent(at: now, .said(item: entry.item.id, message: ItemMessage(id: "archived-\(Int(now.timeIntervalSince1970))", by: "rule",
+                text: "Put away by itself: nothing new for 90 days. It is not answered. It comes back if you write on it, or if what it asks changes.", at: now,
+                what: ItemMessage.outcome), back: nil)),
+             RegistroEvent(at: now, .archived(item: entry.item.id, by: ItemArchive.rule))]
+        }
+    }
+
     public static func due(_ state: RegistroState, now: Date) -> [RegistroEvent] {
         var out: [RegistroEvent] = []
         for entry in state.all where entry.isOpen {
@@ -156,6 +169,6 @@ public enum RegistroSweep {
                 out.append(RegistroEvent(at: now, .closed(item: entry.item.id, reason: .notNow, by: "lampd")))
             }
         }
-        return out
+        return out + archived(state, now: now)
     }
 }

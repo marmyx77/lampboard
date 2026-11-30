@@ -76,6 +76,10 @@ public struct ItemMessage: Codable, Sendable, Hashable {
     public static let maxText = 4000
     /// What the words that go with a gift are (`what`).
     public static let gift = "give"
+    /// What its agent is told when the person withdraws it, and when they open it again.
+    public static let withdrawn = "withdraw", askedBack = "askedback"
+    /// What came of it, told to its agent by rule.
+    public static let outcome = "outcome"
     /// What a `spoke` says.
     public static let spokeText = "you wrote in the conversation"
     /// How much of a turn's closing words is kept.

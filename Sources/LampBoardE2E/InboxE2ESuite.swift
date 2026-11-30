@@ -51,7 +51,7 @@ enum InboxE2ESuite {
 
             TestCase("three views, their sections, the badge all of To do, red only what did not arrive") { a in
                 guard fresh(a) else { return }
-                a.expectEqual(sections(), ["Decide · about 5 min · 3", "Do · about 32 min · 8", "Nobody is on it · one click gives it away · 4"])
+                a.expectEqual(sections(), ["Decide · 3 · 3", "Do · 8 · 8", "Nobody is on it · 4 · 4"])
                 a.expectEqual(machine.text("lead"), "3 to decide, 8 to do, about 37 min")
                 a.expectEqual(tabs(), ["To do 15", "Waiting 1 red", "Done 0"])
                 a.expectEqual((machine.report()["app"] as? [String: Any])?["badge"] as? String, "15", "the Dock says all of To do")
@@ -86,7 +86,7 @@ enum InboxE2ESuite {
                 a.expectEqual(machine.text("draft"), "And a word")
                 machine.press(["write": ""])
                 press("cancel", a)
-                a.expectEqual(sections().first, "Decide · about 5 min · 3")
+                a.expectEqual(sections().first, "Decide · 3 · 3")
                 a.expectEqual(machine.take().count, 0)
                 press("option.cap", a)
                 press("sendNow", a)
@@ -229,7 +229,7 @@ enum InboxE2ESuite {
             TestCase("nobody is on it: one click gives it to the agent it names, which comes back with a choice") { a in
                 guard fresh(a) else { return }
                 choose("disk")
-                a.expectEqual(machine.list("actions"), ["Give to keeper", "Another agent…", "More"])
+                a.expectEqual(machine.list("actions"), ["Give to keeper", "Another agent…"])
                 press("give.keeper", a)
                 press("sendNow", a)
                 a.expectEqual(machine.receive().first?.to, "node/keeper")
@@ -254,7 +254,7 @@ enum InboxE2ESuite {
                 a.expectEqual(machine.receive().first?.verb, .snooze)
                 a.expect(wait(4) { title().hasPrefix("Back ") }, box())
                 machine.press(["view": "waiting"])
-                a.expect(sections().contains("Later · you put it off · 1"), "\(sections())")
+                a.expect(sections().contains { $0.hasPrefix("Later · back ") && $0.hasSuffix(" · 1") }, "\(sections())")
                 choose("mig")
                 press("wake", a)
                 a.expectEqual(machine.receive().first?.verb, .wake)
@@ -284,7 +284,7 @@ enum InboxE2ESuite {
                 a.expect(wait(4) { machine.list("list") == ["test/d3"] }, "\(machine.list("list"))")
                 a.expect(wait(4) { machine.list("asked").contains("done all kept BORDERS") }, "its machine is asked: \(machine.list("asked"))")
                 machine.press(["search": "nowhere"])
-                a.expectEqual(machine.text("empty"), "Nothing matches \"nowhere\".")
+                a.expectEqual(machine.text("empty"), "Nothing matches.")
                 machine.press(["search": "", "by": "you"])
                 a.expect(wait(4) { machine.list("list") == ["test/d3"] }, "\(machine.list("list"))")
                 machine.press(["by": "all"])
@@ -460,7 +460,7 @@ enum InboxE2ESuite {
                 choose("spend")
                 a.expect(machine.page["only"] is NSNull, "not hidden")
                 machine.press(["only": "nowhere"])
-                a.expectEqual(machine.text("empty"), "Nothing to do in nowhere.")
+                a.expectEqual(machine.text("empty"), "Nothing matches.")
                 machine.press(["only": ""])
                 a.expectEqual(machine.list("list").count, 15)
             },
@@ -510,7 +510,10 @@ enum InboxE2ESuite {
                     })
                 }
                 machine.say()
-                a.expect(wait(8) { machine.list("list").count == 200 }, "\(machine.list("list").count)")
+                // Fifty drawn, and fifty more at a press (D354).
+                a.expect(wait(8) { machine.list("list").count == 50 && machine.page["hasMore"] as? Bool == true }, "\(machine.list("list").count)")
+                for _ in 0..<3 { machine.press(["showMore": true]) }
+                a.expect(wait(4) { machine.list("list").count == 200 }, "\(machine.list("list").count)")
                 machine.wish(["resetWatch": true])
                 for _ in 0..<20 { machine.press(["key": "j"]) }
                 Thread.sleep(forTimeInterval: 1)

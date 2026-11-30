@@ -150,6 +150,31 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var trip: ItemTrip?
     /// The form it asks with (D237), when it is one.
     public var request: RequestFacts?
+    /// Where it comes from (`AttentionSource`).
+    public var source: String?
+    /// Put away until it changes: when, and by whom.
+    public var archivedAt: Date?
+    public var archivedBy: String?
+    /// Never put away by itself; else when it will be.
+    public var kept: Bool?
+    public var archivesAt: Date?
+    /// The last time anything that matters happened to it.
+    public var changedAt: Date?
+    /// Nothing new in it: why (`ItemStale`).
+    public var stale: String?
+    /// It changed while it was away.
+    public var cameBackAt: Date?
+    /// By when, who said it, and what an agent had said before the person.
+    public var decideBy: ItemTriage?
+    public var agentSaid: ItemTriage?
+    public var seenAt: Date?
+    public var unread: Bool?
+    /// Why it cannot be withdrawn, and what to do instead.
+    public var noWithdraw: String?
+    /// Of a blocked item: what it waits for (`WaitingReason`).
+    public var waiting: String?
+    /// Who has it now, by id (`holder` of a gift).
+    public var holder: String?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep
@@ -201,15 +226,38 @@ extension ItemFacts {
         facts.request = context.request(entry)?.carried()
         if facts.request?.state == RequestState.pending.rawValue, open { facts.verbs += [RegistroAction.Verb.respond, .skip, .dismiss].map(\.rawValue) }
         facts.version = entry.version
+        // Each said only where it says something a reader could not work out: a line of the
+        // Mac's link carries hundreds of rows.
+        let source = AttentionSource.of(entry, request: facts.request?.kind)
+        facts.source = source == AttentionSource.of(kind: item.kind, identity: nil, project: item.owner.project, request: facts.request?.kind) ? nil : source.rawValue
+        facts.seenAt = entry.seenAt.flatMap { $0 < entry.cameBackAt ?? entry.openedAt ? nil : $0 }
+        facts.unread = entry.markedUnread ? true : nil
+        facts.changedAt = entry.changedAt == entry.openedAt ? nil : entry.changedAt
+        facts.cameBackAt = entry.cameBackAt
+        facts.archivedAt = entry.archive?.at
+        facts.archivedBy = entry.archive?.by
+        facts.kept = entry.keptAt == nil ? nil : true
+        facts.archivesAt = entry.archivesAt.flatMap { context.now.timeIntervalSince(entry.changedAt) >= ItemArchive.agingAfter ? $0 : nil }
+        facts.waiting = item.waiting?.rawValue
+        facts.holder = entry.givenTo
+        facts.decideBy = entry.triage.last
+        if entry.triage.last?.isPersons == true { facts.agentSaid = entry.triage.last { !$0.isPersons } }
+        if open {
+            let owned = route.map { $0.kind != .none } ?? true
+            facts.stale = ItemStale.of(createdAt: entry.askedAt, expires: item.kind == .roleProposal && item.deadline == nil
+                ? entry.openedAt.addingTimeInterval(RegistroSweep.proposalLife) : nil, changedAt: entry.changedAt, owned: owned, now: context.now)?.rawValue
+            facts.noWithdraw = entry.withdrawRefusal
+        }
         facts.askedAt = entry.askedAt
         facts.estimate = item.estimate
         facts.notBetween = item.notBetween
         facts.signals = entry.signals.isEmpty ? nil : entry.signals
-        let filed = item.source.text.trimmed
+        let filed = SecretRedaction.diagnostic(item.source.text.trimmed)
         if !filed.isEmpty, filed != item.title, filed != item.detail { facts.filed = filed.count > filedKept ? filed.prefix(filedKept) + "…" : filed }
         facts.settled = settled(entry, route: route)
         // What its agent said came of it; else what its turn ended on; else its last words.
-        if facts.settled != nil {
+        // Withdrawn by the person: what its agent said before is not what came of it.
+        if facts.settled != nil, entry.closed?.reason != .withdrawn {
             facts.result = entry.result ?? entry.thread.last { $0.message.read == true }?.message.text
                 ?? entry.thread.last { $0.message.by == "agent" }?.message.text
         }
@@ -358,6 +406,10 @@ extension ItemFacts {
             if entry.snoozedUntil != nil { out.append(.wake) }
             if entry.item.kind != .problem || !entry.hasCheck { out.append(.close) }
             out.append(.join)
+            out.append(entry.archive == nil ? .archive : .restore)
+            if entry.keptAt == nil { out.append(.keep) }
+            out += [.unread, .decideBy]
+            if entry.withdrawRefusal == nil { out.append(.withdraw) }
         } else {
             if entry.closed?.reason == .answered, withAgent { out.append(.change) }
             if withAgent { out.append(.close) }

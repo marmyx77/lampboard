@@ -10,8 +10,8 @@ final class HubInboxDone: ObservableObject {
 
     /// The rows the machines answered with, for what is being looked at.
     @Published private(set) var rows: [RegistroInboxJSON.RowPayload] = []
-    /// Waiting rows past those carried.
-    private var waiting: [RegistroInboxJSON.RowPayload] = []
+    /// Waiting rows past those carried, and somebody's work that is stopped.
+    private var waiting: [String: [RegistroInboxJSON.RowPayload]] = [:]
 
     private let link: HubInboxLink
     private var watch: AnyCancellable?
@@ -44,8 +44,18 @@ final class HubInboxDone: ObservableObject {
         found = [:]
         next = [:]
         let words = looking.query.trimmingCharacters(in: .whitespacesAndNewlines)
-        query = DoneQuery(query: words.isEmpty ? nil : String(words.prefix(200)), by: looking.by, project: looking.project, limit: Self.page)
-        for (host, machine) in machines where (machine.can ?? []).contains("done") { send(query, host) }
+        query = DoneQuery(query: words.isEmpty ? nil : String(words.prefix(200)), by: looking.by,
+                          project: looking.desk.project, limit: Self.page)
+        if looking.place == .archived || looking.place == .expired {
+            query.view = looking.place.rawValue
+            query.by = nil
+        }
+        if let outcome = looking.desk.outcome { query.outcome = outcome.rawValue }
+        if let source = looking.desk.source { query.source = source.rawValue }
+        if looking.desk.today { query.since = Calendar.current.startOfDay(for: Date()) }
+        guard looking.place != .runs else { return }
+        // A page of another place than Done is a later lampd's.
+        for (host, machine) in machines where (machine.can ?? []).contains(query.view == "archived" ? "archive" : "done") { send(query, host) }
     }
 
     /// The next page of each machine that has one.
@@ -64,6 +74,13 @@ final class HubInboxDone: ObservableObject {
     func askWaiting(_ machines: [String: RegistroInboxJSON.Payload]) {
         for (host, machine) in machines where (machine.can ?? []).contains("done") {
             send(DoneQuery(limit: DoneQuery.maxLimit, view: "waiting"), host)
+        }
+    }
+
+    /// Somebody's work that is stopped, and is with somebody.
+    func askBlocked(_ machines: [String: RegistroInboxJSON.Payload]) {
+        for (host, machine) in machines where (machine.can ?? []).contains("archive") {
+            send(DoneQuery(limit: DoneQuery.maxLimit, view: "blocked"), host)
         }
     }
 
@@ -90,13 +107,13 @@ final class HubInboxDone: ObservableObject {
             row.facts?.visit = visit.map { Dictionary($0.map { ("\(host)/\($0.key)", $0.value) }) { first, _ in first } }
             return row
         }
-        if query.view == "waiting" {
-            waiting = waiting.filter { !$0.id.hasPrefix(host + "/") } + got
+        if let view = query.view, view == "waiting" || view == "blocked" {
+            waiting[view] = (waiting[view] ?? []).filter { !$0.id.hasPrefix(host + "/") } + got
         } else {
             guard asking == round else { return }
             found[host, default: []] += got
             next[host] = page.next
         }
-        rows = found.keys.sorted().flatMap { found[$0] ?? [] } + waiting
+        rows = found.keys.sorted().flatMap { found[$0] ?? [] } + waiting.keys.sorted().flatMap { waiting[$0] ?? [] }
     }
 }

@@ -69,7 +69,8 @@ enum InboxPageSuite {
                 + [R.ev(30, .answered(item: "q2", option: "a", text: nil, seq: nil, device: "mac"))]
             var list = InboxPageSuite.list(rows(events, 35, route: resting), 35)
             t.expectEqual(titles(list), ["Decide: q1", "Do: t", "Nobody is on it: p"])
-            t.expectEqual(list.sections.map(\.note), ["about 1 min", "about 5 min", "one click gives it away"])
+            t.expectEqual(list.sections.map(\.note), ["1", "1", "1"])
+            t.expectEqual(list.sections.map(\.hint), ["about 1 min", "about 5 min", "one click gives it away"])
             t.expectEqual(list.lead, "1 to decide, 1 to do, about 6 min")
             t.expectEqual(list.tabs.map(\.count), [3, 1, 0], "what nobody is on counts; the answered one waits")
             t.expectEqual(list.tabs[1].tone, .plain, "waiting is not red")
@@ -215,7 +216,7 @@ enum InboxPageSuite {
             let done = rows(answered + [R.ev(5, .resolved(item: "q", by: "director", result: "Dropped."))], 6)
             t.expectEqual(titles(list(done, 6) { $0.view = .done }), ["Today: q"])
             t.expectEqual(titles(list(done, 6) { $0.view = .done; $0.query = "dropped Q" }), ["Today: q"], "any order, any case")
-            t.expectEqual(list(done, 6) { $0.view = .done; $0.query = "nowhere" }.empty, "Nothing matches \"nowhere\".")
+            t.expectEqual(list(done, 6) { $0.view = .done; $0.query = "nowhere" }.empty, "Nothing matches.")
             t.expectEqual(titles(list(done, 6) { $0.view = .done; $0.by = "others" }), [])
             t.expectEqual(titles(list(done, 6) { $0.view = .done; $0.by = "you" }), ["Today: q"])
             t.expectEqual(list(done, 6) { $0.view = .done }.line(done[0]).said, "You: Drop it")
@@ -240,7 +241,8 @@ enum InboxPageSuite {
             t.expectEqual(page.steps.map(\.done), [nil, "agent"])
             t.expectEqual(page.steps[1].note, "director does this one")
             t.expectEqual(page.steps[0].link?.title, "Open the tokens")
-            t.expectEqual(page.actions.map(\.title), ["Done, check it", "Not now…", "Let an agent do it…", "More"])
+            t.expectEqual(page.actions.map(\.title), ["Done, check it", "Let an agent do it…"])
+            t.expect(["Archive until it changes", "Not now…", "Not mine", "Close it"].allSatisfy(InboxClose(page).entries.map(\.title).contains), "the rest is in its menu")
             t.expectEqual(page.check, .line("It closes when: a deploy goes through"))
             let ticked = item([task(), R.ev(2, .ticked(item: "t", step: 0, on: true, by: "mac"))], 5, "t")!
             t.expectEqual(ticked.steps[0].done, "you")
@@ -274,7 +276,7 @@ enum InboxPageSuite {
 
         TestCase("Nobody is on it: the agent it names first, another one after; with no agent, no button that gives to nobody") { t in
             let page = item(problem(suggested: "exit/builder"), 35, "p", route: nobody)!
-            t.expectEqual(page.actions.map(\.title), ["Give to builder", "Another agent…", "More"])
+            t.expectEqual(page.actions.map(\.title), ["Give to builder", "Another agent…"])
             t.expectEqual(page.goes.text, "Nobody to write to yet: exit has no conversation.")
             t.expectEqual(page.goes.button?.title, "Start one")
             t.expectEqual(page.conversation?.title, "Start one")

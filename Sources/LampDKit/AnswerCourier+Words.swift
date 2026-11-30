@@ -45,6 +45,13 @@ extension AnswerCourier {
             return "The person took their answer back on \(id) «\(title(entry))». Stop what it started and wait for the next one; "
                 + "if something cannot be put back, say so." + closing(id)
         }
+        if message.what == ItemMessage.withdrawn {
+            return "The person withdrew \(id) «\(title(entry))»: it is closed for everyone, and is no yes and no no"
+                + (message.text.isEmpty ? "." : ". They say: \(message.text)") + " Stop asking it. If it has to be decided, ask anew and say why."
+        }
+        if message.what == ItemMessage.askedBack {
+            return "The person opened \(id) «\(title(entry))» again after withdrawing it: it is asked as it was. Wait for their answer." + closing(id)
+        }
         let files = ItemFiles(paths: paths)
         let pictures = (message.files ?? []).compactMap { files.path(item: id, file: $0.id) }
         return "Message from the person on \(id) «\(title(entry))»: \(message.text)"

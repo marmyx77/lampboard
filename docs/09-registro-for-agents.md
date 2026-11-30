@@ -237,6 +237,10 @@ lampd item new --kind question --project <folder name> \
   person's; when it no longer applies, say why with `lampd item note --item <id>
   --text <why>`.
 - Taking a question back: `lampd item withdraw --item <id>`.
+- The person may put your question away until it changes: it is still open and not answered. Ask
+  it anew only when what you ask changed. They may withdraw it: that is no yes and no no, and you
+  are told why. `lampd item decide-by --item <id> --by today|this_week|whenever|<day>` says by when
+  it should be decided; what the person says stands over yours.
 - `lampd item message --session <id>` is a write, not a lookup: it says that a message
   came into that conversation, which closes the questions the net caught there. To
   read, use `item show` and `item list`.

@@ -54,7 +54,7 @@ enum InboxLine {
 
 /// `.btn` and its kinds, at the size its place gives it.
 struct InboxButtonStyle: ButtonStyle {
-    enum Kind { case plain, primary, ghost, on, link, quiet }
+    enum Kind { case plain, primary, ghost, on, link, quiet, pressed, warn }
     var kind: Kind = .plain
     var size: CGFloat = 12
     var x: CGFloat = 10
@@ -92,7 +92,8 @@ struct InboxButtonStyle: ButtonStyle {
 
         private var ink: Color {
             switch style.kind {
-            case .primary, .on: return InboxInk.accentInk
+            case .primary, .on, .pressed: return InboxInk.accentInk
+            case .warn: return InboxInk.redInk
             case .ghost: return hovering && enabled ? HubPalette.ink : HubPalette.muted
             case .link: return HubPalette.accent
             case .quiet: return HubPalette.muted
@@ -104,7 +105,8 @@ struct InboxButtonStyle: ButtonStyle {
             let over = hovering && enabled
             switch style.kind {
             case .primary: return over ? InboxInk.accentHover : HubPalette.accentSoft
-            case .on: return HubPalette.accentSoft
+            case .on, .pressed: return HubPalette.accentSoft
+            case .warn: return InboxInk.redSoft
             case .ghost: return over ? HubPalette.soft : .clear
             case .plain, .link, .quiet: return over ? InboxInk.hover : HubPalette.soft
             }
@@ -112,7 +114,8 @@ struct InboxButtonStyle: ButtonStyle {
 
         private var stroke: Color {
             switch style.kind {
-            case .primary: return InboxInk.accentLine
+            case .primary, .pressed: return InboxInk.accentLine
+            case .warn: return InboxInk.redLine
             case .ghost: return .clear
             case .plain, .on, .link, .quiet: return HubPalette.line2
             }
