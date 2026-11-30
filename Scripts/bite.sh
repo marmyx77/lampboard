@@ -1716,7 +1716,7 @@ PY
 protect Sources/LampDKit/TaskExecutor+Dispatch.swift
 protect Sources/LampDKit/WakeDesk+Pass.swift
 suites "lampd: work and wakes, killed"
-attack_platform Scripts/test-lampd.sh "every one-run guard of a role taken out, the rows' and the unit's" "a race for real" <<'PY'
+attack_platform Scripts/test-lampd.sh "every one-run guard of a role taken out, the rows' and the unit's" "two at once:" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Dispatch.swift"
 s = open(p).read()
 s = s.replace("        if let one = before.first { throw Held.predecessor(one.id) }\n", "        _ = before\n", 1)
