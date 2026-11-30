@@ -6,7 +6,9 @@ import LampBoardCore
 /// out to break it, until the person's commands are signed by their device.
 public enum PersonVerbs {
 
-    static let item: Set<String> = ["answer", "respond", "skip", "dismiss", "did", "undo", "change", "settle", "close", "run", "split", "retry", "tick", "reopen", "join"]
+    /// Each closes, hides, hands away or answers a card of the person's.
+    static let item: Set<String> = ["answer", "respond", "skip", "dismiss", "did", "undo", "change", "settle", "close", "run", "split", "retry", "tick", "reopen", "join",
+                                    "snooze", "wake", "seen", "give"]
 
     /// Why this command is not an agent's, or nil.
     public static func refusal(_ arguments: [String], caller: () -> Caller) -> String? {
