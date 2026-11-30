@@ -1063,13 +1063,24 @@ READERS = {"CatalogCommand.swift", "CatalogFolder.swift", "TeamCommand.swift", "
            # A team written into a folder, by the person: it runs nothing.
            "TeamInstallCommand.swift",
            # Who reports to whom, read to refuse a role whose boss is gone.
-           "RoutineDesk+Assign.swift"}
+           "RoutineDesk+Assign.swift",
+           # Lane roles' one door of a team's files (D270): it reads what it shows and what the person
+           # saves; what a run may do is RunGrants', written by `lampd grant` alone (D270, D226).
+           "TeamDesk.swift", "TeamSaves.swift", "RoleMembers.swift", "RoleCommand.swift", "RoleCommand+Files.swift",
+           "RoleCommand+Roster.swift", "RoleGate.swift", "RoleHireDesk.swift", "RoleKeeper.swift", "RoleRuns.swift", "RoleCaps.swift",
+           # Which agent a role's file names (D262): it runs only as the person let it (AgentGrants.pinned).
+           "TeamSpec.swift",
+           # A note that Codex reads AGENTS.md by itself: nothing is taken from it.
+           "CodexAgent.swift"}
 # What a team from outside asks for, read to refuse it.
 REFUSED = {"TeamFolderCommand.swift": "$0.settings.agent == .command || $0.settings.permissions == .skip"}
 FOLDER = re.compile(r"\b(TeamFolder|TeamFormat|TeamPackage|TeamRole|RoleSettings|Frontmatter|YamlReader)\b|lampboard\.yaml|TEAM\.md|AGENTS\.md")
 GRANT = re.compile(r"\bsettings\.(permissions|tokens|agent|runs|host)\b")
 # The three lines of `team check` that show a role as its folder says it.
-SHOWN = {"TeamCommand.swift": 3}
+# A role's agent, read to test it or shown (RoleCommand, the roster) and to pick its adapter
+# (TeamSpec), runs only as AgentGrants lets it (D262); a cap that follows a save through the
+# person's door (RoleCaps, D270) only limits.
+SHOWN = {"TeamCommand.swift": 3, "RoleCommand.swift": 1, "RoleCommand+Roster.swift": 1, "TeamSpec.swift": 2, "RoleCaps.swift": 3}
 files = glob.glob("Sources/LampDKit/**/*.swift", recursive=True) + glob.glob("Sources/LampD/**/*.swift", recursive=True) \
     + glob.glob("Sources/LampBoardCore/Registro/**/*.swift", recursive=True)
 problems, seen = [], 0
