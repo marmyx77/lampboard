@@ -1053,6 +1053,20 @@ s = open(p).read()
 open(p, "w").write(s.replace('            if let startedBy { try tx.set(', '            if let startedBy, startedBy.isEmpty { try tx.set(', 1))
 PY
 
+protect Sources/LampDKit/TaskExecutor+Claim.swift
+attack_platform Scripts/test-lampd.sh "a task's folder swapped for a link into a protected place" "never in ~/.ssh" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Claim.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if let why = protectedFolder(record) ?? agentFolder(record) { return .folder(why) }', '        if let why = agentFolder(record) { return .folder(why) }', 1))
+PY
+
+protect Sources/LampDKit/Agents/RunBinding.swift
+attack_platform Scripts/test-lampd.sh "a run proved by a unit's name that is not its own" "a unit's name that is not the proved run's" <<'PY'
+p = "Sources/LampDKit/Agents/RunBinding.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if let unit = seen.unit, unit != run.execution { return nil }', '        if let unit = seen.unit, unit.isEmpty { return nil }', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
