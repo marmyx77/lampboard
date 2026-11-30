@@ -192,6 +192,9 @@ enum AttentionSuite {
             t.expectEqual(AttentionAge.stale(plain, since: t0, now: t0 + 30 * day), .aged); t.expectEqual(AttentionAge.stale(pool, since: t0, now: t0 + 7 * day), .unowned)
             t.expectEqual(AttentionAge.stale(plain, since: t0, itemClosed: true, now: t0), .itemClosed); t.expectNil(AttentionAge.stale(plain, since: t0, now: t0 + day))
             t.expectEqual(AttentionAge.stale(card(.decision, "d"), since: t0, expiresAt: t0 + 10 * day, now: t0 + 8 * day), .decisionExpiring)
+            // theirs counts a decision's time from its creation, its age from its last important change.
+            t.expectEqual(AttentionAge.stale(card(.decision, "d"), since: t0 + 7 * day, createdAt: t0, expiresAt: t0 + 10 * day, now: t0 + 8 * day), .decisionExpiring)
+            t.expectNil(AttentionAge.stale(card(.decision, "d"), since: t0, createdAt: t0 + 5 * day, expiresAt: t0 + 10 * day, now: t0 + 8 * day))
         },
 
         // theirs: server/src/__tests__/inbox-agent-policy-routes.test.ts › inbox agent policy routes › returns the open default and lets users update their own policy
@@ -217,6 +220,54 @@ enum AttentionSuite {
             t.expectEqual(second.lines.count, 51); t.expectNil(second.next); t.expectEqual(second.lines.first { $0.run == "q" }?.reason, "Provider usage limit"); t.expectEqual(second.lines.last?.run, "r0")
             t.expect(Set(first.lines.map(\.run)).isDisjoint(with: second.lines.map(\.run)), "nothing twice")
             t.expectEqual(RunHistory.page(runs, limit: 5000).lines.count, 100, "never more than a hundred")
+        },
+
+        TestCase("A-A22: a budget stop leads a failed run and an approval; evidence sits right after its lead, wherever the lead is") { t in
+            let stop = card(.budget, "budget:p", at: -100), run = card(.failedRun, "run:r", at: 50), approval = card(.approval, "approval:x", required: true, at: 10)
+            let out = AttentionObligation.assign([run, approval, stop], hints: ["run:r": hint("k", false), "approval:x": hint("k", true), "budget:p": hint("k", true)])
+            t.expect(out.allSatisfy { $0.obligationLeadId == stop.id }, "\(out.map { $0.obligationLeadId ?? "-" })")
+            let other = card(.decision, "d", at: 20)
+            let ordered = AttentionObligation.together(([other] + out).sorted(by: Card.before))
+            let leadAt = ordered.firstIndex { $0.id == stop.id } ?? 0
+            let after = ordered.count >= leadAt + 3 ? Set(ordered[(leadAt + 1)...(leadAt + 2)].map(\.id)) : []
+            t.expectEqual(after, [run.id, approval.id], "right after it: \(ordered.map(\.id))")
+            t.expect(ordered.firstIndex { $0.id == other.id }! < leadAt, "the lead keeps its own place")
+        },
+
+        TestCase("A-A22 in the Inbox: a role's failed run leads the blocked work of that role; the lead says what comes with it, the other says its lead") { t in
+            typealias R = RegistroSuite
+            func lampd(_ id: String, _ key: String, role: String) -> RegistroEvent {
+                R.ev(0, .created(R.item(id, .problem, role: role, via: ItemSource.executor, identity: key, author: "lampd")))
+            }
+            func obligations(_ events: [RegistroEvent]) -> [String: ItemObligation] {
+                let inbox = RegistroInbox(state: RegistroState(events: events), context: .init(now: R.at(20), heartbeat: R.at(20)))
+                let rows = RegistroInboxJSON.payload(inbox).rows + (RegistroInboxJSON.payload(inbox).more ?? [])
+                return Dictionary(uniqueKeysWithValues: rows.compactMap { row in row.facts?.obligation.map { (row.id, $0) } })
+            }
+            let run = lampd("run", "executor:failed:exit/dev", role: "dev"), held = lampd("held", "attention:blocker:w1", role: "dev")
+            let both = obligations([run, held])
+            t.expectEqual(both["run"]?.lead, "run"); t.expectEqual(both["held"]?.lead, "run")
+            t.expectEqual(both["run"]?.evidence.map(\.id), ["held"]); t.expectEqual(both["run"]?.evidence.first?.label, "Blocked by this run")
+            t.expectEqual(both["run"]?.evidence.first?.title, "held"); t.expectEqual(both["held"]?.evidence, [], "evidence carries no evidence")
+            let json = String(decoding: (try? JSONEncoder().encode(RegistroInboxJSON.payload(RegistroInbox(state: RegistroState(events: [run, held]),
+                context: .init(now: R.at(20), heartbeat: R.at(20)))))) ?? Data(), as: UTF8.self)
+            t.expect(json.contains("\"obligation\"") && json.contains("Blocked by this run"), "on the wire")
+            t.expectEqual(obligations([run, lampd("held", "attention:blocker:w1", role: "qa")]), [:], "another role's blocked work is its own")
+            t.expectEqual(obligations([run]), [:], "a run alone is no obligation")
+            let forged = R.ev(0, .created(R.item("held", .problem, role: "dev", identity: "attention:blocker:w1")))
+            t.expectEqual(obligations([run, forged]), [:], "an agent's item that says it is lampd's joins nothing")
+        },
+
+        // A JavaScript regular expression with no `u` flag: `\w` is ASCII alone, and a string's length is in UTF-16 units.
+        TestCase("A-A26 as theirs runs: an accented letter is no word character for the emphasis rule; the cut is in UTF-16 units") { t in
+            t.expectEqual(AttentionExcerpt.strip("é*bold* done"), "ébold done", "theirs strips it: é is not \\w there")
+            t.expectEqual(AttentionExcerpt.strip("snake_case_name"), "snake_case_name")
+            let emoji = String(repeating: "x", count: 150) + String(repeating: "😀", count: 20)
+            let cut = AttentionExcerpt.of(emoji) ?? ""
+            // 150 units of x and 9 of the emoji (four and a half): theirs keeps the half, here it is U+FFFD, one unit too.
+            t.expectEqual(cut.utf16.count, 159 + 3)
+            t.expect(cut.hasPrefix(String(repeating: "x", count: 150)) && cut.hasSuffix("..."), cut)
+            t.expect(cut.count < 162, "fewer than 162 seen: an emoji is two units")
         },
     ])
 }

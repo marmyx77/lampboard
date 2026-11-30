@@ -58,6 +58,7 @@ enum RetrySuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module database wiring › promotes only due retries and publishes after commit
         TestCase("on: at 30 s, then at 60 s, each on the dot, with what it carried; then exhausted, once, and the wake waits for the person") { t in
             WorkF.with(t) { p in
                 let m = woken(p)
@@ -134,10 +135,11 @@ enum RetrySuite {
                 let m = woken(p)
                 let iso = ISO8601DateFormatter().string(from: t0 + 250)
                 _ = m.run(t0 + 70, failure: #"{"category":"quotaExhausted","detail":"You've hit your session limit","resetsAt":"\#(iso)"}"#)
-                t.expectEqual(m.runs().last?.notBefore, t0 + 250); t.expectEqual(m.runs().last?.lane, .quota)
-                m.look(t0 + 249); t.expectEqual(m.launcher.units.count, 1)
-                m.look(t0 + 250); t.expectEqual(m.launcher.units.count, 2)
-                _ = m.run(t0 + 251)
+                // A second after the reset, as theirs: a clock a little ahead does not ask too soon.
+                t.expectEqual(m.runs().last?.notBefore, t0 + 251); t.expectEqual(m.runs().last?.lane, .quota)
+                m.look(t0 + 250); t.expectEqual(m.launcher.units.count, 1)
+                m.look(t0 + 251); t.expectEqual(m.launcher.units.count, 2)
+                _ = m.run(t0 + 252)
                 t.expectEqual(m.said(), ["item_blocked:b1 delivered"])
             }
         },

@@ -40,7 +40,9 @@ public enum AttentionSource: String, Codable, Sendable, CaseIterable {
 
     static func of(kind: ItemKind, identity: String?, project: String, request: String? = nil, role: String? = nil) -> AttentionSource {
         if let identity {
-            let own = identity.hasPrefix(project + ":") ? String(identity.dropFirst(project.count + 1)) : identity
+            var own = identity.hasPrefix(project + ":") ? String(identity.dropFirst(project.count + 1)) : identity
+            // lampd's own cards (lane 8): `attention:<what>:<item>`.
+            if own.hasPrefix("attention:") { own.removeFirst("attention:".count) }
             if let word = own.split(separator: ":").first, let source = identities[String(word)] { return source }
         }
         switch request {

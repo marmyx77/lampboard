@@ -153,16 +153,18 @@ enum LimitSuite {
                 }
                 t.expectEqual(cards().count, 1); t.expectEqual(cards().first?.count, 3)
                 t.expect(cards().first?.item.detail?.contains("It resets at") == true, cards().first?.item.detail ?? "")
-                m.executor.dueRetries(try Store.open(p), now: t0 + 1900)
-                t.expectEqual(cards().count, 1, "its reset gone by is not work that goes well")
-                _ = m.executor.start(RunSuite.spec(p, "t4"), origin: .person, now: t0 + 1910)
-                _ = m.run(t0 + 1911, failure: quota(t0 + 9000))
+                m.executor.dueRetries(try Store.open(p), now: t0 + 1000)
+                t.expectEqual(cards().count, 1, "before its reset, nothing gone well: it stays")
+                _ = m.executor.start(RunSuite.spec(p, "t4"), origin: .person, now: t0 + 1010)
+                _ = m.run(t0 + 1011, failure: quota(t0 + 9000))
                 t.expectEqual(cards().count, 2, "another reset")
+                m.executor.dueRetries(try Store.open(p), now: t0 + 1900)
+                t.expectEqual(cards().count, 1, "the first's reset gone by and nothing waiting: gone (the third verifier); the other's stays")
                 _ = m.executor.start(RunSuite.spec(p, "t5"), origin: .person, now: t0 + 9010)
                 _ = m.run(t0 + 9011)
                 m.executor.dueRetries(try Store.open(p), now: t0 + 9012)
                 t.expectEqual(cards().count, 0)
-                t.expectEqual(m.registro().all.filter { $0.item.kind == .quotaExhausted }.compactMap { $0.closed?.reason }, [.recovered, .recovered])
+                t.expectEqual(m.registro().all.filter { $0.item.kind == .quotaExhausted }.compactMap { $0.closed?.reason }, [.recovered, .recovered], "each closed: by its reset, by a run that went well")
             }
         },
 
@@ -223,6 +225,28 @@ enum LimitSuite {
                 m.executor.windows = { _ in .read(session: .init(percent: 95, resetsAt: t0 + 160), week: nil) }
                 _ = m.executor.start(RunSuite.spec(p, "w2"), origin: .person, now: t0 + 20)
                 t.expectEqual(cards().count, 1, "twenty seconds apart, either side of a boundary")
+            }
+        },
+
+        TestCase("D369: fifty processes meet one limit at the same moment, either side of a boundary, each holding its key while the others choose: one card; when it closes, its key is free again") { t in
+            WorkF.with(t) { p in
+                try FileManager.default.createDirectory(atPath: p.home, withIntermediateDirectories: true)
+                _ = try Store.open(p)
+                let all = (0..<50).map { RetryChild.spawn(["park", p.home, "\(t0.timeIntervalSince1970)", "-", "1", "\($0)"]) }
+                usleep(2_000_000)
+                _ = FileManager.default.createFile(atPath: p.home + "/go", contents: nil)
+                all.forEach { $0.waitUntilExit() }
+                let written = RegistroStore(paths: p).load().events.compactMap { event -> String? in
+                    if case .created(let item) = event.change, item.kind == .quotaExhausted { return item.identityKey }; return nil
+                }
+                t.expectEqual(written.count, 50, "each of the fifty wrote its card")
+                let open = RegistroStore(paths: p).state().all.filter { $0.isOpen && $0.item.kind == .quotaExhausted }
+                t.expectEqual(Set(written).count, 1, "one key: \(Set(written))")
+                t.expectEqual(open.count, 1, "\(Set(open.compactMap(\.item.identityKey)))")
+                t.expectEqual(try Store.open(p).read { try $0.query("SELECT count(*) AS n FROM quotaCards WHERE closedAt IS NULL") }.first?["n"]?.int, 1)
+                try Store.open(p).write { try TaskExecutor.releaseQuotaCard($0, key: open.first?.item.identityKey ?? "") }
+                let again: String = try Store.open(p).write { try TaskExecutor.claimQuotaCard($0, account: "a", resetsAt: t0) }
+                t.expectEqual(again, LimitCard.key("a", resetsAt: t0))
             }
         },
     ])

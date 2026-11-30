@@ -78,12 +78,15 @@ extension TaskExecutor {
         let who = record.team.map { "\($0.role)'s run" } ?? "Task \(record.id)"
         let tokens = run.tokens ?? RunCheckpoints(paths: paths).load(run.execution, run.n)?.tokens
         let spent = tokens.map { " It had spent \($0.total) tokens." } ?? ""
-        return RegistroEvent(at: now, .created(Self.edited(RegistroItem(
+        var item = Self.edited(RegistroItem(
             id: "failed-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: "\(who) ended and said nothing",
             detail: "\(why).\(spent) It may have done its work, or part of it. Nothing starts it again by itself: lampd task resume --id \(record.id).",
             owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
             source: ItemSource(text: why, via: ItemSource.executor), createdAt: now,
-            identityKey: "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)))))
+            identityKey: "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)))
+        // «Go on from there»: the card's own step (A-A19).
+        item.step = "lampd task resume --id \(record.id)"
+        return RegistroEvent(at: now, .created(item))
     }
 
     /// Its latest words are the ones shown: the class may be another one by now.

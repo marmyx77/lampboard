@@ -20,6 +20,7 @@ struct AttentionDesk {
         var events: [RegistroEvent] = []
         events += superseded(store, state, now: now)
         events += roleErrors(store, state, now: now)
+        events += blockers(store, state, now: now)
         guard !events.isEmpty else { return }
         try? registro.append(events)
     }

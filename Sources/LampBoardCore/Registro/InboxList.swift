@@ -65,6 +65,8 @@ public struct InboxList: Sendable {
     public static let page = 50
 
     public let rows: [Row]
+    /// The work each row's item holds up, as lampd's card of it says, by row id.
+    public let held: [String: Int]
     /// What is put away here and has not been heard back (`InboxHides`).
     public let hides: InboxHides
     public let local: [String: InboxLocal]
@@ -83,7 +85,20 @@ public struct InboxList: Sendable {
     public init(rows: [Row], pages: [Row] = [], uncarried: Int = 0, local: [String: InboxLocal] = [:], hides: InboxHides = InboxHides(),
                 looking: Looking, now: Date, calendar: Calendar = .current, pin: OrderPin? = nil) {
         self.hides = hides
-        self.rows = rows
+        // A card of what holds work whose work has a row of its own is drawn on that row (lane 8, D363).
+        let ids = Set(rows.map(\.id))
+        var held: [String: Int] = [:]
+        self.rows = rows.filter { row in
+            let host = row.id.split(separator: "/").first.map(String.init) ?? ""
+            // One obligation, one row (A-A22): what comes with a lead in the list is drawn under it.
+            if let lead = row.facts?.obligation?.lead, host + "/" + lead != row.id, ids.contains(host + "/" + lead) { return false }
+            guard let leaf = row.facts?.blocks else { return true }
+            let id = host + "/" + leaf
+            guard ids.contains(id) else { return true }
+            held[id] = row.facts?.holds
+            return false
+        }
+        self.held = held
         self.pages = pages
         self.uncarried = uncarried
         self.local = local
@@ -97,9 +112,9 @@ public struct InboxList: Sendable {
             return
         }
         // The list does not move under the hand (A-U09).
-        let held = pin.reconcile(fresh, now: now)
-        self.pin = held.pin
-        sections = held.shown.compactMap { shown in
+        let pinned = pin.reconcile(fresh, now: now)
+        self.pin = pinned.pin
+        sections = pinned.shown.compactMap { shown in
             guard var section = sections.first(where: { $0.id == shown.key }) else { return nil }
             let byId = Dictionary(section.rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             section.rows = shown.rows.compactMap { byId[$0] }
@@ -257,7 +272,7 @@ public struct InboxList: Sendable {
         let asked = rows.filter { row in
             view(row) == .todo && !row.isQuiet && (!hides.hides(row.id) || hides.tomb(row.id) != nil) && passes(row)
         }
-        let groups = InboxGroups(now: now, calendar: calendar).groups(asked, looking.desk)
+        let groups = InboxGroups(now: now, calendar: calendar, held: held).groups(asked, looking.desk)
         func folded(_ id: String) -> Bool { looking.desk.folded.contains(id) }
         let plan = InboxGroups.reveal(groups.map { ($0.id, $0.rows.count, folded($0.id)) }, limit: looking.limit)
         hasMore = plan.more
@@ -483,7 +498,8 @@ extension InboxList {
             // A form says what there is to do on it, in the minutes' place (A-I01).
             if let words = summary(row) { under += " · \(words)" }
             else if let minutes = row.facts?.estimate { under += " · \(minutes) min" }
-            if let holds = row.facts?.holds { under += " · holds \(holds) task\(holds == 1 ? "" : "s")" }
+            // Said by its box when lampd keeps a card of it (lane 8); else what waits on it directly.
+            if held[row.id] == nil, row.facts?.blocks == nil, let holds = row.facts?.holds { under += " · holds \(holds) task\(holds == 1 ? "" : "s")" }
             if let stale = row.stale, !row.goesOn {
                 return Line(icon: icon(row), said: nil, under: row.project + account + staleTail(row), right: words.age(row.facts?.openedAt ?? row.time), tone: .plain,
                             gone: false, new: row.isNew(now: now, calendar: calendar), strong: words.stale(stale, row))
