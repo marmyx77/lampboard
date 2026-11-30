@@ -93,11 +93,11 @@ final class BudgetedProcess: TaskProcess {
     private struct Taken { var reads: Bool; var slices: [String: Slice]?; var why: String? }
 
     /// Slices given anew in this transaction, of what was used; why not, when not.
-    private static func taken(_ book: BudgetBook, _ row: Engine.Run, used: ([BudgetPolicy]) -> [String: Int]) throws -> Taken {
+    private static func taken(_ book: BudgetBook, _ row: Engine.Run, lower: Bool = true, used: ([BudgetPolicy]) -> [String: Int]) throws -> Taken {
         let over = try book.policies(over: BudgetBook.work(row))
         let reads = over.contains { $0.isActive && $0.hardStop && $0.amount > 0 && $0.metric == .percent }
         let caps = try book.sliced(BudgetBook.work(row))
-        switch try book.grant(row, used: used(caps)) {
+        switch try book.grant(row, used: used(caps), lower: lower) {
         case .refused(let why): return Taken(reads: reads, slices: nil, why: why)
         case .granted(let granted):
             return Taken(reads: reads, slices: Dictionary(uniqueKeysWithValues: caps.compactMap { p in granted[p.id].map { (p.id, Slice(policy: p, granted: $0)) } }), why: nil)
@@ -192,7 +192,7 @@ final class BudgetedProcess: TaskProcess {
     }
 
     /// A line not written: written a second from now if no other is, so that a run gone
-    /// quiet has said all it used, and what it holds and does not use may be taken back.
+    /// quiet has said all it used, for those who read what goes on.
     private var flushing = false
     private func flushSoon() {
         guard !flushing else { return }
@@ -282,7 +282,7 @@ final class BudgetedProcess: TaskProcess {
         asker.async { [self] in
             let got: Taken? = try? store().write { tx -> Taken? in
                 guard let row = try tx.get(Engine.Run.self, run) else { return nil }
-                return try Self.taken(BudgetBook(tx, windows: windows), row) { caps in snapshot.filter { id, _ in caps.contains { $0.id == id } } }
+                return try Self.taken(BudgetBook(tx, windows: windows), row, lower: false) { caps in snapshot.filter { id, _ in caps.contains { $0.id == id } } }
             }
             lock.lock()
             asking = false

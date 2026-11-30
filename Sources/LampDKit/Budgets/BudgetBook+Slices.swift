@@ -20,23 +20,29 @@ extension BudgetBook {
 
     /// More room for a run under every cap over it, or why there is none.
     /// - Parameter used: what it used of each so far: what is kept for it is at least that.
-    func grant(_ run: Engine.Run, used: [String: Int]) throws -> Grant {
+    /// - Parameter lower: whether what is kept may come down to what was used: only for a count
+    ///   taken at a line, exact. One asked ahead from another thread counts what was used a moment
+    ///   ago, and the run may have read up to its slice since: what is kept never comes down by it.
+    func grant(_ run: Engine.Run, used: [String: Int], lower: Bool = true) throws -> Grant {
         if try owed(run.id) != nil { return .refused("its stop is asked") }
         var out: [String: Int] = [:]
         for policy in try sliced(Self.work(run)) {
             let kept = try kept(run.id, policy.id), seen = try seen(run.id, policy)
             let using = max(seen, used[policy.id] ?? 0)
-            var free = try free(policy, own: max(kept, seen))
-            // What the others hold and do not use is taken back: they ask again at their next line.
-            if free - using <= 0, try reclaim(policy, from: run.id) { free = try self.free(policy, own: max(kept, seen)) }
+            let free = try free(policy, own: max(kept, seen))
+            // What the others hold and do not use: they are asked to give it back at their next line,
+            // where only they know exactly what they used. Nothing is cut from outside a run (D258).
+            if free - using <= 0 {
+                poke()
+            }
             // A cap lowered is obeyed: nothing kept before passes it (X1).
             guard free - using > 0 else {
-                try keep(run.id, policy.id, using)
+                if lower { try keep(run.id, policy.id, using) }
                 try evaluate([policy])
                 return .refused("\(policy.scope.words) has no room left under its cap of \(policy.said(policy.amount))")
             }
             // What it used and its share of what is left: a run that asks often holds no more for it.
-            let given = using + max(1, (free - using) / (try going(policy) + 1))
+            let given = max(lower ? 0 : kept, using + max(1, (free - using) / (try going(policy) + 1)))
             try keep(run.id, policy.id, given)
             out[policy.id] = given
         }
@@ -51,20 +57,10 @@ extension BudgetBook {
 
     /// The others' slices cut to what they were seen to use; whether anything was given back.
     /// Each looks at its next line (the signal) and asks again with what it used.
-    private func reclaim(_ policy: BudgetPolicy, from run: String) throws -> Bool {
-        let column = policy.metric == .tokens ? "tokens" : policy.metric == .owed ? "owed" : "worth"
-        // Only of a run gone quiet: it has written all it used, so nothing it may yet spend is cut.
-        let quiet = EngineRowCodec.stamp(tx.at.addingTimeInterval(-BudgetedProcess.quiet))
-        let cut = try tx.query("""
-        UPDATE budgetReservations SET amount = max(0, coalesce((SELECT \(column) FROM budgetLive l WHERE l.run = budgetReservations.run), 0))
-        WHERE policy = ? AND run != ? AND amount > coalesce((SELECT \(column) FROM budgetLive l WHERE l.run = budgetReservations.run), 0)
-            AND coalesce((SELECT at FROM budgetLive l WHERE l.run = budgetReservations.run), '') <= ?
-        RETURNING run
-        """, [.text(policy.id), .text(run), .text(quiet)])
-        guard !cut.isEmpty else { return false }
+    /// The runs that go on look again at their next line, and keep only their share.
+    private func poke() {
         let paths = tx.paths
         tx.afterCommit { BudgetSignal.touch(paths) }
-        return true
     }
 
     /// The first slice of work admitted with nothing of its own to hold: its share of what
