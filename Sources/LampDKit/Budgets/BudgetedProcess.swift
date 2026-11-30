@@ -7,7 +7,8 @@ import LampBoardCore
 /// after a stop is asked for. Around any process; knows nothing of it.
 ///
 /// What all slices hold is never past a cap, so N runs are past a cap of A by less than
-/// N lines, **A + N × the largest line**, at any load (D258). A new slice is asked for
+/// N lines, **A + N × the largest line** read, at any load, by construction; what the runs spend is
+/// that and what each prints while its stop lands, A + 2N lines as measured (D258). A new slice is asked for
 /// when half of one is used, by another thread: the run never waits for the store to read
 /// on, and when the answer is late it stops. A cap that cannot be looked at stops the run.
 final class BudgetedProcess: TaskProcess {

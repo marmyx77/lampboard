@@ -8232,9 +8232,16 @@ it in tokens or dollars (`budgetReservations`): what it used and its share of wh
 more than is left, in one write. It counts what it spends itself, line by line, and stops at the
 line that passes its slice unless the store gave it another; a new slice is asked for by another
 thread when half of one is used, and only the store gives it. What all slices hold together is
-never past the cap, and a run passes its own by one line at most, so N runs under a cap of A read
-**less than A + N × the largest line**, at any load, in tokens and in dollars (a line is a model
-call's usage; what a process prints while its stop lands is past that, and is its own). A run whose
+never past the cap, and a run passes its own by one line at most, so what `lampd` reads of N runs
+under a cap of A is **less than A + N × the largest line**, at any load, in tokens and in dollars
+(a line is a model call's usage). That is by construction. What the runs *spend* is that and what
+each prints between the line that stops it and its end, which `lampd` has not read: one call each
+where a stop lands before the next call ends, so **A + 2N lines** is the bound to count on, and it
+is measured, not built (six real runs, cap 1000, 50-token lines: 1550, under 1600; verifier three,
+30 November). A cap lowered while runs go keeps the slices already given: the bound is then the
+larger of the new cap and what was held, plus 2N lines (verifier three measured 1500 where the
+lowered cap and N lines made 1400). A run cut short is charged what was seen of it at the card's
+price in dollars too, as a lower bound: a cap in dollars and the reports see its dollars. A run whose
 slice is used while the others hold what is left waits for them a while (ten seconds), and stops if
 they do not use it. Dollars nobody can price under a cap in dollars stop the run at that line,
 unless the person let unpriced usage pass. A cap that cannot be looked at stops what it is over
