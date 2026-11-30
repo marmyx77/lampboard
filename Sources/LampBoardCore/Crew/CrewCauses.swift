@@ -17,6 +17,7 @@ public enum CrewCauses {
         case .deadlineFell: return "a deadline that passed"
         case .personAnswered, .decisionResolved: return "your answer"
         case .personMessage: return "your message"
+        case .roleAsked: return "its own ask"
         case .digest: return "the digest"
         case .timer: return "its timer"
         case .taskResumed: return "you, to go on"
