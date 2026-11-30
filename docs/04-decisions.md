@@ -9213,3 +9213,92 @@ let write there from inside the sandbox, and Claude was started on another accou
 29 November 2026).
 
 **Signal to revisit.** A project of the person's that lives in one of the closed places.
+## D315 · An account's limit is read from how its runs ended, and holds its work
+
+**Decided.** The limit of an account is in the rows of its runs: the last ends of a day, whoever's
+role. Until the reset, and a second, nothing of lampd's own starts on it: a wake is held, a queued
+run waits. What the person asks for after it was met starts. A success on the account, a day of
+age, a newer word of billing, a window read since with room, another account: each ends it. A limit
+that names a model holds that model alone. A cap that refused a run is asked again every ten
+minutes: at every look it wrote a run each time (60 rows in 21 minutes, measured).
+
+**Why.** Each role found the spent window by itself, one failed run each.
+
+**Signal to revisit.** A provider whose limit outlives a success.
+
+## D316 · A window with no reset said comes back in an hour, and that is said to be a guess
+
+**Decided.** «You've hit your 5-hour limit» with nothing after it is a window, and a window comes
+back: an hour, estimated, on a card of its own. Credits, billing and a model's own limit are the
+person's. A bare 429 is a throttle, and a retry's.
+
+**Why.** It sent the person to review a bill that was paid.
+
+**Signal to revisit.** The structured reset, when every record has it.
+
+## D317 · One card per account and reset, closed by work that goes well
+
+**Decided.** The card's identity is the account and the reset, to five minutes: what a window says
+and what the words say are seconds apart. It closes when a run started after it ends well and no
+limit was met since; the reset alone closes nothing.
+
+## D318 · A failure is told when it is over, not while it is tried again
+
+**Decided.** A run whose successor is written leaves no card. Tried enough, one card says how often
+and the last cause, and that an answer it carried has not been read. Off, as it comes, every failure
+is told as before.
+
+**Why.** Paperclip shows an alarm 25 seconds into a retry that ends well.
+
+## D319 · Six automatic starts an hour for one piece of work, and the seventh waits
+
+**Decided.** Every start made because an earlier one did not end well counts, whatever asked for it:
+the plan of retries, a machine that restarted, a start that never was, an agent's retry, recovery.
+The piece of work is the role's, for one item, or the task. At the cap the next waits until the
+oldest leaves the hour; it is not given up. Read in the end's own write. Ten repairs a minute for
+the whole machine, asked at the launch.
+
+**Why.** Theirs gives the retry up, and leaves it uncounted until the sweep has continued once.
+
+## D320 · The machine's brake counts every run nobody asked for
+
+**Decided.** Paperclip's brake, one for the machine, kept in one row and turned at each look and at
+each launch. Automatic is whatever is not the person's, not recoveries alone. Five runs in a row that
+cannot reach the provider open it, as their sandbox's refusals do. What it holds stays queued. The
+person's runs never ask it. It works with the retries off: it starts nothing.
+
+**Signal to revisit.** A second machine whose brake should be the same.
+
+## D321 · How many at once: twenty a machine, and the caps the person says
+
+**Decided.** `lampd task cap` says how many runs go at once: of the machine, a project, a role, an
+account. Never said is twenty for the machine and no limit for the others; «none» is no limit, said.
+The live rows are the count, read in the launch's own transaction. The person's runs count and wait
+as any other.
+
+## D322 · Trying again is a receipt and its run in one write
+
+**Decided.** `lampd task retry` names the run that was seen. The receipt and the run it makes, or the
+countdown it ends, are one transaction: the same run seen is the same answer, whoever asks. Refused
+with its reason: newer work, a run that goes, one that ended well, one nobody can prove ended. An
+agent may when the person said its role may, from that role's own run (its cgroup), three times a day
+a task; its retry is never the person's. The brakes are built and `RetrySwitch.built` still names
+none: the release that ships them says so, with the person.
+
+**Why.** Two phones that press Retry are one run.
+
+## D371 · A disk that cannot hold a run is a wait of its own, never a failure
+
+**Decided.** A run that ends because the machine's disk is full, read-only or over its quota (ENOSPC,
+EROFS, EDQUOT, SQLite's «database or disk is full») goes in a retry lane of its own, `storage`: looked at
+again every five minutes, six times, while retries are on, and none of it spends the failure budget or
+gives any back; then it is said once, as every lane's end is. The hour's and the machine's brakes count
+it as a repair (T9, R19). It is read before E-T7's list, where a full disk was «not tried again»: a start
+too long (E2BIG) stays there. A lane lampd does not know, written by a later one, is read as one that
+counts nothing; an older lampd than this one fails on a row that says `storage`: a store is not read
+by an older lampd (its backups are).
+
+**Why.** Paperclip waits out a storage outage in its own lane, uncharged; ours had none, and a full disk
+was the same as a payload too large.
+
+**Signal to revisit.** Six looks that are not enough for a disk the person empties by hand.
