@@ -9,6 +9,11 @@ import LampBoardCore
 ///   lampd interview propose --task t --kind confirmation|checkbox --title t --text w [--option id=label]… [--key k]
 ///   lampd interview resolve --task t --proposal n --accept|--reject [--option id]… [--reason r] [--message id]
 ///   lampd interview dismiss --task t --proposal n | close --task t | show --task t
+///   lampd interview start --project p [--role r] --way ask|task [--words -]   the person's: the chief's first task, made
+///   lampd interview ask --task t --questions -        the role's questions, [{"id","text","options"}] on standard input
+///   lampd interview answer --task t --answers -       {"id": option} | skip --task t | say --task t --words -
+///   lampd interview choose|change|no|later --task t --version n [--row id]… [--words -]
+///   lampd interview state --task t                    as a screen shows it
 public enum InterviewCommand {
 
     public typealias Output = TeamCommand.Output
@@ -24,13 +29,30 @@ public enum InterviewCommand {
         .init(path: ["interview", "dismiss"], values: ["task", "proposal"], usage: "interview dismiss --task t --proposal n"),
         .init(path: ["interview", "close"], values: ["task"], usage: "interview close --task t"),
         .init(path: ["interview", "show"], values: ["task"], usage: "interview show --task t"),
+        .init(path: ["interview", "start"], values: ["project", "role", "way", "words"], usage: "interview start --project p [--role r] --way ask|task [--words -]"),
+        .init(path: ["interview", "ask"], values: ["task", "questions"], usage: "interview ask --task t --questions -"),
+        .init(path: ["interview", "answer"], values: ["task", "answers"], usage: "interview answer --task t --answers -"),
+        .init(path: ["interview", "skip"], values: ["task"], usage: "interview skip --task t"),
+        .init(path: ["interview", "say"], values: ["task", "words"], usage: "interview say --task t --words -"),
+        .init(path: ["interview", "choose"], values: ["task", "version", "row"], repeated: ["row"], usage: "interview choose --task t --version n [--row id]…"),
+        .init(path: ["interview", "change"], values: ["task", "version", "words"], usage: "interview change --task t --version n --words -"),
+        .init(path: ["interview", "no"], values: ["task", "version"], usage: "interview no --task t --version n"),
+        .init(path: ["interview", "later"], values: ["task", "version"], usage: "interview later --task t --version n"),
+        .init(path: ["interview", "state"], values: ["task"], usage: "interview state --task t"),
     ]
 
-    public static func run(_ arguments: [String], paths: LampDPaths, input: () -> Data, asker: RoutineAsker, task run: String? = nil, now: @escaping () -> Date = Date.init) -> Output {
+    /// What says the chief's run waits, where lampd gives no executor.
+    public static let waits: InterviewDesk.Launch = { spec, _ in "its run waits: lampd task start, with the spec of \(spec.id)" }
+
+    public static func run(_ arguments: [String], paths: LampDPaths, input: () -> Data, asker: RoutineAsker, task run: String? = nil, now: @escaping () -> Date = Date.init,
+                           launch: @escaping InterviewDesk.Launch = waits) -> Output {
         let g = SkillCommand.Given(arguments), verb = arguments.count > 1 ? arguments[1] : ""
         do {
             if verb == "skill" { return Output(text: FirstTaskSkill.markdown, code: 0) }
-            let desk = try InterviewDesk(paths: paths, now: now), task = try SkillCommand.need(g, "task")
+            let desk = try InterviewDesk(paths: paths, now: now)
+            if verb == "start" { return try start(desk, g, input, asker, launch) }
+            let task = try SkillCommand.need(g, "task")
+            if let done = try talk(verb, desk, g, task, input, asker) { return done }
             switch verb {
             case "open":
                 let mode: FirstTaskBrief.Mode = g.options["plan"] == nil ? .confirmation : .plan
@@ -55,6 +77,46 @@ public enum InterviewCommand {
         } catch {
             return Output(text: "\(error)", code: 1)
         }
+    }
+
+    private static func start(_ desk: InterviewDesk, _ g: SkillCommand.Given, _ input: () -> Data, _ asker: RoutineAsker, _ launch: @escaping InterviewDesk.Launch) throws -> Output {
+        guard let way = InterviewWire.Way(rawValue: try SkillCommand.need(g, "way")) else { throw SkillCommand.Usage(text: "--way is ask or task") }
+        let words = try g.one("words").map { raw -> String in
+            guard raw == "-" else { throw SkillCommand.Usage(text: "--words takes only -, the standard input") }
+            return String(decoding: input(), as: UTF8.self)
+        }
+        let made = try desk.start(project: try SkillCommand.need(g, "project"), role: g.one("role"), way: way, words: words, asker: asker, launch: launch)
+        return Output(text: "\(made.wire.task): the first task of \(made.wire.project), with \(made.wire.role)\n\(made.line)", code: 0)
+    }
+
+    /// The conversation's verbs; nil for the others.
+    private static func talk(_ verb: String, _ desk: InterviewDesk, _ g: SkillCommand.Given, _ task: String, _ input: () -> Data, _ asker: RoutineAsker) throws -> Output? {
+        func stdin<T: Decodable>(_ name: String, _ type: T.Type) throws -> T {
+            guard g.one(name) == "-" else { throw SkillCommand.Usage(text: "--\(name) takes only -, the standard input") }
+            guard let read = try? JSONDecoder().decode(type, from: input()) else { throw SkillCommand.Usage(text: "--\(name): standard input is not what it takes") }
+            return read
+        }
+        func words() throws -> String {
+            guard g.one("words") == "-" else { throw SkillCommand.Usage(text: "--words takes only -, the standard input") }
+            return String(decoding: input(), as: UTF8.self)
+        }
+        func version() throws -> Int {
+            guard let n = Int(try SkillCommand.need(g, "version")) else { throw SkillCommand.Usage(text: "--version is a number") }
+            return n
+        }
+        switch verb {
+        case "ask": try desk.ask(task, try stdin("questions", [InterviewWire.Question].self), asker: asker)
+        case "answer": try desk.answer(task, try stdin("answers", [String: Int].self), asker: asker)
+        case "skip": try desk.skip(task, asker: asker)
+        case "say": try desk.say(task, try words(), asker: asker)
+        case "choose": _ = try desk.choose(task, version: try version(), rows: g.options["row"] ?? [], asker: asker)
+        case "change": try desk.change(task, version: try version(), words: try words(), asker: asker)
+        case "no": try desk.no(task, version: try version(), asker: asker)
+        case "later": try desk.later(task, version: try version(), asker: asker)
+        case "state": return try RoutineCommand.encoded(try desk.wire(task))
+        default: return nil
+        }
+        return Output(text: try desk.wire(task).stage.rawValue, code: 0)
     }
 
     private static func number(_ g: SkillCommand.Given) throws -> Int {

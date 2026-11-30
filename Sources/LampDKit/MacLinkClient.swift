@@ -271,6 +271,14 @@ public final class MacLinkClient: @unchecked Sendable {
             if action.verb != .history { lock.withLock { lastRoutines = nil } }
             return
         }
+        // A project's first conversation: its first task's run is started apart, and holds no beat.
+        if let ask = line.interview {
+            let at = line.at
+            follow { [self] in
+                if let text = MacNodeLink.encode(NodeToMac(interview: InterviewLink(paths: paths).act(ask), at: at)) { _ = write(text) }
+            }
+            return
+        }
         // The skills: an address takes as long as it takes, apart, and holds no beat.
         if let ask = line.skill {
             let at = line.at

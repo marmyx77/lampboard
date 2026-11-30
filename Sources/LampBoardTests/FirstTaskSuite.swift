@@ -24,6 +24,27 @@ enum FirstTaskSuite {
 
     static let suite = TestSuite("First task", [
 
+        TestCase("an interview's stage, from its last facts: one word, never written by anybody") { t in
+            let at = Date(timeIntervalSince1970: 1_800_000_000)
+            var p = FirstTaskProposal(n: 1, kind: .confirmation, title: "x", text: "y", options: [], max: nil, plan: nil, run: nil, by: "shop/ceo", at: at)
+            t.expectEqual(InterviewWire.stage(closed: false, asked: false, answered: false, latest: nil), .open)
+            t.expectEqual(InterviewWire.stage(closed: false, asked: true, answered: false, latest: nil), .questions)
+            t.expectEqual(InterviewWire.stage(closed: false, asked: true, answered: true, latest: nil), .open)
+            t.expectEqual(InterviewWire.stage(closed: true, asked: false, answered: false, latest: nil), .refused)
+            t.expectEqual(InterviewWire.stage(closed: false, asked: true, answered: true, latest: p), .proposal)
+            p.dismissedAt = at
+            t.expectEqual(InterviewWire.stage(closed: false, asked: false, answered: false, latest: p), .aside)
+            p.decision = .init(.rejected, by: .person)
+            t.expectEqual(InterviewWire.stage(closed: false, asked: false, answered: false, latest: p), .refused)
+            p.decision = .init(.accepted, by: .person)
+            t.expectEqual(InterviewWire.stage(closed: false, asked: false, answered: false, latest: p), .making)
+            t.expectEqual(InterviewWire.stage(closed: true, asked: false, answered: false, latest: p), .made)
+            let a = InterviewAction(verb: .choose, task: "t", version: 2, rows: ["r1"])
+            t.expectEqual((try? JSONEncoder().encode(a)).flatMap { try? JSONDecoder().decode(InterviewAction.self, from: $0) }, a)
+            t.expectEqual(FirstTaskProposal.Option(id: "r", label: "Chief", kind: "role").kind, "role")
+            t.expectNil((try? JSONDecoder().decode(FirstTaskProposal.Option.self, from: Data(#"{"id":"r","label":"x"}"#.utf8)))?.kind, "from before, it has none")
+        },
+
         // MARK: server/src/services/onboarding-first-task-assets.test.ts: O03, O14
 
         // theirs: server/src/services/onboarding-first-task-assets.test.ts › buildOnboardingFirstTaskBrief › invokes the skill with $mode mode without inlining the policy

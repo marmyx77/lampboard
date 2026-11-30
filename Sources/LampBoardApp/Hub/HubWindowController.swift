@@ -218,6 +218,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "teams": teamReport(),
             "recurring": model.deps.recurring?.report ?? [:],
             "skills": model.deps.skills?.report ?? [:],
+            "interview": model.deps.interview?.report ?? [:],
             "projectRows": HubProjectsSection.report(model: model),
             "menus": ["plus": MenuEntriesView.report(HubPlusMenu.entries), "foot": MenuEntriesView.report(HubColumnFoot.entries(model.deps.footState())),
                       "header": model.session.flatMap { model.conversationMenu($0) }.map { MenuEntriesView.report($0.entries) } ?? []],
@@ -261,6 +262,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case .routine(let ref)?: out["page"] = "routine:" + ref.id
         case .newRoutine?: out["page"] = "newRoutine"
         case .craft(let page)?: out["page"] = page.word
+        case .interview(_, let task)?: out["page"] = "interview:" + task
         case nil: out["page"] = NSNull()
         }
         if let change = teams.lastChange {
@@ -575,6 +577,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         // The Inbox's page, as a click on its rows and buttons.
         if let press = wish["inbox"] as? [String: Any], model.deps.inbox?.applyTest(press) != true { return false }
         if let press = wish["recurring"] as? [String: Any], model.deps.recurring?.applyTest(press, open: { [model] in model.openRecurring($0) }) != true { return false }
+        if let press = wish["interview"] as? [String: Any], model.deps.interview?.applyTest(press, open: { [model] in model.openRecurring($0) }) != true { return false }
         if let press = wish["skills"] as? [String: Any], model.deps.skills?.applyTest(press, open: { [model] in model.openRecurring($0) }) != true { return false }
         applyTeamWish(wish)
         if wish["bringBack"] as? Bool == true { model.bringBack() }

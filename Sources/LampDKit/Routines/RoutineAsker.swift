@@ -94,7 +94,7 @@ public enum RoutineAsker: Equatable, Sendable {
     /// `routine tick` is not: with the clock off it does nothing, and on it does what the clock does.
     static let persons: [String: Set<String>] = [
         "routine": ["new", "schedule", "reschedule", "on", "resume", "restore", "run", "clock", "hook", "rehook", "rotate", "test", "send-test", "live", "duplicate", "accept", "decline", "bring-back", "resume-all"],
-        "interview": ["open", "dismiss"], "grant": ["set", "revoke"], "task": ["say"], "skill": ["add", "update", "reset", "remove", "rename", "fork", "edit", "new", "assign"],
+        "interview": ["open", "dismiss", "start", "answer", "skip", "say", "choose", "change", "no", "later"], "grant": ["set", "revoke"], "task": ["say"], "skill": ["add", "update", "reset", "remove", "rename", "fork", "edit", "new", "assign"],
     ]
 
     public func refusal(_ arguments: [String]) -> String? {

@@ -56,6 +56,7 @@ final class RemoteTunnel {
         case routine(RoutineAnswer)
         case skills(SkillsWire)
         case skill(SkillAnswer)
+        case interview(InterviewAnswer)
     }
 
     enum State: Equatable {
@@ -175,6 +176,7 @@ final class RemoteTunnel {
         if let routines = line.routines { onLink(.routines(routines)) }
         if let skills = line.skills { onLink(.skills(skills)) }
         if let answer = line.skill { onLink(.skill(answer)) }
+        if let answer = line.interview { onLink(.interview(answer)) }
         if let answer = line.routine { onLink(.routine(answer)) }
         follow(at: now)
     }

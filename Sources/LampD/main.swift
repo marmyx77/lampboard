@@ -398,7 +398,8 @@ case "round":
         print("\(events.count) event\(events.count == 1 ? "" : "s")")
     } catch { fail("\(error)", code: 1) }
 case "interview":
-    let output = InterviewCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths), task: RoutineAsker.currentTask())
+    let output = InterviewCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths), task: RoutineAsker.currentTask(),
+                                      launch: { spec, team in TaskExecutor.live(paths: paths, config: config, environment: environment)?.start(spec, origin: .person, team: team, now: Date()).line ?? InterviewCommand.waits(spec, team) })
     if output.code == 2 { fail(output.text) }
     print(output.text)
     exit(output.code)

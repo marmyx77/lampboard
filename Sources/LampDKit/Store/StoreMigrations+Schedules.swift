@@ -3,7 +3,8 @@ import Foundation
 extension StoreMigrations {
     /// Steps 50–59: lane 5, schedules.
     static let schedules: [StoreMigration] = [StoreMigration(50, "routines", routineTables), StoreMigration(51, "interviews", interviewTables),
-                                              StoreMigration(52, "passed", "ALTER TABLE routineRunDetails ADD COLUMN passedAt TEXT;")]
+                                              StoreMigration(52, "passed", "ALTER TABLE routineRunDetails ADD COLUMN passedAt TEXT;"),
+                                              StoreMigration(53, "interview talk", interviewTalk)]
 
     /// Beside `routines`, `routineTriggers` and `routineRuns`: what they were at each
     /// change, where a call from outside comes in, what a run was made of, and the
@@ -65,5 +66,15 @@ extension StoreMigrations {
         PRIMARY KEY (task, n)
     ) STRICT;
     CREATE UNIQUE INDEX interviewProposalsOnce ON interviewProposals(task, key) WHERE key IS NOT NULL;
+    """
+
+    /// How the person started it, and the questions the role asked with their answers.
+    private static let interviewTalk = """
+    ALTER TABLE interviews ADD COLUMN way TEXT;
+    ALTER TABLE interviews ADD COLUMN words TEXT;
+    CREATE TABLE interviewQuestions (
+        task TEXT NOT NULL REFERENCES interviews(task), n INTEGER NOT NULL, body TEXT NOT NULL, answers TEXT, skipped INTEGER NOT NULL DEFAULT 0,
+        askedAt TEXT NOT NULL, answeredAt TEXT, PRIMARY KEY (task, n)
+    ) STRICT;
     """
 }

@@ -151,11 +151,13 @@ public struct MacToNode: Codable, Equatable, Sendable {
     public var routine: RoutineAction?
     /// What the person asks of the machine's skills.
     public var skill: SkillAsk?
+    /// What the person does in a project's first conversation.
+    public var interview: InterviewAsk?
     public var at: Date
 
     public init(presence: MacPresence? = nil, settings: MacNodeSettings? = nil, command: V1Command? = nil,
                 migration: RowPreferencesWire? = nil, item: RegistroAction? = nil, team: TeamAction? = nil,
-                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, routine: RoutineAction? = nil, skill: SkillAsk? = nil, at: Date) {
+                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, routine: RoutineAction? = nil, skill: SkillAsk? = nil, interview: InterviewAsk? = nil, at: Date) {
         self.presence = presence
         self.settings = settings
         self.command = command
@@ -167,19 +169,20 @@ public struct MacToNode: Codable, Equatable, Sendable {
         self.fetch = fetch
         self.routine = routine
         self.skill = skill
+        self.interview = interview
         self.at = at
     }
 
     /// Why the line cannot be taken, or `nil`.
     public var problem: String? {
         let set = [presence != nil, settings != nil, command != nil, migration != nil, item != nil, team != nil,
-                   done != nil, upload != nil, fetch != nil, routine != nil, skill != nil].filter { $0 }.count
+                   done != nil, upload != nil, fetch != nil, routine != nil, skill != nil, interview != nil].filter { $0 }.count
         if set != 1 { return "a line from the Mac carries exactly one thing" }
         if let command, let problem = command.problem { return problem }
         if command?.action == .focus { return "focus is a device's, not the Mac's" }
         if let item, let problem = item.problem { return problem }
         if let team, let problem = team.problem { return problem }
-        if let problem = routine?.problem ?? skill?.problem { return problem }
+        if let problem = routine?.problem ?? skill?.problem ?? interview?.problem { return problem }
         if let problem = done?.problem ?? upload?.problem ?? fetch?.problem { return problem }
         return nil
     }
@@ -225,13 +228,14 @@ public struct NodeToMac: Codable, Equatable, Sendable {
     /// The skills it keeps, and what came of what was asked of them.
     public var skills: SkillsWire?
     public var skill: SkillAnswer?
+    public var interview: InterviewAnswer?
     public var at: Date
 
     public init(serving: Bool? = nil, journal: String? = nil, seq: Int? = nil, reason: String? = nil,
                 hooks: Bool? = nil, preferences: RowPreferencesWire? = nil, inbox: RegistroInboxJSON.Payload? = nil,
                 teams: TeamsWire? = nil, today: TodayJSON.Payload? = nil, refused: ItemRefusal? = nil,
                 done: DonePage? = nil, piece: ItemPiece? = nil, routines: RoutinesWire? = nil,
-                routine: RoutineAnswer? = nil, skills: SkillsWire? = nil, skill: SkillAnswer? = nil, at: Date) {
+                routine: RoutineAnswer? = nil, skills: SkillsWire? = nil, skill: SkillAnswer? = nil, interview: InterviewAnswer? = nil, at: Date) {
         self.serving = serving
         self.journal = journal
         self.seq = seq
@@ -248,6 +252,7 @@ public struct NodeToMac: Codable, Equatable, Sendable {
         self.routine = routine
         self.skills = skills
         self.skill = skill
+        self.interview = interview
         self.at = at
     }
 }

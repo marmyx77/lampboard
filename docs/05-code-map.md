@@ -1,13 +1,13 @@
 # Code map
 
-~170,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~172,000 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  53,857 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    44,145 lines · 219 files   shell: AppKit, network, windows
-  LampBoardTests/  31,690 lines · 186 files   2179 cases, instantaneous
+  LampBoardCore/  54,000 lines · 354 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    44,552 lines · 221 files   shell: AppKit, network, windows
+  LampBoardTests/  31,713 lines · 186 files   2180 cases, instantaneous
   LampBoardE2E/    7,662 lines · 31 files   264 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         15,236 lines · 129 files   lampd: the Linux machine's service
-  LampD/              737 lines · 1 files   lampd's command line
-  LampDTests/         8,893 lines · 34 files   lampd's suite, on Linux
+  LampDKit/         15,517 lines · 131 files   lampd: the Linux machine's service
+  LampD/              738 lines · 1 files   lampd's command line
+  LampDTests/         9,146 lines · 36 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2543,6 +2543,11 @@ copied, removed; and where a project's own are looked for.
 What a project's first agent says before any model is called: the greeting, the persona,
 and the card with two ways to start, refused when broken. The card's ids are fixed.
 
+### `InterviewWire.swift`
+An interview as a screen shows it: its stage worked out from what was said and decided, its
+questions and answers, the latest proposal's rows and version; and `InterviewAction`, what the
+person does to it over the Mac's link (D308). `InterviewAsk` and `InterviewAnswer` carry them on the Mac's link (D298).
+
 ### `FirstTask.swift`, `FirstTaskSkill.swift`
 
 What may be done on a first task before the person's yes, from what is written alone; its brief, and
@@ -3096,6 +3101,9 @@ The ready-made teams: the gallery, one team with its files, what joins before it
 ### `TeamPlanRemote.swift`
 What joins, before anything is written, as a machine's lampd plans it; and added there.
 
+### `HubInterview.swift`, `InterviewPage.swift`
+A project's first conversation (D298): what its machine says of it, read again while it is open, and the page: questions, proposal, yes, change, no, later.
+
 ### `HubStartPage.swift`
 New project with its four ways to start (D297), and everything the old sheet had under «More».
 
@@ -3459,7 +3467,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2179 cases
+## `LampBoardTests/` — 2180 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

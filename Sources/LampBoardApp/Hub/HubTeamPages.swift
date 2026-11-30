@@ -1,3 +1,4 @@
+import Combine
 import LampBoardCore
 import SwiftUI
 
@@ -426,7 +427,8 @@ struct HubTeamPageSwitch<Content: View>: View {
     var body: some View {
         switch teams.page {
         case .newProject?:
-            HubStartPage(teams: teams, hosts: model.deps.hosts(), kept: teams.fresh, gallery: { teams.fresh = $0; teams.page = .craft(.gallery(nil)) },
+            HubStartPage(teams: teams, hosts: model.deps.hosts(), kept: teams.fresh, interview: model.deps.interview ?? HubInterview(answers: Empty().eraseToAnyPublisher()) { _, _ in false },
+                         gallery: { teams.fresh = $0; teams.page = .craft(.gallery(nil)) }, talk: { host, task in teams.page = .interview(host, task) },
                          done: { ref in teams.fresh = nil; model.revealTeam?(ref) })
         case .attach?:
             HubAttachPage(teams: teams, hosts: model.deps.hosts(),
@@ -461,6 +463,13 @@ struct HubTeamPageSwitch<Content: View>: View {
                 .id("project" + ref.root + (ref.host ?? ""))
         case .recurring?, .routine?, .newRoutine?:
             HubRecurringSwitch(model: model, teams: teams)
+        case .interview(let host, let task)?:
+            if let interview = model.deps.interview {
+                HubInterviewPage(interview: interview, host: host, task: task) { name in
+                    if let p = teams.projects.attached.first(where: { $0.host == host && ($0.path as NSString).lastPathComponent == name }) { model.openProject(HubProjectRef(root: p.path, host: host)) }
+                }
+                .id(task)
+            }
         case .craft(let page)?:
             HubCraftSwitch(model: model, teams: teams, page: page)
         case nil:

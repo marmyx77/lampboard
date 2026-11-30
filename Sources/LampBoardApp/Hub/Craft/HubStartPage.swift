@@ -14,13 +14,10 @@ struct HubStartPage: View {
         }
         var create: String { ["Create and talk", "Create and give the task", "Choose a team", "Create"][rawValue] }
         var icon: RecIcon { [.send, .tick, .team, .folder][rawValue] }
-        /// Why it is not here: the engine that would carry it is not.
-        var why: String? {
-            switch self {
-            case .talk: return "Not here yet: the interview is drawn and nothing carries it"
-            case .task: return "Not here yet: no first task is given to a project yet"
-            case .team, .none: return nil
-            }
+        /// Why it is not here: a first conversation is kept by a machine's lampd, with a team's chief.
+        func why(machine: String) -> String? {
+            guard self == .talk || self == .task, machine.isEmpty else { return nil }
+            return "On a machine: its lampd keeps the first conversation. This Mac keeps none"
         }
     }
 
@@ -35,9 +32,16 @@ struct HubStartPage: View {
     @State private var door = Door.none
     @State private var start: HubTeamStart = .none
     @State private var more = false
+    @State private var task = ""
+    @State private var tried = false
+    @ObservedObject var interview: HubInterview
+    let talk: (String, String) -> Void
 
-    init(teams: HubTeams, hosts: [String], kept: NewProject?, gallery: @escaping (NewProject) -> Void, done: @escaping (HubProjectRef) -> Void) {
+    init(teams: HubTeams, hosts: [String], kept: NewProject?, interview: HubInterview, gallery: @escaping (NewProject) -> Void, talk: @escaping (String, String) -> Void,
+         done: @escaping (HubProjectRef) -> Void) {
         self.teams = teams
+        self.interview = interview
+        self.talk = talk
         self.hosts = hosts
         self.gallery = gallery
         self.done = done
@@ -89,14 +93,18 @@ struct HubStartPage: View {
             }
             Text("How to start").css(13, .semibold).padding(.top, 4).padding(.bottom, 8)
             VStack(spacing: 8) { ForEach(Door.allCases, id: \.self) { doorRow($0) } }.frame(maxWidth: 640)
-            if door == .task { RecArea(text: .constant(""), lines: 2).disabled(true).frame(maxWidth: 640).padding(.top, 10) }
+            if door == .task {
+                RecArea(text: $task, lines: 2, id: "hub.np.task").frame(maxWidth: 640).padding(.top, 10)
+                if tried, task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { RecWrong(text: "Write the task.") }
+            }
+            if let why = interview.why { RecWrong(text: why).padding(.top, 8) }
             if door == .none, start != .none || more { teamSection }
             moreSection
             HubPageProblems(problems: p.name.isEmpty ? [] : project.problems).padding(.top, 10)
             if let result = teams.result, !teams.busy { Text(result).wraps(12).foregroundStyle(HubPalette.muted).padding(.top, 10) }
             HStack(spacing: 6) {
                 Button(door.create) { create() }.buttonStyle(RecButtonStyle(kind: .primary))
-                    .why(door.why ?? (project.problems.first.map { p.name.isEmpty ? "It needs a name" : $0 })).disabled(teams.busy)
+                    .why(door.why(machine: machine) ?? (project.problems.first.map { p.name.isEmpty ? "It needs a name" : $0 })).disabled(teams.busy || interview.asking)
                     .accessibilityIdentifier("hub.np.create")
                 Button("Cancel") { teams.close() }.buttonStyle(RecButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction).accessibilityIdentifier("hub.page.cancel")
                 if teams.busy { ProgressView().controlSize(.small) }
@@ -104,7 +112,7 @@ struct HubStartPage: View {
             .padding(.top, 14)
         }
         .background(RecKeys { key in
-            guard let n = Int(key), let next = Door(rawValue: n - 1), next.why == nil else { return false }
+            guard let n = Int(key), let next = Door(rawValue: n - 1), next.why(machine: machine) == nil else { return false }
             door = next
             return true
         })
@@ -117,7 +125,7 @@ struct HubStartPage: View {
                 RecIconView(d.icon).frame(width: 22, height: MockLine.box(13.5), alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(d.title).css(13.5, .semibold)
-                    Text(d.why ?? d.about).wraps(12.5).foregroundStyle(door == d ? Color(hub: 0xB4C9DD) : HubPalette.muted)
+                    Text(d.why(machine: machine) ?? d.about).wraps(12.5).foregroundStyle(door == d ? Color(hub: 0xB4C9DD) : HubPalette.muted)
                 }
                 Spacer(minLength: 0)
             }
@@ -125,9 +133,9 @@ struct HubStartPage: View {
             .background(RoundedRectangle(cornerRadius: 10).fill(door == d ? HubPalette.accentSoft : HubPalette.panel))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(door == d ? RecInk.accentLine : HubPalette.line2, lineWidth: 1))
             .contentShape(Rectangle())
-            .opacity(d.why == nil ? 1 : 0.45)
+            .opacity(d.why(machine: machine) == nil ? 1 : 0.45)
         }
-        .buttonStyle(.plain).disabled(d.why != nil)
+        .buttonStyle(.plain).disabled(d.why(machine: machine) != nil)
         .accessibilityIdentifier("hub.np.door.\(d)").accessibilityAddTraits(door == d ? .isSelected : [])
     }
 
@@ -137,7 +145,18 @@ struct HubStartPage: View {
         case .none:
             let made = project
             Task { if await teams.create(made) { done(HubProjectRef(root: made.folder, host: made.host)) } }
-        case .talk, .task: break
+        case .talk, .task:
+            tried = true
+            let words = task.trimmingCharacters(in: .whitespacesAndNewlines)
+            if door == .task, words.isEmpty { return }
+            // A project with one lead role, its chief, then its first conversation.
+            var made = project
+            if made.team == nil { made.team = TeamDraft.blank(name: made.name) }
+            let host = machine
+            Task {
+                guard await teams.create(made) else { return }
+                interview.start(host, project: made.folderName, way: door == .task ? .task : .ask, words: door == .task ? words : nil) { task in talk(host, task) }
+            }
         }
     }
 

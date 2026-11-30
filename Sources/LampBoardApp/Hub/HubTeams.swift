@@ -37,6 +37,8 @@ enum HubTeamPage: Equatable {
     case newRoutine
     /// The ready-made teams and the skills (parity mock 7).
     case craft(HubCraftPage)
+    /// A project's first conversation on a machine, by its task.
+    case interview(String, String)
 }
 
 /// The teams in the Hub (§4.3, §4.7, §9): what the machines' `lampd` say of

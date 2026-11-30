@@ -8187,3 +8187,34 @@ on the way that is a link stops the write.
 **Signal to revisit.** Lane 2's `Caller` asks for the door too: `RoutineAsker` then is it. The person
 working in tmux or zellij on the machine itself is refused and told to use a terminal or the Inbox:
 if that is too much, a door the person names in lampd's own state.
+
+## D308 · A first task is started and talked through by the person, on the record
+
+**Decided.** `lampd interview start` is the person's: it makes the chief's first task, a
+conversation of the Registro owned by the chief, an interview in lampd's state, and asks the
+executor for its run with the brief and the person's words; where there is no executor, it says
+the run waits. The role asks its questions once, in one go, with their options (`ask`); the person
+answers each with one of them, or skips them, and that answer is their message on the task, which
+is what the role reads and the gate counts. A proposal's rows say what each is. The person's yes
+is for the latest version and what they chose of it; a change is a no with their words; later
+puts it aside. The stage is worked out from those facts and written by nobody. The same verbs come
+over the Mac's link as `InterviewAction`, and each asks who sent it (D307).
+
+**Why.** Mock 7: the conversation that makes a project, and nothing made before the person's yes.
+
+**Signal to revisit.** The progress of what is made after a yes ("making") is told by the run's
+own items once the run carries them out (lane work).
+
+## D298 · A project's first conversation is the machine's, and the Hub only shows it and asks
+
+**Decided.** «Talk it through» and «Give it one task» are on for a project on a machine: the Hub
+makes the project with one lead role, then asks its `lampd` to start the first task (D308) over the
+Mac's link (`MacToNode.interview`), and opens the conversation. Its stage, questions and proposal
+are read again every four seconds while the page is open, and are the machine's alone: the Hub
+keeps only the person's own lines, as they were sent. A yes is for the version that was read; an
+older one is refused in the machine's words. On this Mac, which keeps no first conversation, the two
+doors are off with why. What the chief made after a yes is not listed here yet.
+
+**Why.** The owner approved the four ways (c6); a conversation that pretends is worse than none.
+
+**Signal to revisit.** The engine says what was made, or the chief's run is seen end to end.

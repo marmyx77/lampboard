@@ -56,6 +56,7 @@ final class RemoteFleet: ObservableObject {
     /// The skills each node keeps, and what came of what was asked of them (parity mock 7).
     @Published private(set) var skills: [String: SkillsWire] = [:]
     let skillAnswers = PassthroughSubject<(host: String, answer: SkillAnswer), Never>()
+    let interviewAnswers = PassthroughSubject<(host: String, answer: InterviewAnswer), Never>()
     let routineAnswers = PassthroughSubject<(host: String, answer: RoutineAnswer), Never>()
     /// Each node's readings for the Today page, as its `lampd` last sent them (D4).
     @Published private(set) var todays: [String: TodayJSON.Payload] = [:]
@@ -300,6 +301,8 @@ final class RemoteFleet: ObservableObject {
             skills[host] = wire
         case .skill(let answer):
             skillAnswers.send((host, answer))
+        case .interview(let answer):
+            interviewAnswers.send((host, answer))
         case .routine(let answer):
             routineAnswers.send((host, answer))
         }
