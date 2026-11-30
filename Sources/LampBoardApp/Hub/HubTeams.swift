@@ -91,6 +91,8 @@ final class HubTeams: ObservableObject {
     private let send: (String, RegistroAction) -> Bool
     private let sendTeam: (String, TeamAction) -> Bool
     private var watch: AnyCancellable?
+    /// Projects whose team was just added paused: their page offers «Resume all».
+    @Published var addedPaused: Set<HubProjectRef> = []
     /// The new project a ready-made team is being chosen for.
     var fresh: NewProject?
     /// «Stop this team…» asked: the project page shows its confirmation.
@@ -342,7 +344,7 @@ final class HubTeams: ObservableObject {
         guard let host = team(ref)?.host else { result = "This Mac runs no team: nothing to \(action.verb.rawValue)."; return }
         lastAction = action
         let went = sendTeam(host, action)
-        let what = action.verb == .wake ? "wake \(action.role ?? "the manager")" : action.verb.rawValue + " the team"
+        let what = action.verb == .wake ? "wake \(action.role ?? "the manager")" : action.verb == .rolesResume ? "resume every role you paused" : action.verb.rawValue + " the team"
         result = went ? "Sent to \(host): \(what)." : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
         Diagnostics.log("teams: \(action.verb.rawValue) \(action.project)\(action.role.map { "/" + $0 } ?? "") → \(host): \(went ? "sent" : "not sent")")
     }

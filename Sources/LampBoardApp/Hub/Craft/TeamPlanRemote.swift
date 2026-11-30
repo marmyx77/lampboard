@@ -139,6 +139,7 @@ struct HubTeamPlanRemote: View {
         teams.said(said.text)
         guard said.done else { return why = said.text.isEmpty ? "Not added." : said.text }
         teams.reload(ref)
+        if paused { teams.addedPaused.insert(ref) }
         done(ref)
     }
 }

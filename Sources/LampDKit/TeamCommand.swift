@@ -299,6 +299,8 @@ extension TeamCommand {
         case .stop: return stop(paths: paths, project: action.project, now: now)
         case .resume: return resume(paths: paths, project: action.project, now: now)
         case .wake: return queueWake(paths: paths, project: action.project, role: action.role, now: now)
+        // A role's life is lane roles' (p-roles): this lampd says so, and changes nothing.
+        case .rolePause, .roleResume, .roleRetry, .roleEnd, .rolesResume: return Output(text: "lampd here does not do this yet", code: 2)
         }
     }
 
