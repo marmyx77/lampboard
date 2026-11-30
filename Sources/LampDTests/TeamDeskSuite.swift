@@ -44,7 +44,8 @@ enum TeamDeskSuite {
         process.environment = environment
         process.standardOutput = out; process.standardError = err; process.standardInput = stdin
         do { try process.run() } catch { return (98, "", "\(error)") }
-        if let input { stdin.fileHandleForWriting.write(Data(input.utf8)) }
+        // One refused before it reads says so, and leaves its input unread.
+        if let input { try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
         try? stdin.fileHandleForWriting.close()
         let o = out.fileHandleForReading.readDataToEndOfFile(), e = err.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
