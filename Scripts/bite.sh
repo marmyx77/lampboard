@@ -976,6 +976,13 @@ s = open(p).read()
 open(p, "w").write(s.replace('if case .agent(let why) = caller() { return "--device', 'if case .agent(let why) = caller(), why.isEmpty { return "--device', 1))
 PY
 
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "a full disk taken for a payload too large" "a full disk waits in a lane of its own" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if storage.contains(where: { failure.detail.contains($0) || failure.cause == $0 }) { return .storage }', 'if storage.isEmpty { return .storage }', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift

@@ -150,7 +150,7 @@ enum CodexRunSuite {
             }
             for adapter in [TaskAdapter.command, .process, .http, TaskAdapter(rawValue: "mine")] { t.expectEqual(why(adapter), "\(adapter.rawValue) is the person's to start") }
             t.expectNil(why(.claude))
-            t.expectNil(why(.claude, configDir: "/c"), "as it was")
+            t.expectEqual(why(.claude, configDir: "/c"), "configDir is the person's to ask", "another account of Claude's too (E-C1, D370)")
             t.expectNil(why(.codex))
             t.expectEqual(why(.codex, configDir: "/c"), "configDir is the person's to ask", "a home of its own holds what Codex runs outside its sandbox")
             for (name, ok) in [("search", true), ("fastMode", true), ("readOnly", true), ("network", true), ("bypassSandbox", false), ("extraArgs", false), ("later", false)] {
