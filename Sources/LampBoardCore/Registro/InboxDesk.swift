@@ -163,6 +163,9 @@ public struct InboxGroups: Sendable {
             case .due:
                 let dx = x.due(calendar: calendar) ?? .distantFuture, dy = y.due(calendar: calendar) ?? .distantFuture
                 if dx != dy { return dx < dy }
+                // What holds the most work first (A-A17).
+                let hx = x.facts?.holds ?? 0, hy = y.facts?.holds ?? 0
+                if hx != hy { return hx > hy }
                 let lx = x.level(now: now, calendar: calendar), ly = y.level(now: now, calendar: calendar)
                 if lx != ly { return lx > ly }
                 if Self.born(x) != Self.born(y) { return Self.born(x) > Self.born(y) }

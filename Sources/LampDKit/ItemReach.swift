@@ -32,6 +32,8 @@ public struct ItemReach: Sendable {
     let woken: Set<String>
     /// The items a deferred task waits on: its resume carries their answers.
     let awaited: Set<String>
+    /// The tasks each item holds: deferred, waiting on it.
+    let holds: [String: Int]
     let claude: String
     /// The roles that may not be given work, by `project/role`, and why.
     let refused: [String: String]
@@ -51,12 +53,17 @@ public struct ItemReach: Sendable {
         var ran: [String: String] = [:]
         let snapshot = TaskLedger(paths: paths).snapshot()
         var awaited: Set<String> = []
+        var holds: [String: Int] = [:]
         for record in snapshot.all {
-            if record.status == .deferred { awaited.formUnion(record.waitingOn) }
+            if record.status == .deferred {
+                awaited.formUnion(record.waitingOn)
+                for item in Set(record.waitingOn) { holds[item, default: 0] += 1 }
+            }
             guard let team = record.team, let session = snapshot.runs[record.id]?.reversed().compactMap(\.session).first else { continue }
             ran["\(team.project)/\(team.role)"] = session
         }
         self.ran = ran
+        self.holds = holds
         self.awaited = config.executor ? awaited : []
         woken = config.executor ? Set(teams.projects.compactMap { project, team in
             config.teams.contains(project) && team.mode == .org ? team.director.map { "\(project)/\($0)" } : nil
@@ -77,14 +84,32 @@ public struct ItemReach: Sendable {
         let changed = (try? DecisionDesk(paths: paths).changed()) ?? [:]
         return RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
                                      stopped: RegistroSwitches(paths: paths).stopped, language: LanguageFile.chosen(paths),
-                                     route: { reach.route($0) }, targets: { reach.targets(project: $0) },
+                                     route: { reach.route($0) }, targets: { reach.targets(project: $0) }, holds: { reach.holds[$0.item.id] ?? 0 },
                                      request: { entry in forms[entry.item.id].map { RequestFacts.whole(RequestDesk.settled($0, as: entry), preparing: preparing.contains(entry.item.id), changed: changed[entry.item.id]) } })
     }
 
     /// A page of the done items.
     public static func done(paths: LampDPaths, _ query: DoneQuery, now: Date) -> DonePage {
+        if query.view == RunLines.view { return runs(paths: paths, query) }
         let state = RegistroStore(paths: paths).state()
         return DonePage.of(query, state: state, context: context(paths: paths, state: state, now: now, heartbeat: nil))
+    }
+
+    /// Done › Runs: the runs that went wrong, why, and what came of it (A-A30).
+    static func runs(paths: LampDPaths, _ query: DoneQuery) -> DonePage {
+        guard Store.exists(paths), let store = try? Store.open(paths),
+              let (runs, executions) = try? store.read({ tx in (try tx.all(Engine.Run.self), try tx.all(Engine.Execution.self)) }) else {
+            return DonePage(rows: [], next: nil, total: 0)
+        }
+        let lines = runs.map { RunHistory.Run(id: $0.id, task: $0.execution, state: $0.state, errorFamily: $0.errorFamily, errorCode: $0.errorCode,
+                                               at: $0.endedAt ?? $0.updatedAt) }
+        var status: [String: String] = [:], titles: [String: String] = [:], projects: [String: String] = [:]
+        for execution in executions {
+            status[execution.id] = execution.status
+            titles[execution.id] = PlainText.line(execution.spec.instructions.split(separator: "\n").first.map(String.init) ?? execution.id)
+            projects[execution.id] = execution.project ?? ""
+        }
+        return RunLines.page(lines, tasks: status, titles: titles, projects: projects, query: query)
     }
 
     // MARK: - Conversations

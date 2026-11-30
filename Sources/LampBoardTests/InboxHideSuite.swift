@@ -217,6 +217,12 @@ enum InboxHideSuite {
         },
 
         TestCase("What cannot be withdrawn says what to do instead") { t in
+            let form = RegistroInbox(state: state([asked]), context: .init(now: R.at(1), heartbeat: R.at(1), request: { _ in
+                RequestFacts(kind: "request_confirmation", state: "pending")
+            }))
+            let row = RegistroInboxJSON.payload(form).rows.first { $0.id == "q" }
+            t.expect(row?.facts?.verbs.contains("withdraw") == false, "a request is not withdrawn: it is skipped")
+            t.expectEqual(row?.facts?.noWithdraw, ItemFacts.requestWithdraw)
             func why(_ kind: ItemKind, _ options: [ItemOption] = []) -> String? {
                 state([ev(0, .created(R.item("q", kind, identity: "q", options: options, every: kind == .problem ? 300 : nil)))])["q"]!.withdrawRefusal
             }

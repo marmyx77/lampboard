@@ -8631,7 +8631,9 @@ fifty more. The order is held while the person works on it (`OrderPin`). Letters
   put away by a press; what the person did themselves, on any device, is not.
 - A source is worked out from what an item is (`AttentionSource`), so old items have one.
 - Somebody's work that is stopped is in Waiting, asked by the page, and not counted.
-- The runs of Done, the agents that may put away, and the proposal to put away several wait for
+- Done › Runs is a page of Done (`view` `runs`), the runs that went wrong as rows. An item that
+  deferred tasks wait on says «holds N tasks» and comes first after the deadlines.
+- The agents that may put away, the proposal to put away several, and «Comes with it» wait for
   their engines (integration notes): nothing of them is drawn.
 
 **Why.** Sixty items in one order are one long row to read.

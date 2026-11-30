@@ -2045,6 +2045,22 @@ s = open(p).read()
 open(p, "w").write(s.replace('calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day))', 'Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day).addingTimeInterval(-TimeInterval(calendar.timeZone.secondsFromGMT(for: day))))', 1))
 PY
 
+# Done › Runs pages by its cursor: none twice, none missing (A-A30).
+protect Sources/LampBoardCore/Attention/RunLines.swift
+attack_platform Scripts/test-linux.sh "a page of runs that starts again" "none twice, none missing" <<'PY'
+p = "Sources/LampBoardCore/Attention/RunLines.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let page = RunHistory.page(runs, tasks: tasks, before: before,', 'let page = RunHistory.page(runs, tasks: tasks, before: before == nil ? nil : nil,', 1))
+PY
+
+# What holds the most work comes first (A-A17).
+protect Sources/LampBoardCore/Registro/InboxDesk.swift
+attack_platform Scripts/test-linux.sh "what holds work ordered by age alone" "what holds the most comes first" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if hx != hy { return hx > hy }', 'if hx != hy, hx < 0 { return hx > hy }', 1))
+PY
+
 # Red on Waiting is only what did not arrive (D201).
 protect Sources/LampBoardCore/Registro/InboxList.swift
 attack_platform Scripts/test-linux.sh "a red number for what merely waits" "waiting is not red" <<'PY'

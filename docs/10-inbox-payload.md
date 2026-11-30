@@ -241,10 +241,13 @@ what it can first (`QuestionPattern`).
 | `noWithdraw` | why it is not withdrawn, and what to do instead |
 | `waiting` | of a `blocked` view: what it waits for |
 | `holder` | who has it, by id |
+| `holds` | the tasks deferred on it, while it is open: «holds 4 tasks», the heaviest first |
 
 No Inbox carries `place.view` `archived` (put away) or `blocked` (somebody's stopped work, with
 somebody): both are pages of `inbox.done`, as `expired`. Its query has `outcome` (`answered`,
 `approved`, `declined`, `withdrawn`, `expired`, `without`, `done`), `agent`, `source` and `since`.
+`view` `runs` (`payload.can` `runs`) is Done › Runs: the runs that went wrong, a row each, with
+why it stopped and what came of it in `facts.result`, a hundred a page at most (A-A30).
 A row nothing new is in, and one of source `lim` that asks nothing, are in no `counts`.
 In `thread`, `what` is also `withdraw` (the person's, with why) and `askedback`.
 

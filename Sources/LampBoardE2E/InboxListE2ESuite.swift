@@ -71,7 +71,7 @@ enum InboxListE2ESuite {
                 a.expectEqual(machine.text("kind"), "Archived")
                 let id = String(first.dropFirst(5))
                 machine.happen(.said(item: id, message: ItemMessage(id: "r", by: "agent", name: "director", text: "It moved.", at: Date()), back: nil))
-                a.expect(wait(4) { tabs() == "To do 15" }, "back by itself: \(tabs()) \(machine.list("list")) \(machine.list("tombs"))")
+                a.expect(wait(4 + InboxHides.grace) { tabs() == "To do 15" }, "back by itself, within the grace of a hide: \(tabs()) \(machine.list("list")) hides \(machine.list("hides")) machine \(machine.state[id].map { "archive \($0.archive != nil) back \($0.cameBackAt.map { "\($0)" } ?? "-") agent words \($0.thread.filter { $0.message.by == "agent" }.count)" } ?? "-")")
                 machine.press(["view": "todo", "choose": first])
                 a.expectEqual(machine.text("why"), "It changed, so it is back.")
             },
