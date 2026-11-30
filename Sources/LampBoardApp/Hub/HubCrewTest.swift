@@ -177,7 +177,7 @@ final class HubCrewTestMachine {
 
     /// What the team pages show and asked.
     static func report(_ teams: HubTeams) -> [String: Any] {
-        var out: [String: Any] = ["sent": shared.sent.suffix(20), "asked": shared.asked.suffix(40).map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") + ($0.task.map { " " + $0 } ?? "") }]
+        var out: [String: Any] = ["sent": Array(shared.sent.suffix(20)), "asked": shared.asked.suffix(40).map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") + ($0.task.map { " " + $0 } ?? "") }]
         if let spend = teams.spend {
             out["usage"] = ["tab": spend.wish.tab.rawValue, "link": SpendPage.link(spend.cards.map(\.card)).text,
                             "cards": SpendPage.ordered(spend.cards.map(\.card)).map { card -> String in
