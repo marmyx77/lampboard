@@ -136,6 +136,10 @@ let suites: [TestSuite] = [
     BudgetEdgeSuite.suite,
     CostEdgeSuite.suite,
     NodeTodaySuite.suite,
+    AgentAnswerSuite.suite,
+    AnswerCapSuite.suite,
+    AgentPlacesSuite.suite,
+    RuntimeQuestionTeeSuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),
 ]

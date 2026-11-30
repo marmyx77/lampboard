@@ -167,6 +167,10 @@ public struct ItemRequest: Sendable, Equatable {
     public var payload: Payload
     /// The payload as it was written.
     public var json: Engine.JSON
+    /// Who may answer it, as its agent asks (A-I20); nil, what its kind is when nobody asks.
+    public var resolverPolicy: ResolverPolicy? = nil
+    /// The one agent it is addressed to, `<project>/<role>` (A-I21): only it, or the person, answers.
+    public var addressee: String? = nil
 
     /// A word of the person's on it takes its place (A-I11); no, unless it says so.
     public var supersedeOnWord: Bool { if case .object(let fields) = json { return fields["supersedeOnUserComment"] == .bool(true) }; return false }

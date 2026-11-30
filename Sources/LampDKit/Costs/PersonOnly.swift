@@ -21,6 +21,8 @@ public enum PersonOnly {
         case ("devices", "add"), ("devices", "revoke"): what = "give or take away a device's key"
         case ("resume", _): what = "lift a STOP"
         case ("away", _): what = "say where they are"
+        case ("places", let verb?) where verb != "list": what = "change where an agent's files may come from"
+        case ("answers", let verb?) where verb != "list": what = "change who may answer a project's requests"
         default: return nil
         }
         return refusal(caller(), to: what)

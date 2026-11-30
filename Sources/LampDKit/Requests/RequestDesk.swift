@@ -85,10 +85,17 @@ public struct RequestDesk {
         if let key = item.identityKey, let open = registro.all.last(where: { $0.item.identityKey == key && $0.isOpen }) {
             return .refused("\(open.item.id) asks this already under the same --identity: withdraw it first, or ask without --identity")
         }
+        // Who may answer it, held as it was asked (A-I20), and the one agent it is for (A-I21).
+        let resolver: String
+        switch resolverColumn(request, item: item, by: asker) {
+        case .failure(let no): return .refused(no.description)
+        case .success(let column): resolver = column
+        }
         var row = Engine.Request(item: item.id, project: item.owner.project, kind: request.kind, payload: Self.stored(request),
-                                 continuation: request.continuation, resolver: "person", sourceRun: request.sourceRun,
+                                 continuation: request.continuation, resolver: resolver, sourceRun: request.sourceRun,
                                  idempotencyKey: request.idempotencyKey, at: now)
         row.sourceComment = request.sourceComment
+        row.addressee = request.addressee
         // The same key again is the first one's, whatever its file is at by now; a new request is
         // bound before the write, where nothing is slow.
         let known = try request.idempotencyKey.map { key in
@@ -108,7 +115,8 @@ public struct RequestDesk {
         if try Self.task(of: row, tx) != .open { throw NotProposed(why: "its task is closed: nothing is asked for it any more") }
         if let held = try held(request, row, registro, by: asker, tx, now: now) { return held }
         if request.idempotencyKey != nil {
-            let same = ["kind", "payload", "continuation", "resolver", "schemaVersion", "sourceComment"]
+            // What it asked of who answers is in its payload: a cap changed since is no other request.
+            let same = ["kind", "payload", "continuation", "schemaVersion", "sourceComment"]
             switch try tx.insertOnce(row, unique: ["project", "idempotencyKey"], same: same) {
             case .inserted: break
             case .same(let known):
@@ -181,6 +189,8 @@ public struct RequestDesk {
         if let subject = request.subject { fields["subject"] = .string(subject) }
         if request.parallel { fields["parallel"] = .bool(true) }
         if let bundle = request.bundle { fields["bundle"] = bundle }
+        if let policy = request.resolverPolicy { fields["resolverPolicy"] = .string(policy.rawValue) }
+        if let addressee = request.addressee { fields["addressee"] = .string(addressee) }
         return .object(fields)
     }
 

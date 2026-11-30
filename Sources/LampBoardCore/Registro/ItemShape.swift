@@ -200,7 +200,8 @@ public struct ItemPlace: Codable, Sendable, Hashable {
     /// - Parameters:
     ///   - inHand: somebody is on it: its conversation runs.
     ///   - historical: a question overtaken by a newer word of the person's (A-I18).
-    public static func of(_ entry: RegistroState.Entry, trip: ItemTrip?, inHand: Bool, historical: Bool = false, now: Date) -> ItemPlace {
+    ///   - withAgent: a request another agent answers first (A-I21).
+    public static func of(_ entry: RegistroState.Entry, trip: ItemTrip?, inHand: Bool, withAgent: Bool = false, historical: Bool = false, now: Date) -> ItemPlace {
         let ask = ItemAsk.of(entry.item)
         let folded = trip?.state == ItemTrip.noWord ? true : nil
         if trip?.kind == .stuck { return ItemPlace(ask, .waiting, .stuck) }
@@ -218,7 +219,7 @@ public struct ItemPlace: Codable, Sendable, Hashable {
         case .decided, .delivered, .readyToTry: return ItemPlace(ask, .done, .told)
         default: break
         }
-        if entry.isWithAgent { return ItemPlace(ask, .waiting, .agent, folded: folded) }
+        if entry.isWithAgent || withAgent { return ItemPlace(ask, .waiting, .agent, folded: folded) }
         // Its agent answered the newer word, and asked nothing again.
         if historical { return ItemPlace(ask, .waiting, .agent, folded: true) }
         if ask == .know, inHand { return ItemPlace(ask, .waiting, .agent) }

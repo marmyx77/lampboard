@@ -61,6 +61,7 @@ public struct RegistroRound {
         // The requests whose item another road closed.
         _ = try? RequestDesk(paths: paths).reconcile(store.state(), now: now)
         _ = try? RequestDesk(paths: paths).closeWithTask(store.state(), now: now)
+        _ = try? RequestDesk(paths: paths).cancelForGone(now: now)
         _ = try? RequestDesk(paths: paths).supersede(store.state(), now: now)
         _ = try? RequestDesk(paths: paths).markMoved(store.state())
         _ = try? DecisionDesk(paths: paths).freeWaiting(store.state(), now: now)

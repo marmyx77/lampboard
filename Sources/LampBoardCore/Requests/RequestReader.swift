@@ -20,8 +20,11 @@ extension ItemRequest {
         let comment = shape.text("sourceComment", max: 255, min: 1)
         let subject = shape.text("subject", max: 255, min: 1)
         let parallel = shape.flag("parallel") ?? false
-        // One person answers: no request another agent may answer yet (A-I20).
-        if let who = shape.text("resolver", max: 80), who != "person" { shape.fail("resolver", "is person: only the person answers a request") }
+        // Who may answer it (A-I20): `resolver: person` of before is the person's, as `human_only` is.
+        if let who = shape.text("resolver", max: 80), who != "person" { shape.fail("resolver", "is person; who else may answer is resolverPolicy") }
+        let policy = shape.choice("resolverPolicy", ResolverPolicy.self)
+        let addressee = shape.text("addressee", max: 160, min: 1)
+        if let addressee, !ResolverPolicy.isAgentName(addressee) { shape.fail("addressee", "is <project>/<role>: one agent") }
         // Written by `item new --bundle`, never by a request of its own.
         let bundle = strict ? nil : shape.raw("bundle")
         let payload = kind.flatMap { kind in shape.object("payload") { Self.payload(kind, $0) } }
@@ -32,7 +35,8 @@ extension ItemRequest {
         guard problems.isEmpty, let payload, let kind, let body = shape.raw("payload") else { return (nil, problems) }
         return (ItemRequest(title: title?.nilIfEmpty, summary: summary?.nilIfEmpty, idempotencyKey: key,
                             continuation: continuation ?? kind.defaultContinuation, sourceRun: run, sourceComment: comment,
-                            subject: subject, parallel: parallel, bundle: bundle, payload: payload, json: body), [])
+                            subject: subject, parallel: parallel, bundle: bundle, payload: payload, json: body,
+                            resolverPolicy: policy, addressee: addressee), [])
     }
 
     static func payload(_ kind: Engine.RequestKind, _ shape: RequestShape) -> Payload? {

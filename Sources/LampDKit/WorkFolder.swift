@@ -1,8 +1,8 @@
 import Foundation
 import LampBoardCore
 
-/// Where the files an agent puts before the person may come from: its own work's folder, and
-/// never the one it names. `lampd` reads with the person's own rights, and an agent may have
+/// Where the files an agent puts before the person may come from: its own work's folder, or a
+/// place the person allows (D401), and never the one it names. `lampd` reads with the person's own rights, and an agent may have
 /// been given fewer.
 public struct WorkFolder: Sendable {
     let paths: LampDPaths
@@ -25,8 +25,12 @@ public struct WorkFolder: Sendable {
         if let home = TargetReader.real(paths.home), real.hasPrefix(home + "/"), Self.isHidden(String(real.dropFirst(home.count + 1))) {
             return "\(folder) is a folder a program keeps for itself: a file is asked about in its project's folder"
         }
+        // What the person allows besides (D401): the rule off, or one of their places.
+        let rules = AgentRulesFile(paths: paths).load()
+        if !rules.places.on { return nil }
+        if rules.folders(home: paths.home).contains(where: { real == $0 || real.hasPrefix($0 + "/") }) { return nil }
         if let own = runs() {
-            guard let root = TargetReader.real(own), real == root || real.hasPrefix(root + "/") else { return "\(folder) is not in this run's folder" }
+            guard let root = TargetReader.real(own), real == root || real.hasPrefix(root + "/") else { return "\(folder) is not in this run's folder, nor in a place the person allows (lampd places list)" }
             return nil
         }
         // The project's own folder, as this machine registered it (verifier four on A-W12): a part of a
@@ -35,7 +39,7 @@ public struct WorkFolder: Sendable {
         let home = TargetReader.real(paths.home)
         let roots = Self.registered(project, paths: paths).filter { root in home.map { !($0 == root || $0.hasPrefix(root == "/" ? root : root + "/")) } ?? true }
         guard !roots.isEmpty else { return "\(project) has no folder registered here: lampd projects attach -- <its folder>" }
-        return roots.contains { real == $0 || real.hasPrefix($0 + "/") } ? nil : "\(folder) is not in \(project)'s folder"
+        return roots.contains { real == $0 || real.hasPrefix($0 + "/") } ? nil : "\(folder) is not in \(project)'s folder, nor in a place the person allows (lampd places list)"
     }
 
     /// The folder of the task a run is of.

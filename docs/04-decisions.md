@@ -9998,3 +9998,73 @@ permission to publish.
 **Why.** A task that needed the person's eye on its copy closed because the file was there.
 
 **Signal to revisit.** Reviews asked and never given, holding work that is otherwise finished.
+
+## D400 · Agents answer one another's requests across projects, by each request's rule
+
+**Decided.** The agents of one machine are one company, as Paperclip's are, so a request of one
+project may be answered by a run of another. Each request says who may answer it: `anyone`,
+`not_creator` or `human_only` (Paperclip's three). If it says nothing it is the person's: theirs is
+`anyone` by kind, but here every kind is the person's until the request asks otherwise. What
+`lampd` carries out (a `decision`), a review the project requires, and a bundle are always the
+person's (governed). A cap of the person's, per project or for all, narrows a request and never
+widens it. The requested and effective policy, where it came from and why are kept on the row when
+the request is asked, and nothing changes them after. An agent answers with `lampd item reply`, and
+only from a run `lampd` started: its role and its run come from `RunScope` and the run's token,
+never from what it writes. The person changes the cap with `lampd answers cap`, and no agent does,
+by any road `Caller` sees. A request may be addressed to one role of this machine. Then only that
+role or the person answers it, and it waits in the person's Waiting, not in front of them. It is
+refused when it is addressed to the asker itself, to a role that is not there, to one that is paused,
+or when it is governed. It is cancelled (`addressee_deleted`) when its role is removed, and it is the
+person's again while that role is paused. Never an agent's: money, permissions, the person's own
+files, or a step only they can take.
+
+**Why.** The owner asked for parity with Paperclip here (30 November): agents talk across projects,
+and the request says who may answer it.
+
+**Signal to revisit.** An agent answering requests whose answer it could not know, or the person
+finding answers in their Inbox that no agent should have given.
+
+## D401 · Where an agent's files may come from is a setting of the person's
+
+**Decided.** The rule of D288 stays on. A file an agent delivers or asks about comes from its run's
+folder or its project's registered folder. It may also come from a list of places the person allows.
+That list starts with `~/_input`, where this machine's deliveries to the person's Mac go. The person
+adds and removes places (`lampd places add|remove -- <folder>`) and may turn the rule off
+(`lampd places off`). Off, a file may come from any folder but the home folder itself, one above it,
+and the folders programs keep for themselves. The home folder, a folder above it and a hidden folder
+are never places. A rules file that cannot be read is the strictest rule: no places, and every
+request the person's. Only the person changes the setting.
+
+**Why.** The owner often asks sessions on another machine to save files for them in a folder of
+theirs. The registered-folder rule refused those files.
+
+**Signal to revisit.** A place that turns out to hold what no agent should hand over.
+
+## D402 · A run answers at most twenty requests of other tasks
+
+**Decided.** Paperclip's per-run cross-issue cap, for answers: a run answers at most 20 requests that
+are not of its own task. Its own task's requests and the person's answers do not count. One answer
+takes one place, once. The count and the answer are taken under one lock, so two answers at once
+cannot pass the cap. Past it, or when the count cannot be read, nothing is written, and the refusal
+names the boundary, who can act and what to do (end the run, answer in the next one). There is no
+week of logging first, as theirs had.
+
+**Why.** An `anyone` request is not a licence for one run to answer every request of the machine.
+
+**Signal to revisit.** Runs that need more than twenty answers and are always stopped by the cap.
+
+## D403 · A session's own question is an Inbox item too, and leaves it once answered
+
+**Decided.** When the hooks' port of `lampd` hears a session's `AskUserQuestion` (the companion mod's
+`/question`), it files the same question as an Inbox item of the session's project, owned by that
+session, as well as passing it to the Mac as before. The same question again is the same item. A
+session that is not heard, so has no folder, files nothing. When the session goes on (a tool ends,
+the person writes, the turn stops or the session ends), each of its questions leaves the queue. One
+still open closes as seen in the conversation, with no answer of the person's made up. One the person
+answered in the Inbox is settled, after its answer was carried to the session as any answer is.
+Nothing on this machine answers the session's dialog: the mod trusts only the Mac's signature.
+
+**Why.** The owner wants one queue of questions (30 November), and does not want an answered one to
+stay in the Inbox as waiting.
+
+**Signal to revisit.** A question answered in the Inbox while the session's own dialog still asks it.

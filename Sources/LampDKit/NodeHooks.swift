@@ -102,6 +102,9 @@ public final class NodeHooks: @unchecked Sendable {
 
     public var heldQuestions: [Held] { locked { Array(held.values) } }
 
+    /// The folder a session runs in, as its hooks said; nil for one not heard.
+    public func folder(of session: String) -> String? { locked { state.sessions[session]?.workspace.path } }
+
     // MARK: - With the files
 
     /// One look at the files: the file's `busy` lights a row the hooks left at

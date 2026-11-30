@@ -140,7 +140,7 @@ public enum AgentCommands {
         "item answer", "item seen", "item snooze", "item give", "item did", "item undo", "item run", "item split", "item close", "item settle",
         "item respond", "item skip", "item dismiss", "pattern",
         "item spoke", "item tick", "item wake", "item reopen", "item change", "item join", "item retry", "item attach", "item file",
-        "item message", "item relink", "item gone", "language",
+        "item message", "item relink", "item gone", "language", "places add", "places remove", "places on", "places off", "answers cap",
     ]
 
     static func isTheirs(_ verb: LampDArguments.Verb) -> Bool { !notTheirs.contains(verb.path.joined(separator: " ")) }

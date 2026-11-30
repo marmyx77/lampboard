@@ -96,15 +96,18 @@ public struct RunScope: Sendable, Equatable {
     static let byProject: Set<String> = ["new", "probe", "list", "prior", "stats"]
     /// By an item or by a product of one.
     static let byProduct: Set<String> = ["product"]
+    /// Another's request, of any project: whether it may is the request's own rule (A-I20).
+    static let byRequest: Set<String> = ["reply"]
     /// The one list: what a run is refused, what its program may call without asking, and what
     /// docs/09 says are read from here.
-    public static let itemVerbs: [String] = byItem.union(byProject).union(byProduct).sorted()
+    public static let itemVerbs: [String] = byItem.union(byProject).union(byProduct).union(byRequest).sorted()
 
     /// Why this command is not the run's, or nil. Looks at nothing it does not have to.
     /// - Parameters:
     ///   - state: the Registro, read only for a command that names an item.
     ///   - product: a product's item, by the product's id.
-    public func refusal(_ arguments: [String], state: () -> RegistroState, product: (String) -> String?) -> String? {
+    ///   - answerable: a request of another project this run may answer, by the request's rule.
+    public func refusal(_ arguments: [String], state: () -> RegistroState, product: (String) -> String?, answerable: (String) -> Bool = { _ in false }) -> String? {
         guard let (verb, rest) = LampDArguments.find(arguments) else { return nil }
         let name = verb.path.joined(separator: " ")
         // Its own hooks run inside it, whoever it is.
@@ -122,8 +125,15 @@ public struct RunScope: Sendable, Equatable {
             let item = o.value("item") ?? o.value("product").flatMap(product)
             return item.flatMap { refusal(item: $0, state()) }
         }
+        if Self.byRequest.contains(what) { return nil }
+        // The requests of every project it may answer: only those are listed.
+        if what == "list", o.flag("answerable") { return nil }
         if Self.byProject.contains(what) { return refusal(project: o.value("project"), name, o, state) }
-        if Self.byItem.contains(what) { return o.value("item").flatMap { refusal(item: $0, state()) } }
+        if Self.byItem.contains(what) {
+            // Read before it is answered: another project's request it may answer.
+            if what == "show", let id = o.value("item"), answerable(id) { return nil }
+            return o.value("item").flatMap { refusal(item: $0, state()) }
+        }
         return "\(name) is not one a run uses"
     }
 

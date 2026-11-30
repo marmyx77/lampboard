@@ -61,11 +61,16 @@ public struct RegistroInbox: Sendable {
         public var targets: @Sendable (String) -> [GiveTarget]
         /// The form an item asks with, as this machine keeps it.
         public var request: @Sendable (RegistroState.Entry) -> RequestFacts?
+        /// A request addressed to an agent that can be woken (A-I21): it waits on that agent, and the
+        /// person sees it in Waiting; one whose agent is paused or gone is the person's again.
+        public var withAgent: @Sendable (RegistroState.Entry) -> Bool
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
                     targets: @escaping @Sendable (String) -> [GiveTarget] = { _ in [] },
-                    request: @escaping @Sendable (RegistroState.Entry) -> RequestFacts? = { _ in nil }) {
+                    request: @escaping @Sendable (RegistroState.Entry) -> RequestFacts? = { _ in nil },
+                    withAgent: @escaping @Sendable (RegistroState.Entry) -> Bool = { _ in false }) {
+            self.withAgent = withAgent
             self.now = now
             self.heartbeat = heartbeat
             self.directorsDown = directorsDown
@@ -176,7 +181,7 @@ public struct RegistroInbox: Sendable {
     private static func dress(_ row: inout Row, _ entry: RegistroState.Entry, _ context: Context, route: ItemRoute?) {
         let trip = ItemTrip.of(entry, route: route, now: context.now)
         let asked = context.request(entry).flatMap { Engine.RequestKind(rawValue: $0.kind) }
-        row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live,
+        row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live, withAgent: entry.isOpen && context.withAgent(entry),
                                  historical: asked.map { RequestStanding.isHistorical(entry, kind: $0) } ?? false, now: context.now)
         row.facts = ItemFacts.of(entry, row: row, context, route: route, trip: trip)
     }
@@ -249,6 +254,11 @@ public struct RegistroInbox: Sendable {
             return row
         case .question, .onlyYou, .roleProposal, .quotaExhausted:
             if item.source.via == "net", now.timeIntervalSince(entry.openedAt) < netDelay { return nil }
+            // Another agent's to answer first: in Waiting, not in front of the person.
+            if item.kind == .question, context.withAgent(entry) {
+                row.section = .fyi
+                return row
+            }
             row.section = .needsYou
             row.mark = .amber
             if let deadline = item.deadline { row.time = deadline }
