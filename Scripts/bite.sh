@@ -1001,7 +1001,7 @@ protect Sources/LampDKit/Caller+Door.swift
 attack_platform Scripts/test-lampd.sh "a login server of the person's own account taken for a door" "the user's half alone" <<'PY'
 p = "Sources/LampDKit/Caller+Door.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('$0.systemProgram && $0.root && $0.exe', '$0.systemProgram && $0.exe', 1))
+open(p, "w").write(s.replace('hop.systemProgram && hop.root && hop.exe', 'hop.systemProgram && hop.exe', 1))
 PY
 
 chapter "A role tested, a role held"

@@ -15,6 +15,8 @@ public enum Caller: Equatable, Sendable {
     static let variables = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "LAMPBOARD_RUN_MARK", "LAMPBOARD_RUN_ID",
                             "LAMPBOARD_RUN_PROJECT", "LAMPBOARD_RUN_ROLE", "LAMPBOARD_RUN_TOKEN", "CODEX_SANDBOX", "OPENCODE"]
     static let programs: Set<String> = ["claude", "codex", "opencode", "agy"]
+    /// Servers whose panes anybody of the account can type in.
+    static let multiplexers: Set<String> = ["tmux", "screen", "SCREEN", "zellij", "abduco", "dtach"]
 
     /// - Parameters:
     ///   - cgroup: this process's cgroup, empty where there is none.
@@ -25,12 +27,21 @@ public enum Caller: Equatable, Sendable {
     ///
     /// Fail closed (D267): what cannot be shown to be the person's own hands is an agent's. Not
     /// seen as a run is never the person.
+    ///   - orphaned: its chain of parents ends at the machine's first process or the user's manager
+    ///     (`setsid -f`, a server's child), so who started it cannot be read above it.
+    ///   - login: a login of the system's own (root's sshd, login, tailscaled) is above it.
     public static func of(environment: [String: String], cgroup: String, ancestors: [String], apart: Bool = false,
-                          parentCgroup: String? = nil, unreadable: Bool = false) -> Caller {
+                          parentCgroup: String? = nil, unreadable: Bool = false, orphaned: Bool = false, login: Bool = false) -> Caller {
         if let name = variables.first(where: { !(environment[$0] ?? "").isEmpty }) { return .agent("run from an agent's session: \(name) is set") }
         if cgroup.contains(TaskExecutor.unitPrefix) { return .agent("run inside a role's run") }
         if let program = ancestors.first(where: programs.contains) { return .agent("run by \(program)") }
         if let unit = foreignUnit(cgroup) { return .agent("run by \(unit), a unit of the user's manager") }
+        // A pane of a terminal server is anybody's who can write to it: a run of the person's tmux
+        // types there as well as they do (verify6, E-X3).
+        if let server = ancestors.first(where: { name in multiplexers.contains { name == $0 || name.hasPrefix($0 + ":") } }) {
+            return .agent("run in a pane of \(server): who typed in it cannot be told; the person's own words come from a login of theirs, the Inbox or the Mac")
+        }
+        if orphaned, !login { return .agent("its parents reach the machine's or the user's manager with no login of the person's on the way: who started it cannot be told") }
         if apart { return .agent("run in a user namespace of its own") }
         if unreadable { return .agent("what /proc says of it cannot be read") }
         let root = "0::/"
@@ -60,11 +71,12 @@ public enum Caller: Equatable, Sendable {
         let hasProc = FileManager.default.fileExists(atPath: "/proc/self")
         let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8))
         let parent = getppid()
+        let origin = Self.origin(of: ProcessInfo.processInfo.processIdentifier)
         return of(environment: environment, cgroup: cgroup ?? "", ancestors: ancestors(of: ProcessInfo.processInfo.processIdentifier),
                   apart: hasProc && isApart(map: try? String(contentsOfFile: "/proc/self/uid_map", encoding: .utf8),
                                             own: link("/proc/self/ns/user"), first: link("/proc/1/ns/user")),
                   parentCgroup: parent > 1 ? try? String(contentsOfFile: "/proc/\(parent)/cgroup", encoding: .utf8) : nil,
-                  unreadable: hasProc && cgroup == nil)
+                  unreadable: hasProc && cgroup == nil, orphaned: origin.orphaned, login: origin.login)
     }
 
     private static func link(_ path: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: path) }

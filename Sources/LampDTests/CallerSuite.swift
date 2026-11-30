@@ -13,7 +13,8 @@ enum CallerSuite {
 
     static let suite = TestSuite("lampd: who speaks, fail closed", [
         TestCase("the person at a terminal, and in a container with no namespaces of its own, is the person") { t in
-            t.expectEqual(Caller.of(environment: ["TERM": "xterm"], cgroup: pane, ancestors: ["bash", "tmux: server"], parentCgroup: pane), .person)
+            t.expectEqual(Caller.of(environment: ["TERM": "xterm"], cgroup: "0::/user.slice/user-1000.slice/session-3.scope", ancestors: ["bash", "sshd-session", "sshd-session", "sshd"],
+                                    parentCgroup: "0::/user.slice/user-1000.slice/session-3.scope", orphaned: true, login: true), .person, "a login of theirs")
             t.expectEqual(Caller.of(environment: [:], cgroup: "0::/", ancestors: ["bash"], parentCgroup: "0::/"), .person)
             t.expectEqual(Caller.current(environment: [:]), .person, "this container: an identity map, its cgroup root and its parent's")
         },
@@ -37,6 +38,60 @@ enum CallerSuite {
                                   ("0::/system.slice/docker-1.scope", "a container")] {
                 t.expectEqual(Caller.of(environment: [:], cgroup: cgroup, ancestors: ["bash"], parentCgroup: cgroup), .person, why)
             }
+        },
+        TestCase("a pane of the person's tmux, and a chain that ends at a manager with no login on the way, are nobody's (verify6, E-X3: a run asked tmux for a window)") { t in
+            // `tmux -S <the person's socket> new-window 'env -u CLAUDECODE lampd team wake …'` from a role's unit: the window is the server's child.
+            for server in ["tmux: server", "tmux", "screen", "zellij"] {
+                t.expect(Caller.of(environment: [:], cgroup: pane, ancestors: ["bash", server], parentCgroup: pane, orphaned: true, login: false) != .person, server)
+                t.expect(Caller.of(environment: [:], cgroup: pane, ancestors: ["bash", server, "bash", "sshd-session", "sshd"], parentCgroup: pane, orphaned: true, login: true) != .person,
+                         "\(server) even with a login above it: the pane is anybody's")
+            }
+            t.expect(Caller.of(environment: [:], cgroup: pane, ancestors: [], parentCgroup: pane, orphaned: true) != .person, "setsid -f and env -i: reparented, no login")
+            t.expect(Caller.of(environment: [:], cgroup: pane, ancestors: ["systemd"], parentCgroup: pane, orphaned: true) != .person)
+            t.expectEqual(Caller.of(environment: [:], cgroup: "0::/", ancestors: ["bash"], parentCgroup: "0::/", orphaned: false), .person, "a container's own exec, whose chain ends at nobody")
+        },
+        TestCase("the real lampd: a person's verb under a program named tmux, and from a process left to the first one, is refused") { t in
+            guard let m = RunCircuitSuite.machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            _ = TaskRunnerSuite.script(in: m.home + "/bin", "tmux", "\"$@\"; exit $?")
+            t.expectEqual(m.call(["stop"]).code, 0, "the person stops")
+            let tmux = Process(), out = Pipe()
+            tmux.executableURL = URL(fileURLWithPath: m.home + "/bin/tmux")
+            tmux.arguments = ["/bin/sh", "-c", "'\(m.lampd)' resume; echo rc=$?"]
+            tmux.environment = m.environment
+            tmux.standardOutput = out
+            tmux.standardError = out
+            try? tmux.run()
+            tmux.waitUntilExit()
+            let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            t.expect(said.contains("rc=1") && said.contains("a pane of"), said)
+            t.expect(RegistroSwitches(paths: m.paths).stopped, "the Stop holds")
+            // Left to the first process: no parent of it says who.
+            let script = "setsid -f /bin/sh -c 'sleep 0.5; env -i HOME=\(m.home) LAMPBOARD_HOME=\(m.home) PATH=/usr/bin:/bin \(m.lampd) resume > \(m.home)/esc 2>&1' < /dev/null > /dev/null 2>&1"
+            let escape = Process()
+            escape.executableURL = URL(fileURLWithPath: "/bin/sh")
+            escape.arguments = ["-c", script]
+            try? escape.run()
+            escape.waitUntilExit()
+            for _ in 0..<40 where FakeCodex.read(m.home, "esc").isEmpty { usleep(100_000) }
+            t.expect(FakeCodex.read(m.home, "esc").contains("who started it cannot be told"), FakeCodex.read(m.home, "esc"))
+            t.expect(RegistroSwitches(paths: m.paths).stopped, "the Stop still holds")
+            // verify3 at 143a8256: from an agent's session, a detached answer as the person's phone; and nohup with disown.
+            let q = m.call(["item", "new", "--kind", "question", "--project", "att", "--title", "Delete?", "--detail", "d", "--option", "yes=Yes", "--option", "no=No", "--if-nothing", "nothing"])
+                .out.split(separator: "\n").first.map(String.init) ?? ""
+            let env = "env -i HOME=\(m.home) LAMPBOARD_HOME=\(m.home) PATH=/usr/bin:/bin \(m.lampd)"
+            for (name, road) in [("esc2", "setsid -f /bin/sh -c 'sleep 0.5; \(env) item answer --item \(q) --option yes --device iphone > \(m.home)/esc2 2>&1' < /dev/null > /dev/null 2>&1"),
+                                 ("esc3", "nohup /bin/sh -c 'sleep 0.5; \(env) item answer --item \(q) --option yes --device iphone > \(m.home)/esc3 2>&1' < /dev/null > /dev/null 2>&1 & disown 2>/dev/null; exit 0")] {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/bin/bash")
+                p.arguments = ["-c", road]
+                p.environment = m.environment.merging(["CLAUDECODE": "1"]) { $1 }
+                try? p.run()
+                p.waitUntilExit()
+                for _ in 0..<40 where FakeCodex.read(m.home, name).isEmpty { usleep(100_000) }
+                t.expect(FakeCodex.read(m.home, name).contains("who started it cannot be told"), "\(name): \(FakeCodex.read(m.home, name))")
+            }
+            t.expect(m.state[q]?.isOpen == true, "the person's question is still theirs")
         },
         TestCase("setsid -f: reparented to the user's manager, no variable, no agent above, still in the run's unit") { t in
             t.expect(Caller.of(environment: [:], cgroup: unit, ancestors: ["systemd"], parentCgroup: manager) != .person)
