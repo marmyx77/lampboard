@@ -156,6 +156,17 @@ enum CallerSuite {
             p.waitUntilExit()
             t.expect(m.state[q]?.isOpen == true, "two hundred tries, the person's question still theirs: \(FakeCodex.read(m.home, "race").split(separator: "\n").prefix(3))")
         },
+        TestCase("a /proc that is not the kernel's proves nothing: a tmpfs mounted over it, a file bound over another's (verify7, prove)") { t in
+            t.expect(ProcFile.read("/proc/self/stat") != nil, "the kernel's own, read")
+            t.expect(ProcFile.read("/etc/hostname") == nil && ProcFile.text("/tmp") == nil, "a file of another filesystem is nothing")
+            t.expectNil(ProcFile.stat(100, read: { _ in Data("200 (sh) S 1 1 1".utf8) }), "another process's stat bound over this one's")
+            let kernel = ProcFile.filesystem
+            ProcFile.filesystem = { _ in 0x0102_1994 }  // TMPFS_MAGIC: unshare -Urm and a tmpfs over /proc
+            defer { ProcFile.filesystem = kernel }
+            t.expect(Caller.current(environment: [:]) != .person, "\(Caller.current(environment: [:]))")
+            t.expectNil(RunScope.proved(environment: [:], paths: ExecutorSuite.home()), "no run proved by what a tmpfs says")
+            t.expect(RunBinding.seen(environment: [:]).isApart, "and it is apart")
+        },
         TestCase("the real lampd: seventy waiting shells under an agent do not make it the person") { t in
             guard let m = RunCircuitSuite.machine(t) else { return }
             defer { try? FileManager.default.removeItem(atPath: m.home) }

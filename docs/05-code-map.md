@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         38,276 lines · 312 files   lampd: the Linux machine's service
+  LampDKit/         38,307 lines · 312 files   lampd: the Linux machine's service
   LampD/              1,000 lines · 5 files   lampd's command line
-  LampDTests/         37,175 lines · 139 files   lampd's suite, on Linux
+  LampDTests/         37,205 lines · 139 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4320,6 +4320,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
 | `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
 | `Caller.swift` | who runs a command, the person or an agent (D232), fail closed (D267): an agent's or a run's variable, a run's unit or a unit of the user's manager, an agent above, a namespace of its own |
+| `ProcFile.swift` | a file of /proc read only when the kernel's proc filesystem holds it (fstatfs, through `Sources/CSysCalls`, lampd's own C shim for fstatfs and prctl): a tmpfs or a file bound over another's is nothing (D267, verify7) |
 | `Caller+Door.swift` | where the person came in: a login of the system's ssh server from another machine, the door a device's word will need (D267, written, not yet required) |
 | `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |
@@ -4529,5 +4530,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/paperclip-register.py` | the register of what was taken from Paperclip, refused or left for later (D280): fills its lines from the `// theirs:` comments and the headers, drops the marks of lanes that arrived, writes `Ported/PAPERCLIP.md`, and is the gate's check |
 | `Scripts/upstream-watch/watch.mjs` | follows Paperclip by declaration and by case, on a mirror it only reads (D282): `verify`, `hash`, `case`, `follow`, `report`, `judge`, `triage`, `advance`. Node and one pinned package; `test/` has its planted repositories, and `test/bite.mjs` breaks the tool; `judge/` runs their cases on their code and their inputs on ours, in containers with no network |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits four hundred and seventy-three violations and demands four hundred and seventy-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits four hundred and seventy-six violations and demands four hundred and seventy-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

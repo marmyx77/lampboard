@@ -43,6 +43,8 @@ public struct RunBinding {
     /// one named after another run, or after a run that ended, proves nothing, and neither does a
     /// unit's name that is not the proved run's, nor a token that is another run's. Nil: no run's.
     func proved(_ seen: Seen, now: Date) -> RunScope? {
+        // What it reads of itself is in a namespace of its own, or a /proc that is not the kernel's: nothing is proved.
+        if seen.isApart { return nil }
         let tokens = RunTokens(paths: paths)
         guard let run = tokens.run(above: seen.above), run.state.isLive else { return nil }
         if let unit = seen.unit, unit != run.execution { return nil }
@@ -83,20 +85,21 @@ public struct RunBinding {
     // MARK: this process
 
     static func seen(environment: [String: String]) -> Seen {
-        let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""
+        let cgroup = ProcFile.text("/proc/self/cgroup") ?? ""
         let own = ProcessInfo.processInfo.processIdentifier
         return Seen(environment: environment, unit: RunScope.unit(in: cgroup), above: ([own] + parents(of: own)).map(RunIdentity.of),
-                    isApart: isApart(map: RunProcessTable.read("/proc/self/uid_map"), own: link("/proc/self/ns/user"), first: link("/proc/1/ns/user")))
+                    isApart: isApart(map: ProcFile.text("/proc/self/uid_map"), own: link("/proc/self/ns/user"), first: link("/proc/1/ns/user"))
+                        || parents(of: own).first.map { $0 != getppid() } ?? (getppid() > 1))
     }
 
     private static func link(_ path: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: path) }
 
     static func isApart(map: String?, own: String?, first: String?) -> Bool { Caller.isApart(map: map, own: own, first: first) }
 
-    static func parents(of pid: Int32, read: (String) -> String? = RunProcessTable.read) -> [Int32] {
+    static func parents(of pid: Int32, read: (String) -> String? = ProcFile.text) -> [Int32] {
         var out: [Int32] = [], current = pid
         for _ in 0..<64 {
-            guard let stat = read("/proc/\(current)/stat"), let close = stat.lastIndex(of: ")"),
+            guard let stat = read("/proc/\(current)/stat"), stat.split(separator: " ", maxSplits: 1).first.flatMap({ Int32($0) }) == current, let close = stat.lastIndex(of: ")"),
                   let parent = stat[stat.index(after: close)...].split(separator: " ").dropFirst().first.flatMap({ Int32($0) }), parent > 1 else { return out }
             out.append(parent)
             current = parent

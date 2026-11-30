@@ -66,6 +66,13 @@ extension WakeDesk {
                 claimed.append(won)
             }
         }
+        // What woke it, as data, is what this run took up and nothing else (E-E3, part C: after the
+        // loop above, which leaves out what was settled or handed to its conversation).
+        if var wake = record.spec.wake {
+            let mine = Set(claimed.compactMap(\.item))
+            wake.items = wake.items.filter { mine.contains($0.id) }
+            record.spec.wake = wake
+        }
         record.spec.session = footing.session
         record.rotatedFrom = footing.leaving
         record.instructionsAtStart = footing.instructionsAtStart ?? record.instructionsAtStart
