@@ -290,7 +290,7 @@ extension PanelController {
         x = min(max(x, visible.minX + 8), visible.maxX - size.width - 8)
         // `visible.maxY` is already below the menu bar, so this hangs from the
         // bar itself with a hair of daylight, the way a menu does.
-        let y = visible.maxY - size.height - 4
+        let y = visible.maxY - size.height - Self.underLamp
         panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
         Diagnostics.log("drop-down hung at \(panel.frame) under lamp \(onScreen)")
     }

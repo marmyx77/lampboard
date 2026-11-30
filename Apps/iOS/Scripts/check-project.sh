@@ -28,7 +28,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_NAME="LampBoardMobile"
-export PATH="$HOME/bin:$PATH"
+export PATH="$HOME/bin:/opt/homebrew/bin:$PATH"
 
 command -v xcodegen >/dev/null || { echo "check-project: xcodegen is not installed - cannot check"; exit 2; }
 

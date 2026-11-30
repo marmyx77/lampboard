@@ -21,6 +21,7 @@ enum NotificationDressingWriter {
         if let session = dressing.session { info["session"] = session }
         if let event = dressing.event { info["event"] = event }
         if let about = dressing.about { info["about"] = about }
+        if let item = dressing.item { info["item"] = item }
         // The envelope stays out of what the app is handed: it was opened here.
         content.userInfo = info
     }

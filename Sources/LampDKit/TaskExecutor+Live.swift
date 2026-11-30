@@ -13,6 +13,9 @@ extension TaskExecutor {
                                     windows: ExecutorWindows.reader(paths: paths, name: config.name), environment: passed(environment))
         if let systemctl = SystemctlControl.locate(environment: environment) { executor.control = SystemctlControl(tool: systemctl) }
         executor.invocation = environment["INVOCATION_ID"].flatMap { $0.isEmpty ? nil : $0 }
+        executor.history = { session in RegistroCollect(paths: paths).handoff(session: session).flatMap { SessionHandoff.hasHistory($0) ? $0 : nil } }
+        executor.agents = AgentFolders.load(paths)
+        executor.origins = config.agentOrigins
         executor.circuit()
         return executor
     }
@@ -38,6 +41,10 @@ extension TaskExecutor {
                 : "Before anything else, read agents/\(team.role)/\(RoleBundle.entry) in \(record.spec.folder): it says who you are. It is too long to be given to you here."
         }
         goal = { GoalStore(paths: paths).goal($0)?.line }
+        // A plan a run writes first is asked about when the run begins and when it ends (A-I43).
+        let review = PlanReview(paths: paths, planFile: { $0.planFile })
+        plan = RunPlan(began: { try review.began($0, run: $1, spec: $2) },
+                       ended: { end, spec in _ = try review.ended(end.execution, run: end.run, spec: spec, project: end.project, role: end.role, session: end.session, now: end.at) })
         // E-E7: a role of teams.json has the skills its AGENTS.md names that its team's folder ships.
         skills = { record in Self.teamSkills(paths, record) }
         history = { session in RegistroCollect(paths: paths).handoff(session: session).flatMap { SessionHandoff.hasHistory($0) ? $0 : nil } }

@@ -1,4 +1,4 @@
-import LampBoardCore
+@testable import LampBoardCore
 import Foundation
 import TestKit
 
@@ -91,7 +91,8 @@ enum TeamSheetsSuite {
         },
 
         TestCase("The draft: flat clears the chart; org hangs every role on the director") { t in
-            var draft = TeamCatalog.template("core-exec-team")!.draft(account: "work")!
+            var draft = TeamCatalog.template("core-exec-team")!.draft()!
+            draft.account = "work"
             t.expectEqual(draft.roles.first?.slug, "ceo", "the manager first")
             t.expectEqual(draft.mode, .org)
             draft.mode = .flat
@@ -155,7 +156,7 @@ enum TeamSheetsSuite {
             t.expectEqual(change.heir, "ceo")
             t.expectEqual(change.gone, ["shop/qa"])
             t.expectEqual(change.lines, [
-                "+ Growth joins · Claude Code · wakes by task",
+                "+ Growth joins",
                 "− QA leaves: its open items go to CEO",
                 "~ CTO: cap 1.5 M → 2 M",
             ])
@@ -171,6 +172,10 @@ enum TeamSheetsSuite {
             t.expectEqual(AgentChoice.offered(installed: ["claude", "codex"]), [.claude, .command, .codex])
             t.expectEqual(AgentChoice.offered(installed: ["claude"], current: .opencode), [.claude, .opencode, .command])
             t.expectEqual(AgentChoice.allCases.map(\.label), ["Claude Code", "Antigravity", "opencode", "Your command", "Codex"])
+            // Chosen once and taken away since: it stays in the list and says so (E-P4).
+            t.expectEqual(AgentChoice.opencode.title(installed: ["claude"]), "opencode (not installed)")
+            t.expectEqual([AgentChoice.opencode.title(installed: ["opencode"]), AgentChoice.opencode.title(installed: []), AgentChoice.command.title(installed: ["claude"])],
+                          ["opencode", "opencode", "Your command"])
             // The same agents as New session's list, by its ids.
             t.expectEqual(AgentChoice.allCases.compactMap(\.session?.id), ["claude", "agy", "opencode", "codex"])
             t.expectEqual(AgentChoice.allCases.compactMap(\.session?.name), ["Claude Code", "Antigravity", "opencode", "Codex"])
@@ -239,10 +244,91 @@ enum TeamSheetsSuite {
             t.expectEqual(live.proposals.first?.by, "ceo")
             t.expectEqual(live.brake.count, 2, "only this project's ledgers")
             t.expect(live.brake.first?.hasSuffix("· ceo · skip same_digest") == true, "\(live.brake)")
-            t.expectEqual(live.absences.count, 2, "a block with no reason, a problem nothing picks up: \(live.absences)")
+            t.expectEqual(live.absences.count, 1, "a problem nothing picks up; the block with no reason is its running director's: \(live.absences)")
+            let alone = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: events), ledgers: [:], now: at(10))
+            t.expectEqual(alone.absences.count, 2, "with no director woken here, the block too: \(alone.absences)")
             let wire = try? JSONEncoder().encode(TeamsWire([live]))
             let back = wire.flatMap { try? JSONDecoder().decode(TeamsWire.self, from: $0) }
             t.expectEqual(back?.teams.first, live)
+        },
+
+        TestCase("A timer in a role's file silences no absence: no timer starts it yet (D220)") { t in
+            // product-engineering's QA asks for a wake every two hours.
+            let check = TeamFormat.check(files: TeamCatalog.template("product-engineering")!.files)
+            t.expectEqual(check.team?.role("qa")?.settings.wake, .timer)
+            let problem = item("w1", .problem, role: "qa", minutes: 1)
+            let live = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: [RegistroEvent(at: problem.createdAt, .created(problem))]),
+                                     ledgers: [:], now: at(60))
+            t.expectEqual(live.absences.count, 1, "nobody will pick it up, and it is said: \(live.absences)")
+            t.expectEqual(live.roles.first { $0.slug == "qa" }?.how, "every 2 hours · per task, then ends", "what its file keeps stays on the wire")
+        },
+
+        TestCase("What a role's file keeps is shown not active, every setting with its reason, and no value is lost (D220)") { t in
+            let team = TeamCatalog.template("front-desk")!.team!
+            var settings = team.roles[0].settings
+            settings.permissions = .deny
+            let kept = TeamStanding.kept(settings)
+            t.expectEqual(kept.map(\.label), ["Agent", "When", "Runs", "Permissions", "Cap, tokens a week", "Where"])
+            t.expectEqual(kept.map(\.value), ["Claude Code", "every 30 min", "Per task, then ends",
+                                              "Settings' mode, deny instead of asking", "200k", "on the Mac"])
+            settings.agent = .consult
+            t.expectEqual(TeamStanding.kept(settings).map(\.value), ["Claude Code, no tools", "every 30 min", "Per task, then ends", "200k", "on the Mac"],
+                          "a consult role runs no tools: no permissions shown (D224)")
+            t.expect(TeamStanding.Inactive.allCases.allSatisfy { s in
+                TeamStanding.Place.allCases.allSatisfy { s.sentence($0).hasPrefix("Not active yet: ") && s.reason($0).hasSuffix(".") }
+            }, "a reason each")
+            // The sheet's own round: read, shown, written again, read back the same.
+            let template = TeamCatalog.template("product-engineering")!
+            let back = TeamFormat.check(files: template.draft()!.files(slug: "product-engineering"), folder: "product-engineering").team
+            t.expectEqual(back?.roles.map(\.settings), template.team?.roles.map(\.settings))
+            t.expectEqual(back?.account, template.team?.account)
+        },
+
+        TestCase("A team of this Mac, which no lampd holds, is promised nothing a lampd does (D220)") { t in
+            let place = TeamStanding.Place.of(host: nil)
+            t.expectEqual(place, .thisMac)
+            t.expectEqual(TeamStanding.Place.of(host: "devmachine"), .lampd)
+            // What acts with a lampd says so there, and says here that nothing follows.
+            let said = [RegistroRouting.Mode.org, .flat].map { TeamStanding.shape($0, place) }
+                + [TeamStanding.roles(place), TeamStanding.conversation(place), TeamStanding.manager(place)]
+                + TeamStanding.Inactive.allCases.map { $0.sentence(place) } + [NewProject.alwaysYoursHow(place)]
+            for line in said + TeamStanding.how(place) + TeamStanding.ThisMac.allCases.map(\.sentence) {
+                for promise in ["lampd runs", "lampd wakes", "lampd looks", "lampd's", "`executor`", "`teams`", "goes to the manager first", "go to the manager first",
+                                "you are told", "your Inbox, ", "Run now"] {
+                    t.expect(!line.contains(promise), "«\(promise)» on this Mac: \(line)")
+                }
+            }
+            t.expect(TeamStanding.shape(.org, .lampd).contains("go to the manager first") && TeamStanding.conversation(.lampd).contains("items go to the conversation"), "and with a lampd it is said")
+            t.expect(TeamStanding.Rule.allCases.allSatisfy { !$0.isSo(place) && $0.note(place) == "not here: no lampd holds this team" }, "no rule is ticked here")
+            t.expectEqual(TeamStanding.Rule.allCases.filter { $0.isSo(.lampd) }, [.blocked, .reads, .propose], "and with a lampd, these")
+            // A leaving role leaves nothing to anyone here.
+            let old = TeamCatalog.template("core-exec-team")!.team!
+            var draft = TeamDraft(old)
+            draft.roles[draft.roles.firstIndex { $0.slug == "qa" }!].on = false
+            let here = TeamChange(project: "shop", from: old, to: draft.package(slug: "core-exec-team"), items: false)
+            t.expectEqual(here.lines, ["− QA leaves"])
+            t.expectEqual(here.gone, [])
+        },
+
+        TestCase("A template says what of it has no effect: skills nobody has, skills nothing loads, tasks nothing starts") { t in
+            func notes(_ slug: String) -> [String] { TeamStanding.templateNotes(TeamCatalog.template(slug)!.team!) }
+            t.expectEqual(notes("core-exec-team"), [
+                "Skills its roles name and nobody has: github-pr-workflow, issue-triage, qa-acceptance, task-planning. The names are written; no role gets them.",
+                "1 starter task, 1 marked recurring: written as a file. Nothing starts it.",
+            ])
+            t.expectEqual(notes("content-machine"), [
+                "Its own skill, written as a file: content-calendar. Nothing loads it into a role.",
+                "1 starter task, 1 marked recurring: written as a file. Nothing starts it.",
+            ])
+            t.expectEqual(notes("front-desk"), [])
+        },
+
+        TestCase("The manager's badge: an agent lampd does not run is not said as if it did") { t in
+            var live = TeamLive(project: "p", folder: "/p", name: "P", mode: .org, director: "lead", account: "default",
+                                roles: [.init(slug: "lead", name: "Lead", agent: "opencode", how: ""), .init(slug: "qa", name: "QA", agent: "opencode", how: "")], at: at(0))
+            t.expectEqual(live.roles.map { TeamStanding.badge($0, in: live) }, ["manager · opencode, not active yet", "opencode"])
+            live.roles[0].agent = "claude"
+            t.expectEqual(TeamStanding.badge(live.roles[0], in: live), "manager · Claude Code")
         },
 
         TestCase("The team as it runs: a folder that does not check says so, with no chart") { t in
@@ -262,8 +348,11 @@ enum TeamSheetsSuite {
             let md = p.claudeMD
             t.expect(md.hasPrefix("# Shop Front\n\n- What it is: The shop's site\n- Where it comes from: A client's brief\n- Who it is for: The shop's customers\n"), md)
             t.expect(md.contains("- Agents decide alone: merge to main after green checks and the reviewer's pass; deploy previews.\n"), md)
-            t.expect(md.contains("- Account: work, no fallback"), md)
-            t.expect(md.contains("- Budget: 2 M tokens a week."), md)
+            t.expect(md.hasSuffix("- Account: work.\n- Budget: 2 M tokens a week.\n"), "names and figures, no promise: \(md)")
+            t.expect(!md.contains("- Goal:"), "no goal, no line")
+            p.goal = "20 paying shops\nby March"
+            t.expect(p.claudeMD.contains("- Who it is for: The shop's customers\n- Goal: 20 paying shops by March\n\n"), p.claudeMD)
+            t.expectEqual(ProjectPage.charter(claudeMD: p.claudeMD).goal, "20 paying shops by March", "what the project's page shows")
             p.name = "!!"
             p.parent = "srv"
             p.fallback = "work"

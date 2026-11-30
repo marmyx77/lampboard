@@ -37,11 +37,11 @@ public enum TeamCommand {
         TeamFolder.read(folder: folder)
     }
 
-    public static func check(folder: String) -> Output {
+    public static func check(folder: String, skills: Set<String> = CarriedSkills.slugs) -> Output {
         let trimmed = folder.hasSuffix("/") && folder.count > 1 ? String(folder.dropLast()) : folder
         let (files, disk) = read(folder: trimmed)
         let name = URL(fileURLWithPath: trimmed).lastPathComponent
-        let result = TeamFormat.check(files: files, folder: name)
+        let result = TeamFormat.check(files: files, folder: name, skills: skills, audited: TeamFolder.skillBytes(folder: trimmed))
         let problems = disk + result.problems
         var lines = problems.map { "✗ \($0)" } + result.notes.map { "· \($0)" }
         if problems.isEmpty, let team = result.team {
@@ -53,6 +53,8 @@ public enum TeamCommand {
                              + "runs as \(role.settings.runs.rawValue), permissions \(role.settings.permissions.rawValue)"
                              + (role.settings.tokens.map { ", \($0) tokens a week" } ?? ""))
             }
+            lines.append("  Checked and kept, not active yet: agent, wake, every, runs, permissions, tokens, host, account and budget. "
+                         + "lampd wakes an org chart's director only, where `executor` is on and `teams` names the project.")
             return Output(text: lines.joined(separator: "\n"), code: 0)
         }
         lines.append("\(problems.count) problem\(problems.count == 1 ? "" : "s") in \(trimmed)")
@@ -122,17 +124,22 @@ extension TeamCommand {
     /// (`TeamDesk`), the folder is checked from the disk; then teams.json says the
     /// team as the Registro routes it, and each role that left passes its open items
     /// on — to the director in an org chart, to the person otherwise (`TeamDiff.heir`, P14).
-    public static func apply(paths: LampDPaths, folder raw: String, change: Change?, author: Author = Author(), now: Date) -> Output {
+    /// - Parameter only: what of the folder is registered; nil for all of it, as it stands.
+    public static func apply(paths: LampDPaths, folder raw: String, change: Change?, author: Author = Author(), only: Registering? = nil, now: Date) -> Output {
         let folder = raw.count > 1 && raw.hasSuffix("/") ? String(raw.dropLast()) : raw
         guard folder.hasPrefix("/"), !folder.split(separator: "/").contains("..") else {
             return Output(text: "\(raw) is not an absolute folder", code: 2)
         }
         let project = (folder as NSString).lastPathComponent
+        // A save left half written is mended before the team is read.
+        if TeamsConfig.load(paths.teamsFile).projects[project]?.folder == folder { _ = try? TeamDesk(paths: paths, folder: folder, now: { now }).adopted() }
         // Before anything is written: what the caps are told of is what changed.
         let was = TeamFolder.check(folder: folder).team
         if let change {
             do {
-                try TeamDesk(paths: paths, folder: folder, now: { now }).commit(
+                var desk = TeamDesk(paths: paths, folder: folder, now: { now })
+                desk.skills = SkillStore(paths: paths).known()
+                try desk.commit(
                     .init(write: change.files, retire: change.remove.filter { TeamFormat.isSlug($0) }, expect: change.expect, base: change.base),
                     by: author.by, source: author.source, restoredFrom: author.restoredFrom)
             } catch let refusal as TeamDesk.Refusal {
@@ -147,15 +154,17 @@ extension TeamCommand {
         do {
             let previous = try updateTeams(paths) { config -> TeamsConfig.Team? in
                 let old = config.projects[project]
-                var entry = TeamsConfig.entry(team, folder: folder, previous: old)
-                entry.configDir = TeamAccount.folder(team.account, previous: old, paths: paths)
+                var entry = only.map { $0.entry(team, previous: old) } ?? TeamsConfig.entry(team, folder: folder, previous: old)
+                if only?.shape ?? true { entry = entry.on(configDir: TeamAccount.folder(team.account, previous: old, paths: paths)) }
                 if let session = change?.directorSession, team.mode == .org { entry.directorSession = session }
                 config.projects[project] = entry
                 return old
             }
-            let leaving = (previous?.roles ?? []).filter { team.role($0) == nil }
             let teams = TeamsConfig.load(paths.teamsFile)
+            let leaving = (previous?.roles ?? []).filter { teams.projects[project]?.roles?.contains($0) != true }
             var lines = [TeamFolder.summary(team, project: project)]
+            let strangers = team.roles.map(\.slug).filter { teams.projects[project]?.roles?.contains($0) != true }
+            if !strangers.isEmpty { lines.append("· \(strangers.joined(separator: ", ")): in the folder, and not a role: nobody said yes to it") }
             var events: [RegistroEvent] = []
             for role in leaving {
                 if case .wrote(let wrote, let echo) = RegistroCommand.voce(["gone", "--owner", "\(project)/\(role)"], now: now, teams: teams) {
@@ -164,6 +173,8 @@ extension TeamCommand {
                 }
             }
             if !events.isEmpty { try RegistroStore(paths: paths).append(events) }
+            // Looked at from here on: what is written by hand after this is told apart from it.
+            _ = try? TeamDesk(paths: paths, folder: folder, now: { now }).adopted()
             lines += Self.ended(leaving, project: project, paths: paths, now: now)
             if change != nil, let was { lines += RoleCaps.follow(from: was, to: team, project: project, by: author.by, paths: paths) }
             lines += checked.notes.map { "· \($0.description)" }
@@ -171,6 +182,37 @@ extension TeamCommand {
             return Output(text: lines.joined(separator: "\n"), code: 0)
         } catch {
             return Output(text: "✗ teams.json not written: \(error)", code: 1)
+        }
+    }
+
+    /// What of a team's folder is registered: what was asked, and nothing else that is there.
+    public struct Registering: Equatable, Sendable {
+        public var joining: Set<String> = []
+        public var leaving: Set<String> = []
+        /// The team's own: its shape, its manager, its account.
+        public var shape = false
+        public init(joining: Set<String> = [], leaving: Set<String> = [], shape: Bool = false) {
+            self.joining = joining
+            self.leaving = leaving
+            self.shape = shape
+        }
+
+        /// What an edit of the files does to who is in the team. A role comes back when it
+        /// was one by the person's word: hired, or in the team by Change team.
+        static func of(_ edit: TeamDesk.Edit, _ desk: TeamDesk) -> Registering {
+            func roles(_ paths: [String]) -> Set<String> {
+                Set(paths.compactMap { path in
+                    let parts = path.components(separatedBy: "/")
+                    return parts.count == 3 && parts[0] == "agents" && parts[2] == RoleBundle.entry ? parts[1] : nil
+                })
+            }
+            let written = Array(edit.write.keys) + Array(edit.copy.keys)
+            return Registering(joining: roles(written).filter(desk.wasRole), leaving: roles(edit.delete),
+                               shape: written.contains { [TeamFormat.entry, TeamFormat.sidecar].contains($0) })
+        }
+
+        func entry(_ team: TeamPackage, previous: TeamsConfig.Team?) -> TeamsConfig.Team {
+            TeamsConfig.registered(team, previous: previous, joining: joining, leaving: leaving, shape: shape)
         }
     }
 
@@ -219,7 +261,7 @@ extension TeamCommand {
     }
 
     /// Every team of teams.json with a folder, as it runs now (`TeamLive`).
-    public static func live(paths: LampDPaths, now: Date, spend: TeamSpend = .shared) -> [TeamLive] {
+    public static func live(paths: LampDPaths, now: Date) -> [TeamLive] {
         let teams = TeamsConfig.load(paths.teamsFile)
         let state = RegistroStore(paths: paths).state()
         let ledgers = WakeDesk(paths: paths).ledgers()
@@ -229,14 +271,17 @@ extension TeamCommand {
             guard let folder = teams.projects[project]?.folder else { return nil }
             var live = TeamLive.make(folder: folder, check: TeamFolder.check(folder: folder), state: state, ledgers: ledgers,
                                      stopped: switches.stopped(project: project), now: now)
+            // In the folder and not in teams.json, it is nobody's role.
+            if let known = teams.projects[project]?.roles { live.roles.removeAll { !known.contains($0.slug) } }
             live.directorSession = teams.projects[project]?.directorSession
             live.roles = lives(live.roles, project: project, paths: paths)
             live.projectStopped = switches.projectStopped(project)
+            live.filesLookedAt = TeamEdits.lookedAt(paths, project)
             // What each role spent, where this machine can count it, and where it ran.
             if let team = teams.projects[project] {
-                let measures = spend.measures(paths: paths, project: project, team: team, now: now)
+                let measures = TeamSpend.measures(paths: paths, project: project, now: now)
                 let sessions = TeamSpend.sessions(tasks, project: project)
-                live.measuredSince = now.addingTimeInterval(-TeamSpend.span)
+                live.measuredSince = TeamSpend.range(now: now).from
                 live.roles = live.roles.map { role in
                     var role = role
                     role.measure = measures[role.slug]
@@ -276,6 +321,8 @@ extension TeamCommand {
         case .stop: return stop(paths: paths, project: action.project, now: now)
         case .resume: return resume(paths: paths, project: action.project, now: now)
         case .wake: return queueWake(paths: paths, project: action.project, role: action.role, now: now)
+        case .rolesResume:
+            return RoleCommand.resumeAll(paths: paths, project: action.project, environment: ProcessInfo.processInfo.environment, caller: .person)
         case .rolePause, .roleResume, .roleRetry, .roleEnd:
             // The Mac's gesture is the person's: its road is the Mac's alone (D232).
             let verbs: [TeamAction.Verb: String] = [.rolePause: "pause", .roleResume: "resume", .roleRetry: "retry", .roleEnd: "terminate"]

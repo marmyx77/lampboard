@@ -64,7 +64,9 @@ extension RegistroState.Entry {
             let trailing = thread.reversed().prefix { $0.message.what == "asked" }.count
             if trailing > Self.askedKept { thread.remove(at: thread.count - trailing) }
             before = Array((before + [Asked(version: version, options: item.options)]).suffix(20))
-            version += 1
+            // Past any number 2.6.2 put in its options' ids (D206): a press on that page
+            // must never read as this version's.
+            version = max(version, item.options.compactMap(\.mark).max() ?? 0) + 1
             askedAt = at
             // It is the person's turn again: whatever was with the agent was about the question before.
             wroteBackAt = at
@@ -111,6 +113,19 @@ extension RegistroState.Entry {
         guard closed?.reason == .answered, let i = thread.lastIndex(where: { $0.message.what == "answer" }) else { return }
         thread[i].way = delivery
         if !delivery.delivered { thread[i].way.dropped = true }
+    }
+
+    /// The words that went with a gift, as far as they got, before it is another's.
+    mutating func freezeGift() {
+        guard let i = giftWords else { return }
+        thread[i].way = gift
+        if !gift.delivered { thread[i].way.dropped = true }
+    }
+
+    /// The words of the gift that stands now.
+    public var giftWords: Int? {
+        guard let givenAt else { return nil }
+        return thread.lastIndex { $0.message.what == ItemMessage.gift && $0.message.at == givenAt }
     }
 }
 

@@ -184,5 +184,17 @@ enum LimitRulesSuite {
             for account in ["claude:default", "command:a/run", "claude:me@example.com"] { t.expectEqual(LimitCard.account(of: LimitCard.key(account, resetsAt: at(hour))), account) }
             t.expectNil(LimitCard.account(of: hold(estimated: true).episode)); t.expectNil(LimitCard.account(of: "executor:failed:x"))
         },
+
+        TestCase("E-L5, D369: two readings of one reset that straddle a boundary are one card; a reset takes over a bare card; another reset is another") { t in
+            let a = "claude:default"
+            let first = LimitCard.key(a, resetsAt: at(140))
+            t.expect(first != LimitCard.key(a, resetsAt: at(160)), "rounding alone splits them (the reviewer's 10:02:20 and 10:02:40)")
+            t.expectEqual(LimitCard.resolve(a, resetsAt: at(160), open: [first]), first)
+            t.expectEqual(LimitCard.resolve(a, resetsAt: at(140), open: [LimitCard.prefix + a]), LimitCard.prefix + a, "the bare one is taken over")
+            t.expectEqual(LimitCard.resolve(a, resetsAt: nil, open: [first]), first, "a reading with no reset joins the card there is")
+            t.expectEqual(LimitCard.resolve(a, resetsAt: at(6 * hour), open: [first]), LimitCard.key(a, resetsAt: at(6 * hour)))
+            t.expectEqual(LimitCard.resolve(a, resetsAt: at(140), open: [LimitCard.key("claude:other", resetsAt: at(140))]), first, "another account's is not mine")
+            t.expectEqual(LimitCard.resolve(a, resetsAt: nil, open: []), LimitCard.prefix + a)
+        },
     ])
 }

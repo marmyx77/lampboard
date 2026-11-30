@@ -134,12 +134,16 @@ enum StoreCrashSuite {
                 let n = 150
                 try StoreSuite.seed(store, (0..<n).map { "r\($0)" })
                 let racers = ["stop", "exited"].map { StoreChild.spawn(["race", p.home, $0, "\(n)"]) }
-                let said = racers.map { StoreChild.finish($0).said }
+                let ends = racers.map { StoreChild.finish($0) }, said = ends.map(\.said)
+                let odd = said.flatMap { $0.filter { !$0.hasPrefix("won ") && !$0.hasPrefix("lost ") } }
+                t.expect(odd.isEmpty && ends.allSatisfy { $0.status == 0 }, "\(ends.map(\.status)) \(odd.prefix(3))")
                 for i in 0..<n {
                     let words = said.map { $0.first { $0.hasSuffix(" \(i)") } ?? "nothing \(i)" }
                     t.expectEqual(words.sorted(), ["lost \(i)", "won \(i)"], "run \(i)")
                     if let first = StoreChild.leads(i) { t.expectEqual(words[first == "stop" ? 0 : 1], "won \(i)", "run \(i): who had the file") }
                 }
+                let won = said.map { $0.filter { $0.hasPrefix("won") }.count }
+                t.expectEqual(won.reduce(0, +), n, "a run won once, by one of them")
                 try store.read { tx in
                     t.expectEqual(try tx.query("SELECT count(*) AS n FROM casLosses").first?["n"]?.int, n, "a loss each")
                     t.expectEqual(try tx.query("SELECT count(*) AS n FROM runs WHERE version = 2 AND state IN ('stopping', 'settling')").first?["n"]?.int, n, "moved once each")
@@ -148,6 +152,25 @@ enum StoreCrashSuite {
             }
         },
 
+        TestCase("one process writing as fast as it can does not keep another from writing: each of its writes gets through in time (real processes)") { t in
+            StoreSuite.with(t) { p in
+                let store = try Store.open(p)
+                try StoreSuite.seed(store, (0..<400).map { "r\($0)" })
+                let hot = StoreChild.spawn(["race", p.home, "stop", "400", "hot"])
+                for _ in 0..<3000 where !FileManager.default.fileExists(atPath: p.home + "/ready-stop") { usleep(10_000) }
+                _ = FileManager.default.createFile(atPath: p.home + "/go", contents: nil)
+                var waits: [TimeInterval] = []
+                for i in 0..<40 {
+                    usleep(20_000)
+                    let asked = Date()
+                    do { try store.write { tx in _ = try tx.query("UPDATE runs SET detail = ? WHERE id = 'r0#1'", [.text("\(i)")]) } } catch { t.fail("write \(i) refused: \(error)") }
+                    waits.append(Date().timeIntervalSince(asked))
+                }
+                let said = StoreChild.finish(hot).said
+                t.expectEqual(said.filter { $0.hasPrefix("won") }.count, 400, "\(said.filter { !$0.hasPrefix("won") }.prefix(2))")
+                t.expect(waits.max() ?? 99 < Store.busyTimeout, "the longest wait: \(waits.max() ?? -1) s")
+            }
+        },
         TestCase("the store made and opened by four processes at once, and written by all of them: no write is lost, none is refused") { t in
             StoreSuite.with(t) { p in
                 let writers = (0..<4).map { StoreChild.spawn(["write", p.home, "p\($0)", "0", "25"]) }

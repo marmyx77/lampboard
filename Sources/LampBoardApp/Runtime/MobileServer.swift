@@ -93,7 +93,8 @@ final class MobileServer: ObservableObject {
         let palette = String(decoding: MobilePalette.json(preferences.liveAppearance), as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return MacNodeSettings(permissionMode: preferences.sessionPermissions.rawValue,
-                               sendMessages: preferences.messageSendingEnabled, palette: palette)
+                               sendMessages: preferences.messageSendingEnabled, palette: palette,
+                               language: Preferences.macLanguages.first.flatMap { ItemLanguage.isTag($0) ? $0 : nil })
     }
 
     // MARK: - Presence and sleep (Q8, §2.6)
@@ -389,6 +390,12 @@ final class MobileServer: ObservableObject {
 
     /// A low-power action from a device, on a row the column shows.
     private func perform(_ command: V1Command) {
+        // Of no row: the language agents write in, chosen on the phone (docs/10). The
+        // machines hear it as they hear this Mac's own choice (`NodeChoicesSync`).
+        if command.action == .language, let name = command.name, command.problem == nil {
+            preferences.agentLanguage = RowPreferences.Stamped(name, at: Date())
+            return
+        }
         guard let id = command.session, let session = store.state.sessions[id] else {
             if command.action == .order, let ids = command.ids {
                 let keys = ids.compactMap { store.state.sessions[$0]?.workspace.key }

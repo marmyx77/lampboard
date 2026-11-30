@@ -52,7 +52,7 @@ public enum OnlyYouGuard {
         (.root, "runs as root",
          #"(^|[\n;&|(`'"]\s*|\$\(\s*|\b(then|do|else|xargs|time|command|exec|nohup|env(\s+\w+=\S+)*)\s+|\bssh\s+(-\S+\s+)*\S+\s+)(/usr/bin/|/bin/)?sudo(\s|$)"#),
         (.brake, "changes LampBoard's brake",
-         #"\blampd\s+(resume|away|guard\s+--off)\b|\blampd\s+(item|voce)\s+(answer|close|seen|give|snooze|did|undo|run|split|tick|wake|reopen|change|retry|join|settle|spoke)\b|\blampd\s+(item|voce)\s+(say|attach)\b[^;&|\n]*--device\b|\blampd\s+(task\s+resume|team\s+wake\b[^;&|\n]*--trigger[\s=]+message)\b|\blampd\s+language\s+\w|guard\.json|/lampd/(stop|away)\b"#),
+         #"\blampd\s+(resume|away|guard\s+--off)\b|\blampd\s+(item|voce)\s+(answer|close|seen|give|snooze|did|undo|run|split|tick|wake|reopen|change|retry|join|settle|spoke|respond|skip|dismiss)\b|\blampd\s+(item|voce)\s+(say|attach)\b[^;&|\n]*--device\b|\blampd\s+(task\s+resume|team\s+wake\b[^;&|\n]*--trigger[\s=]+message)\b|\blampd\s+language\s+\w|\blampd\s+team\s+(apply|inputs\b[^;&|\n]*--set|install)\b|\blampd\s+routine\s+(new|schedule|reschedule|on|resume(-all)?|restore|run|clock\s+on|hook|rehook|rotate|test|send-test|live|duplicate|bring-back|accept|decline|timer\b[^;&|\n]*--set)\b|\blampd\s+grant\s+(set|revoke)\b|\blampd\s+folder\s+(set|remove)\b|\blampd\s+task\s+say\b|\blampd\s+interview\s+(open|dismiss|start|answer|skip|say|choose|change|no|later)\b|\blampd\s+skill\s+(add|update|reset|remove|rename|fork|edit|new|assign|scan\b[^;&|\n]*--import)\b|guard\.json|/lampd/(stop|away)\b"#),
         // A submission, not a word in a file: the tools that submit, or a POST.
         (.storeReview, "submits to App Store review or external TestFlight",
          #"(?i)\b(fastlane|deliver)\b[^;&|\n]*submit[_-]?for[_-]?review|\bdeliver\b[^;&|\n]*--submit|-X\s*POST\b[^;&|\n]*(reviewSubmissions|appStoreVersionSubmissions|betaAppReviewSubmissions)|(reviewSubmissions|appStoreVersionSubmissions|betaAppReviewSubmissions)[^;&|\n]*-X\s*POST\b"#),
@@ -71,6 +71,11 @@ public enum OnlyYouGuard {
         (.payment, "makes a payment", #"(?i)^mcp__.*__(create_)?(payment|charge|checkout|purchase|payout|transfer)(s|_intent)?(_|$)"#),
     ]
 
+    /// The line with no quotes and no backslashes: what stands between them is the same word.
+    static func unquoted(_ command: String) -> String {
+        String(String.UnicodeScalarView(command.unicodeScalars.filter { !"'\"\\".unicodeScalars.contains($0) }))
+    }
+
     private static func matches(_ pattern: String, _ text: String) -> Bool {
         text.range(of: pattern, options: .regularExpression) != nil
     }
@@ -86,8 +91,10 @@ public enum OnlyYouGuard {
         }
         func allowed(_ c: Category) -> Bool { s.settings.off.contains(c) == false }
         if let command, tool == "Bash" {
-            for (category, label, pattern) in commandRules where allowed(category) && matches(pattern, command) {
-                return deny(category, label)
+            // As the shell reads it too: `lampd 'skill' add` is `lampd skill add`.
+            let bare = unquoted(command)
+            for (category, label, pattern) in commandRules where allowed(category) {
+                if matches(pattern, command) || (category == .brake && matches(pattern, bare)) { return deny(category, label) }
             }
             if s.away, allowed(.destructiveAway), let impact = PermissionImpact.of(tool: "Bash", line: command),
                PermissionImpact.warns(impact) {

@@ -25,11 +25,11 @@ enum RunCircuitSuite {
         }
 
         /// `lampd` with these words; its output and its exit.
-        func call(_ words: [String], timeout: TimeInterval = 60) -> (out: String, code: Int32) {
+        func call(_ words: [String], timeout: TimeInterval = 60, environment more: [String: String] = [:]) -> (out: String, code: Int32) {
             let process = Process(), out = Pipe()
             process.executableURL = URL(fileURLWithPath: lampd)
             process.arguments = words
-            process.environment = environment
+            process.environment = environment.merging(more) { $1 }
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = out
             process.standardError = out
@@ -64,6 +64,15 @@ enum RunCircuitSuite {
     }
 
     /// The guards there are.
+    /// The guards that were not there before, once those that are going have gone (a guard of an
+    /// earlier case may still be ending its grace when the next begins).
+    static func guards(since before: Set<pid_t>, settle: TimeInterval = 0) -> [pid_t] {
+        let until = Date().addingTimeInterval(settle)
+        var now = guards().filter { !before.contains($0) }
+        while settle > 0, !now.isEmpty, Date() < until { usleep(50_000); now = guards().filter { !before.contains($0) } }
+        return now
+    }
+
     static func guards() -> [pid_t] {
         ((try? FileManager.default.contentsOfDirectory(atPath: "/proc")) ?? []).compactMap { pid_t($0) }.filter {
             FakeClaude.alive($0) && ((try? String(contentsOfFile: "/proc/\($0)/cmdline", encoding: .utf8)) ?? "").contains("\0task\0guard\0")
@@ -105,13 +114,17 @@ enum RunCircuitSuite {
             setsid bash -c 'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] && eval "exec $n>&-"; done 2> /dev/null; exec "$@"' unit "$@" > "$HOME/unit.log" 2>&1 < /dev/null &
             echo $! > "$HOME/unit.pid"
             """#)
-        return Machine(home: home, lampd: binary)
+        let machine = Machine(home: home, lampd: binary)
+        // The work folder is a project the person registered: where an agent may ask for a run (D370).
+        _ = try? ProjectsStore(paths: machine.paths).attach(home + "/work")
+        return machine
     }
 
     static let suite = TestSuite("lampd: a run, the whole circuit", [
 
         TestCase("A person starts a task; it succeeds and exits 1, leaving a server behind: the row says pass, and what was stopped") { t in
             guard let m = machine(t) else { return }
+            let before = Set(guards())
             defer { try? FileManager.default.removeItem(atPath: m.home) }
             let began = m.start("ok", "ls -l /proc/$$/fd > '\(m.home)/fds'\nsleep 300 & echo $! > '\(m.home)/server'\n" + RunProcessSuite.finished + "\nexit 1")
             t.expectEqual(began.code, 0, began.out)
@@ -121,10 +134,11 @@ enum RunCircuitSuite {
             t.expectNil(run?.evidence?.notes, "it had its guard")
             let fds = (try? String(contentsOfFile: m.home + "/fds", encoding: .utf8)) ?? ""
             t.expect(fds.contains("pipe:") && !fds.contains(m.paths.stateDirectory), "it holds no lock and no file of lampd's: \(fds)")
-            t.expectEqual(guards().count, 0, "which went with it")
+            t.expectEqual(guards(since: before, settle: 5).count, 0, "which went with it")
             t.expectEqual(run?.evidence?.model, "claude-opus-4-5")
             t.expect(FakeClaude.pid(m.home + "/server").map { FakeClaude.gone($0, within: 2) } == true, "the server is gone")
-            t.expectEqual(try? String(contentsOfFile: m.home + "/stdin", encoding: .utf8), "Tidy the notes.")
+            // The task's words, and after them the manual's contract, which a fresh run has (D236).
+            t.expect((try? String(contentsOfFile: m.home + "/stdin", encoding: .utf8))?.hasPrefix("Tidy the notes.\n\n---\n## The contract") == true, "its instructions first")
             func left() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: m.paths.stateDirectory + "/task-usage")) ?? [] }
             for _ in 0..<200 where !left().isEmpty { usleep(10_000) }
             let kept = left()
@@ -207,12 +221,13 @@ enum RunCircuitSuite {
 
         TestCase("E-E14: exec killed outright with no unit: the run is stopped with it, what left its group too; its lock is held until then, and then it is lost") { t in
             guard let m = machine(t) else { return }
+            let before = Set(guards())
             defer { try? FileManager.default.removeItem(atPath: m.home) }
             // Its streams are read by nobody once exec is dead: it says nothing on them.
             _ = m.start("orphan", "exec 2> /dev/null\nsetsid sh -c 'echo $$ > \"\(m.home)/left\"; exec sleep 300' > /dev/null 2>&1 < /dev/null &\ntrap 'sleep 2; echo saved > \"\(m.home)/saved\"; exit 0' TERM\n"
                         + FakeClaude.say(FakeClaude.opening()) + "\necho $$ > '\(m.home)/claude.pid'\nwhile :; do sleep 0.1; done")
             guard let claude = FakeClaude.pid(m.home + "/claude.pid"), let unit = FakeClaude.pid(m.home + "/unit.pid"), let left = FakeClaude.pid(m.home + "/left") else { return t.fail("not running") }
-            t.expectEqual(guards().count, 1, "one guard beside it")
+            t.expectEqual(guards(since: before).count, 1, "one guard beside it")
             let ex = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none })
             kill(unit, SIGKILL)
             t.expect(FakeClaude.gone(unit, within: 2), "exec is gone")
@@ -221,7 +236,7 @@ enum RunCircuitSuite {
             t.expect(FileManager.default.fileExists(atPath: m.home + "/saved"), "it had its grace")
             t.expect(free(m, "orphan"), "the guard went too")
             t.expectEqual(ex.reap(now: Date()), ["orphan"])
-            t.expectEqual(guards().count, 0)
+            t.expectEqual(guards(since: before, settle: 5).count, 0)
         },
 
         TestCase("E-E21: nothing a run starts holds its lock: only its exec and its guard do, and with both gone it is seen gone") { t in

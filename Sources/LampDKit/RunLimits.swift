@@ -4,6 +4,8 @@ import Foundation
 public struct RunLimits: Equatable, Sendable {
     /// From SIGTERM to SIGKILL.
     public var grace: TimeInterval
+    /// The same for one that stood still, when its agent has another.
+    public var inactivityGrace: TimeInterval? = nil
     /// From the stream's last record, or the process's own exit, to the first
     /// signal to what it left running.
     public var terminalGrace: TimeInterval

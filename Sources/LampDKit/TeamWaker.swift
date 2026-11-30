@@ -11,7 +11,7 @@ import LampBoardCore
 /// - a director's session is rotated between wakes, from the handoff note,
 ///   when `SessionRotation` says so (Claude Code only: it reads the transcript);
 /// - the assigned-work invariant runs against the live runs the executor
-///   knows: an absence becomes one problem, closed by a passing probe.
+///   knows: a project's absences are one problem, closed by a passing probe.
 ///
 /// A director whose last start or run was cut short is not woken again by
 /// itself: the person resumes it, or «Director not responding» tells them.

@@ -31,8 +31,10 @@ extension TaskExecutor {
             registro += failureEvents(result, record: after, failed: after.status == .failed, state: effects.state, now: now)
         }
         // Why it ended, what it moved, and how long it was given (E-E19, E-E26).
-        let evidence = ended(result, record: record, waits: after.status == .deferred, items: effects.created.count,
+        var evidence = ended(result, record: after, waits: after.status == .deferred, items: effects.created.count,
                              stopBy: settling.stopRequestedAt != nil ? settling.stopBy ?? "?" : capped != nil ? RunEvidence.budget : nil)
+        // A Stop somebody asked for by name: the row knows who.
+        if let by = settling.stopBy, evidence.stoppedBy == nil { evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: result.failure?.code, stopBy: by) }
         if !evidence.isEmpty { _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) } }
         let cancellation = event == .cancel || event == .interrupt ? Self.cancellation(settling, result, interrupted: event == .interrupt, now: now) : nil
         if capped != nil { _ = try? Store.open(paths, now: { now }).write { try BudgetBook($0).carriedByWakes(run.id) } }
@@ -130,6 +132,8 @@ extension TaskExecutor {
         let created: [String] = events.compactMap {
             guard case .created(let item) = $0.change else { return nil }
             if state[item.id] != nil { return item.id }
+            // The net read this turn first, and the person may have answered it since.
+            if let key = item.idempotencyKey, let written = state.written(under: key) { return written.entry.item.id }
             return state.all.first { $0.isOpen && $0.item.identityKey != nil && $0.item.identityKey == item.identityKey }?.item.id
         }
         return Effects(events: events, created: created, state: state)

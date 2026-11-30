@@ -68,8 +68,31 @@ final class NodeChoicesSync {
         sent[host] = now
     }
 
+    /// The language as each machine last said it, for those that have spoken.
+    private var languages: [String: RowPreferences.Stamped<String>?] = [:]
+
+    /// This Mac's choice, where a machine has none or an older one (docs/10): written
+    /// there as the panel's other choices are.
+    private func tellLanguage(_ host: String) {
+        // Never before it has said its own, which may be newer.
+        guard let theirs = languages[host], let mine = preferences.agentLanguage, AgentLanguage.tells(mine, machine: theirs) else { return }
+        fleet.send(MacToNode(command: V1Command(action: .language, name: mine.value), at: Date()), to: host)
+        // It says so back with its own date; until then, what it was told.
+        languages[host] = mine
+    }
+
+    /// What a machine keeps, chosen on the phone or there: the last written wins, here
+    /// and on every other machine.
+    private func heardLanguage(_ choices: RowPreferences, from host: String) {
+        let theirs = choices.language
+        languages[host] = theirs
+        if let newer = AgentLanguage.newer(preferences.agentLanguage, theirs), newer != preferences.agentLanguage { preferences.agentLanguage = newer }
+        for other in fleet.lampdHealthy { tellLanguage(other) }
+    }
+
     private func sendChanges() {
         for host in fleet.lampdHealthy {
+            tellLanguage(host)
             let now = view(of: host)
             guard let before = sent[host] else { continue }
             for command in NodeChoices.commands(from: before, to: now) {
@@ -80,6 +103,7 @@ final class NodeChoicesSync {
     }
 
     private func received(_ choices: RowPreferences, from host: String) {
+        heardLanguage(choices, from: host)
         let rows = rows(of: host)
         // A read of an earlier answer never puts out a newer one (`readySince`).
         var stamps = applied[host] ?? [:]

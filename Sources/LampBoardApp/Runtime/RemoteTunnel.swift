@@ -48,6 +48,9 @@ final class RemoteTunnel {
         /// The node's Registro Inbox (ADR-69, D191).
         case inbox(RegistroInboxJSON.Payload)
         case refused(ItemRefusal)
+        /// A page of the done items, and what became of a picture (docs/10).
+        case done(DonePage)
+        case piece(ItemPiece)
         /// The node's teams as they run (§4.3, §9).
         case teams(TeamsWire)
         /// The node's readings for the Today page (D4).
@@ -166,6 +169,8 @@ final class RemoteTunnel {
         if let preferences = line.preferences?.preferences { onLink(.preferences(preferences)) }
         if let inbox = line.inbox { onLink(.inbox(inbox)) }
         if let refused = line.refused { onLink(.refused(refused)) }
+        if let done = line.done { onLink(.done(done)) }
+        if let piece = line.piece { onLink(.piece(piece)) }
         if let teams = line.teams { onLink(.teams(teams)) }
         if let today = line.today { onLink(.today(today)) }
         follow(at: now)

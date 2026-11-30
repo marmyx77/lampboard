@@ -117,7 +117,12 @@ public struct RoleProposal: Codable, Sendable, Hashable {
     }
 
     /// The options of its item: the only yes, and «Not now».
-    public var options: [ItemOption] { [ItemOption(id: Self.add, label: "Add \(name)"), ItemOption(id: Self.notNow, label: "Not now")] }
+    public var options: [ItemOption] {
+        [ItemOption(id: Self.add, label: "Add \(name)", detail: Self.addDetail), ItemOption(id: Self.notNow, label: "Not now")]
+    }
+
+    /// What a yes does, from any device: the node writes the role (D234).
+    public static let addDetail = "The role is written into the team on its machine and says hello once; this says when it is ready, or why not."
 
     /// The option that adds the role. The only yes: an answer with any other
     /// option, or with words, adds nothing.
@@ -305,6 +310,8 @@ extension RoleProposal {
             return entry.settledAt == nil ? .revisionRequested : .withdrawn
         case .notNow: return .notNow
         case .superseded: return .withdrawn
+        // Said not ready, and ready since by the person's retry.
+        case .resolved where entry.settledBy == Self.maker: return .ready
         default: return .rejected
         }
     }

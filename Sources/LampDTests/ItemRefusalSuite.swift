@@ -32,7 +32,7 @@ enum ItemRefusalSuite {
             t.expectEqual(second?.by, "Mac", ":73 — who")
             t.expectEqual(second?.at, t0 + 1, "when")
             t.expectEqual(second?.answer, "The first", ":262 — the recorded outcome")
-            t.expectEqual(second?.why, "already answered from Mac: «The first»: your words are kept here, not sent")
+            t.expectEqual(second?.why, "already answered \"The first\" from Mac: that answer stands; your words are kept here, not sent")
             var entry = h.store.state()[id]
             t.expectEqual(entry?.answer, "a", "one answer")
             t.expectEqual(entry?.closedBy, "mac")
@@ -59,9 +59,9 @@ enum ItemRefusalSuite {
             t.expectEqual(late?.code, .closed)
             t.expect(late?.why.contains("kept here, not sent") == true, late?.why ?? "")
             t.expectEqual(h.store.state()[other]?.thread.last?.message.text, "Yes")
-            // An answer that did not arrive in its time is replaced by a newer one, as before.
-            t.expectEqual(take(h, RegistroAction(item: id, verb: .answer, option: "b"), "phone", t0 + ItemDelivery.patience)?.code, .alreadyAnswered, "not a second too soon")
-            t.expectNil(take(h, RegistroAction(item: id, verb: .answer, option: "b"), "phone", t0 + 1 + ItemDelivery.patience))
+            // One its page says did not arrive is given again (D196, D206), and not a moment before it says so.
+            t.expectEqual(take(h, RegistroAction(item: id, verb: .answer, option: "b"), "phone", t0 + ItemDelivery.patience)?.code, .alreadyAnswered, "still on its way")
+            t.expectNil(take(h, RegistroAction(item: id, verb: .answer, option: "b"), "phone", t0 + 2 * 3600))
             t.expectEqual(h.store.state()[id]?.answer, "b")
         },
 

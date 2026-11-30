@@ -242,6 +242,21 @@ enum NodeActionsSuite {
             t.expectEqual(found?.procStart, start, "and its start, so that a Move ends that process and no other")
         },
 
+        TestCase("A picture on its way to an item: a folder of its own, kept by lampd, and nothing else removed (D203)") { t in
+            func command(_ action: NodeAction) -> String? { if case .success(let built) = action.command(bypassAllowed: false) { return built } else { return nil } }
+            let made = command(.pictureFolder)
+            t.expect(made?.contains("umask 077 && mktemp -d") == true, made ?? "refused")
+            let keep = command(.pictureKeep(item: "q1", name: "a b.png", folder: "/tmp/lampboard-picture.Ab12Cd34")) ?? ""
+            for part in ["item attach --item", "rmdir --", "exit $s"] { t.expect(keep.contains(part), "\(part): \(keep)") }
+            t.expect(!keep.contains("rm -r"), "only its one file and the empty folder")
+            for folder in ["/home/dev", "/tmp/lampboard-picture.short", "/tmp/lampboard-picture.Ab12Cd34/../x", "lampboard-picture.Ab12Cd34", "/tmp/lampboard-picture.Ab12Cd34/x"] {
+                t.expectNil(command(.pictureKeep(item: "q1", name: "p", folder: folder)), "not a folder made for a picture: \(folder)")
+            }
+            t.expectNil(command(.pictureKeep(item: "../q1", name: "p", folder: "/tmp/lampboard-picture.Ab12Cd34")))
+            t.expect(command(.item(RegistroAction(item: "q1", verb: .wake)))?.hasSuffix("2>&1'") == true, "why it was refused reaches the phone")
+            t.expectNil(MacRequest.action(.pictureFolder).line, "a Mac keeps no items")
+        },
+
         TestCase("Attachments: the folder made inside the project, and refused when it leads out") { t in
             let home = temporaryHome()
             defer { try? FileManager.default.removeItem(atPath: home) }

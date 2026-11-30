@@ -12,7 +12,7 @@ extension TaskRunner {
             CommandTaskRun.result(spec: spec, stdout: "", stderr: "", exitCode: -1, startedAt: started, endedAt: now(),
                                   interruption: .couldNotStart(why, cause: cause), account: account(spec))
         }
-        guard FileManager.default.isExecutableFile(atPath: command) else { return unrun("\(command) is not an executable here", cause: "agent_missing") }
+        guard TaskRunner.isProgram(command) else { return unrun("\(command) is not an executable here", cause: "agent_missing") }
         let output: TaskProcessOutput
         do {
             output = try process.run(commandInvocation(spec, command: command, limits: limits), deadline: deadline) { _ in false }

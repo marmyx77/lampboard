@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 
@@ -29,7 +29,7 @@ enum RoleSetupSuite {
     }
     static func caps(_ b: Bench) throws -> [String] { try Store.open(b.paths).write { try BudgetBook($0).policies().map { "\($0.scope.id) \($0.metric.rawValue) \($0.window.rawValue) \($0.amount) \($0.isActive)" } } }
 
-    static let suite = TestSuite("lampd: a role set up", answers + again + budget + hook + drafts + trial + purge + roster)
+    static let suite = TestSuite("lampd: a role set up", answers + again + killed + budget + hook + drafts + trial + purge + roster)
 
     // MARK: the answers
 
@@ -243,7 +243,7 @@ enum RoleSetupSuite {
                 t.expectEqual(out.code, 2, words.joined(separator: " "))
                 t.expectEqual(stage(b, design), .proposed, words.joined(separator: " "))
             }
-            t.expectEqual(TeamDeskSuite.lampd(b, ["role", "revise", "--project", b.project, "--role", "design", "--note", "One.\\nTwo."]).code, 0)
+            t.expectEqual(TeamDeskSuite.lampd(b, ["role", "revise", "--project", b.project, "--role", "design", "--note", "One.\\nTwo."]).out.trimmed, "changes asked for: its proposer is told, and proposes design again")
             t.expectEqual(H.entry(b, design)?.answer, "One.\nTwo.")
             let said = RegistroCommand.voce(["say", "--item", design, "--text", "Done.\\nSee."], now: b.now, state: H.store(b).state())
             if case .wrote(let events, _) = said, case .said(_, let message, _)? = events.first?.change { t.expectEqual(message.text, "Done.\nSee.") } else { t.fail("not said") }
@@ -438,7 +438,7 @@ enum RoleSetupSuite {
             H.desk(b).round(); try b.keeper.pass()
             t.expectEqual(try b.store.all(), [])
             t.expectEqual(b.probe.calls, [])
-            t.expectEqual(b.gate("early-one"), .go, "there is nothing there to hold")
+            t.expectEqual(b.gate("early-one"), .no("early-one is not a role of core-exec-team"), "a draft is nobody to start")
             t.expectNil(H.team(b)?.role("early-one"))
             t.expectEqual(H.store(b).state().all.count, 0)
             t.expect(draft(b, ["finish", "--id", "d1"]).text.contains("tokens is missing"))

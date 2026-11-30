@@ -42,8 +42,15 @@
 #   ./Scripts/bite.sh --links    only what the Mac app links (needs a Mac)
 #   ./Scripts/bite.sh --pins     only the pins of the packages (needs swift)
 #   ./Scripts/bite.sh --parity   only the Mac app's parity with lampd (needs a Mac)
+#   ./Scripts/bite.sh --nothing  no attack at all: what a part that has none here says
 #   ./Scripts/bite.sh --macsource only the Mac as a source for the phone (a Mac,
 #                                or docker)
+#
+# EXIT CODES
+#   0  every violation committed was caught, and at least one was committed
+#   1  a guard did not notice the violation it exists for
+#   2  there is no such part
+#   3  nothing was attacked on this machine: nothing was proven
 
 set -uo pipefail   # deliberately not -e: half of what runs here is meant to fail
 
@@ -51,6 +58,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 WHAT="${1:-all}"
+case "$WHAT" in
+    all|--docs|--swift|--ios|--linux|--nodelink|--lampd|--tee|--links|--pins|--parity|--macsource|--nothing) ;;
+    *) printf 'bite.sh has no part %s\n' "$WHAT" >&2; exit 2 ;;
+esac
 WORK="$(mktemp -d)"
 PROTECTED=()
 
@@ -60,8 +71,10 @@ TREE_BEFORE="$(git status --porcelain)"
 
 BITES=0
 BLUNT=0
+SKIPPED=0
 
 bit()   { BITES=$((BITES+1)); printf '  \033[32m✓\033[0m %s\n' "$1"; }
+skipped() { SKIPPED=$((SKIPPED+1)); printf '  %s\n' "$1"; }
 blunt() { BLUNT=$((BLUNT+1)); printf '  \033[31m✗\033[0m %s\n' "$1"
           printf '      \033[31m%s\033[0m\n' "$2"; }
 
@@ -94,7 +107,7 @@ restore() {
     PROTECTED=()
 }
 
-trap 'restore; rm -rf "$WORK"' EXIT INT TERM
+trap 'restore; rm -f Apps/iOS/Sources/Views/Actions/BrandNewPage.swift; rm -rf "$WORK"' EXIT INT TERM
 
 # What the protected files look like right now, so that a mutation which no
 # longer applies is caught instead of silently proving nothing.
@@ -147,7 +160,7 @@ attack_mod() {
     if ! command -v claude >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/claude" ]; then
         cat > /dev/null
         restore
-        printf '  no claude here: "%s" is not attacked on this machine\n' "$description"
+        skipped "no claude here: \"$description\" is not attacked on this machine"
         return
     fi
     before="$(fingerprint)"
@@ -227,7 +240,7 @@ attack_platform() {
     status=$?
     restore
     if [ "$status" -eq 3 ]; then
-        printf '  %s cannot look on this machine: "%s" is not attacked here\n' "$gate" "$description"
+        skipped "$gate cannot look on this machine: \"$description\" is not attacked here"
     elif [ "$status" -eq 0 ]; then
         blunt "$description" "$gate stayed green with the violation in place"
     elif ! grep -Fq -- "$expected" "$log"; then
@@ -277,6 +290,50 @@ s = open(p).read()
 open(p, "w").write(s.replace("Settings › Other machines", "Settings › Other Macs", 1))
 PY
 
+gate "Every control of the team pages has a reader"
+
+protect Sources/LampBoardApp/Hub/HubTeamPages.swift
+attack "a control back on a key nothing reads" "binds a team's runs, which nothing reads" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubTeamPages.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("HubKeptSettings(settings: r.settings, place: place)", 'Picker("", selection: role.settings.runs) {}', 1))
+PY
+
+# A page the check has never heard of, on the phone, with a control that writes a state
+# nobody reads: found by what it is, not by its name.
+protect Apps/iOS/Sources/Views/Actions/ProjectViews.swift
+attack "a dead control in a file nobody listed" "BrandNewPage.swift:4 a control writes wakes, which nothing reads" <<'PY'
+p = "Apps/iOS/Sources/Views/Actions/BrandNewPage.swift"
+open(p, "w").write('import SwiftUI\n\nstruct BrandNewPage: View {\n    @State private var wakes = true\n'
+                   '    var body: some View { Toggle("Wake my team at night", isOn: $wakes) }\n}\n')
+p = "Apps/iOS/Sources/Views/Actions/ProjectViews.swift"
+open(p, "a").write("\n")
+PY
+rm -f Apps/iOS/Sources/Views/Actions/BrandNewPage.swift
+
+protect Sources/LampBoardCore/Teams/TeamFormat.swift
+attack "the lock taken off a key nothing reads" "RoleSettings.runs is read by nothing an app may set, and its setter is open" <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamFormat.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("public internal(set) var runs", "public var runs", 1))
+PY
+
+# The control stays, and the engine stops reading what it writes: the line is there, and never compiles.
+protect Sources/LampDKit/ItemReach.swift
+attack "the reader of a key gone from the engine" "Team.directorSession: its reader" <<'PY'
+p = "Sources/LampDKit/ItemReach.swift"
+s = open(p).read()
+line = "        if let team = teams.projects[project], team.director == role, let session = team.directorSession { return current(session) }\n"
+open(p, "w").write(s.replace(line, "#if false\n" + line + "#endif\n"))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamStanding.swift
+attack "what a control does on a Mac with no lampd, said nowhere" "what is said on a Mac (ThisMac.conversation) is drawn nowhere" <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamStanding.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard place == .lampd else { return ThisMac.conversation.sentence }", "", 1))
+PY
+
 gate "Code ported from Paperclip is credited"
 
 protect Ported/PAPERCLIP.md
@@ -296,6 +353,175 @@ protect Sources/LampBoardCore/Registro/QuotaReset.swift
 attack "a Paperclip name left in the ported code" "carries Paperclip's own names" <<'PY'
 p = "Sources/LampBoardCore/Registro/QuotaReset.swift"
 open(p, "a").write("\nlet paperclipEnv = \"PAPERCLIP_API_URL\"\n")
+PY
+
+gate "What was taken from Paperclip is in the register"
+
+protect Sources/LampBoardCore/Registro/RegistroDigest.swift
+attack "a file that says it was ported, in no line" "says it comes from Paperclip and no line of the register names it" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroDigest.swift"
+s = open(p).read()
+open(p, "w").write("// Ported from Paperclip (github.com/paperclipai/paperclip), a file.\n" + s)
+PY
+
+protect Sources/LampBoardTests/EngineSuite.swift
+attack "a case naming one of theirs that the register has not" "which is in no line of the register" <<'PY'
+p = "Sources/LampBoardTests/EngineSuite.swift"
+s = open(p).read()
+i = s.index("        TestCase(")
+open(p, "w").write(s[:i] + "        // theirs: server/src/x.test.ts › a describe › a case of theirs\n" + s[i:])
+PY
+
+protect Sources/LampBoardTests/EngineSuite.swift Ported/paperclip/register.jsonl
+attack "a case ported and not said to be" "and the register does not say so" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+case = next(c for g in lines["E-W20"]["cases"] for c in g["of"])
+file = lines["E-W20"]["cases"][0]["file"]
+p = "Sources/LampBoardTests/EngineSuite.swift"
+s = open(p).read()
+i = s.index("        TestCase(")
+open(p, "w").write(s[:i] + f"        // theirs: {file} › {case['title']}\n" + s[i:])
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a symbol of ours renamed and the line not" "SessionHandoffs is gone" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["E-S9"]["ours"][0]["symbol"] = "SessionHandoffs"
+lines["E-S9"].pop("on", None)
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a case of ours renamed and the line not" "a case nobody wrote is gone" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+line = next(r for r in rows[1:] if r["id"] == "T-B20")
+line["cases"] = [{"file": "server/src/x.test.ts", "of": [{"title": "a case", "hash": "000000000000", "class": "P", "became": "same",
+                  "ours": ["Sources/LampBoardTests/EngineSuite.swift › a case nobody wrote"]}]}]
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a line taken away" "a line is gone or was added without the count" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+rows = [r for r in rows if r.get("id") != "T-R02"]
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a disposition left empty" "a disposition is empty" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["T-R02"]["cases"][0]["of"][0]["became"] = ""
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a case refused with no word why" "not-ported, and no word says why" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+case = next(c for l in lines.values() for g in l["cases"] for c in g["of"] if c["became"] == "not-ported")
+case.pop("why")
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a behaviour refused with no word why" "and no word says why" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["T-B20"].pop("why")
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a line hooked to nothing of theirs" "hooked to nothing of theirs" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["T-L01"]["theirs"] = []
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a hook with no hash" "has no hash" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["T-L01"]["theirs"][0].pop("hash")
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a row delivered with nothing of ours" "no symbol and no case of ours is named" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+line = lines["T-R22"]
+line.update(state="delivered", how="ported", ours=[])
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a lane that arrived and a mark left behind" "run Scripts/paperclip-register.py arrived" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["E-S9"]["on"] = rows[0]["lanes"][:1]
+lines["E-S9"]["ours"] = [o for o in lines["E-S9"]["ours"] if o["symbol"] == "SessionHandoff"]
+for g in lines["E-S9"]["cases"]:
+    for c in g["of"]:
+        c["ours"] = []
+        c["became"] = "unknown"
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a line that waits for a lane nobody lists" "does not list as a lane still out" <<'PY'
+import json
+p = "Ported/paperclip/register.jsonl"
+rows = [json.loads(r) for r in open(p)]
+lines = {r["id"]: r for r in rows[1:]}
+lines["T-R02"]["on"] = ["p-nowhere"]
+open(p, "w").write("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
+PY
+
+protect Sources/LampBoardCore/Registro/RegistroDigest.swift
+attack "code that speaks of a behaviour with no line" "which has no line in the register" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroDigest.swift"
+open(p, "a").write("\n// The rule of E-Z9.\n")
+PY
+
+protect Ported/PAPERCLIP.md
+attack "the table of the ported files changed by hand" "is not what the register says" <<'PY'
+p = "Ported/PAPERCLIP.md"
+s = open(p).read()
+open(p, "w").write(s.replace("| E-F7 |", "| E-F8 |", 1))
+PY
+
+protect Ported/paperclip/register.jsonl
+attack "a register that cannot be read" "cannot be read" <<'PY'
+p = "Ported/paperclip/register.jsonl"
+open(p, "a").write("{not json\n")
 PY
 
 gate "Nothing in the repository is written in Italian"
@@ -521,6 +747,32 @@ s = open(p).read()
 open(p, "w").write(s.replace("NSApp.", "shared.").replace("NSApplication.shared.", "shared."))
 PY
 
+gate "No run takes its grants from the project's folder"
+
+protect Sources/LampDKit/TeamWaker+Director.swift
+attack "a run that takes its cap from the project's folder" "reads the team's folder where work is run" <<'PY'
+p = "Sources/LampDKit/TeamWaker+Director.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("tokenBudget: team.tokens,", "tokenBudget: TeamFolder.check(folder: folder).team?.role(director)?.settings.tokens,", 1))
+PY
+
+protect Sources/LampDKit/TeamCommand.swift
+attack "a file that may read the folder taking a permission from it" "takes a grant from the team's folder" <<'PY'
+p = "Sources/LampDKit/TeamCommand.swift"
+s = open(p).read()
+open(p, "w").write(s + "\nfunc granted(_ role: TeamRole) -> Bool { role.settings.permissions == .skip }\n")
+PY
+
+protect Sources/LampDKit/*.swift Sources/LampD/*.swift Sources/LampBoardCore/Registro/*.swift
+attack "the readers renamed so the search matches nothing" "this check went blind" <<'PY'
+import glob
+for p in glob.glob("Sources/LampDKit/*.swift") + glob.glob("Sources/LampD/*.swift") + glob.glob("Sources/LampBoardCore/Registro/*.swift"):
+    s = before = open(p).read()
+    for name in ("TeamFolder", "TeamFormat", "TeamPackage", "TeamRole", "RoleSettings", "Frontmatter", "TEAM.md", "AGENTS.md", "lampboard.yaml"):
+        s = s.replace(name, "Renamed")
+    if s != before: open(p, "w").write(s)
+PY
+
 gate "Every file is on the map"
 
 protect docs/05-code-map.md
@@ -631,6 +883,29 @@ s = open(p).read().replace(
 open(p, "w").write(s)
 PY
 
+# A suite misspelled in a script ran nothing, and the script was green (29 November 2026).
+protect Sources/TestKit/TestRunner.swift
+attack_swift "a filter that selects nothing taken for a pass" "a filter that selects nothing exits zero" 70 <<'PY'
+p = "Sources/TestKit/TestRunner.swift"
+s = open(p).read().replace("            return nothingRan\n", "            return 0\n", 1)
+open(p, "w").write(s)
+PY
+
+# Two suites named, and only the first was read: green for both.
+protect Sources/TestKit/TestRunner.swift
+attack_swift "the second of two filters never read" "a filter on the command line is not read" 70 <<'PY'
+p = "Sources/TestKit/TestRunner.swift"
+s = open(p).read().replace("        return found\n", "        return Array(found.prefix(1))\n", 1)
+open(p, "w").write(s)
+PY
+
+protect Sources/TestKit/TestRunner.swift
+attack_swift "a second filter that selects nothing let by" "a second filter that selects nothing exits zero" 70 <<'PY'
+p = "Sources/TestKit/TestRunner.swift"
+s = open(p).read().replace("let nothing = filters.filter { filter in", "let nothing = filters.prefix(1).filter { filter in", 1)
+open(p, "w").write(s)
+PY
+
 chapter "A real defect reaches the exit code"
 
 # The whole chain, once, end to end: break a rule the domain tests cover and the
@@ -675,6 +950,60 @@ s = open(p).read()
 open(p, "w").write(s.replace("let entries = Menus.project(state)", "let entries = Array(Menus.project(state).dropFirst())", 1))
 PY
 
+chapter "The agents' manual"
+
+# The manual edited in docs/09 and not in the binary: two manuals.
+protect docs/09-registro-for-agents.md
+attack_swift "a manual that is not the binary's" "Scripts/embed-skill.py" 1 <<'PY'
+p = "docs/09-registro-for-agents.md"
+s = open(p).read()
+open(p, "w").write(s.replace("Do the work in this run.", "Do the work some day.", 1))
+PY
+
+chapter "Requests and what the work made"
+
+# A malformed field of a request dropped in silence: the question reaches nobody.
+protect Sources/LampBoardCore/Requests/RequestShape.swift
+attack_swift "a request's unknown field dropped in silence" "a field nobody knows is one" 1 <<'PY'
+p = "Sources/LampBoardCore/Requests/RequestShape.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard strict else { return }", "if strict || !strict { return }", 1))
+PY
+
+# A path out of its folder kept as a product's file.
+protect Sources/LampBoardCore/Products/ProductDraft.swift
+attack_swift "a product's file out of its folder" "a path stays in its folder" 1 <<'PY'
+p = "Sources/LampBoardCore/Products/ProductDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('.contains("..") { return "goes out', '.contains("...") { return "goes out', 1))
+PY
+
+# A tree with something alive said to be stopped.
+protect Sources/LampBoardCore/Wakes/StopClassifier.swift
+attack_swift "live work said to be stopped" "a tree too deep to have been read" 1 <<'PY'
+p = "Sources/LampBoardCore/Wakes/StopClassifier.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if !live.isEmpty { return .live(live) }", "if live.count > 9 { return .live(live) }", 1))
+PY
+
+chapter "What is counted"
+
+# An item a rule put away counted as the person's no: autonomy lost for nothing.
+protect Sources/LampBoardCore/Registro/ItemAudit.swift
+attack_swift "a thing left to expire counted as a no" "never counts as the person's no" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemAudit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("case .rule: return .expired", "case .rule: return .rejected", 1))
+PY
+
+# A title in the numbers.
+protect Sources/LampBoardCore/Registro/ItemAudit.swift
+attack_swift "an item's words in the audit" "Private title is in" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemAudit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("role: entry.item.owner.role,", "role: entry.item.title,", 1))
+PY
+
 chapter "A broken thing nobody is on"
 
 # The sentence that tells a person to look away, said of a problem no
@@ -684,6 +1013,253 @@ attack_swift "«Nothing for you to do» said where nobody is on it" "its convers
 p = "Sources/LampBoardCore/Registro/ItemPage.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("facts?.session?.live == true || facts?.givenTo != nil", "facts != nil", 1))
+PY
+
+chapter "The agents: what each takes, where each may be asked"
+
+protect Sources/LampBoardCore/Agents/AgentRegistry.swift
+attack_swift "a folder's agent taking the name of one of lampd's own" "lampd's own are there" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentRegistry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let known = find(agent.type) {', 'if let known = find(agent.type), !known.isBuiltIn {', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/AgentDescriptor.swift
+attack_swift "an agent asked what it does not take" "what an agent does not take is refused" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentDescriptor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(.maxTurns, spec.maxTurns != nil),', '', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/AgentManifest.swift
+attack_swift "a folder's executable outside its folder" "a folder's manifest" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentManifest.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('parts.contains(where: { $0 == ".." ||', 'parts.contains(where: {', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/AgentAddress.swift
+attack_swift "a private network opened by one allowed port" "a private origin only when that very one" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentAddress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let open = allowed.contains(endpoint.origin)', 'let open = allowed.contains { $0.contains(endpoint.host) }', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/AgentAddress.swift
+attack_swift "the cloud's own address asked when its origin is named" "a link-local address never" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentAddress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('where isLinkLocal(address) ||', 'where (!open && isLinkLocal(address)) ||', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/AgentAddress.swift
+attack_swift "only the first of a name's addresses looked at" "one private answer" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/AgentAddress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('for address in addresses where', 'for address in addresses.prefix(1) where', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/Codex/CodexInvocation.swift
+attack_swift "Codex let out of its sandbox by default" "a first run and a resumed one" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/Codex/CodexInvocation.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('bypass: bypass ?? false', 'bypass: bypass ?? true', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/Codex/CodexStreamReader.swift
+attack_swift "cached tokens counted twice in a Codex run" "the thread, the answer, the counters apart" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/Codex/CodexStreamReader.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('input: max(0, input - cached)', 'input: max(0, input)', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/Codex/CodexStreamReader.swift
+attack_swift "a turn of Codex's thought over because an earlier one was" "a turn begun again" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/Codex/CodexStreamReader.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            terminal = nil\n', '', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/Codex/CodexFailure.swift
+attack_swift "a thread lost because another's noise was read" "a thread that is no more" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/Codex/CodexFailure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if resumed, stream.session == nil, signal == nil,', 'if resumed, signal == nil,', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/Codex/CodexFailure.swift
+attack_swift "a reason taken from a tool's log around Codex's own error" "what the agent wrote is no reason" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/Codex/CodexFailure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(around?.cls == .loginRequired ? around : nil)', 'around', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/RunToken.swift
+attack_swift "a run's token good after its run" "its run ended" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/RunToken.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard live(record.run) else', 'guard !record.run.isEmpty else', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/RunToken.swift
+attack_swift "a run writing as another role" "what a command says of its writer" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/RunToken.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let role, role != own {', 'if let role, role.isEmpty {', 1))
+PY
+
+protect Sources/LampBoardCore/Agents/RunInactivity.swift
+attack_swift "a run stopped for standing still while it works" "any byte and any work" 1 <<'PY'
+p = "Sources/LampBoardCore/Agents/RunInactivity.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('lastActivityAt = max(lastActivityAt, at)\n    }\n\n    /// True once', 'workCount += 0\n    }\n\n    /// True once', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Session.swift
+attack_platform Scripts/test-lampd.sh "a role's next run on another agent's session" "Codex's thread is not Claude's session" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Session.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('row.adapter == adapter.rawValue {', 'true {', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "a run its grant refused, planned again by the clock" "retry.never" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if failure.cause == TaskExecutor.notAllowed {', 'if false {', 1))
+PY
+
+protect Sources/LampDKit/Agents/AgentGrants.swift
+attack_platform Scripts/test-lampd.sh "a role's program run by its link, after the check" "the evil file ran" <<'PY'
+p = "Sources/LampDKit/Agents/AgentGrants.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        out.command = resolved\n', '        out.command = command\n', 1))
+PY
+
+protect Sources/LampDKit/Agents/AgentsCommand.swift
+attack_platform Scripts/test-lampd.sh "an agent's run in a folder of its choosing" "an agent's run is in a registered project's folder" <<'PY'
+p = "Sources/LampDKit/Agents/AgentsCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if let why = RunFolderRule.refusal(', '        if false, let why = RunFolderRule.refusal(', 1))
+PY
+
+protect Sources/LampDKit/Agents/CodexQuotaProbe.swift
+attack_platform Scripts/test-lampd.sh "Codex's app-server holding a start past five seconds" "holds nothing past five seconds" <<'PY'
+p = "Sources/LampDKit/Agents/CodexQuotaProbe.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('var timeout: TimeInterval = 3.5', 'var timeout: TimeInterval = 6', 1))
+PY
+
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "a run's id or project in the environment taken for the person" "each of lampd's words to a run" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('"LAMPBOARD_RUN_ID",\n                            "LAMPBOARD_RUN_PROJECT", ', '\n                            ', 1))
+PY
+
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "a unit of the user's manager taken for the person" "a unit of the user's manager" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if leaf.hasSuffix(".service") || (leaf.hasPrefix("run-") && leaf.hasSuffix(".scope")) { return leaf }', 'if leaf.isEmpty { return leaf }', 1))
+PY
+
+protect Sources/LampDKit/Costs/PersonOnly.swift
+attack_platform Scripts/test-lampd.sh "an agent answering with a device" "a device's answer from an agent" <<'PY'
+p = "Sources/LampDKit/Costs/PersonOnly.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if case .agent(let why) = caller() { return "--device', 'if case .agent(let why) = caller(), why.isEmpty { return "--device', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "a full disk taken for a payload too large" "a full disk waits in a lane of its own" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if storage.contains(where: { failure.detail.contains($0) || failure.cause == $0 }) { return .storage }', 'if storage.isEmpty { return .storage }', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Exec.swift
+attack_platform Scripts/test-lampd.sh "an agent's folder asked only when it is handed in" "and never in ~/.ssh" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Exec.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard isAgents(record), case .failure(let why) = SpecGate.folder(', 'guard isAgents(record), record.id.isEmpty, case .failure(let why) = SpecGate.folder(', 1))
+PY
+
+protect Sources/LampDKit/Agents/CodexQuotaProbe.swift
+attack_platform Scripts/test-lampd.sh "what the app-server left in a session of its own left alive" "left behind" <<'PY'
+p = "Sources/LampDKit/Agents/CodexQuotaProbe.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            for pid in lineage.alive { kill(pid, signal) }', '            for pid in lineage.alive where pid < 0 { kill(pid, signal) }', 1))
+PY
+
+protect Sources/LampDKit/Caller+Door.swift
+attack_platform Scripts/test-lampd.sh "a login server of the person's own account taken for a door" "the user's half alone" <<'PY'
+p = "Sources/LampDKit/Caller+Door.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('hop.systemProgram && hop.root && hop.exe', 'hop.systemProgram && hop.exe', 1))
+PY
+
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "a pane of the person's tmux taken for the person" "a pane of the person's tmux" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('ancestors.first(where: { name in multiplexers.contains', 'ancestors.first(where: { name in name.isEmpty && multiplexers.contains', 1))
+PY
+
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "a process left to the first one taken for the person" "who started it cannot be told" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if orphaned, !login { return', '        if orphaned, !login, ancestors.contains("never") { return', 1))
+PY
+
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "seventy shells hiding an agent from a short walk" "seventy waiting shells do not hide the agent" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        for _ in 0..<originLimit {\n            guard let stat = read("/proc/\\(current)/stat")', '        for _ in 0..<64 {\n            guard let stat = read("/proc/\\(current)/stat")', 1))
+PY
+
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "a user namespace with its own /proc taken for the machine's" "unshare -Upf --mount-proc" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        _ = (own, first)\n        return true', '        return own == nil || first == nil || own != first', 1))
+PY
+
+protect Sources/LampDKit/Caller+Door.swift
+attack_platform Scripts/test-lampd.sh "the person's ssh login refused when root's link cannot be read" "OpenSSH 9.6" <<'PY'
+p = "Sources/LampDKit/Caller+Door.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            (path as NSString).lastPathComponent == hop.name && owner(path)', '            hop.name.isEmpty && (path as NSString).lastPathComponent == hop.name && owner(path)', 1))
+PY
+
+protect Sources/LampDKit/Caller+Door.swift
+attack_platform Scripts/test-lampd.sh "a chain that changed while it was read taken as read" "a hop gone: killed after it was read" <<'PY'
+p = "Sources/LampDKit/Caller+Door.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            return pinned.allSatisfy { hop in Caller.started(hop.pid, read: read) == hop.start }', '            return pinned.allSatisfy { hop in Caller.started(hop.pid, read: read) == hop.start || hop.pid > 0 }', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Start.swift
+attack_platform Scripts/test-lampd.sh "an agent's task left unmarked" "the agent's never in ~/.ssh" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Start.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            if let startedBy { try tx.set(', '            if let startedBy, startedBy.isEmpty { try tx.set(', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Claim.swift
+attack_platform Scripts/test-lampd.sh "a task's folder swapped for a link into a protected place" "never in ~/.ssh" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Claim.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if let why = protectedFolder(record) ?? agentFolder(record) { return .folder(why) }', '        if let why = agentFolder(record) { return .folder(why) }', 1))
+PY
+
+protect Sources/LampDKit/Agents/RunBinding.swift
+attack_platform Scripts/test-lampd.sh "a run proved by a unit's name that is not its own" "a unit's name that is not the proved run's" <<'PY'
+p = "Sources/LampDKit/Agents/RunBinding.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if let unit = seen.unit, unit != run.execution { return nil }', '        if let unit = seen.unit, unit.isEmpty { return nil }', 1))
 PY
 
 chapter "A role tested, a role held"
@@ -713,7 +1289,8 @@ protect Sources/LampBoardCore/Teams/RoleChain.swift
 attack_swift "a chain that does not see a manager who is over" "a healthy chain has nothing to mend" 1 <<'PY'
 p = "Sources/LampBoardCore/Teams/RoleChain.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("            if over.contains(slug) { broke(.terminated, slug) }\n", "", 1))
+open(p, "w").write(s.replace("status: over.contains($0.slug) ? .terminated : paused", "status: paused", 1))
+PY
 
 chapter "What was spent, and the caps"
 
@@ -759,6 +1336,13 @@ s = open(p).read()
 open(p, "w").write(s.replace("return entry.item.proposal == self ? .same(entry.item.id)\n", "return true ? .same(entry.item.id)\n", 1))
 PY
 
+protect Sources/LampDKit/TaskExecutor+Live.swift
+attack_platform Scripts/test-lampd.sh "the plan's review left out of the machine's executor" "the machine's executor asks the plan's review" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Live.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        plan = RunPlan(began:", "        _ = RunPlan(began:", 1))
+PY
+
 protect Sources/LampDKit/RoleHireDesk.swift
 attack_platform Scripts/test-lampd.sh "an agent answering its own proposal" "an agent answers no proposal" <<'PY'
 p = "Sources/LampDKit/RoleHireDesk.swift"
@@ -778,6 +1362,134 @@ attack_platform Scripts/test-lampd.sh "a number that was another's process taken
 p = "Sources/LampDKit/CheckoutDesk+Caller.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("return identity.verdict(seen) == .alive", "return true", 1))
+PY
+
+# A run lost one night a year, and one that comes twice: no day but those two shows it.
+protect Sources/LampBoardCore/Schedule/CronClock.swift
+attack_swift "a schedule lost in the hour the clocks skip" "the hour the clocks skip runs once" 1 <<'PY'
+p = "Sources/LampBoardCore/Schedule/CronClock.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("out.insert(found.first ?? afterGap(wall: wall))", "out.formUnion(found)", 1))
+PY
+
+# Asleep for a week, then everything missed at once.
+protect Sources/LampBoardCore/Schedule/MissedTicks.swift
+attack_swift "the missed runs with no cap" "the cap is 25" 1 <<'PY'
+p = "Sources/LampBoardCore/Schedule/MissedTicks.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("public static let cap = 25", "public static let cap = 2500", 1))
+PY
+
+# A team's accents lost with no word said.
+protect Sources/LampBoardCore/Teams/YamlFlow.swift
+attack_swift "an escaped accent read as the letters of its escape" "written as escapes are themselves" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/YamlFlow.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let scalar = plain[c] { return [scalar] }", "if c == \"u\" { return [c] }\n        if let scalar = plain[c] { return [scalar] }", 1))
+PY
+
+# A line of markdown that would be a permission.
+protect Sources/LampBoardCore/Catalog/SkillAudit.swift
+attack_swift "a skill's header let say what it likes" "gives itself tools, hooks or a mode" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/SkillAudit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("all.filter { !allowedKeys.contains($0) }.sorted()", "all.filter { isGrant($0) && $0 == \"hooks\" }.sorted()", 1))
+PY
+
+# An outside source that moves under who trusted it.
+protect Sources/LampBoardCore/Catalog/CatalogTeamReader.swift
+attack_swift "a bundled team with a source pinned to nothing" "an outside one unpinned in a bundled team" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/CatalogTeamReader.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("where !ref.pinned && place.kind == .bundled", "where !ref.pinned && place.kind == .optional", 1))
+PY
+
+# A skill nobody has, cited by a role and taken for granted.
+protect Sources/LampBoardCore/Teams/TeamFormat.swift
+attack_swift "a team citing a skill that exists nowhere" "a skill that exists nowhere is refused" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamFormat.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("!known.contains(skill) && !skills.contains(skill)", "known.isEmpty && !skills.contains(skill)", 1))
+PY
+
+# The team's file applied, a skill kept, a secret set: the person's, never an agent's.
+protect Sources/LampBoardCore/Registro/OnlyYouGuard.swift
+attack_swift "an agent let apply its own team" "what a team or a skill may do is the person's" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/OnlyYouGuard.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\\blampd\\s+team\\s+(apply|", "\\blampd\\s+team\\s+(", 1))
+PY
+
+# An address of the machine's own network, written another way.
+protect Sources/LampBoardCore/Skills/PublicHost.swift
+attack_swift "a local address in octal taken for a public one" "however its address is written" 1 <<'PY'
+p = "Sources/LampBoardCore/Skills/PublicHost.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if s.hasPrefix(\"0\"), s.count > 1 { return UInt64(s, radix: 8) }", "", 1))
+PY
+
+# A secret's value in a template to take elsewhere.
+protect Sources/LampBoardCore/Teams/TeamExport.swift
+attack_swift "a team exported with a secret in it" "travels as a declaration" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamExport.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if secret { left += given == nil ? 0 : 1 } else if let given", "if secret { left += given == nil ? 0 : 1 }; if let given", 1))
+PY
+
+# A zip cut short and closed again by hand.
+protect Sources/LampBoardCore/Catalog/ZipArchive.swift
+attack_swift "a partial zip taken for a whole one" "re-terminated with a forged end" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/ZipArchive.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard start <= at, start + size == at else", "guard start <= at, size >= 0 else", 1))
+PY
+
+# A mark on a slash, and the part after it is another part.
+protect Sources/LampBoardCore/Catalog/ZipArchive.swift
+attack_swift "a path of an archive parted by what it looks like" "a path that leaves, a link" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/ZipArchive.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let parts = PlainPath.parts(path)", "let parts = path.split(separator: \"/\", omittingEmptySubsequences: false).map(String.init)", 1))
+PY
+
+# A value over lines in a project's .env, and a line inside it.
+protect Sources/LampBoardCore/Teams/DotEnv.swift
+attack_swift "a value over lines edited inside" "the person's lines stay" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/DotEnv.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("close >= end {", "close >= end, false {", 1))
+PY
+
+# A call from outside signed an hour ago.
+protect Sources/LampBoardCore/Schedule/WebhookAuth.swift
+attack_swift "a signed call taken whenever it comes" "a signature with its time" 1 <<'PY'
+p = "Sources/LampBoardCore/Schedule/WebhookAuth.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("<= Double(window) * 1000", "<= Double(window) * 2000", 1))
+PY
+
+# A team from outside with a program in it.
+protect Sources/LampBoardCore/Catalog/TeamPackageFiles.swift
+attack_swift "a hidden folder brought by a team from outside" "brings words: nothing hidden" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/TeamPackageFiles.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if parts.contains(where: { $0.hasPrefix(\".\") }) { return \"is hidden, and a team from outside brings nothing hidden\" }", "", 1))
+PY
+
+# A first task's yes, taken from an agent.
+protect Sources/LampBoardCore/Interview/FirstTask.swift
+attack_swift "an agent's own words taken for the person's yes" "in their own words, on this task" 1 <<'PY'
+p = "Sources/LampBoardCore/Interview/FirstTask.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("message.isPersons, message.task == c.task", "message.task == c.task", 1))
+PY
+
+# A plan changed after its yes.
+protect Sources/LampBoardCore/Interview/FirstTask.swift
+attack_swift "a yes to other words taken for a yes to these" "a saved plan needs a yes to its own words" 1 <<'PY'
+p = "Sources/LampBoardCore/Interview/FirstTask.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard let target, target == c.plan else { return nil }", "guard target != nil else { return nil }", 1))
 PY
 
 chapter "One protocol, every source"
@@ -1253,6 +1965,72 @@ s = open(p).read()
 open(p, "w").write(s.replace("if list.count > 1, list.contains", "if list.count > 99, list.contains", 1))
 PY
 
+# The loops bench, 29 November 2026: the net read a turn the executor had read,
+# and the person's answer, given in between, was gone (D206).
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "a question read again after its answer taken for a new one" "the answer stands, whatever the turn's ids" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let closed = entry.closed { return at <= closed.at }', 'if entry.closed != nil { return false }', 1))
+PY
+
+# The same turn by two roads, the net first.
+protect Sources/LampBoardCore/Registro/TurnCapture.swift
+attack_swift "a turn known only by the road it was read by" "the provider's id says it is the same turn" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/TurnCapture.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard let id = turn.providerId else {', 'guard let id = turn.providerId, id.isEmpty else {', 1))
+PY
+
+# And another conversation's, while that answer is on its way.
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "another conversation's same words voiding an answer on its way" "do not void an answer still on its way" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('item.caught && !sameConversation(entry.item, item) && undelivered(entry)', 'item.caught && sameConversation(entry.item, item) && undelivered(entry)', 1))
+PY
+
+# A question answered before the net reads the turn it was asked in is asked again.
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "asked properly judged when it is read" "is judged when its words were said" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('entry.closed.map({ at <= $0.at }) ?? true, at.timeInterval', 'entry.isOpen, at.timeInterval', 1))
+PY
+
+# Q3: two devices, two answers, both said done.
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "a second answer taken in silence" "a second answer is refused with the first one said" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if takesAnswer(seq: seq, at: at), isOpen || stuck {', 'if isOpen || stuck || closed != nil {', 1))
+PY
+
+# An answer with its agent, not settled: another conversation's words must not take the item (D197, D206).
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_swift "another conversation's words taking an item its agent has" "do not void an answer still on its way" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(undelivered(entry) || entry.isPending)', 'undelivered(entry)', 1))
+PY
+
+# 2.6.2's numbers in the options' ids (D206) and the versions (D200): the page 2.6.2
+# drew must not press the next question's option.
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_swift "a version with the number 2.6.2 gave to the question before" "the next one is past its number" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('version = max(version, item.options.compactMap(\\.mark).max() ?? 0) + 1', 'version += 1', 1))
+PY
+
+# Z1: an item its director had settled stayed broken (D207).
+protect Sources/LampBoardCore/Teams/AssignedWork.swift
+attack_swift "a block its director answered called work nobody picks up" "said by it once it wrote" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/AssignedWork.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('facts.directed || entry.directorNote != nil ?', 'facts.directed ?', 1))
+PY
+
 # And a project named after the worktree its session happened to be in.
 protect Sources/LampBoardCore/Registro/PlainText.swift
 attack_swift "a worktree taken for a project" "a worktree's session belongs to its repository" 1 <<'PY'
@@ -1292,6 +2070,64 @@ attack_swift "a role that bypasses its director" "Q8: in Org chart a role's «on
 p = "Sources/LampBoardCore/Registro/RegistroRules.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("guard mode == .org, let director,", "guard mode == .flat, let director,", 1))
+PY
+
+# D223: Change team writing a skill's script over with the nothing it read of it.
+protect Sources/LampBoardCore/Teams/TeamWriter.swift
+attack_swift "a team's script written empty" "· Team merge › A Mac of before this sends a script" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamWriter.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if bytes.isEmpty, !isText(path), there != nil { continue }", "", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamDraft.swift
+attack_swift "a team's files written from nothing, the person's own keys lost" "· Team merge › Nothing edited: every file is as it was" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("before = files.isEmpty ? nil : team", "before = nil", 1))
+PY
+
+# D224: a blank line or a margin comment ending a role's block, which then went to the role above.
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "a leaving role's rights given to the role above it" "· Team merge › A role that leaves gives its rights to nobody" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("loose(line) ? goesOn[i] : inside(line) {", "loose(line) ? goesOn[i] && false : inside(line) {", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "a save that reads back as another team let through" "· Team merge › The second wall" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        let check = TeamFormat.check(files: files, folder: folder)\n        let tail", "        if !files.isEmpty { return nil }\n        let check = TeamFormat.check(files: files, folder: folder)\n        let tail", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "the old manager left out of the includes" "· Team merge › TEAM.md's own keys keep their blocks" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("team.role(old.manager) != nil { new.insert(old.manager) }", "team.role(old.manager) == nil { new.insert(old.manager) }", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamDraft.swift
+attack_swift "a draft over files that never asks the wall" "· Team merge › The wall runs for a draft over files" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard before != nil else { return nil }", "guard before == nil else { return nil }", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamDraft.swift
+attack_swift "a sheet whose problems leave the wall out" "· Team merge › The wall runs for a draft over files" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if out.isEmpty, let before, let why = refusal(slug: before.slug) { out.append(why) }", "", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "a wall that counts roles instead of naming them" "· Team merge › The second wall: what would read otherwise" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if !lost.isEmpty || !gained.isEmpty {", "if team.roles.count != read.roles.count {", 1))
 PY
 
 chapter "LampBoard as an app (D194)"
@@ -1397,6 +2233,14 @@ s = open(p).read()
 open(p, "w").write("import Darwin\n" + s)
 PY
 
+# A suite misspelled in a script ran nothing, and the script was green.
+protect Scripts/test-linux.sh
+attack_platform Scripts/test-linux.sh "a suite misspelled in a Linux run" "nothing is called" <<'PY'
+p = "Scripts/test-linux.sh"
+s = open(p).read()
+open(p, "w").write(s.replace("\"Running a tool\" < /dev/null", "\"Runing a tool\" < /dev/null", 1))
+PY
+
 # A tool run that leaves its pipe open: on Linux one descriptor per run, which
 # killed lampd at the 1024 limit after two hours on the Linux machine.
 protect Sources/LampBoardCore/System/Command.swift
@@ -1496,6 +2340,150 @@ attack_platform Scripts/test-linux.sh "an answer given to a question with other 
 p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('        return asked.shapeChanged(by: again)', '        return false', 1))
+PY
+
+# Words held for a question that changed do not leave (D200, D201).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "a held answer sent to another question" "they stop, and say so" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        RegistroInboxJSON.changed(RegistroAction(item: row.id, verb: .answer, version: version), row)', '        false', 1))
+PY
+
+# A crash in the six seconds sends nothing: a choice held is kept, never held again (D201).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "a held choice that leaves after a crash" "nothing leaves by itself" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('out.local[item] = InboxLocal(held.say, .kept)', 'out.local[item] = held', 1))
+PY
+
+# Nothing leaves before its six seconds (D201).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "the six seconds not waited" "nothing is due before" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('stage == .held && now.timeIntervalSince(say.pressed) >= HeldWords.wait', 'stage == .held', 1))
+PY
+
+# The badge is all of To do, what nobody is on with it (D201).
+protect Sources/LampBoardCore/Registro/InboxList.swift
+attack_platform Scripts/test-linux.sh "a badge without what nobody is on" "what nobody is on counts" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('public var todoCount: Int { rows.filter { view($0) == .todo }.count }', 'public var todoCount: Int { rows.filter { view($0) == .todo && $0.ask != .know }.count }', 1))
+PY
+
+# Red on Waiting is only what did not arrive (D201).
+protect Sources/LampBoardCore/Registro/InboxList.swift
+attack_platform Scripts/test-linux.sh "a red number for what merely waits" "waiting is not red" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('tone: stuck > 0 ? .bad : .plain', 'tone: waitingCount > 0 ? .bad : .plain', 1))
+PY
+
+# A button is a verb its machine takes on that item now (D201).
+protect Sources/LampBoardCore/Registro/InboxItem.swift
+attack_platform Scripts/test-linux.sh "a button its machine refuses" "No button does nothing" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxItem.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('func has(_ verb: RegistroAction.Verb) -> Bool { takes.contains(verb.rawValue) }', 'func has(_ verb: RegistroAction.Verb) -> Bool { facts != nil }', 1))
+PY
+
+# The person's words hold what would run at its deadline, as an answer does (D201).
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-linux.sh "an act that runs under the person's words" "a message of theirs on the item" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("as an answer does.\n                        entry.messageAt = at", "as an answer does.", 1))
+PY
+
+# Nothing runs by itself on an item opened again (D201).
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-linux.sh "an act that runs on an answer taken back" "the answer taken back" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        entry.messageAt = at\n        entry.freezeAnswer()", "        entry.freezeAnswer()", 1))
+PY
+
+# An item joined to another is its sign, and not a row of its own (D201).
+protect Sources/LampBoardCore/Registro/RegistroInbox.swift
+attack_platform Scripts/test-linux.sh "a joined item shown twice" "shown under it and nowhere else" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroInbox.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if entry.joinedTo != nil { return nil }", "if entry.joinedTo != nil, now < closed.at { return nil }", 1))
+PY
+
+# The words of a gift given to another since are not drawn as on their way (D201).
+protect Sources/LampBoardCore/Registro/ItemVersion.swift
+attack_platform Scripts/test-linux.sh "a gift's words still on their way to the agent before" "stands no more when it is given to another" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemVersion.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if !gift.delivered { thread[i].way.dropped = true }", "", 1))
+PY
+
+# A line with a paste in it is not the person's word (D199, D201).
+protect Sources/LampBoardCore/Registro/SpokeWatch.swift
+attack_platform Scripts/test-linux.sh "a pasted line told as the person's" "pasted" <<'PY'
+p = "Sources/LampBoardCore/Registro/SpokeWatch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let theirs = typed > 0 && !foreign', 'let theirs = typed > 0 || foreign', 1))
+PY
+
+# A stage with no proof is not drawn as reached (docs/10, D201).
+protect Sources/LampBoardCore/Registro/InboxTrip.swift
+attack_platform Scripts/test-linux.sh "a stage drawn with no date" "a name, with no date" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxTrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return .init(name.1, now: waiting && index == reached + 1)', 'return .init(name.1 + " " + words.when(here.now), .on)', 1))
+PY
+
+# What was leaving when the app died may have gone: it is not put back as if it had not (D203).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "words that may have gone, back in the field to be sent twice" "it may have gone, and is not put back" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if held.isLeaving {', 'if held.isLeaving, held.say.kind != .words {', 1))
+PY
+
+# The same words said before are not the ones just said (D203).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "an earlier message taken for the one that left" "the same words said before are not these" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let known = Set(known ?? [])', 'let known = Set<String>()', 1))
+PY
+
+# An answer given from another device is seen to be another (D203).
+protect Sources/LampBoardCore/Registro/InboxSay.swift
+attack_platform Scripts/test-linux.sh "another device's answer not seen" "another device answered first" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('$0.message.what == "answer" }\n    }', '$0.message.what == "none" }\n    }', 1))
+PY
+
+# Nothing is offered on a phone that the phone cannot do (D203).
+protect Sources/LampBoardCore/Registro/InboxItem.swift
+attack_platform Scripts/test-linux.sh "a conversation offered that this phone cannot open" "a conversation this phone has no row for" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxItem.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if here.opens, let session = facts?.session {', 'if let session = facts?.session {', 1))
+PY
+
+# Only a folder made for a picture is emptied and removed (D203).
+protect Sources/LampBoardCore/Live/NodeActions.swift
+attack_platform Scripts/test-linux.sh "any folder taken for a picture's own" "not a folder made for a picture" <<'PY'
+p = "Sources/LampBoardCore/Live/NodeActions.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return path.range(of: #"/lampboard-picture\\.[A-Za-z0-9]{8}$"#, options: .regularExpression) != nil', 'return true', 1))
+PY
+
+# The language chosen last wins between machines (D201).
+protect Sources/LampBoardCore/Registro/AgentLanguage.swift
+attack_platform Scripts/test-linux.sh "an older choice of language told over a newer one" "the machine's is newer" <<'PY'
+p = "Sources/LampBoardCore/Registro/AgentLanguage.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return machine.at < mine.at && machine.value != mine.value', 'return machine.value != mine.value', 1))
 PY
 
 # The same words written again ask nothing new (D198): counted as a question, an
@@ -1984,6 +2972,134 @@ s = open(p).read()
 open(p, "w").write(s.replace("if case .refused(let why, let code) = LampDArguments.check(arguments) {", "if environment[\"NEVER\"] != nil, case .refused(let why, let code) = LampDArguments.check(arguments) {", 1))
 PY
 
+# The manual in a run's command line by a function nobody calls: the agent told nothing.
+protect Sources/LampD/TaskVerb.swift
+attack_platform Scripts/test-lampd.sh "a run without the agents' manual" "an agent with the skill alone files an item" <<'PY'
+p = "Sources/LampD/TaskVerb.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("process: SkilledProcess(LiveTaskProcess(", "process: (LiveTaskProcess(", 1).replace("), paths: paths, selfPath: selfPath), claude: TaskRunner", ")), claude: TaskRunner", 1))
+PY
+
+# A command in the manual that the binary does not take: the agent copies it, and is refused.
+protect Sources/LampBoardCore/Manual/AgentManualText.swift
+attack_platform Scripts/test-lampd.sh "a command in the manual that is not there" "every lampd command in the manual is one the binary takes" <<'PY'
+p = "Sources/LampBoardCore/Manual/AgentManualText.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("--kind blocked --open", "--kind blocked --pending", 1))
+PY
+
+# A word at a plain page read as a form's yes: an agent acts on what nobody agreed to.
+protect Sources/LampBoardCore/Requests/RequestPlain.swift
+attack_platform Scripts/test-lampd.sh "a word read as a form's yes" "a word is no yes of a form" <<'PY'
+p = "Sources/LampBoardCore/Requests/RequestPlain.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if option == Self.acceptOption || option == Self.rejectOption {", "if option == nil {\n                response = .object([\"decision\": .string(\"accept\")])\n            } else if option == Self.acceptOption || option == Self.rejectOption {", 1))
+PY
+
+# An agent that answers its own request, from inside its conversation.
+protect Sources/LampDKit/Requests/RequestCommand.swift
+attack_platform Scripts/test-lampd.sh "an agent answering for the person" "nobody answers for the person" <<'PY'
+p = "Sources/LampDKit/Requests/RequestCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if case .agent(let why) = caller { return", "if case .agent(let why) = caller, args.isEmpty { return", 1))
+PY
+
+# A newer request taking the place of another agent's: their question gone unasked.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "another agent's request replaced" "takes the older's place, and no other's" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("entry.isOpen, Self.sameOwner(entry.item, item),", "entry.isOpen,", 1))
+PY
+
+# The same, said of itself: an agent that names another's conversation.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent taken at its word" "another agent's question is never taken away" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("Self.sameOwner(entry.item, item), asker.owns(entry.item),", "Self.sameOwner(entry.item, item),", 1))
+PY
+
+# Another verdict after the end, told as written.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "a second verdict told as written" "verdicts in two sittings" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return .no(again(item,", "if row.state == .answered, request.kind == .requestItemVerdicts { return .no(.already) }\n            return .no(again(item,", 1))
+PY
+
+# A run whose own hook is refused: the guard would fail open.
+protect Sources/LampDKit/RunScope.swift
+attack_platform Scripts/test-lampd.sh "the guard refused inside a run" "the run's own hooks run inside it" <<'PY'
+p = "Sources/LampDKit/RunScope.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\"guard\", \"skill\"", "\"skill\"", 1))
+PY
+
+# What its task's end closed, put among the done.
+protect Sources/LampBoardCore/Registro/ItemShape.swift
+attack_platform Scripts/test-lampd.sh "closed with its task, as done" "closed with its task is not Done" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemShape.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if [.taskClosed, .staleTarget, .lapsed]", "if [.staleTarget, .lapsed]", 1))
+PY
+
+# A yes to a file that changed while the person read it.
+protect Sources/LampDKit/Requests/RequestDesk.swift
+attack_platform Scripts/test-lampd.sh "a yes to a file that changed" "the file changes while the person reads" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if look, let why = try targetRefusal", "if look, device.isEmpty, let why = try targetRefusal", 1))
+PY
+
+# The same file delivered twice, two products.
+protect Sources/LampDKit/Products/ProductDeliver.swift
+attack_platform Scripts/test-lampd.sh "a file delivered twice" "is asked again and is the same product" <<'PY'
+p = "Sources/LampDKit/Products/ProductDeliver.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\"sha256:\" + sha),", "\"sha256:\" + sha + UUID().uuidString),", 1))
+PY
+
+# An effect done twice: killed between two, done again from the first.
+protect Sources/LampDKit/Decisions/DecisionDesk+Run.swift
+attack_platform Scripts/test-lampd.sh "an effect done twice" "killed at any moment, two hundred times" <<'PY'
+p = "Sources/LampDKit/Decisions/DecisionDesk+Run.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("for n in option.effects.indices {", "try store.write { tx in _ = try tx.query(\"DELETE FROM decisionEffects WHERE item = ?\", [.text(item)]) }\n            for n in option.effects.indices {", 1))
+PY
+
+# A decision altered in the file, done as it was altered.
+protect Sources/LampDKit/Decisions/DecisionSigning.swift
+attack_platform Scripts/test-lampd.sh "an altered decision done" "altered in the file" <<'PY'
+p = "Sources/LampDKit/Decisions/DecisionSigning.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return zip(expected, actual)", "return true || zip(expected, actual)", 1))
+PY
+
+# The rights of a proposer not read again when an effect is done.
+protect Sources/LampDKit/Decisions/DecisionEffects.swift
+attack_platform Scripts/test-lampd.sh "an effect past its proposer's rights" "a right lost since is a no" <<'PY'
+p = "Sources/LampDKit/Decisions/DecisionEffects.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let why = try rights.refusal(effect.items + tree", "if n > 90, let why = try rights.refusal(effect.items + tree", 1))
+PY
+
+# A run that settles another project's items.
+protect Sources/LampD/main.swift
+attack_platform Scripts/test-lampd.sh "a run with no scope" "its own project's items and what its role was given" <<'PY'
+p = "Sources/LampD/main.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let bound = arguments.prefix(2) == ["task", "exec"] ? nil :', 'let bound = environment["NEVER"] == nil ? nil :', 1))
+PY
+
+# What a run made, left in its text: an engine nobody calls.
+protect Sources/LampD/TaskVerb.swift
+attack_platform Scripts/test-lampd.sh "a run's products written nowhere" "both are on its item, with its run" <<'PY'
+p = "Sources/LampD/TaskVerb.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("do { try ProductDesk(paths: paths).adopt(", "if ProcessInfo.processInfo.environment[\"NEVER\"] != nil { do { try ProductDesk(paths: paths).adopt(", 1).replace("is not on its item: \\(error)\\n\".utf8))\n        }", "is not on its item: \\(error)\\n\".utf8))\n        } }", 1))
+PY
+
 # A stopped project's answered task started again by the round: the executor is
 # a reader of the project's STOP like the brake and the guard.
 protect Sources/LampDKit/TaskExecutor+Resume.swift
@@ -2000,6 +3116,86 @@ attack_platform Scripts/test-lampd.sh "a project's own STOP not read" "stop --pr
 p = "Sources/LampDKit/RegistroStore.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("public func stopped(project: String) -> Bool { stopped || projectStopped(project) }", "public func stopped(project: String) -> Bool { stopped }", 1))
+PY
+
+# The executor's key for a turn, no longer the net's: the question is filed twice (D206).
+protect Sources/LampDKit/TaskExecutor+Items.swift
+attack_platform Scripts/test-lampd.sh "each run's reading of a turn a write of its own" "the net reads the turn before its run ends" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Items.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('$0.hasPrefix("said:") ? $0 : ', '$0.hasPrefix("never:") ? $0 : ', 1))
+PY
+
+# A live session's question, filed with lampd item and again from its last words.
+protect Sources/LampDKit/RegistroRound.swift
+attack_platform Scripts/test-lampd.sh "the net not told what was asked properly" "a live session asks with lampd item" <<'PY'
+p = "Sources/LampDKit/RegistroRound.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('asked: { state.asked(by: $0, at: $1) }, ', '', 1))
+PY
+
+# Q3: the check and the write of an answer are one step, or the second of two devices is not told.
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "two devices' answers both written" "the Mac's link and the phone's v1 say the same" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if action.verb == .answer { return try FileLock', 'if action.verb == .answer, device.isEmpty { return try FileLock', 1))
+PY
+
+# Asked anew between the look and the write: the words of the answer refused there are kept.
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "words of an answer refused at the write lost" "Asked anew between the look and the write" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            keep(action, device: device, now: now)\n            throw', '            throw', 1))
+PY
+
+# An answer that did not arrive, given again to what the item asked before (D200, D206).
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "an answer to the question before taken when the last did not arrive" "is not given again to what the item asked before" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if entry.isOpen || stuck, let why = entry.stale', 'if entry.isOpen, let why = entry.stale', 1))
+PY
+
+# Another picture is another answer: taken for a retry, it would be lost with «sent» on screen.
+protect Sources/LampBoardCore/Registro/AnswerOnce.swift
+attack_platform Scripts/test-lampd.sh "another picture taken for the first one's retry" "another picture is another answer" <<'PY'
+p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('Set(files).isSubset(of: had)', '(Set(files).isSubset(of: had) || !had.isEmpty)', 1))
+PY
+
+# Q2k: exit 0, and nothing written.
+protect Sources/LampDKit/RegistroCommand+Action.swift
+attack_platform Scripts/test-lampd.sh "another write under a used key dropped in silence" "another question under a key already used" <<'PY'
+p = "Sources/LampDKit/RegistroCommand+Action.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('saying != item.saying else { return nil }', 'saying != saying else { return nil }', 1))
+PY
+
+# Q6: put off, and asked with other options.
+protect Sources/LampBoardCore/Registro/RegistroFold.swift
+attack_platform Scripts/test-lampd.sh "a question put off staying off when it asks something else" "comes back, with lampd itself" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if item.edition != nil, entry.asked.shapeChanged(by: item) { entry.snoozedUntil = nil }', '', 1))
+PY
+
+# Z1: a director that failed and is not started again is nobody (D207).
+protect Sources/LampDKit/TeamWaker+Absences.swift
+attack_platform Scripts/test-lampd.sh "a failed director still counted on" "its failed run is one" <<'PY'
+p = "Sources/LampDKit/TeamWaker+Absences.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .failed, .unknown: return false', 'case .unknown: return false', 1))
+PY
+
+# Z1: the one signal per item of 2.6.1 closes.
+protect Sources/LampDKit/TeamWaker+Absences.swift
+attack_platform Scripts/test-lampd.sh "2.6.1's signals left for ever" "the ones of 2.6.1 go too" <<'PY'
+p = "Sources/LampDKit/TeamWaker+Absences.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if known.hasPrefix(key + ":") {', 'if known.hasPrefix(key + ";") {', 1))
 PY
 
 # An answer carried to the agent that asked goes once (§7): a fold that forgets
@@ -2028,6 +3224,14 @@ attack_platform Scripts/test-lampd.sh "an answer that did not arrive and is neve
 p = "Sources/LampBoardCore/Registro/ItemRoute.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("let stuck = waited > patience &&", "let stuck = false && waited > patience &&", 1))
+PY
+
+# An agent's reply rings once, with its words, and its tap opens the item (D203).
+protect Sources/LampDKit/RegistroRound.swift
+attack_platform Scripts/test-lampd.sh "a reply that rings nobody" "each reply rings" <<'PY'
+p = "Sources/LampDKit/RegistroRound.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('RegistroPushLine(id: row.id + "#" + reply.id,', 'RegistroPushLine(id: row.id,', 1))
 PY
 
 # Picked up is our message in the transcript and work after it (D197), never the
@@ -2375,10 +3579,10 @@ PY
 
 # The machine's own (D320).
 protect Sources/LampDKit/RetryDesk.swift
-attack_platform Scripts/test-lampd.sh "a brake that never turns" "what cannot start is started twelve times" <<'PY'
+attack_platform Scripts/test-lampd.sh "a brake that holds nothing" "what cannot start is started twelve times" <<'PY'
 p = "Sources/LampDKit/RetryDesk.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if next != kept { try save(tx, next) }\n    }", "}", 1))
+open(p, "w").write(s.replace('case .held: return RetryBrake.line(now) ?? "automatic work is paused"', "case .held: return nil", 1))
 PY
 
 # How many at once (D321).
@@ -2726,6 +3930,103 @@ s = open(p).read()
 open(p, "w").write(s.replace("            model?.startLampMaster()\n", "", 1))
 PY
 
+# A row that has not changed is not drawn again: its handle must not keep the list of when it was.
+protect Sources/LampBoardApp/UI/TrafficLightRow.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a handle that keeps the list of when it was drawn" "dragged, one order with the Hub's" <<'PY'
+p = "Sources/LampBoardApp/UI/TrafficLightRow.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("self?.latest[key]?.onEnded()", "self.map { _ in state.onEnded() }", 1))
+PY
+
+# A line told apart by less than what its menu says.
+protect Sources/LampBoardApp/Hub/HubColumnRows.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a line's menu kept from when it was drawn" "its menu still says what holds now" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubColumnRows.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(" + [actions.menuStamp(member.session)]", "", 1))
+PY
+
+# A click on a heading of the panel, the Hub never opened: opening, it goes back to what
+# it was left on, and the page asked for was lost a turn later (2.6.1).
+protect Sources/LampBoardApp/Hub/HubSetup.swift
+protect Sources/LampBoardApp/Hub/HubModel.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a page lost as the Hub opens on it" "the panel's heading opens the Hub on its page" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubSetup.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            model?.openProject(ref)\n            hub?.show()\n", "            hub?.show()\n            model?.openProject(ref)\n", 1))
+p = "Sources/LampBoardApp/Hub/HubModel.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if self?.selected == id { self?.open(id) }", "self?.open(id)", 1))
+PY
+
+# SwiftUI writes a menu again only when what it is made from changed.
+protect Sources/LampBoardApp/App/ConversationMenu.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a menu SwiftUI keeps from when it was first made" "its menu still says what holds now" <<'PY'
+p = "Sources/LampBoardApp/App/ConversationMenu.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("MenuEntriesView(entries: entries)", "MenuEntriesView(entries: context.entries)", 1)
+                    .replace("entries = context?.entries ?? []", "entries = []", 1))
+PY
+
+chapter "The Inbox sends what was pressed, once, in its time"
+
+# The words written down only when they leave: a crash in the six seconds loses them.
+protect Sources/LampBoardApp/Hub/HubInboxSay.swift
+attack_platform Scripts/test-inbox-e2e.sh "the drafts not written when they are pressed" "a crash in the six seconds" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        drafts = next\n        store.save(next)\n', '        drafts = next\n', 1))
+PY
+
+# The composer taking the keys as the page opens, as the Hub's field once did.
+protect Sources/LampBoardApp/Hub/HubInboxEditor.swift
+attack_platform Scripts/test-inbox-e2e.sh "the composer takes the keys by itself" "no field takes the keys as the Hub opens" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxEditor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        context.coordinator.focus = focus\n        let scroll', '        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { view.window?.makeFirstResponder(view) }\n        let scroll', 1))
+PY
+
+# What its machine refused thrown away instead of given back.
+protect Sources/LampBoardApp/Hub/HubInboxSay.swift
+attack_platform Scripts/test-inbox-e2e.sh "refused words not given back" "the held answer stops and says so" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxSay.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            return takeBack(id, "Not sent: \\(refused.why).")', '            return forget(id)', 1))
+PY
+
+# Every Return in the conversation opened from an item told as the person's word.
+protect Sources/LampBoardApp/Hub/HubInboxStrip.swift
+attack_platform Scripts/test-inbox-e2e.sh "any line told as theirs" "put there by something else are not told" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxStrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            guard theirs, shared.process', '            guard key == .enter, shared.process', 1))
+PY
+
+# Into an attach that ended nothing reached the agent: it is not the person's word (D199, D201).
+protect Sources/LampBoardApp/Hub/HubInboxStrip.swift
+attack_platform Scripts/test-inbox-e2e.sh "a line into an ended attach told as theirs" "an attach that ended is not told" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxStrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard theirs, shared.process?.running == true, shared.getTerminal().bracketedPasteMode, let from", "guard theirs, let from", 1))
+PY
+
+# A text view greys Paste out for a picture: the field must take it (D201).
+protect Sources/LampBoardApp/Hub/HubInboxEditor.swift
+attack_platform Scripts/test-inbox-e2e.sh "a picture that ⌘V does not paste in the field" "pasted in the field" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxEditor.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("isEditable, HubInboxPictures.has(.general) { return true }", "isEditable, HubInboxPictures.has(.general) { return super.validateUserInterfaceItem(item) }", 1))
+PY
+
+# VoiceOver reads the list, then the item (D201).
+protect Sources/LampBoardApp/Hub/HubInboxList.swift
+attack_platform Scripts/test-inbox-e2e.sh "the list and the item read line by line across them" "VoiceOver meets a page" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('.accessibilityElement(children: .contain).accessibilityLabel("List").accessibilityIdentifier("hub.inbox.side")', '', 1)
+    .replace('.accessibilityElement(children: .contain).accessibilityLabel("Item").accessibilityIdentifier("hub.inbox.chosen")', '', 1))
+PY
+
 chapter "The Mac's parity holds through the sweeps"
 
 # The recorded flows played into the real app (ParityE2ESuite) must survive the
@@ -2798,6 +4099,16 @@ old = 'head += "\\(MacNodeLink.eventHeader): \\(id)\\r\\nContent-Length:'
 open(p, "w").write(s.replace(old, 'head += "X-Unnamed: \\(id)\\r\\nContent-Length:', 1))
 PY
 
+# D208: in Auto the classifier decides. An ask put to the Mac all the same turns
+# the row amber at every command, on every device, for as long as the round trip.
+protect Sources/LampDKit/HookTee.swift
+attack_platform Scripts/test-lampd.sh "an ask of a session in Auto put to the Mac" "In Auto an ask is the classifier's" <<'PY'
+p = "Sources/LampDKit/HookTee.swift"
+s = open(p).read()
+old = "if route.path == AppConfig.checkPath, let decoded, !hooks.asksPerson(decoded.sessionId) {"
+open(p, "w").write(s.replace(old, "if false, let decoded, !hooks.asksPerson(decoded.sessionId) {", 1))
+PY
+
 # M9: a question the Mac holds that does not make the row amber is a phone
 # that hears nothing for 55 seconds.
 protect Sources/LampDKit/NodeHooks.swift
@@ -2847,6 +4158,41 @@ PY
 
 # A team's files, work given, and a yes (D270-D274).
 protect Sources/LampDKit/Roles/TeamDesk.swift
+attack_platform Scripts/test-lampd.sh "a file that leaves a team deleted, not kept" "a restore takes away a file that is no text and a later one brings it back" <<'PY'
+p = "Sources/LampDKit/Roles/TeamDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if let was = before[path] { try kept.take(path, was, seq: seq) }", "            if before[path] != nil { try FileManager.default.removeItem(atPath: folder + \"/\" + path) }", 1))
+PY
+
+protect Sources/LampDKit/Roles/TeamSaves.swift
+attack_platform Scripts/test-lampd.sh "a restore that gives a role back its old permissions" "deny, then skip, then deny again" <<'PY'
+p = "Sources/LampDKit/Roles/TeamSaves.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let was = edit.write[TeamFormat.sidecar] ?? (present", "if false, let was = edit.write[TeamFormat.sidecar] ?? (present", 1))
+PY
+
+protect Sources/LampDKit/RoleHireDesk.swift
+attack_platform Scripts/test-lampd.sh "a yes that registers every role written by hand" "a role written by hand is not registered by the yes to another" <<'PY'
+p = "Sources/LampDKit/RoleHireDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("change: nil, only: .init(joining: [hire.role]), now: now())", "change: nil, now: now())", 1))
+PY
+
+protect Sources/LampDKit/Roles/RoleAssignDesk.swift
+attack_platform Scripts/test-lampd.sh "a gift to role#anything taken as a conversation" "a gift is read once, into a role or a conversation that is there" <<'PY'
+p = "Sources/LampDKit/Roles/RoleAssignDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard parts.count == 2, !parts[0].contains("/") else', 'guard parts.count == 2 else', 1))
+PY
+
+protect Sources/LampDKit/Roles/RoleAssignDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent nobody knows given a role's rights" "an agent nobody knows the role of" <<'PY'
+p = "Sources/LampDKit/Roles/RoleAssignDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard let session, V1Validation.isSessionId(session) else { return .stranger }", "guard let session, V1Validation.isSessionId(session) else { return .agent(role: nil) }", 1))
+PY
+
+protect Sources/LampDKit/Roles/TeamDesk.swift
 attack_platform Scripts/test-lampd.sh "a team's files written over what another editor wrote" "two editors of one team" <<'PY'
 p = "Sources/LampDKit/Roles/TeamDesk.swift"
 s = open(p).read()
@@ -2864,7 +4210,7 @@ protect Sources/LampDKit/Roles/TeamEdits.swift
 attack_platform Scripts/test-lampd.sh "a run's change of its team's files put back over what came since" "changed again since, by whomever" <<'PY'
 p = "Sources/LampDKit/Roles/TeamEdits.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if let text = file.afterText { edit.base?[file.path] = text }", "edit.base = nil", 1))
+open(p, "w").write(s.replace("edit.was = Dictionary(uniqueKeysWithValues: files.map { ($0.path, since.sha[$0.path] ?? $0.afterSha) })", "edit.was = nil", 1))
 PY
 
 protect Sources/LampBoardCore/Teams/RoleAssignment.swift
@@ -2910,6 +4256,34 @@ s = open(p).read()
 open(p, "w").write(s.replace("if stopping { return true }", "if stopping { return false }", 1))
 PY
 
+protect Sources/LampDKit/Budgets/BudgetedProcess.swift
+attack_platform Scripts/test-lampd.sh "a run that reads past its slice" "the bound of N runs under a cap of A" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if n > slice.granted { wait = true }", "if n > slice.granted * 4 { wait = true }", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetedProcess.swift
+attack_platform Scripts/test-lampd.sh "a cap that cannot be looked at let pass" "the store cannot be written" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("} catch { return \"the caps cannot be looked at: \\(error)\" }", "} catch { return nil }", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetBook+Slices.swift
+attack_platform Scripts/test-lampd.sh "a slice of all that is left" "each was given room" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetBook+Slices.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("(free - using) / (try going(policy) + 1)", "(free - using)", 1))
+PY
+
+protect Sources/LampDKit/Costs/HelloCosts.swift
+attack_platform Scripts/test-lampd.sh "a hello asked at a cap" "at the cap it is not asked" <<'PY'
+p = "Sources/LampDKit/Costs/HelloCosts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return .refused(block.reason) }", "_ = block }", 1))
+PY
+
 # A cap's card is lampd's alone (D258): the fence, from its three sides.
 protect Sources/LampDKit/Budgets/BudgetItems.swift
 attack_platform Scripts/test-lampd.sh "an amount nobody offered taken from a card" "the raise of a card may be any amount" <<'PY'
@@ -2932,12 +4306,19 @@ s = open(p).read()
 open(p, "w").write(s.replace("try stay(policy, incident)", "", 1))
 PY
 
+# Which run asks is proved by its processes (D381): the seam lampd's main gives (integrator four, seen red at 278775a9+).
+protect Sources/LampD/main.swift
+attack_platform Scripts/test-lampd.sh "a run taken for what it is told, not for its proof" "verify7 (5), by the real binary" <<'PY'
+p = "Sources/LampD/main.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\nproveRuns()\n", "\n", 1))
+PY
+
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Everywhere but the platform runs, as before they existed.
-if [ "$WHAT" != "--ios" ] && [ "$WHAT" != "--linux" ] && [ "$WHAT" != "--nodelink" ] && [ "$WHAT" != "--links" ] \
-    && [ "$WHAT" != "--pins" ] && [ "$WHAT" != "--lampd" ] && [ "$WHAT" != "--parity" ] && [ "$WHAT" != "--macsource" ] && [ "$WHAT" != "--tee" ]; then
+# With the parts that need no platform of their own.
+if [ "$WHAT" = "all" ] || [ "$WHAT" = "--docs" ] || [ "$WHAT" = "--swift" ]; then
 
 chapter "The mod loads"
 
@@ -2953,12 +4334,33 @@ PY
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
+if [ "$WHAT" = "all" ] || [ "$WHAT" = "--docs" ]; then
+
+chapter "A part that attacks nothing is not green"
+
+# `--links` on a machine that is not a Mac said «0 violations committed, 0 caught» with
+# a tick (29 November 2026): nothing had been looked at.
+"$ROOT/Scripts/bite.sh" --nothing > "$WORK/nothing.log" 2>&1
+status=$?
+if [ "$status" -eq 3 ] && grep -Fq "nothing was proven" "$WORK/nothing.log"; then
+    printf '  \033[32m✓\033[0m no attack, exit 3, and it says so\n'
+else
+    blunt "a run with no attack" "it exited $status: $(tail -1 "$WORK/nothing.log")"
+fi
+
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
 printf '\n%s\n' "────────────────────────────────────────────────────────"
 if [ "$(git status --porcelain)" != "$TREE_BEFORE" ]; then
     printf '\033[33m⚠\033[0m the tree is not how this script found it — run `git status` before trusting anything below.\n'
 fi
 
-if [ "$BLUNT" -eq 0 ]; then
+[ "$SKIPPED" -eq 0 ] || printf '  %d not attacked on this machine.\n' "$SKIPPED"
+if [ "$BLUNT" -eq 0 ] && [ "$BITES" -eq 0 ]; then
+    printf '\033[33m⚠\033[0m no violation was committed here: nothing was proven.\n'
+    exit 3
+elif [ "$BLUNT" -eq 0 ]; then
     printf '\033[32m✓\033[0m %d violations committed, %d caught.\n' "$BITES" "$BITES"
     exit 0
 else

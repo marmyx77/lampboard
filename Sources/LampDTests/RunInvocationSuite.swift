@@ -101,7 +101,9 @@ enum RunInvocationSuite {
         TestCase("E-E13: what was started is on the run: the command, the folder, HOME and the account's folder, the variables by name (claude-local-execute.test.ts:831)") { t in
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › logs HOME, CLAUDE_CONFIG_DIR, and the resolved executable path in invocation metadata
             let p = RunHealSuite.home()
-            let ex = RunHealSuite.executor(p)
+            var ex = RunHealSuite.executor(p)
+            // The agent as it is: what bubblewrap is started with around it is E-E5's case.
+            ex.mask = RunMask(bwrap: { nil })
             setenv("SHOP_API_TOKEN", "opaque-inherited-value", 1)
             defer { unsetenv("SHOP_API_TOKEN") }
             let r = RunHealSuite.exec(p, ex, id: "i1", FakeClaude.say(FakeClaude.result("Done.")), configDir: p.home + "/account")

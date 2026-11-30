@@ -65,6 +65,10 @@ public struct SystemdRoleRuns: RoleRuns {
 /// A role's test, and what a pass of it would be of, now: nil when a pass proves nothing
 /// afterwards.
 struct Trial {
+    /// The cap that holds its hello now, in words.
+    var capped: () -> String?
+    /// The check of a test that a cap stopped between the two looks.
+    var capCode: String
     var test: () -> EnvironmentTest
     var proof: () -> String?
 }
@@ -94,7 +98,10 @@ struct RoleDriverLive: RoleDriver {
             let before = trial.proof()
             // Passed already, with everything as it is now: not paid for twice.
             if let before, try store.read({ try $0.get(RoleProof.self, role.id)?.digest }) == before { return .complete }
+            // Not its failure: it waits for the cap as it waits for STOP.
+            if let why = trial.capped() { return .pending(why) }
             let test = trial.test()
+            if test.has(trial.capCode) { return .pending("a cap was reached before the hello") }
             if let failure = test.verdict { throw failure }
             // Something the test used changed while it ran: what passed is not known.
             if let before, trial.proof() == before {

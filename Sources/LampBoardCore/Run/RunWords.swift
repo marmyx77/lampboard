@@ -31,6 +31,7 @@ public enum RunWords {
         case .overBudget: return "the token budget is spent"
         case .emptyResult: return "empty result"
         case .noResult: return "no result record in the output"
+        case .harnessCrash: return "the agent's process died in the middle of a turn"
         case .killed:
             if let signal { return "the run was killed (\(RunFailureCause.signalName(signal)))" }
             return "the run was killed (exit \(exitCode))"

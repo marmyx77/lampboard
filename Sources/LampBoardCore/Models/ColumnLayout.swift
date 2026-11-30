@@ -256,11 +256,6 @@ public struct ColumnOptions: Sendable, Equatable {
     func slot(for path: String) -> Int? {
         RowOrder.slot(of: path, in: order, limit: AppConfig.maxSlots)
     }
-
-    /// Where a project sorts; unknown ones after every known one.
-    func position(for path: String) -> Int {
-        RowOrder.position(of: path, in: order)
-    }
 }
 
 /// What stays out of the column, summarized in a single row.
@@ -454,21 +449,22 @@ public enum ColumnLayout {
     /// urgent comes first, so the click and the key agree about which one they
     /// mean, then the longest wait, then the id, so nothing jitters between updates.
     private static func sorted(_ rows: [ColumnRow], options: ColumnOptions) -> [ColumnRow] {
-        rows.sorted { lhs, rhs in
-            let left = options.position(for: lhs.workspace.key)
-            let right = options.position(for: rhs.workspace.key)
-            if left != right { return left < right }
-            if lhs.workspace.key != rhs.workspace.key {
-                let byName = lhs.workspace.name.localizedStandardCompare(rhs.workspace.name)
+        // Looked up once a drawing, not twice a comparison.
+        let place = Dictionary(options.order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
+        let keyed = rows.map { row in (row: row, key: row.workspace.key, place: place[row.workspace.key] ?? Int.max) }
+        return keyed.sorted { lhs, rhs in
+            if lhs.place != rhs.place { return lhs.place < rhs.place }
+            if lhs.key != rhs.key {
+                let byName = lhs.row.workspace.name.localizedStandardCompare(rhs.row.workspace.name)
                 if byName != .orderedSame { return byName == .orderedAscending }
-                return lhs.workspace.key < rhs.workspace.key
+                return lhs.key < rhs.key
             }
-            if lhs.status.urgencyRank != rhs.status.urgencyRank {
-                return lhs.status.urgencyRank < rhs.status.urgencyRank
+            if lhs.row.status.urgencyRank != rhs.row.status.urgencyRank {
+                return lhs.row.status.urgencyRank < rhs.row.status.urgencyRank
             }
-            if lhs.statusSince != rhs.statusSince { return lhs.statusSince < rhs.statusSince }
-            return lhs.id < rhs.id
-        }
+            if lhs.row.statusSince != rhs.row.statusSince { return lhs.row.statusSince < rhs.row.statusSince }
+            return lhs.row.id < rhs.row.id
+        }.map(\.row)
     }
 
     // MARK: - Summary of what's hidden

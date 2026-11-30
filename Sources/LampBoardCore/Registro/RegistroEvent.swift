@@ -131,6 +131,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case close
         /// They wrote in the conversation opened from the item (`RegistroEvent.Change.spoke`).
         case spoke
+        /// The person's answer to a request, in its shape (D237), or none to it.
+        case respond, skip, dismiss
     }
 
     public var item: String
@@ -149,9 +151,13 @@ public struct RegistroAction: Codable, Equatable, Sendable {
     public var on: Bool?
     /// For `answer`: the version the person read (`facts.version`).
     public var version: Int?
+    /// For `respond`: the response's JSON. For `skip`, `cancel` true ends questions.
+    public var response: Engine.JSON?
+    public var cancel: Bool?
 
     public init(item: String, verb: Verb, option: String? = nil, text: String? = nil, until: Date? = nil,
-                to: String? = nil, seq: Int? = nil, files: [String]? = nil, step: Int? = nil, on: Bool? = nil, version: Int? = nil) {
+                to: String? = nil, seq: Int? = nil, files: [String]? = nil, step: Int? = nil, on: Bool? = nil, version: Int? = nil,
+                response: Engine.JSON? = nil, cancel: Bool? = nil) {
         self.item = item
         self.verb = verb
         self.option = option
@@ -163,7 +169,12 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         self.step = step
         self.on = on
         self.version = version
+        self.response = response
+        self.cancel = cancel
     }
+
+    /// Bytes of a response: the longest form, every answer written.
+    public static let maxResponse = 512 * 1024
 
     /// Why it cannot be taken, or nil.
     public var problem: String? {
@@ -184,8 +195,14 @@ public struct RegistroAction: Codable, Equatable, Sendable {
             if let text, text.count > 4000 { return "an answer is at most 4000 characters" }
         case .snooze:
             if until == nil { return "a snooze carries its date" }
+        case .respond:
+            guard let response else { return "an answer to a request carries its response" }
+            if ((try? JSONEncoder().encode(response).count) ?? .max) > Self.maxResponse { return "a response is at most \(Self.maxResponse / 1024) KB" }
+        case .skip, .dismiss:
+            if let text, text.count > 4000 { return "a reason is at most 4000 characters" }
         case .give:
             if (to ?? "").isEmpty { return "give says to whom" }
+            if let text, text.count > ItemMessage.maxText { return "a message is at most \(ItemMessage.maxText) characters" }
         default:
             break
         }
@@ -217,6 +234,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case .join: return RegistroEvent(at: now, .joined(item: item, into: to ?? "", by: device))
         // Written with its pictures, which are the machine's to name (`ItemDesk`).
         case .say: return nil
+        // Written with the request's own row, in one write (`RequestDesk`).
+        case .respond, .skip, .dismiss: return nil
         }
     }
 }

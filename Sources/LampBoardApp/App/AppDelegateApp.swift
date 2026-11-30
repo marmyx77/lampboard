@@ -95,7 +95,7 @@ extension AppDelegate {
     /// What closed and why: the Inbox's own page of it.
     func openHistory() {
         hub?.show(session: HubModel.inboxId)
-        hub?.model.deps.inbox?.historyShown = true
+        hub?.model.deps.inbox?.show(.done)
     }
 
     /// A conversation in the Hub, read as a click on its row reads it.

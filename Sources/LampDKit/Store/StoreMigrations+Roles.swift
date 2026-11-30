@@ -48,5 +48,11 @@ extension StoreMigrations {
                 createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
             ) STRICT;
             """),
+        StoreMigration(33, "a file's mode, what a save left, and whether the person's program was told of a role", """
+            ALTER TABLE teamSaveFiles ADD COLUMN mode INTEGER;
+            ALTER TABLE teamSaves ADD COLUMN note TEXT;
+            ALTER TABLE roleHires ADD COLUMN hook TEXT;
+            UPDATE roleHires SET hook = 'done' WHERE state = 'ready';
+            """),
     ]
 }

@@ -32,7 +32,7 @@ public final class MacLinkClient: @unchecked Sendable {
     private var ended = false
     /// How what follows from an action runs: apart. The tests run it in place.
     public var follow: (@escaping @Sendable () -> Void) -> Void = { work in Thread.detachNewThread(work) }
-    /// Who is at the other end, asked again at each Stop: the one `Caller`, fail closed (D334).
+    /// Who is at the other end, asked again at each Stop: the one `Caller`, fail closed (D398).
     public var caller: () -> Caller = { .current() }
     /// The person's Stop of a run; nil where no executor can stop one.
     public var stopRun: ((MacRunStop, Date) -> TaskExecutor.Stopped)?
@@ -218,16 +218,17 @@ public final class MacLinkClient: @unchecked Sendable {
         }
         // The done items and the pictures: read and kept here, answered on the link.
         // Apart, so that a picture never holds a beat.
-        if line.done != nil || line.upload != nil || line.fetch != nil {
+        if line.done != nil || line.upload != nil || line.fetch != nil || line.request != nil {
             let files = ItemFiles(paths: paths)
             var answer = NodeToMac(at: line.at)
             if let query = line.done { answer.done = ItemReach.done(paths: paths, query, now: line.at) }
             if let upload = line.upload { answer.piece = files.take(upload) }
             if let fetch = line.fetch { answer.piece = files.give(fetch) }
+            if let fetch = line.request { answer.piece = RequestDesk(paths: paths).give(fetch) }
             if let text = MacNodeLink.encode(answer) { _ = write(text) } else { tooLarge(line) }
             return
         }
-        // A run stopped by the person: theirs only, said back whatever became of it (D334).
+        // A run stopped by the person: theirs only, said back whatever became of it (D398).
         if let stop = line.stop {
             let answer = stopped(stop, at: line.at)
             FileHandle.standardError.write(Data("lampd mac-link: stop \(stop.task): \(answer.words)\n".utf8))

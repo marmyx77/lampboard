@@ -3,7 +3,7 @@ import LampBoardCore
 @testable import LampDKit
 import TestKit
 
-/// The person's Stop of a run, from the Mac, over its link (D334): the real `lampd
+/// The person's Stop of a run, from the Mac, over its link (D398): the real `lampd
 /// mac-link`, a real run, through a login and without one.
 enum MacStopSuite {
     typealias S = StopSuite
@@ -43,7 +43,7 @@ enum MacStopSuite {
 
     static let suite = TestSuite("lampd: the Mac's Stop", [
 
-        TestCase("D334: the real mac-link stops a live run for the person, said back; an agent's hands are refused and nothing moves") { t in
+        TestCase("D398: the real mac-link stops a live run for the person, said back; an agent's hands are refused and nothing moves") { t in
             WorkF.with(t) { p in
                 let systemd = S.Systemd(p)
                 let q = LampDPaths.current(environment: systemd.environment)
@@ -70,7 +70,7 @@ enum MacStopSuite {
             }
         },
 
-        TestCase("D334: a Stop line is one thing, and names a task by its id") { t in
+        TestCase("D398: a Stop line is one thing, and names a task by its id") { t in
             t.expectNil(MacToNode(stop: MacRunStop(task: "t1"), at: Date()).problem)
             t.expectEqual(MacToNode(stop: MacRunStop(task: "t 1"), at: Date()).problem, "a stop names a task by its id")
             t.expectEqual(MacToNode(stop: MacRunStop(task: ""), at: Date()).problem, "a stop names a task by its id")

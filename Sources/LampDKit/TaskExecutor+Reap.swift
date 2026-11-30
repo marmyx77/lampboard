@@ -23,9 +23,18 @@ extension TaskExecutor {
     }
 
     private func keepLastSeen(_ run: Engine.Run, now: Date) {
-        guard let seen = RunCheckpoints(paths: paths).load(run.execution, run.n) else { return }
-        var evidence = RunEvidence(model: seen.model, usageComplete: seen.complete)
-        if let known = (try? Store.open(paths).read({ try $0.evidence(run.id) })) ?? nil { evidence = known; evidence.model = seen.model; evidence.usageComplete = seen.complete }
+        var evidence = ((try? Store.open(paths).read { try $0.evidence(run.id) }) ?? nil) ?? RunEvidence()
+        if let seen = RunCheckpoints(paths: paths).load(run.execution, run.n) {
+            evidence.model = seen.model
+            evidence.usageComplete = seen.complete
+        }
+        // Nobody asked it to stop, and it wrote no end (p-run's word for it).
+        if run.state != .stopping {
+            evidence.stopReason = .processLost
+            if let spec = ((try? Store.open(paths).read { try $0.record(run.execution) }) ?? nil)?.spec {
+                evidence.timeout = RunTimeoutPolicy.of(spec, else: deadline, fired: false)
+            }
+        }
         _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) }
     }
 
@@ -57,8 +66,10 @@ extension TaskExecutor {
             return now.timeIntervalSince(run.updatedAt) > Self.launchLost && giveUp(run, why: "it was started and never began", now: now)
         case .none:
             let spec = ((try? Store.open(paths).read { try $0.record(run.execution) }) ?? nil)?.spec
-            let limit = run.state == .launching ? Self.launchLost : Self.lostLimit(spec.map { TaskRunner.deadline($0, else: deadline) } ?? deadline)
-            return now.timeIntervalSince(run.updatedAt) > limit && giveUp(run, why: "never said it ended", now: now)
+            // Not claimed by its exec within a start's own time: it never will be, since a claim of
+            // a run that is given up is refused.
+            let limit = run.startedAt == nil ? Self.launchLost : Self.lostLimit(spec.map { TaskRunner.deadline($0, else: deadline) } ?? deadline)
+            return now.timeIntervalSince(run.updatedAt) > limit && giveUp(run, why: run.startedAt == nil ? "it was started and never began" : "never said it ended", now: now)
         }
     }
 

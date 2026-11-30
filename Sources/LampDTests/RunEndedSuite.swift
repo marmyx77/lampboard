@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 
@@ -296,6 +296,8 @@ enum RunEndedSuite {
 
         TestCase("E-E3, E-E32: a run is told who it is, over what it inherits, in a temporary folder of its own that goes with it") { t in
             let p = H.home()
+            // A task nobody asked for by hand has its folder asked at every launch (E-C1): a registered one.
+            _ = try? ProjectsStore(paths: p).attach(ExecutorSuite.folder(p))
             var ex = H.executor(p)
             setenv("LAMPBOARD_RUN_TOKEN", "somebody-else", 1)
             setenv("lampboard_run_role", "ceo", 1)
@@ -309,7 +311,8 @@ enum RunEndedSuite {
             }
             let env = told("e1", .auto)
             t.expectEqual(["RUN_ID", "TASK_ID", "RUN_PROJECT", "RUN_ROLE", "RUN_ORIGIN"].map { env["LAMPBOARD_" + $0] }, ["e1#1", "e1", "shop", "qa", "auto"])
-            t.expect(env["LAMPBOARD_RUN_TOKEN"] == nil && env["lampboard_run_role"] == nil, "nothing of another's")
+            // Its own token is lampd's word to it (D267); another's, inherited, is not passed on.
+            t.expect(env["LAMPBOARD_RUN_TOKEN"] != "somebody-else" && env["lampboard_run_role"] == nil, "nothing of another's")
             let scratch = env["LAMPBOARD_RUN_SCRATCH"] ?? "none"
             t.expectEqual([env["TMPDIR"], env["TEMP"], env["TMP"]], [scratch, scratch, scratch])
             t.expectEqual(try? String(contentsOfFile: p.home + "/ls", encoding: .utf8), "cache\n", "it wrote there")

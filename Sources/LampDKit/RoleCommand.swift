@@ -61,16 +61,25 @@ public enum RoleCommand {
         guard let folder = team.folder else { return no("\(project) names no folder in teams.json") }
         guard let slug = role ?? team.director else { return no("\(project) has no director: say --role") }
         guard let package = TeamFolder.check(folder: folder).team else { return no("\(project)'s team folder has problems: lampd team check \(folder)") }
-        guard let found = package.role(slug) else { return no("\(slug) is not a role of \(project)") }
+        guard let found = package.role(slug), team.roles?.contains(slug) ?? true else { return no("\(slug) is not a role of \(project)") }
         // The director runs by the adapter teams.json names, as the waker starts it.
-        let byCommand = slug == team.director && team.adapter == .command
-        return .success((slug, base(team, agent: byCommand ? .command : AgentChoice(found.settings.agent), folder: folder, paths: paths)))
+        var config = base(team, agent: AgentChoice(found.settings.agent), folder: folder, paths: paths)
+        if slug == team.director, let adapter = team.adapter { config.run(by: adapter) }
+        if slug == team.director {
+            config.model = team.model ?? ""
+            config.effort = team.effort ?? ""
+            config.settings = team.settings
+        }
+        if let configDir = team.configDir { config.environment[config.agent == .codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR"] = configDir }
+        config.project = project
+        config.role = slug
+        return .success((slug, config))
     }
 
     /// What every role of a team runs with: its folder, its account, its turns.
     static func base(_ team: TeamsConfig.Team, agent: AgentChoice, folder: String, paths: LampDPaths) -> ProbeConfig {
         var config = ProbeConfig(agent: agent, folder: folder, maxTurns: team.maxTurns)
-        if let configDir = team.configDir { config.environment["CLAUDE_CONFIG_DIR"] = configDir }
+        if let configDir = team.configDir { config.environment[agent == .codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR"] = configDir }
         config.command = team.command
         return config
     }
@@ -84,7 +93,7 @@ public enum RoleCommand {
         switch config(paths: paths, project: project, role: role) {
         case .failure(let error): return .init(text: "\(error)", code: 2)
         case .success(let (slug, config)):
-            var result = probe.test(config, hello: hello)
+            var result = probe.charged(to: paths).test(config, hello: hello)
             result.checks += unsure.map { EnvironmentCheck("run_environment_unsure", .warn, $0) }
             return .init(text: json ? encoded(result) : text(result, name: "\(project)/\(slug)"), code: code(result))
         }

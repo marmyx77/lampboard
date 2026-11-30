@@ -22,7 +22,10 @@ struct LiveSessionReader {
 
     /// Sessions whose process is actually running.
     /// An unreadable file is skipped rather than failing the whole read.
-    func readLiveSessions() -> [LiveSession] {
+    ///
+    /// `only`: the one session asked about. The others' transcripts are not opened: a hook
+    /// asks on the main thread, and with sixty sessions it read sixty (29 November 2026).
+    func readLiveSessions(only id: String? = nil) -> [LiveSession] {
         guard let entries = try? fileManager.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.contentModificationDateKey],
@@ -33,13 +36,13 @@ struct LiveSessionReader {
 
         return entries
             .filter { $0.pathExtension == "json" }
-            .compactMap(read)
+            .compactMap { read($0, only: id) }
             .filter { isRunning(pid: $0.pid) && isSameProcess($0) }
     }
 
     // MARK: - Internal
 
-    private func read(_ url: URL) -> LiveSession? {
+    private func read(_ url: URL, only id: String?) -> LiveSession? {
         guard
             let data = try? Data(contentsOf: url),
             let attributes = try? url.resourceValues(forKeys: [.contentModificationDateKey]),
@@ -50,6 +53,7 @@ struct LiveSessionReader {
         guard let session = try? LiveSessionParser.parse(data: data, modifiedAt: modifiedAt) else {
             return nil
         }
+        guard id == nil || session.sessionId == id else { return nil }
         let tail = transcriptTail(of: session)
         return session
             .with(modifiedAt: lastActivity(of: session, tail: tail, fallback: modifiedAt))

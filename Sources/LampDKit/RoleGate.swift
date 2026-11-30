@@ -37,29 +37,38 @@ public struct RoleGate {
     public func ask(_ project: String, _ role: String) -> Answer {
         let stops = switches(project)
         guard stops.isEmpty else { return .held(RoleHold.allCases.filter(stops.contains)) }
-        guard Store.exists(paths) else { return .go }
+        // Nobody's role is nobody to start, whatever is in the folder; one with a life says its own.
+        let known = TeamsConfig.load(paths.teamsFile).projects[project]?.roles?.contains(role) ?? true
+        guard Store.exists(paths) else { return known ? .go : .no("\(role) is not a role of \(project)") }
         do {
             let store = EngineRoleStore(try Store.open(paths))
             let standing = try store.standing("\(project)/\(role)")
+            guard known || standing != nil else { return .no("\(role) is not a role of \(project)") }
             let own = standing.map(Self.answer) ?? .go
             guard own.goes else { return own }
             // It stands, and answers to somebody who does (T-C03).
             let chain = RoleMembers.of(project, paths: paths, kept: try store.all())
-            guard chain.contains(where: { $0.slug == role }), let broken = RoleChain.health(of: role, among: chain).repair else { return .go }
-            return .no(broken)
+            return Self.broken(role, chain).map { .no($0) } ?? .go
         } catch {
             return .no("the engine's store does not open: \(error)")
         }
     }
 
-    /// A wake of it may wait for it to go on: false for a role that is over, or that
-    /// cannot be read.
+    /// Why a role that stands answers to one that does not (T-C03), or nil.
+    static func broken(_ role: String, _ chain: [RoleChain.Member]) -> String? {
+        guard chain.contains(where: { $0.slug == role }) else { return nil }
+        return RoleChain.health(of: role, among: chain).repair
+    }
+
+    /// A wake of it may wait for it to go on: false for a role that is over, under one
+    /// that is over (T-C03, the stricter of p-roles and p-work), or that cannot be read.
     public func mayWait(_ project: String, _ role: String) -> Bool {
         guard Store.exists(paths) else { return true }
-        guard let found = try? EngineRoleStore(Store.open(paths)).standing("\(project)/\(role)") else {
-            return (try? Store.open(paths)) != nil
-        }
-        return !found.state.isEnding
+        do {
+            let store = EngineRoleStore(try Store.open(paths))
+            if try store.standing("\(project)/\(role)")?.state.isEnding == true { return false }
+            return Self.broken(role, RoleMembers.of(project, paths: paths, kept: try store.all())) == nil
+        } catch { return false }
     }
 
     static func answer(_ s: RoleStanding) -> Answer {
@@ -100,7 +109,11 @@ public struct RoleGate {
         guard let team else { return nil }
         let same = team.mode == known.mode && team.director == known.director && team.account == known.account ?? "default"
             && Set(team.roles.map(\.slug)) == Set(known.roles ?? [])
-        return same ? nil : no
+        guard same else { return no }
+        // What was written by hand since the person's last word is not registered by an agent
+        // either, not even as nothing: its settings and its words are the person's (D270).
+        guard let home = known.folder else { return nil }
+        do { return try TeamDesk(paths: paths, folder: home).unsaid().isEmpty ? nil : no } catch { return no }
     }
 
     static func real(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path }

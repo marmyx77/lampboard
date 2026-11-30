@@ -95,6 +95,8 @@ final class HubModel: ObservableObject {
     }
 
     @Published var selected: String?
+    /// The item the conversation at the centre was opened from, while it is.
+    @Published var fromItem: HubFromItem?
     /// A project whose Resume sheet a probe asked for, by its folder: the
     /// projects' section opens it as the project's menu would.
     @Published var resumeAsked: String?
@@ -127,7 +129,10 @@ final class HubModel: ObservableObject {
         files.tools = deps.tools
         // A turn of the run loop later: `$selected` speaks before the value is
         // stored, and the centre is worked out from the stored one.
-        $selected.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] id in self?.open(id) }.store(in: &cancellables)
+        $selected.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] id in
+            // Chosen and let go in the same turn: what came after it is what is open.
+            if self?.selected == id { self?.open(id) }
+        }.store(in: &cancellables)
         // A session can become reachable after it is chosen (its tmux pane is
         // learnt every ten seconds, a move ends in a background job), or stop
         // being so: the centre follows, once a second.
@@ -179,6 +184,13 @@ final class HubModel: ObservableObject {
     func openConversation(_ id: String) {
         if deps.store.state.sessions[id] != nil { deps.store.markSeen(sessionId: id) }
         choose(id)
+    }
+
+    /// A conversation opened from an item of the Inbox: read, and with the item over it.
+    func openFromItem(_ from: HubFromItem) {
+        if deps.store.state.sessions[from.session] != nil { deps.store.markSeen(sessionId: from.session) }
+        fromItem = from
+        choose(from.session)
     }
 
     /// The menu of a conversation, for the centre's header (P12).
@@ -246,6 +258,7 @@ final class HubModel: ObservableObject {
 
     private func open(_ id: String?) {
         if id != nil { deps.teams?.page = nil }
+        if let from = fromItem, id != from.session { fromItem = nil }
         showFiles(id)
         refreshCentre()
     }
@@ -426,12 +439,12 @@ final class HubModel: ObservableObject {
     /// `agent`: another agent than Claude Code (r5.3 §21), in tmux.
     func startSession(folder: String, host: String?, name: String? = nil, keepsRunning: Bool = true,
                       permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil,
-                      agent: SessionAgent? = nil) {
+                      agent: SessionAgent? = nil, reveal: Bool = true) {
         failure = nil
         let id = SessionLauncher.newSessionId()
         launcher?.launch(folder: folder, host: host,
                          start: agent.map { .agent($0, sessionId: id) } ?? .new(sessionId: id, account: account),
-                         name: name,
+                         name: name, reveal: reveal,
                          keepsRunning: keepsRunning, permissions: permissions) { [weak self] reason in
             if let reason { self?.failed("The session did not start", reason) }
         }
@@ -452,9 +465,9 @@ final class HubModel: ObservableObject {
     /// in `permissions` when chosen (D185), in `account` when chosen (D187, D188).
     /// The history is one for every account, so any of them can take it up.
     func resumeSession(_ id: String, folder: String, host: String?, keepsRunning: Bool = true,
-                       permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil) {
+                       permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil, reveal: Bool = true) {
         failure = nil
-        launcher?.launch(folder: folder, host: host, start: .resume(sessionId: id, account: account), name: nil,
+        launcher?.launch(folder: folder, host: host, start: .resume(sessionId: id, account: account), name: nil, reveal: reveal,
                          keepsRunning: keepsRunning, permissions: permissions) { [weak self] reason in
             if let reason { self?.failed("The conversation was not taken up", reason) }
         }

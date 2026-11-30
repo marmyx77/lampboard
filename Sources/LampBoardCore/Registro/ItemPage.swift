@@ -503,7 +503,7 @@ public struct ItemWords: Sendable {
         let at = (act.due ?? row.deadline).map { " at \(when($0))" } ?? ""
         if act.runs { return [block("The act below runs\(at), after its checks." + own), box] }
         let why = act.kind != ActClass.reversible.label ? "the act is \(act.kind) by rule"
-            : facts?.messageAt != nil ? "a message came into its conversation after it"
+            : facts?.messageAt != nil ? "it has been talked about since"
             : act.preconditions.isEmpty ? "the act has nothing to check it by" : "this project does not run its proposals by itself"
         return [block("The act below does not run\(at): \(why)." + own), box]
     }
@@ -529,7 +529,7 @@ public struct ItemWords: Sendable {
     }
 
     /// The device as a person calls it.
-    static func device(_ name: String) -> String {
+    public static func device(_ name: String) -> String {
         switch name {
         case "mac": return "Mac"
         case "phone": return "iPhone"
@@ -586,6 +586,9 @@ public struct ItemWords: Sendable {
         case .resolved?: return "settled\(at), says \(row.facts?.settled?.name ?? "its agent")"
         case .expiredExecuted?: return "no answer\(at): the frozen act ran"
         case .expiredHeld?: return "no answer\(at): nothing ran"
+        case .taskClosed?: return "closed with its task"
+        case .lapsed?: return "expired\(at): nobody chose, and nothing happened"
+        case .staleTarget?: return "what it was about changed before it was answered"
         case .seenInConversation?: return "a message came into its conversation after it\(at)"
         case nil: return "closed\(at)" + (row.closeReason.map { ": \($0.replacingOccurrences(of: "_", with: " "))" } ?? "")
         }

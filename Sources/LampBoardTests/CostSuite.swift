@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import TestKit
 
 /// Costs, pure: what a receipt is worth, what a run is charged from all its

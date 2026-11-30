@@ -28,6 +28,9 @@ public enum TurnCapture {
         public var account: String
         /// The id of the assistant's last message: the turn's identity.
         public var messageId: String
+        /// The provider's own id of that message, the same on every road the turn
+        /// is read by: a run's stream and the conversation's file (D206).
+        public var providerId: String?
         public var text: String
         public var at: Date
         /// The person wrote after this turn: its questions were seen, and
@@ -37,9 +40,12 @@ public enum TurnCapture {
         /// The agent asked properly in this turn (`lampd item new`): the net
         /// does not ask the same thing a second time.
         public var askedProperly: Bool
+        /// What it asked that way, when the turn was said (`normal`): the same
+        /// words in a block are not a second question.
+        public var asked: Set<String>
 
         public init(session: String, project: String, account: String, messageId: String, text: String, at: Date,
-                    replied: Bool = false, askedProperly: Bool = false) {
+                    replied: Bool = false, askedProperly: Bool = false, asked: Set<String> = [], providerId: String? = nil) {
             self.session = session
             self.project = project
             self.account = account
@@ -48,6 +54,8 @@ public enum TurnCapture {
             self.at = at
             self.replied = replied
             self.askedProperly = askedProperly
+            self.asked = asked
+            self.providerId = providerId
         }
     }
 
@@ -63,7 +71,9 @@ public enum TurnCapture {
         let blocks = fields(in: turn.text)
         var declared = false
 
-        if let question = blocks["question"], !question.isEmpty, !turn.replied {
+        if let question = blocks["question"], !question.isEmpty, turn.asked.contains(normal(question)) {
+            declared = true
+        } else if let question = blocks["question"], !question.isEmpty, !turn.replied {
             declared = true
             var options: [ItemOption] = []
             if let proposal = blocks["proposal"], !proposal.isEmpty {
@@ -75,7 +85,7 @@ public enum TurnCapture {
                 owner: ItemOwner(project: turn.project, chain: [turn.session]), account: turn.account,
                 author: "agent", source: ItemSource(session: turn.session, turn: turn.messageId, text: excerpt(turn.text), via: "block"),
                 createdAt: turn.at, identityKey: "q:\(turn.project):\(normal(question))",
-                idempotencyKey: "turn:\(turn.messageId):q", options: deadline == nil ? [] : options, deadline: deadline))))
+                idempotencyKey: key("q", question, turn), options: deadline == nil ? [] : options, deadline: deadline))))
         }
         if let problem = blocks["problem"], !problem.isEmpty {
             declared = true
@@ -84,7 +94,7 @@ public enum TurnCapture {
                 owner: ItemOwner(project: turn.project, chain: [turn.session]), account: turn.account,
                 author: "agent", source: ItemSource(session: turn.session, turn: turn.messageId, text: excerpt(turn.text), via: "block"),
                 createdAt: turn.at, identityKey: problemKey(turn.project, problem),
-                idempotencyKey: "turn:\(turn.messageId):p"))))
+                idempotencyKey: key("p", problem, turn)))))
         }
         if let recovered = blocks["recovered"], !recovered.isEmpty {
             // The agent's word does not close a problem (§3.3): it is a probe
@@ -104,7 +114,7 @@ public enum TurnCapture {
                 // A question from the text belongs to its conversation: two
                 // sessions' «Procedo?» are two questions.
                 createdAt: turn.at, identityKey: "q:\(turn.project):\(turn.session):\(normal(question))",
-                idempotencyKey: "turn:\(turn.messageId):n" + tail))))
+                idempotencyKey: key("n" + tail, question, turn)))))
         }
         return out
     }
@@ -243,7 +253,7 @@ public enum TurnCapture {
         return ISO8601DateFormatter().date(from: text)
     }
 
-    static func normal(_ text: String) -> String {
+    public static func normal(_ text: String) -> String {
         let words = text.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
         return String(words).split(separator: " ").joined(separator: " ").prefix(120).description
     }
@@ -255,6 +265,13 @@ public enum TurnCapture {
     static func id(_ prefix: String, _ turn: Turn) -> String {
         "\(prefix)-" + SHA256.hash(data: Data("\(turn.session)\u{1F}\(turn.messageId)".utf8)).prefix(10)
             .map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// One per turn and words, whatever road the turn was read by; without the
+    /// provider's id, the road's own.
+    static func key(_ prefix: String, _ words: String, _ turn: Turn) -> String {
+        guard let id = turn.providerId else { return "turn:\(turn.messageId):\(prefix)" }
+        return "said:\(id):\(prefix):" + SHA256.hash(data: Data(normal(words).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     static func excerpt(_ text: String) -> String {

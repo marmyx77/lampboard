@@ -448,6 +448,49 @@ enum InboxModelSuite {
             t.expectEqual(related(hub, "e"), ["a"])
             let merged = RegistroInboxJSON.merge(["node": RegistroInboxJSON.payload(inbox(two, 2))])
             t.expectEqual(merged?.rows.first { $0.id == "node/b" }?.facts?.related, ["node/a"], "named as the merged page names it")
+            var named = R.item("b", .onlyYou)
+            (named.related, named.visit) = (["a"], ["a": "to Vercel"])
+            let visit = [item("a"), R.ev(0, .created(named))]
+            t.expectEqual(row(visit, 2, "b")?.facts?.visit, ["a": "to Vercel"])
+            t.expectEqual(row(visit, 2, "a")?.facts?.visit, ["b": "to Vercel"], "the same visit from either")
+            t.expectNil(row(two, 2, "a")?.facts?.visit, "unnamed")
+            let there = RegistroInboxJSON.merge(["node": RegistroInboxJSON.payload(inbox(visit, 2))])
+            t.expectEqual(there?.rows.first { $0.id == "node/b" }?.facts?.visit, ["node/a": "to Vercel"])
+        },
+
+        TestCase("An item joined to another is shown under it and nowhere else, and found by its words") { t in
+            let two = [R.ev(0, .created(R.item("a", .onlyYou))), R.ev(0, .created(R.item("b", .onlyYou) ))]
+            let joined = two + [R.ev(1, .joined(item: "a", into: "b", by: "mac"))]
+            let page = inbox(joined, 2)
+            t.expectEqual((page.rows + page.more).map(\.id), ["b"])
+            t.expectEqual(row(joined, 2, "b")?.facts?.signals?.count, 1)
+            let done = RegistroState(events: joined + [R.ev(3, .closed(item: "b", reason: .done, by: "mac"))])
+            func found(_ words: String) -> [String] {
+                DonePage.of(DoneQuery(query: words), state: done, context: RegistroInbox.Context(now: R.at(4), heartbeat: R.at(4))).rows.map(\.id)
+            }
+            t.expectEqual(found(""), ["b"])
+            t.expectEqual(found(done["a"]!.item.title), ["b"], "by the sign's own title")
+            let shown = row(joined + [R.ev(3, .closed(item: "b", reason: .done, by: "mac"))], 4, "b")
+            t.expectEqual(shown.map { InboxList.matches($0, query: done["a"]!.item.title, by: "all") }, true, "and on what is already here")
+        },
+
+        TestCase("What the person said as they gave it is in the conversation, with the gift's own stage, and stands no more when it is given to another") { t in
+            func word(_ id: String, _ m: Double) -> RegistroEvent {
+                R.ev(m, .said(item: "q", message: ItemMessage(id: id, by: "you", text: "Please take this one.", at: R.at(m), device: "mac", what: ItemMessage.gift), back: nil))
+            }
+            let given = [question, word("g", 1), R.ev(1, .given(item: "q", to: "exit/director"))]
+            func stage(_ events: [RegistroEvent], _ id: String = "g") -> String? { row(events, 3)?.facts?.thread?.first { $0.message.id == id }?.stage }
+            t.expectEqual(stage(given), "sent")
+            t.expectNil(RegistroState(events: given)["q"]?.lastWord, "they travel with the gift, not beside it")
+            t.expectEqual(row(given, 3)?.facts?.trip?.stage, "sent")
+            let there = given + [R.ev(2, .handed(item: "q", session: "s2", outcome: .delivered, detail: nil))]
+            t.expectEqual(stage(there), "delivered")
+            t.expectEqual(row(there, 3)?.facts?.trip?.stage, "delivered")
+            let other = given + [word("h", 2), R.ev(2, .given(item: "q", to: "exit/builder"))]
+            t.expectEqual(row(other, 3)?.facts?.thread?.first { $0.message.id == "g" }?.why, ItemFacts.standsNoMore)
+            t.expectEqual(stage(other, "h"), "sent")
+            let back = there + [R.ev(3, .reopened(item: "q", by: "mac"))]
+            t.expectEqual(stage(back), "delivered", "the stage it had, when it opens again")
         },
 
         TestCase("After the window: its next end, across midnight and the clocks' changes, in the person's own zone") { t in

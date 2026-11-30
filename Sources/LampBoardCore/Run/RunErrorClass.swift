@@ -54,6 +54,8 @@ public enum RunErrorClass: String, Codable, Sendable, CaseIterable {
     case noResult = "no_result"
     /// A signal ended it before it said how it went.
     case killed
+    /// Its protocol began and nothing ended it: the agent's own process died under it.
+    case harnessCrash = "harness_crash"
     case unclassified
 
     /// A value a later version wrote reads as unclassified, never as a line lost.
@@ -68,7 +70,7 @@ public enum RunErrorClass: String, Codable, Sendable, CaseIterable {
         switch self {
         case .loginRequired: return .loginRequired
         case .quota, .quotaAction, .modelQuota: return .quotaExhausted
-        case .busy, .connection: return .transient
+        case .busy, .connection, .harnessCrash: return .transient
         case .modelNotFound: return .modelNotFound
         case .maxTurns: return .maxTurns
         case .refusal: return .refusal
@@ -83,7 +85,7 @@ public enum RunErrorClass: String, Codable, Sendable, CaseIterable {
         case .loginRequired: return .authentication
         case .accountAction: return .account
         case .quota, .quotaAction, .modelQuota: return .providerQuota
-        case .busy, .connection: return .transientUpstream
+        case .busy, .connection, .harnessCrash: return .transientUpstream
         case .refusal: return .modelRefusal
         case .unknownSession, .poisonedSession, .imageProcessing: return .session
         case .modelNotFound, .configuration, .couldNotStart, .networkAction: return .configuration

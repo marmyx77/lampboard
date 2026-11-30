@@ -10,7 +10,7 @@ extension StoreMigrations {
             run TEXT PRIMARY KEY NOT NULL REFERENCES runs(id), evidence TEXT NOT NULL, updatedAt TEXT NOT NULL
         ) STRICT;
         """),
-        // What the person lets a role's runs do (D270). Written by `lampd grant` alone.
+        // What the person lets a role's runs do (D395). Written by `lampd grant` alone.
         StoreMigration(16, "what a role's runs are granted", """
         CREATE TABLE runGrants (
             project TEXT NOT NULL, role TEXT NOT NULL, grantJson TEXT NOT NULL, grantedBy TEXT NOT NULL, grantedAt TEXT NOT NULL,

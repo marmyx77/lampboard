@@ -359,6 +359,18 @@ enum RegistroSuite {
             t.expectEqual(RegistroDeadline.decide(entry(q), situation(now: 20)), .executed)
             t.expectNil(RegistroDeadline.decide(entry(q, [ev(1, .snoozed(item: "q", until: at(60)))]), situation(now: 20)), "parked")
             t.expectEqual(RegistroDeadline.decide(entry(q, [ev(1, .freeMessage(session: "s1"))]), situation(now: 20)), .held, "answered in words")
+            let said = { (what: String?) in RegistroEvent.Change.said(item: "q", message: ItemMessage(id: "m", by: "you", text: "Wait.", at: at(1), what: what), back: nil) }
+            t.expectEqual(RegistroDeadline.decide(entry(q, [ev(1, said(nil))]), situation(now: 20)), .held, "a message of theirs on the item")
+            t.expectEqual(RegistroDeadline.decide(entry(q, [ev(1, .spoke(item: "q", device: "mac"))]), situation(now: 20)), .held, "a line in its conversation, from the item")
+            let agent = ItemMessage(id: "a", by: "agent", text: "Any moment now.", at: at(1))
+            t.expectEqual(RegistroDeadline.decide(entry(q, [ev(1, .said(item: "q", message: agent, back: nil))]), situation(now: 20)), .executed, "its agent's words hold nothing")
+            let answered = ev(1, .answered(item: "q", option: "a", text: nil, seq: nil, device: "mac"))
+            for (why, again) in [("the answer taken back", ev(2, .changed(item: "q", by: "mac"))), ("opened again", ev(2, .reopened(item: "q", by: "mac"))),
+                                 ("its agent asks back", ev(2, .said(item: "q", message: ItemMessage(id: "b", by: "agent", text: "Sure?", at: at(2)), back: true)))] {
+                let open = entry(q, [answered, again])
+                t.expectEqual(open.isOpen, true, why)
+                t.expectEqual(RegistroDeadline.decide(open, situation(now: 20)), .held, why)
+            }
             t.expectEqual(RegistroDeadline.decide(entry(item("b", .question, deadline: at(10), act: bare, options: opts)), situation(now: 20)), .toCheck, "no check")
             t.expectEqual(RegistroDeadline.decide(entry(item("o", .onlyYou, deadline: at(10), act: checked, options: opts)), situation(now: 20)), .held, "only you")
         },

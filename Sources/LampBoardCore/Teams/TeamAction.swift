@@ -9,6 +9,8 @@ public struct TeamAction: Codable, Equatable, Sendable {
         case stop, resume, wake
         /// One role's life: an older `lampd` refuses the line.
         case rolePause = "role_pause", roleResume = "role_resume", roleRetry = "role_retry", roleEnd = "role_end"
+        /// Every role of the team the person paused, at once: a team added paused. An older `lampd` refuses the line.
+        case rolesResume = "roles_resume"
         var isOfARole: Bool { [.rolePause, .roleResume, .roleRetry, .roleEnd].contains(self) }
     }
     public var verb: Verb
@@ -47,7 +49,7 @@ public struct TeamAction: Codable, Equatable, Sendable {
     public var problem: String? {
         if !Self.isName(project) { return "a team action names its project by its folder's name" }
         if let role, !Self.isName(role) { return "a team action names its role by its slug" }
-        if verb != .wake, !verb.isOfARole, role != nil { return "only a wake names a role" }
+        if verb != .wake, !verb.isOfARole, role != nil { return verb == .rolesResume ? "resuming every role names none" : "only a wake names a role" }
         if verb.isOfARole, role == nil { return "a role's action names its role" }
         return nil
     }

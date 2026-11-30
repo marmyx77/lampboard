@@ -53,7 +53,7 @@ public enum TeamAccount {
             }
             let touched = try TeamCommand.updateTeams(paths) { config -> [String] in
                 let on = config.projects.filter { $0.value.account == name }.keys.sorted()
-                for project in on { config.projects[project]?.configDir = folder }
+                for project in on { config.projects[project] = config.projects[project]?.on(configDir: folder) }
                 return on
             }
             return .init(text: (folder.map { "\(name): \($0)" } ?? "\(name) is forgotten") + (touched.isEmpty ? "" : "; runs of \(touched.joined(separator: ", ")) from now on"), code: 0)

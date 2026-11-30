@@ -26,7 +26,7 @@ struct RunSupervision {
     private var signalledAt: Date?
     private var killed = false
     private var activity: RunActivity
-    private var workedAt = Date()
+    private var still: RunInactivity?
     private var sampledAt = Date()
     private var stopped: [String] = []
 
@@ -41,6 +41,7 @@ struct RunSupervision {
         self.shared = shared
         until = deadline > 0 ? Date().addingTimeInterval(deadline) : nil
         activity = RunActivity(every: limits.sampleEvery)
+        still = RunInactivity(timeout: limits.inactivity, startedAt: started)
     }
 
     /// Waits for its end, and reaps it when nothing of it is left to signal.
@@ -62,7 +63,7 @@ struct RunSupervision {
     private func settled(now: Date) -> Bool {
         if table.alive().isEmpty { return true }
         // Past SIGKILL and a second, what is left cannot be killed from here.
-        if killed, let signalledAt { return now.timeIntervalSince(signalledAt) > limits.grace + 3 }
+        if killed, let signalledAt { return now.timeIntervalSince(signalledAt) > grace + 3 }
         return false
     }
 
@@ -78,13 +79,18 @@ struct RunSupervision {
     }
 
     private mutating func idle(now: Date) -> Bool {
-        guard let limit = limits.inactivity else { return false }
+        guard let limit = limits.inactivity, still != nil else { return false }
         if now.timeIntervalSince(sampledAt) >= min(limits.sampleEvery, limit / 4) {
             sampledAt = now
-            if activity.worked(table.sample()) { workedAt = now }
+            if activity.worked(table.sample()) { still?.worked(at: now) }
         }
-        return now.timeIntervalSince(max(shared.lastOutputAt, workedAt)) >= limit
+        let lastOutputAt = shared.lastOutputAt
+        still?.wrote(at: lastOutputAt)
+        return still?.isOver(now: now) ?? false
     }
+
+    /// From SIGTERM to SIGKILL, for why it is stopped.
+    private var grace: TimeInterval { stop == .inactivity ? limits.inactivityGrace ?? limits.grace : limits.grace }
 
     private mutating func begin(_ why: Stop, now: Date) {
         stop = why
@@ -94,7 +100,7 @@ struct RunSupervision {
     }
 
     private mutating func escalate(now: Date) {
-        guard let signalledAt, !killed, now.timeIntervalSince(signalledAt) >= limits.grace else { return }
+        guard let signalledAt, !killed, now.timeIntervalSince(signalledAt) >= grace else { return }
         killed = true
         table.signal(SIGKILL)
     }

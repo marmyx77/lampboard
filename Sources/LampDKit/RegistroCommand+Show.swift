@@ -25,12 +25,13 @@ extension RegistroCommand {
 
     /// `lampd item show`: what the agent that asked needs — open or closed, why,
     /// the answer and how far it got, the deadline's outcome.
-    public static func showJSON(_ entry: RegistroState.Entry, route: ItemRoute? = nil, now: Date = Date()) -> String {
+    public static func showJSON(_ entry: RegistroState.Entry, route: ItemRoute? = nil, request: [String: Any]? = nil, products: [[String: Any]] = [],
+                                now: Date = Date()) -> String {
         var object: [String: Any] = ["id": entry.item.id, "kind": entry.item.kind.rawValue, "title": entry.item.title,
                                      "open": entry.isOpen, "count": entry.count, "maybeAnswered": false]
         if let at = entry.messageAt { object["messageInConversation"] = ISO8601DateFormatter().string(from: at) }
         if let closed = entry.closed { object["closed"] = closed.reason.rawValue }
-        if let answer = entry.answer { object["answer"] = answer }
+        if let answer = entry.agentAnswer { object["answer"] = answer }
         if let to = entry.answeredTo(now) { object["answered"] = to }
         if let outcome = entry.deadlineOutcome { object["deadline"] = outcome.rawValue }
         if let until = entry.snoozedUntil { object["snoozedUntil"] = ISO8601DateFormatter().string(from: until) }
@@ -41,13 +42,15 @@ extension RegistroCommand {
         if let delivery = ItemDelivery.of(entry, route: route, now: now) { object["delivery"] = deliveryText(delivery) }
         if !entry.thread.isEmpty {
             object["thread"] = entry.thread.suffix(20).map { word -> [String: Any] in
-                ["by": word.message.by == "you" ? "the person" : word.message.name ?? word.message.by,
+                ["id": word.message.id, "by": word.message.by == "you" ? "the person" : word.message.name ?? word.message.by,
                  "text": word.message.what == "spoke" ? "wrote in your conversation" : word.message.text,
                  "at": ISO8601DateFormatter().string(from: word.message.at)]
             }
         }
         if entry.version > 1 { object["version"] = entry.version }
         if let lacks = entry.item.lacks { object["lacks"] = lacks }
+        if let request { object["request"] = request }
+        if !products.isEmpty { object["products"] = products }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }

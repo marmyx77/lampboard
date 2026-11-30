@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 
@@ -53,7 +53,8 @@ enum RunGrantedSuite {
             t.expect(!argv(p).contains { $0.contains("dangerously") || $0.contains("bypass") }, "\(argv(p))")
             try? grants.set(project: "shop", role: "qa", RunGrant(permissions: .skip, folders: [p.home + "/extra"]), by: "terminal", now: Date())
             let r = role(p, ex, id: "g1")
-            t.expectEqual(argv(p), fixed + ["--dangerously-skip-permissions", "--add-dir", p.home + "/extra"])
+            // The role's run goes on from its last session (D245); the grant is in its words all the same.
+            t.expectEqual(argv(p).filter { $0 != "--resume" && !$0.hasPrefix("11111111-") }, fixed + ["--dangerously-skip-permissions", "--add-dir", p.home + "/extra"])
             t.expectEqual(r?.run?.granted, "skip; also in \(p.home)/extra")
             t.expectEqual(Array((r?.run?.invocation?.arguments ?? []).suffix(raw(p).count)), raw(p), "its row says what was really started")
             t.expect(r?.run?.invocation?.arguments.contains("--tmpfs") == true, "bubblewrap's words first, as they were")

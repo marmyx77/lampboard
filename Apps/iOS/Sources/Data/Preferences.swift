@@ -88,10 +88,16 @@ struct PreferenceStore {
     func save(demoEnabled: Bool) { defaults.set(demoEnabled, forKey: Self.demoKey) }
 
     func reset() {
-        for key in [Self.prefsKey, Self.demoPrefsKey, Self.machinesKey, Self.demoKey, Self.terminalLookKey] {
+        for key in [Self.prefsKey, Self.demoPrefsKey, Self.machinesKey, Self.demoKey, Self.terminalLookKey, Self.languageKey] {
             defaults.removeObject(forKey: key)
         }
     }
+
+    static let languageKey = "lampboard.agentLanguage.v1"
+
+    var agentLanguage: String? { defaults.string(forKey: Self.languageKey) }
+
+    func save(agentLanguage: String) { defaults.set(agentLanguage, forKey: Self.languageKey) }
 
     static let terminalLookKey = "lampboard.terminalLook.v1"
 

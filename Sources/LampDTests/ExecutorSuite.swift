@@ -77,8 +77,10 @@ enum ExecutorSuite {
         _ = FileManager.default.createFile(atPath: p.configFile, contents: Data(json.utf8))
     }
 
-    static func shop(_ p: LampDPaths, adapter command: String, director: String = "ceo", adapterKind: String = "command") {
+    static func shop(_ p: LampDPaths, adapter command: String, director: String = "ceo", adapterKind: String = "command", seeded: Bool = true) {
         TeamSuite.teams(p, #"{"shop":{"mode":"org","director":"\#(director)","account":"default","folder":"\#(folder(p))","adapter":"\#(adapterKind)","command":"\#(command)"}}"#)
+        // As on a machine that had it: the first round lets what was already there (D262).
+        if seeded { AgentGrants(paths: p).seed(now: t0) }
     }
 
     static let suite = TestSuite("lampd: the full executor", [
@@ -420,7 +422,7 @@ enum ExecutorSuite {
             let ex = executor(p, fake)
             let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: ex))
             _ = try? round.run(now: t0)
-            let absent = { RegistroStore(paths: p).state().all.first { $0.item.identityKey == "shop:absence:p1" } }
+            let absent = { RegistroStore(paths: p).state().all.first { $0.item.identityKey == "shop:absence" } }
             t.expectEqual(absent()?.isOpen, true, "nothing runs for qa: an absence")
             // qa runs now: the same item, no second one.
             _ = ex.start(TaskSpec(id: "qa-1", adapter: .command, folder: folder(p), instructions: "Fix it.", command: adapter(p)),
@@ -432,7 +434,7 @@ enum ExecutorSuite {
                 try? ex.ledger.write(runs: [began])
             }
             _ = try? round.run(now: t0 + 240)
-            t.expectEqual(RegistroStore(paths: p).state().all.filter { $0.item.identityKey == "shop:absence:p1" }.count, 1)
+            t.expectEqual(RegistroStore(paths: p).state().all.filter { $0.item.identityKey == "shop:absence" }.count, 1)
             t.expectEqual(absent()?.isOpen, false, "a live run: the absence passes and closes")
         },
 
@@ -500,7 +502,7 @@ enum ExecutorSuite {
                 guard let id = TaskLedger(paths: p).snapshot().all.last?.id, id != "shop-ceo-0", let woken = executor(p, FakeLauncher(paths: p)).claim(id: id, run: 1, now: t0 + 121)?.1 else { t.fail("not woken"); continue }
                 t.expectEqual(woken.spec.session, fresh ? nil : old, code.rawValue)
                 t.expectEqual(woken.rotatedFrom, fresh ? old : nil, code.rawValue)
-                t.expectEqual(woken.spec.instructions.contains("handoff note") && woken.spec.instructions.contains("Reviewed: two blocked"), fresh, code.rawValue)
+                t.expectEqual(woken.spec.instructions.contains("What is left of your conversation before") && woken.spec.instructions.contains("Reviewed: two blocked"), fresh, code.rawValue)
             }
         },
     ])

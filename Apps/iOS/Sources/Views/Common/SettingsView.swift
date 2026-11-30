@@ -1,3 +1,4 @@
+import LampBoardCore
 import SwiftUI
 
 /// Settings, the first version's few: the demo, the machines, how rows are grouped, the version.
@@ -65,6 +66,8 @@ struct SettingsView: View {
                 } footer: {
                     Text("Alerts from your machines' sessions, sealed so that only this phone reads them.")
                 }
+
+                AgentLanguageSection()
 
                 Section {
                     Toggle("Group rows by machine",
@@ -141,3 +144,34 @@ struct SettingsView: View {
     }
 }
 
+/// «Language agents write to you in» (docs/10, The language): the Mac's own, or one
+/// the person reads. Every machine hears it, and the Mac's setting follows.
+struct AgentLanguageSection: View {
+    @Environment(LightsStore.self) private var store
+
+    var body: some View {
+        Section {
+            Picker(Self.title, selection: Binding(get: { store.agentLanguage }, set: { store.setAgentLanguage($0) })) {
+                ForEach(Self.choices(chosen: store.agentLanguage), id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .accessibilityIdentifier("settings.agentLanguage")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(SettingsCatalog.item(.agentLanguage).help)
+                if !store.languageRefusers.isEmpty {
+                    Text("\(store.languageRefusers.joined(separator: ", ")): its lampd does not take this from here yet.")
+                        .accessibilityIdentifier("settings.agentLanguage.older")
+                }
+            }
+        }
+    }
+
+    static let title = SettingsCatalog.item(.agentLanguage).label
+
+    /// The Core's choices; the first is the Mac's own language, which this phone does not know.
+    static func choices(chosen: String, preferred: [String] = Locale.preferredLanguages) -> [AgentLanguage.Choice] {
+        AgentLanguage.choices(preferred: preferred, chosen: chosen).map { choice in
+            choice.value == ItemLanguage.system ? AgentLanguage.Choice(value: choice.value, label: "Same as your Mac") : choice
+        }
+    }
+}

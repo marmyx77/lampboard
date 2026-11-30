@@ -31,6 +31,8 @@ public enum V1Request: Equatable, Sendable {
     /// A picture going up (the action key), and one asked for.
     case upload(ItemUpload)
     case fetch(ItemFetch)
+    /// A request asked for whole (D237): either key, answered as a picture is.
+    case request(ItemRequestFetch)
     /// The executor's runs going, or one; and a page of one's log (E-E19, E-Q18).
     /// Read by either key. A source that predates them answers `unknown_op`.
     case runs(RunsQuery)
@@ -54,6 +56,7 @@ public enum V1Request: Equatable, Sendable {
         case .done: return "inbox.done"
         case .upload: return "item.upload"
         case .fetch: return "item.fetch"
+        case .request: return "item.request"
         case .runs: return "run.live"
         case .runLog: return "run.log"
         case .runQuiet: return "run.quiet"
@@ -61,7 +64,7 @@ public enum V1Request: Equatable, Sendable {
     }
 
     public static let ops: Set<String> = ["hello", "state", "events", "transcript", "cmd", "push.register", "devices", "inbox", "today", "item",
-                                           "inbox.done", "item.upload", "item.fetch", "run.live", "run.log", "run.quiet"]
+                                           "inbox.done", "item.upload", "item.fetch", "item.request", "run.live", "run.log", "run.quiet"]
 }
 
 /// The low-power actions a phone may ask of a source (§2.2). Each is a choice

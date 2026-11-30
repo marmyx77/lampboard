@@ -147,7 +147,8 @@ public struct ClaudeStreamReader {
                 if !text.isEmpty { modelText = String(((modelText.map { $0 + "\n" } ?? "") + text).suffix(Self.modelLimit)) }
             }
         }
-        if let id = message["id"] as? String, !id.isEmpty { lastMessageId = id }
+        // A sub-agent's message is not the conversation's last word.
+        if let id = message["id"] as? String, !id.isEmpty, !side { lastMessageId = id }
         if failure == nil { worked = true }
         for case let block as [String: Any] in message["content"] as? [Any] ?? [] {
             switch block["type"] as? String {

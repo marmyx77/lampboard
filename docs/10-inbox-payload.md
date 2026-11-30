@@ -6,7 +6,8 @@ not know, an older `lampd` leaves it out, and a reader treats an absent field as
 said», never as «no». Every word that names a state travels as a string, so that one a
 reader does not know is skipped and does not refuse the row.
 
-**Status.** In the code since D196 and D197, Core and `lampd`.
+**Status.** In the code since D196 and D197, Core and `lampd`; the Mac's page since D201, the
+iPhone's since D203.
 
 ## Where a row stands
 
@@ -20,12 +21,18 @@ new app reads `row.place` and nothing else:
 | `place.group` | todo: the kind; waiting: `stuck`, `agent`, `check`, `later`; done: `answered`, `closed`, `told` | its section in the view |
 | `place.folded` | `true` | «no word back»: the apps fold it at the foot of its group |
 
+A fourth view, `expired` (group `expired`), is no place of the three and is drawn by no app
+until its mock is approved: an item **closed with its task** (`closeReason` `task_closed`), or **whose thing changed** before
+it was answered (`stale_target`), or that **nobody chose in its time** (`lapsed`). It is
+not Done: nothing was decided. It opens again (`reopen`); its page is `inbox.done` with `view`
+`expired`; an app of 2.6 finds it in its History.
+
 `payload.more` holds the rows no section of 2.6 holds (put off, for one): a new app shows
 `rows` and `more` together; waiting rows older than
 the history carried are at most eighty there, the folded last, and the rest are asked by the
 page (`done` with `view` `waiting`). Conversations are cut to fit a line of the Mac's link. `payload.counts` has `decide`, `do`, `know`, `minutes`,
 `stuck`, `agent`, `check`, `later`; the badge is `decide + do + know`. `payload.can` lists what this
-`lampd` takes: `say`, `files`, `trip`, `done`, `spoke`, `language`, `version`. A button whose word is not there is not drawn.
+`lampd` takes: `say`, `files`, `trip`, `done`, `spoke`, `language`, `version`, `request`. A button whose word is not there is not drawn.
 
 | item kind | asks | when |
 |---|---|---|
@@ -98,8 +105,10 @@ from its conversation is not `lampd item say`: it does not stop the clock.
 | `estimate` | minutes |
 | `notBetween` | `from`, `to` as `HH:mm`, the `zone` they are in (none: the person's), and a short `label`. The snooze it offers is `ItemPage.snoozes(now:window:calendar:)`, its small words the label |
 | `related` | items of the same visit, by id, at most three, none of them done; each names the other |
+| `links` | the addresses after `link`, at most two: a pull request (`ItemLink.isPullRequest`) is drawn as a button, another address as one |
+| `visit` | what the visit is, by the other's id, in the words after «Same visit»: «to Vercel» |
 | `prior` | a decision already taken: `item`, `text`, `at` |
-| `signals` | one cause, several identities: `identity`, `title`, `count`, `last` |
+| `signals` | one cause, several identities: `identity`, `title`, `count`, `last`. An item joined to another is here and in no view of its own, and *Done* finds it by its title |
 | `suggested` | the agent offered first for «Nobody is on it», an id of `facts.give` |
 | `closesWhen` | «It closes when: …» |
 | `ifNothing`, `why`, `link`, `check`, `options` | as in 2.6; an option may have a `detail` |
@@ -107,7 +116,8 @@ from its conversation is not `lampd item say`: it does not stop the clock.
 | `result` | what came of it: `--result`, else the closing words of its agent's turn |
 | `settled` | what made it done: `by` is `check`, `agent` (only its word: draw «says `name`»), `person` or `rule`; `name`, `at`. Never drawn alike |
 | `format` | what the item lacks of its kind's format, in warn mode |
-| `thread` | the messages, oldest first: `id`, `by` (`you`, `agent`, `rule`), `name`, `text`, `at`, `device`, `files`, `stage`, `why`, `read`, `what` (`answer`, `asked`, `stale`, `spoke`, `takeback`, `files`), `version` |
+| `filed` | its source's own words, when they are not the title or the sentence; cut at 400 characters |
+| `thread` | the messages, oldest first: `id`, `by` (`you`, `agent`, `rule`), `name`, `text`, `at`, `device`, `files`, `stage`, `why`, `read`, `what` (`answer`, `asked`, `stale`, `spoke`, `takeback`, `files`, `give`), `version` |
 
 The thread carries the last twenty messages of an open or waiting item and the last four
 of a done one, each cut at 4000 characters.
@@ -128,6 +138,7 @@ is `MacToNode.item`; over `v1` the op `item`, action key; over ssh `lampd item <
 | `retry` | `to` | what is stuck, sent again, to the route or to one of `facts.give`; with no word back, the question asked again |
 | `close` | | done on the person's word; `reopen` takes it back (`lampd item settle`) |
 | `spoke` | | they wrote in the conversation opened from the item (D199) |
+| `give` | `to`, `text` | as today; the words are in `thread` with `what: "give"` and the gift's own `stage`, and the agent reads them |
 | `join` | `to` | the same as another item: one stays, the other is its signal |
 
 **The question may change under the person's hands.** An item asked anew (D200) has a higher
@@ -145,13 +156,65 @@ the field. And a refused answer's words go back to the field too, never away.
 
 **`spoke` is the app's word, and the app's duty.** It is sent when the person sends a line in
 the app's own terminal, with the conversation opened from that item and still on it, and only
-for keys the app itself passed on: never for text pasted or typed by automation, never for a
+for keys the app itself passed on, to a terminal that is attached to it: never for text pasted or typed by automation, never for a
 line sent from another terminal, another window or another app, and never because a
 transcript grew. An app that cannot tell does not send it. In `thread` it is a message by
 `you` with `what: "spoke"`, the words *you wrote in the conversation*, no `stage`, and it is
 not in `trip`. A second line after it is not a second message.
 
+**An act at its deadline.** The person's words on an item (`say`, `spoke`), and an item opened
+again however it was, hold its frozen act as an answer does: `facts.act.runs` is false from then
+on, until it closes or is written as a new item.
+
 A refusal comes back as today: `NodeToMac.refused`, `v1` `bad_request`.
+
+## One obligation, one card *(D363)*
+
+Rows that are one obligation carry `facts.obligation`, an addition: an app that does not know it
+draws each row as ever. The rows stay where they are, all of them; an app folds.
+
+| field of `facts.obligation` | |
+|---|---|
+| `lead` | the id of the row that leads it; on the lead, its own id |
+| `evidence` | on the lead only, what comes with it in order, each `id`, `label` («Blocked by this run»…), `title`, `detail`; empty elsewhere |
+
+## A request: a form beside the row *(D237)*
+
+An item that asks with a form has `facts.request`; `payload.can` says `request`. Without
+either an app draws the item as ever: its words, and its plain choices when it has any. A
+press there answers the form; words there close the item and are no yes and no no.
+
+| field of `facts.request` | |
+|---|---|
+| `v` | 1: the shape of this value. A reader that does not know the number draws no form |
+| `kind` | `ask_user_questions`, `request_confirmation`, `request_checkbox_confirmation`, `request_item_verdicts`, `suggest_tasks`, `decision` |
+| `state` | `pending`, `accepted`, `rejected`, `answered`, `cancelled`, `expired`, `failed` |
+| `title`, `summary` | as the agent wrote them |
+| `payload` | the kind's own (docs/09), or absent when it would not fit |
+| `result` | what was answered; of a `decision`, also `execution` and `effects`, with what came of each; while `pending`, the verdicts so far, or `outcome` `dismissed` |
+| `bound` | what it is about, at the version it was asked of: a list of `place` (`target`, `items.<id>`) and `target` (docs/09) |
+| `bundle` | the visit it is part of: `id`, `title`, `summary` |
+| `changed` | of a `decision`, the items that moved since it was proposed: what is strict about them is not done. In `bound`, `changed` is the same of one thing, with `now`, the version it is at now (absent when it is gone), and `nowStamp`, its size and time then |
+| `preparing` | `true`: the run that asks is still at work. A yes is refused until it ends; a no is taken |
+| `cut` | `true`: a text was shortened, or the payload is absent: ask for it whole |
+
+One row's form is at most 24 KB there, and all of a list's at most 100 KB, the first rows'
+first. An item with no plain choices ends its `detail` with the terminal's commands (D279): an app that
+draws the form draws `payload` and not the `detail`. Whole: the `v1` op `item.request` (`item`, `offset`; either key) answered by `piece`, or
+`MacToNode.request` answered by `NodeToMac.piece`, in pieces as a picture comes; the bytes are
+the JSON of the same value. `lampd item show` says it too.
+
+| verb | carries | |
+|---|---|---|
+| `respond` | `response` | the answer in the form's shape, at most 512 KB: `answers`, or `decision` (`accept`, `reject`, and of a confirmation or a list `revise`, sent back with its `reason`) with `selectedOptionIds`, `selectedClientKeys` or `reason`, or `verdicts`; of a `decision`, `optionId` and `inputs` |
+| `skip` | `text`, `cancel` | no answer: told to the agent; `cancel` is for questions only |
+| `dismiss` | `text` | out of To do, still answerable; its agent told once |
+
+They are in `facts.verbs` while the form can be answered. Refused, the words say every reason
+and the code is `invalid`, `already_answered` (with `by`, `at` and the answer there) or
+`closed`; the same answer again is taken as said. `pending` verdicts are answered in as many
+sittings as the person likes. The written rules of a form are checked here; an app may check
+what it can first (`QuestionPattern`).
 
 ## Pictures
 
@@ -175,9 +238,15 @@ prints the file's id. Down: `MacToNode.fetch` (`item`, `file`, `offset`) answere
 Kept for good. `rows` carries the last week as today; the rest is asked a page at a time:
 `query` (words, in any order, in what was asked, said or done), `by` (`all`, `you`,
 `others`), `project`, `before` (a cursor), `limit` (at most 100), `view`
-(`done`, or `waiting`). Over the Mac's link
+(`done`, `waiting`, or `expired`). Over the Mac's link
 `MacToNode.done` and `NodeToMac.done`; over `v1` the op `inbox.done`; `lampd item done` for a
 terminal. A page that does not fit a line of the link comes shorter, with its `next`. The answer has `rows`, `next` (the cursor, when there is more) and `total`.
+
+## The notification
+
+An alert about an item names it (`PushContent.item`, inside the sealed envelope, D203): its tap
+opens the item, `lampboard://inbox/<source>/<item>`. Absent, it opens the Inbox. An agent's reply
+to the person's words is an alert of its own, once for each reply, in place of the item's.
 
 ## The language
 

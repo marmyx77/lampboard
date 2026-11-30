@@ -157,6 +157,10 @@ public struct V1Service {
         case .fetch(let fetch):
             if let problem = fetch.problem { return refuse(.badRequest, problem) }
             return [V1ServerMessage(re: re, .piece(source.fetch(fetch)))]
+        case .request(let fetch):
+            // Read by either key, as the Inbox is.
+            if let problem = fetch.problem { return refuse(.badRequest, problem) }
+            return [V1ServerMessage(re: re, .piece(source.request(fetch)))]
         case .runs(let query):
             if let problem = query.problem { return refuse(.badRequest, problem) }
             switch source.runs(query, at: now) {

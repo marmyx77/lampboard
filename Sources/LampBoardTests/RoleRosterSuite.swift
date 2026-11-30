@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import TestKit
 
 /// T-L28, T-L29, T-H07, T-H09's words, T-C18: the roles as a list has them, what may be

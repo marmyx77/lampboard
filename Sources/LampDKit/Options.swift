@@ -24,4 +24,6 @@ struct Options {
     func value(_ name: String) -> String? { pairs.last { $0.0 == name }?.1 }
     func values(_ name: String) -> [String] { pairs.filter { $0.0 == name }.map(\.1) }
     func flag(_ name: String) -> Bool { flags.contains(name) }
+    /// Every option and flag given, by name.
+    var names: Set<String> { Set(pairs.map(\.0)).union(flags) }
 }

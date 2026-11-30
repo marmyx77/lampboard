@@ -14,7 +14,7 @@ import TestKit
 //   NodeLinkCheck keys <dir>      writes read.key/.pub and action.key/.pub
 //   NodeLinkCheck run --host H --port P --user U --host-key F --wrong-host-key F
 //                     --keys <dir> --reference <path on the node> --socket <path on the node>
-//                     --log <path on the node> --silent-port P --tmux-host H --tmux-host-key F [filter]
+//                     --log <path on the node> --silent-port P --tmux-host H --tmux-host-key F [filter]…
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
@@ -24,6 +24,9 @@ func fail(_ message: String) -> Never {
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
+/// Every option takes a value; what is left over is a filter.
+let options = Set(["host", "port", "user", "host-key", "wrong-host-key", "keys", "reference", "socket", "log", "silent-port", "tmux-host",
+                   "tmux-host-key", "lampd", "fixture", "name", "cycles", "frames", "limit"].map { "--" + $0 })
 
 func option(_ name: String) -> String {
     guard let index = arguments.firstIndex(of: "--\(name)"), index + 1 < arguments.count else { fail("--\(name) is required") }
@@ -74,10 +77,10 @@ case "run":
         fail("\(error)")
     }
     Instrument.prove(quietly: true)
-    let filter = arguments.count % 2 == 0 ? arguments.last : nil
+    let filters = TestRunner.filters(in: Array(arguments.dropFirst()), valued: options)
     let target = SSHConformanceTarget(node)
     let code = TestRunner.runAndReport(
-        [V1Conformance.suite(against: target), KeyBites.suite(node), TerminalChecks.suite(node)], filter: filter)
+        [V1Conformance.suite(against: target), KeyBites.suite(node), TerminalChecks.suite(node)], filters: filters)
     target.finish()
     exit(code)
 case "lampd":
@@ -108,9 +111,9 @@ case "lampd":
         fail("\(error)")
     }
     Instrument.prove(quietly: true)
-    let filter = arguments.count % 2 == 0 ? arguments.last : nil
+    let filters = TestRunner.filters(in: Array(arguments.dropFirst()), valued: options)
     let target = LampDTarget(node)
-    let code = TestRunner.runAndReport(LampDChecks.suites(node, target), filter: filter)
+    let code = TestRunner.runAndReport(LampDChecks.suites(node, target), filters: filters)
     target.finish()
     exit(code)
 case "real":
@@ -142,13 +145,8 @@ case "real":
         fail("\(error)")
     }
     Instrument.prove(quietly: true)
-    let known = ["--host", "--port", "--user", "--host-key", "--keys", "--socket", "--cycles", "--frames", "--limit"]
-    var rest = Array(arguments.dropFirst())
-    var filter: String?
-    while !rest.isEmpty {
-        if known.contains(rest[0]), rest.count >= 2 { rest.removeFirst(2) } else { filter = rest.removeFirst() }
-    }
-    exit(TestRunner.runAndReport([RealNodeChecks.suite(node)], filter: filter))
+    let filters = TestRunner.filters(in: Array(arguments.dropFirst()), valued: options)
+    exit(TestRunner.runAndReport([RealNodeChecks.suite(node)], filters: filters))
 default:
     fail("usage: NodeLinkCheck keys <dir> [prefix] | run … | lampd … | real …")
 }

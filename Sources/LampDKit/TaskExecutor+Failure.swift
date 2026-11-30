@@ -20,6 +20,22 @@ extension TaskExecutor {
         }
     }
 
+    /// What the next try would fail on the same way (E-F13): one item of its role,
+    /// or of its task, with what is to be done; nothing is tried again.
+    private func configuration(_ failure: TaskFailure, record: TaskRecord, now: Date) -> RegistroItem {
+        let who = record.team.map { "\($0.role)" } ?? "Task \(record.id)"
+        let remedy = RunWords.remedy(failure, spec: record.spec)
+        var item = RegistroItem(
+            id: "setup-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .onlyYou, title: "\(who) cannot run: \(remedy.title)",
+            detail: "\(failure.detail). \(remedy.say) Nothing tries it again by itself: lampd task resume --id \(record.id) to go on.",
+            owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
+            source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now, identityKey: Self.setupKey(record), gesture: true)
+        item.step = remedy.step
+        return item
+    }
+
+    static func setupKey(_ record: TaskRecord) -> String { "executor:setup:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id) }
+
     /// Another adapter says a category: a quota with no reset is the person's (E-F8).
     static func code(_ failure: TaskFailure) -> RunErrorClass? {
         switch failure.category {
@@ -38,9 +54,8 @@ extension TaskExecutor {
         if result.outcome == .pass {
             let open = state.all.filter(\.isOpen)
             let keys = Set(open.compactMap(\.item.identityKey))
-            let back = [account, own].filter { keys.contains($0) }.map { RegistroEvent(at: now, .probe(identityKey: $0, ok: true)) }
-            // What could not run, and now did, is no longer the person's to do.
-            return back + open.filter { $0.item.identityKey == Self.setupKey(record) }.map { RegistroEvent(at: now, .resolved(item: $0.item.id, by: "lampd", result: "It ran")) }
+            return [account, own].filter { keys.contains($0) }.map { RegistroEvent(at: now, .probe(identityKey: $0, ok: true)) }
+                + open.filter { $0.item.identityKey == Self.setupKey(record) }.map { RegistroEvent(at: now, .resolved(item: $0.item.id, by: "lampd", result: "It ran")) }
         }
         guard failed, let failure = result.failure else { return [] }
         let unnamed = failure.code == .unclassified
@@ -58,33 +73,20 @@ extension TaskExecutor {
             source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now, identityKey: unnamed ? account : own))))]
     }
 
-    /// What the next try would fail on the same way (E-F13): one item of its role,
-    /// or of its task, with what is to be done; nothing is tried again.
-    private func configuration(_ failure: TaskFailure, record: TaskRecord, now: Date) -> RegistroItem {
-        let who = record.team.map { "\($0.role)" } ?? "Task \(record.id)"
-        let remedy = RunWords.remedy(failure, spec: record.spec)
-        var item = RegistroItem(
-            id: "setup-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .onlyYou, title: "\(who) cannot run: \(remedy.title)",
-            detail: "\(failure.detail). \(remedy.say) Nothing tries it again by itself: lampd task resume --id \(record.id) to go on.",
-            owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
-            source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now, identityKey: Self.setupKey(record), gesture: true)
-        item.step = remedy.step
-        return item
-    }
-
-    static func setupKey(_ record: TaskRecord) -> String { "executor:setup:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id) }
-
     /// A run whose process is gone and wrote nothing: not silent either.
     func lostEvent(_ record: TaskRecord, _ run: Engine.Run, why: String, now: Date) -> RegistroEvent {
         let who = record.team.map { "\($0.role)'s run" } ?? "Task \(record.id)"
         let tokens = run.tokens ?? RunCheckpoints(paths: paths).load(run.execution, run.n)?.tokens
         let spent = tokens.map { " It had spent \($0.total) tokens." } ?? ""
-        return RegistroEvent(at: now, .created(Self.edited(RegistroItem(
+        var item = Self.edited(RegistroItem(
             id: "failed-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: "\(who) ended and said nothing",
             detail: "\(why).\(spent) It may have done its work, or part of it. Nothing starts it again by itself: lampd task resume --id \(record.id).",
             owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
             source: ItemSource(text: why, via: ItemSource.executor), createdAt: now,
-            identityKey: "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)))))
+            identityKey: "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)))
+        // «Go on from there»: the card's own step (A-A19).
+        item.step = "lampd task resume --id \(record.id)"
+        return RegistroEvent(at: now, .created(item))
     }
 
     /// Its latest words are the ones shown: the class may be another one by now.
@@ -105,13 +107,18 @@ extension TaskExecutor {
             source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now,
             identityKey: "executor:signin:\(Self.accountKey(record.spec))", gesture: true)
         item.link = failure.link.flatMap { ItemLink($0, title: "sign in to Claude") }
-        if record.spec.adapter == .claude { item.step = Self.signInStep(record.spec.configDir) }
+        item.step = Self.signInStep(record.spec)
         return item
     }
 
-    static func signInStep(_ configDir: String?) -> String {
-        guard let configDir else { return "claude /login" }
-        return "CLAUDE_CONFIG_DIR='\(configDir.replacingOccurrences(of: "'", with: #"'\''"#))' claude /login"
+    /// The command that signs its agent in again; nil for one that has none.
+    static func signInStep(_ spec: TaskSpec) -> String? {
+        let known: [TaskAdapter: (command: String, variable: String)] = [
+            .claude: ("claude /login", "CLAUDE_CONFIG_DIR"), .codex: ("codex login", "CODEX_HOME"),
+        ]
+        guard let (command, variable) = known[spec.adapter] else { return nil }
+        guard let folder = spec.configDir else { return command }
+        return "\(variable)='\(folder.replacingOccurrences(of: "'", with: #"'\''"#))' \(command)"
     }
 
     /// What no sign-in and no reset brings back: credits, billing, an

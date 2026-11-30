@@ -87,7 +87,7 @@ public struct BudgetBook {
         // Put past what was spent, or off, by the person: what it stopped goes on, as after a raise.
         if !policy.reached(try observe(policy)) {
             for asked in try incidents(policy.id) where asked.threshold == .hard && asked.state != .resolved
-                && (policy.amount > asked.amountLimit || !on || !policy.hardStop) {
+                && (policy.amount > asked.amountLimit || !on || !policy.hardStop || (known?.unpriced == .block && policy.unpriced == .allow)) {
                 try claim(asked, by: by)
                 try close(asked, .resolved, by: by, note: on ? "set to \(policy.said(amount))" : "the cap is off")
             }
@@ -107,6 +107,9 @@ public struct BudgetBook {
         """, [.text(p.id), .text(p.scope.id), .text(p.metric.rawValue), .text(p.window.rawValue), .text(p.zone), .int(Int64(p.amount)), .int(Int64(p.warnPercent)),
               flag(p.hardStop), flag(p.notify), .text(p.unpriced.rawValue), .int(Int64(p.reservation)), flag(p.isActive), .int(Int64(p.enforcement)), flag(p.closed),
               .text(by), .text(at), .text(at)])
+        // The runs that go on look again at their next line, not at their next half second.
+        let paths = tx.paths
+        tx.afterCommit { BudgetSignal.touch(paths) }
     }
 
     /// A role or a project that is gone (T-B18): its caps are over nothing, and stay to be read.
@@ -192,12 +195,17 @@ public struct BudgetBook {
         for scope in Set(policies.map(\.scope)) { try tellRole(scope) }
     }
 
+    private func isSpent(_ scope: BudgetScope) throws -> Bool { try policies().contains { try $0.scope == scope && $0.reached(observe($0)) } }
+
+    /// A role whose life begins under a cap already spent: told of that, and of nothing else.
+    func tellSpent(_ scope: BudgetScope) throws { if try isSpent(scope) { try tellRole(scope) } }
+
     /// The role's own keeper is told (T-L02), in this transaction: it pauses and
     /// stands again by it. Only of a cap over the role itself, and only of this
     /// hold: the person's are not looked at.
     private func tellRole(_ scope: BudgetScope) throws {
         guard scope.kind == .role else { return }
-        let spent = try policies().contains { try $0.scope == scope && $0.reached(observe($0)) }
+        let spent = try isSpent(scope)
         try RoleGate.budget(spent, project: scope.project, role: scope.role, in: tx)
     }
 

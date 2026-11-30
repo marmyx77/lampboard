@@ -118,7 +118,8 @@ public enum AccountLimit {
     }
 
     private static func settle(_ limit: Limit?, _ now: Date) -> Limit? {
-        guard var limit, limit.resetsAt > now else { return nil }
+        // It holds until a second after its reset: a clock a little ahead does not ask too soon.
+        guard var limit, limit.resetsAt.addingTimeInterval(afterReset) > now else { return nil }
         limit.resetsAt = min(limit.resetsAt, now.addingTimeInterval(evidenceLife))
         return limit
     }

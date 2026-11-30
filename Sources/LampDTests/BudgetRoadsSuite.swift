@@ -71,9 +71,14 @@ enum BudgetRoadsSuite {
                 forged.edition = 2
                 try RegistroStore(paths: c.paths).append([RegistroEvent(at: Date(), .created(forged))])
                 t.expectEqual(RegistroStore(paths: c.paths).state()[card]?.item, before, "nor a line of the same card")
-                _ = c.lampd(["item", "answer", "--item", card, "--option", "raise:777777", "--device", "phone"])
+                t.expect(c.lampd(["item", "answer", "--item", card, "--option", "raise:777777", "--device", "phone"]).code != 0, "what is not an option of the card is refused (D206)")
                 _ = c.lampd(["round"])
                 t.expectEqual(amount(c), 100, "an amount that is not on the card is not taken")
+                t.expectEqual(BudgetCircuitSuite.incident(c)?.item, card, "and the card is still the one that asks")
+                // The answer as a line in the file, past every desk.
+                try RegistroStore(paths: c.paths).append([RegistroEvent(at: Date(), .answered(item: card, option: "raise:777777", text: nil, seq: nil, device: "phone"))])
+                _ = c.lampd(["round"])
+                t.expectEqual(amount(c), 100, "nor from a line of the file")
                 t.expect(BudgetCircuitSuite.incident(c)?.item != card, "and it asks again")
             }
         },

@@ -59,10 +59,15 @@ public struct RegistroInbox: Sendable {
         public var route: @Sendable (RegistroState.Entry) -> ItemRoute?
         /// The agents of a project an item can be given to here.
         public var targets: @Sendable (String) -> [GiveTarget]
+        /// The form an item asks with, as this machine keeps it.
+        public var request: @Sendable (RegistroState.Entry) -> RequestFacts?
+        /// Items not shown: an older confirmation a newer one of the same asker replaces (A-A23).
+        public var hidden: Set<String> = []
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
-                    targets: @escaping @Sendable (String) -> [GiveTarget] = { _ in [] }) {
+                    targets: @escaping @Sendable (String) -> [GiveTarget] = { _ in [] },
+                    request: @escaping @Sendable (RegistroState.Entry) -> RequestFacts? = { _ in nil }) {
             self.now = now
             self.heartbeat = heartbeat
             self.directorsDown = directorsDown
@@ -71,6 +76,7 @@ public struct RegistroInbox: Sendable {
             self.language = language
             self.route = route
             self.targets = targets
+            self.request = request
         }
     }
 
@@ -91,7 +97,7 @@ public struct RegistroInbox: Sendable {
     public init(state: RegistroState, context: Context) {
         self.context = context
         var out: [Row] = []
-        for entry in state.all {
+        for entry in state.all where !context.hidden.contains(entry.item.id) {
             let route = context.route(entry)
             if var row = Self.row(entry, context, route: route) {
                 Self.dress(&row, entry, context, route: route)
@@ -108,6 +114,8 @@ public struct RegistroInbox: Sendable {
         }
         rows = Self.sorted(out)
         relate(state)
+        let joined = AttentionInbox.join(rows + more, state: state)
+        (rows, more) = (Array(joined.prefix(rows.count)), Array(joined.dropFirst(rows.count)))
     }
 
     public static let relatedShown = 3
@@ -116,15 +124,22 @@ public struct RegistroInbox: Sendable {
     private mutating func relate(_ state: RegistroState) {
         let here = Set((rows + more).filter { $0.place?.view != ItemPlace.View.done.rawValue }.map(\.id))
         var pairs: [String: [String]] = [:]
+        var visits: [String: [String: String]] = [:]
         for entry in state.all where here.contains(entry.item.id) {
             for other in entry.item.related ?? [] where here.contains(other) && other != entry.item.id {
+                if let name = entry.item.visit?[other] {
+                    visits[entry.item.id, default: [:]][other] = name
+                    if state[other]?.item.visit?[entry.item.id] == nil { visits[other, default: [:]][entry.item.id] = name }
+                }
                 if pairs[entry.item.id]?.contains(other) != true { pairs[entry.item.id, default: []].append(other) }
                 if pairs[other]?.contains(entry.item.id) != true { pairs[other, default: []].append(entry.item.id) }
             }
         }
         func with(_ row: Row) -> Row {
             var row = row
-            row.facts?.related = pairs[row.id].map { Array($0.prefix(Self.relatedShown)) }
+            let shown = pairs[row.id].map { Array($0.prefix(Self.relatedShown)) }
+            row.facts?.related = shown
+            row.facts?.visit = visits[row.id].map { all in all.filter { shown?.contains($0.key) == true } }
             return row
         }
         rows = rows.map(with)
@@ -164,7 +179,9 @@ public struct RegistroInbox: Sendable {
 
     private static func dress(_ row: inout Row, _ entry: RegistroState.Entry, _ context: Context, route: ItemRoute?) {
         let trip = ItemTrip.of(entry, route: route, now: context.now)
-        row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live, now: context.now)
+        let asked = context.request(entry).flatMap { Engine.RequestKind(rawValue: $0.kind) }
+        row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live,
+                                 historical: asked.map { RequestStanding.isHistorical(entry, kind: $0) } ?? false, now: context.now)
         row.facts = ItemFacts.of(entry, row: row, context, route: route, trip: trip)
     }
 
@@ -196,6 +213,8 @@ public struct RegistroInbox: Sendable {
                       via: item.source.via, kind: item.kind, verified: item.verified)
 
         if let closed = entry.closed {
+            // Joined to another: it is a sign of it, and shown there.
+            if entry.joinedTo != nil { return nil }
             // A problem that never showed is not news either (§3.3).
             if item.kind == .problem, closed.reason == .recovered, !entry.probe.confirmedBroken, entry.count == 1,
                entry.probe.episodes.allSatisfy({ $0.end.timeIntervalSince($0.start) < ProbeTrack.grace }),
@@ -363,7 +382,7 @@ public enum RegistroInboxJSON {
     }
 
     /// What this `lampd` takes beyond 2.6: a button whose word is missing is not drawn.
-    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version"]
+    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version", "request"]
 
     public struct RowPayload: Codable, Sendable, Equatable {
         public var id: String
@@ -443,7 +462,19 @@ public enum RegistroInboxJSON {
                 return row
             }
         }
-        return out
+        return forms(out)
+    }
+
+    /// The forms of the rows until they fit, the first rows' first: the rest by `item.request`.
+    static func forms(_ rows: [RowPayload]) -> [RowPayload] {
+        var left = RequestFacts.payloadBudget
+        return rows.map { row in
+            guard let request = row.facts?.request else { return row }
+            var row = row
+            left -= request.size
+            if left < 0 { row.facts?.request = request.bare }
+            return row
+        }
     }
 
     public static func row(_ row: RegistroInbox.Row) -> RowPayload {
@@ -491,6 +522,8 @@ extension RegistroInboxJSON {
             row.id = "\(host)/\(row.id)"
             let related = row.facts?.related
             row.facts?.related = related?.map { "\(host)/\($0)" }
+            let visit = row.facts?.visit
+            row.facts?.visit = visit.map { Dictionary($0.map { ("\(host)/\($0.key)", $0.value) }) { first, _ in first } }
             return row
         }
         var more: [RowPayload] = []

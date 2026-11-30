@@ -98,7 +98,7 @@ enum EngineContractSuite {
             let kinds = Set(ticked(section(text, "### `runEvents`")).filter { $0.hasPrefix("run.") })
             t.expectEqual(kinds, Set(Engine.RunEvent.Kind.allCases.map(\.rawValue)), "kinds")
             for (steps, range) in [(StoreMigrations.contract, 1...9), (StoreMigrations.run, 10...19), (StoreMigrations.queue, 20...20), (StoreMigrations.retry, 21...23), (StoreMigrations.recovery, 24...26), (StoreMigrations.checkout, 27...29), (StoreMigrations.roles, 30...39),
-                                   (StoreMigrations.costs, 40...49), (StoreMigrations.schedules, 50...59), (StoreMigrations.requests, 60...69), (StoreMigrations.folders, 70...79)] {
+                                   (StoreMigrations.costs, 40...49), (StoreMigrations.schedules, 50...59), (StoreMigrations.requests, 60...69), (StoreMigrations.folders, 70...79), (StoreMigrations.agents, 80...84), (StoreMigrations.attention, 85...89)] {
                 t.expect(steps.allSatisfy { range.contains($0.number) }, "\(steps.map(\.number)) are in \(range)")
                 t.expect(text.contains(range.count == 1 ? "| \(range.lowerBound) |" : "| \(range.lowerBound)–\(range.upperBound) |"), "the document names \(range)")
             }

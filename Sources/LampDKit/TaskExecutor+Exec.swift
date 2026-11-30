@@ -36,6 +36,12 @@ extension TaskExecutor {
                                        in: paths.stateDirectory + "/run-bundles")
         let (heard, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
         var spec = placed(heard, run)
+        // Where the last look found it, not where a link points by now (E-C1).
+        if isAgents(record), case .success(let folder) = SpecGate.folder(spec.folder, paths: paths) { spec.folder = folder }
+        else if let folder = SpecGate.real(spec.folder) { spec.folder = folder }
+        // A Codex retry after a passing failure goes down its ladder (E-T10).
+        let fallback = CodexFallback.of(adapter: spec.adapter, lane: run.lane, attempt: run.attempt)
+        spec = fallback?.applied(spec) ?? spec
         // Not to be spoken to where its words could be forged: lampd's secrets in its sight (E-X5).
         let steered = spec.steer == true
         if steered, mask.bwrap() == nil { spec.steer = nil }
@@ -43,14 +49,27 @@ extension TaskExecutor {
         let carried = RunMailbox.takeLeft(paths, owner: Self.mailOwner(record))
         if !carried.isEmpty { spec.instructions += "\n\n" + RunMailbox.section(carried) }
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
-                                   plain: spec.adapter == .command)
+                                   plain: agents.find(spec.adapter)?.descriptor.streams != true)
         recorder.start()
         let unplanned = planBegan(record, run: n)
-        let startedAt = run.startedAt ?? now()
-        let (told, scratch) = told(placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), record: record, run: n, home: home, bundle: bundle, now: startedAt)
-        var result = TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
-                                    checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
-                                    mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history, now: now)
+        // Its own token, for what it writes; without one it is refused nothing (D267).
+        let name = RunName(execution: id, n: n), startedAt = run.startedAt ?? now()
+        let token = try? RunTokens(paths: paths).issue(name, project: Self.project(record), role: record.team?.role, now: startedAt)
+        // Asked again where it starts: a spec, a file or a grant may have changed since (D262).
+        var barred: String?
+        if let team = record.team {
+            switch AgentGrants(paths: paths).pinned(spec, project: team.project, role: team.role) {
+            case .run(let pinned): spec = pinned
+            case .refused(let why): barred = why
+            }
+        }
+        let (told, scratch) = told(TokenedProcess(inner: placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), token: token),
+                                   record: record, run: n, home: home, bundle: bundle, now: startedAt)
+        var result = barred.map { TaskRunner.unrun(spec, $0, cause: Self.notAllowed, started: startedAt, now: now()) }
+            ?? TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
+                              checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
+                              mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history,
+                              agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
         // Nothing of it lives: its supervision saw to it, or says what it left.
         scratch?.clean()
         // Closed before anything says the run ended: its last words are in it.
@@ -60,6 +79,7 @@ extension TaskExecutor {
         [unplanned, planEnded(record, run: n, session: result.session, at: now())].forEach { why in why.map { evidence.note($0) } }
         if !bundle.skills.isEmpty { (evidence.skills, evidence.bundle) = (bundle.skills, bundle.key) }
         evidence.granted = grant(record)?.line
+        fallback.map { evidence.note($0.note) }
         if mask.bwrap() == nil {
             if record.team.flatMap({ RunGrants(paths: paths).of(project: $0.project, role: $0.role) }) != nil { evidence.note("lampd's secrets cannot be hidden from its run here: its grant was not given") }
             if steered { evidence.note("lampd's secrets cannot be hidden from its run here: it could not be spoken to") }
@@ -94,6 +114,34 @@ extension TaskExecutor {
         nextInFolder(run, now: now())
         return result
     }
+
+    /// The engine setting that says an agent handed a task in, and whose it is.
+    static func agentKey(_ execution: String) -> String { "agent-started:\(execution)" }
+
+    /// A task an agent handed in, as lampd marked it when it was started (D370): whatever team
+    /// it was given since (TaskRoads), never by what its own spec says.
+    func isAgents(_ record: TaskRecord) -> Bool {
+        guard let store = try? Store.open(paths) else { return record.origin == .auto }
+        return ((try? store.read { try $0.setting(Self.agentKey(record.id)) }) ?? nil) != nil
+    }
+
+    /// Why a task, anybody's, is not run in its folder now: it leads into a protected place (E-C1,
+    /// verify3 c5.py, c5b.py: a person's task and a director's folder swapped for a link to ~/.ssh).
+    /// A folder that is not there is left to the run to say. Lane D's FolderGuard is to ask the same.
+    func protectedFolder(_ record: TaskRecord) -> String? {
+        guard SpecGate.real(record.spec.folder) != nil, let why = SpecGate.protectedRefusal(record.spec.folder, paths: paths) else { return nil }
+        return "\(why) (asked again where it starts)"
+    }
+
+    /// Why an agent's task is not run in its folder now (E-C1, D370), at every launch: start,
+    /// resume, retry, recovery.
+    func agentFolder(_ record: TaskRecord) -> String? {
+        guard isAgents(record), case .failure(let why) = SpecGate.folder(record.spec.folder, paths: paths) else { return nil }
+        return "\(why) (asked again where it starts)"
+    }
+
+    /// The cause of a run its grant did not let start.
+    static let notAllowed = "agent_not_allowed"
 
     /// The whole result, where `task list --json` and a person find it, and where
     /// the sweep reads it when the process that had it was killed.

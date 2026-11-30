@@ -63,7 +63,7 @@ public enum RemoteAllowanceScript {
         let safe = uuids.map { $0.filter { $0.isLetter || $0.isNumber || $0 == "-" } }.filter { !$0.isEmpty }
         let skipping = "[" + safe.map { "\"\($0)\"" }.joined(separator: ", ") + "]"
         return """
-        import hashlib, json, os, re, subprocess, sys
+        import hashlib, json, os, re, subprocess, sys, time
 
         home = os.path.expanduser("~")
         asked = set(\(skipping))
@@ -92,6 +92,18 @@ public enum RemoteAllowanceScript {
                 return json.loads(body), None
             except Exception:
                 return None, "the answer could not be read"
+
+        expired = False
+
+        def live(oauth):
+            # One past its own day would be refused, and only Claude Code renews it.
+            # One that says no day is taken.
+            global expired
+            token, until = oauth.get("accessToken"), oauth.get("expiresAt")
+            if token and isinstance(until, (int, float)) and until / 1000 <= time.time():
+                expired = True
+                return None
+            return token
 
         def hosted_tokens():
             # The accounts the Claude application runs Claude Code as. Only this
@@ -191,7 +203,7 @@ public enum RemoteAllowanceScript {
         try:
             with open(os.path.join(only or os.path.join(home, ".claude"), ".credentials.json")) as handle:
                 blob = json.load(handle)
-            token = (blob.get("claudeAiOauth") or blob).get("accessToken")
+            token = live(blob.get("claudeAiOauth") or blob)
         except Exception:
             pass
         if not token and not only and sys.platform == "darwin":
@@ -201,7 +213,7 @@ public enum RemoteAllowanceScript {
                      "-a", os.environ.get("USER", ""), "-w"],
                     capture_output=True, text=True, timeout=5,
                 ).stdout.strip()
-                token = (json.loads(raw).get("claudeAiOauth") or {}).get("accessToken")
+                token = live(json.loads(raw).get("claudeAiOauth") or {})
             except Exception:
                 pass
 
@@ -209,7 +221,7 @@ public enum RemoteAllowanceScript {
         result = {"account": account}
         own = (account or {}).get("uuid")
         if not token:
-            result["error"] = "not signed in"
+            result["error"] = "the sign-in has expired" if expired else "not signed in"
         elif own and own in asked:
             # Already asked by the caller this round: its figures are in hand.
             result["skipped"] = True

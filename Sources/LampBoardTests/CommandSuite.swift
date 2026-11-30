@@ -99,6 +99,13 @@ enum CommandSuite {
             t.expect(Date().timeIntervalSince(started) < 5, "returned promptly")
         },
 
+        TestCase("A tool that closes its output before it ends is waited for, to its deadline and not two seconds") { t in
+            do {
+                let result = try Command.run("/bin/sh", ["-c", "exec >&- 2>&-; sleep 3; exit 7"], deadline: 30)
+                t.expectEqual(result.status, 7, "its own exit")
+            } catch { t.fail("it ended within its deadline: \(error)") }
+        },
+
         TestCase("More output than a pipe can hold does not deadlock") { t in
             // A pipe holds about 64 KB. The three-line version of this function
             // waits for the process before reading, so the tool blocks writing

@@ -394,10 +394,20 @@ enum BudgetEdgeSuite {
                 for id in ids { try b.write { try $0.told(id + "#1") }; try b.end(id, .cancelled, by: "budget"); try b.suspend(id) }
                 _ = b.round()
                 guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
-                try b.write { try $0.raise(hard, to: 500, by: "person") }
+                try b.write { try $0.raise(hard, to: 5000, by: "person") }
                 let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
-                t.expectEqual(b.round(b.executor(launcher)).resumed.sorted(), ids.sorted())
-                t.expectEqual(b.round(b.executor(launcher)).resumed, [])
+                // Each start holds its slice (D258): what the room does not let start now goes on
+                // when those before it are over, each once.
+                var went: [String] = []
+                for _ in 0..<8 {
+                    let now = b.round(b.executor(launcher)).resumed
+                    went += now
+                    for id in now { try b.end(id, .succeeded, run: 2) }
+                    _ = try RunCosts(paths: b.p).settleAll()
+                    b.clock.tick(120)
+                }
+                t.expectEqual(went.sorted(), ids.sorted())
+                t.expectEqual(Set(went).count, went.count, "once each")
             }
         },
         TestCase("budget-evaluation-work :43 many charges at once, from many processes: every one recorded, one incident, one card (real processes)") { t in
@@ -488,6 +498,45 @@ enum BudgetEdgeSuite {
                 try b.write { try $0.raise(project, to: 5000, by: "person") }
                 let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
                 t.expectEqual(b.round(b.executor(launcher)).resumed, [])
+            }
+        },
+        TestCase("a role's caps opened again, and only that role's: another of the project closed stays closed") { t in
+            with(t) { b in
+                for r in ["ceo", "cto"] { try b.cap(.role("shop", r), 100) }
+                try b.write { try $0.close(.project("shop"), by: "lampd") }
+                try b.write { try $0.reopen(.role("shop", "ceo"), by: "lampd") }
+                let closed = try b.see { try $0.policies() }.map { "\($0.scope.id) \($0.closed)" }.sorted()
+                t.expectEqual(closed, ["role:shop/ceo false", "role:shop/cto true"])
+            }
+        },
+        TestCase("work admitted with nothing of its own holds a twentieth of the cap at least: fifty asked of 100 tokens, twenty at most let in") { t in
+            with(t) { b in
+                try b.cap(role, 100, .tokens, .lifetime)
+                var held: [Int] = []
+                for k in 0..<50 {
+                    try b.run("c\(k)", .launching)
+                    guard try b.write({ try $0.admit(ceo, run: "c\(k)#1", budget: nil) }) == nil else { continue }
+                    held.append(try b.see { try $0.kept("c\(k)#1", "role:shop/ceo|tokens|lifetime") })
+                }
+                t.expect(held.count <= 20 && held.allSatisfy { $0 >= 5 }, "\(held)")
+                t.expectEqual(held.reduce(0, +), 100, "and all of it is held")
+            }
+        },
+        TestCase("a run killed before its last word under a cap in dollars: what was seen of it is in the cap and the report, at the card's price") { t in
+            with(t) { b in
+                let policy = try b.cap(.project("shop"), 2400, .worth, .lifetime)
+                try b.run("r")
+                let tokens = TaskTokens(input: 1550)
+                try b.write { try $0.saw("r#1", CostReceipt(complete: false, billing: .meteredApi, model: "claude-sonnet-5", tokens: tokens), seq: 1) }
+                try b.end("r", .cancelled, by: "budget")
+                _ = try RunCosts(paths: b.p).settle(run: "r#1", store: b.store)
+                let price = RateCard.listValue(model: "claude-sonnet-5", tokens: tokens)?.microUsd ?? -1
+                t.expect(price > 2400, "\(price)")
+                let seen = try b.see { try $0.observe(policy) }
+                t.expectEqual([seen.ledger, seen.live], [price, 0], "charged, at the list price")
+                t.expect(policy.reached(seen), "and it is past the cap")
+                let report = try b.see { try CostReports($0.tx).total(CostRange(allTime: true)) }
+                t.expectEqual(report.includedMicroUsd + report.owedMicroUsd, price, "the report says the same")
             }
         },
         TestCase("a live run billed nobody knows how, and by whom, is owed at its card's price: never nothing") { t in

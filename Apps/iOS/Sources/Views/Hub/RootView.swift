@@ -1,3 +1,4 @@
+import LampBoardCore
 import SwiftUI
 import UIKit
 
@@ -7,9 +8,22 @@ import UIKit
 @Observable
 final class SceneRouter {
     /// The tab at the foot of the window (AppTab).
-    var tab: AppTab = .sessions
-    var path: [Destination] = []
-    var selection: Destination?
+    var tab: AppTab = .sessions {
+        // The way back to an item ends when the window goes on to something else.
+        didSet { if tab != .sessions { from = nil } }
+    }
+    /// What this window looks at in the Inbox, and the item open in it.
+    var inbox = InboxList.Looking()
+    /// The item the conversation on screen was opened from.
+    var from: InboxFrom?
+
+    /// Once it is not on screen any more, it is not that item's conversation.
+    private func leftConversation() {
+        guard let from, !path.contains(where: { $0.sessionId == from.session }), selection?.sessionId != from.session else { return }
+        self.from = nil
+    }
+    var path: [Destination] = [] { didSet { leftConversation() } }
+    var selection: Destination? { didSet { leftConversation() } }
     /// What the screen hidden by a switch of tab would have given back: run when
     /// the window goes on to something else, dropped when the screen returns.
     @ObservationIgnored private var onLeaving: (() -> Void)?
@@ -113,6 +127,11 @@ final class SceneRouter {
             }
             return
         }
+        // `lampboard://inbox/<source>/<item>`: an item (its push names it).
+        if let item = DeepLink.item(of: url) {
+            show(item: item, in: store.inboxDesk)
+            return
+        }
         // `lampboard://inbox`, `lampboard://today`: a tab (an Inbox push opens the Inbox).
         if let tab = DeepLink.tab(of: url) {
             self.tab = tab
@@ -153,7 +172,7 @@ struct RootView: View {
                 page(tab)
                     .tabItem { Label(tab.title, systemImage: tab.systemImage).accessibilityIdentifier(tab.accessibilityIdentifier) }
                     .tag(tab)
-                    .badge(tab == .inbox ? (store.inboxBoard.badge?.count ?? 0) : 0)
+                    .badge(tab == .inbox ? (store.inboxDesk.badge?.count ?? 0) : 0)
                     .background(badgeTint)
             }
         }
@@ -167,9 +186,9 @@ struct RootView: View {
         store.states.filter { $0.value.condition == .live }.keys.sorted() + (store.isDemo ? ["demo"] : [])
     }
 
-    /// The Inbox badge's colour, red only when something is broken.
+    /// The Inbox badge's colour, red only for what is broken or did not arrive.
     private var badgeTint: some View {
-        let badge = store.inboxBoard.badge
+        let badge = store.inboxDesk.badge
         let red = badge?.red == true
         return TabBadgeTint(index: AppTab.allCases.firstIndex(of: .inbox) ?? 0,
                             color: red ? .systemRed : UIColor(LightPalette.inboxBadge),
@@ -183,7 +202,7 @@ struct RootView: View {
     private func page(_ tab: AppTab) -> some View {
         switch tab {
         case .sessions: sessions
-        case .inbox: InboxView { router.open($0, compact: compact) }
+        case .inbox: InboxView(router: router) { router.open($0, compact: compact) }
         case .today: TodayView()
         }
     }
@@ -280,8 +299,22 @@ private struct RootChrome<Shortcuts: View>: ViewModifier {
 }
 
 extension RootView {
-    @ViewBuilder
+    /// A session's screen, with the item it was opened from over it.
     fileprivate func detail(_ destination: Destination) -> some View {
+        screen(destination)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let from = router.strip(over: destination) { InboxStrip(from: from, wide: !compact) { router.backToInbox() } }
+            }
+    }
+
+    /// The person wrote in the conversation opened from an item, and still on it.
+    private func spoke(_ destination: Destination) {
+        guard router.tab == .sessions, let from = router.strip(over: destination) else { return }
+        store.inboxDesk.spoke(from.id)
+    }
+
+    @ViewBuilder
+    private func screen(_ destination: Destination) -> some View {
         switch destination {
         case .reading(let id):
             ReadingView(sessionId: id) { router.showTerminal(of: id, compact: compact) }
@@ -289,10 +322,12 @@ extension RootView {
             TerminalScreen(sessionId: id, onSlot: openSlot, onNext: openNextWaiting, openReading: {
                 router.open(.reading(id), compact: compact)
             }, openElsewhere: { router.open($0, compact: compact) },
-                           hidden: { router.keepsAttached(compact: compact, giveBack: $0) }, shown: { router.returned() })
+                           hidden: { router.keepsAttached(compact: compact, giveBack: $0) }, shown: { router.returned() },
+                           spoke: { spoke(destination) })
         case .live(let terminal):
             LiveTerminalScreen(terminal: terminal, onSlot: openSlot, onNext: openNextWaiting,
-                               hidden: { router.keepsAttached(compact: compact, giveBack: $0) }, shown: { router.returned() })
+                               hidden: { router.keepsAttached(compact: compact, giveBack: $0) }, shown: { router.returned() },
+                               spoke: { spoke(destination) })
         case .project(let place):
             ProjectScreen(place: place) { router.open($0, compact: compact) }
         }
@@ -330,7 +365,7 @@ extension RootView {
     private func handlePending(empty: Bool) {
         // A pairing or a tab needs no rows; a session's link waits for them.
         guard !handledPending, let pendingURL,
-              !empty || pendingURL.host == "pair" || DeepLink.tab(of: pendingURL) != nil else { return }
+              !empty || pendingURL.host == "pair" || DeepLink.tab(of: pendingURL) != nil || DeepLink.item(of: pendingURL) != nil else { return }
         handledPending = true
         router.handle(pendingURL, store: store, compact: compact)
     }

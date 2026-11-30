@@ -10,13 +10,15 @@ extension TaskExecutor {
         guard let record else { return events }
         var out = events.compactMap { event -> RegistroEvent? in
             guard case .created(var item) = event.change, item.source.via == ItemSource.executor, let key = item.identityKey else { return event }
-            if key == LimitCard.prefix + run.account || key == "executor:account:" + run.account, let card = limitCard(item, run: run, result: result, scheduled: scheduled, now: now) {
+            if key == LimitCard.prefix + run.account || key.hasPrefix(LimitCard.prefix + run.account + "@") || key == "executor:account:" + run.account, let card = limitCard(item, run: run, result: result, scheduled: scheduled, now: now) {
                 return RegistroEvent(at: event.at, .created(card))
             }
             guard key.hasPrefix("executor:failed:") || key.hasPrefix("executor:unclassified:") else { return event }
             // Told when it is over, or works: not while it is tried again (E-T8).
             if scheduled { return nil }
             if case .exhausted(_, let attempts, _)? = verdict, attempts > 0 { item = exhausted(item, attempts: attempts, run: run) }
+            // One new run, said so: the card's own step (A-A16).
+            if item.step == nil { item.step = AttentionDesk.retryStep(record.id) }
             return RegistroEvent(at: event.at, .created(item))
         }
         // A card of tries that were enough closes at the first that goes well (E-T8).
@@ -57,9 +59,10 @@ extension TaskExecutor {
         guard let failure = result?.failure, case .resets(let at, let estimated) = AccountLimit.read(failure, observedAt: now) else { return nil }
         let limit = LimitCard.of(.init(run: run.id, account: run.account, resetsAt: at, estimated: estimated, automatic: scheduled))
         var card = RegistroItem(id: "quota-\(Self.slug(run.account))-\(Int(now.timeIntervalSince1970))", kind: .quotaExhausted,
-                                title: "\(item.account) is at its limit: its work is held",
+                                // Other words when nothing goes on by itself: what is shown is told anew by its title.
+                                title: "\(item.account) is at its limit: its work \(scheduled ? "goes on at the reset" : "is held")",
                                 detail: LimitResume.nextAction(resetsAt: at, estimated: estimated, automatic: scheduled) + ". " + failure.detail,
-                                owner: item.owner, account: item.account, author: "lampd", source: item.source, createdAt: item.createdAt, identityKey: limit.episode)
+                                owner: item.owner, account: item.account, author: "lampd", source: item.source, createdAt: item.createdAt, identityKey: limit.grouping == .accountWindow ? Self.quotaCardKey(paths, account: run.account, resetsAt: at, now: now) : limit.episode)
         card.edition = 1
         return card
     }
@@ -79,11 +82,26 @@ extension TaskExecutor {
                 // Work that went well on the account since, and no limit met after it.
                 let well = try tx.query("SELECT 1 FROM runs WHERE account = ? AND state = 'succeeded' AND startedAt > ? LIMIT 1",
                                         [.text(account), .text(EngineRowCodec.stamp(entry.openedAt))])
-                return try !well.isEmpty && LimitDesk.limit(tx, account: account, model: nil, now: now) == nil
+                let limit = try LimitDesk.limit(tx, account: account, model: nil, now: now)
+                let holds = limit != nil
+                if !well.isEmpty, !holds { return true }
+                // Its reset gone by, and nothing held for it: what it said is no longer true (E-L5). A
+                // limit that holds with another reset is another card's.
+                guard let reset = LimitCard.reset(of: key), reset <= now else { return false }
+                if let limit, abs(limit.resetsAt.timeIntervalSince(reset)) <= LimitCard.tolerance { return false }
+                return try Self.nothingWaits(tx, account: account)
             }) ?? false
         }
         guard !back.isEmpty else { return }
         try? RegistroStore(paths: paths).append(back.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .recovered, by: "lampd")) })
+        _ = try? Store.open(paths, now: { now }).write { tx in for entry in back { if let key = entry.item.identityKey { try Self.releaseQuotaCard(tx, key: key) } } }
+    }
+
+    /// Nothing of an account waits for its limit: no run of it queued or counting down, no wake held by a limit.
+    static func nothingWaits(_ tx: StoreTransaction, account: String) throws -> Bool {
+        let runs = try tx.query("SELECT 1 FROM runs WHERE account = ? AND state IN ('queued', 'scheduled') LIMIT 1", [.text(account)])
+        let wakes = try tx.query("SELECT 1 FROM wakes WHERE state = 'held' AND holdReason = ? LIMIT 1", [.text(WakeAdmission.Hold.quota.rawValue)])
+        return runs.isEmpty && wakes.isEmpty
     }
 
     /// An account that is at its limit, and whose windows, read since, are not: its work is

@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import TestKit
 
 /// T-H01, T-H04, T-H13, T-H16, T-C04 and the plan of T-H05: what a proposal may say,

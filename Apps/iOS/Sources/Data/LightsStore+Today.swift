@@ -18,7 +18,7 @@ extension LightsStore {
 
     /// The page at `now`: the readings, the merged Inbox, the sessions.
     func todayPage(at now: Date, timeZone: TimeZone = .current) -> Today {
-        Today(.init(now: now, timeZone: timeZone, readings: todayReadings?.readings ?? [], inbox: inboxBoard.payload,
+        Today(.init(now: now, timeZone: timeZone, readings: todayReadings?.readings ?? [], inbox: inboxDesk.payload,
                     sessions: allSessions.map { session in
                         Today.Session(id: session.id, name: session.displayName, status: session.status.rawValue,
                                       lastWords: session.lastMessage, at: session.updatedAt)

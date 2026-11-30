@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 
@@ -477,6 +477,9 @@ enum RoleProbeSuite {
                           ["CLAUDE_CODE_OAUTH_TOKEN": "fake-token"], ["HTTPS_PROXY": "http://proxy.example:3128", "NODE_EXTRA_CA_CERTS": "/ca.pem"]] as [[String: String]] {
                 let bench = Bench()
                 defer { bench.remove() }
+                // A run is refused an account's folder that is not there (config_dir_missing).
+                let account = bench.root + "/.claude-work"
+                try? FileManager.default.createDirectory(atPath: account, withIntermediateDirectories: true)
                 bench.fake(stdout: [initLine, hello])
                 // The unit's environment, as `task exec` would have it: this process's, whole.
                 for (key, value) in extra { setenv(key, value, 1) }
@@ -485,13 +488,10 @@ enum RoleProbeSuite {
                 setenv("PATH", bench.bin, 1)
                 defer { for key in extra.keys { unsetenv(key) }; unsetenv("CLAUDECODE"); setenv("PATH", path, 1) }
                 let unit = ProcessInfo.processInfo.environment
-                // A run refuses an account whose folder is not there (E-F13): the bench has one.
-                let account = bench.home + "/.claude-work"
-                try? FileManager.default.createDirectory(atPath: account, withIntermediateDirectories: true)
                 let spec = TaskSpec(id: "t", adapter: .claude, folder: bench.folder, instructions: Probe.prompt, maxTurns: 7, configDir: account)
                 _ = TaskRunner.run(spec, process: LiveTaskProcess(), claude: TaskRunner.locateClaude(environment: unit), home: bench.home)
                 let run = ["env", "args", "pwd", "stdin"].map { bench.read($0).split(separator: "\n").sorted() }
-                t.expect(run[0].contains("CLAUDE_CONFIG_DIR=" + account), "the run ran")
+                t.expect(run[0].contains("CLAUDE_CONFIG_DIR=\(account)"), "the run ran")
                 bench.trusted = unit
                 // Asked from a shell of its own, with less and with more than the unit has.
                 for key in extra.keys { unsetenv(key) }

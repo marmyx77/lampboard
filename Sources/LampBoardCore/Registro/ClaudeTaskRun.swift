@@ -73,7 +73,7 @@ public enum ClaudeTaskRun {
         guard !text.isEmpty else { return [] }
         return TurnCapture.events(from: TurnCapture.Turn(
             session: session ?? spec.id, project: (spec.folder as NSString).lastPathComponent, account: account,
-            messageId: messageId ?? "task:\(spec.id)", text: text, at: at)).compactMap {
+            messageId: messageId ?? "task:\(spec.id)", text: text, at: at, providerId: messageId)).compactMap {
             if case .created(let item) = $0.change { return item }
             return nil
         }

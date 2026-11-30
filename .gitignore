@@ -30,3 +30,6 @@ docs/plans/
 # Where the test Mac is (Scripts/run-remote.sh). Host names and accounts are
 # personal and this repository is public.
 .env.machines
+
+# The parser of Scripts/upstream-watch, installed by npm ci: a tool, not the product.
+Scripts/upstream-watch/node_modules/

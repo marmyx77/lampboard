@@ -71,7 +71,7 @@ public enum SecretRedaction {
     static let nameAtEnd = RunFailure.rx("\(names)$")
     static let hints = ["api", "key", "token", "auth", "bearer", "secret", "pass", "credential", "jwt", "private", "cookie", "connectionstring",
                         "sk-", "sk_live_", "sk_test_", "rk_live_", "rk_test_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
-                        "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "akia", "asia", "aiza", "glpat-", "hf_", "npm_", "_v1_", "://", "curl"]
+                        "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "akia", "asia", "aiza", "glpat-", "hf_", "npm_", "_v1_", "://", "curl", "lbrt_"]
 
     // theirs: packages/adapter-utils/src/command-redaction.ts#maybeContainsSecretText at dadbc495
     static func mayHold(_ text: String) -> Bool {
@@ -116,7 +116,9 @@ public enum SecretRedaction {
     static let shapes = [openAI, underscored, gitHub, token(#"xox[baprs]-[A-Za-z0-9-]{10}[A-Za-z0-9-]*"#), token(#"(?:AKIA|ASIA)[0-9A-Z]{16}"#),
                          token(#"AIza[0-9A-Za-z_-]{20}[0-9A-Za-z_-]*"#), token(#"glpat-[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*"#),
                          token(#"hf_[A-Za-z0-9]{20}[A-Za-z0-9]*"#), token(#"npm_[A-Za-z0-9]{20}[A-Za-z0-9]*"#), token(#"do[opr]_v1_[a-f0-9]{32}[a-f0-9]*"#),
-                         token(#"SG\.[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*"#)].map(exact)
+                         token(#"SG\.[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{16}[A-Za-z0-9_-]*"#),
+                         // A run's own token (D267).
+                         #"\blbrt_[A-Za-z0-9_-]{43}"#].map(exact)
     /// A header's value, a password beside its name, the password of an address and of
     /// `curl -u`: LampBoard's, since a run's output is kept here on one person's machine.
     static let header = RunFailure.rx(opens + #"((?:x-api-key|x-auth-token|x-access-token|api-key|proxy-authorization)\s*:\s*)[^\s"'`\\,;]{8}[^\s"'`\\,;]*"#)

@@ -103,9 +103,10 @@ public enum RoleTrial {
             guard let team = TeamsConfig.load(paths.teamsFile).projects[project], let folder = team.folder else { return .init(text: "\(project) has no team in teams.json", code: 2) }
             saved = RoleCommand.base(team, agent: .claude, folder: folder, paths: paths)
         }
-        let config = config(draft, over: saved)
+        var config = config(draft, over: saved)
+        config.project = project
         if let no = RoleEfforts.refusal(config) { return .init(text: no, code: 2) }
-        var result = probe.test(config, hello: hello)
+        var result = probe.charged(to: paths).test(config, hello: hello)
         result.checks += unsure.map { EnvironmentCheck("run_environment_unsure", .warn, $0) }
         return .init(text: json ? RoleCommand.encoded(result) : RoleCommand.text(result, name: "\(project)/\(role ?? "a role not saved")"), code: RoleCommand.code(result))
     }
