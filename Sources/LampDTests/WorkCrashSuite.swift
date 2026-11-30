@@ -43,7 +43,47 @@ enum WorkCrashSuite {
         TestCase("the same with the retries on, sixty times: a run that died is followed by one successor, and the person does nothing") { t in
             storm(t, kills: 60, retries: true)
         },
+
+        // Verifier seven: with every one-run guard taken out the storms stayed green, each look and unit waited for.
+        TestCase("a race for real: eight looks at once, three items a round, units that take their time and are not waited for: never two runs of the role, nor of an item, at once") { t in
+            race(t)
+        },
     ])
+
+    static func race(_ t: Assertions, rounds: Int = 12) {
+        WorkF.with(t) { p in
+            WorkF.shop(p)
+            try LampDPaths.makeDirectory(WorkChild.units(p.home))
+            _ = FileManager.default.createFile(atPath: p.home + "/slow", contents: nil)
+            var now = t0, written: [String] = []
+            for round in 0..<rounds {
+                for n in 0..<3 { let id = "r\(round)-\(n)"; WorkF.item(p, id, at: now); written.append(id) }
+                // Its receipts written, then past the gathering all at once, each unit left to run while the next looks come.
+                _ = look(p, now)
+                now += 100
+                let looks = (0..<8).map { _ in WorkChild.spawn(["look", p.home, "\(now)", "-", "-", "1", "-"]) }
+                for look in looks { look.waitUntilExit() }
+                now += 700
+            }
+            settle(p.home)
+            for _ in 0..<12 { _ = look(p, now); settle(p.home); now += 700 }
+            let overlaps = ((try? String(contentsOfFile: p.home + "/overlap.log", encoding: .utf8)) ?? "").split(separator: "\n")
+            t.expectEqual(overlaps.count, 0, "two at once: \(overlaps.prefix(5))")
+            let store = try Store.open(p)
+            try store.read { tx in
+                let delivered = try tx.all(Engine.Wake.self, where: "reason = 'item_blocked' AND state = 'delivered'")
+                let byItem = Dictionary(grouping: delivered, by: { $0.item ?? "?" })
+                t.expect(byItem.allSatisfy { $0.value.count == 1 }, "delivered twice: \(byItem.filter { $0.value.count > 1 }.keys.sorted())")
+                t.expectEqual(Set(byItem.keys), Set(written), "lost: \(Set(written).subtracting(byItem.keys).sorted().prefix(5))")
+                t.expectEqual(try tx.all(Engine.Run.self).filter { !$0.state.isEnded }.map(\.id), [], "no run left open")
+                let runs = try tx.all(Engine.Run.self)
+                let some = try tx.all(Engine.Wake.self).prefix(6).map { "\($0.reason) \($0.state) \($0.holdReason ?? "-") \($0.run ?? "-")" }
+                t.expect(runs.count >= rounds / 3, "it ran, as the rounds came: \(runs.map { "\($0.id) \($0.state)" }) \(some)")
+            }
+            let log = ((try? String(contentsOfFile: p.home + "/read.log", encoding: .utf8)) ?? "").split(separator: "\n").compactMap { $0.split(separator: " ").first.map(String.init) }
+            t.expectEqual(Set(log).count, log.count, "a run answered twice")
+        }
+    }
 
     static func storm(_ t: Assertions, kills: Int, retries: Bool) {
             WorkF.with(t) { p in

@@ -606,11 +606,13 @@ them. `recover` runs at the end of every look (dropPointless, questions, ends, s
 starts nothing. A run's own kind is `recovery.process_lost`; recovery's wakes have `actorKind`
 lampd and `actor` recovery. An item's automatic starts count the runs whose task names it and
 those a wake about it started, as the launch said it in the run's own events (`work.about`,
-written in the launch's transaction): a hold takes a wake's run away, that event stays (E-R4). D329: a digest entry from a card lampd wrote itself
-(`RegistroDigest.Entry.lampds`: author lampd, not an answer, not a gift) makes its wake with
+written in the launch's transaction): a hold takes a wake's run away, that event stays (E-R4). D329: a digest entry from a card lampd wrote itself, by the road it came in
+(`RegistroDigest.lampdsRoads`, whatever author it names; not an answer, not a gift) makes its wake with
 actor `lampd-card` (`WakeDesk.cardActor`), born held `automatic_off` (`WakeRound.ask(automatic:
 false)`) and let go only when the retries are on; a run it starts is a repair under T9. The card is
-read in the digest all the same. A block that says nothing (no reason of its own) waits for an
+read in the digest all the same. A role's own card wakes its director, never itself, and is kept
+while the role's newest run of that item failed; the starts it causes count under the same cap
+(`RetryDesk.isCardStart`, `work.card`). A block that says nothing (no reason of its own) waits for an
 Org chart director that has run here and whose last run neither failed nor was cut short, or
 that wrote its note on it (D207, `AssignedWork.Facts.directed`, read by `RecoveryDesk.directed`);
 otherwise it is an absence. A reason of its own is judged as E-R2 says. A project's absences are

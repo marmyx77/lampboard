@@ -65,8 +65,23 @@ enum WorkChild {
             let items = spec.instructions.components(separatedBy: "\n").filter { $0.hasPrefix("- ") && !$0.hasPrefix("- for") && !$0.hasPrefix("- only") }
                 .compactMap { $0.dropFirst(2).split(separator: " ").first.map(String.init) }
             try? Store.append(Data("\(run) \(items.joined(separator: ","))\n".utf8), to: home + "/read.log")
+            // A race of its own: while it works, nobody else of its role, nor of its items, may (`WorkCrashSuite`).
+            if FileManager.default.fileExists(atPath: home + "/slow") { WorkChild.hold(home: home, run: run, keys: ["role"] + items.map { "item-" + $0 }) }
             return TaskProcessOutput(status: 0, stdout: ExecutorSuite.answer(spec.id, text: items.isEmpty ? "Seen." : items.map { "NOTE \($0): seen" }.joined(separator: "\n")) + "\n", stderr: "")
         }
+    }
+
+    /// Each key held for the time a real run takes; one already held is two at once, and is written down.
+    static func hold(home: String, run: String, keys: [String]) {
+        var mine: [String] = []
+        for key in keys {
+            let path = home + "/busy-" + key
+            let fd = open(path, O_CREAT | O_EXCL | O_WRONLY, 0o600)
+            if fd < 0 { try? Store.append(Data("\(run) \(key)\n".utf8), to: home + "/overlap.log") } else { close(fd); mine.append(path) }
+        }
+        // Long enough that the next round's looks come while it works.
+        usleep(1_500_000)
+        for path in mine { unlink(path) }
     }
 
     static func arm(_ point: String, nth: Int = 1) {

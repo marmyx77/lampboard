@@ -63,14 +63,31 @@ public struct WakeDesk {
     static func derive(_ tx: StoreTransaction, _ scope: Scope, _ entries: [RegistroDigest.Entry], since: Date?) throws {
         // What stands is always there; what happened is taken from the last run that read it on.
         for entry in entries where !entry.own && ([.itemBlocked, .problemBroken, .itemPassedOn, .itemGiven].contains(entry.reason) || since.map({ entry.at > $0 }) ?? true) {
-            let wake = make(scope, entry.reason, source: .automation, item: entry.item, by: .lampd, entry.lampds ? cardActor : "registro", key: entry.key, at: tx.at)
-            // A card of lampd's own is automatic: kept while nothing starts by itself (D329).
-            if entry.lampds { _ = try WakeRound.ask(tx, wake, automatic: false) } else { try request(tx, wake) }
+            // A role's own card never wakes that role: no restart by the back door (D329).
+            if !entry.persons, entry.author == scope.role { continue }
+            let wake = make(scope, entry.reason, source: .automation, item: entry.item, by: .lampd, entry.lampds ? cardActor : roleCardActor, key: entry.key, at: tx.at)
+            // A card lampd wrote, or one about an item whose newest run of this role failed, is kept
+            // while nothing starts by itself, and let go when it may (D242, D329). The person's act goes.
+            let kept = try entry.automatic || (!entry.persons && failedLast(tx, scope, item: entry.item))
+            if kept { _ = try WakeRound.ask(tx, wake, automatic: false) } else { try request(tx, wake) }
         }
     }
 
     /// Who asks for a wake that one of lampd's own cards caused.
     static let cardActor = "lampd-card"
+    /// Who asks for a wake that a role's own card caused: counted under the hour's cap (D329).
+    static let roleCardActor = "registro"
+
+    /// The newest run of this role about the item failed, or was cut short (D329).
+    static func failedLast(_ tx: StoreTransaction, _ scope: Scope, item: String) throws -> Bool {
+        let last = try tx.query("""
+            SELECT r.state AS state FROM runs r WHERE r.project = ? AND r.role = ?
+            AND (EXISTS (SELECT 1 FROM executions x WHERE x.id = r.execution AND x.item = ?)
+                 OR EXISTS (SELECT 1 FROM runEvents e, json_each(e.payload, '$.items') j WHERE e.run = r.id AND e.kind = ? AND j.value = ?))
+            ORDER BY r.createdAt DESC, r.n DESC LIMIT 1
+            """, [.text(scope.project), .text(scope.role), .text(item), .text(TaskExecutor.aboutKind), .text(item)]).first?["state"]?.text
+        return [RunState.failed, .timedOut, .interrupted].map(\.rawValue).contains(last ?? "")
+    }
 
     // MARK: reading
 

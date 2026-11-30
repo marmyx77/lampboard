@@ -382,6 +382,16 @@ enum RecoveryCoreSuite {
             let state = RegistroState(events: [entry("lampd", "absence-b1"), entry("qa", "flaky")].map { RegistroEvent(at: $0.createdAt, .created($0)) })
             let entries = RegistroDigest.entries(state, project: "shop", since: nil, now: t0, director: "ceo")
             t.expectEqual(Dictionary(uniqueKeysWithValues: entries.map { ($0.item, $0.lampds) }), ["absence-b1": true, "flaky": false])
+            // By its road, whatever author it names (verifier seven): a capture's, a cap's under the worker's name.
+            func card(_ id: String, author: String, via: String) -> RegistroItem {
+                RegistroItem(id: id, kind: .problem, title: id, owner: ItemOwner(project: "shop", role: "ceo"), account: "default", author: author,
+                             source: ItemSource(text: id, via: via), createdAt: t0 - 3600)
+            }
+            let roads = RegistroState(events: [card("captured", author: "agent", via: "block"), card("capped", author: "qa", via: ItemSource.executor), card("asked", author: "qa", via: "lampd item")]
+                .map { RegistroEvent(at: $0.createdAt, .created($0)) })
+            let read = RegistroDigest.entries(roads, project: "shop", since: nil, now: t0, director: "ceo")
+            t.expectEqual(Dictionary(uniqueKeysWithValues: read.map { ($0.item, $0.automatic) }), ["captured": true, "capped": true, "asked": false])
+            t.expectEqual(Set(read.map(\.author)), ["agent", "qa"])
         },
 
         TestCase("E-R23: a role says what went wrong, five hundred letters of it, until a run ends well; one that never reached its provider says nothing") { t in

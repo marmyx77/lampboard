@@ -130,11 +130,14 @@ extension TaskExecutor {
         guard try RetryDesk.isAutomatic(tx, run) else { return nil }
         if let limit = try LimitDesk.limit(tx, account: run.account, model: record.spec.model, now: tx.at) { return AccountLimit.words(limit) }
         let repair = try RetryDesk.isRepair(tx, run)
+        let card = try RetryDesk.isCardStart(tx, run)
+        // What nothing scheduled is counted here: recovery's, an agent's, a role's cards' (E-T9, D329).
+        // The person's word waiting behind it: the role goes now, and the word after it (D329).
+        if repair || card, run.lane == nil, try !RetryDesk.personWaits(tx, run),
+           case .refused(let until, _) = RetryAllowance.underCap(try RetryDesk.starts(tx, like: run, now: tx.at), now: tx.at) {
+            return "started by itself \(RetryAllowance.cap) times in an hour: again from \(ISO8601DateFormatter().string(from: until))"
+        }
         if repair {
-            // What nothing scheduled is counted here: recovery's, an agent's (E-T9).
-            if run.lane == nil, case .refused(let until, _) = RetryAllowance.underCap(try RetryDesk.starts(tx, like: run, now: tx.at), now: tx.at) {
-                return "started by itself \(RetryAllowance.cap) times in an hour: again from \(ISO8601DateFormatter().string(from: until))"
-            }
             let since: SQLValue = .text(EngineRowCodec.stamp(tx.at.addingTimeInterval(-60)))
             let minute = try tx.all(Engine.Run.self, where: "launchedAt > ? AND id <> ?", [since, .text(run.id)]).filter { try RetryDesk.isRepair(tx, $0) }.compactMap(\.launchedAt)
             if case .refused(let until, _) = RetryAllowance.machine(minute, now: tx.at) {
@@ -143,6 +146,7 @@ extension TaskExecutor {
         }
         if let why = try RetryDesk.brakeHolds(tx, run) { return why }
         if repair { try tx.note(run: run.id, kind: RetryDesk.repairKind, sourceEvent: RetryDesk.repairKind, by: "dispatcher") }
+        if card { try tx.note(run: run.id, kind: RetryDesk.cardKind, sourceEvent: RetryDesk.cardKind, by: "dispatcher") }
         try tx.note(run: run.id, kind: RetryDesk.automaticKind, sourceEvent: RetryDesk.automaticKind, by: "dispatcher")
         return nil
     }

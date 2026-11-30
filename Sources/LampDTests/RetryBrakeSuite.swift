@@ -29,15 +29,20 @@ extension RetrySuite {
                     }
                     now += 420
                 }
-                let repairs = m.runs().filter { $0.lane != nil }
+                // A start its role's card caused is counted with the repairs (D329).
+                let repairs = m.runs().filter { run in run.lane != nil || RunSuite.events(p, run.id).contains { $0.kind == RetryDesk.cardKind } }
                 t.expect(repairs.count >= 6, "\(repairs.count)")
                 for run in repairs where run.startedAt != nil {
                     let hour = repairs.filter { other in other.startedAt.map { $0 <= run.startedAt! && $0 > run.startedAt! - 3600 } ?? false }
                     t.expect(hour.count <= 6, "\(hour.count) in an hour")
                 }
-                let last = repairs.last { $0.state == .scheduled }
-                t.expect((last?.notBefore ?? t0) >= (repairs.first?.createdAt ?? t0) + 3600, "\(String(describing: last?.notBefore))")
-                t.expect(RunSuite.events(p, last?.id ?? "").contains { $0.kind == "retry.capped" }, "and says why")
+                // The seventh waits: a retry put past the hour, or a start its card asked for, kept queued (D329).
+                if let last = repairs.last(where: { $0.state == .scheduled }) {
+                    t.expect((last.notBefore ?? t0) >= (repairs.first?.createdAt ?? t0) + 3600, "\(String(describing: last.notBefore))")
+                    t.expect(RunSuite.events(p, last.id).contains { $0.kind == "retry.capped" }, "and says why")
+                } else {
+                    t.expect(m.runs().last?.state == .queued, "the seventh waits: \(m.runs().suffix(2).map { "\($0.id) \($0.state)" })")
+                }
             }
         },
 

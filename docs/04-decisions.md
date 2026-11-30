@@ -8900,3 +8900,23 @@ card lampd wrote itself (an absence, a failure, a director not responding, a cap
 the rest of the digest, and the wake it causes is automatic: born held `automatic_off` while
 nothing starts by itself, let go only when the retries are on, and then counted with the
 automatic starts. Only the person's act, or the person's words, starts a run for it.
+
+**Amended (verifier seven, at a5df85ba).** Two roads still woke a director with the retries
+off: lampd's capture wrote a director's own «PROBLEM: …» as a card with the author `agent`, and
+its `problem_broken` started the director again at 17 minutes; a cap's, a park's and a
+rejection's card were written under the worker's name. «lampd's own» was read from the author
+word. It is now read from the road the card came in by (`RegistroDigest.lampdsRoads`: the
+executor and its caps, an absence, recovery, the director's silence, a budget, what cannot be
+read, and the capture's `block` and `net`), whatever author it names. The person's answer and
+what they gave go at once. A role's own card (`lampd item new` from a role's run) still wakes
+its director: the switch is about restarts, not the team's own conversation. Two brakes keep that
+from being a retry by another door. A card never wakes the role that wrote it, and one about an
+item whose newest run of that role failed or was cut short is kept with the rest while nothing
+starts by itself. Every start a role's card causes is counted under the hour's cap (E-T9,
+`work.card` at its launch), so a role that keeps writing cards to restart its director meets the
+cap; the person's own word waiting behind such a run lets it go.
+
+Considered and refused: holding every wake but the person's act, an agent's card too. It would
+stop the team's own conversation while the retries are off: no director would read its roles'
+cards until the person spoke. About forty-five cases across five lanes stood on that loop, and the
+switch was never meant to stop it. Refused by the coordinator, 30 November.

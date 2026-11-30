@@ -101,7 +101,8 @@ extension RecoverySuite {
         TestCase("D329: retries off, a director's run fails: the cards lampd writes of it (an absence, a failure) wake nobody for two hours; the person's word does") { t in
             WorkF.with(t) { p in
                 let m = off(p)
-                problem(p, "b1", role: "ceo", kind: .blocked, at: t0 - 10)
+                // qa's card for its director (a role's own card is no wake of its own, D329).
+                problem(p, "b1", role: "ceo", kind: .blocked, author: "qa", at: t0 - 10)
                 m.look(t0 + 1); m.look(t0 + 61)
                 t.expectEqual(m.launcher.units.count, 1)
                 _ = m.run(t0 + 70, failure: WorkF.busy)
@@ -113,6 +114,71 @@ extension RecoverySuite {
                 _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, text: "Look.", now: t0 + 7300)
                 m.look(t0 + 7301)
                 t.expectEqual(m.launcher.units.count, 2, "the person's word starts it")
+            }
+        },
+
+        // Verifier seven at a5df85ba: a captured «PROBLEM:» (author agent) and a cap's card under the worker's name woke the director.
+        TestCase("D329: a card lampd writes wakes nobody while nothing starts by itself, whatever author it names: what its capture took, a cap's, a park's; a role's own card does") { t in
+            WorkF.with(t) { p in
+                let m = off(p)
+                func card(_ id: String, author: String, via: String, waiting: WaitingReason? = nil) {
+                    let item = RegistroItem(id: id, kind: .blocked, title: id, owner: ItemOwner(project: "shop", role: "qa"), account: "default", author: author,
+                                            source: ItemSource(text: id, via: via), createdAt: t0, waiting: waiting)
+                    try? RegistroStore(paths: p).append([RegistroEvent(at: t0, .created(item))])
+                }
+                card("captured", author: "agent", via: "block")
+                card("capped", author: "qa", via: ItemSource.executor, waiting: .budget)
+                card("netted", author: "agent", via: "net")
+                for s in stride(from: 1.0, through: 7200, by: 300) { round(m, t0 + s); m.look(t0 + s + 30) }
+                t.expectEqual(m.launcher.units.count, 0, "started by itself: \(m.said())")
+                let held = m.wakes().filter { $0.item != nil }
+                t.expect(!held.isEmpty && held.allSatisfy { $0.state == .held && $0.holdReason == WakeAdmission.Hold.automaticOff.rawValue && $0.actor == WakeDesk.cardActor },
+                         "\(held.map { "\($0.item ?? "-") \($0.state) \($0.holdReason ?? "-") \($0.actor)" })")
+                // The team's own conversation goes on: a role's card wakes its director.
+                problem(p, "asked", kind: .blocked, waiting: .question, at: t0 + 7300)
+                m.look(t0 + 7301); m.look(t0 + 7400)
+                t.expectEqual(m.launcher.units.count, 1, "a role's own card: \(m.said())")
+            }
+        },
+
+        TestCase("D329: a role's own card never wakes that role; nor one about an item whose newest run of that role failed, while nothing starts by itself") { t in
+            WorkF.with(t) { p in
+                let m = off(p)
+                problem(p, "mine", role: "qa", kind: .blocked, waiting: .question, author: "ceo", at: t0)
+                m.look(t0 + 1); m.look(t0 + 100)
+                t.expectEqual(m.said().filter { $0.contains("mine") }, [], "the director's own card is no wake of its own")
+                t.expectEqual(m.launcher.units.count, 0)
+                // The director's newest run about i1 failed: qa's card about i1 waits.
+                try Store.open(p).write { tx in
+                    var x = Engine.Execution(id: "d", origin: "auto", status: "failed", spec: StoreChild.spec("d"), createdAt: t0, updatedAt: t0)
+                    x.project = "shop"; x.item = "i1"
+                    try tx.insert(x)
+                    try tx.insert(Engine.Run(execution: "d", n: 1, project: "shop", role: "ceo", state: .failed, unit: "u", account: "a", at: t0 + 101))
+                }
+                problem(p, "i1", role: "qa", kind: .blocked, waiting: .question, at: t0 + 200)
+                m.look(t0 + 201); m.look(t0 + 300)
+                t.expectEqual(m.said().filter { $0.contains(":i1") }, ["item_blocked:i1 held(automatic_off)"])
+                t.expectEqual(m.launcher.units.count, 0, "no restart by the back door")
+            }
+        },
+
+        TestCase("D329: the director's starts for its roles' cards count under the hour's cap: the seventh in an hour waits, and its launch says it was a card's") { t in
+            WorkF.with(t) { p in
+                let m = off(p)
+                for n in 1...7 {
+                    problem(p, "c\(n)", kind: .blocked, waiting: .question, at: t0 + Double(n) * 400)
+                    m.look(t0 + Double(n) * 400 + 1); m.look(t0 + Double(n) * 400 + 100)
+                    _ = m.run(t0 + Double(n) * 400 + 110)
+                }
+                let ceo = m.runs().filter { $0.role == "ceo" }
+                t.expectEqual(ceo.filter { $0.startedAt != nil || $0.state == .succeeded }.count, 6, "\(ceo.map { "\($0.id) \($0.state)" })")
+                t.expectEqual(ceo.last?.state, .queued, "the seventh waits")
+                let marked = try Store.open(p).read { try $0.query("SELECT count(DISTINCT run) AS n FROM runEvents WHERE kind = ?", [.text(RetryDesk.cardKind)]) }.first?["n"]?.int
+                t.expectEqual(marked, 6, "each launch says it was a card's")
+                // The person's word is not a card's: the role goes now, and the word after it.
+                _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, text: "Now.", now: t0 + 3200)
+                m.look(t0 + 3201); m.look(t0 + 3260)
+                t.expect(m.runs().filter { $0.role == "ceo" }.last?.state != .queued, "the person's word: \(m.runs().suffix(2).map { "\($0.id) \($0.state) \($0.notBefore.map { "\($0.timeIntervalSince(t0))" } ?? "-") \($0.detail ?? "-")" }) \(m.said().suffix(3))")
             }
         },
 

@@ -844,6 +844,62 @@ s = open(p).read()
 open(p, "w").write(s.replace("due <= tx.at else { continue }", "due <= tx.at.addingTimeInterval(3600) else { continue }", 1))
 PY
 
+protect Sources/LampDKit/TaskExecutor+Dispatch.swift
+protect Sources/LampDKit/WakeDesk+Pass.swift
+attack_platform Scripts/test-lampd.sh "every one-run guard of a role taken out, the rows' and the unit's" "a race for real" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Dispatch.swift"
+s = open(p).read()
+s = s.replace("        if let one = before.first { throw Held.predecessor(one.id) }\n", "        _ = before\n", 1)
+s = s.replace("first(where: { $0.id != id && $0.state.isLive }) { throw Held.predecessor(one.id) }", "first(where: { $0.id != id && $0.state.isLive && false }) { throw Held.predecessor(one.id) }", 1)
+s = s.replace("            if let unit = unitStillThere(before: run, known) { throw Held.predecessor(unit) }", "            if let unit = unitStillThere(before: run, known), false { throw Held.predecessor(unit) }", 1)
+open(p, "w").write(s)
+p = "Sources/LampDKit/WakeDesk+Pass.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        if let open = try tx.openRuns(of: role.scope).first {", "        if let open = try tx.openRuns(of: role.scope).first(where: { _ in false }) {", 1))
+PY
+
+protect Sources/LampBoardCore/Registro/RegistroDigest.swift
+attack_platform Scripts/test-lampd.sh "lampd's own card read from its author word" "a card lampd writes wakes nobody while nothing starts by itself" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroDigest.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('item.author == "lampd" || lampdsRoads.contains(item.source.via)', 'item.author == "lampd"', 1))
+PY
+
+protect Sources/LampBoardCore/Registro/RegistroDigest.swift
+attack_platform Scripts/test-lampd.sh "the capture's cards taken for a role's" "a card lampd writes wakes nobody while nothing starts by itself" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroDigest.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(', "block", "net"]', ']', 1))
+PY
+
+protect Sources/LampDKit/WakeDesk.swift
+attack_platform Scripts/test-lampd.sh "a role woken by its own card" "a role's own card never wakes that role" <<'PY'
+p = "Sources/LampDKit/WakeDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if !entry.persons, entry.author == scope.role { continue }\n", "", 1))
+PY
+
+protect Sources/LampDKit/WakeDesk.swift
+attack_platform Scripts/test-lampd.sh "a card about an item whose last run failed, let go" "a role's own card never wakes that role" <<'PY'
+p = "Sources/LampDKit/WakeDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return [RunState.failed, .timedOut, .interrupted].map(\\.rawValue).contains(last ?? "")', 'return last == "never"', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "a role's cards' starts under no cap" "count under the hour's cap" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if repair || card, run.lane == nil, try !RetryDesk.personWaits", "if repair, run.lane == nil, try !RetryDesk.personWaits", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "the person's word stuck behind a card's capped run" "count under the hour's cap" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("run.lane == nil, try !RetryDesk.personWaits(tx, run),", "run.lane == nil,", 1))
+PY
+
 protect Sources/LampBoardCore/Teams/AssignedWork.swift
 attack_swift "a project's signal that names every absence, five hundred lines of it" "an absence becomes one item with its identity" 1 <<'PY'
 p = "Sources/LampBoardCore/Teams/AssignedWork.swift"
