@@ -847,7 +847,8 @@ protect Sources/LampBoardCore/Teams/RoleChain.swift
 attack_swift "a chain that does not see a manager who is over" "a healthy chain has nothing to mend" 1 <<'PY'
 p = "Sources/LampBoardCore/Teams/RoleChain.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("            if over.contains(slug) { broke(.terminated, slug) }\n", "", 1))
+open(p, "w").write(s.replace("status: over.contains($0.slug) ? .terminated : paused", "status: paused", 1))
+PY
 
 chapter "What was spent, and the caps"
 
@@ -3605,6 +3606,20 @@ attack_platform Scripts/test-lampd.sh "a run that goes on past its cap" "a run i
 p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if stopping { return true }", "if stopping { return false }", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetedProcess.swift
+attack_platform Scripts/test-lampd.sh "a run looked at now and then under a cap" "the bound of N runs under a cap of A" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard due || (grew && capped)", "guard due || (grew && capped && written == 0)", 1))
+PY
+
+protect Sources/LampDKit/Costs/HelloCosts.swift
+attack_platform Scripts/test-lampd.sh "a hello asked at a cap" "at the cap it is not asked" <<'PY'
+p = "Sources/LampDKit/Costs/HelloCosts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return .refused(block.reason) }", "_ = block }", 1))
 PY
 
 # A cap's card is lampd's alone (D258): the fence, from its three sides.

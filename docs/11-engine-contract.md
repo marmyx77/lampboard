@@ -40,7 +40,9 @@ Only what a lane writes is a behaviour. What is here and live today is said unde
 `~/.local/state/lampd/engine.db` (D210): SQLite 3.54.1, in `lampd` alone
 (`Vendor/SQLite`). WAL; `synchronous=FULL`, so the journal is synced before a commit is
 told; foreign keys on; `BEGIN IMMEDIATE` for a write, so that there is one writer at a time
-and it knows it before it reads; a writer waits ten seconds for another. Mode `0600`, and
+and it knows it before it reads; a writer waits ten seconds for another,
+looking every millisecond or so (SQLite's own waits grow to a tenth of a second, and a writer
+that takes the file again sooner kept another out for the ten seconds: 3 in 120 races, measured). Mode `0600`, and
 its two companions with it.
 
 - **Opening.** The service opens it before it says it is ready, reads it whole
@@ -630,7 +632,8 @@ line.
   `none`, `debt`), `costDetails` (what an event says besides its columns), `costTranscripts`
   and `costMessages` (how far each transcript was read; headless messages kept aside),
   `costAccounts` and `costAccountRevisions`. Step 41: `budgetPolicies`, `budgetIncidents`,
-  `budgetReservations`, `budgetLive`, `budgetStops`, `budgetLog`.
+  `budgetReservations`, `budgetLive`, `budgetStops`, `budgetLog`. Step 42: `costHellos` (a hello
+  of a role's test, from before it to its figure).
 - **Gives** lane 2 the cost events of a run, to put in `RunEnd.costs`: they are in the run's
   own transaction (`RunCosts.forEnd`). Not given, the run is settled after its end
   (`RunCosts.settle`), by the same keys: both is as one. **Reads** lane 1's kept files:

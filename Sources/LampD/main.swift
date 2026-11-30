@@ -595,7 +595,8 @@ case "release":
 case "v1-stdio":
     guard let device = option("device"), V1Validation.isSessionId(device) else { fail("v1-stdio needs --device <id>") }
     let role = option("role").flatMap(V1Role.init(rawValue:)) ?? .read
-    if role == .action, let why = PersonOnly.refusal(.current(environment: environment), to: "speak for their phone") { fail(why, code: 1) }
+    // An action key's command is sshd's to run, for the person's phone: not an agent's.
+    if role == .action, let why = PersonOnly.refusal(.current(environment: environment), to: "act as a device") { fail(why, code: 1) }
     exit(LampDStdio.run(paths: paths, config: config, version: version, device: device, role: role,
                         asked: environment["SSH_ORIGINAL_COMMAND"] ?? ""))
 

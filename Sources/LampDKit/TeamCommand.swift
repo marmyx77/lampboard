@@ -257,7 +257,7 @@ extension TeamCommand {
     }
 
     /// Every team of teams.json with a folder, as it runs now (`TeamLive`).
-    public static func live(paths: LampDPaths, now: Date, spend: TeamSpend = .shared) -> [TeamLive] {
+    public static func live(paths: LampDPaths, now: Date) -> [TeamLive] {
         let teams = TeamsConfig.load(paths.teamsFile)
         let state = RegistroStore(paths: paths).state()
         let ledgers = WakeDesk(paths: paths).ledgers()
@@ -272,9 +272,9 @@ extension TeamCommand {
             live.projectStopped = switches.projectStopped(project)
             // What each role spent, where this machine can count it, and where it ran.
             if let team = teams.projects[project] {
-                let measures = spend.measures(paths: paths, project: project, team: team, now: now)
+                let measures = TeamSpend.measures(paths: paths, project: project, now: now)
                 let sessions = TeamSpend.sessions(tasks, project: project)
-                live.measuredSince = now.addingTimeInterval(-TeamSpend.span)
+                live.measuredSince = TeamSpend.range(now: now).from
                 live.roles = live.roles.map { role in
                     var role = role
                     role.measure = measures[role.slug]

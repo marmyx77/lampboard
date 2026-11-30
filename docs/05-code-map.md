@@ -1,11 +1,11 @@
 # Code map
 
-~222,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~223,000 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  64,515 lines · 436 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  64,518 lines · 436 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,833 lines · 222 files   shell: AppKit, network, windows
   LampBoardTests/  39,476 lines · 222 files   2580 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         29,932 lines · 248 files   lampd: the Linux machine's service
-  LampD/              901 lines · 3 files   lampd's command line
-  LampDTests/         27,365 lines · 99 files   lampd's suite, on Linux
+  LampDKit/         30,083 lines · 249 files   lampd: the Linux machine's service
+  LampD/              902 lines · 3 files   lampd's command line
+  LampDTests/         27,840 lines · 102 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4126,13 +4126,14 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Costs/RunCosts.swift` | a run's receipts kept and charged, at its end and at every round; the events for `RunEnd.costs` |
 | `Costs/TranscriptCosts.swift` | the teams' conversations, only what is new, a message by its id; a run's own left to its receipt |
 | `Costs/CostReports.swift` | the sums, made each time; the gaps; an item and what came of it |
+| `Costs/HelloCosts.swift` | a hello of a role's test: the caps looked at before it, what it took charged to its role; one with no end is not known |
 | `Costs/CostAccounts.swift` · `Costs/CostsCommand.swift` · `Costs/CostsVerb.swift` | how an account is billed; `lampd costs` and the round's look |
 | `Costs/PersonOnly.swift` | whether a word only the person may say is said from inside an agent |
 | `Budgets/BudgetBook.swift` · `+Observe` · `+Stops` | the caps in the store: what each sees, opens, stops and lets go on, in the caller's transaction |
 | `Budgets/BudgetRound.swift` | the round's part: the answers, the windows, the stops owed, the going on |
 | `Budgets/BudgetedProcess.swift` | a run's process watched line by line for its caps |
 | `Budgets/BudgetItems.swift` · `BudgetScopes.swift` · `BudgetWindows.swift` · `BudgetCommand.swift` | the cards, as written and as kept; what a cap may be over; the accounts' windows as kept; `lampd budget` |
-| `TeamSpend.swift` | what each role of a team spent in seven days: the transcripts of the sessions lampd ran it in and of the director's conversation, read a piece at a time; for a run with no transcript here, what its result said; kept ten minutes; a role with none has no measure |
+| `TeamSpend.swift` | what each role of a team spent in seven days: `lampd costs --period 7d --by role`, the same events by the same words, with the calls and the runs behind them; a role with none has no measure |
 | `LampDArguments.swift` | what each verb of `lampd` takes, checked before any runs: `--help`, `-h`, an option or a word it does not know, a value missing or given twice print that verb's usage, exit non-zero (the guard hook's with 1, never 2) and touch nothing |
 | `TeamCommand.swift` | `lampd team check <folder>`: the folder read from the disk — a link, a file over 1 MB, text not UTF-8 refused — and `TeamFormat`'s verdict, one line per role, exit 1 with each problem; `team wake --project p [--trigger t] [--role r]`: `WakeBrake` on the director's ledger (`team-wakes.json`, under a lock), the digest since the last run, exit 0 with it to run and 3 not to; `team done`: the run's end, its progress read from the digest it left; `team log`: the skips and holds with their reasons; `team apply --folder f [--files -]`: the Hub's files checked before anything is written, registered in `teams.json` with folder and roles, a leaving role's items passed on and its folder kept aside; `team live`: every team as it runs, as JSON |
 | `TaskLedger.swift` | the executor's two tables, rows of the engine's store since D210, written under one lock and after each commit to `tasks.jsonl` and `task-runs.jsonl`, the JSON lines an older `lampd` reads, the latest line of a task or of a run winning: a task's spec, who started it (the person, or a rule — counted against the cumulative cap), its team, and whether it is ready, deferred on items, suspended, done, failed or unknown; a run's unit, its phase — launching, launched, started, finished, launch failed, launch timed out, lost — and its outcome, tokens, cost and items |
@@ -4307,5 +4308,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits three hundred and seventy-five violations and demands three hundred and seventy-five catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits three hundred and seventy-seven violations and demands three hundred and seventy-seven catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

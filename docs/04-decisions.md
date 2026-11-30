@@ -8984,6 +8984,16 @@ A record that does not say how it was made is a run's when one of its session wa
 one of the project goes now; the person's otherwise. A copy of a run's message, in whatever
 session, is the run's; counted as nobody's before that was known, it is given back.
 
+A hello of a role's test is paid too. The caps over its role are looked at in the write that begins
+it (`costHellos`), so at a cap it is not asked: the hire waits and its item says why, and
+`lampd role test` says it. What it took is an event of the kind `hello`, the role's and the
+project's; its conversation is in that event. One with no last word, or cut before it, is a spend
+nobody knows, in the figures and in the gaps. A role hired again under a spent cap is told of it in
+the write of its yes: it stands held, not ready.
+
+There is one reading of what was spent. The team's page (`TeamSpend`) is `lampd costs --period 7d
+--by role` from the same events: it counts nothing, keeps nothing, and cannot say another figure.
+
 **Why.** Counting both a run's receipt and its transcript is the double count; telling them
 apart by time breaks when the clock goes back.
 
@@ -8999,6 +9009,17 @@ are not touched. A cap over a role tells that role's keeper, in the same transac
 take away its own `budget` hold (`RoleGate.budget`), so that the role pauses and stands again
 by it: what starts work reads the cap, not the hold. `keep` leaves it stopped and closes the card; the same cap in the same
 window does not ask again.
+
+**How far past it, by construction.** Under a cap every line of a run that spends is looked at, in
+a write of its own, before the next is read: at any moment a run has one line at most that no look
+has seen, and the look that finds the cap reached stops every other at its next line. So what is
+seen of N runs in flight under a cap of A is **less than A + N × the largest line** (a line is a
+model call's usage), in tokens and in dollars alike. What a process spends while a look is made and
+until its stop lands is past that: less than **A + 2 × N × the largest call** where a look and a
+stop take less than a call, and the machine's time otherwise. A look that could not be written is
+made again at the next line. Before 29 November a run was looked at every half second or at its
+share of what was left, and ten of them reached 1850 of 1000. An account's percent has no such
+bound: it is read, not counted.
 
 **What is a fence.** A cap is changed by the person's verb, by the answer of its card, and by
 nothing else of `lampd`'s: the verb, the desk (from a terminal, the Mac's link or a phone's
