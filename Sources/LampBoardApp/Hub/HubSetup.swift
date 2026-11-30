@@ -93,9 +93,15 @@ enum HubSetup {
             guard let row = rows.first(where: { $0.workspace.key == key }), !panel.preferences.expandedRows.contains(row.id) else { return }
             panel.toggleExpansion(row)
         }
+        // Under a fake home the machine «test» takes the team's and the items' lines, and keeps
+        // them whole for a check to read and to replay on a real lampd (verifier five, T-H01).
+        func line(_ line: MacToNode, _ host: String) -> Bool {
+            if AppConfig.isUsingHomeOverride, host == "test" { return HubCrewTestMachine.shared.take(line) }
+            return sendToNode(line, host)
+        }
         deps.teams = HubTeams(nodes: HubTeams.withTestTeams(teams ?? Just([:]).eraseToAnyPublisher()), projects: deps.projects,
-                              sendTeam: { host, action in sendToNode(MacToNode(team: action, at: Date()), host) }) { host, action in
-            sendToNode(MacToNode(item: action, at: Date()), host)
+                              sendTeam: { host, action in line(MacToNode(team: action, at: Date()), host) }) { host, action in
+            line(MacToNode(item: action, at: Date()), host)
         }
         deps.teams?.isConnected = isConnected
         let crew = HubCrew(answers: crewAnswers.merge(with: HubCrewTestMachine.shared.answers).eraseToAnyPublisher()) { line, host in

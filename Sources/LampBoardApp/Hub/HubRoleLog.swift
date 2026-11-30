@@ -22,17 +22,17 @@ struct HubRoleLog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                CrewSegments(choices: [("all", "All"), ("tools", "Tools"), ("errors", "Errors")], value: show.rawValue) { show = RunLogQuery.Show(rawValue: $0) ?? .all }
+                CrewSegments(choices: [("all", "All"), ("tools", "Tools"), ("errors", "Errors")], value: show.rawValue, press: { show = RunLogQuery.Show(rawValue: $0) ?? .all }, mark: "log show")
                 CrewField(label: "Find in the log", text: $find, width: 150)
                 if let tries = page?.tries, tries.count > 1 {
-                    CrewSegments(choices: tries.enumerated().map { ("\($0.element.run)/\($0.element.attempt)", CrewLog.tryLabel($0.offset + 1)) }, value: "\(page?.run ?? "")/\(page?.attempt ?? 0)") { id in
+                    CrewSegments(choices: tries.enumerated().map { ("\($0.element.run)/\($0.element.attempt)", CrewLog.tryLabel($0.offset + 1)) }, value: "\(page?.run ?? "")/\(page?.attempt ?? 0)", press: { id in
                         guard let one = tries.first(where: { "\($0.run)/\($0.attempt)" == id }) else { return }
                         run = one.run
                         attempt = one.attempt
-                    }
+                    }, mark: "log try")
                 }
                 Spacer(minLength: 6)
-                Button("Follow") { follow.toggle() }.crew(follow ? .on : .plain, .small).accessibilityAddTraits(follow ? .isSelected : [])
+                Button("Follow") { follow.toggle() }.crew(follow ? .on : .plain, .small).accessibilityAddTraits(follow ? .isSelected : []).clickMark("log Follow")
             }
             .padding(.top, 12)
             if let failed {
@@ -58,7 +58,7 @@ struct HubRoleLog: View {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if page?.earlier == true || start.map({ $0 > 0 }) == true {
-                        Button("Load earlier") { Task { await earlier() } }.buttonStyle(MockLinkStyle()).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
+                        Button("Load earlier") { Task { await earlier() } }.buttonStyle(MockLinkStyle()).clickMark("log Load earlier").padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
                     }
                     ForEach(lines) { line in
                         HStack(alignment: .top, spacing: 8) {

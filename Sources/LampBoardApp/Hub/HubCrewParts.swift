@@ -232,6 +232,8 @@ struct CrewSegments: View {
     let value: String
     let press: (String) -> Void
     var y: CGFloat = 6
+    /// Under a fake home, «<mark> <label>» for a click of real events (`click` wish).
+    var mark: String?
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
@@ -243,6 +245,7 @@ struct CrewSegments: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(choice.id == value ? .isSelected : [])
+                .clickMark(mark.map { "\($0) \(choice.label)" })
             }
         }
         .padding(1)
@@ -285,5 +288,13 @@ struct CrewToast: View {
         .shadow(color: .black.opacity(0.45), radius: 16, y: 12)
         .padding(.bottom, 18).padding(.horizontal, 16)
         .accessibilityElement(children: .contain).accessibilityIdentifier("hub.crew.toast")
+    }
+}
+
+extension View {
+    /// Where a test's click of real events lands, found by these words (`click` wish);
+    /// nothing at all outside a fake home, and no hover card.
+    func clickMark(_ words: String?) -> some View {
+        background(TooltipAnchor(holder: TooltipAnchor.Holder(), words: Tooltip.isObserved ? words ?? "" : ""))
     }
 }

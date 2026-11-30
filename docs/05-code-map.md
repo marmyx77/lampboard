@@ -5,10 +5,10 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  71,367 lines · 482 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    49,156 lines · 252 files   shell: AppKit, network, windows
-  LampBoardTests/  42,495 lines · 234 files   2766 cases, instantaneous
-  LampBoardE2E/    9,375 lines · 37 files   303 cases, the real binary
+  LampBoardCore/  71,425 lines · 484 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    49,227 lines · 252 files   shell: AppKit, network, windows
+  LampBoardTests/  42,550 lines · 235 files   2769 cases, instantaneous
+  LampBoardE2E/    9,404 lines · 37 files   304 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -17,7 +17,7 @@ Sources/
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
   LampDKit/         31,745 lines · 257 files   lampd: the Linux machine's service
   LampD/              904 lines · 3 files   lampd's command line
-  LampDTests/         30,825 lines · 117 files   lampd's suite, on Linux
+  LampDTests/         30,848 lines · 117 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2979,6 +2979,15 @@ The team as the project page draws it, its filters and legend.
 ### `CrewLog.swift`
 A run's log as lines, its foot, its tries.
 
+### `CrewLogServe.swift`
+A run's log held whole, paged as lampd pages it (its end first, earlier a click away, a
+filter, a try): the machine «test» answers the Log tab with it, so its controls show
+what they do.
+
+### `CrewOff.swift`
+Why each control of the mock that lampd has no verb for is drawn off, in the page's words
+(BRIEF rule: never a button that does nothing).
+
 ### `SpendWire.swift`
 What the Usage page asks (`SpendAsk`) and reads: caps, figures, tasks, accounts, gaps.
 
@@ -3909,7 +3918,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2766 cases
+## `LampBoardTests/` — 2769 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4191,7 +4200,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 303 cases
+## `LampBoardE2E/` — 304 cases
 
 | Suite | Covers |
 |---|---|
@@ -4474,5 +4483,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits four hundred and twenty-three violations and demands four hundred and twenty-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits four hundred and twenty-four violations and demands four hundred and twenty-four catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |
