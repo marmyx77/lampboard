@@ -152,6 +152,15 @@ final class HubInboxFeed: ObservableObject {
         case .acceptUnverified: return "accepted unverified"
         case .done: return "done"
         case .seen: return "seen"
+        case .say: return "your words"
+        case .tick: return "the step ticked"
+        case .wake: return "woken"
+        case .reopen: return "reopened"
+        case .change: return "your change"
+        case .retry: return "tried again"
+        case .join: return "joined"
+        case .close: return "closed"
+        case .spoke: return "your words in its conversation"
         }
     }
 
