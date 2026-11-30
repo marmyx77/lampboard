@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 import UIKit
 
@@ -10,11 +11,29 @@ final class RootHostingController<Content: View>: UIHostingController<Content> {
     var router: SceneRouter?
 
     override var canBecomeFirstResponder: Bool { true }
+    private var keyboards: [NSObjectProtocol] = []
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // Nothing holds the keyboard at launch: the root takes it, so its keys arrive.
-        if UIResponder.current == nil { becomeFirstResponder() }
+        takeKeys()
+        guard keyboards.isEmpty else { return }
+        keyboards = [
+            NotificationCenter.default.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.takeKeys() }
+            },
+            NotificationCenter.default.addObserver(forName: .GCKeyboardDidDisconnect, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if let self, self.isFirstResponder, GCKeyboard.coalesced == nil { self.resignFirstResponder() } }
+            },
+        ]
+    }
+
+    /// Nothing holds the keyboard: the root takes it, so the keys of a keyboard of keys
+    /// arrive. Only with one: held without one, the root brought up the on-screen keyboard
+    /// with the column's More menu, which then took no tap on an iPhone (node-run,
+    /// 30 November: «before More: RootHostingController», no field focused, nothing let go).
+    private func takeKeys() {
+        guard GCKeyboard.coalesced != nil, UIResponder.current == nil else { return }
+        becomeFirstResponder()
     }
 
     override var keyCommands: [UIKeyCommand]? {
