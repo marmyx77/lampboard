@@ -224,9 +224,12 @@ struct HubTeamEditor: View {
                             ForEach(TeamPickers.runs, id: \.value) { Text($0.label).tag($0.value) }
                         }
                     }
-                    option("Permissions") {
-                        Picker("", selection: role.settings.permissions) {
-                            ForEach(TeamPickers.permissions(attended: r.settings.runs == .terminal), id: \.value) { Text($0.label).tag($0.value) }
+                    // A consult role runs no tools: it has no permissions to choose (D224).
+                    if r.settings.agent != .consult {
+                        option("Permissions") {
+                            Picker("", selection: role.settings.permissions) {
+                                ForEach(TeamPickers.permissions(attended: r.settings.runs == .terminal), id: \.value) { Text($0.label).tag($0.value) }
+                            }
                         }
                     }
                     option("Cap, tokens a week") {

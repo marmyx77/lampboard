@@ -116,8 +116,11 @@ public struct TeamDraft: Sendable, Equatable {
             if mode == .org, role.slug != top {
                 boss = role.reportsTo.flatMap { slugs.contains($0) && $0 != role.slug ? $0 : nil } ?? top
             }
+            // A consult role runs no tools: it has no permissions, whatever was asked (D224).
+            var settings = role.settings
+            if settings.agent == .consult { settings.permissions = RoleSettings().permissions }
             return TeamRole(slug: role.slug, name: role.name, title: role.title, reportsTo: boss, skills: role.skills,
-                            instructions: role.instructions, settings: role.settings)
+                            instructions: role.instructions, settings: settings)
         }
         return TeamPackage(slug: slug, name: name, description: description, summary: summary, manager: top, roles: roles,
                            mode: mode, director: mode == .org ? top : nil, account: account, budget: budget)

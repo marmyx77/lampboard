@@ -140,7 +140,7 @@ enum TeamMergeFuzzSuite {
                     }
                     counts[op, default: 0] += 1
                 }
-                guard draft.problems.filter({ !$0.hasPrefix("The save would") }).isEmpty else { counts["skipped, not a team"] = (counts["skipped, not a team"] ?? 0) + 1; continue }
+                guard draft.problems.filter({ !$0.hasPrefix("Saved this way") }).isEmpty else { counts["skipped, not a team"] = (counts["skipped, not a team"] ?? 0) + 1; continue }
                 let out = draft.files(slug: "shop"), intended = draft.package(slug: "shop")
                 if draft.refusal(slug: "shop") != nil { refused += 1 }
                 guard let after = TeamFormat.check(files: out, folder: "shop").team else {
@@ -175,6 +175,7 @@ enum TeamMergeFuzzSuite {
             print("    1000 teams: \(counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")); refused by the wall \(refused); wrong \(fails)")
             t.expectEqual(fails, 0, "teams read back otherwise")
             t.expectEqual(refused, 0, "the wall refuses only what the merge got wrong")
+            t.expectNil(counts["skipped, not a team"], "every change made a team: none was left out of the reading")
         },
     ])
 }

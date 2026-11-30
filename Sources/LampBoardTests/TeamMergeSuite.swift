@@ -134,22 +134,69 @@ enum TeamMergeSuite {
             t.expectNil(d.refusal(slug: "shop"))
         },
 
-        TestCase("The second wall: files that read back as another team are refused, and say which role (D224)") { t in
+        TestCase("The second wall: what would read otherwise, in the sheet's words, a whole sentence each (D224)") { t in
             guard let d = draft() else { return t.fail("no draft") }
             let team = d.package(slug: "shop")
-            var out = d.files(slug: "shop")
-            t.expectNil(TeamMerge.refusal(out, says: team, folder: "shop"))
-            out[".lampboard.yaml"] = sidecar.replacingOccurrences(of: "    permissions: deny\n", with: "    permissions: skip\n")
-            t.expectEqual(TeamMerge.refusal(out, says: team, folder: "shop"),
-                          "The save would change Lead (permissions deny → skip), which is not what the sheet says. Nothing was written.")
-            out[".lampboard.yaml"] = sidecar.replacingOccurrences(of: "budget: 3000000\n", with: "")
-            t.expect(TeamMerge.refusal(out, says: team, folder: "shop")?.contains("its budget") == true, "the team's own")
-            out[".lampboard.yaml"] = sidecar + "nonsense: 1\n"
-            t.expect(TeamMerge.refusal(out, says: team, folder: "shop")?.hasPrefix("The save would leave the team's files with a problem") == true, "a file that does not read")
-            // The sheets refuse it the same way: a draft whose save would not read back says so in its problems.
-            var broken = d
-            broken.source[".lampboard.yaml"] = sidecar.replacingOccurrences(of: "  lead:\n", with: "  lead:\n  # \n")
-            t.expectNil(broken.refusal(slug: "shop"), "a comment changes nothing")
+            func refused(_ edit: (inout [String: String]) -> Void) -> String? {
+                var out = d.files(slug: "shop")
+                edit(&out)
+                return TeamMerge.refusal(out, says: team, folder: "shop")
+            }
+            func sidecar(_ from: String, with to: String) -> (inout [String: String]) -> Void { { $0[".lampboard.yaml"] = Self.sidecar.replacingOccurrences(of: from, with: to) } }
+            t.expectNil(refused { _ in })
+            t.expectEqual(refused(sidecar("    permissions: deny\n", with: "    permissions: skip\n")),
+                          "Saved this way, Lead's Permissions would read Skip permissions, not Settings' mode, deny instead of asking."
+                          + " Change it back on the sheet, or edit .lampboard.yaml by hand.")
+            t.expectEqual(refused(sidecar("    tokens: 400000\n", with: "    tokens: 4242\n    host: mac\n    agent: opencode\n")),
+                          "Saved this way, Lead's Agent would read opencode, not Claude Code; its Cap would read 4242 tokens a week, not 400000 tokens a week;"
+                          + " it would run on the Mac, not on its machine. Change it back on the sheet, or edit .lampboard.yaml by hand.")
+            t.expectEqual(refused(sidecar("    every: 120\n", with: "    every: 60\n")),
+                          "Saved this way, QA's When would read Every hour, not Every 2 hours. Change it back on the sheet, or edit .lampboard.yaml by hand.")
+            t.expectEqual(refused(sidecar("budget: 3000000\n", with: "budget: 4242\n")),
+                          "Saved this way, the team's Weekly budget would read 4242 tokens, not 3000000 tokens. Change it back on the sheet, or edit .lampboard.yaml by hand.")
+            t.expectEqual(refused(sidecar("mode: org\ndirector: lead\n", with: "mode: flat\n")),
+                          "Saved this way, the team's Shape would read Flat, not Org chart. Change it back on the sheet, or edit .lampboard.yaml by hand.")
+            t.expectEqual(refused { $0["agents/qa/AGENTS.md"] = Self.qa.replacingOccurrences(of: "reportsTo: lead", with: "reportsTo: null") }?.hasPrefix("Saved this way, the team's files would not read: agents/qa/AGENTS.md: reports to nobody"), true)
+            // QA's file under another name: as many roles, not the same ones.
+            t.expectEqual(refused {
+                $0["agents/tester/AGENTS.md"] = Self.qa.replacingOccurrences(of: "name: QA", with: "name: Tester")
+                $0["agents/qa/AGENTS.md"] = nil
+                $0["TEAM.md"] = Self.entry.replacingOccurrences(of: "agents/qa/AGENTS.md", with: "agents/tester/AGENTS.md")
+                $0[".lampboard.yaml"] = Self.sidecar.replacingOccurrences(of: "  qa:\n", with: "  tester:\n")
+                $0["projects/first/PROJECT.md"] = nil
+            }, "Saved this way, the team would lose QA and would also have Tester, which the sheet does not say."
+               + " Change it back on the sheet, or edit the team's agents folder by hand.")
+            t.expectEqual(refused { $0["agents/qa/AGENTS.md"] = Self.qa + "More.\n" },
+                          "Saved this way, QA's name, title, skills or instructions would not be the sheet's. Change it back on the sheet, or edit agents/qa/AGENTS.md by hand.")
+            var writer = d
+            writer.addRole(name: "Writer")
+            let three = writer.package(slug: "shop")
+            var out = writer.files(slug: "shop")
+            out["agents/writer/AGENTS.md"] = out["agents/writer/AGENTS.md"]?.replacingOccurrences(of: "reportsTo: lead", with: "reportsTo: qa")
+            t.expectEqual(TeamMerge.refusal(out, says: three, folder: "shop"),
+                          "Saved this way, Writer would report to QA, not Lead. Change it back on the sheet, or edit agents/writer/AGENTS.md by hand.")
+        },
+
+        TestCase("The wall runs for a draft over files, and the sheet shows it; only a press adds that nothing was written (D224)") { t in
+            // Files changed under the sheet since it read them: Lead, whom nobody edited, would read otherwise.
+            guard var d = draft() else { return t.fail("no draft") }
+            d.source[".lampboard.yaml"] = sidecar.replacingOccurrences(of: "    permissions: deny\n", with: "    permissions: skip\n")
+            let why = "Saved this way, Lead's Permissions would read Skip permissions, not Settings' mode, deny instead of asking."
+                + " Change it back on the sheet, or edit .lampboard.yaml by hand."
+            t.expectEqual(d.refusal(slug: "shop"), why)
+            t.expectEqual(d.problems, [why], "the sheet's button stays off, and says why")
+            t.expectNil(TeamDraft.blank(name: "shop").refusal(slug: "shop"), "a new team has nothing to read back against")
+            t.expect(!why.contains("Nothing was written"), "the live list says nothing of a write that was never asked")
+        },
+
+        TestCase("A consult role has no permissions: asked for, they are not in the team, not written, and no refusal") { t in
+            var f = files
+            f[".lampboard.yaml"] = sidecar.replacingOccurrences(of: "  qa:\n    wake: timer\n", with: "  qa:\n    agent: consult\n    wake: timer\n")
+            guard var d = draft(f) else { return t.fail("\(TeamFormat.check(files: f, folder: "shop").problems)") }
+            d.roles[d.roles.firstIndex { $0.slug == "qa" }!].settings.permissions = .skip
+            t.expectNil(d.refusal(slug: "shop"))
+            t.expectEqual(d.package(slug: "shop").role("qa")?.settings.permissions, .deny)
+            t.expect(d.files(slug: "shop")[".lampboard.yaml"]?.contains("skip") == false, "no permissions line for it")
         },
 
         TestCase("Nothing edited: every file is as it was, whatever it holds — tags, requiredSkills, owner, model, comments, order, blank lines") { t in

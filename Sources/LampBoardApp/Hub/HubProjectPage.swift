@@ -626,8 +626,10 @@ struct HubAddRoleForm: View {
             Picker("When", selection: $every) { ForEach(TeamPickers.whens, id: \.value) { Text($0.label).tag($0.value) } }
             Picker("Runs", selection: $runs) { ForEach(TeamPickers.runs, id: \.value) { Text($0.label).tag($0.value.rawValue) } }
             // A role nobody watches can only skip, or deny instead of asking (I11).
-            Picker("Permissions", selection: $permissions) {
-                ForEach(TeamPickers.permissions(attended: every == 0 && runs != "task"), id: \.value) { Text($0.label).tag($0.value.rawValue) }
+            if agent != RoleSettings.Agent.consult.rawValue {
+                Picker("Permissions", selection: $permissions) {
+                    ForEach(TeamPickers.permissions(attended: every == 0 && runs != "task"), id: \.value) { Text($0.label).tag($0.value.rawValue) }
+                }
             }
             Text("Account: \(account), from the project").css(11.5).foregroundStyle(HubPalette.faint)
             TextField("Cap", text: $cap).textFieldStyle(.roundedBorder).accessibilityLabel("Cap in tokens")
