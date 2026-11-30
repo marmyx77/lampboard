@@ -51,13 +51,14 @@ enum VerifierThreeSuite {
             t.expect(C.row(lampd, "e")?.proof?.hasPrefix("decision-spec-v1.") == true, "with its proof")
         },
 
-        TestCase("D07: from an agent's session nothing answers, settles or speaks for the person: item answer, did, close, say with a device, mac-link; the list's archive, restore, keep, unread, and withdraw with a device") { t in
+        TestCase("D07: from an agent's session nothing answers, settles or speaks for the person: item answer, did, close, say with a device, mac-link; the list's archive, restore, keep, unread, and withdraw and decide-by with a device") { t in
             guard let lampd = C.home(t) else { return }
             t.expectEqual(C.propose(lampd, "d", C.ask(C.say(text: "an agent chose"))).code, 0)
             for variable in ["CLAUDECODE=1", "CLAUDE_CODE_ENTRYPOINT=cli", "LAMPBOARD_RUN_MARK=x"] {
                 for words in ["item answer --item d --option yes --device iphone", "item did --item d", "item settle --item d", "item say --item d --text yes --device iphone",
                               "item archive --item d --device iphone", "item restore --item d", "item keep --item d", "item unread --item d",
-                              "item withdraw --item d --device iphone"] {
+                              "item withdraw --item d --device iphone",
+                              "item decide-by --item d --by today --device iphone"] {
                     let out = agent(lampd, variable, words)
                     t.expect(out.code == 1 && out.err.contains("is the person's"), "\(variable) \(words): \(out.err)")
                 }
@@ -69,8 +70,10 @@ enum VerifierThreeSuite {
             try? FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
             try? FileManager.default.copyItem(atPath: "/bin/bash", toPath: bin + "/claude")
             for shed in ["env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID", "env -i HOME=$HOME LAMPBOARD_HOME=$HOME PATH=/usr/bin:/bin", "setsid -w", "env -i HOME=$HOME LAMPBOARD_HOME=$HOME PATH=/usr/bin:/bin setsid -w"] {
-                let out = RealLampD.run(bin + "/claude", ["-c", "\(shed) '\(lampd.binary)' item answer --item d --option yes --device iphone; exit $?"], home: lampd.home)
-                t.expect(out.code == 1 && out.err.contains("is the person's"), "\(shed): \(out.err)")
+                for words in ["item answer --item d --option yes --device iphone", "item decide-by --item d --by today --device iphone", "item archive --item d --device iphone"] {
+                    let out = RealLampD.run(bin + "/claude", ["-c", "\(shed) '\(lampd.binary)' \(words); exit $?"], home: lampd.home)
+                    t.expect(out.code == 1 && out.err.contains("is the person's"), "\(shed) \(words): \(out.err)")
+                }
             }
             lampd.run(["round"])
             t.expect(!said(lampd, "target", "an agent chose"), "nothing done")

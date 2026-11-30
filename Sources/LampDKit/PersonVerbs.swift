@@ -22,7 +22,7 @@ public enum PersonVerbs {
         if first == "mac-link" { return "mac-link" }
         guard first == "item" || first == "voce", let verb = arguments.dropFirst().first else { return nil }
         // Words with a device are the person's words.
-        if ["say", "spoke", "withdraw"].contains(verb), arguments.contains("--device") { return "item \(verb) --device" }
+        if ["say", "spoke", "withdraw", "decide-by"].contains(verb), arguments.contains("--device") { return "item \(verb) --device" }
         return item.contains(verb) ? "item \(verb)" : nil
     }
 }

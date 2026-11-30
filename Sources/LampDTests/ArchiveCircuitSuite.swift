@@ -168,10 +168,12 @@ enum ArchiveCircuitSuite {
             desk.ask(t, "shop-q1")
             t.expect(desk.lampd.run(["item", "decide-by", "--item", "shop-q1", "--by", "this_week", "--as", "events"], session: A.session).code == 0, "an agent's")
             t.expect(desk.item("decide-by", "--item", "shop-q1", "--by", "2026-12-04", "--device", "mac").code == 0, "the person's")
-            t.expect(desk.lampd.run(["item", "decide-by", "--item", "shop-q1", "--by", "today", "--as", "events", "--device", "mac"], session: A.session).code == 0, "an agent's again")
+            // A device's name is the person's word: from an agent it is refused, and nothing is written (A-D07, PersonVerbs).
+            let named = desk.lampd.run(["item", "decide-by", "--item", "shop-q1", "--by", "today", "--as", "events", "--device", "mac"], session: A.session)
+            t.expect(named.code != 0 && named.err.contains("is the person's"), "an agent naming a device: \(named.err)")
             let triage = desk.home.store.state()["shop-q1"]?.triage ?? []
             t.expectEqual(triage.last?.by, "2026-12-04")
-            t.expectEqual(triage.map(\.isPersons), [false, false, true], "a conversation is an agent, whatever device it names")
+            t.expectEqual(triage.map(\.isPersons), [false, true], "a conversation never writes as a device, whatever device it names")
             let odd = desk.item("decide-by", "--item", "shop-q1", "--by", "tomorrow", "--device", "mac")
             t.expect(odd.code != 0 && odd.err.contains("by when is"), odd.err)
         },

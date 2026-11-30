@@ -137,7 +137,13 @@ enum TeamKeysSuite {
         entry.configDir = w.entry?.configDir
         entry.maxTurns = w.entry?.maxTurns
         entry.tokens = w.entry?.tokens
-        entry.onHired = w.entry?.onHired
+        entry.onHired = w.entry?.onHired.map { _ in
+            // A program of the person's own, a regular file: the hook refuses a link (an agent could repoint
+            // one), and /bin/true is a link on many machines.
+            let program = URL(fileURLWithPath: p.teamsFile).deletingLastPathComponent().appendingPathComponent("on-hired").path
+            _ = FileManager.default.createFile(atPath: program, contents: Data("#!/bin/sh\nexit 0\n".utf8), attributes: [.posixPermissions: 0o755])
+            return program
+        }
         entry.timeoutSeconds = w.entry?.timeoutSeconds
         entry.inactivitySeconds = w.entry?.inactivitySeconds
         entry.model = w.entry?.model
