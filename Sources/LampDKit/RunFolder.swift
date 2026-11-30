@@ -41,4 +41,35 @@ enum RunFolder {
         }
         return fd
     }
+
+    // MARK: opened once, by the last look (E-C1 with E-K1, the folder-race seam)
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var held: [String: Int32] = [:]
+
+    /// The folder the executor opened and looked at, for the spawn to start in by its descriptor.
+    static func hold(_ fd: Int32, at path: String) {
+        lock.lock(); defer { lock.unlock() }
+        if let old = held.updateValue(fd, forKey: path), old != fd { close(old) }
+    }
+
+    /// The descriptor held for this path, taken: the spawn closes it.
+    static func take(_ path: String) -> Int32? {
+        lock.lock(); defer { lock.unlock() }
+        return held.removeValue(forKey: path)
+    }
+
+    /// What the spawn did not take, closed.
+    static func drop(_ path: String) { if let fd = take(path) { close(fd) } }
+
+    /// The name the kernel gives an open folder now, whatever happened to the names it was reached by.
+    static func name(of fd: Int32) -> String? {
+        #if canImport(Darwin)
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(fd, F_GETPATH, &buffer) != -1 else { return nil }
+        return String(cString: buffer)
+        #else
+        return try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\(fd)")
+        #endif
+    }
 }

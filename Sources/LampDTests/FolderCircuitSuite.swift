@@ -186,7 +186,8 @@ enum FolderCircuitSuite {
                 agent(c, "echo done > done.txt; git -c user.name=T -c user.email=t@example.com add done.txt; git -c user.name=T -c user.email=t@example.com commit -q -m 'Did it'; echo half > half.txt")
                 for words in [["folder", "set", "--project", "shop", "--work", "worktree"], ["folder", "remove", "--id", "x"]] {
                     let refused = c.lampd(words, environment: ["CLAUDECODE": "1"])
-                    t.expect(refused.code == 2 && refused.err.contains("only the person"), refused.err)
+                    // PersonVerbs asks first (A-D07, code 1); FolderCommand's own refusal (code 2) stays behind it.
+                    t.expect(refused.code != 0 && (refused.err.contains("only the person") || refused.err.contains("is the person's")), refused.err)
                 }
                 t.expectEqual(c.lampd(["folder", "list"]).out.trimmed, "every task works in its project's folder, one at a time")
                 t.expectEqual(c.lampd(["folder", "set", "--project", "shop", "--work", "worktree"]).code, 0)
@@ -341,6 +342,27 @@ enum FolderCircuitSuite {
                 c.lampd(["folder", "set", "--project", "shop", "--work", "worktree"])
                 t.expectEqual(start(c, "job").code, 0); t.expect(c.ended("job"))
                 t.expect(log(c).first?.hasSuffix(" " + WorktreeGit.real(c.folder)) == true, "worktrees are off everywhere: \(log(c))")
+            }
+        },
+        TestCase("E-K8 with E-I: what a run of an item left in its worktree is its item's products, a commit and a file, each once") { t in
+            with(t) { c in
+                F.repository(c.folder)
+                let git = "git -c user.name=T -c user.email=t@example.com"
+                t.expectEqual(c.lampd(["folder", "set", "--project", "shop", "--work", "worktree"]).code, 0)
+                t.expectEqual(c.lampd(["item", "new", "--project", "shop", "--kind", "question", "--title", "Tidy it", "--id", "it"]).code, 0)
+                agent(c, "echo half > half.txt")
+                t.expectEqual(start(c, "job").code, 0); t.expect(c.ended("job"))
+                // The work is for an item from here on: its next runs leave products.
+                try Store.open(c.paths).write { _ = try $0.query("UPDATE executions SET item = 'it' WHERE id = 'job'") }
+                // An item's work goes in a worktree of the item's: what it leaves there is the item's.
+                agent(c, "echo more > more.txt; \(git) add more.txt; \(git) commit -q -m 'Did more'; echo part > part.txt")
+                t.expectEqual(c.lampd(["task", "resume", "--id", "job"]).code, 0); t.expect(c.ended("job", 2))
+                func products() -> [Engine.Product] { (try? Store.open(c.paths).read { try $0.all(Engine.Product.self, where: "item = ?", [.text("it")]) }) ?? [] }
+                t.expectEqual(products().filter { $0.type == .commit }.map(\.title), ["Did more"])
+                t.expectEqual(products().filter { $0.type == .artifact }.map(\.title), ["part.txt"], c.lampd(["folder", "show", "--id", "job#2"]).out)
+                agent(c, "true")
+                t.expectEqual(c.lampd(["task", "resume", "--id", "job"]).code, 0); t.expect(c.ended("job", 3))
+                t.expectEqual(products().count, 2, "the same file left again is the same product")
             }
         },
     ])

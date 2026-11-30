@@ -464,7 +464,9 @@ case "pattern":
     print(failed)
 
 case "work": exit(WorkCommand.main(arguments, paths: paths))
-case "folder": exit(FolderCommand.main(arguments, paths: paths, environment: environment))
+case "folder":
+    if let why = PersonVerbs.refusal(arguments, caller: { Caller.current(environment: environment) }) { fail(why, code: 1) }
+    exit(FolderCommand.main(arguments, paths: paths, environment: environment))
 
 case "costs", "budget":
     let said = CostsVerb.run(arguments, paths: paths, environment: environment)

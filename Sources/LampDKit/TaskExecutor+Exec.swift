@@ -36,9 +36,19 @@ extension TaskExecutor {
                                        in: paths.stateDirectory + "/run-bundles")
         let (heard, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
         var spec = placed(heard, run)
-        // Where the last look found it, not where a link points by now (E-C1).
-        if isAgents(record), case .success(let folder) = SpecGate.folder(spec.folder, paths: paths) { spec.folder = folder }
-        else if let folder = SpecGate.real(spec.folder) { spec.folder = folder }
+        // The folder, opened once (E-C1, E-K1): asked of as it is open, started in by its descriptor.
+        switch openFolder(run, record, spec.folder) {
+        case .refused(let why):
+            endUnread(run, record, .folder(why), now: now())
+            lock?.release(paths, id, n)
+            return nil
+        case .opened(let fd, let name):
+            spec.folder = name
+            RunFolder.hold(fd, at: name)
+        case .nothing: break
+        }
+        let openedAt = spec.folder
+        defer { RunFolder.drop(openedAt) }
         // A Codex retry after a passing failure goes down its ladder (E-T10).
         let fallback = CodexFallback.of(adapter: spec.adapter, lane: run.lane, attempt: run.attempt)
         spec = fallback?.applied(spec) ?? spec

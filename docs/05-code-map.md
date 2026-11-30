@@ -5,7 +5,7 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  78,113 lines · 543 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  78,129 lines · 543 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,844 lines · 222 files   shell: AppKit, network, windows
   LampBoardTests/  47,589 lines · 255 files   3202 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         42,098 lines · 330 files   lampd: the Linux machine's service
-  LampD/              1,000 lines · 5 files   lampd's command line
-  LampDTests/         41,764 lines · 153 files   lampd's suite, on Linux
+  LampDKit/         42,213 lines · 332 files   lampd: the Linux machine's service
+  LampD/              1,002 lines · 5 files   lampd's command line
+  LampDTests/         41,829 lines · 153 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4569,5 +4569,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/paperclip-register.py` | the register of what was taken from Paperclip, refused or left for later (D280): fills its lines from the `// theirs:` comments and the headers, drops the marks of lanes that arrived, writes `Ported/PAPERCLIP.md`, and is the gate's check |
 | `Scripts/upstream-watch/watch.mjs` | follows Paperclip by declaration and by case, on a mirror it only reads (D282): `verify`, `hash`, `case`, `follow`, `report`, `judge`, `triage`, `advance`. Node and one pinned package; `test/` has its planted repositories, and `test/bite.mjs` breaks the tool; `judge/` runs their cases on their code and their inputs on ours, in containers with no network |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits five hundred and twenty violations and demands five hundred and twenty catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits five hundred and twenty-one violations and demands five hundred and twenty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

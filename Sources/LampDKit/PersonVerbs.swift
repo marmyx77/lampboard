@@ -20,6 +20,8 @@ public enum PersonVerbs {
     static func name(_ arguments: [String]) -> String? {
         guard let first = arguments.first else { return nil }
         if first == "mac-link" { return "mac-link" }
+        // Where the person's work goes (E-K4): set and taken back by them alone (part D, A-D07).
+        if first == "folder", let verb = arguments.dropFirst().first, ["set", "remove"].contains(verb) { return "folder \(verb)" }
         guard first == "item" || first == "voce", let verb = arguments.dropFirst().first else { return nil }
         // Words with a device are the person's words.
         if ["say", "spoke"].contains(verb), arguments.contains("--device") { return "item \(verb) --device" }

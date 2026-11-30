@@ -149,10 +149,8 @@ extension TaskExecutor {
         guard let store = try? Store.open(paths), let row = (try? store.read { try $0.get(FolderRun.self, run.id) }) ?? nil else { return nil }
         guard let given = row.given else { return "no folder was made ready for it" }
         if let wrong = FolderGuard.check(given, WorktreeKeeper.see(given), home: WorktreeGit.real(paths.home)) { return wrong.words }
-        switch FolderGate.open(given) {
-        case .failure(let why): return why.words
-        case .success(let fd): close(fd); return nil
-        }
+        // Opened, and asked of, once, in exec (openFolder): not here by its path a second time.
+        return nil
     }
 
     /// The spec as the agent is given it: its folder, and what it is told of it.
@@ -182,7 +180,7 @@ extension TaskExecutor {
         return PlacedProcess(process: process, variables: hints.variables)
     }
 
-    private func folderRow(_ run: Engine.Run) -> FolderRun? { (try? Store.open(paths).read { try $0.get(FolderRun.self, run.id) }) ?? nil }
+    func folderRow(_ run: Engine.Run) -> FolderRun? { (try? Store.open(paths).read { try $0.get(FolderRun.self, run.id) }) ?? nil }
 
     // MARK: the end
 
@@ -204,6 +202,9 @@ extension TaskExecutor {
             }
             row.updatedAt = tx.at
             try tx.save(row)
+        }
+        if wrong == nil, left.report.failed == nil {
+            leftProducts(run, commits: left.report.commits.map { ($0.id, $0.title) }, changed: left.report.changed, folder: given.top ?? given.path, now: now)
         }
         FolderFault.reach(.left)
         // Those that wait for it may be asked again at once.

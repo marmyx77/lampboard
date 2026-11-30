@@ -1248,11 +1248,18 @@ s = open(p).read()
 open(p, "w").write(s.replace('            if let startedBy { try tx.set(', '            if let startedBy, startedBy.isEmpty { try tx.set(', 1))
 PY
 
-protect Sources/LampDKit/TaskExecutor+Claim.swift
-attack_platform Scripts/test-lampd.sh "a task's folder swapped for a link into a protected place" "never in ~/.ssh" <<'PY'
-p = "Sources/LampDKit/TaskExecutor+Claim.swift"
+protect Sources/LampDKit/LiveTaskProcess.swift
+attack_platform Scripts/test-lampd.sh "the spawn opening its folder by its path again" "the spawn starts in the folder the executor opened" <<'PY'
+p = "Sources/LampDKit/LiveTaskProcess.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('        if let why = protectedFolder(record) ?? agentFolder(record) { return .folder(why) }', '        if let why = agentFolder(record) { return .folder(why) }', 1))
+open(p, "w").write(s.replace("let folder = RunFolder.take(invocation.directory) ?? RunFolder.open(", "let folder = RunFolder.open(", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+OpenFolder.swift
+attack_platform Scripts/test-lampd.sh "a task's folder swapped for a link into a protected place" "a protected place is asked of the folder opened" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+OpenFolder.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let why = SpecGate.protectedRefusal(opened: name, paths: paths) ?? (', 'if let why = (', 1))
 PY
 
 protect Sources/LampDKit/Agents/RunBinding.swift

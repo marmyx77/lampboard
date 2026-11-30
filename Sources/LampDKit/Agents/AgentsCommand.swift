@@ -42,6 +42,19 @@ public enum SpecGate {
         return RunFolderRule.protectedRefusal(folder: folder, home: home, closed: (RunFolderRule.closed(home: home) + places(paths)).map { real($0) ?? $0 })
     }
 
+    /// The same two rules, asked of a folder already opened, by the name the kernel gives it now:
+    /// nothing is resolved again (the folder-race seam).
+    public static func protectedRefusal(opened folder: String, paths: LampDPaths) -> String? {
+        let home = real(paths.home) ?? paths.home
+        return RunFolderRule.protectedRefusal(folder: folder, home: home, closed: (RunFolderRule.closed(home: home) + places(paths)).map { real($0) ?? $0 })
+    }
+
+    public static func agentRefusal(opened folder: String, paths: LampDPaths) -> String? {
+        let home = real(paths.home) ?? paths.home
+        return RunFolderRule.refusal(folder: folder, projects: projects(paths).compactMap(real), home: home,
+                                     closed: (RunFolderRule.closed(home: home) + places(paths)).map { real($0) ?? $0 })
+    }
+
     /// The folders the person registered: the projects' list and the teams'.
     static func projects(_ paths: LampDPaths) -> [String] {
         ProjectsStore(paths: paths).list().map(\.path) + TeamsConfig.load(paths.teamsFile).projects.values.compactMap(\.folder)

@@ -110,7 +110,6 @@ extension TaskExecutor {
             _ = try? store.flush()
             return .capped(BudgetBook.words(block.policy))
         }
-        if let why = protectedFolder(record) ?? agentFolder(record) { return .folder(why) }
         if let why = folderGate(run, record) { return .folder(why) }
         return try? store.read { tx -> LastGate? in
             if let why = try held(tx, record) { return .role(why) }

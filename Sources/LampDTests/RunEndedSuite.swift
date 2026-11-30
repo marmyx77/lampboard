@@ -397,6 +397,36 @@ enum RunEndedSuite {
             t.expectEqual(ex.reap(now: Date() + 95), ["never"])
             t.expectEqual(told.all.count, 1, "it never began: no pair to close")
         },
+        // The folder-race seam (integrator four): what the executor opened and asked of is what the spawn
+        // starts in, by its descriptor, whatever the path names by then.
+        TestCase("E-C1 with E-K1: the spawn starts in the folder the executor opened, not the one its path names at the spawn") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            let looked = p.home + "/looked", named = p.home + "/named"
+            for folder in [looked, named] { try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) }
+            guard let fd = FolderGate.open(looked), let name = RunFolder.name(of: fd) else { return t.fail("not opened") }
+            t.expectEqual(name, looked, "the kernel's name of what was opened")
+            RunFolder.hold(fd, at: named)
+            let log = p.home + "/cwd"
+            let call = TaskInvocation(tool: "/bin/sh", arguments: ["-c", "pwd -P > '\(log)'"], directory: named, environment: [:], input: Data())
+            _ = try? LiveTaskProcess().run(call, deadline: 10) { _ in true }
+            t.expectEqual(((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").trimmed, looked, "by the descriptor held, not by the path")
+            t.expectNil(RunFolder.take(named), "taken by the spawn, once")
+        },
+        TestCase("E-C1 at the seam: a protected place is asked of the folder opened, by the kernel's name of it, not of the name it was given") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            try? FileManager.default.createDirectory(atPath: p.home + "/.ssh", withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(atPath: p.home + "/work/plain", withIntermediateDirectories: true)
+            try? FileManager.default.createSymbolicLink(atPath: p.home + "/work/in", withDestinationPath: p.home + "/.ssh")
+            let ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+            func opened(_ folder: String) -> TaskExecutor.OpenedFolder {
+                let record = TaskRecord(id: "t1", spec: TaskSpec(id: "t1", adapter: .command, folder: folder, instructions: "x", command: "/bin/true"), origin: .person, status: .ready, at: Date())
+                return ex.openFolder(Engine.Run(execution: "t1", n: 1, state: .launched, unit: "u", account: "a", at: Date()), record, folder)
+            }
+            if case .refused(let why) = opened(p.home + "/work/in") { t.expect(why.contains(".ssh"), why) } else { t.fail("a link into ~/.ssh was opened to start in") }
+            if case .opened(let fd, let name) = opened(p.home + "/work/plain") { t.expect(name.hasSuffix("/work/plain"), name); close(fd) } else { t.fail("a plain folder was not opened") }
+        },
     ])
 
     /// A process whose time is over sooner than it was told.
