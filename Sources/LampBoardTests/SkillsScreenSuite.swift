@@ -91,7 +91,7 @@ enum SkillsScreenSuite {
             t.expectEqual(card?.name, "Support desk")
             t.expect((card?.problems.count ?? 0) >= 2, "\(card?.problems ?? [])")
             t.expectEqual(card.map { TeamGallery.plan($0, out: []) }, [])
-            t.expectNil(card.flatMap { TeamGallery.draft($0, out: [], account: "default") })
+            t.expectNil(card.flatMap { TeamGallery.draft($0, out: []) })
         },
         TestCase("What one brings: the chart, its skills and where they come from, work that comes back, sections; its files, the entry first") { t in
             guard let exec = TeamGallery.cards().first else { return t.fail("no team") }
@@ -110,12 +110,11 @@ enum SkillsScreenSuite {
             guard let exec = TeamGallery.cards().first else { return t.fail("no team") }
             let plan = TeamGallery.plan(exec, out: ["cto"])
             t.expectEqual(plan.map(\.said), ["Joins", "Left out. Those under it will report to you", "Joins"])
-            let draft = TeamGallery.draft(exec, out: ["cto"], account: "work")
+            let draft = TeamGallery.draft(exec, out: ["cto"])
             t.expectEqual(draft?.on.map(\.slug), ["ceo", "qa"])
-            t.expectEqual(draft?.account, "work")
             t.expectNil(draft?.roles.first { $0.slug == "qa" }?.reportsTo)
             t.expectEqual(draft?.problems, [])
-            t.expectEqual(TeamGallery.draft(exec, out: ["ceo"], account: "work")?.director, "cto", "the manager left out: the first that joins")
+            t.expectEqual(TeamGallery.draft(exec, out: ["ceo"])?.director, "cto", "the manager left out: the first that joins")
         },
     ])
 }

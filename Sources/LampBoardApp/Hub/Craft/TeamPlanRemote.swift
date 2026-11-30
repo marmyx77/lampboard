@@ -86,7 +86,7 @@ struct HubTeamPlanRemote: View {
                     Spacer(minLength: 6)
                     Button("New name") { same = .rename }.buttonStyle(RecButtonStyle(kind: same == .rename ? .on : .plain, size: .small))
                     Button("Keep mine") { same = .skip }.buttonStyle(RecButtonStyle(kind: same == .skip ? .on : .plain, size: .small))
-                    Button("Replace") {}.buttonStyle(RecButtonStyle(size: .small)).why("Not from here: a role of yours is never written over by a team")
+                    CrewOffControl(title: "Replace", why: "Not from here: a role of yours is never written over by a team")
                 }
                 .padding(.horizontal, 12).padding(.vertical, 9)
             }

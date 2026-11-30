@@ -58,8 +58,8 @@ struct HubGalleryPage: View {
                 RecInput(placeholder: "Search", text: $query, width: 150, id: "hub.gallery.search")
                 filter("All", nil)
                 ForEach(TeamGallery.kinds, id: \.self) { filter($0, $0) }
-                Button("From a link…") {}.buttonStyle(RecButtonStyle(size: .small)).padding(.vertical, 4)
-                    .why("A team from a link is added by `lampd team install` for now: looking at one first is not here yet")
+                CrewOffControl(title: "From a link…", why: "A team from a link is added by `lampd team install` for now: looking at one first is not here yet")
+                    .padding(.vertical, 4)
             }
             .padding(.top, 10).padding(.bottom, 12)
             if let cards { grid(TeamGallery.find(cards, query: query, kind: kind)) } else { RecSkeleton(rows: 5) }
@@ -252,8 +252,8 @@ struct HubTeamPlanPage: View {
     }
 
     @ViewBuilder private func page(_ card: TeamGallery.Card) -> some View {
-        let trust = TeamGallery.said(card.trust), account = fresh?.account ?? "default"
-        let draft = TeamGallery.draft(card, out: out, account: account)
+        let trust = TeamGallery.said(card.trust)
+        let draft = TeamGallery.draft(card, out: out)
         Text("\(card.name), before anything is written").tracking(-0.2).css(20, .bold)
         CraftCard(title: "Where") {
             CraftField(label: "Project") { Text(project?.name ?? (fresh.map { $0.name.isEmpty ? "A new project" : "A new project: \($0.name)" } ?? "none")).css(12.5) }
@@ -302,7 +302,7 @@ struct HubTeamPlanPage: View {
     }
 
     private func add(_ card: TeamGallery.Card) async {
-        guard let draft = TeamGallery.draft(card, out: out, account: fresh?.account ?? "default") else { return }
+        guard let draft = TeamGallery.draft(card, out: out) else { return }
         if var new = fresh {
             new.team = draft
             if paused, let host = new.host { teams.act(TeamAction(verb: .stop, project: new.folderName), host: host) }

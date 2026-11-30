@@ -27,8 +27,6 @@ struct HubStartPage: View {
     var done: (HubProjectRef) -> Void = { _ in }
     @State private var p: NewProject
     @State private var machine: String
-    @State private var budget: String
-    @State private var fallback: String
     @State private var door = Door.none
     @State private var start: HubTeamStart = .none
     @State private var more = false
@@ -48,17 +46,14 @@ struct HubStartPage: View {
         let p = kept ?? NewProject(parent: HubNewProjectPage.defaultParent)
         _p = State(initialValue: p)
         _machine = State(initialValue: p.host ?? "")
-        _budget = State(initialValue: p.budget.map { TeamChange.tokens($0) } ?? "")
-        _fallback = State(initialValue: p.fallback ?? "")
     }
 
-    private var accounts: [String] { ["default"] + NewSession.Account.found(in: AppConfig.homeDirectory.path).map(\.name) }
+    /// Account, fallback and budget are kept, not set: nothing reads them for a team (D220).
+    private var place: TeamStanding.Place { .of(host: machine.isEmpty ? nil : machine) }
 
     private var project: NewProject {
         var out = p
         out.host = machine.isEmpty ? nil : machine
-        out.budget = HubTeamEditor.tokens(budget)
-        out.fallback = fallback.isEmpty ? nil : fallback
         if var team = out.team {
             team.name = p.name.isEmpty ? team.name : p.name
             out.team = team
@@ -86,8 +81,8 @@ struct HubStartPage: View {
                 }
                 CraftField(label: "Account") {
                     HStack(spacing: 8) {
-                        RecSelect(options: accounts.map { (value: $0, title: $0) }, value: $p.account, least: 188, id: "hub.np.account")
-                        Button("Test it") {}.buttonStyle(RecButtonStyle(size: .small)).why("Not here yet: no machine tests an account when it is asked")
+                        HubInactive(.account, label: "Account", value: p.account, place: place).frame(width: 188, alignment: .leading)
+                        CrewOffControl(title: "Test it", why: "Not here yet: no machine tests an account when it is asked")
                     }
                 }
             }
@@ -164,12 +159,12 @@ struct HubStartPage: View {
 
     private var teamSection: some View {
         HubPageSection(title: "Team", sub: "start from blank, or from none") {
-            HubTeamEditor(draft: $p.team, start: $start, starts: [.none, .blank] + TeamCatalog.templates.map { .template($0.slug) }, account: p.account, host: machine.isEmpty ? nil : machine)
+            HubTeamEditor(draft: $p.team, start: $start, starts: [.none, .blank] + TeamCatalog.templates.map { .template($0.slug) }, place: place)
         }
         .frame(maxWidth: 860).padding(.top, 12)
         .onChange(of: start) { _, next in
             switch next {
-            case .none, .interview, .current: p.team = nil
+            case .none, .current: p.team = nil
             case .blank: p.team = TeamDraft.blank(name: p.name.isEmpty ? "project" : p.name)
             case .template(let slug): p.team = TeamCatalog.template(slug)?.draft()
             }
@@ -198,12 +193,8 @@ struct HubStartPage: View {
                     }
                 }
                 HubPageSection(title: "Who pays", sub: "one account per project; every role inherits it") {
-                    HubPageField(label: "When it runs out", hint: fallback.isEmpty ? "With none, a limit stops the project and says so in your Inbox." : nil) {
-                        Picker("", selection: $fallback) {
-                            Text("none").tag("")
-                            ForEach(accounts.filter { $0 != p.account }, id: \.self) { Text($0).tag($0) }
-                        }
-                        .labelsHidden().fixedSize()
+                    HubPageField(label: "When it runs out", hint: TeamStanding.Inactive.fallback.sentence(place)) {
+                        HubInactive(.fallback, label: "When it runs out", value: "none", place: place)
                     }
                 }
                 HubPageSection(title: "Rules", sub: "what agents decide alone, what stays yours") {
@@ -212,8 +203,8 @@ struct HubStartPage: View {
                     Toggle("Deploy to production (it can be rolled back)", isOn: $p.alone.production).toggleStyle(.checkbox)
                     (Text("Always yours: ").bold() + Text(NewProject.alwaysYours) + Text(" · with a step and a reason").foregroundColor(HubPalette.faint))
                         .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
-                    HubPageField(label: "Weekly budget", hint: "In tokens, not dollars: 3M, 500k. A task parks at 80% of the window and never stops halfway.") {
-                        TextField("none", text: $budget).textFieldStyle(.roundedBorder).frame(maxWidth: 200).accessibilityIdentifier("hub.np.budget")
+                    HubPageField(label: "Weekly budget", hint: TeamStanding.Inactive.budget.sentence(place)) {
+                        HubInactive(.budget, label: "Weekly budget", value: "none", place: place)
                     }
                 }
                 HubPageSection(title: "What happens when you press \(door.create)") {

@@ -290,8 +290,14 @@ enum HubTeamsE2ESuite {
                 a.expect(wait(4) { (teams()["addedPaused"] as? [String])?.contains(shop) == true }, "\(teams())")
                 a.expectEqual(wish(["resumeAll": ["root": shop]]), 204)
                 a.expect(wait(4) { teams()["lastAction"] as? String == "roles_resume shop" }, "\(teams())")
-                a.expect((teams()["result"] as? String)?.contains("test is not connected") == true, "\(teams())")
-                a.expectEqual(teams()["addedPaused"] as? [String], [shop], "not sent, the note stays to be pressed again")
+                // Sent, the note goes; not sent (the machine away), it stays to be pressed again.
+                let said = teams()["result"] as? String ?? ""
+                if said.contains("is not connected") {
+                    a.expectEqual(teams()["addedPaused"] as? [String], [shop], "not sent, the note stays")
+                } else {
+                    a.expectEqual(said, "Sent to test: resume every role you paused.")
+                    a.expectEqual(teams()["addedPaused"] as? [String], [], "sent, the note goes")
+                }
                 a.expectEqual(wish(["teamPage": "none"]), 204)
                 let atlas = development + "/atlas-shop"
                 if TeamFolder.hasTeam(atlas) {
