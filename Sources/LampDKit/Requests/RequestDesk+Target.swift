@@ -144,7 +144,12 @@ extension RequestDesk {
         var out: [String] = []
         for row in try store.read({ try $0.all(Engine.Request.self, where: "state = 'pending' AND bound IS NOT NULL", order: "createdAt, item") }) {
             guard state[row.item]?.isOpen == true, var bound = RequestBound(row.bound), let before = row.bound else { continue }
-            for at in bound.rows.indices { bound.rows[at].isChanged = isMoved(bound.rows[at]) }
+            for at in bound.rows.indices {
+                let (changed, now) = moved(bound.rows[at])
+                bound.rows[at].isChanged = changed
+                bound.rows[at].now = changed ? now : nil
+                bound.rows[at].nowStamp = changed ? Self.stamp(bound.rows[at].target) : nil
+            }
             guard bound.json != before else { continue }
             let won = try? store.write { tx in
                 try tx.claim(Engine.Request.self, row.item, column: "bound", seen: .text(try Self.text(before)), set: ["bound": .text(try Self.text(bound.json))], by: "target moved")
@@ -154,13 +159,14 @@ extension RequestDesk {
         return out
     }
 
-    private func isMoved(_ row: RequestBound.Row) -> Bool {
-        if let stamp = row.stamp, Self.stamp(row.target) == stamp { return false }
+    /// Whether it moved, and the version it is at now.
+    private func moved(_ row: RequestBound.Row) -> (Bool, String?) {
+        if let stamp = row.stamp, Self.stamp(row.target) == stamp { return (false, nil) }
         // One that cannot be looked at is as it was said last.
         switch look(row) {
-        case .same: return false
-        case .moved: return true
-        case .cannotTell: return row.isChanged
+        case .same: return (false, nil)
+        case .moved(let now): return (true, now)
+        case .cannotTell: return (row.isChanged, row.now)
         }
     }
 

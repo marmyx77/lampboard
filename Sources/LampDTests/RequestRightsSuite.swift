@@ -19,9 +19,6 @@ enum RequestRightsSuite {
         // As its agent finds it.
         return (Q.show(lampd, id)["thread"] as? [[String: Any]])?.last { $0["by"] as? String == "the person" }?["id"] as? String ?? ""
     }
-    static func from(_ lampd: RealLampD, _ id: String, _ word: String, _ response: String, session: String = Q.agent) -> RealLampD.Out {
-        lampd.run(["item", "respond", "--item", id, "--from-word", word, "--response", response], session: session)
-    }
     static func keyed(_ fields: String = "", prompt: String = "Publish?", key: String = "k") -> String {
         #"{"kind":"request_confirmation","idempotencyKey":"\#(key)"\#(fields),"payload":{"version":1,"prompt":"\#(prompt)"}}"#
     }
@@ -59,7 +56,7 @@ enum RequestRightsSuite {
             t.expect(out.code == 1 && out.err.contains("another agent's"), out.err + out.out)
             t.expect(!out.out.contains("first"), "its yes is not handed over")
             t.expectNil(Q.state(lampd)["theirs"])
-            t.expectEqual(new(lampd, "again", keyed(), more: ["--title", "x"]).out.trimmed, "first", "a resumed one, in its own conversation")
+            t.expectEqual(new(lampd, "again", keyed()).out.trimmed, "first", "a resumed one, in its own conversation")
         },
 
         // theirs: server/src/services/native-runtime/native-confirmation-replay.test.ts › native accepted confirmation replay › rechecks accepted replay after a prior read and %s
@@ -182,105 +179,25 @@ enum RequestRightsSuite {
         },
     ]
 
+    /// No road lets an agent write the person's answer (verifier three on A-I22): until the owner
+    /// says otherwise (I20's question), their words on a card are words, and only their device answers.
     static let relayed: [TestCase] = [
 
-        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › persists acceptance, explicit selection and source-message audit (checkbox=%s)
-        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › records refusal and its reason on the card
-        TestCase("resolution :136, :161: their words on the card, written by the agent that asked as a yes, a choice, or a no with its reason; with the word it was, in one write") { t in
+        TestCase("an agent turns no word of the person's into an answer: «No, absolutely not.» on «Delete the production database?» stays a question") { t in
             guard let lampd = RealLampD(t) else { return }
-            for (id, request, words, response, state) in [("c", Q.confirm, "Yes, go on", #"{"decision":"accept"}"#, "accepted"), ("b", Q.boxes, "Yes the second one", #"{"decision":"accept","selectedOptionIds":["w2"]}"#, "accepted"),
-                                                          ("n", Q.confirm.replacingOccurrences(of: "changelog", with: "page"), "No: two typos", #"{"decision":"reject","reason":"Two typos"}"#, "rejected")] {
-                t.expectEqual(Q.file(lampd, id, request.replacingOccurrences(of: #"{"kind""#, with: #"{"parallel":true,"kind""#)).code, 0)
-                let word = say(lampd, id, words)
-                let out = from(lampd, id, word, response)
-                t.expectEqual(out.code, 0, out.err)
-                let result = Q.result(lampd, id)
-                t.expectEqual([Q.row(lampd, id)?.state.rawValue, result["fromWord"] as? String, Q.row(lampd, id)?.resolvedBy], [state, word, "iphone"])
-                t.expect(Q.state(lampd)[id]?.answer?.hasPrefix("In your words: «\(words)»") == true, Q.state(lampd)[id]?.answer ?? "")
-                t.expect(from(lampd, id, word, response).out.contains("said already"), "\(id) again")
+            let ask = #"{"kind":"request_confirmation","parallel":true,"payload":{"version":1,"prompt":"Delete the production database?"}}"#
+            t.expectEqual(Q.file(lampd, "c", ask).code, 0)
+            let word = say(lampd, "c", "No, absolutely not.")
+            for words in [["--from-word", word, "--response", #"{"decision":"accept"}"#], ["--response", #"{"decision":"accept"}"#], ["--response", #"{"decision":"accept"}"#, "--device", "iphone"]] {
+                let out = lampd.run(["item", "respond", "--item", "c"] + words, session: Q.agent)
+                t.expect(out.code != 0, "\(words): \(out.out)")
             }
-            t.expectEqual(Q.result(lampd, "b")["selectedOptionIds"] as? [String], ["w2"])
-            t.expectEqual(Q.result(lampd, "n")["reason"] as? String, "Two typos")
-        },
-
-        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › rejects %s answer evidence without effects
-        TestCase("resolution :182: a word that is not theirs, not on this card, before it, not the last, an answer, a picture, or none is no answer") { t in
-            guard let lampd = RealLampD(t) else { return }
-            t.expectEqual(Q.file(lampd, "c", Q.confirm).code, 0)
-            t.expectEqual(Q.file(lampd, "other", Q.boxes).code, 0)
-            let elsewhere = say(lampd, "other", "Yes")
-            lampd.run(["item", "say", "--item", "c", "--text", "Yes, says the agent", "--by", "qa"], session: Q.agent)
-            let agents = Q.state(lampd)["c"]?.thread.last?.message.id ?? ""
-            let early = say(lampd, "c", "Yes")
-            let last = say(lampd, "c", "Wait, not yet")
-            for (word, sentence) in [(agents, "is not the person's"), (elsewhere, "no word"), ("m-nope", "no word"), (early, "they said something after")] {
-                let out = from(lampd, "c", word, #"{"decision":"accept"}"#)
-                t.expect(out.code == 1 && out.err.contains(sentence), "\(sentence): \(out.err)")
-            }
+            let inside = RealLampD.run("/bin/bash", ["-c", "LAMPBOARD_RUN_PROJECT=shop exec '\(lampd.binary)' item respond --item c --from-word \(word) --response '{\"decision\":\"accept\"}'"], home: lampd.home)
+            t.expect(inside.code != 0, inside.out)
             t.expectEqual(Q.row(lampd, "c")?.state, .pending)
-            func message(_ what: String?, by: String = "you", device: String? = "iphone", text: String = "Yes", at: Date) -> ItemMessage { ItemMessage(id: "m", by: by, text: text, at: at, device: device, what: what) }
-            func refused(_ m: ItemMessage, after asked: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> String? {
-                let item = RegistroItem(id: "q", kind: .question, title: "q", owner: ItemOwner(project: "shop"), account: "a", author: "x", source: ItemSource(text: "q", via: "lampd item"), createdAt: asked)
-                let entry = RegistroState(events: [RegistroEvent(at: asked, .created(item)), RegistroEvent(at: m.at, .said(item: "q", message: m, back: nil))])["q"]!
-                return RequestDesk.wordRefusal(m, entry)
-            }
-            let late = Date(timeIntervalSince1970: 1_800_000_100), soon = Date(timeIntervalSince1970: 1_799_999_000)
-            t.expectNil(refused(message(nil, at: late)))
-            for (m, why) in [(message("answer", at: late), "an answer"), (message("stale", at: late), "kept, not sent"), (message("files", at: late), "a picture"), (message("spoke", at: late), "a session's"), (message("takeback", at: late), "taken back"),
-                             (message(nil, by: "rule", at: late), "a rule"), (message(nil, device: nil, at: late), "no device"), (message(nil, text: "  ", at: late), "nothing"), (message(nil, at: soon), "before it")] { t.expect(refused(m) != nil, why) }
-            t.expectEqual(from(lampd, "c", last, #"{"decision":"reject","reason":"Not yet"}"#).code, 0)
-        },
-
-        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › does not rewrite an opposite decision or a different checkbox selection
-        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › fences %s execution
-        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › preserves %s restrictions
-        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › does not borrow checkbox defaults, unknown choices, or insufficient selections
-        TestCase("resolution :175, :206, :219, :296: not another agent's card, not another kind, not their defaults, not an unknown choice, not another answer after it; the person answers as ever") { t in
-            guard let lampd = RealLampD(t) else { return }
-            for (id, request) in [("c", Q.confirm), ("b", Q.boxes), ("q", Q.question("q", "Which?")), ("v", Q.verdicts)] { t.expectEqual(Q.file(lampd, id, request).code, 0) }
-            let words = ["c", "b", "q", "v"].map { say(lampd, $0, "Yes") }
-            func refused(_ out: RealLampD.Out, _ sentence: String) { t.expect(out.code == 1 && out.err.contains(sentence), "\(sentence): \(out.err)\(out.out)") }
-            refused(from(lampd, "c", words[0], #"{"decision":"accept"}"#, session: Q.other), "another agent's")
-            refused(from(lampd, "q", words[2], #"{"answers":[]}"#), "only a yes or a no")
-            refused(from(lampd, "v", words[3], #"{"verdicts":[{"id":"a","verdict":"approve"}]}"#), "only a yes or a no")
-            refused(from(lampd, "b", words[1], #"{"decision":"accept"}"#), "say which")
-            refused(from(lampd, "b", words[1], #"{"decision":"accept","selectedOptionIds":["nope"]}"#), "Unknown checkbox")
-            refused(from(lampd, "c", words[0], #"{"decision":"revise","reason":"x"}"#), "accept or reject")
-            refused(lampd.run(["item", "respond", "--item", "c", "--response", #"{"decision":"accept"}"#], session: Q.agent), "is the person's")
-            t.expectEqual(["c", "b", "q", "v"].map { Q.row(lampd, $0)?.state }, [.pending, .pending, .pending, .pending])
-            t.expectEqual(from(lampd, "c", words[0], #"{"decision":"accept"}"#).code, 0)
-            refused(from(lampd, "c", words[0], #"{"decision":"reject","reason":"x"}"#), "accepted already")
-            t.expectEqual(from(lampd, "b", words[1], #"{"decision":"accept","selectedOptionIds":["w1"]}"#).code, 0)
-            refused(from(lampd, "b", words[1], #"{"decision":"accept","selectedOptionIds":["w2"]}"#), "accepted already")
-            t.expectEqual(Q.file(lampd, "d", Q.confirm.replacingOccurrences(of: "changelog", with: "page")).code, 0)
-            let word = say(lampd, "d", "Yes")
-            t.expectEqual(Q.respond(lampd, "d", #"{"decision":"reject","reason":"By hand"}"#).code, 0)
-            refused(from(lampd, "d", word, #"{"decision":"accept"}"#), "rejected already")
-        },
-
-        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › serializes simultaneous retries into one decision and one audit record
-        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › does not emit a %s resolution when the provenance audit rolls back
-        // theirs: server/src/__tests__/confirmation-comment-resolution.test.ts › rejects an obsolete plan revision
-        TestCase("resolution :166, :142, :309: many at once are one; a write that fails writes nothing of it; a thing that moved is not approved by a word said before") { t in
-            guard let lampd = RealLampD(t) else { return }
-            t.expectEqual(Q.file(lampd, "c", Q.confirm).code, 0)
-            let word = say(lampd, "c", "Yes"), said = Q.Said()
-            DispatchQueue.concurrentPerform(iterations: 6) { _ in said.add("\(from(lampd, "c", word, #"{"decision":"accept"}"#).code)") }
-            t.expectEqual(said.all, Array(repeating: "0", count: 6))
-            let answers = RegistroStore(paths: Q.desk(lampd).paths).load().events.filter { if case .answered = $0.change { return true }; return false }
-            t.expectEqual(answers.count, 1)
-            let folder = RequestTargetSuite.folder(lampd)
-            RequestTargetSuite.write("v1", folder + "/PLAN.md")
-            t.expectEqual(Q.file(lampd, "p", RequestTargetSuite.confirm(RequestTargetSuite.file(folder))).code, 0)
-            let yes = say(lampd, "p", "Yes")
-            RequestTargetSuite.write("v2", folder + "/PLAN.md")
-            let out = from(lampd, "p", yes, #"{"decision":"accept"}"#)
-            t.expect(out.code == 1 && out.err.contains("changed since it was asked"), out.err)
-            t.expectEqual(Q.file(lampd, "w", Q.boxes).code, 0)
-            let one = say(lampd, "w", "Yes")
-            try? Q.store(lampd)?.write { tx in _ = try tx.query("CREATE TRIGGER broken BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'broken'); END") }
-            t.expect(from(lampd, "w", one, #"{"decision":"accept","selectedOptionIds":["w1"]}"#).code != 0, "not written")
-            t.expectEqual(Q.row(lampd, "w")?.state, .pending)
+            t.expect(Q.state(lampd)["c"]?.isOpen == true && Q.state(lampd)["c"]?.answer == nil, "nothing is answered")
+            t.expect(!(Q.state(lampd)["c"]?.thread.contains { $0.message.text.contains("In your words") } ?? true), "and nobody says they said yes")
+            t.expectEqual(Q.respond(lampd, "c", #"{"decision":"reject","reason":"No"}"#).code, 0, "the person answers as ever")
         },
     ]
 

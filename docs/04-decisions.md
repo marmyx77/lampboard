@@ -9015,6 +9015,18 @@ it read as a yes.
 
 **Signal to revisit.** The person undoing answers written from their words.
 
+**Retracted, 29 November.** A verifier had an agent write the person's yes from their "No, absolutely not.": the
+word is provenance, not a credential, and no check of ours can read a yes in it. The road is out
+(`item respond --from-word` is no verb); no agent writes an answer. Whether one ever may is the owner's
+question, with A-I20's.
+
+**Amended, 30 November.** The person's yes is for exactly the words, options and effects they were shown:
+`item new --request` takes no words of its own beside the request's; a decision's page says what each
+option does before its author's words; a request sent again is a new version on its own item, and the one
+sent back is over. A choice is signed in the step that takes it, and a row without that proof is not
+done. Every verb that answers or acts for the person asks who calls (`PersonVerbs`), a fence until the
+person's commands are signed by their device. A role's rights are read at each effect and fail closed.
+
 ## D286 · A question is asked once, with what was said since read, and taken back by who asked
 
 **Decided.** The same key hands back its first request only to the agent that asked it; not when what
@@ -9238,3 +9250,18 @@ mode. A proposal to archive pins each card's version, and nothing is archived wh
 
 **Decided.** A window read at its end (lane 4's park) and the provider's own words write the same
 card: the account and its reset, to five minutes (D317). A park with no reset keeps the account's.
+## D289 · A task that needs the person's review is not done without it
+
+**Decided.** A task may say which of its outputs the person reviews (`lampd item require`, one to ten,
+each with a key). A card of a review is a yes or no, or a verdict each, about a file or a commit at its
+version, never the plan; `lampd` writes in it what is required, keeps it beside its sisters and lets no
+word overtake it. One card waits for a key, ten for a task; the same card asked again under another key
+is the one that waits. Work is not moved to done, by a run, a choice or an agent's resolve, while any is
+wanting: missing, waiting, not approved, or stale because the file changed or the requirement did. An
+agent may ask for a review and say it again; only the person changes or takes one away, and a task that
+is done is opened again before it asks. Only the person's own verdict counts. A yes is never a
+permission to publish.
+
+**Why.** A task that needed the person's eye on its copy closed because the file was there.
+
+**Signal to revisit.** Reviews asked and never given, holding work that is otherwise finished.

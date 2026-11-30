@@ -34,6 +34,11 @@ extension DecisionDesk {
             guard (try? signing.verify(Self.spec(row, request.payload), row.signature)) == true else {
                 return try settle(item, store, decision, nil, problem: "it was altered after it was proposed, or its key is gone", now: now)
             }
+            // The choice as the person's answer wrote it, and nothing written beside it in the file.
+            guard let chosen = row.chosen, let by = row.decidedBy, let at = row.decidedAt, let proof = row.proof,
+                  (try? signing.verify(Self.choice(item, Decision.Choice(option: chosen, inputs: Self.values(row.inputs)), device: by, at: at, spec: row.signature), proof)) == true else {
+                return try settle(item, store, decision, nil, problem: "its choice carries no proof that the person's answer wrote it", now: now)
+            }
             guard let option = row.chosen.flatMap(decision.option), row.decidedBy != nil else {
                 return try settle(item, store, decision, nil, problem: row.decidedBy == nil ? "nobody is written as having decided it" : "the option chosen is not one of its own", now: now)
             }

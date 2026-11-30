@@ -209,6 +209,11 @@ enum RequestCardSuite {
             let moved = card(facts(plan, bound: bound.replacingOccurrences(of: "\"stamp\"", with: "\"changed\":true,\"stamp\"")))
             t.expectNil(moved?.press(.yes), "a yes of what moved")
             t.expectEqual(moved?.about?.at?.hasPrefix("was "), true)
+            let stamp = "120 \(R.at(5).timeIntervalSince1970)", nowStamp = "130 \(R.at(25).timeIntervalSince1970)"
+            let now = card(facts(plan, bound: #"[{"place":"target","target":{"type":"file","folder":"/work/shop","path":"docs/split-payments.md","sha256":"\#(String(repeating: "a", count: 64))"},"stamp":"\#(stamp)","changed":true,"now":"\#(String(repeating: "b", count: 64))","nowStamp":"\#(nowStamp)"}]"#))
+            t.expect(now?.about?.at?.contains(", now ") == true && now?.about?.at?.hasPrefix("was ") == true, now?.about?.at ?? "")
+            let gone = card(facts(plan, bound: #"[{"place":"target","target":{"type":"file","folder":"/work/shop","path":"docs/split-payments.md","sha256":"\#(String(repeating: "a", count: 64))"},"stamp":"\#(stamp)","changed":true,"nowStamp":"x"}]"#))
+            t.expect(gone?.about?.at?.hasSuffix(", gone") == true, gone?.about?.at ?? "")
             t.expectEqual(moved?.notes.first?.button?.act, .askAgain)
             t.expectEqual(words(moved?.press(.askAgain)), "What this is about changed after you asked. Ask me again on what is there now.")
             let sent = card(facts(plan, result: #"{"version":1,"outcome":"revision_requested","reason":"Shorter"}"#))
@@ -409,7 +414,7 @@ enum RequestCardSuite {
             t.expectEqual(ending(#"{"outcome":"dismissed","dismissed":true}"#, kind: importer)?.word, "None of these")
             t.expectEqual(ending(#"{"outcome":"expired","reason":"target_completed"}"#, kind: importer, state: "expired")?.text, "What it was about was already done, so it closed by itself. Nothing happened.")
             t.expectEqual(ending(#"{"optionId":"keep","execution":"partial","effects":[{"status":"executed"},{"status":"failed"}]}"#, kind: importer, state: "answered"),
-                          RequestEnding("Partly done", "1 of 2 done. coder is told."))
+                          RequestEnding("Partly done", "1 of 2 done. coder is told.", reopens: false))
             t.expectNil(ending(#"{"optionId":"keep","execution":"succeeded","effects":[]}"#, kind: importer, state: "answered"), "done is done")
             t.expectNil(ending(#"{"outcome":"accepted"}"#, state: "accepted"), "answered")
             t.expectNil(RequestEnding(facts(rename), name: "coder"), "pending")

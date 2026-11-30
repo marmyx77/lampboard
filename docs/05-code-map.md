@@ -1,13 +1,13 @@
 # Code map
 
-~215,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~217,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  64,279 lines · 434 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    44,281 lines · 230 files   shell: AppKit, network, windows
-  LampBoardTests/  39,087 lines · 216 files   2567 cases, instantaneous
+  LampBoardCore/  64,618 lines · 436 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    44,344 lines · 230 files   shell: AppKit, network, windows
+  LampBoardTests/  39,374 lines · 219 files   2585 cases, instantaneous
   LampBoardE2E/    8,901 lines · 35 files   286 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         25,636 lines · 218 files   lampd: the Linux machine's service
-  LampD/              893 lines · 3 files   lampd's command line
-  LampDTests/         23,468 lines · 91 files   lampd's suite, on Linux
+  LampDKit/         26,078 lines · 220 files   lampd: the Linux machine's service
+  LampD/              894 lines · 3 files   lampd's command line
+  LampDTests/         24,309 lines · 95 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2297,6 +2297,12 @@ The targets of a request at the version it was asked of, as the store keeps them
 ### `RequestFacts.swift`
 A request as an app reads it beside its row, cut to fit, and whole in pieces (docs/10).
 
+### `RuntimeQuestion.swift`
+A session's own question (AskUserQuestion, held by the gate) as the Inbox's card, its answer to the gate while it holds it or else as words, and a request as the runtime that asked reads it back: closed grants nothing, governed or self-approved fails closed (A-I40). No caller yet.
+
+### `RequiredReview.swift`
+The person's review a task needs (A-I41): its deliverables, what is required as one hash, who may change it, and what is still wanting of the newest card of each.
+
 ### `QuestionPattern.swift`
 A pattern of fixed width matched by hand: what an app may check while the person types.
 
@@ -3731,7 +3737,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2567 cases
+## `LampBoardTests/` — 2585 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4102,6 +4108,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
 | `WorkFolder.swift` | which folders an agent's files may come from: its task's, else its project's, never the one it names (D288) |
 | `Caller.swift` | who runs a command, the person or an agent (D232) |
+| `PersonVerbs.swift` | the verbs that answer or act for the person, refused when an agent runs them, `mac-link` included (D285) |
 | `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |

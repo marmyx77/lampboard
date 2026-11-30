@@ -85,6 +85,10 @@ extension ProductCommand {
         return (lines, problems)
     }
 
+    private static func asker(_ environment: [String: String], _ paths: LampDPaths) -> RequestAsker {
+        RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
+    }
+
     /// `item deliver` and `item revision`; nil when it is another verb.
     public static func files(_ arguments: [String], paths: LampDPaths, environment: [String: String], folder: String = FileManager.default.currentDirectoryPath,
                              now: Date = Date()) -> (output: Data, problem: String?)? {
@@ -102,6 +106,10 @@ extension ProductCommand {
             case .success(.refused(let why)): return (Data(), why)
             case .success(.bytes(let data)): return (data, nil)
             }
+        case "require": return RequiredReviewCommand.run(rest, paths: paths, asker: asker(environment, paths), now: now)
+        case "resolve":
+            guard let why = RequiredReviewCommand.settleRefusal(Options(rest).value("item"), paths: paths, asker: asker(environment, paths)) else { return nil }
+            return (Data(), why)
         case "review": return review(rest, paths: paths, caller: Caller.current(environment: environment), now: now)
         case "withdraw":
             let o = Options(rest)
@@ -122,7 +130,7 @@ extension ProductCommand {
             switch Result(catching: { try desk.resubmit(o.value("item") ?? "", request, by: asker, now: now) }) {
             case .failure(let error): return (Data(), "\(error)")
             case .success(.refused(let why)): return (Data(), why)
-            case .success: return (Data("\(o.value("item") ?? "")\n".utf8), nil)
+            case .success(.sent(let id)): return (Data("\(id)\n".utf8), nil)
             }
         default: return nil
         }

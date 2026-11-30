@@ -7,29 +7,63 @@ import LampBoardCore
 /// What was sent back for changes, sent again by the agent that asked it (A-D14).
 extension RequestDesk {
 
+    public enum Resubmitted: Equatable {
+        /// The new version's item.
+        case sent(String)
+        case refused(String)
+    }
+
     // theirs: server/src/services/approvals.ts#resubmit at dadbc495
+    /// A new version, whole on a page of its own; the one sent back is over, and a yes to it is
+    /// none (verifier three on A-D14): the person says yes to what they were shown.
     /// - Parameter request: as it is now; nil, as it was, about what it is about now.
-    public func resubmit(_ item: String, _ request: ItemRequest?, by asker: RequestAsker, now: Date) throws -> Filed {
-        guard let (store, row, before) = try load(item), let entry = RegistroStore(paths: paths).state()[item] else { return .refused("\(item) asks nothing with a form") }
-        guard asker.owns(entry.item) else { return .refused("\(item) is another agent's") }
+    public func resubmit(_ item: String, _ request: ItemRequest?, by asker: RequestAsker, now: Date) throws -> Resubmitted {
+        let registro = RegistroStore(paths: paths).state()
+        guard let (store, row, before) = try load(item), let entry = registro[item] else { return .refused("\(item) asks nothing with a form") }
+        guard asker.owns(entry.item) || Self.sameTask(row.sourceRun, asker.scope?.run) else { return .refused("\(item) is another agent's") }
         guard entry.isOpen, row.state == .pending, ItemRequest.isRevisionAsked(row.result) else { return .refused("\(item) was not sent back for changes") }
         var next = request ?? before
         guard next.kind == before.kind else { return .refused("\(item) is a \(before.kind.rawValue)") }
         next.title = next.title ?? before.title
-        var bound: Engine.JSON?
-        switch bind(next, of: entry.item.owner.project, by: asker) {
-        case .refused(let why): return .refused(why)
-        case .bound(let rows): bound = next.targets.isEmpty ? nil : rows.json
+        (next.idempotencyKey, next.parallel, next.sourceRun) = (nil, true, row.sourceRun)
+        let id = Self.version(after: item, registro), shown = RequestCommand.shown(next, item: id)
+        var made = entry.item
+        (made.id, made.title, made.detail, made.options, made.createdAt, made.idempotencyKey, made.identityKey) = (id, shown.title, shown.detail, shown.options, now, nil, nil)
+        let filing = Filing(request: next, item: made, events: [RegistroEvent(at: now, .created(made))])
+        guard case .row(let fresh) = try prepare(filing, store, registro, by: asker, now: now) else {
+            if case .refused(let why) = try prepare(filing, store, registro, by: asker, now: now) { return .refused(why) }
+            return .refused("\(item) could not be sent again")
         }
-        let words = (["Sent again" + (RequestWords.plain(next).map { ":\n\($0)" } ?? ".")] + [RequestTerminal.words(next, item: item)].compactMap { $0 }).joined(separator: "\n\n")
-        let message = ItemMessage(id: "m-" + UUID().uuidString.lowercased(), by: "agent", name: entry.item.owner.role ?? entry.item.author, text: String(words.prefix(ItemMessage.maxText)), at: now)
-        let won = try store.write { tx -> Bool in
-            guard try tx.claim(Engine.Request.self, item, column: "version", seen: .int(Int64(row.version)),
-                               set: ["payload": .text(try Self.text(Self.stored(next))), "bound": try bound.map { .text(try Self.text($0)) } ?? .null, "result": .null], by: "item resubmit") else { return false }
-            try tx.post(RegistroEvent(at: now, .said(item: item, message: message, back: true)))
-            return true
-        }
+        let result = Self.closing(over: row.result, ["outcome": .string("superseded_by_newer_request"), "supersededBy": .string(id)])
+        let told = ItemMessage(id: "m-" + UUID().uuidString.lowercased(), by: "rule", name: "lampd", text: "Sent again, changed, as \(id): this one is answered there.", at: now, what: Self.outcomeWord)
+        do {
+            try store.write { tx in
+                guard try tx.move(Engine.Request.self, item, seen: .pending, version: row.version, event: .expire, by: "item resubmit", change: {
+                    $0.result = result
+                    $0.resolvedBy = "lampd"
+                    $0.resolvedAt = now
+                }).won != nil else { throw NotProposed(why: "\(item) changed a moment ago") }
+                if before.kind == .decision { try DecisionDesk(paths: paths).cancelled(item, reason: "superseded_by_newer_request", tx, now: now) }
+                try tx.post(RegistroEvent(at: now, .said(item: item, message: told, back: nil)))
+                try tx.post(RegistroEvent(at: now, .withdrawn(item: item, by: entry.item.owner.role ?? entry.item.author)))
+                _ = try write(filing, fresh, registro, by: asker, tx, now: now)
+            }
+        } catch let no as NotProposed { return .refused(no.why) }
         _ = try? store.flush([.registro])
-        return won ? .written(replaced: []) : .refused("\(item) changed a moment ago")
+        return .sent(id)
+    }
+
+    /// The next version's id: `p-v2`, `p-v3`.
+    static func version(after item: String, _ state: RegistroState) -> String {
+        let base = item.range(of: #"-v[0-9]+$"#, options: .regularExpression).map { String(item[..<$0.lowerBound]) } ?? item
+        var n = 2
+        while state["\(base)-v\(n)"] != nil { n += 1 }
+        return "\(base)-v\(n)"
+    }
+
+    /// Two runs of one task.
+    static func sameTask(_ a: String?, _ b: String?) -> Bool {
+        guard let a, let b, let left = a.split(separator: "#").first, let right = b.split(separator: "#").first else { return false }
+        return left == right
     }
 }

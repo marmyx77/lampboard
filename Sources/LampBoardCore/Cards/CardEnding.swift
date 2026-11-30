@@ -8,11 +8,14 @@ public struct RequestEnding: Sendable, Equatable {
     public var text: String
     /// What took its place.
     public var shows: String?
+    /// Opened again it asks again; a choice whose effects ran is not asked again (A-D07).
+    public var reopens: Bool
 
-    public init(_ word: String, _ text: String, shows: String? = nil) {
+    public init(_ word: String, _ text: String, shows: String? = nil, reopens: Bool = true) {
         self.word = word
         self.text = text
         self.shows = shows
+        self.reopens = reopens
     }
 
     /// Nil while it is pending, and where it was answered.
@@ -22,7 +25,7 @@ public struct RequestEnding: Sendable, Equatable {
         if let execution = RequestCard.text(facts.result, "execution"), execution != DecisionState.succeeded.rawValue {
             let runs = RequestCard.list(facts.result, "effects")
             let done = runs.filter { RequestCard.text($0, "status") == "executed" }.count
-            self.init(done == 0 ? "Not done" : "Partly done", "\(done) of \(runs.count) done. \(name) is told.")
+            self.init(done == 0 ? "Not done" : "Partly done", "\(done) of \(runs.count) done. \(name) is told.", reopens: false)
             return
         }
         guard let outcome = RequestCard.text(facts.result, "outcome") else { return nil }

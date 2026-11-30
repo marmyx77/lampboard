@@ -29,17 +29,13 @@ struct HubDecisionOption: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // `.top` wraps: its button goes under a name that fills the line.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 9) {
-                    head(whole: true)
-                    Spacer(minLength: 0)
-                    choose
-                }
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(spacing: 9) { head(whole: false) }
-                    choose
-                }
+            // `.top` wraps: its button goes under a name that fills the line. Measured once,
+            // not laid out twice as ViewThatFits would (verifier 5: the first decision drawn).
+            HubDecisionTop {
+                InboxKey(option.key)
+                Text(option.title).words(13.5, .semibold).foregroundStyle(HubPalette.ink)
+                if option.proposed { Text("agent's proposal").ink(11).foregroundStyle(InboxInk.accentInk).fixedSize() } else { Color.clear.frame(width: 0, height: 0) }
+                choose
             }
             if let detail = option.detail { Text(detail).words(12.5).foregroundStyle(HubPalette.muted).padding(.top, 3) }
             HubDecisionEffects(feed: feed, effects: option.effects).padding(.top, 7)
@@ -51,12 +47,6 @@ struct HubDecisionOption: View {
         .inboxBox(HubPalette.panel, option.proposed ? InboxInk.accentLine : HubPalette.line2, radius: 10).measured("option " + option.title)
         .opacity(option.off == nil ? 1 : 0.7)
         .accessibilityElement(children: .contain).accessibilityIdentifier("hub.card.option.\(option.id)")
-    }
-
-    @ViewBuilder private func head(whole: Bool) -> some View {
-        InboxKey(option.key)
-        Text(option.title).words(13.5, .semibold).foregroundStyle(HubPalette.ink).fixedSize(horizontal: whole, vertical: true)
-        if option.proposed { Text("agent's proposal").ink(11).foregroundStyle(InboxInk.accentInk).fixedSize() }
     }
 
     private var choose: some View {
@@ -179,4 +169,44 @@ struct HubDecisionOutcomes: View {
         Text(outcomes.option).ink(12).foregroundStyle(HubPalette.muted).truncationMode(.tail)
     }
     private var rows: some View { HubDecisionEffects(feed: feed, effects: outcomes.effects).padding(.horizontal, 12).padding(.vertical, 8) }
+}
+
+/// `.dop .top`: its key, its name, the proposal's word, and the button at the right; the button under
+/// them when they do not fit one line, the name wrapping in what is left.
+struct HubDecisionTop: SwiftUI.Layout {
+    let gap: CGFloat = 9
+
+    private struct Plan { var key: CGSize; var name: CGSize; var word: CGSize; var button: CGSize; var oneLine: Bool; var nameWidth: CGFloat }
+
+    private func plan(_ views: LayoutSubviews, _ width: CGFloat) -> Plan {
+        let key = views[0].sizeThatFits(.unspecified), word = views[2].sizeThatFits(.unspecified), button = views[3].sizeThatFits(.unspecified)
+        let ideal = views[1].sizeThatFits(.unspecified)
+        let words = word.width > 0 ? word.width + gap : 0
+        if key.width + gap + ideal.width + words + gap + button.width <= width + 0.5 {
+            return Plan(key: key, name: ideal, word: word, button: button, oneLine: true, nameWidth: ideal.width)
+        }
+        let room = max(40, width - key.width - gap - words)
+        let name = views[1].sizeThatFits(ProposedViewSize(width: room, height: nil))
+        return Plan(key: key, name: name, word: word, button: button, oneLine: false, nameWidth: room)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 620, p = plan(subviews, width)
+        let head = max(p.key.height, p.name.height, p.word.height)
+        return CGSize(width: width, height: p.oneLine ? max(head, p.button.height) : head + gap + p.button.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
+        let p = plan(subviews, bounds.width)
+        let line = p.oneLine ? max(p.key.height, p.name.height, p.word.height, p.button.height) : max(p.key.height, p.name.height, p.word.height)
+        func center(_ size: CGSize) -> CGFloat { bounds.minY + (line - size.height) / 2 }
+        var x = bounds.minX
+        subviews[0].place(at: CGPoint(x: x, y: center(p.key)), proposal: ProposedViewSize(p.key))
+        x += p.key.width + gap
+        subviews[1].place(at: CGPoint(x: x, y: center(p.name)), proposal: ProposedViewSize(width: p.nameWidth, height: p.name.height))
+        x += p.name.width + gap
+        subviews[2].place(at: CGPoint(x: x, y: center(p.word)), proposal: ProposedViewSize(p.word))
+        let y = p.oneLine ? center(p.button) : bounds.minY + line + gap
+        subviews[3].place(at: CGPoint(x: p.oneLine ? bounds.maxX - p.button.width : bounds.minX, y: y), proposal: ProposedViewSize(p.button))
+    }
 }

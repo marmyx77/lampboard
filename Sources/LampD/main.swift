@@ -144,6 +144,7 @@ if arguments.prefix(2) != ["task", "exec"],
     fail(why, code: 1)
 }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
+if let why = PersonVerbs.refusal(arguments, caller: { Caller.current(environment: environment) }) { fail(why, code: 1) }
 
 switch arguments.first {
 case "serve":
@@ -241,7 +242,7 @@ case "item", "voce":
        let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
     let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
-    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), asker: asker, now: Date(),
+    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), now: Date(),
                                           input: { FileHandle.standardInput.readDataToEndOfFile() }) {
         switch answer {
         case .failure(let error): fail("\(error)", code: 1)

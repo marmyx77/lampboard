@@ -134,7 +134,12 @@ final class HubInboxFeed: ObservableObject {
     var rows: [RegistroInboxJSON.RowPayload] { InboxList.rows(inbox) }
 
     func refresh() {
-        list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), local: drafts.local, looking: looking, now: Date())
+        var list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), local: drafts.local, looking: looking, now: Date())
+        // From the cards' own cache: a form is read again only when it, or what is marked on it, changed.
+        var words: [String: String] = [:]
+        for row in rows where row.facts?.request?.state == RequestState.pending.rawValue { words[row.id] = summary(row) }
+        list.summary = { [words] in words[$0.id] }
+        self.list = list
         // The one number, on the Dock too (§4.1): all of To do.
         let badge = DockTile.badge(needsYou: list.todoCount)
         if let tile = NSApp?.dockTile, tile.badgeLabel != badge { tile.badgeLabel = badge }

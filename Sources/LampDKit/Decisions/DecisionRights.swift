@@ -10,6 +10,14 @@ struct DecisionRights {
     /// Why not, or nil. Fails closed: what cannot be read is a no.
     func refusal(_ items: [String], roles: [String], _ state: RegistroState, _ tx: StoreTransaction) throws -> String? {
         if RegistroSwitches(paths: paths).stopped(project: origin.project) { return "STOP is on" }
+        if let role = origin.role {
+            // What cannot be read, or is no more, is a no.
+            guard let data = FileManager.default.contents(atPath: paths.teamsFile), let teams = try? JSONDecoder().decode([String: TeamsConfig.Team].self, from: data) else {
+                return "the teams cannot be read: nothing a role proposed is done"
+            }
+            guard let team = teams[origin.project] else { return "\(origin.project) has no team any more" }
+            guard (team.roles ?? []).contains(role) else { return "\(origin.project) has no role \(role) any more" }
+        }
         if let role = origin.role, let row = try Self.role(origin.project, role, tx), ![.ready, .preparing, .verifying].contains(row.state) {
             return "\(origin.project)/\(role) is \(row.state.rawValue)"
         }

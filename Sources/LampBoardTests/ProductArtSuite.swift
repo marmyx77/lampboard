@@ -70,6 +70,9 @@ enum ProductArtSuite {
             t.expectEqual(Art(kind: .document).label, "MD")
             t.expectEqual(Art(kind: .file, filename: "no-ending").label, "FILE")
             t.expectEqual(Art(kind: .file, filename: "a.tar.GZ").label, "GZ")
+            t.expectEqual(Art(kind: .file, filename: "a.").label, "FILE")
+            t.expectEqual(Art(kind: .code, ext: "mp3").symbol, Art(kind: .code).symbol, "a code file is no sound")
+            t.expectNil(Art(row(.pullRequest, title: "fix a.md", path: nil, sha: nil, kept: false)).filename)
             t.expectEqual(Art(kind: .file, filename: "a.b c").label, "FILE", "an ending is letters and digits")
             t.expectNil(Art(kind: .pdf).symbol)
             t.expectEqual(Art(kind: .file, ext: "wav").symbol, "music.note")
@@ -173,7 +176,7 @@ enum ProductArtSuite {
         TestCase("card :19, :32: a picture is bytes kept here, and an address is the web's alone") { t in
             for value in ["https://example.com/tracker.png", "http://127.0.0.1/private", "//evil.test/track", "/api/companies", "../" + sum, String(sum.dropLast()), sum + "?redirect=1", ""] { t.expect(!ProductWords.isKept(value), value) }
             t.expect(ProductWords.isKept(sum), "a sum")
-            for value in ["javascript:alert(1)", "//evil.test", "/\\evil.test", "data:text/html,hello", "https:\n//evil.test", "https://a b", "https://", "file:///etc/passwd", "https://you:secret@example.com/", "/api/attachments/a/content", "https://evil\\.test", ""] {
+            for value in ["javascript:alert(1)", "//evil.test", "/\\evil.test", "data:text/html,hello", "https:\n//evil.test", "https://a b", "https://", "file:///etc/passwd", "https://you@example.com/", "https://you:secret@example.com/", "/api/attachments/a/content", "https://evil\\.test", ""] {
                 t.expectNil(ProductWords.address(value), value)
             }
             t.expectEqual(ProductWords.address("https://example.com/path?q=1"), "https://example.com/path?q=1")

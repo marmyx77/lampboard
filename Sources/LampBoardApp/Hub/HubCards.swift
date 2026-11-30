@@ -18,6 +18,38 @@ final class HubCardDesk: ObservableObject {
 
     /// A row's few words, worked out once for what it carries and what is marked on it.
     private var summaries: [String: (key: Int, words: String?)] = [:]
+    /// The cards themselves, the same way: a form is read once, not at every redraw (verifier 5: 482 ms).
+    private var made: [String: (key: Int, card: RequestCard)] = [:]
+    /// The items' titles of each machine, by their own id, for the words of a choice.
+    private var titles: (rows: Int, byHost: [String: [String: String]])?
+
+    func card(_ row: RegistroInboxJSON.RowPayload, draft: CardDraft?, can: Set<String>, titles all: () -> [String: String], name: String) -> RequestCard? {
+        var hasher = Hasher()
+        // What a card reads of its row: its facts, title, place and close.
+        hasher.combine(row.facts)
+        hasher.combine(row.title)
+        hasher.combine(row.place)
+        hasher.combine(row.closeReason)
+        hasher.combine(draft)
+        hasher.combine(wholes[row.id])
+        hasher.combine(can)
+        // Its words of time ("ends 18:00", "as of 08:32") move with the minute.
+        hasher.combine(Int(Date().timeIntervalSince1970 / 60))
+        let key = hasher.finalize()
+        if let known = made[row.id], known.key == key { return known.card }
+        guard let card = RequestCard(row, whole: wholes[row.id], draft: draft ?? CardDraft(), here: .init(can: can, name: name, titles: all(), now: Date())) else { return nil }
+        made[row.id] = (key, card)
+        return card
+    }
+
+    func titles(_ host: String, rows: [RegistroInboxJSON.RowPayload]) -> [String: String] {
+        if titles?.rows != rows.count { titles = (rows.count, [:]) }
+        if let known = titles?.byHost[host] { return known }
+        var out: [String: String] = [:]
+        for row in rows where row.id.hasPrefix(host + "/") { out[String(row.id.dropFirst(host.count + 1))] = row.title }
+        titles?.byHost[host] = out
+        return out
+    }
 
     private let link: HubInboxLink
     private var coming: [String: Data] = [:]
@@ -79,6 +111,8 @@ final class HubCardDesk: ObservableObject {
         going = going.filter { ids.contains($0.key) }
         asked = asked.filter { ids.contains($0.key) }
         summaries = summaries.filter { ids.contains($0.key) }
+        made = made.filter { ids.contains($0.key) }
+        titles = nil
     }
 }
 
@@ -91,8 +125,9 @@ extension HubInboxFeed {
         let host = Self.split(row.id)?.host ?? ""
         // A machine that takes no forms: the item as ever, its plain choices with it.
         if request.state == RequestState.pending.rawValue, !can(host).contains("request") { return nil }
-        return RequestCard(row, whole: cards.whole(row), draft: drafts.cards?[row.id] ?? CardDraft(),
-                           here: .init(can: can(host), name: row.facts?.route?.name ?? row.facts?.ownerName ?? row.project, titles: titles(host), now: Date()))
+        let rows = self.rows
+        return cards.card(row, draft: drafts.cards?[row.id], can: can(host), titles: { [cards] in cards.titles(host, rows: rows) },
+                          name: row.facts?.route?.name ?? row.facts?.ownerName ?? row.project)
     }
 
     /// What there is to do on a row's card, in a few words: the list's (A-I01).
@@ -107,13 +142,6 @@ extension HubInboxFeed {
     /// It is drawn, and not only its outcome.
     func isCardDrawn(_ item: InboxItem, _ card: RequestCard) -> Bool {
         card.isPending && item.here.local?.travels != true && item.view != .done && item.view != .expired
-    }
-
-    /// The items of a machine, by their own id.
-    private func titles(_ host: String) -> [String: String] {
-        var out: [String: String] = [:]
-        for row in rows where row.id.hasPrefix(host + "/") { out[String(row.id.dropFirst(host.count + 1))] = row.title }
-        return out
     }
 
     /// Kept as it is marked; the list hears of it when its few words change.

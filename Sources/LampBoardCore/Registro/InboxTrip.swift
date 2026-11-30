@@ -182,7 +182,7 @@ extension InboxItem {
     private func endedBox(_ ending: RequestEnding) -> InboxTripBox {
         var buttons: [ItemButton] = []
         if let other = ending.shows { buttons.append(ItemButton(.show(sibling(other)), "Open the new question")) }
-        if new(.reopen) { buttons.append(ItemButton(.reopen, "Reopen")) }
+        if new(.reopen), ending.reopens { buttons.append(ItemButton(.reopen, "Reopen")) }
         if has(.clear) { buttons.append(ItemButton(.clear, "Clear", style: .ghost)) }
         buttons.append(nextButton)
         return InboxTripBox(icon: .box, title: ending.word, buttons: buttons, text: ending.text)

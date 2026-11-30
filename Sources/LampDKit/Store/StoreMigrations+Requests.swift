@@ -37,5 +37,19 @@ extension StoreMigrations {
         CREATE TABLE reviewNotes (id TEXT PRIMARY KEY NOT NULL, product TEXT NOT NULL REFERENCES reviews(product), revision INTEGER NOT NULL, quote TEXT NOT NULL, resolvedAt TEXT, at TEXT NOT NULL) STRICT;
         CREATE INDEX reviewNotesByProduct ON reviewNotes(product, at);
         """),
+        // The person's review a task needs, its cards, and the other keys of one (A-I41).
+        StoreMigration(65, "the review a task needs", """
+        CREATE TABLE requiredReviews (task TEXT PRIMARY KEY NOT NULL, project TEXT NOT NULL, requirement TEXT NOT NULL, hash TEXT NOT NULL, setBy TEXT NOT NULL, at TEXT NOT NULL) STRICT;
+        CREATE TABLE reviewCards (item TEXT NOT NULL REFERENCES requests(item), task TEXT NOT NULL, slot TEXT NOT NULL, thing TEXT, hash TEXT NOT NULL, PRIMARY KEY (item, slot)) STRICT;
+        CREATE INDEX reviewCardsByTask ON reviewCards(task, slot);
+        CREATE TABLE requestAliases (project TEXT NOT NULL, key TEXT NOT NULL, item TEXT NOT NULL REFERENCES requests(item), at TEXT NOT NULL, PRIMARY KEY (project, key)) STRICT;
+        CREATE INDEX requestAliasesByItem ON requestAliases(item);
+        """),
+        // The person's choice, signed in the step that took it, and what a piece of work waits for (A-D04, A-D02).
+        StoreMigration(66, "a choice signed, and what work waits for", """
+        ALTER TABLE decisions ADD COLUMN proof TEXT;
+        CREATE TABLE workWaits (item TEXT NOT NULL, waitsFor TEXT NOT NULL, PRIMARY KEY (item, waitsFor)) STRICT;
+        CREATE INDEX workWaitsByWaited ON workWaits(waitsFor);
+        """),
     ]
 }

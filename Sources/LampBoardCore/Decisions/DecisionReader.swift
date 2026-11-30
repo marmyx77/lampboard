@@ -7,25 +7,31 @@ extension Decision {
     // theirs: packages/shared/src/validators/decision.ts#decisionSpecSchema at dadbc495
     /// Read and checked, with every problem in the shape.
     static func read(_ s: RequestShape) -> Decision? {
-        let title = s.text("title", max: 240, min: 1, needed: true) ?? ""
-        let body = s.text("body", max: 20_000, verbatim: true) ?? ""
+        let title = s.text("title", max: 500, min: 1, needed: true) ?? ""
+        let body = s.text("body", max: 100_000, verbatim: true) ?? ""
         let options = s.objects("options", 1...8) { o, _ in option(o) }
         s.unique("options", options.map(\.id), "Decision option ids must be unique")
         let inputs = s.objects("inputs", 0...4, needed: false) { i, _ in input(i) }
         s.unique("inputs", inputs.map(\.id), "Decision input ids must be unique")
-        let rule = s.text("ruleKey", max: 120, min: 1)
+        let rule = s.text("ruleKey", max: 240)?.nilIfEmpty
         var until: Date?
         if let text = s.text("expiresAt", max: 60) {
-            until = ISO8601DateFormatter().date(from: text)
+            until = moment(text)
             if until == nil { s.fail("expiresAt", "is a moment like 2026-12-01T09:00:00Z") }
         }
         return Decision(title: title, body: body, options: options, inputs: inputs, ruleKey: rule, expiresAt: until, tellsOrigin: s.flag("tellsOrigin") ?? false)
     }
 
+    /// A moment as JSON writes it, with or without its thousandths.
+    static func moment(_ text: String) -> Date? {
+        let plain = ISO8601DateFormatter(), fine = ISO8601DateFormatter()
+        fine.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return plain.date(from: text) ?? fine.date(from: text)
+    }
+
     private static func input(_ i: RequestShape) -> DecisionInput {
         let id = i.text("id", max: 120, min: 1, needed: true) ?? ""
-        if !id.isEmpty, id.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) == nil { i.fail("id", "is letters, digits, - and _: it is written {{input.id}}") }
-        return DecisionInput(id: id, label: i.text("label", max: 240, min: 1, needed: true) ?? "", placeholder: i.text("placeholder", max: 500),
+        return DecisionInput(id: id, label: i.text("label", max: 240, min: 1, needed: true) ?? "", placeholder: i.text("placeholder", max: 500, verbatim: true),
                              required: i.flag("required") ?? false, maxLength: i.whole("maxLength", 1...20_000))
     }
 
@@ -34,7 +40,8 @@ extension Decision {
         let id = o.text("id", max: 120, min: 1, needed: true) ?? ""
         if id == dismissed { o.fail("id", "\(dismissed) is what setting it aside is called") }
         let label = o.text("label", max: 240, min: 1, needed: true) ?? ""
-        let description = o.text("description", max: 2_000)
+        let description = o.text("description", max: 2_000, verbatim: true)
+        if o.isNull("style") { o.fail("style", "is left out when it is none") }
         let style = o.choice("style", DecisionOption.Style.self) ?? .default
         if !o.has("effects") { o.fail("effects", "is needed, and may be empty") }
         let effects = o.objects("effects", 0...10) { e, _ in effect(e) }
@@ -71,7 +78,7 @@ extension Decision {
     }
 
     private static func draft(_ d: RequestShape) -> DecisionEffect.Draft {
-        DecisionEffect.Draft(title: d.text("title", max: 240, min: 1, needed: true) ?? "", detail: d.text("description", max: 20_000, verbatim: true),
+        DecisionEffect.Draft(title: d.text("title", max: 500, min: 1, needed: true) ?? "", detail: d.text("description", max: 100_000, verbatim: true),
                              role: d.text("role", max: 80, min: 1, needed: true) ?? "", parent: d.text("parent", max: 255, min: 1), waitsFor: d.names("waitsFor", 0...100, max: 255) ?? [])
     }
 
@@ -108,8 +115,15 @@ extension Decision {
 
     /// For a page that draws no form: what each option does, before it is chosen.
     var plain: [String] {
-        (body.trimmed.isEmpty ? [] : [body]) + options.flatMap { option in
-            ["· \(option.label)" + (option.description.map { " — \($0)" } ?? "")] + (option.effects.isEmpty ? ["    does nothing"] : option.effects.map { "    \($0.words.split(whereSeparator: \.isNewline).joined(separator: " "))" })
+        // What it does comes first, and in its own words only: nothing its author writes is above it.
+        var lines: [String] = []
+        for option in options {
+            lines.append("· \(option.label)" + (option.description.map { " — \($0)" } ?? ""))
+            if option.effects.isEmpty { lines.append("    does nothing") }
+            for effect in option.effects { lines.append("    " + effect.words.split(whereSeparator: \.isNewline).joined(separator: " ")) }
         }
+        if title.count > 240 { lines += ["", "Its title: \(title)"] }
+        if !body.trimmed.isEmpty { lines += ["", "In its author's words:", body] }
+        return lines
     }
 }

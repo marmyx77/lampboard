@@ -45,6 +45,12 @@ public struct DecisionDesk {
         return nil
     }
 
+    /// What is signed of a choice: which, with what was written, by whom and when, of which proposal.
+    static func choice(_ item: String, _ choice: Decision.Choice, device: String, at: Date, spec: String) -> Engine.JSON {
+        .object(["decision": .string(item), "option": .string(choice.option), "inputs": .object(choice.inputs.mapValues(Engine.JSON.string)),
+                 "by": .string(device), "at": .string(EngineRowCodec.stamp(at)), "spec": .string(spec)])
+    }
+
     static func spec(_ row: Engine.Decision, _ payload: Engine.JSON) -> Engine.JSON {
         DecisionSigning.spec(row.item, payload: payload, snapshots: row.snapshots, origin: [row.project, row.role, row.session, row.run], expiresAt: row.expiresAt)
     }
@@ -94,7 +100,9 @@ public struct DecisionDesk {
     /// The choice, in the write that takes the request's answer: from here its effects are owed.
     func chosen(_ item: String, _ choice: Decision.Choice, device: String, _ tx: StoreTransaction, now: Date) throws -> Bool {
         guard let row = try tx.get(Engine.Decision.self, item) else { return false }
+        let proof = try signing.sign(Self.choice(item, choice, device: device, at: now, spec: row.signature), create: false)
         return try tx.move(Engine.Decision.self, item, seen: .open, version: row.version, event: .decide, by: "decide") {
+            $0.proof = proof
             $0.chosen = choice.option
             $0.inputs = .object(choice.inputs.mapValues(Engine.JSON.string))
             $0.decidedBy = device

@@ -15,7 +15,34 @@ public enum RequestCommand {
         guard let request else { return .failure(.invalid("--request is not written:\n  " + problems.map(\.description).joined(separator: "\n  "))) }
         var rest = args
         if let at = rest.firstIndex(of: "--request") { rest.removeSubrange(at...(at + 1)) }
+        if let why = difference(request, rest) { return .failure(.invalid(why)) }
         return .success((request, words(request, rest)))
+    }
+
+    /// Why words given beside a request are not the ones it asks, or nil: the person says yes to
+    /// what they are shown, and that is the request's own and nothing else (A-D01).
+    static func difference(_ request: ItemRequest, _ args: [String]) -> String? {
+        let o = Options(args)
+        func differs(_ name: String, _ given: String?, _ own: String?) -> String? {
+            given.flatMap { $0 == own ? nil : "--\(name) is the request's own words: leave it out, what it asks is in its JSON" }
+        }
+        let own = request.plainOptions
+        if let why = differs("title", o.value("title"), heading(request.heading)) ?? differs("detail", o.value("detail"), RequestWords.plain(request)) { return why }
+        let options = o.values("option")
+        if !options.isEmpty, options != own.map({ "\($0.id)=\($0.label)" }) { return "--option is the request's own choices: leave it out, they are in its JSON" }
+        for given in o.values("option-detail") where !own.contains(where: { "\($0.id)=\($0.detail ?? "")" == given }) { return "--option-detail is the request's own: leave it out" }
+        if case .confirmation(let ask) = request.payload { return differs("link", o.value("link"), ask.href) ?? differs("link-title", o.value("link-title"), ask.hrefLabel) }
+        return nil
+    }
+
+    /// What the item of a request says: its title, its detail and its options, from the request alone.
+    static func shown(_ request: ItemRequest, item id: String) -> (title: String, detail: String?, options: [ItemOption]) {
+        let detail = [RequestWords.plain(request), RequestTerminal.words(request, item: id)].compactMap { $0 }.joined(separator: "\n\n").nilIfEmpty
+        return (heading(request.heading), detail, request.plainOptions.map { option in
+            var made = ItemOption(id: option.id, label: option.label)
+            if let more = option.detail, !more.contains("\n") { made.detail = more }
+            return made
+        })
     }
 
     /// The words `item new` is given for a request: what it says of itself, where the command does not.
@@ -69,9 +96,8 @@ public enum RequestCommand {
     }
 
     /// The person's verbs on a request; nil when it is another verb.
-    public static func answer(_ args: [String], desk: ItemDesk, caller: Caller, asker: RequestAsker, now: Date, input: () -> Data) -> Result<String, LampDError>? {
+    public static func answer(_ args: [String], desk: ItemDesk, caller: Caller, now: Date, input: () -> Data) -> Result<String, LampDError>? {
         guard let verb = args.first, ["respond", "skip", "dismiss"].contains(verb) else { return nil }
-        if case .agent = caller, verb == "respond", let word = Options(Array(args.dropFirst())).value("from-word") { return relay(args, word, desk: desk, asker: asker, now: now, input: input) }
         if case .agent(let why) = caller { return .failure(.invalid("item \(verb) is the person's: an agent does not answer for them (\(why))")) }
         let o = Options(Array(args.dropFirst()))
         guard let item = o.value("item") else { return .failure(.invalid("item \(verb) needs --item")) }
@@ -83,6 +109,7 @@ public enum RequestCommand {
                     return .failure(.invalid("item respond needs --response: its JSON, or - for the standard input"))
                 }
                 action.response = response
+                action.version = o.value("version").flatMap(Int.init)
             }
             // The very step the phone's and the Mac's answers take.
             let answered = try desk.take(request: action, device: device, now: now).answered
@@ -94,22 +121,5 @@ public enum RequestCommand {
         } catch {
             return .failure(.io("\(error)"))
         }
-    }
-
-    /// The agent's own road to an answer: the person's word, by its id (A-I22). In the same step.
-    private static func relay(_ args: [String], _ word: String, desk: ItemDesk, asker: RequestAsker, now: Date, input: () -> Data) -> Result<String, LampDError> {
-        let o = Options(Array(args.dropFirst()))
-        guard let item = o.value("item"), let written = o.value("response"), let response = json(written, input: input) else {
-            return .failure(.invalid("item respond --from-word needs --item and --response: its JSON, or - for the standard input"))
-        }
-        do {
-            let store = RegistroStore(paths: desk.paths)
-            try LampDPaths.makeDirectory((store.path as NSString).deletingLastPathComponent)
-            switch try FileLock.with(store.path + ".desk.lock", { try RequestDesk(paths: desk.paths).relay(item, response, word: word, by: asker, now: now) }) {
-            case .refused(let why): return .failure(.invalid(why))
-            case .already: return .success("\(item): said already")
-            case .taken(let words, _, _): return .success("\(item): \(words)")
-            }
-        } catch { return .failure(.io("\(error)")) }
     }
 }

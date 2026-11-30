@@ -175,10 +175,16 @@ public struct RequestCard: Sendable {
         }
         guard let asked = target else { return nil }
         let row = bound?.whole, moved = row?.isChanged == true && isPending
-        var at = row?.stamp?.split(separator: " ").last.flatMap { Double($0) }.map { words.when(Date(timeIntervalSince1970: $0)) }
+        func time(_ stamp: String?) -> String? { stamp?.split(separator: " ").last.flatMap { Double($0) }.map { words.when(Date(timeIntervalSince1970: $0)) } }
+        var at = time(row?.stamp)
         if at == nil, let revision = (row?.target ?? asked).revision { at = String(revision.prefix(asked.isLookedAt ? 8 : 40)) }
         let link = (asked.href ?? asked.url).flatMap { ItemLink($0)?.address }
-        return About(name: asked.name, at: at.map { (moved ? "was " : "as of ") + $0 + (moved ? ", changed since" : "") } ?? (moved ? "changed since" : nil), moved: moved, link: link)
+        guard moved else { return About(name: asked.name, at: at.map { "as of " + $0 }, moved: false, link: link) }
+        // What it is at now, as lampd read it (A-U01): its time, or that it is gone.
+        let now = time(row?.nowStamp) ?? row?.now.map { String($0.prefix(8)) }
+        let then = at.map { "was " + $0 } ?? "changed"
+        let said = row?.now == nil && row?.nowStamp == nil ? (at.map { "was \($0), changed since" } ?? "changed since") : now.map { "\(then), now \($0)" } ?? "\(then), gone"
+        return About(name: asked.name, at: said, moved: true, link: link)
     }
 
     /// What it is about moved under it: no yes of it is taken any more (A-I10).
