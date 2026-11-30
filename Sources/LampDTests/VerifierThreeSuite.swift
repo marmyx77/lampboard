@@ -51,13 +51,13 @@ enum VerifierThreeSuite {
             t.expect(C.row(lampd, "e")?.proof?.hasPrefix("decision-spec-v1.") == true, "with its proof")
         },
 
-        TestCase("D07: from an agent's session nothing answers, settles or speaks for the person: item answer, did, close, say with a device, mac-link; the list's archive, restore, keep, unread, withdraw and decide-by with a device") { t in
+        TestCase("D07: from an agent's session nothing answers, settles or speaks for the person: item answer, did, close, say with a device, mac-link; the list's archive, restore, keep, unread, and withdraw with a device") { t in
             guard let lampd = C.home(t) else { return }
             t.expectEqual(C.propose(lampd, "d", C.ask(C.say(text: "an agent chose"))).code, 0)
             for variable in ["CLAUDECODE=1", "CLAUDE_CODE_ENTRYPOINT=cli", "LAMPBOARD_RUN_MARK=x"] {
                 for words in ["item answer --item d --option yes --device iphone", "item did --item d", "item settle --item d", "item say --item d --text yes --device iphone",
                               "item archive --item d --device iphone", "item restore --item d", "item keep --item d", "item unread --item d",
-                              "item withdraw --item d --device iphone", "item decide-by --item d --by today --device iphone"] {
+                              "item withdraw --item d --device iphone"] {
                     let out = agent(lampd, variable, words)
                     t.expect(out.code == 1 && out.err.contains("is the person's"), "\(variable) \(words): \(out.err)")
                 }

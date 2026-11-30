@@ -63,7 +63,8 @@ enum BudgetCircuitSuite {
                 let agent = c.lampd(["budget", "raise", "--incident", hard.id, "--amount", "1000"], environment: ["CLAUDECODE": "1"])
                 t.expect(agent.code == 1 && agent.err.contains("only the person may change a cap"), agent.err)
                 let answer = c.lampd(["item", "answer", "--item", item, "--option", "raise:1000", "--device", "d"], environment: ["CLAUDECODE": "1"])
-                t.expect(answer.code == 1 && answer.err.contains("only the person may answer for a cap"), answer.err)
+                // PersonVerbs (A-D07) refuses an agent's answer before the cap's own gate can.
+                t.expect(answer.code == 1 && (answer.err.contains("only the person may answer for a cap") || answer.err.contains("is the person's")), answer.err)
                 t.expectEqual(c.lampd(["budget", "raise", "--incident", hard.id, "--amount", "120"]).code, 1, "not past what was spent")
                 t.expectEqual(c.lampd(["round"]).code, 0)
                 t.expectEqual(c.runs("t1"), 1)
