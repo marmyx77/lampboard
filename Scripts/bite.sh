@@ -2812,6 +2812,14 @@ s = open(p).read()
 open(p, "w").write(s.replace("        return RegistroEvent(at: now, .created(CardProof(paths: paths).seal(item)))", "        return RegistroEvent(at: now, .created(item))", 1))
 PY
 
+# A cap whose room is held, not reached, says so (D258).
+protect Sources/LampDKit/Budgets/BudgetItems.swift
+attack_platform Scripts/test-lampd.sh "a held room told as a cap reached" "the card says the room is held, not the cap reached" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetItems.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let held = observed.total < policy.amount", "let held = false && observed.total < policy.amount", 1))
+PY
+
 # A card answered with no link is sent again with its answer (D345).
 protect Sources/LampBoardApp/Hub/HubInboxPress.swift
 attack_platform Scripts/test-inbox-e2e.sh "a kept answer sent again empty" "kept, sent again by one press" <<'PY'
