@@ -48,7 +48,7 @@ public struct TeamEdits {
 
     /// What a role may do or spend, where it runs and on which account: the person's (D270).
     static func limits(_ changes: [TeamRevision.Change]) -> Bool {
-        let fields: Set<String> = ["permissions", "tokens", "agent", "runs", "host", "joined", "account", "budget", "manager", "shape"]
+        let fields: Set<String> = ["permissions", "tokens", "check", "agent", "runs", "host", "joined", "account", "budget", "manager", "shape"]
         return changes.contains { !fields.isDisjoint(with: $0.fields) }
     }
 

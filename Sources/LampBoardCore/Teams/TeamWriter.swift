@@ -57,6 +57,7 @@ public enum TeamWriter {
             if s.permissions != standard.permissions, s.agent != .consult { set.append("permissions: \(s.permissions.rawValue)") }
             if let tokens = s.tokens { set.append("tokens: \(tokens)") }
             if s.host != standard.host { set.append("host: \(s.host.rawValue)") }
+            if s.check { set.append("check: true") }
             guard !set.isEmpty else { continue }
             roles.append("  \(role.slug):")
             roles += set.map { "    " + $0 }

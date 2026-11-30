@@ -8312,3 +8312,47 @@ the price» closed the proposal as a no; a cap agreed to was read by nobody.
 first wake.
 
 **Signal to revisit.** A draft nobody finishes or drops for a month.
+
+## D380 · A role that only checks
+
+**Decided.** A role's settings in the sidecar may say `check: true` (E-M6). Such a role looks at
+work said to be over and says what it found; it does no work itself. The team's files refuse
+it as the director or the chart's head, with anybody reporting to it, as a starter task's
+assignee or as a project's lead. An agent gives it no work; the person may hand it something
+to look at. `role may --assign` is refused for it. The team as it travels says it (`check`).
+
+**Why.** Paperclip's watchdog is a second agent with a fixed mandate that cannot approve or
+wake itself. A role that also gave work would check its own.
+
+## D381 · What a role that only checks may do: say and ask
+
+**Decided.** By `lampd item` it may say (`say`, `note`), read, and ask the person with an item
+of its own (`new --kind question|blocked`, under its own name, caused by nothing). It gives,
+settles, takes back, reopens, joins, puts off, writes for another and declares gone nothing,
+each refused with what it may do instead. Enforced at the write (`RoleAssignDesk.checkRefusal`),
+not by its prompt. It is read from the run's unit or conversation as D272 reads who asks; one
+written into the folder by hand and not in teams.json is nobody's (D270).
+
+## D382 · What wakes a role that only checks
+
+**Decided.** The person's «Run now», or a wake asked of it and waiting in its ledger
+(`team wake --trigger message`). No timer, no digest, no blocked item wakes it, and the team's
+files refuse `wake: timer` on it. Nothing wakes it by itself while the watchdog's own switch
+does not exist (A-M12). Its wake is told `TaskWatchdog.prompt` (lane run, p-run
+`LampBoardCore/Watch/TaskWatchdog.swift`): lane work and run put the prompt in that wake,
+reading `RoleSettings.check`; this lane gives the field and the refusals.
+
+## D383 · Whether a role only checks is the person's, and a restore keeps it
+
+**Decided.** `check` is a limit as a permission or a cap is (D270): changed on the disk with no
+run, it is asked of the person (D271); a restore keeps it as it is now, both ways — no role that
+only checks becomes one that works by a restore, nor the other way.
+
+## D384 · The watchdog's mandate, service and scope are not all here
+
+**Decided.** A-M10 (the mandate's text and its renderer) is lane run's `TaskWatchdog`. A-M12 (the
+service: one review item per watched work, the tick in the round and after each write, the
+wake key) sits in the round and in the items' and tasks' writes: lane work's and run's, with the
+role kind of D380 as its agent. A-M13 (scope at the write): what a role that only checks may
+write is enforced here (D381); that it acts only inside the tree it watches needs the tree
+(A-M11) and the service's own record (A-M12), and is theirs.

@@ -29,6 +29,8 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var host: String
         /// The cap, tokens a week.
         public var tokens: Int?
+        /// It only checks (D380): no work is given to it, and it gives none.
+        public var check: Bool?
         /// Spent in the last seven days, the four counters together, when the
         /// machine counted it (`measure`); nil when it has nothing to count.
         public var weekTokens: Int?
@@ -215,6 +217,7 @@ public struct TeamLive: Codable, Sendable, Equatable {
             roles.append(Role(slug: role.slug, name: role.name, title: role.title, reportsTo: role.reportsTo,
                               agent: role.settings.agent.rawValue, how: how(role.settings), host: role.settings.host.rawValue,
                               tokens: role.settings.tokens, state: state, doing: doing))
+            if role.settings.check { roles[roles.count - 1].check = true }
         }
         let proposals = open.compactMap { entry -> Proposal? in
             guard entry.item.kind == .roleProposal, let p = entry.item.proposal else { return nil }

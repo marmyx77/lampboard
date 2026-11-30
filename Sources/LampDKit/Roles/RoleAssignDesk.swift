@@ -172,6 +172,28 @@ public struct RoleAssignDesk {
     static let comments: Set<String> = ["say", "note"]
     static let edits: Set<String> = ["resolve", "withdraw", "close", "settle", "did", "done", "snooze", "tick", "join", "reopen", "undo", "change", "retry", "wake", "seen", "split", "run", "answer", "accept_unverified", "clear"]
 
+    /// Whether this role, as `project/role`, only checks (D380): its team's files say so, and
+    /// it is a role of teams.json.
+    public func checks(_ key: String?) -> Bool {
+        guard let parts = key?.components(separatedBy: "/"), parts.count == 2, let team = TeamsConfig.load(paths.teamsFile).projects[parts[0]],
+              team.roles?.contains(parts[1]) == true, let folder = team.folder else { return false }
+        return TeamFolder.check(folder: folder).team?.role(parts[1])?.settings.check == true
+    }
+
+    /// What a role that only checks may do with `lampd item`: say, and ask (D381).
+    static let checking: Set<String> = ["say", "note", "show", "list", "seen", "inbox", "today", "file", "revision", "wait"]
+
+    func checkRefusal(_ verb: String, _ arguments: [String], by actor: RoleAssignment.Actor) -> String? {
+        guard checks(actor.role) else { return nil }
+        func option(_ name: String) -> String? { arguments.firstIndex(of: "--" + name).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil } }
+        let name = actor.role?.components(separatedBy: "/").last ?? "it"
+        if Self.checking.contains(verb) { return nil }
+        // Asking is an item of its own, to the person: a question or what blocks it, under its own name.
+        if verb == "new", ["question", "blocked"].contains(option("kind") ?? "question"),
+           option("role").map({ actor.role == "\(option("project") ?? "")/\($0)" }) ?? true, option("cause") == nil { return nil }
+        return "\(name) only checks: it says what it found (lampd item say) and asks the person (lampd item new --kind question); it does not \(verb) work"
+    }
+
     /// Why `lampd item` may not do this, or nil: an agent that is a role, on another's item;
     /// an item it writes for another role, which is giving it work.
     public func refusal(_ arguments: [String], by actor: RoleAssignment.Actor) -> String? {
@@ -180,6 +202,7 @@ public struct RoleAssignDesk {
             arguments.firstIndex(of: "--" + name).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
         }
         let verb = arguments.dropFirst().first.map { $0.hasPrefix("--") ? "new" : $0 } ?? ""
+        if let why = checkRefusal(verb, arguments, by: actor) { return why }
         let state = RegistroStore(paths: paths).state()
         if verb == "gone" || verb == "relink" {
             return over(verb, owner: option("owner"), from: option("from"), to: option("to"), by: actor, reach: ItemReach(paths: paths, state: state))
@@ -273,6 +296,9 @@ public struct RoleSwitches: EngineRow {
     /// of what is asked, or none of it.
     public static func may(paths: LampDPaths, project: String, role: String, patch: Patch, json: Bool, caller: Caller) -> TeamCommand.Output {
         if !patch.isEmpty, case .agent(let why) = caller { return .init(text: "what a role may do is the person's to say (\(why))", code: 2) }
+        if patch.assign != nil, RoleAssignDesk(paths: paths).checks("\(project)/\(role)") {
+            return .init(text: "\(role) only checks: it gives no work, so there is nobody it may give work to", code: 2)
+        }
         guard TeamsConfig.load(paths.teamsFile).projects[project]?.roles?.contains(role) == true else { return .init(text: "\(role) is not a role of \(project)", code: 2) }
         let names = patch.allow + patch.deny + patch.reset
         if let odd = names.first(where: { RoleInteraction(rawValue: $0) == nil }) {

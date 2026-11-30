@@ -10,7 +10,7 @@ public enum RoleMembers {
               let roles = TeamFolder.check(folder: folder).team?.roles else { return [] }
         // In the folder and not in teams.json, it is nobody's role.
         let known = TeamsConfig.load(paths.teamsFile).projects[project]?.roles
-        return roles.filter { known?.contains($0.slug) ?? true }.map { RoleChain.Member(slug: $0.slug, name: $0.name, status: lives[$0.slug] ?? .idle, reportsTo: $0.reportsTo) }
+        return roles.filter { known?.contains($0.slug) ?? true }.map { RoleChain.Member(slug: $0.slug, name: $0.name, status: lives[$0.slug] ?? .idle, reportsTo: $0.reportsTo, check: $0.settings.check) }
             // Over, and no longer in the folder: still who a role may answer to in words.
             + lives.filter { life in !roles.contains { $0.slug == life.key } && life.value == .terminated }.keys.sorted()
             .map { RoleChain.Member(slug: $0, status: .terminated) }

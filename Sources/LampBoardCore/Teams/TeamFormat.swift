@@ -84,6 +84,8 @@ public struct RoleSettings: Sendable, Equatable {
     public var permissions: Permissions = .deny
     /// The role's cap, in tokens a week.
     public var tokens: Int?
+    /// It only checks (E-M6, D380): it says and asks, and changes, gives and closes no work.
+    public var check = false
     public var host: Host = .node
 
     public init() {}
@@ -328,6 +330,19 @@ public enum TeamFormat {
                     problem(sidecar, "roles must be a map from a role to its settings")
                 }
             }
+            // A role that only checks gives no work and takes none from the team's files (D380).
+            for role in built where role.settings.check {
+                let home = roles[role.slug]!.path
+                if role.slug == director || role.slug == manager { problem(home, "the director gives work: it cannot only check") }
+                let under = built.filter { $0.reportsTo == role.slug }.map(\.slug)
+                if !under.isEmpty { problem(home, "\(under.joined(separator: ", ")) \(under.count == 1 ? "reports" : "report") to it: a role that only checks gives no work") }
+                for (path, doc) in tasks.sorted(by: { $0.key < $1.key }) where doc.fields["assignee"]?.text == role.slug {
+                    problem(path, "\(role.slug) only checks: it is given no work")
+                }
+                for (slug, doc) in projects.sorted(by: { $0.key < $1.key }) where (doc.fields["owner"]?.text ?? doc.fields["leadAgent"]?.text) == role.slug {
+                    problem("projects/\(slug)/PROJECT.md", "\(role.slug) only checks: it leads no project")
+                }
+            }
             if mode == .org, let d = director, d == manager {
                 for role in built where role.slug != d && role.reportsTo == nil {
                     problem(roles[role.slug]!.path, "reports to nobody: in an org chart every role reports, up its chain, to the director")
@@ -408,7 +423,7 @@ public enum TeamFormat {
 
 extension RoleSettings {
 
-    static let keys = ["agent", "wake", "every", "runs", "permissions", "tokens", "host"]
+    static let keys = ["agent", "wake", "every", "runs", "permissions", "tokens", "host", "check"]
 
     /// A role's settings from the sidecar, with what is wrong (I11: the sheet
     /// refuses the combinations that mean nothing) and what is worth saying.
@@ -438,6 +453,12 @@ extension RoleSettings {
         }
         if let raw = table["tokens"] {
             if let n = raw.int, n > 0 { s.tokens = n } else { problems.append("roles.\(role).tokens must be a whole number of tokens a week") }
+        }
+        if let raw = table["check"] {
+            if let b = raw.bool { s.check = b } else { problems.append("roles.\(role).check is true or false") }
+        }
+        if s.check, s.wake == .timer {
+            problems.append("roles.\(role) only checks: it is woken by the person, or by a wake asked of it, never by a timer")
         }
         if s.wake == .timer, s.every == nil { problems.append("roles.\(role): a timer role says how often (every: minutes)") }
         if s.wake != .timer, s.every != nil { problems.append("roles.\(role).every: only a timer role wakes every so often") }

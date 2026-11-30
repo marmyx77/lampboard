@@ -115,6 +115,10 @@ public enum TeamCommand {
         case .role(let w): who = w
         case .refused(let why): return Output(text: why, code: 2)
         }
+        // One that only checks wakes by the person's word, or a wake asked of it (D382): nothing else.
+        if trigger != .message, RoleAssignDesk(paths: paths).checks("\(project)/\(who)") {
+            return Output(text: "\(who) only checks: it is woken by the person (Run now), or by a wake asked of it, never by \(trigger?.rawValue ?? "a wake of its own")", code: 3)
+        }
         let state = RegistroStore(paths: paths).state()
         // STOP, the project's stop, or a hold of the role's own: nothing new starts (D230).
         let stopped = !RoleGate(paths: paths).ask(project, who).goes
