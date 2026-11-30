@@ -169,42 +169,75 @@ enum TeamMerge {
 
     // MARK: - The second wall
 
-    /// Why `files` do not say `team`, or nil: read back as the engine reads them, every
-    /// role and every setting must be what the sheet asked for, the ones nobody edited
-    /// included. A save that says otherwise is refused, and says which role (D224).
+    /// Why `files` do not say `team`, in the sheet's words, or nil: read back as the engine
+    /// reads them, every role and every setting must be what the sheet asked for, the ones
+    /// nobody edited included. A save that says otherwise is refused (D224). The sentence
+    /// says what would read otherwise and what to do; the sheet adds that nothing was written.
     static func refusal(_ files: [String: String], says team: TeamPackage, folder: String) -> String? {
         let check = TeamFormat.check(files: files, folder: folder)
-        let tail = " Nothing was written."
         guard let read = check.team else {
-            return "The save would leave the team's files with a problem: \(check.problems.first?.description ?? "they do not read")." + tail
+            return "Saved this way, the team's files would not read: \(check.problems.first?.description ?? "they say nothing LampBoard reads")."
+                + " Change it back on the sheet, or edit that file by hand."
         }
+        func name(_ slug: String?, in t: TeamPackage) -> String { slug.map { t.role($0)?.name ?? $0 } ?? "nobody" }
         var whole: [String] = []
-        if read.mode != team.mode { whole.append("its shape") }
-        if read.director != team.director { whole.append("its manager") }
-        if read.manager != team.manager { whole.append("the top of its chart") }
-        if read.account != team.account { whole.append("its account") }
-        if read.budget != team.budget { whole.append("its budget") }
-        if !whole.isEmpty { return "The save would change the team's \(whole.joined(separator: ", ")) as well." + tail }
-        let had = Set(team.roles.map(\.slug)), has = Set(read.roles.map(\.slug))
-        if had != has { return "The save would leave the team with other roles: \(has.sorted().joined(separator: ", "))." + tail }
+        func differs(_ label: String, _ got: String, _ want: String) { if got != want { whole.append("its \(label) would read \(got), not \(want)") } }
+        differs("Shape", TeamChange.shape(read.mode), TeamChange.shape(team.mode))
+        if read.mode == .org || team.mode == .org { differs("Manager", name(read.director ?? read.manager, in: read), name(team.director ?? team.manager, in: team)) }
+        differs("Account", read.account, team.account)
+        differs("Weekly budget", read.budget.map { "\($0) tokens" } ?? "none", team.budget.map { "\($0) tokens" } ?? "none")
+        if !whole.isEmpty { return "Saved this way, the team's " + whole.joined(separator: "; ").dropFirst(4) + "." + Self.change(".lampboard.yaml") }
+        let lost = team.roles.filter { read.role($0.slug) == nil }.map(\.name), gained = read.roles.filter { team.role($0.slug) == nil }.map(\.name)
+        if !lost.isEmpty || !gained.isEmpty {
+            let what = [lost.isEmpty ? nil : "lose \(list(lost))", gained.isEmpty ? nil : "also have \(list(gained))"].compactMap { $0 }
+            return "Saved this way, the team would \(what.joined(separator: " and would ")), which the sheet does not say." + Self.change("the team's agents folder")
+        }
         for role in team.roles {
             guard let back = read.role(role.slug) else { continue }
-            var what: [String] = []
+            var said: [String] = [], places: [String] = []
             let a = role.settings, b = back.settings
-            if a.agent != b.agent { what.append("agent \(a.agent.rawValue) → \(b.agent.rawValue)") }
-            if a.wake != b.wake || a.every != b.every { what.append("wake \(TeamChange.wake(a)) → \(TeamChange.wake(b))") }
-            if a.runs != b.runs { what.append("runs \(a.runs.rawValue) → \(b.runs.rawValue)") }
-            if a.permissions != b.permissions { what.append("permissions \(a.permissions.rawValue) → \(b.permissions.rawValue)") }
-            if a.tokens != b.tokens { what.append("cap \(TeamChange.tokens(a.tokens)) → \(TeamChange.tokens(b.tokens))") }
-            if a.host != b.host { what.append("host \(a.host.rawValue) → \(b.host.rawValue)") }
-            if role.reportsTo != back.reportsTo { what.append("reports to \(role.reportsTo ?? "nobody") → \(back.reportsTo ?? "nobody")") }
+            func setting(_ label: String, _ got: String, _ want: String) { if got != want { said.append("its \(label) would read \(got), not \(want)") } }
+            setting("Agent", agent(b), agent(a))
+            setting("When", when(b), when(a))
+            setting("Runs", TeamPickers.runs(b.runs), TeamPickers.runs(a.runs))
+            setting("Permissions", permissions(b.permissions), permissions(a.permissions))
+            setting("Cap", b.tokens.map { "\($0) tokens a week" } ?? "none", a.tokens.map { "\($0) tokens a week" } ?? "none")
+            if a.host != b.host { said.append("it would run on \(b.host == .mac ? "the Mac" : "its machine"), not on \(a.host == .mac ? "the Mac" : "its machine")") }
+            if !said.isEmpty { places.append(".lampboard.yaml") }
+            let settings = said.count
+            if role.reportsTo != back.reportsTo { said.append("it would report to \(name(back.reportsTo, in: read)), not \(name(role.reportsTo, in: team))") }
             if role.name != back.name || role.title != back.title || role.skills != back.skills
                 || role.instructions.trimmingCharacters(in: .whitespacesAndNewlines) != back.instructions.trimmingCharacters(in: .whitespacesAndNewlines) {
-                what.append("its file")
+                said.append("its name, title, skills or instructions would not be the sheet's")
             }
-            if !what.isEmpty { return "The save would change \(role.name) (\(what.joined(separator: ", "))), which is not what the sheet says." + tail }
+            if said.count > settings { places.append("agents/\(role.slug)/AGENTS.md") }
+            guard !said.isEmpty else { continue }
+            let first = said[0].hasPrefix("its ") ? "\(role.name)'s" + said[0].dropFirst(3) : role.name + said[0].dropFirst(2)
+            return "Saved this way, " + ([first] + said.dropFirst()).joined(separator: "; ") + "." + Self.change(list(places, or: true))
         }
         return nil
+    }
+
+    /// What to do, after a refusal.
+    static func change(_ file: String) -> String { " Change it back on the sheet, or edit \(file) by hand." }
+
+    static func list(_ words: [String], or: Bool = false) -> String {
+        words.count < 2 ? words.joined() : words.dropLast().joined(separator: ", ") + (or ? " or " : " and ") + words.last!
+    }
+
+    static func agent(_ s: RoleSettings) -> String { s.agent == .consult ? "Claude Code, no tools" : AgentChoice(s.agent).label }
+
+    static func when(_ s: RoleSettings) -> String {
+        let every = s.wake == .timer ? s.every ?? 0 : 0
+        return TeamPickers.whens.first { $0.value == every }?.label ?? TeamChange.wake(s)
+    }
+
+    static func permissions(_ p: RoleSettings.Permissions) -> String {
+        switch p {
+        case .skip: return "Skip permissions"
+        case .deny: return "Settings' mode, deny instead of asking"
+        case .ask: return "Ask every time"
+        }
     }
 
     // MARK: - Text

@@ -1178,6 +1178,27 @@ s = open(p).read()
 open(p, "w").write(s.replace("team.role(old.manager) != nil { new.insert(old.manager) }", "team.role(old.manager) == nil { new.insert(old.manager) }", 1))
 PY
 
+protect Sources/LampBoardCore/Teams/TeamDraft.swift
+attack_swift "a draft over files that never asks the wall" "· Team merge › The wall runs for a draft over files" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard before != nil else { return nil }", "guard before == nil else { return nil }", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamDraft.swift
+attack_swift "a sheet whose problems leave the wall out" "· Team merge › The wall runs for a draft over files" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if out.isEmpty, let before, let why = refusal(slug: before.slug) { out.append(why) }", "", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "a wall that counts roles instead of naming them" "· Team merge › The second wall: what would read otherwise" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if !lost.isEmpty || !gained.isEmpty {", "if team.roles.count != read.roles.count {", 1))
+PY
+
 chapter "LampBoard as an app (D194)"
 
 protect Sources/LampBoardCore/App/AppLaunch.swift

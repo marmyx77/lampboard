@@ -170,7 +170,7 @@ final class HubTeams: ObservableObject {
     /// save that would read back as another team is never written (D224).
     func written(_ draft: TeamDraft, _ ref: HubProjectRef) -> [String: String]? {
         let slug = TeamDraft.slug(folder: ref.name)
-        if let why = draft.refusal(slug: slug) { result = why; return nil }
+        if let why = draft.refusal(slug: slug) { result = why + " Nothing was written."; return nil }
         return draft.files(slug: slug)
     }
 

@@ -7919,5 +7919,17 @@ by the third verifier on 29 November 2026.
 **Measured.** A thousand teams written in every way the format allows, changed by the sheets:
 with the earlier cut, 96 read back otherwise (each refused by the wall); with this one, none.
 
+**The refusal's words** are the sheet's: the label and the value it shows (*Permissions: Skip
+permissions*, *Cap: 4242 tokens a week*), the role's name, which role would be lost or gained,
+and what to do: change it back on the sheet, or edit the file by hand. *Nothing was written*
+is said only after a press; the list under the sheet says what would happen. A consult role
+runs no tools: it has no permissions in the team, whatever was asked, and the sheets do not
+offer them.
+
+**Known, not changed.** Files the reader cannot open are refused before any save, as
+they were: a flow map (`qa: {permissions: skip}`), a quoted key, a `---` inside the sidecar, a
+comment after a value. A sidecar indented by two spaces everywhere reads as nothing, so every
+save of it is refused.
+
 **Signal to revisit:** a save refused that the person did not expect; a YAML form the reader
 takes and the cut does not (a flow map over lines, a multi-line string with a key's indent).

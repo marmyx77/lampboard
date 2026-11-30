@@ -260,12 +260,14 @@ enum TeamSheetsSuite {
         TestCase("What a role's file keeps is shown not active, every setting with its reason, and no value is lost (D220)") { t in
             let team = TeamCatalog.template("front-desk")!.team!
             var settings = team.roles[0].settings
-            settings.agent = .consult
             settings.permissions = .deny
             let kept = TeamStanding.kept(settings)
             t.expectEqual(kept.map(\.label), ["Agent", "When", "Runs", "Permissions", "Cap, tokens a week", "Where"])
-            t.expectEqual(kept.map(\.value), ["Claude Code, no tools", "every 30 min", "Per task, then ends",
+            t.expectEqual(kept.map(\.value), ["Claude Code", "every 30 min", "Per task, then ends",
                                               "Settings' mode, deny instead of asking", "200k", "on the Mac"])
+            settings.agent = .consult
+            t.expectEqual(TeamStanding.kept(settings).map(\.value), ["Claude Code, no tools", "every 30 min", "Per task, then ends", "200k", "on the Mac"],
+                          "a consult role runs no tools: no permissions shown (D224)")
             t.expect(TeamStanding.Inactive.allCases.allSatisfy { s in
                 TeamStanding.Place.allCases.allSatisfy { s.sentence($0).hasPrefix("Not active yet: ") && s.reason($0).hasSuffix(".") }
             }, "a reason each")

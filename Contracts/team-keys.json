@@ -474,7 +474,8 @@
     "if let v = pick(\"\", Agent.self) { s.agent = v }",
     "if let v = pick(\"\", Wake.self) { s.wake = v }",
     "if let v = pick(\"\", Runs.self) { s.runs = v }",
-    "if let v = pick(\"\", Permissions.self) { s.permissions = v }"
+    "if let v = pick(\"\", Permissions.self) { s.permissions = v }",
+    "if settings.agent == .consult { settings.permissions = RoleSettings().permissions }"
   ],
   "others": [],
   "preferences": {
