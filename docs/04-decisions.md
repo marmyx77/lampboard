@@ -9261,6 +9261,11 @@ used anywhere else, is refused, and so is a write without one where one was give
   (`LAMPBOARD_RUN_ID`, `_PROJECT`, `_ROLE`, `_TOKEN`, `_MARK`), a run's unit, an agent's program above,
   a user namespace of its own, a cgroup hidden from it, a `/proc` that cannot be read, a unit of the
   user's manager (a service, `lampd.service` included, or systemd-run's scope): each alone is an agent.
+  So is a pane of a terminal server (tmux, screen, zellij): anybody of the account can type there, a
+  run included (verify6: a role's unit asked the person's tmux for a window that lifted their Stop);
+  and a chain of parents that reaches the machine's first process or the user's manager with no
+  login of the system's on the way (`setsid -f`, `env -i`). The person's own verbs come from a login
+  of theirs, the Inbox or the Mac; from tmux they are refused, and the refusal says why.
   What lampd does it does inside itself, never through its command line. Still a fence: the same account
   can rewrite the binary itself; the wall is the person's signature.
 - Paperclip signs a token with the server's key. Here the agent is of the same account and could read

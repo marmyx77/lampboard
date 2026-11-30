@@ -56,7 +56,7 @@ extension Caller {
     public static func door(me: Hop, above: [Hop], own: Set<String> = []) -> Door {
         // A login server that runs as root, as the system's program: its privileged half (verify3:
         // a link named sshd to root's python, run by the person's account, is none).
-        guard let at = above.firstIndex(where: { logins.contains($0.name) && $0.systemProgram && $0.root && $0.exe.map(loginPrograms.contains) == true }) else {
+        guard let at = above.firstIndex(where: isLogin) else {
             return .none("no login of the system's ssh server is above it")
         }
         // Where it came from is what the shell it started was told.
@@ -65,6 +65,27 @@ extension Caller {
         }
         if client == server || isLoopback(client) || own.contains(client) { return .none("it logged in from this machine") }
         return .login(from: client)
+    }
+
+    /// Where a process's chain of parents ends: at the machine's first process or the user's
+    /// manager (orphaned), and whether a login of the system's own is on the way.
+    static func origin(of pid: Int32, read: (String) -> Data? = { FileManager.default.contents(atPath: $0) },
+                       owner: (String) -> (uid: UInt32, mode: UInt16)? = Caller.owner) -> (orphaned: Bool, login: Bool) {
+        var current = pid, orphaned = false, login = false
+        for _ in 0..<64 {
+            guard let up = parent(of: current, read: read) else { break }
+            if up == 1 { orphaned = true; break }
+            guard up > 1, let hop = hop(up, read: read, owner: owner) else { break }
+            if isLogin(hop) { login = true }
+            if hop.name == "systemd" { orphaned = true; break }
+            current = up
+        }
+        return (orphaned, login)
+    }
+
+    /// A login server of the system's: by its name, its path, root's, run as root.
+    static func isLogin(_ hop: Hop) -> Bool {
+        logins.contains(hop.name) && hop.systemProgram && hop.root && hop.exe.map(loginPrograms.contains) == true
     }
 
     static func isLoopback(_ address: String) -> Bool {
@@ -94,7 +115,7 @@ extension Caller {
         while let one = cursor {
             if let address = one.pointee.ifa_addr {
                 var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                // sa_family is a UInt8 on a Mac and a UInt16 on Linux: compared as an Int on both.
+                // A UInt8 on the Mac, a UInt16 on Linux.
                 let family = Int32(address.pointee.sa_family)
                 let size = family == AF_INET6 ? socklen_t(MemoryLayout<sockaddr_in6>.size) : socklen_t(MemoryLayout<sockaddr_in>.size)
                 if family == AF_INET || family == AF_INET6,
