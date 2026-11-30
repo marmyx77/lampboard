@@ -16,7 +16,9 @@ enum HeldRoomSuite {
         S.with(t) { b in
             try b.cap(.project("shop"), 200, .tokens, .lifetime)
             try b.run("a", role: "a"); let a = try S.proc(b, "a#1"); _ = a.line?(S.say("a0", 1))
-            try b.run("b", role: "b"); let pb = try S.proc(b, "b#1")
+            // It waits two seconds, as lampd's run waits ten: its asks to give back go once a second at most,
+            // so one that gave up at once might leave none behind (991b03dc).
+            try b.run("b", role: "b"); let pb = try S.proc(b, "b#1", patience: 2)
             var k = 0
             while k < 400 { k += 1; if pb.line?(S.say("b\(k)", 5)) == true { break } }
             pb.line = nil
