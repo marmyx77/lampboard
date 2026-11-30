@@ -408,6 +408,8 @@ TEAM_FILES = {
                "manager: agents/lead/AGENTS.md\nincludes:\n  - agents/helper/AGENTS.md\n---\n\n# Api\n\nA team for the phone's project pages.\n",
     "agents/lead/AGENTS.md": "---\nname: Lead\nslug: lead\ntitle: Lead\nreportsTo: null\n---\n\nYou lead the example API's work.\n",
     "agents/helper/AGENTS.md": "---\nname: Helper\nslug: helper\ntitle: Helper\nreportsTo: lead\n---\n\nYou help the lead.\n",
+    ".lampboard.yaml": "schema: lampboard/v1\nmode: org\ndirector: lead\naccount: default\nroles:\n  lead:\n    runs: terminal\n    permissions: ask\n"
+                       "  helper:\n    runs: terminal\n    permissions: ask\n",
 }
 
 

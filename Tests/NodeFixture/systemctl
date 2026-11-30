@@ -1,0 +1,11 @@
+#!/bin/sh
+# The fake node's systemctl (Apps/iOS/Scripts/lampd-node.sh): no systemd runs in its
+# container, so no unit is ever there. `show` says so; every other verb has nothing to do.
+case " $* " in
+    *" show "*)
+        case " $* " in
+            *" --value "*) echo inactive ;;
+            *) printf 'LoadState=not-found\nActiveState=inactive\nInvocationID=\n' ;;
+        esac ;;
+esac
+exit 0

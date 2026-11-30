@@ -104,6 +104,9 @@ start_node() { # role port
             fi
             chown -R dev:dev /home/dev
             mkdir -p /opt/fixture && cp -r /opt/fixture-src/. /opt/fixture/
+            # No systemd in a container: a systemctl for which no unit runs, so that a
+            # role is paused and resumed as on a machine with none going (mock 8).
+            cp /opt/fixture/systemctl /usr/bin/systemctl && chmod 755 /usr/bin/systemctl
             rm -f /etc/ssh/ssh_host_*
             install -m 600 /keys/host /etc/ssh/ssh_host_ed25519_key
             install -m 644 /keys/host.pub /etc/ssh/ssh_host_ed25519_key.pub
