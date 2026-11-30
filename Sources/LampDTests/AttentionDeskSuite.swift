@@ -95,8 +95,8 @@ enum AttentionDeskSuite {
                 t.expect(cards().first?.item.detail?.contains("could not be read") == true, "neither table is here yet: said, not taken for nothing")
                 // Part C's step 27 and lane requests' step 66, as they are written there.
                 try store.write { tx in
-                    try tx.query("CREATE TABLE workLinks (item TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('blocked_by', 'child_of')), other TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (item, kind, other), CHECK (item <> other)) STRICT")
-                    try tx.query("CREATE TABLE workWaits (item TEXT NOT NULL, waitsFor TEXT NOT NULL, PRIMARY KEY (item, waitsFor)) STRICT")
+                    try tx.query("CREATE TABLE IF NOT EXISTS workLinks (item TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('blocked_by', 'child_of')), other TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (item, kind, other), CHECK (item <> other)) STRICT")
+                    try tx.query("CREATE TABLE IF NOT EXISTS workWaits (item TEXT NOT NULL, waitsFor TEXT NOT NULL, PRIMARY KEY (item, waitsFor)) STRICT")
                     try tx.query("INSERT INTO workLinks VALUES ('qa-1', 'blocked_by', 'eng-1', 'qa', ?)", [.text(EngineRowCodec.stamp(t0))])
                     try tx.query("INSERT INTO workWaits VALUES ('eng-1', 'leaf-1')")
                 }
