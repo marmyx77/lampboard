@@ -468,7 +468,7 @@ enum ExecutorSuite {
             let said = process.invocations.last.map { String(decoding: $0.input, as: UTF8.self) } ?? ""
             t.expect(process.invocations.last?.arguments.contains("--resume") == false, "a fresh session: the context was past 150k")
             t.expectEqual(task(p, id)?.rotatedFrom, old)
-            t.expect(said.contains("handoff note") && said.contains("Reviewed: two blocked"), said)
+            t.expect(said.contains("What is left of your conversation before") && said.contains("Reviewed: two blocked"), said)
             let relinked = RegistroStore(paths: p).state()["b1"]
             t.expect(relinked != nil, "the item is there")
             let file = (try? String(contentsOfFile: p.registroFile, encoding: .utf8)) ?? ""
