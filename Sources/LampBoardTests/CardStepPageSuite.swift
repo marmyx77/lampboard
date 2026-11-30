@@ -28,19 +28,20 @@ enum CardStepPageSuite {
             }
         },
 
-        TestCase("A-A16, A-A19, A-A21: the button where its machine runs it, with the mock's words; no command to copy beside it") { t in
+        TestCase("A-A16, A-A19, A-A21: the step a choice where its machine runs it, with the mock's words and key; no command to copy beside it") { t in
             let retry = page("lampd task retry --id t1")
-            t.expectEqual(retry?.actions.first.map { [$0.title, $0.small ?? ""] }, ["Try once more", "Starts one new run"])
-            t.expectEqual(retry?.actions.first?.act, .step)
+            t.expectEqual(retry?.options.map { [$0.key ?? "", $0.button.title, $0.detail ?? ""] }, [["1", "Try once more", "Starts one new run"]])
+            t.expectEqual(retry?.options.first?.button.act, .step)
+            t.expect(retry?.actions.contains { $0.act == .step } == false, "once")
             t.expectEqual(retry?.steps.count, 0, "not a command to copy")
-            t.expectEqual(page("lampd task resume --id t1")?.actions.first?.title, "Go on from there")
-            t.expectEqual(page("lampd role test --project shop --role qa")?.actions.first?.title, "Try now")
+            t.expectEqual(page("lampd task resume --id t1")?.options.first?.button.title, "Go on from there")
+            t.expectEqual(page("lampd role test --project shop --role qa")?.options.first?.button.title, "Try now")
         },
 
         TestCase("no button where its machine does not run steps, or lampd did not write the card: the step is there to copy, as ever") { t in
             for item in [page("lampd task retry --id t1", can: can.subtracting(["step"])), page("lampd task retry --id t1", author: "an agent"),
                          page("lampd task retry --id t1", via: "ask_person")] {
-                t.expect(item?.actions.contains { $0.act == .step } == false, "\(item?.actions.map(\.title) ?? [])")
+                t.expect(item?.options.contains { $0.button.act == .step } == false, "\(item?.options.map(\.button.title) ?? [])")
                 t.expectEqual(item?.steps.first?.command, "lampd task retry --id t1")
             }
         },

@@ -187,6 +187,8 @@ public struct InboxItem: Sendable {
 
     /// The proposal first, what only the person can do last (I1).
     public var options: [Option] {
+        // A card of lampd's own: its step, the one choice, as the mock draws a choice.
+        if let step = cardStep { return [Option(button: ItemButton(.step, step.label, small: step.small, style: .primary), key: "1", detail: step.small, proposed: false, onlyYou: false)] }
         guard isOpen, InboxSay.verb(.option, on: row, can: here.can) != nil else { return [] }
         return ItemPage.optionActions(row.options ?? [], device: here.device).compactMap { action in
             guard case .option(let id) = action.kind, let option = row.options?.first(where: { $0.id == id }) else { return nil }
@@ -260,7 +262,6 @@ public struct InboxItem: Sendable {
             out.append(ItemButton(.pictures, "Send \(slots.count) screenshot\(slots.count == 1 ? "" : "s")", style: .primary, enabled: chosen == slots.count))
             if let link { out.append(link) }
         }
-        if let step = cardStep { out.append(ItemButton(.step, step.label, small: step.small, style: .primary)) }
         if has(.did), row.ask == .do || !steps.isEmpty { out.append(did) }
         if row.ask == .know, let to = suggested { out.append(ItemButton(.give(to.id), "Give to \(to.name)", style: .primary)) }
         if here.device == .mac, has(.split) { out.append(ItemButton(.split, "Split: reversible parts keep the deadline")) }

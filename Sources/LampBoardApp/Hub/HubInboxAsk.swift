@@ -56,7 +56,10 @@ struct HubInboxAsk: View {
     private var options: some View {
         VStack(spacing: 8) {
             // The proposal is not the one to take where a decision was taken already.
-            ForEach(item.options) { option in HubInboxOption(option: option, marked: option.proposed && item.prior == nil) { feed.press(option.button) } }
+            ForEach(item.options) { option in
+                // A card's one step is marked as a proposal is, with no word for it.
+                HubInboxOption(option: option, marked: (option.proposed || item.cardStep != nil) && item.prior == nil) { feed.press(option.button) }.measured("option " + option.button.title)
+            }
         }
         .padding(.top, 16)
     }

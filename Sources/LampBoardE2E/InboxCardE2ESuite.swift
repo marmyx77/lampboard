@@ -190,9 +190,9 @@ enum InboxCardE2ESuite {
                 }, at: Date().addingTimeInterval(-3600))
                 machine.say()
                 choose("failed-t1")
-                a.expect(machine.list("actions").first == "Try once more", "\(machine.list("actions"))")
+                a.expectEqual(machine.list("options"), ["1 Try once more"])
                 a.expectEqual(machine.list("steps"), [], "not a command to copy")
-                a.expectEqual(machine.press(["press": "step"]), 204)
+                a.expectEqual(machine.press(["key": "1"]), 204, "its key")
                 a.expectEqual(machine.receive().map(\.verb), [.step])
                 a.expectEqual(machine.text("sent"), "Asked of test. The card goes when a newer run starts.")
             },
