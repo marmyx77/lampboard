@@ -10,11 +10,15 @@ enum RunEndedSuite {
 
     static func row(_ ex: TaskExecutor, _ id: String) -> TaskRunRecord? { ex.ledger.snapshot().lastRun(id) }
 
+    /// Wherever a run's lampd makes them: this process's temporary folder, and the one a
+    /// lampd started with no TMPDIR has (on macOS the two are never the same).
     static func scratches(_ p: LampDPaths) -> [String] {
         let mine = (p.stateDirectory as NSString).standardizingPath
-        let root = (NSTemporaryDirectory() as NSString).standardizingPath
-        return ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).filter { $0.hasPrefix("lampboard-run-") }.filter {
-            ((try? String(contentsOfFile: root + "/" + $0 + "/.lampboard-run-scratch.json", encoding: .utf8)) ?? "").contains(mine)
+        let roots = Set([NSTemporaryDirectory(), "/tmp"].map { ($0 as NSString).standardizingPath })
+        return roots.sorted().flatMap { root in
+            ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).filter { $0.hasPrefix("lampboard-run-") }.filter {
+                ((try? String(contentsOfFile: root + "/" + $0 + "/.lampboard-run-scratch.json", encoding: .utf8)) ?? "").contains(mine)
+            }
         }
     }
 
@@ -253,6 +257,15 @@ enum RunEndedSuite {
             try? FileManager.default.createSymbolicLink(atPath: file, withDestinationPath: other)
             t.expectEqual(H.exec(p, ex, id: "p3", poisoned, session: FakeClaude.session, configDir: config)?.outcome, .pass)
             t.expect((try? FileManager.default.destinationOfSymbolicLink(atPath: file)) != nil && FileManager.default.fileExists(atPath: other), "a link is left as it is")
+            // e25real: a folder reached by a link: its transcript lies under the folder's real name.
+            let real = p.home + "/real-folder", linked = p.home + "/linked-folder"
+            try? FileManager.default.createDirectory(atPath: real, withIntermediateDirectories: true)
+            try? FileManager.default.createSymbolicLink(atPath: linked, withDestinationPath: real)
+            let under = config + "/projects/" + PoisonedSession.folderName(URL(fileURLWithPath: real).resolvingSymlinksInPath().path)
+            try? FileManager.default.createDirectory(atPath: under, withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: under + "/\(FakeClaude.session).jsonl", contents: Data("{}\n".utf8))
+            let moved = PoisonedSession.setAside(FakeClaude.session, directory: linked, config: config, into: trash, now: Date())
+            t.expect(moved != nil && !FileManager.default.fileExists(atPath: under + "/\(FakeClaude.session).jsonl"), "found under its real name")
         },
 
         TestCase("E-E3, E-E32: a run is told who it is, over what it inherits, in a temporary folder of its own that goes with it") { t in

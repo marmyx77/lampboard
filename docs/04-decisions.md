@@ -8088,6 +8088,8 @@ its own folder says so is nobody's decision.
 
 **Sealed, 30 Nov.** A grant is taken only with lampd's seal on its row (`RunSeal`, HMAC-SHA256 with a key in lampd's own state folder, closed to others, store step 18): a row written into `engine.db` with sqlite, or changed there, is no grant, and its run has what it would have with none. A fence (D232): a program of the same account that is not confined can read the key.
 
+**Confined, 30 Nov.** A confined run is not isolated by its files alone: as Paperclip's sandbox, bubblewrap gives it its own processes, IPC, name and session, and it dies with whoever started it (`--die-with-parent`, `--new-session`, `--unshare-pid`, `--unshare-ipc`, `--unshare-uts`): from inside, lampd, its exec and its guard cannot be seen or signalled. What stays: the network (bubblewrap shares it, as theirs does with no allowlist), and a confined run whose exec dies is killed at once, with no grace to save.
+
 ## D271 · The person may speak to a run while it goes, when its task says so
 
 **Decided, in part.** Which engine (E33: the CLI, or Paperclip's ACP lane) is the owner's to say, and he

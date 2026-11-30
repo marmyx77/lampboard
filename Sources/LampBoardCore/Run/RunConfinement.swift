@@ -53,7 +53,10 @@ public struct RunConfinement: Equatable, Sendable {
         }
         let folder = try clean(self.folder), directory = try clean(directory)
         guard directory == folder || directory.hasPrefix(folder + "/") else { throw Problem.notInside(directory, folder) }
-        var out = ["--tmpfs", "/", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+        // Not files alone: its own processes, its own IPC and name, its own session, and
+        // it dies with whoever started it (E-E31: from inside, lampd and its exec cannot be signalled).
+        var out = ["--die-with-parent", "--new-session", "--unshare-pid", "--unshare-ipc", "--unshare-uts"]
+        out += ["--tmpfs", "/", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
         // A system whose /bin is a link to /usr/bin has it as one.
         for name in ["/bin", "/sbin", "/lib", "/lib64"] where exists(name) && link(name) != nil { out += ["--symlink", "usr" + name, name] }
         var made: Set<String> = ["/", "/proc", "/dev", "/tmp"], mounted: [String: Bool] = [:]

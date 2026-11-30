@@ -182,6 +182,38 @@ enum RunGrantedSuite {
             skills = []
             _ = role(p, ex, id: "s5", prompt: "You are qa.")
             t.expect(!argv(p).contains("--add-dir"), "none: nothing is given")
+            // e10dup: a skill named twice is taken once, the first.
+            let second = skill(p.home, "second", "---\nname: x\n---\nThe other.")
+            skills = [skill(p.home, "notes"), .init(name: "notes", folder: second.folder)]
+            t.expectEqual(role(p, ex, id: "s6", prompt: "You are qa.")?.run?.skills, ["notes"])
+            let twice = argv(p).firstIndex(of: "--add-dir").map { argv(p)[$0 + 1] } ?? "none"
+            t.expectEqual(try? String(contentsOfFile: twice + "/.claude/skills/notes/SKILL.md", encoding: .utf8), "---\nname: x\n---\nDo it.", "the first")
+            // e7all: a task whose agent is not Claude is given no skills' folder.
+            skills = [skill(p.home, "notes")]
+            try? FileManager.default.removeItem(atPath: p.home + "/argv")
+            let script = TaskRunnerSuite.script(in: p.home + "/bin", "plain-agent", "printf '%s' \"$*\" > '\(p.home)/argv'")
+            let plain = role(p, ex, id: "s7") { $0.adapter = .command; $0.command = script }
+            t.expect(plain != nil, "it ran")
+            t.expectNil(plain?.run?.skills, "no skills for a command")
+            t.expect(!raw(p).joined().contains("--add-dir"), "\(raw(p))")
+        },
+
+        TestCase("E-E8: a link in a skill is part of its key: what it leads to, changed, is another bundle") { t in
+            let p = H.home()
+            let one = skill(p.home, "notes")
+            _ = FileManager.default.createFile(atPath: p.home + "/a.md", contents: Data("A".utf8))
+            _ = FileManager.default.createFile(atPath: p.home + "/b.md", contents: Data("B".utf8))
+            try? FileManager.default.createSymbolicLink(atPath: one.folder + "/more.md", withDestinationPath: p.home + "/a.md")
+            let first = RunBundle.key(instructions: nil, skills: [one])
+            try? FileManager.default.removeItem(atPath: one.folder + "/more.md")
+            try? FileManager.default.createSymbolicLink(atPath: one.folder + "/more.md", withDestinationPath: p.home + "/b.md")
+            t.expect(RunBundle.key(instructions: nil, skills: [one]) != first, "another target")
+            try? FileManager.default.removeItem(atPath: one.folder + "/more.md")
+            _ = FileManager.default.createFile(atPath: one.folder + "/more.md", contents: Data("B".utf8))
+            let plainKey = RunBundle.key(instructions: nil, skills: [one])
+            try? FileManager.default.removeItem(atPath: one.folder + "/more.md")
+            try? FileManager.default.createSymbolicLink(atPath: one.folder + "/more.md", withDestinationPath: p.home + "/b.md")
+            t.expect(RunBundle.key(instructions: nil, skills: [one]) != plainKey, "a link is marked as one, not taken for its file")
         },
 
         TestCase("E-E8: the key: names in order, links read, a loop said; a link out of a skill is not copied; made once, whole, by many at once") { t in
@@ -267,11 +299,16 @@ enum RunGrantedSuite {
                 t.expectEqual(H.open(p, "executor:setup:").count, 1)
             } else {
                 // Where there is one, for real: inside works, outside is refused.
-                let body = "echo in > inside; echo out > '\(p.home)/outside' 2> /dev/null; ls / > '\(ExecutorSuite.folder(p))/root'; cat '\(p.home)/secret' 2> /dev/null\n" + FakeClaude.say(FakeClaude.result("Done."))
+                // And the processes of the machine are not its: lampd's exec, here this process, cannot be signalled (E-E31, verifier two).
+                let body = "echo in > inside; echo out > '\(p.home)/outside' 2> /dev/null; ls / > '\(ExecutorSuite.folder(p))/root'; cat '\(p.home)/secret' 2> /dev/null\n"
+                    + "kill -0 \(getpid()) 2> /dev/null && echo yes > signalled; ls /proc | grep -c '^[0-9]' > pids\n" + FakeClaude.say(FakeClaude.result("Done."))
                 _ = FileManager.default.createFile(atPath: p.home + "/secret", contents: Data("mine".utf8))
                 _ = role(p, ex, id: "c2", body: body)
                 t.expect(FileManager.default.fileExists(atPath: ExecutorSuite.folder(p) + "/inside"), "inside works")
                 t.expect(!FileManager.default.fileExists(atPath: p.home + "/outside"), "outside does not")
+                t.expect(!FileManager.default.fileExists(atPath: ExecutorSuite.folder(p) + "/signalled"), "lampd's exec is out of its reach")
+                let pids = Int(((try? String(contentsOfFile: ExecutorSuite.folder(p) + "/pids", encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 99
+                t.expect(pids < 10, "it sees its own processes alone: \(pids)")
             }
         },
     ])
